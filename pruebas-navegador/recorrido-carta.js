@@ -41,22 +41,30 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   ok((await p.textContent("#name")) === "Ichiraku Ramen", "con el nombre del restaurante");
   ok((await p.textContent("#tasa")) === "Tasa euro BCV de hoy: Bs 100,00 por 1 €", "muestra la tasa del día (" + (await p.textContent("#tasa")) + ")");
   const gyo = p.locator("article", { hasText: "Gyozas" }).first();
-  ok(JSON.stringify(await gyo.locator(".pbs").allTextContents()) === '["Bs 500"]', "Gyozas (Ref 5) también dice Bs 500 al lado del precio");
+  ok(JSON.stringify(await gyo.locator(".pbs").allTextContents()) === '["Bs 500,00"]', "Gyozas (Ref 5) también dice Bs 500,00 al lado del precio (formato venezolano)");
   const pollo = p.locator("article", { hasText: "Pollo Kobayashi" }).first();
   // Cada precio en su esfera: el tamaño como etiqueta, «REF» pequeño, el número grande y debajo su equivalente en Bs
   const esferas = await pollo.locator(".prow").evaluateAll((rs) => rs.map((r) => ["b", "i", "em", ".pbs"].map((q) => r.querySelector(q).textContent).join(" ")));
-  ok(JSON.stringify(esferas) === '["Peq REF 8 Bs 800","Gr REF 15 Bs 1.500"]', "los platos con tamaños dicen el precio de cada uno en su esfera y en Bs (" + esferas.join(" | ") + ")");
+  ok(JSON.stringify(esferas) === '["Peq REF 8,00 Bs 800,00","Gr REF 15,00 Bs 1.500,00"]', "los platos con tamaños dicen el precio de cada uno en su esfera y en Bs, con coma decimal y punto de miles (" + esferas.join(" | ") + ")");
   ok(await p.evaluate(() => { const s = [...document.querySelectorAll("#menu section")], m = (t) => s.find((x) => x.querySelector("h2").textContent.startsWith(t)).dataset.maid;
     return m("Ramen") === "miso" && m("Bebidas") === "dango" && m("Postres") === "dango" && m("Entradas") === "imo" && m("Sushi") === "imo"; }),
     "cada categoría lleva el color de su maid: Ramen = Miso, Bebidas y Postres = Dango, Entradas y Sushi = Imo");
   ok(await p.evaluate(() => [...document.querySelectorAll("#menu .dish .photo")].every((i) => i.parentElement.classList.contains("plate"))), "cada foto va en su platito");
 
-  // El total del pedido también en bolívares (Ref 5 + 10 % de servicio = Ref 5,50 = Bs 550)
+  // El total del pedido también en bolívares (Ref 5 + 10 % de servicio = Ref 5,50 = Bs 550,00)
   await p.evaluate(() => localStorage.setItem("menu-order-v1", JSON.stringify([{ id: 4, v: "", o: "", n: "", q: 1 }])));
   await p.reload(); await p.waitForSelector("#menu article");
+  ok((await p.textContent("#obTotal")) === "Ref 5,50", "la barra del pedido dice Ref 5,50 (" + (await p.textContent("#obTotal")) + ")");
   await p.click("#orderbar"); await p.waitForSelector("#orderSheet[open]");
-  ok(/Bs 550$/.test(await p.textContent("#osTotal")), "el total del pedido también sale en Bs (" + (await p.textContent("#osTotal")) + ")");
-  await p.keyboard.press("Escape");
+  ok((await p.textContent("#osTotal")) === "Ref 5,50 · Bs 550,00", "el total del pedido también sale en Bs, en el mismo formato (" + (await p.textContent("#osTotal")) + ")");
+  // El final de «Mi pedido»: «Mostrar a la maid» abre la vista grande; «Vaciar pedido» queda discreto
+  ok(await p.isVisible("#osShow") && (await p.textContent("#osShow")) === "Mostrar a la maid" && await p.isVisible("#osClear") &&
+     await p.evaluate(() => document.getElementById("osShow").getBoundingClientRect().height > document.getElementById("osClear").getBoundingClientRect().height),
+    "«Mi pedido» termina con el botón principal «Mostrar a la maid» y «Vaciar pedido» más discreto");
+  await p.click("#osShow"); await p.waitForSelector("#waiter.show");
+  ok(/1×\s*Gyozas/.test(await p.textContent("#wLines")) && /1 producto$/.test(await p.textContent("#wTime")) && /Total Ref 5,50/.test(await p.textContent("#wTotal")) &&
+     /Bs 550,00/.test(await p.textContent("#wTotal")) && !(await p.isVisible("#orderSheet")), "la vista grande para la maid muestra el pedido y el total (" + (await p.textContent("#wTime")) + ")");
+  await p.click("#wBack"); ok(!(await p.isVisible("#waiter")), "y «Volver a la carta» la cierra");
 
   // Al volver otro día con la misma carta, se actualiza la tasa (no se queda la guardada en el teléfono)
   tasa = { rate: 120, date: hoy };
@@ -81,10 +89,12 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   ok(/Happy hour: 20 % menos en Entradas · todo el día[\s\S]*¡Ahora!/.test(barra), "arriba anuncia la promoción de hoy y que vale ahora (todo el día)");
   if (new Date(Date.now() - 4 * 3600e3).toISOString().slice(11, 16) < "23:58") ok(/Noche: 10 % menos en platos seleccionados · hoy de 12:00 a\. m\. a 11:58 p\. m\./.test(barra), "con horario, dice de qué hora a qué hora");
   const gyoP = p.locator("article", { hasText: "Gyozas" }).first();
-  ok(/Happy hour -20 %/.test(await gyoP.textContent()) && (await gyoP.locator(".price s").textContent()) === "5" && (await gyoP.locator(".price em").textContent()) === "4" &&
-     (await gyoP.locator(".pbs").textContent()) === "Bs 480", "el plato muestra la promo, el precio normal tachado, el nuevo y su Bs");
+  ok(/Happy hour -20 %/.test(await gyoP.textContent()) && (await gyoP.locator(".price s").textContent()) === "5,00" && (await gyoP.locator(".price em").textContent()) === "4,00" &&
+     (await gyoP.locator(".pbs").textContent()) === "Bs 480,00", "el plato muestra la promo, el precio normal tachado, el nuevo y su Bs");
+  // El texto pequeño sobre rosa usa el rosa oscuro (#C8327F, 5:1 con el blanco)
+  ok(await gyoP.locator(".chip.promo").evaluate((x) => getComputedStyle(x).backgroundColor) === "rgb(200, 50, 127)", "la etiqueta de la promo (11 px) va en rosa oscuro para que se lea");
   await p.click("#orderbar"); await p.waitForSelector("#orderSheet[open]");
-  ok(/Ref 4\.4 · Bs 528$/.test(await p.textContent("#osTotal")), "el total del pedido sale con la promoción (" + (await p.textContent("#osTotal")) + ")");
+  ok((await p.textContent("#osTotal")) === "Ref 4,40 · Bs 528,00", "el total del pedido sale con la promoción (" + (await p.textContent("#osTotal")) + ")");
   await p.keyboard.press("Escape");
   promos = [];
 
@@ -92,7 +102,7 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   tasa = null;
   await p.reload(); await esperar(p, () => document.getElementById("tasa").hidden).catch(() => {});
   ok(await p.isHidden("#tasa") && !(await p.locator(".pbs").count()), "sin tasa no muestra bolívares");
-  ok((await gyo.locator(".price i").textContent()) === "REF" && (await gyo.locator(".price em").textContent()) === "5", "y la carta se ve igual en Ref");
+  ok((await gyo.locator(".price i").textContent()) === "REF" && (await gyo.locator(".price em").textContent()) === "5,00", "y la carta se ve igual en Ref");
   const dibujos = await p.$$eval("main section > h2", (l) => l.map((h) => { const i = h.querySelector("img.dibujo"); return h.firstChild.textContent.trim() + ":" + (i && i.complete && i.naturalWidth > 0 ? i.getAttribute("src").split("/").pop() : "-"); }));
   ok(dibujos.length > 0 && dibujos.every((t) => !/:-$/.test(t)) && dibujos.some((t) => /^Entradas:gyoza\.svg$/.test(t)), "cada sección trae su dibujo (" + dibujos.join(", ") + ")");
   const bien = await p.evaluate(() => { const b = document.querySelector(".bienvenida"); if (!b) return null;
@@ -147,6 +157,11 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await esperar(p, () => document.querySelector(".bienvenida").classList.contains("quieta"), null, 3000).catch(() => {});
   ok((await est()).quieta, "si se baja por la carta y no se ve, se detiene (no gasta batería)");
+  // En un teléfono de 390×844 la primera pantalla ya muestra comida: asoma el primer plato
+  await p.setViewportSize({ width: 390, height: 844 }); tasa = { rate: 100, date: hoy };
+  await p.reload(); await p.waitForSelector("#menu article"); await p.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })); await p.waitForTimeout(300);
+  const asoma = await p.evaluate(() => { const a = document.querySelector("#menu article"), f = a.querySelector(".plate"); return { plato: Math.round(innerHeight - a.getBoundingClientRect().top), foto: Math.round(innerHeight - f.getBoundingClientRect().top) }; });
+  ok(asoma.foto > 80, "en 390×844 la primera pantalla ya muestra el primer plato con su foto (asoman " + asoma.plato + " px)");
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }
