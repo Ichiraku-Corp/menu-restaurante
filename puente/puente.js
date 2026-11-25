@@ -1069,6 +1069,12 @@ async function srApi(req, res, rel) {
                table_id: Number.isInteger(b.order.table_id) ? b.order.table_id : null, label: srTxt(b.order.label, 40) || "Sin internet", phone: srTxt(b.order.phone, 30), address: srTxt(b.order.address, 200) },
       items: b.items.map((i) => ({ dish_id: i.dish_id, name: srTxt(i.name, 60), variant: srTxt(i.variant, 30), option: srTxt(i.option, 40), notes: srTxt(i.notes, 120), qty: Number(i.qty), unit_price: Number(i.unit_price) || 0 })),
     };
+    // Delivery: lo que cobra el delivery (de 0 a 100) y si es propio o de Yummy; sube con el pedido y las demás tablets lo cobran igual
+    if (e.order.kind === "delivery") {
+      const fee = Number(b.order.delivery_fee);
+      e.order.delivery_fee = fee > 0 ? Math.min(100, Math.round(fee * 100) / 100) : 0;
+      e.order.channel = b.order.channel === "yummy" ? "yummy" : "propio";
+    }
     fs.appendFileSync(SR_FILE, JSON.stringify(e) + "\n"); // primero se guarda: aunque falle la impresora, el pedido no se pierde
     log(`Sin internet: ${e.order.label} · ${e.items.length} plato(s) de ${e.emp_name || "?"}`);
     const c = srComandas(e), errs = [];

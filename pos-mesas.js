@@ -150,6 +150,7 @@ function metaTile() {
 function goTables(noSoltar) {
   // Al volver al mapa, la mesa queda libre de inmediato (salvo que ya la haya tomado otra persona)
   if (cur.order && noSoltar !== true && U && !attOff()) rpc("pos_soltar", { p_order: cur.order, p_device: attDev() }).catch(function () {});
+  if (typeof SR !== "undefined") SR.dudoso = null;   // un envío sin respuesta solo se reintenta con el mismo número desde la misma mesa
   cur.order = null; cur.data = null; cur.cart = [];
   show("orderView", false); show("tablesView", true); syncBars();
   window.scrollTo(0, 0);   // el mapa empieza arriba: así se ven los avisos (mesas esperando, impresora…)

@@ -43,6 +43,7 @@ function startDevice() {
 }
 function lock() {
   try { if (typeof shibuSalir === "function") shibuSalir(); } catch (e) { console.error(e); }   // Shibu nunca frena el salir
+  if (typeof SR !== "undefined") SR.dudoso = null;
   U = null; pinBuf = ""; selected = null; if (typeof READY !== "undefined") READY = null; if (typeof META !== "undefined") META = null; syncFull(); show("bottomNav", false); show("orderBar", false); document.body.classList.remove("has-bar");
   ["tablesView", "orderView", "btnCaja", "btnUser"].forEach(function (id) { show(id, false); }); show("pin", true); show("padBox", true); show("pinSide", false);
   drawDots(); $("pinErr").textContent = ""; pinWhoTxt();
