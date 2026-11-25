@@ -40,6 +40,24 @@ async function esperar(page, fn, arg, ms = 8000) { const t = Date.now(); while (
     ok(true, "al entregarlo en la caja, el 15 sale de la pantalla");
     ok(/\d{1,2}:\d{2}/.test(await page.textContent("#clock")), "muestra la hora");
     ok(await page.evaluate(() => { const i = document.querySelector(".maidmoto"); return !!i && i.complete && i.naturalWidth > 0; }), "Dango en su moto está en la pantalla");
+    // Los números listos tienen su zona y Dango la suya, con el globo sobre su cabeza: nada tapa un número (ni con muchos)
+    await page.evaluate(() => { const S = window.__S, t = new Date().toISOString();
+      [21, 23, 27, 31, 34, 38, 40, 44].forEach((n, k) => { S.orders.push({ id: 60 + k, kind: "llevar", status: "cobrada", day_number: n });
+        S.items.push({ id: 600 + k, order_id: 60 + k, name: "Ramen", qty: 1, status: "enviado", sent_at: t, ready_at: t }); }); });
+    await esperar(page, () => /44/.test(document.getElementById("ready").textContent));
+    for (const [w, h] of [[962, 601], [1280, 720], [1920, 1080]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(300);
+      const t = await page.evaluate(() => {
+        const choca = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top, bub = document.getElementById("readyBub"), moto = document.querySelector(".maidmoto");
+        const zona = document.getElementById("ready").getBoundingClientRect(), malos = [];
+        document.querySelectorAll("#ready .num").forEach((n) => { const r = n.getBoundingClientRect();
+          if (!bub.hidden && choca(r, bub.getBoundingClientRect())) malos.push(n.textContent + " (globo)");
+          if (choca(r, moto.getBoundingClientRect())) malos.push(n.textContent + " (Dango)");
+          if (r.bottom > zona.bottom + 1 || r.right > zona.right + 1) malos.push(n.textContent + " (cortado)"); });
+        return (bub.hidden ? "sin globo " : "") + malos.join(", ");
+      });
+      ok(t === "", "en " + w + "×" + h + " ni el globo ni Dango tapan un número, y caben todos" + (t ? ": " + t : ""));
+    }
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   await browser.close(); server.close();

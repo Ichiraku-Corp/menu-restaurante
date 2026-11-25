@@ -46,7 +46,18 @@
       return '<span class="num' + (isNew ? " new" : "") + '">' + n + "</span>";
     }).join("") : '<p class="empty">—</p>';
   }
-  function draw(d) { $("prep").innerHTML = nums(d.preparando || [], false); $("ready").innerHTML = nums(d.listos || [], true); $("readyBub").hidden = !(d.listos || []).length; }
+  function draw(d) { $("prep").innerHTML = nums(d.preparando || [], false); $("ready").innerHTML = nums(d.listos || [], true); $("readyBub").hidden = !(d.listos || []).length; encajar(); }
+  // Cada columna tiene su zona fija (en «¡Listo!», Dango y su globo tienen la suya a la derecha). Si un día hay tantos
+  // números que no caben, se achican un poco hasta que caben todos: ninguno queda cortado ni tapado.
+  function encajar() {
+    ["prep", "ready"].forEach(function (id) {
+      var el = $(id), k = 1, sale = function () { var u = el.lastElementChild; return u && u.offsetTop + u.offsetHeight > el.clientHeight - 2; };
+      el.style.removeProperty("--k");
+      while (k > 0.4 && sale()) { k -= 0.06; el.style.setProperty("--k", k.toFixed(2)); }
+    });
+  }
+  window.addEventListener("resize", encajar);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(encajar);
   function tick() { $("clock").textContent = new Date(Date.now() + skew).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }); }
 
   // ---------------------------------------------------------------- Sonido, pantalla encendida y pantalla completa

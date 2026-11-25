@@ -1,46 +1,93 @@
-/* Pantalla de pedidos para llevar: números grandes para leer desde lejos */
-:root { --bg:#14110f; --card:#221d1a; --line:#3a322d; --text:#fff8f1; --muted:#c9b8aa; --ok:#4fc27e; --accent:#e5206b; --bad:#ff5f56; }
+/* Pantalla de pedidos para llevar (TV): números grandes para leer desde lejos, con la marca «Pop dulce»:
+   fondo Azul Noche, letra Poppins, el logo de Ichiraku y los números listos en Oro Estrella.
+   «¡Listo!» tiene dos zonas fijas: los números a la izquierda y Dango a la derecha, con su globo sobre la cabeza
+   (así ni el globo ni Dango tapan nunca un número, en 962×601, 1280×720 ni 1920×1080). */
+@font-face { font-family:"Poppins"; font-weight:600; font-display:swap; src:url(assets/fuentes/poppins-600.woff2) format("woff2"); }
+@font-face { font-family:"Poppins"; font-weight:700; font-display:swap; src:url(assets/fuentes/poppins-700.woff2) format("woff2"); }
+@font-face { font-family:"Poppins"; font-weight:800; font-display:swap; src:url(assets/fuentes/poppins-800.woff2) format("woff2"); }
+@font-face { font-family:"Poppins"; font-weight:900; font-display:swap; src:url(assets/fuentes/poppins-900.woff2) format("woff2"); }
+:root { --bg:#0E1530; --head:#121B40; --card:#18234D; --line:#2F3C77; --sombra:#070C26; --text:#FFFFFF; --muted:#AEB6DA; --prep:#D3D8F0;
+  --oro:#FFC928; --rosa:#EA5BA6; --rosa-txt:#FF8CC8; --dango:#EC6EA0; --imo:#F5BE14; --miso:#F38C32; --ink:#1B2D6B; --bad:#FF6B6B;
+  --g:clamp(12px, 1.6vw, 26px);                                     /* márgenes entre columnas */
+  --bf:clamp(16px, 1.65vw, 30px);                                   /* letra del globo de Dango */
+  --bh:calc(var(--bf) * 4.4 + 42px);                                /* alto que se guarda para el globo, sobre la cabeza de Dango */
+  --dz:clamp(150px, 30%, 380px); }                                  /* ancho de la zona de Dango (de la columna «¡Listo!») */
 * { box-sizing:border-box; }
-.hidden { display:none !important; }
-html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:20px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+[hidden], .hidden { display:none !important; }
+html, body { margin:0; height:100%; }
+body { background:var(--bg) radial-gradient(rgba(234,91,166,.17) 1.4px, transparent 1.8px) 0 0 / 22px 22px; color:var(--text);
+  font:600 20px/1.3 "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
 button { font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .muted { color:var(--muted); }
 .err { color:var(--bad); }
-.login { max-width:400px; margin:12vh auto; padding:24px; background:var(--card); border-radius:18px; display:grid; gap:10px; }
-.login h1 { margin:0; font-size:26px; }
-.login input { font:inherit; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
-.primary { background:var(--accent); color:#fff; border:0; border-radius:12px; padding:14px; font-weight:800; }
-.ghost { background:transparent; color:var(--text); border:1.5px solid var(--line); border-radius:999px; padding:6px 14px; font-weight:700; font-size:16px; }
-.ghost.on { border-color:var(--ok); color:var(--ok); }
-#app { min-height:100%; display:flex; flex-direction:column; }
-header { display:flex; align-items:center; gap:14px; padding:12px 20px; border-bottom:1px solid var(--line); }
-.logo { width:56px; height:56px; border-radius:50%; background:#fff; object-fit:cover; }
-.title b { display:block; font-size:26px; letter-spacing:.01em; }
-.title span { color:var(--muted); font-size:17px; text-transform:uppercase; letter-spacing:.08em; font-weight:700; }
+/* Entrar (una sola vez en este equipo) */
+.login { max-width:420px; margin:6vh auto; padding:24px; background:var(--card); border:3px solid var(--line); border-radius:24px; box-shadow:6px 7px 0 var(--sombra);
+  display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; }
+.login .marca { display:block; width:170px; height:auto; margin:0 auto 4px; }
+.login h1 { margin:0; font-size:26px; font-weight:900; }
+.login p { margin:0; }
+.login input { min-width:0; width:100%; font:inherit; font-weight:600; padding:12px; border-radius:14px; border:2px solid var(--line); background:var(--bg); color:var(--text); }
+.login input:focus { outline:none; border-color:var(--rosa); }
+.primary { background:var(--rosa); color:#fff; border:2.5px solid #fff; border-radius:14px; padding:14px; font-weight:900; box-shadow:4px 5px 0 var(--sombra); }
+.ghost { background:transparent; color:var(--text); border:2px solid var(--line); border-radius:999px; padding:6px 14px; font-weight:800; font-size:16px; }
+.ghost.on { border-color:var(--oro); color:var(--oro); }
+/* La pantalla ocupa justo la TV: la cabecera, las dos columnas y el pie */
+#app { height:100%; display:flex; flex-direction:column; }
+header { flex:none; position:relative; display:flex; align-items:center; gap:14px; padding:10px 20px 12px; background:var(--head); }
+header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(118deg, var(--dango) 0 33%, var(--imo) 33% 66%, var(--miso) 66%); }
+.logo { display:block; height:clamp(46px, 7vh, 84px); width:auto; flex:none; }
+.title b { display:block; font-size:clamp(20px, 2vw, 34px); font-weight:900; line-height:1.15; }
+.title span { color:var(--rosa-txt); font-size:clamp(14px, 1.3vw, 22px); text-transform:uppercase; letter-spacing:.1em; font-weight:800; }
 .grow { flex:1; }
-.clock { font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; }
-.net { margin:0; padding:8px 20px; background:var(--bad); color:#fff; font-weight:700; }
-.cols { flex:1; display:grid; grid-template-columns:1fr 1.25fr; gap:18px; padding:18px 20px; min-height:0; }
-@media (orientation:portrait), (max-width:720px) { .cols { grid-template-columns:1fr; } }
-.col { background:var(--card); border-radius:22px; padding:18px 22px; border:3px solid var(--line); display:flex; flex-direction:column; min-height:0; }
-.col h2 { margin:0 0 14px; font-size:clamp(26px, 3.2vw, 46px); font-weight:900; }
+.clock { font-size:clamp(28px, 3vw, 52px); font-weight:900; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.net { flex:none; margin:0; padding:8px 20px; background:var(--bad); color:#fff; font-weight:800; }
+.cols { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr); gap:var(--g); padding:var(--g); }
+.col { position:relative; min-height:0; overflow:hidden; display:flex; flex-direction:column; background:var(--card); border:3px solid var(--line); border-radius:26px;
+  padding:clamp(14px, 1.6vw, 26px) clamp(16px, 1.8vw, 30px); box-shadow:5px 6px 0 var(--sombra); }
+.col h2 { flex:none; margin:0 0 10px; font-size:clamp(26px, 3.2vw, 56px); font-weight:900; line-height:1.15; letter-spacing:-.01em; }
 .prep h2 { color:var(--muted); }
-.ready { border-color:var(--ok); background:color-mix(in srgb, var(--ok) 10%, var(--card)); }
-.ready h2 { color:var(--ok); }
-.nums { display:flex; flex-wrap:wrap; gap:14px 22px; align-content:flex-start; }
-.num { font-size:clamp(54px, 8vw, 150px); font-weight:900; line-height:1; font-variant-numeric:tabular-nums; min-width:2ch; text-align:center; }
-.prep .num { color:var(--muted); font-size:clamp(44px, 6vw, 110px); }
-.ready .num { color:#fff; }
-.ready .num.new { color:var(--ok); animation:pop 1.2s ease-in-out infinite; }
-@keyframes pop { 50% { transform:scale(1.12); } }
-@media (prefers-reduced-motion:reduce) { .ready .num.new { animation:none; } }
-.empty { margin:0; color:var(--muted); font-size:clamp(28px, 4vw, 60px); }
-footer { padding:10px 20px 16px; text-align:center; color:var(--muted); font-size:clamp(18px, 1.8vw, 26px); }
-/* Dango en su moto, abajo a la derecha de «¡Listo!»; con pedidos listos, su globo avisa */
-.ready { position:relative; }
-.ready .nums { position:relative; z-index:1; }
-.maidmoto { position:absolute; right:14px; bottom:0; height:min(52vh, 560px); width:auto; pointer-events:none; z-index:0; }
-.ready .burbuja { position:absolute; right:min(26vw, 470px); bottom:min(40vh, 430px); z-index:2; margin:0; background:#fff; color:#1B2D6B; border:3px solid #1B2D6B; border-radius:20px;
-  padding:12px 20px; font-size:clamp(18px, 2vw, 28px); font-weight:900; line-height:1.2; box-shadow:4px 5px 0 #1B2D6B; }
-.ready .burbuja small { display:block; font-size:.6em; font-weight:700; color:#56628C; }
-@media (orientation:portrait), (max-width:720px) { .maidmoto, .ready .burbuja { display:none; } }
+.ready { border-color:var(--oro); background:#1B2959; }
+.ready h2 { color:var(--oro); }
+/* Los números: si son muchos y no caben en su zona, listos.js los achica un poco (--k); nunca quedan cortados */
+.nums { position:relative; flex:1; min-height:0; overflow:hidden; display:flex; flex-wrap:wrap; gap:.14em .5em; align-content:flex-start; padding:.04em .08em; }
+.prep .nums { font-size:calc(var(--k, 1) * clamp(44px, 6vw, 112px)); }
+.ready .nums { font-size:calc(var(--k, 1) * clamp(54px, 8vw, 150px)); }
+.num { font-weight:900; line-height:1; font-variant-numeric:tabular-nums; min-width:1.2ch; text-align:center; letter-spacing:-.01em; }
+.prep .num { color:var(--prep); }
+.ready .num { color:var(--oro); }
+.ready .num.new { text-shadow:0 0 .16em rgba(255,201,40,.6); animation:pop 1.2s ease-in-out infinite; }
+@keyframes pop { 50% { transform:scale(1.1); } }
+.empty { margin:0; color:var(--muted); font-size:.5em; }
+footer { flex:none; padding:4px 20px 12px; text-align:center; color:var(--muted); font-size:clamp(18px, 1.8vw, 30px); }
+/* «¡Listo!»: los números a la izquierda; Dango y su globo en su propia zona a la derecha */
+.ready { display:grid; grid-template-columns:minmax(0, 1fr) var(--dz); grid-template-rows:auto minmax(0, 1fr); column-gap:clamp(10px, 1.4vw, 24px); padding-bottom:0; }
+.ready h2 { grid-column:1 / -1; }
+.ready .nums { grid-column:1; grid-row:2; padding-bottom:clamp(12px, 1.6vw, 26px); }
+.dango { grid-column:2; grid-row:2; position:relative; min-height:0; margin:0; pointer-events:none; }
+.maidmoto { position:absolute; left:50%; bottom:0; transform:translateX(-50%); height:calc(100% - var(--bh)); width:auto; max-width:100%; object-fit:contain; object-position:50% 100%; }
+.dango .burbuja { position:absolute; z-index:1; left:0; right:0; bottom:calc(100% - var(--bh) + 16px); margin:0; text-align:center; background:#fff; color:var(--ink); border:3px solid var(--ink);
+  border-radius:20px; padding:.45em .6em; font-size:var(--bf); font-weight:900; line-height:1.15; box-shadow:4px 5px 0 var(--sombra); }
+.dango .burbuja::after { content:""; position:absolute; z-index:-1; left:50%; bottom:-12px; width:20px; height:20px; margin-left:-10px; background:#fff;
+  border-right:3px solid var(--ink); border-bottom:3px solid var(--ink); transform:rotate(45deg); }
+.dango .burbuja small { display:block; margin-top:.25em; font-size:.68em; font-weight:700; color:#56628C; line-height:1.2; }
+/* Con consultas de contenedor, Dango crece lo más posible sin salirse de su zona (sin ellas, se ajusta igual) */
+@supports (container-type: size) {
+  .dango { container-type:size; }
+  .maidmoto { height:min(100cqh - var(--bh), 176cqw); }
+  .dango .burbuja { bottom:calc(min(100cqh - var(--bh), 176cqw) + 16px); }
+}
+@media (prefers-reduced-motion: reduce) { .ready .num.new { animation:none; } }
+/* De pie o en pantallas angostas: una columna debajo de la otra y sin Dango */
+@media (orientation: portrait), (max-width: 720px) {
+  .cols { grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(0, 1fr) minmax(0, 1fr); }
+  .ready { grid-template-columns:minmax(0, 1fr); padding-bottom:clamp(14px, 1.6vw, 26px); }
+  .ready .nums { padding-bottom:4px; }
+  .dango { display:none; }
+}
+/* Pantallas angostas: la cabecera pasa a dos filas en vez de partir las palabras */
+@media (max-width: 760px) {
+  header { flex-wrap:wrap; row-gap:8px; padding:10px 14px 14px; }
+  .title b { font-size:18px; } .title span { font-size:12px; white-space:nowrap; }
+  .clock { font-size:26px; }
+  .ghost { white-space:nowrap; font-size:14px; padding:5px 12px; }
+}
