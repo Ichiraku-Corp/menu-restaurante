@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-fMa4DSe522nkjGTuXNsXPwJO7JOr6FgStf8Wv+THDBM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-+YL+TKni2U/DBBZ5kEl0VS8LBC0Pc/xvYNLy/ssX708='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -918,7 +918,9 @@
   var PFX = C.PRICE_PREFIX || "Ref";
   function money(n) { return PFX + " " + nf2.format(n || 0); }
   function pct(n) { return isFinite(n) ? Math.round(n) + " %" : "—"; }
-  function ymNow() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+  // Hoy en Caracas (AAAA-MM-DD): las fechas que propone Gestión. En UTC, desde las 8 p. m. ya era mañana.
+  function hoyCcs() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }); }
+  function ymNow() { return hoyCcs().slice(0, 7); }
 
   // Unidades: todo se lleva a gramos, mililitros o unidades.
   var U = { kg: [1000, "m"], g: [1, "m"], l: [1000, "v"], ml: [1, "v"], unidad: [1, "u"] };
@@ -1327,7 +1329,7 @@
   var SV = { months: [], m: null, data: null, tabs: [] };
   var SV_MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
   function svLabel(ym) { return SV_MESES[Number(ym.slice(5, 7)) - 1] + " " + ym.slice(0, 4); }
-  function prevMonth() { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+  function prevMonth() { var y = +hoyCcs().slice(0, 4), m = +hoyCcs().slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return y + "-" + String(m).padStart(2, "0"); }
   function loadServicio() {
     if (!$("svcMonth").value) $("svcMonth").value = prevMonth();
     return Promise.all([q(sb.rpc("svc_monthly")), q(sb.rpc("svc_tabs"))]).then(function (r) {
@@ -1756,11 +1758,16 @@
         (f.ph ? ' placeholder="' + esc(f.ph) + '"' : "") + ' value="' + esc(v == null ? "" : v) + '">';
       return "<div" + full + '><label for="' + id + '">' + esc(f.label) + "</label>" + input + (f.hint ? '<div class="muted">' + esc(f.hint) + "</div>" : "") + "</div>";
     }).join("") + "</div>" + (cfg.extra || "");
-    show("dlgDelete", !!cfg.onDelete);
-    $("dlgForm").querySelector('button[type="submit"]').hidden = false; $("dlgCancel").textContent = "Cancelar";
+    // readOnly: solo para ver (p. ej. un día de ventas que llenó la caja)
+    if (cfg.readOnly) $("dlgFields").querySelectorAll("input, select, textarea").forEach(function (x) { x.disabled = true; });
+    dlgBusy(false);
+    show("dlgDelete", !!cfg.onDelete && !cfg.readOnly);
+    $("dlgForm").querySelector('button[type="submit"]').hidden = !!cfg.readOnly; $("dlgCancel").textContent = cfg.readOnly ? "Cerrar" : "Cancelar";
     $("dlg").showModal();
     if (cfg.onInput) { $("dlgFields").oninput = cfg.onInput; cfg.onInput(); } else $("dlgFields").oninput = null;
   }
+  // Mientras guarda (o elimina), «Guardar» y «Eliminar» quedan apagados: un segundo toque con internet lento no guarda dos veces
+  function dlgBusy(on) { $("dlgForm").querySelector('button[type="submit"]').disabled = on; $("dlgDelete").disabled = on; }
   function formValues() {
     var o = {};
     form.fields.forEach(function (f) {
@@ -1772,13 +1779,21 @@
   $("dlgCancel").addEventListener("click", function () { $("dlg").close(); });
   $("dlgForm").addEventListener("submit", function (e) {
     e.preventDefault();
-    var v = formValues(), err = form.validate && form.validate(v);
+    if (form.readOnly || $("dlgForm").querySelector('button[type="submit"]').disabled) return;
+    var v = formValues(), err = form.validate && form.validate(v), cfg = form;
     if (err) { $("dlgErr").textContent = err; return; }
-    form.onSave(v).then(function () { $("dlg").close(); toast("Guardado"); return refresh(); }).catch(function (er) { $("dlgErr").textContent = er.message || String(er); });
+    dlgBusy(true);
+    // si mientras guardaba se cerró y se abrió otro formulario, no se toca el nuevo
+    form.onSave(v).then(function () { if (form !== cfg) return refresh(); dlgBusy(false); $("dlg").close(); toast("Guardado"); return refresh(); })
+      .catch(function (er) { if (form !== cfg) return fail(er); dlgBusy(false); $("dlgErr").textContent = er.message || String(er); });
   });
   $("dlgDelete").addEventListener("click", function () {
-    if (!confirm("¿Eliminar definitivamente?")) return;
-    form.onDelete().then(function () { $("dlg").close(); toast("Eliminado"); return refresh(); }).catch(function (er) {
+    if ($("dlgDelete").disabled || !confirm("¿Eliminar definitivamente?")) return;
+    var cfg = form;
+    dlgBusy(true);
+    form.onDelete().then(function () { if (form !== cfg) return refresh(); dlgBusy(false); $("dlg").close(); toast("Eliminado"); return refresh(); }).catch(function (er) {
+      if (form !== cfg) return fail(er);
+      dlgBusy(false);
       $("dlgErr").textContent = /foreign key|violates/i.test(er.message || "") ? "No se puede eliminar: se usa en alguna receta o preparación. Quítalo de ahí primero." : (er.message || String(er));
     });
   });
@@ -2043,7 +2058,7 @@
   }
   function expForm(x) {
     openForm({ title: x ? "Editar gasto" : "Nuevo gasto",
-      values: x || { kind: "variable", expense_date: new Date().toISOString().slice(0, 10), area_id: S.areas[0] && S.areas[0].id },
+      values: x || { kind: "variable", expense_date: hoyCcs(), area_id: S.areas[0] && S.areas[0].id },
       fields: [
         { k: "concept", label: "Concepto", req: true, ph: "Alquiler, luz, reparación…", full: true },
         { k: "area_id", label: "Área", type: "select", options: areaOptions(true) },
@@ -2052,7 +2067,7 @@
         { k: "expense_date", label: "Fecha", type: "date", hint: "En los fijos solo sirve como referencia." },
         { k: "notes", label: "Notas", type: "area", full: true }
       ],
-      validate: function (v) { if (!v.concept) return "Escribe el concepto."; if (!(v.amount > 0)) return "El monto debe ser mayor que 0."; if (!v.expense_date) v.expense_date = new Date().toISOString().slice(0, 10); },
+      validate: function (v) { if (!v.concept) return "Escribe el concepto."; if (!(v.amount > 0)) return "El monto debe ser mayor que 0."; if (!v.expense_date) v.expense_date = hoyCcs(); },
       onSave: saver("expenses", x && x.id), onDelete: x && deleter("expenses", x.id) });
   }
   $("addExp").addEventListener("click", function () { expForm(null); });
@@ -2320,6 +2335,8 @@
         var sIn = hm(s["in"]), sOut = sIn + dayMinutes(s);
         if (!evs.length) {
           if (ds === today.date && today.min < sOut) { row.st = "hoy"; }
+          // antes de su fecha de ingreso no es falta (la quincena se le paga desde que entró)
+          else if (e.start_date && ds < e.start_date) { row.st = "antes"; row.ded = dayMinutes(s) * rateMin; }
           else { row.st = "falta"; row.ded = dayMinutes(s) * rateMin; T.absent++; }
         } else if (evs.length === 1) {
           row.st = ds === today.date ? "en turno" : "incompleta"; if (row.st === "incompleta") T.incomplete++;
@@ -2366,7 +2383,7 @@
     var tr = ev.target.closest("[data-att]"); if (!tr) return;
     var e = S.employees.find(function (x) { return x.id === Number(tr.dataset.att); }), A = attendanceFor(e, attPeriod());
     var label = { ok: '<span class="pill ok">a tiempo</span>', tarde: '<span class="pill warn">tarde</span>', falta: '<span class="pill bad">falta</span>', incompleta: '<span class="pill warn">sin salida</span>',
-      extra: '<span class="pill ok">día extra</span>', hoy: '<span class="pill">hoy</span>', "en turno": '<span class="pill">en turno</span>' };
+      extra: '<span class="pill ok">día extra</span>', hoy: '<span class="pill">hoy</span>', "en turno": '<span class="pill">en turno</span>', antes: '<span class="pill">antes de su ingreso</span>' };
     $("dlgTitle").textContent = e.name + " · asistencia";
     $("dlgFields").innerHTML = (A.weekly ? '<p class="muted">Horario: ' + dur(A.weekly) + " por semana · valor hora " + money(A.rateMin * 60) + "</p>" : '<p class="muted">Sin horario: añádelo en Nómina para calcular retrasos y faltas.</p>') +
       (A.days.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Día</th><th class="hide-sm">Horario</th><th>Marcas</th><th>Estado</th><th class="n">Ajuste</th></tr></thead><tbody>' + A.days.map(function (r) {
@@ -2379,7 +2396,7 @@
     $("dlg").showModal();
   });
   $("attMonth").value = $("salesMonth").value = ymNow();
-  $("attHalf").value = $("nomHalf").value = new Date().getDate() <= 15 ? "1" : "2";
+  $("attHalf").value = $("nomHalf").value = +hoyCcs().slice(8, 10) <= 15 ? "1" : "2";
   $("nomMonth").value = ymNow();
   ["nomMonth", "nomHalf"].forEach(function (id) { $(id).addEventListener("change", reloadNomina); });
   $("invMonth").value = ymNow();
@@ -2510,14 +2527,20 @@
   }
   function saleForm(d) {
     var ym = $("salesMonth").value || ymNow(), items = d ? (S.itemsByMonth[ym] || []).filter(function (i) { return i.sale_date === d.sale_date; }) : [];
-    var bm = (d && d.by_method) || {}, vals = { sale_date: d ? d.sale_date : new Date().toISOString().slice(0, 10), service_amount: d ? num(d.service_amount) : 0, tickets: d ? num(d.tickets) : 0, notes: d ? d.notes : "" };
+    var bm = (d && d.by_method) || {}, vals = { sale_date: d ? d.sale_date : hoyCcs(), service_amount: d ? num(d.service_amount) : 0, tickets: d ? num(d.tickets) : 0, notes: d ? d.notes : "" };
     METHODS.forEach(function (m) { vals["m_" + m[0]] = num(bm[m[0]]); });
-    openForm({ title: d ? "Ventas del " + d.sale_date.slice(8, 10) + "/" + d.sale_date.slice(5, 7) : "Registrar ventas de un día", values: vals,
+    // Un día que llenó la caja solo se ve: se rehace al cerrar la caja (guardarlo aquí cambiaba el total y sumaba el servicio dos veces)
+    var caja = !!(d && d.source === "pos"), otrosM = caja ? Object.keys(bm).filter(function (k) { return !METHODS.some(function (m) { return m[0] === k; }); }) : [];
+    otrosM.forEach(function (k) { vals["m_" + k] = num(bm[k]); });
+    openForm({ title: d ? "Ventas del " + d.sale_date.slice(8, 10) + "/" + d.sale_date.slice(5, 7) : "Registrar ventas de un día", values: vals, readOnly: caja,
       fields: [{ k: "sale_date", label: "Fecha", type: "date", req: true }, { k: "tickets", label: "Tickets (ventas)", type: "number", step: "1" }]
         .concat(METHODS.map(function (m) { return { k: "m_" + m[0], label: m[1] + " (" + PFX + ")", type: "number", step: "0.01" }; }))
+        .concat(otrosM.map(function (k) { return { k: "m_" + k, label: (k === "yummy" ? "Yummy" : k) + " (" + PFX + ")", type: "number", step: "0.01" }; }))
         .concat([{ k: "service_amount", label: "Servicio 10 % cobrado (" + PFX + ")", type: "number", step: "0.01" }, { k: "notes", label: "Notas", type: "area", full: true }]),
-      extra: '<p class="help" id="salePreview"></p>' + (items.length ? '<p class="muted">El detalle por plato (' + items.length + " platos) se conserva.</p>" : ""),
-      onInput: function () { var v = formValues(), t = METHODS.reduce(function (s2, m) { return s2 + v["m_" + m[0]]; }, 0); $("salePreview").textContent = "Total de ventas (sin servicio): " + money(t) + "."; },
+      extra: '<p class="help" id="salePreview"></p>' + (caja ? '<p class="muted">Este día viene de la caja: se rehace solo al cerrarla y aquí no se cambia. Lo cobrado por método incluye el servicio y las propinas.</p>'
+        : items.length ? '<p class="muted">El detalle por plato (' + items.length + " platos) se conserva.</p>" : ""),
+      onInput: caja ? function () { $("salePreview").textContent = "Total de ventas (sin servicio): " + money(num(d.total)) + "."; }
+        : function () { var v = formValues(), t = METHODS.reduce(function (s2, m) { return s2 + v["m_" + m[0]]; }, 0); $("salePreview").textContent = "Total de ventas (sin servicio): " + money(t) + "."; },
       validate: function (v) { if (!v.sale_date) return "Elige la fecha."; },
       onSave: function (v) {
         var methods = {}, total = 0; METHODS.forEach(function (m) { methods[m[0]] = v["m_" + m[0]]; total += v["m_" + m[0]]; });
@@ -2525,7 +2548,7 @@
           p_items: items.map(function (i) { return { name: i.dish_name, variant: i.variant, qty: num(i.qty), amount: num(i.amount) }; }) }))
           .then(function () { return d && d.sale_date !== v.sale_date ? q(sb.from("daily_sales").delete().eq("sale_date", d.sale_date)) : null; });
       },
-      onDelete: d && function () { return q(sb.from("daily_sales").delete().eq("sale_date", d.sale_date)); } });
+      onDelete: d && !caja && function () { return q(sb.from("daily_sales").delete().eq("sale_date", d.sale_date)); } });
   }
   $("addSale").addEventListener("click", function () { if (!S.attendance) return toast("Primero vuelve a ejecutar gestion.sql"); saleForm(null); });
   $("salesDays").addEventListener("click", function (e) { var tr = e.target.closest("[data-sale]"); if (!tr) return; var ym = $("salesMonth").value || ymNow();
@@ -2949,12 +2972,9 @@
     var lines = R.lines.filter(function (l) { return l.qty > 0; });
     if (lines.some(function (l) { return isNaN(lineCost(l, ingById(l.ingredient_id))); })) { toast("Revisa las unidades marcadas en rojo"); return; }
     var btn = this; btn.disabled = true;
-    q(sb.from("recipe_items").delete().eq("dish_id", R.dish.id).eq("variant", R.variant)).then(function () {
-      if (!lines.length) return;
-      return q(sb.from("recipe_items").insert(lines.map(function (l, i) {
-        return { dish_id: R.dish.id, variant: R.variant, ingredient_id: l.ingredient_id, qty: l.qty, unit: l.unit, position: i };
-      })));
-    }).then(function () { R.dirty = false; toast("Receta guardada"); return refresh(); })
+    // Un solo pedido, todo o nada: si algo falla, la receta queda como estaba (antes se borraba y luego se insertaba)
+    q(sb.rpc("recipe_save", { p_dish: R.dish.id, p_variant: R.variant, p_lines: lines.map(function (l) { return { ingredient_id: l.ingredient_id, qty: l.qty, unit: l.unit }; }) }))
+      .then(function () { R.dirty = false; toast("Receta guardada"); return refresh(); })
       .then(function () { openRecipe(R.dish, R.variant); })
       .catch(fail).then(function () { btn.disabled = false; });
   });
@@ -3016,6 +3036,8 @@
       var d = S.dishes.find(function (x) { return x.id === Number(row.dataset.pl); }); if (d) plRefreshInfo(row, d, by);
     });
   }
+  // Los guardados de un mismo plato van uno detrás de otro: con internet lento, dos precios cambiados seguidos no se pisan
+  var plCola = {};
   $("plList").addEventListener("change", function (e) {
     var row = e.target.closest(".dish-row"); if (!row) return;
     var d = S.dishes.find(function (x) { return x.id === Number(row.dataset.pl); }), patch; if (!d) return;
@@ -3023,17 +3045,22 @@
       var p = Math.round(parseFloat(e.target.value) * 100) / 100;
       if (!(p >= 0)) return toast("Precio no válido");
       if (e.target.classList.contains("vprice")) {
-        var vars = d.variants.map(function (v) { return Object.assign({}, v); });
-        vars[Number(e.target.dataset.i)].price = p;
+        // la fila completa: el precio que se ve en cada tamaño, no solo el que cambió
+        var vars = d.variants.map(function (v, i) {
+          var inp = row.querySelector('input.vprice[data-i="' + i + '"]'), x = inp ? Math.round(parseFloat(inp.value) * 100) / 100 : NaN;
+          return Object.assign({}, v, { price: x >= 0 ? x : Number(v.price) });
+        });
         patch = { variants: vars, price: Math.min.apply(null, vars.map(function (v) { return Number(v.price); })) };
       } else patch = { price: p };
     } else if (e.target.classList.contains("avail")) patch = { available: e.target.checked };
     else return;
-    q(sb.from("dishes").update(patch).eq("id", d.id)).then(function () {
-      Object.assign(d, patch);
-      toast("available" in patch ? d.name + (patch.available ? ": disponible" : ": agotado") : "Precio guardado: " + d.name);
-      if ("price" in patch) { plRefreshInfo(row, d, plSoldMap()); renderRecetas(); renderResumen(); }
-    }).catch(fail);
+    plCola[d.id] = (plCola[d.id] || Promise.resolve()).then(function () {
+      return q(sb.from("dishes").update(patch).eq("id", d.id)).then(function () {
+        Object.assign(d, patch);
+        toast("available" in patch ? d.name + (patch.available ? ": disponible" : ": agotado") : "Precio guardado: " + d.name);
+        if ("price" in patch) { plRefreshInfo(row, d, plSoldMap()); renderRecetas(); renderResumen(); }
+      }).catch(fail);
+    });
   });
   $("plList").addEventListener("click", function (e) {
     var b = e.target.closest("button.edit"); if (!b) return;
@@ -3652,7 +3679,7 @@
       : '<div class="empty">' + (L.length ? "Ningún cliente coincide." : "Aún no hay clientes.") + "</div>";
   }
   function cliForm(c) {
-    openForm({ title: c ? "Editar cliente" : "Nuevo cliente", values: c || { registered_at: new Date().toISOString().slice(0, 10) },
+    openForm({ title: c ? "Editar cliente" : "Nuevo cliente", values: c || { registered_at: hoyCcs() },
       fields: [
         { k: "name", label: "Nombre", req: true }, { k: "doc_id", label: "Cédula o RIF", ph: "V12345678" },
         { k: "phone", label: "Teléfono (WhatsApp)", ph: "04141234567" }, { k: "email", label: "Correo", type: "email" },
@@ -3747,7 +3774,9 @@
       sorted.slice(0, 400).map(function (x) {
         var r = rows[x.n - 1] || {}, l = LBL[x.st] || [x.st, ""];
         return "<tr><td class=\"n\">" + (x.n + 1) + "</td>" + keys.map(function (k) { return "<td>" + esc(r[k] || "") + "</td>"; }).join("") +
-          '<td><span class="pill ' + l[1] + '">' + l[0] + "</span>" + (x.st === "error" ? ' <span style="color:var(--danger)">' + esc(x.msg) + "</span>" : "") + "</td></tr>";
+          '<td><span class="pill ' + l[1] + '">' + l[0] + "</span>" + (x.st === "error" ? ' <span style="color:var(--danger)">' + esc(x.msg) + "</span>"
+            // lo que se entendió (cantidades y precios ya leídos: «1.000» es mil), si dice más que el nombre
+            : x.msg && x.msg !== r[keys[0]] ? ' <span class="muted">' + esc(x.msg) + "</span>" : "") + "</td></tr>";
       }).join("") + "</tbody></table>" + (sorted.length > 400 ? '<p class="muted">… y ' + (sorted.length - 400) + " filas más.</p>" : "");
   }
   $("impCheck").addEventListener("click", function () {
