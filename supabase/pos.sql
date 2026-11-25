@@ -233,9 +233,11 @@ create policy "manage pos_tables write" on public.pos_tables for all to authenti
   using (public.can_manage()) with check (public.can_manage());
 
 -- ---------------------------------------------------------------- Ayudas
+-- Tablets y caja. El dueño o un administrador también, pero solo con la verificación en dos pasos (revisión del 25/11):
+-- con solo su contraseña ya no pasa por tablet (leía clientes, cierres y tickets).
 create or replace function public.pos_is_device() returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce(public.staff_role(), '') in ('sala', 'dueño', 'admin', 'cajero')
+  select coalesce(public.staff_role(), '') in ('sala', 'cajero') or public.can_manage()
 $$;
 
 -- Comprueba dispositivo + PIN; devuelve el id del empleado o lanza un error.
@@ -1629,7 +1631,8 @@ create or replace function public.pos_report_next(p_min_age int default 0) retur
 language plpgsql security definer set search_path = public as $$
 declare espera int := greatest(coalesce(p_min_age, 0), 0);
 begin
-  if not (coalesce(auth.jwt() ->> 'role', '') = 'service_role' or coalesce(public.staff_role(), '') in ('impresora', 'dueño', 'admin')) then raise exception 'Sin permiso'; end if;
+  -- El puente, la función correo o Gestión; el dueño solo con la verificación en dos pasos (revisión del 25/11)
+  if not (coalesce(auth.jwt() ->> 'role', '') = 'service_role' or coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   if espera > 0 and coalesce((select sent_by from public.pos_reports where status = 'enviado' and sent_at is not null order by sent_at desc, id desc limit 1), '') <> 'servidor' then
     espera := 0;
   end if;
@@ -1645,7 +1648,7 @@ end $$;
 create or replace function public.pos_report_done(p_id bigint, p_ok boolean, p_error text default '') returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if not (coalesce(auth.jwt() ->> 'role', '') = 'service_role' or coalesce(public.staff_role(), '') in ('impresora', 'dueño', 'admin')) then raise exception 'Sin permiso'; end if;
+  if not (coalesce(auth.jwt() ->> 'role', '') = 'service_role' or coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   update public.pos_reports set status = case when p_ok then 'enviado' else 'error' end, attempts = attempts + 1, claimed_at = null,
     error = case when p_ok then '' else left(coalesce(p_error, ''), 300) end, sent_at = case when p_ok then now() end,
     sent_by = case when not p_ok then sent_by when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'servidor' else 'laptop' end
@@ -1854,7 +1857,7 @@ end $$;
 create or replace function public.pos_print_next(p_limit int default 10)
 returns setof public.pos_print_jobs language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce(public.staff_role(), '') not in ('impresora', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   -- Latido de la laptop (la tablet muestra «Laptop ●»): se anota cada 20 s como mucho, no en cada vuelta
   if coalesce(public.staff_role(), '') = 'impresora' then
     insert into public.pos_kv (key, value) values ('bridge_seen', jsonb_build_object('at', now()))
@@ -1868,7 +1871,7 @@ end $$;
 create or replace function public.pos_print_done(p_id bigint, p_ok boolean, p_error text default '')
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce(public.staff_role(), '') not in ('impresora', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   update public.pos_print_jobs set status = case when p_ok then 'impreso' else 'error' end, attempts = attempts + 1,
     error = case when p_ok then '' else left(coalesce(p_error, ''), 300) end, printed_at = case when p_ok then now() end
   where id = p_id;
@@ -2036,7 +2039,7 @@ create or replace function public.pos_incoming_push(p_rows jsonb)
 returns int language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
-  if coalesce(public.staff_role(), '') not in ('impresora', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   insert into public.pos_incoming (source, tx_id, amount, currency, payer, note, received_at)
   select x.source, x.tx_id, round(x.amount, 2), coalesce(x.currency, ''), left(coalesce(x.payer, ''), 80), left(coalesce(x.note, ''), 120), x.received_at
   from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) as x(source text, tx_id text, amount numeric, currency text, payer text, note text, received_at timestamptz)
@@ -2129,7 +2132,7 @@ end $$;
 create or replace function public.pos_incoming_checked(p_source text, p_error text default '')
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce(public.staff_role(), '') not in ('impresora', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   insert into public.pos_kv (key, value) values ('incoming_checked_' || p_source, to_jsonb(now()))
   on conflict (key) do update set value = excluded.value, updated_at = now();
   insert into public.pos_kv (key, value) values ('incoming_error_' || p_source, to_jsonb(coalesce(p_error, '')))
@@ -2284,7 +2287,7 @@ create or replace function public.pos_bridge_check(p_version int, p_info jsonb d
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare r record;
 begin
-  if coalesce(public.staff_role(), '') not in ('impresora', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   insert into public.pos_kv (key, value) values ('bridge_status', jsonb_build_object('version', p_version, 'at', now()) || coalesce(p_info, '{}'::jsonb))
   on conflict (key) do update set value = excluded.value, updated_at = now();
   select * into r from public.pos_bridge_releases where version > coalesce(p_version, 0) order by version desc limit 1;

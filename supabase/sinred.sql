@@ -52,7 +52,7 @@ declare e jsonb := p_entry; o jsonb := p_entry -> 'order'; uid text := p_entry -
   oid bigint; iid bigint; emp bigint; pin_ok boolean; at timestamptz; it record; d record; price numeric; n int := 0; svc numeric; note text := ''; done record;
   pid bigint; pname text; ppct numeric;
 begin
-  if coalesce(public.staff_role(), '') not in ('impresora', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
   select * into done from public.pos_offline_entries where uuid = uid;
   if done.uuid is not null then return jsonb_build_object('order_id', done.order_id, 'repetido', true); end if;
   emp := nullif(e ->> 'emp', '')::bigint;
@@ -121,7 +121,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare e jsonb := p_entry; uid text := p_entry ->> 'uuid'; tmp text := coalesce(p_entry -> 'order' ->> 'tmp', '');
   oid bigint; emp bigint; pin_ok boolean; at timestamptz; note text := ''; done record; st text; r jsonb := null; lines jsonb;
 begin
-  if coalesce(public.staff_role(), '') not in ('impresora', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
   if uid is null or uid !~ '^[A-Za-z0-9_-]{8,64}$' then raise exception 'Falta el identificador del cobro'; end if;
   select * into done from public.pos_offline_entries where uuid = uid;
   if done.uuid is not null then return jsonb_build_object('order_id', done.order_id, 'repetido', true); end if;

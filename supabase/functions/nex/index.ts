@@ -261,7 +261,7 @@ export async function runTool(
       const { data, error } = await db.from("cam_camaras").select("id,nombre,area,canal,solo_dueno,que_mirar").eq("activa", true).order("canal");
       const todas = (error ? [] : data ?? []) as Cam[];
       if (!todas.length) return { error: "Las cámaras todavía no están instaladas: cuando las configuren en Gestión podré mirar por ellas." };
-      const dueno = ["dueño", "admin"].includes(String(ctx.role ?? ""));
+      const dueno = ["dueño", "admin"].includes(String(ctx.role ?? ""));   // handler solo lo pasa con los dos pasos (aal2)
       const cams = todas.filter((c) => dueno || !c.solo_dueno);
       if (!cams.length) return { error: "Desde aquí no puedo mirar por las cámaras: eso lo ve el dueño." };
       const q = norm(String(input.camara ?? ""));
@@ -466,8 +466,15 @@ export async function handler(req: Request, env = Deno.env.toObject(), anthropic
   // 1) ¿Quién llama? Debe ser personal autorizado (cualquier rol, incluido «cocina»).
   const auth = req.headers.get("Authorization") ?? "";
   const asUser = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, { global: { headers: { Authorization: auth } } });
-  const { data: role, error: roleErr } = await asUser.rpc("staff_role");
-  if (roleErr || !role) return json({ error: "Sin acceso a Nex" }, 403);
+  const { data: staffRole, error: roleErr } = await asUser.rpc("staff_role");
+  if (roleErr || !staffRole) return json({ error: "Sin acceso a Nex" }, 403);
+  // Lo «solo dueño» (sus cámaras, la revisión de fotos) pide la verificación en dos pasos, como Gestión (revisión del
+  // 25/11): con solo la contraseña del dueño, Nex lo atiende como a cualquiera del personal.
+  let role = String(staffRole);
+  if (role === "dueño" || role === "admin") {
+    const { data: verificado } = await asUser.rpc("can_manage");
+    if (verificado !== true) role = "sin-dos-pasos";
+  }
 
   const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   let body: { action?: string; messages?: Anthropic.Beta.BetaMessageParam[]; employee_id?: number; foto_id?: number };
