@@ -316,7 +316,7 @@ $("repSend").addEventListener("click", function () {
 // ---------------------------------------------------------------- Cuentas del personal
 var tabSel = null;
 function openTabs() {
-  q(sb.rpc("pos_tabs_list")).then(function (t) {
+  rpc("pos_tabs_list").then(function (t) {   // con el PIN de quien cobra: sin él la base no da las deudas
     TABS = t || []; tabSel = null; show("tabPay", false);
     $("tabBody").innerHTML = TABS.map(function (x) {
       var over = num(x.balance) >= num(x.limit);

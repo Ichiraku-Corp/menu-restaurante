@@ -725,16 +725,21 @@ begin
   return r;
 end $$;
 
+-- Las tablets (sesión de sala, sin PIN) solo ven los pedidos abiertos y los de hoy, y del cliente solo lo que la caja usa
+-- para cobrar (nombre y teléfono): antes se recorrían todos los ids y se juntaban cédulas, teléfonos, correos y direcciones
+-- (revisión del 25/11). Gestión (dueño con dos pasos) ve todo.
 create or replace function public.pos_order(p_order bigint) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare r jsonb;
+declare r jsonb; jefe boolean := public.can_manage();
 begin
   if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
   select jsonb_build_object(
     'id', o.id, 'kind', o.kind, 'table_id', o.table_id, 'label', public.pos_order_label(o.id), 'status', o.status, 'day_number', o.day_number,
     'service_pct', o.service_pct, 'discount_reason', o.discount_reason, 'opened_at', o.opened_at, 'sello', o.sello,
     'customer', o.label, 'phone', o.phone, 'address', o.address, 'delivery_fee', o.delivery_fee, 'precuenta_at', o.precuenta_at,
-    'client', (select jsonb_build_object('id', c.id, 'name', c.name, 'doc_id', c.doc_id, 'phone', c.phone, 'email', c.email) from public.customers c where c.id = o.customer_id),
+    'client', (select jsonb_build_object('id', c.id, 'name', c.name, 'phone', c.phone)
+                      || case when jefe then jsonb_build_object('doc_id', c.doc_id, 'email', c.email) else '{}'::jsonb end
+               from public.customers c where c.id = o.customer_id),
     'opened_by', public.pos_emp_name(o.opened_by),
     'totals', (select to_jsonb(x) from public.pos_totals(o.id) x),
     'items', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -747,7 +752,9 @@ begin
     'payments', (select coalesce(jsonb_agg(jsonb_build_object('method', p.method, 'currency', p.currency, 'amount', p.amount,
                    'amount_ref', p.amount_ref, 'reference', p.reference, 'person', p.person) order by p.id), '[]'::jsonb)
                  from public.pos_payments p where p.order_id = o.id)
-  ) into r from public.pos_orders o where o.id = p_order;
+  ) into r from public.pos_orders o where o.id = p_order
+    and (jefe or o.status = 'abierta'
+         or (coalesce(o.closed_at, o.opened_at) at time zone 'America/Caracas')::date = (now() at time zone 'America/Caracas')::date);
   return r;
 end $$;
 
@@ -1460,6 +1467,9 @@ begin
   if not (public.pos_is_device() or public.can_manage()) then raise exception 'Sin permiso'; end if;
   select * into s from public.pos_sessions where id = coalesce(p_session, (select id from public.pos_sessions where status = 'abierta'));
   if s.id is null then return null; end if;
+  -- Las tablets solo ven el arqueo de la caja abierta (o el de la que pos_cash_close acaba de cerrar en esta misma
+  -- operación: su closed_at es now()). Los turnos anteriores, solo Gestión (revisión del 25/11).
+  if not public.can_manage() and s.status <> 'abierta' and s.closed_at is distinct from now() then raise exception 'Sin permiso'; end if;
   select jsonb_build_object(
     'id', s.id, 'status', s.status, 'opened_at', s.opened_at, 'closed_at', s.closed_at,
     'opened_by', public.pos_emp_name(s.opened_by), 'opening_usd', s.opening_usd, 'opening_bs', s.opening_bs,
@@ -1797,12 +1807,20 @@ begin
 end $$;
 
 -- ---- Cuentas del personal en caja
+-- Lo que debe cada persona, solo con el PIN de quien cobra (revisión del 25/11): antes cualquier tablet, sin PIN, leía las
+-- deudas de todo el personal. La versión sin PIN queda para una página vieja todavía abierta: devuelve la lista vacía.
 create or replace function public.pos_tabs_list() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', public.pos_emp_name(e.id), 'full_name', e.name,
+language sql stable set search_path = public as $$ select '[]'::jsonb $$;
+create or replace function public.pos_tabs_list(p_emp bigint, p_pin text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', public.pos_emp_name(e.id), 'full_name', e.name,
            'balance', public.pos_tab_balance(e.id), 'limit', e.tab_limit) order by public.pos_tab_balance(e.id) desc, e.name), '[]'::jsonb)
-  from public.employees e where public.pos_is_device() and (e.active or public.pos_tab_balance(e.id) <> 0)
-$$;
+          from public.employees e where e.active or public.pos_tab_balance(e.id) <> 0);
+end $$;
+revoke execute on function public.pos_tabs_list(bigint, text) from anon, public;
+grant execute on function public.pos_tabs_list(bigint, text) to authenticated;
 -- Abono a la cuenta de un empleado: entra a la caja (cuenta en el arqueo) y baja su saldo.
 create or replace function public.pos_tab_pay(p_emp bigint, p_pin text, p_tab bigint, p_payments jsonb, p_device text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
