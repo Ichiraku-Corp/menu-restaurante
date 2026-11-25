@@ -1425,9 +1425,21 @@ begin
 end $$;
 
 -- Rehace las ventas de un día en la gestión (Ventas e Inventario) a partir de los pedidos cobrados.
+-- Un día cargado a mano en Gestión (o por n8n) no se pisa (revisión del 25/11: uno cargado de noche con la fecha de
+-- mañana se borraba con el cierre siguiente): queda como está, con una nota de lo que cobró la caja ese día. Si se
+-- borra en Gestión, vuelve lo de la caja (disparador daily_sales_caja, abajo).
 create or replace function public.pos_sync_day(p_date date) returns void
 language plpgsql security definer set search_path = public as $$
+declare caja numeric;
 begin
+  if exists (select 1 from public.daily_sales where sale_date = p_date and source <> 'pos') then
+    select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) into caja from public.pos_orders o, public.pos_totals(o.id) t
+    where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date = p_date;
+    update public.daily_sales set notes = left(trim(regexp_replace(notes, '\s*\[Caja: [^]]*\]', '', 'g') || ' [Caja: también cobró Ref ' ||
+      replace(round(caja, 2)::text, '.', ',') || ' este día y no se sumó. Si este día era de la caja, bórralo y vuelve lo de la caja]'), 500)
+    where sale_date = p_date;
+    return;
+  end if;
   insert into public.daily_sales (sale_date, total, service_amount, by_method, tickets, source, notes, updated_at)
   select p_date,
     coalesce(sum(t.subtotal - t.discount + t.delivery), 0), coalesce(sum(t.service), 0),
@@ -1447,8 +1459,23 @@ begin
   from public.pos_items i join public.pos_orders o on o.id = i.order_id
   where o.status = 'cobrada' and i.status <> 'anulado' and (o.closed_at at time zone 'America/Caracas')::date = p_date
   group by i.dish_id, i.name, i.variant;
-  perform public.apply_sales_consumption(p_date);
+  -- la versión interna: el cierre se hace desde la cuenta «sala», «cajero» o la del dueño (con PIN de cajera)
+  perform public.inv_sales_consumption(p_date);
 end $$;
+-- Borrar en Gestión un día cargado a mano que también tiene pedidos cobrados en la caja: vuelve lo de la caja
+create or replace function public.daily_sales_caja() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.source <> 'pos' and exists (select 1 from public.pos_orders o where o.status = 'cobrada'
+       and o.closed_at >= (old.sale_date::timestamp at time zone 'America/Caracas') and o.closed_at < ((old.sale_date + 1)::timestamp at time zone 'America/Caracas')) then
+    perform public.pos_sync_day(old.sale_date);
+  end if;
+  return null;
+end $$;
+drop trigger if exists daily_sales_caja on public.daily_sales;
+create trigger daily_sales_caja after delete on public.daily_sales
+  for each row execute function public.daily_sales_caja();
+revoke execute on function public.daily_sales_caja() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- Reporte detallado del cierre (para el correo)
 alter table public.gestion_settings add column if not exists report_emails text not null default '';
@@ -1471,6 +1498,10 @@ revoke all on public.pos_reports from anon;
 create or replace function public.pos_session_report(p_session bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
   with s as (select * from public.pos_sessions where id = p_session),
+  -- «Hoy» y «el mes» son los del turno (el día en que se abrió) hasta su cierre: cerrar a las 00:15 del 01/12 cuenta
+  -- noviembre (revisión del 25/11)
+  dd as (select d1, greatest(d1, d2) d2 from (select (opened_at at time zone 'America/Caracas')::date d1,
+                                                     (coalesce(closed_at, now()) at time zone 'America/Caracas')::date d2 from s) x),
   o as (select o.*, t.subtotal, t.discount as disc, t.service, t.delivery, t.total from public.pos_orders o, public.pos_totals(o.id) t
         where o.session_id = p_session),
   it as (select i.*, o.status as ostatus, o.premio as opremio from public.pos_items i join o on o.id = i.order_id)
@@ -1523,12 +1554,11 @@ language sql stable security definer set search_path = public as $$
                    'method', p.method, 'amount', p.amount, 'amount_ref', p.amount_ref, 'at', p.created_at) order by p.created_at), '[]'::jsonb)
                  from public.pos_payments p where p.session_id = p_session and p.device <> 'Caja' and p.amount > 0),
     'tips', (select coalesce(sum(amount_ref), 0) from public.pos_payments where session_id = p_session and is_tip),
-    -- Lo vendido por Yummy en el mes del cierre (cada mes arranca de cero)
+    -- Lo vendido por Yummy en el mes del turno (cada mes arranca de cero)
     'yummy_mes', (select jsonb_build_object('ref', coalesce(round(sum(p.amount_ref), 2), 0), 'pedidos', count(distinct p.order_id))
-                  from public.pos_payments p join public.pos_orders yo on yo.id = p.order_id
+                  from public.pos_payments p join public.pos_orders yo on yo.id = p.order_id, dd
                   where p.method = 'yummy' and yo.status = 'cobrada'
-                    and date_trunc('month', yo.closed_at at time zone 'America/Caracas')
-                        = date_trunc('month', coalesce((select closed_at from s), now()) at time zone 'America/Caracas')),
+                    and (yo.closed_at at time zone 'America/Caracas')::date between date_trunc('month', dd.d1)::date and dd.d2),
     'outs', (select coalesce(jsonb_agg(jsonb_build_object('method', method, 'amount', -amount, 'reason', cash_out_reason, 'by', public.pos_emp_name(created_by), 'at', created_at) order by created_at), '[]'::jsonb)
              from public.pos_payments where session_id = p_session and cash_out_reason <> ''),
     'unverified', (select coalesce(jsonb_agg(jsonb_build_object('label', coalesce(public.pos_order_label(p.order_id), 'Abono'), 'method', p.method,
@@ -1538,8 +1568,8 @@ language sql stable security definer set search_path = public as $$
                'note', m.note, 'balance', public.pos_tab_balance(m.employee_id)) order by m.created_at), '[]'::jsonb)
              from public.pos_tab_moves m, s where m.kind in ('consumo', 'abono') and m.created_at between s.opened_at and coalesce(s.closed_at, now())),
     'tops', (select jsonb_build_object(
-               'day', public.pos_ranking(d, d), 'week', public.pos_ranking(date_trunc('week', d)::date, d), 'month', public.pos_ranking(date_trunc('month', d)::date, d))
-             from (select (coalesce((select closed_at from s), now()) at time zone 'America/Caracas')::date d) dd)
+               'day', public.pos_ranking(d1, d2), 'week', public.pos_ranking(date_trunc('week', d1)::date, d2), 'month', public.pos_ranking(date_trunc('month', d1)::date, d2))
+             from dd)
   )
 $$;
 
@@ -1581,13 +1611,15 @@ end $$;
 -- p_counted: {"efectivo_usd": 120, "efectivo_bs": 3500, "pago_movil": 15000, "punto_debito": 8000, ...} (en su moneda)
 create or replace function public.pos_cash_close(p_emp bigint, p_pin text, p_counted jsonb, p_notes text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare s record; sm jsonb; exp jsonb; body text; d date; k text; rcp text;
+declare s record; sm jsonb; exp jsonb; body text; d date; k text; rcp text; d1 date; d2 date;
   names jsonb := '{"efectivo_usd":"Efectivo $","zelle":"Zelle","binance":"Binance","paypal":"PayPal","efectivo_bs":"Efectivo Bs",
                    "pago_movil":"Pago movil","punto_debito":"Punto debito","punto_credito":"Punto credito","cuenta":"A cuenta","yummy":"Yummy (por cobrar)"}';
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   select * into s from public.pos_sessions where status = 'abierta' for update;
   if s.id is null then raise exception 'La caja no está abierta'; end if;
+  -- «Hoy», la semana y el mes de «Mejores vendedores» son los del turno, aunque se cierre después de medianoche
+  d1 := (s.opened_at at time zone 'America/Caracas')::date; d2 := greatest(d1, (now() at time zone 'America/Caracas')::date);
   if p_counted is not null and jsonb_typeof(p_counted) <> 'object' then raise exception 'El conteo no es válido'; end if;
   if exists (select 1 from jsonb_each(coalesce(p_counted, '{}'::jsonb)) e
              where e.key not like '\_%' and (jsonb_typeof(e.value) not in ('number', 'null')
@@ -1604,7 +1636,7 @@ begin
     into exp from jsonb_object_keys(names) m;
   update public.pos_sessions set status = 'cerrada', closed_at = now(), closed_by = p_emp, expected = exp,
     counted = (coalesce(p_counted, '{}'::jsonb) - '_inv') || jsonb_build_object('_inv',
-               public.pos_inv_close(p_counted -> '_inv', (select name from public.employees where id = p_emp), true)),
+               public.pos_inv_close(p_counted -> '_inv', p_emp::text, true)),
     notes = coalesce(p_notes, '') where id = s.id;
   body := '^CIERRE DE CAJA' || E'\n' || 'Apertura: ' || to_char(s.opened_at at time zone 'America/Caracas', 'DD/MM HH24:MI') ||
     ' ' || coalesce(public.pos_emp_name(s.opened_by), '') || E'\nCierre:   ' || public.pos_now_txt() || ' ' || coalesce(public.pos_emp_name(p_emp), '') ||
@@ -1635,12 +1667,12 @@ begin
       (select string_agg(public.pos_line(trim_scale((v ->> 'qty')::numeric)::text || ' ' || (v ->> 'premio'), 'Ref ' || public.pos_money((v ->> 'valor')::numeric)) ||
               E'\n  ' || coalesce(v ->> 'quien', ''), E'\n') from jsonb_array_elements(sm -> 'premios') v) else '' end ||
     case when coalesce(p_notes, '') <> '' then E'\n=\nNotas: ' || p_notes else '' end || E'\n=';
-  -- Mejores vendedores (día, semana y mes)
+  -- Mejores vendedores (día, semana y mes del turno)
   body := body || E'\n^MEJORES VENDEDORES\n' ||
     coalesce((select string_agg(case r.n when 1 then '1. ' when 2 then '2. ' else '3. ' end || public.pos_line(r.v ->> 'name', 'Ref ' || public.pos_money((r.v ->> 'sales')::numeric), 45), E'\n' order by r.n)
-              from (select v, row_number() over () n from jsonb_array_elements(public.pos_ranking((now() at time zone 'America/Caracas')::date, (now() at time zone 'America/Caracas')::date)) v limit 3) r), 'Sin ventas hoy') ||
-    E'\n' || public.pos_line('Lider de la semana', coalesce((public.pos_tops() -> 'week' -> 'rows' -> 0 ->> 'name') || ' Ref ' || public.pos_money((public.pos_tops() -> 'week' -> 'rows' -> 0 ->> 'sales')::numeric), '-')) ||
-    E'\n' || public.pos_line('Lider del mes', coalesce((public.pos_tops() -> 'month' -> 'rows' -> 0 ->> 'name') || ' Ref ' || public.pos_money((public.pos_tops() -> 'month' -> 'rows' -> 0 ->> 'sales')::numeric), '-')) || E'\n=';
+              from (select v, row_number() over () n from jsonb_array_elements(public.pos_ranking(d1, d2)) v limit 3) r), 'Sin ventas hoy') ||
+    E'\n' || public.pos_line('Lider de la semana', coalesce((public.pos_ranking(date_trunc('week', d1)::date, d2) -> 0 ->> 'name') || ' Ref ' || public.pos_money((public.pos_ranking(date_trunc('week', d1)::date, d2) -> 0 ->> 'sales')::numeric), '-')) ||
+    E'\n' || public.pos_line('Lider del mes', coalesce((public.pos_ranking(date_trunc('month', d1)::date, d2) -> 0 ->> 'name') || ' Ref ' || public.pos_money((public.pos_ranking(date_trunc('month', d1)::date, d2) -> 0 ->> 'sales')::numeric), '-')) || E'\n=';
   insert into public.pos_log (employee_id, action, detail) values (p_emp, 'cerrar_caja', jsonb_build_object('sesion', s.id));
   select trim(report_emails) into rcp from public.gestion_settings limit 1;
   if coalesce(rcp, '') <> '' then
@@ -1941,7 +1973,7 @@ begin
   for c in select * from jsonb_to_recordset(coalesce(p_counts, '[]'::jsonb)) as x(id bigint, qty numeric) loop
     if c.qty is null or c.qty < 0 then continue; end if;
     if not public.pos_num_ok(c.qty, 1e6) then raise exception 'Cantidad no válida'; end if;
-    perform public.register_movement(c.id::text, 'conteo', c.qty, null, 'Conteo desde caja', who, 'pos');
+    perform public.inv_move(c.id::text, 'conteo', c.qty, null, 'Conteo desde caja', p_emp, 'pos');
     n := n + 1;
   end loop;
   insert into public.pos_log (employee_id, action, detail) values (p_emp, 'conteo', jsonb_build_object('insumos', n));
@@ -2162,7 +2194,7 @@ begin
   for c in select * from jsonb_to_recordset(coalesce(p_items, '[]'::jsonb)) as x(id bigint, qty numeric) loop
     if c.qty is null or c.qty <= 0 then continue; end if;
     if not public.pos_num_ok(c.qty, 1e6) then raise exception 'Cantidad no válida'; end if;
-    perform public.register_movement(c.id::text, 'compra', c.qty, null, 'Llegó mercancía (caja)', who, 'pos');
+    perform public.inv_move(c.id::text, 'compra', c.qty, null, 'Llegó mercancía (caja)', p_emp, 'pos');
     n := n + 1;
   end loop;
   if p_photo is not null then
@@ -2184,7 +2216,9 @@ begin
     c := nullif(coalesce(p_counts, '{}'::jsonb) ->> r.id::text, '')::numeric;
     out := out || jsonb_build_object('id', r.id, 'name', r.name, 'unit', r.buy_unit, 'expected', case when r.inv_active then r.stock_qty end, 'counted', c, 'min', r.min_qty);
     if p_apply and c is not null and c >= 0 then
-      perform public.register_movement(r.id::text, 'conteo', c, null, 'Conteo al cerrar caja', p_who, 'pos');
+      -- p_who: el id de quien cierra (pos_cash_close); la versión interna, porque el cierre se hace con PIN desde cualquier equipo de caja
+      perform public.inv_move(r.id::text, 'conteo', c, null, 'Conteo al cerrar caja',
+        case when p_who ~ '^\d{1,18}$' then p_who::bigint else (select min(id) from public.employees where name = p_who) end, 'pos');
     end if;
   end loop;
   return out;
@@ -2382,8 +2416,13 @@ language sql stable security definer set search_path = public as $$
              from (select dia, count(*) n, sum(total) tot from o group by dia) x),
     'by_kind', (select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'orders', n, 'total', tot) order by tot desc), '[]'::jsonb)
                 from (select case when kind = 'delivery' and channel = 'yummy' then 'yummy' else kind end kind, count(*) n, sum(total) tot from o group by 1) x),
+    -- Lo cobrado por método, ya sin los vueltos; las propinas y los abonos del personal van aparte (revisión del 25/11:
+    -- un cobro de 15 con un billete de $20 contaba 20)
     'methods', (select coalesce(jsonb_agg(jsonb_build_object('method', method, 'count', n, 'amount', a, 'amount_ref', r) order by r desc), '[]'::jsonb)
-                from (select method, count(*) n, sum(amount) a, sum(amount_ref) r from pay where amount > 0 group by method) x),
+                from (select method, count(*) filter (where amount > 0) n, sum(amount) a, sum(amount_ref) r from pay
+                      where not is_tip and cash_out_reason = '' and not (order_id is null and tab_employee_id is not null) group by method) x),
+    'abonos', (select jsonb_build_object('count', count(*), 'amount_ref', coalesce(sum(amount_ref), 0))
+               from pay where order_id is null and tab_employee_id is not null and amount > 0),
     'delivery', (select jsonb_build_object('orders', count(*), 'fees', coalesce(sum(delivery_fee), 0)) from o where kind = 'delivery' and channel = 'propio' and delivery_fee > 0),
     'outs', (select coalesce(jsonb_agg(jsonb_build_object('at', created_at, 'method', method, 'amount', -amount, 'amount_ref', -amount_ref,
                'reason', cash_out_reason, 'by', public.pos_emp_name(created_by)) order by created_at), '[]'::jsonb)
@@ -2419,9 +2458,12 @@ create or replace function public.pos_week_queue() returns boolean
 language plpgsql security definer set search_path = public as $$
 declare nowc timestamp := now() at time zone 'America/Caracas'; d1 date; rcp text; kpis jsonb;
 begin
-  if not (coalesce(auth.jwt() ->> 'role', '') = 'service_role' or coalesce(public.staff_role(), '') in ('impresora', 'dueño', 'admin')) then raise exception 'Sin permiso'; end if;
+  -- La laptop entra como «impresora»; el dueño o el admin, solo con el segundo paso (2FA)
+  if not (coalesce(auth.jwt() ->> 'role', '') = 'service_role' or coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
   d1 := date_trunc('week', nowc)::date - 7;
   if extract(isodow from nowc) = 1 and extract(hour from nowc) < 8 then return false; end if;
+  -- La laptop (cada minuto) y la función «correo» (cada 5) pueden llegar a la vez: una espera a la otra y ve su resumen
+  perform pg_advisory_xact_lock(hashtext('pos_week_queue'));
   if exists (select 1 from public.pos_reports where data ->> 'kind' = 'semanal' and data ->> 'from' = d1::text) then return false; end if;
   if not exists (select 1 from public.pos_orders where status = 'cobrada'
                  and (closed_at at time zone 'America/Caracas')::date between d1 and d1 + 6) then return false; end if;

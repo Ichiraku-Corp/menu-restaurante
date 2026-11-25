@@ -67,8 +67,11 @@ begin
       from public.pos_orders o, public.pos_totals(o.id) t where o.status = 'cobrada' group by 1),
     tip as (select date_trunc('month', created_at at time zone 'America/Caracas')::date as m, sum(amount_ref) as tips_pos
             from public.pos_payments where is_tip group by 1),
+    -- Los días con pedidos cobrados en la caja ya cuentan en service_pos: su fila de Ventas no se suma otra vez
+    -- (aunque se haya guardado a mano desde Gestión; revisión del 25/11)
+    dcaja as (select distinct (closed_at at time zone 'America/Caracas')::date as d from public.pos_orders where status = 'cobrada'),
     hist as (select date_trunc('month', sale_date)::date as m, sum(service_amount) as service_hist, sum(total) as sales_hist
-             from public.daily_sales where source <> 'pos' group by 1),
+             from public.daily_sales where source <> 'pos' and sale_date not in (select d from dcaja where d is not null) group by 1),
     allm as (select m from ord union select m from tip union select m from hist union select month from public.svc_months)
     select coalesce(jsonb_agg(jsonb_build_object('month', a.m, 'orders', coalesce(ord.orders, 0), 'sales', coalesce(ord.sales, 0),
              'service_pos', coalesce(ord.service_pos, 0), 'tips_pos', coalesce(tip.tips_pos, 0),
@@ -108,7 +111,10 @@ begin
     'service_pos', (select coalesce(sum(t.service), 0) from public.pos_orders o, public.pos_totals(o.id) t
                     where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date between m and m_end),
     'tips_pos', (select coalesce(sum(amount_ref), 0) from public.pos_payments where is_tip and (created_at at time zone 'America/Caracas')::date between m and m_end),
-    'service_hist', (select coalesce(sum(service_amount), 0) from public.daily_sales where source <> 'pos' and sale_date between m and m_end),
+    'service_hist', (select coalesce(sum(ds.service_amount), 0) from public.daily_sales ds where ds.source <> 'pos' and ds.sale_date between m and m_end
+                       and not exists (select 1 from public.pos_orders o where o.status = 'cobrada'
+                                       and o.closed_at >= (ds.sale_date::timestamp at time zone 'America/Caracas')
+                                       and o.closed_at < ((ds.sale_date + 1)::timestamp at time zone 'America/Caracas'))),
     'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'kind', l.kind, 'employee_id', l.employee_id,
                 'label', coalesce(e.name, l.label), 'alias', case when e.id is not null then public.pos_emp_name(e.id) end,
                 'job', e.job_title, 'active', e.active, 'pct', l.pct, 'damages', l.damages, 'note', l.note,
