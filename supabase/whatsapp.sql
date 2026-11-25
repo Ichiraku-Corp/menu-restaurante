@@ -186,16 +186,22 @@ language sql immutable set search_path = public as $$
 $$;
 
 -- Valida los platos con los precios y la disponibilidad ACTUALES (nunca confía en lo que manda el cliente).
+-- Como la carta (revisión del 25/11): nada «solo-caja» (envases, bolsa) ni extras sueltos (van con su plato, en el local),
+-- y el precio con la promoción que vale ahora, con el mismo redondeo que la caja (pos_add).
 -- p_items: [{"dish_id": 1, "variant": "Gr", "option": "Fresa", "notes": "sin cebollín", "qty": 2}]
 create or replace function public.wa_check_items(p_items jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare it record; d record; price numeric; opt text; out jsonb := '[]'::jsonb;
+declare it record; d record; price numeric; opt text; out jsonb := '[]'::jsonb; ppct numeric;
 begin
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then raise exception 'El pedido está vacío'; end if;
   if jsonb_array_length(p_items) > 30 then raise exception 'Demasiados platos en un pedido'; end if;
   for it in select * from jsonb_to_recordset(p_items) as x(dish_id bigint, variant text, option text, notes text, qty numeric) loop
     select * into d from public.dishes where id = it.dish_id;
     if d.id is null then raise exception 'Plato no encontrado'; end if;
+    if 'solo-caja' = any (d.tags) then raise exception '% no está en la carta', d.name; end if;
+    if exists (select 1 from public.categories c where c.id = d.category_id and c.es_extra) then
+      raise exception '% es un extra: se pide con su plato en el local', d.name;
+    end if;
     if not d.available then raise exception '% está agotado', d.name; end if;
     if it.qty is null or it.qty <> trunc(it.qty) or it.qty < 1 or it.qty > 20 then raise exception 'Cantidad no válida para %', d.name; end if;
     price := d.price;
@@ -205,6 +211,8 @@ begin
     end if;
     opt := left(trim(coalesce(it.option, '')), 40);
     if opt <> '' and not (opt = any (d.options)) then raise exception 'Opción no válida para %', d.name; end if;
+    ppct := (select x.percent from public.promo_de(d.id) x);
+    if ppct is not null then price := round(price * (1 - ppct / 100), 2); end if;
     out := out || jsonb_build_object('dish_id', d.id, 'name', d.name, 'variant', coalesce(it.variant, ''), 'option', opt,
                                      'notes', left(trim(coalesce(it.notes, '')), 120), 'qty', it.qty, 'unit_price', price);
   end loop;
@@ -253,14 +261,30 @@ $$;
 
 -- ---------------------------------------------------------------- Carta (público)
 -- Guarda el carrito de la carta y devuelve un código corto que el cliente manda por WhatsApp.
+-- Tope por cliente (revisión del 25/11), además del de todos: un curioso solo ya no llena el tope de 60 por minuto y deja
+-- a los demás sin pedir. La carta todavía no conoce el teléfono (llega después, por WhatsApp), así que el cliente es la
+-- dirección de internet que pasa PostgREST (20 cada 10 minutos: varios clientes pueden salir por la misma dirección de su
+-- operadora móvil). Se guarda solo su huella (client_hash), y solo esos 10 minutos.
+alter table public.wa_carts add column if not exists client_hash text not null default '';
+create index if not exists wa_carts_client on public.wa_carts (client_hash, created_at) where client_hash <> '';
 create or replace function public.wa_cart_create(p_items jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare items jsonb; new_code text; alphabet text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; i int; tries int := 0;
+declare items jsonb; new_code text; alphabet text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; i int; tries int := 0; h jsonb; quien text;
 begin
   -- Freno contra abusos: muchos carritos en un minuto desde cualquier lado.
   if (select count(*) from public.wa_carts where created_at > now() - interval '1 minute') >= 60 then
     raise exception 'Demasiados pedidos seguidos. Intenta en un minuto.';
   end if;
+  begin h := nullif(current_setting('request.headers', true), '')::jsonb; exception when others then h := null; end;
+  quien := coalesce(nullif(trim(h ->> 'cf-connecting-ip'), ''), nullif(trim(h ->> 'x-real-ip'), ''),
+                    nullif(trim(split_part(h ->> 'x-forwarded-for', ',', 1)), ''), '');
+  if quien <> '' then
+    quien := md5('wa_carts:' || quien);
+    if (select count(*) from public.wa_carts where client_hash = quien and created_at > now() - interval '10 minutes') >= 20 then
+      raise exception 'Hiciste muchos pedidos seguidos. Intenta en unos minutos.';
+    end if;
+  end if;
+  update public.wa_carts set client_hash = '' where client_hash <> '' and created_at <= now() - interval '10 minutes';
   items := public.wa_check_items(p_items);
   delete from public.wa_carts where expires_at < now() - interval '7 days';
   loop
@@ -270,7 +294,7 @@ begin
     tries := tries + 1;
     if tries > 10 then raise exception 'No se pudo crear el pedido, intenta de nuevo'; end if;
   end loop;
-  insert into public.wa_carts (code, items, subtotal) values (new_code, items, public.wa_items_total(items));
+  insert into public.wa_carts (code, items, subtotal, client_hash) values (new_code, items, public.wa_items_total(items), quien);
   return jsonb_build_object('code', new_code, 'subtotal', public.wa_items_total(items));
 end $$;
 
