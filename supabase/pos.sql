@@ -1786,9 +1786,14 @@ begin
     insert into public.pos_kv (key, value) values ('bridge_seen', jsonb_build_object('at', now()))
     on conflict (key) do update set value = excluded.value, updated_at = now() where pos_kv.updated_at < now() - interval '20 seconds';
   end if;
-  return query select * from public.pos_print_jobs
-    where (status = 'pendiente' or (status = 'error' and attempts < 20)) and created_at > now() - interval '1 day'
-    order by id limit greatest(1, least(coalesce(p_limit, 10), 50));
+  -- Cada impresora con su propia fila (hasta p_limit trabajos de cada una): una impresora apagada no tapa a las demás.
+  -- Las comandas de cocina nunca se dan por perdidas: se reintentan hasta que salgan; lo demás, hasta 20 intentos.
+  return query select * from public.pos_print_jobs where id in (
+      select x.id from (select j.id, row_number() over (partition by j.printer order by j.id) n from public.pos_print_jobs j
+                        where (j.status = 'pendiente' or (j.status = 'error' and (j.printer = 'cocina' or j.attempts < 20)))
+                          and j.created_at > now() - interval '1 day') x
+      where x.n <= greatest(1, least(coalesce(p_limit, 10), 50)))
+    order by id;
 end $$;
 
 create or replace function public.pos_print_done(p_id bigint, p_ok boolean, p_error text default '')
@@ -1799,6 +1804,21 @@ begin
     error = case when p_ok then '' else left(coalesce(p_error, ''), 300) end, printed_at = case when p_ok then now() end
   where id = p_id;
 end $$;
+
+-- «Reimprimir lo que no salió» (aviso de la impresora en las tablets): lo que dio error en las últimas 2 horas vuelve a la cola
+-- desde cero, también lo que ya se había dejado tras 20 intentos (las comandas de cocina nunca se dejan: salen solas).
+create or replace function public.pos_print_retry(p_emp bigint, p_pin text) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  update public.pos_print_jobs set status = 'pendiente', attempts = 0 where status = 'error' and created_at > now() - interval '2 hours';
+  get diagnostics n = row_count;
+  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'reimprimir', jsonb_build_object('trabajos', n));
+  return n;
+end $$;
+revoke execute on function public.pos_print_retry(bigint, text) from anon, public;
+grant execute on function public.pos_print_retry(bigint, text) to authenticated;
 
 -- ---------------------------------------------------------------- PIN (dueño/admin desde Gestión, o n8n)
 create or replace function public.pos_set_pin(p_emp bigint, p_pin text) returns void

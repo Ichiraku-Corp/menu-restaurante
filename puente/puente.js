@@ -468,25 +468,63 @@ function queuePrint(p, body) {
   printChain = job.catch(() => {});
   return job;
 }
+// Trabajos ya impresos (de los últimos 2 días), anotados en un archivo: si se pierde la confirmación a Supabase
+// (pos_print_done), el trabajo vuelve en la próxima vuelta, pero no se imprime otra vez: solo se reintenta la confirmación.
+const PRINTED_FILE = path.join(DIR, "impresos.txt"), PRINTED_DAYS = 2;
+let printed = null;
+function printedMap() {
+  if (printed) return printed;
+  printed = new Map();
+  try {
+    for (const l of fs.readFileSync(PRINTED_FILE, "utf8").split("\n")) { const [id, at] = l.trim().split(" ").map(Number); if (id > 0) printed.set(id, at || 0); }
+  } catch (e) { /* todavía no hay archivo */ }
+  printedPrune();
+  return printed;
+}
+// Se guardan solo los de los últimos 2 días (la cola no devuelve trabajos de más de un día)
+function printedPrune() {
+  const old = Date.now() - PRINTED_DAYS * 86400e3; let n = 0;
+  for (const [id, at] of printed) if (at < old) { printed.delete(id); n++; }
+  if (n) try { fs.writeFileSync(PRINTED_FILE, [...printed].map(([id, at]) => id + " " + at + "\n").join("")); } catch (e) { /* se reintenta la próxima vez */ }
+}
+function markPrinted(id) {
+  const m = printedMap(), now = Date.now(); m.set(id, now);
+  try { fs.appendFileSync(PRINTED_FILE, id + " " + now + "\n"); } catch (e) { log("ERROR: no se pudo anotar el trabajo impreso #" + id + ": " + e.message); }
+  if (m.size % 500 === 0) printedPrune();
+}
 let lastOnline = 0; // última vez que Supabase respondió
 let busy = false, lastErr = "";
+const PRINTER_NAME = { cocina: "Cocina", caja: "Caja", edo: "Edo" };
+const printerDown = new Set();   // impresoras que fallaron en la vuelta anterior
 async function tick() {
   if (busy) return; busy = true;
   try {
     const jobs = await rpc("pos_print_next", { p_limit: 10 });
     lastOnline = Date.now();
-    for (const j of jobs || []) {
-      const p = (cfg.printers || {})[j.printer];
-      if (!p) { await rpc("pos_print_done", { p_id: j.id, p_ok: false, p_error: `No hay impresora «${j.printer}» en config.json` }); continue; }
-      try {
-        await queuePrint(p, j.body); // con pausa entre tickets: que la impresora termine antes del siguiente
+    // Si una impresora falla, sus trabajos esperan (en orden) a la próxima vuelta y se sigue con las demás.
+    // Las que fallaron en la vuelta anterior se prueban al final, para no hacer esperar a las que funcionan.
+    const list = (jobs || []).slice().sort((a, b) => (printerDown.has(a.printer) - printerDown.has(b.printer)) || (a.id - b.id));
+    const down = new Set();
+    for (const j of list) {
+      if (down.has(j.printer)) continue;
+      if (printedMap().has(j.id)) {   // ya salió, pero Supabase no se enteró: solo se reintenta la confirmación
         await rpc("pos_print_done", { p_id: j.id, p_ok: true });
-        log(`Impreso #${j.id} en ${j.printer}`);
-      } catch (e) {
-        await rpc("pos_print_done", { p_id: j.id, p_ok: false, p_error: e.message }).catch(() => {});
-        log(`ERROR #${j.id} (${j.printer}): ${e.message}`);
-        break; // reintenta en la próxima vuelta, en orden
+        log(`Confirmado #${j.id} en ${j.printer} (ya estaba impreso)`);
+        continue;
       }
+      const p = (cfg.printers || {})[j.printer];
+      let err = p ? "" : `No hay impresora «${j.printer}» en config.json`;
+      if (p) { try { await queuePrint(p, j.body); } catch (e) { err = e.message || String(e); } } // con pausa entre tickets: que la impresora termine antes del siguiente
+      if (err) {
+        down.add(j.printer); printerDown.add(j.printer);
+        await rpc("pos_print_done", { p_id: j.id, p_ok: false, p_error: (PRINTER_NAME[j.printer] || j.printer) + ": " + err }).catch(() => {});
+        log(`ERROR #${j.id} (${j.printer}): ${err}`);
+        continue;
+      }
+      printerDown.delete(j.printer);
+      markPrinted(j.id);
+      await rpc("pos_print_done", { p_id: j.id, p_ok: true });   // si esto falla, la próxima vuelta solo reintenta la confirmación
+      log(`Impreso #${j.id} en ${j.printer}`);
     }
     if (lastErr) { log("Conexión recuperada"); lastErr = ""; }
   } catch (e) {
@@ -1234,4 +1272,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { tick, camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
