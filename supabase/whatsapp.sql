@@ -545,8 +545,10 @@ end $$;
 
 -- ---------------------------------------------------------------- Caja (tablet o laptop, con PIN)
 -- Pedidos por aceptar, reservas pendientes y conversaciones sin leer.
+-- «volatile» (revisión del 25/11): PostgREST corre las «stable» en solo lectura (también por POST) y ahí los PIN equivocados
+-- no se anotaban; pos_auth ya no revisa PIN en solo lectura.
 create or replace function public.wa_pending(p_emp bigint, p_pin text) returns jsonb
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 begin
   perform public.pos_auth(p_emp, p_pin);
   return jsonb_build_object(
@@ -649,7 +651,7 @@ end $$;
 
 -- ---------------------------------------------------------------- Bandeja (caja, con PIN)
 create or replace function public.wa_inbox(p_emp bigint, p_pin text, p_limit int default 50) returns jsonb
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$   -- volatile: como wa_pending
 begin
   perform public.pos_auth(p_emp, p_pin);
   return coalesce((select jsonb_agg(x order by (x ->> 'last_msg_at')::timestamptz desc) from (

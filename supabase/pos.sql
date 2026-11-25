@@ -266,23 +266,88 @@ exception when others then null;  -- en una consulta de solo lectura no se puede
 end $$;
 revoke execute on function public.pos_pin_frenado(), public.pos_pin_fallo() from anon, public, authenticated;
 
+-- Tope por persona que no se borra solo (revisión del 25/11). El freno de arriba es de todas las tablets y se levanta
+-- solo al minuto. Además, cada persona lleva la cuenta de sus PIN equivocados SEGUIDOS en secuencias suyas (que tampoco
+-- se deshacen con el error): al décimo error seguido queda bloqueada 15 minutos y, mientras no acierte, después solo
+-- puede probar un PIN cada 15 minutos. Vuelve a cero al acertar o cuando el dueño le pone un PIN nuevo. Repetir el mismo
+-- PIN equivocado de la vez anterior no cuenta: no le dice nada nuevo a quien prueba PIN, y así una tablet que se quedó con
+-- el PIN viejo y sigue llamando sola no bloquea a la persona. ichiraku.pin_tope cambia el tope de 10 (la base de pruebas lo sube).
+create or replace function public.pos_pin_contador(p_emp bigint) returns void
+language plpgsql volatile security definer set search_path = public as $$
+declare s text;
+begin
+  if p_emp is null then return; end if;
+  foreach s in array array['pos_pin_seguidos_' || p_emp, 'pos_pin_espera_' || p_emp, 'pos_pin_ultimo_' || p_emp] loop
+    if to_regclass('public.' || s) is null then execute format('create sequence public.%I', s); end if;
+    execute format('revoke all on sequence public.%I from anon, authenticated, public', s);
+  end loop;
+end $$;
+
+-- Revisa el PIN de una persona contando el intento: 'ok', 'mal' o 'bloqueada' (entonces ni se mira el PIN).
+create or replace function public.pos_pin_probar(p_emp bigint, p_pin text) returns text
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare n regclass; t regclass; u regclass;
+  tope int := coalesce(nullif(current_setting('ichiraku.pin_tope', true), ''), '10')::int;
+  ahora bigint := extract(epoch from clock_timestamp())::bigint; a bigint := 0; ok boolean; h text; k bigint;
+begin
+  -- Quien tiene PIN pero todavía no tiene contador (no se corrió el bloque de abajo): se le crea aquí. Solo a personas
+  -- con PIN, para que nadie llene la base de secuencias probando ids.
+  if to_regclass('public.pos_pin_ultimo_' || p_emp) is null and exists (select 1 from public.employees where id = p_emp and pos_pin_hash is not null) then
+    begin perform public.pos_pin_contador(p_emp); exception when others then null; end;
+  end if;
+  -- El PIN probado como número, atado al PIN vigente: si el dueño se lo cambia (o la persona está inactiva) no coincide
+  select e.pos_pin_hash into h from public.employees e where e.id = p_emp and e.active;
+  k := case when h is not null and coalesce(p_pin, '') ~ '^[0-9]{4}$' then p_pin::int + 1 + 10001::bigint * (hashtext(h) & 1048575) end;
+  n := to_regclass('public.pos_pin_seguidos_' || p_emp); t := to_regclass('public.pos_pin_espera_' || p_emp);
+  u := to_regclass('public.pos_pin_ultimo_' || p_emp);
+  if n is null or t is null or u is null then n := null; end if;
+  if n is not null and k = coalesce(pg_sequence_last_value(u), 0) then return 'mal'; end if;   -- el mismo PIN equivocado otra vez
+  if n is not null then
+    a := nextval(n);                                        -- intentos seguidos sin acertar, contando este
+    if a > tope then
+      if ahora < coalesce(pg_sequence_last_value(t), 0) then return 'bloqueada'; end if;
+      perform setval(t, ahora + 900);                       -- pasó la espera: prueba este y el siguiente en 15 minutos
+    end if;
+  end if;
+  select exists (select 1 from public.employees e where e.id = p_emp and e.active and e.pos_pin_hash is not null
+                 and e.pos_pin_hash = extensions.crypt(coalesce(p_pin, ''), e.pos_pin_hash)) into ok;
+  if n is not null then
+    if ok then perform setval(n, 1, false), setval(u, 1, false);   -- acertó: vuelve a cero
+    else
+      if k is not null then perform setval(u, k); end if;
+      if a = tope then perform setval(t, ahora + 900); end if;      -- el décimo error seguido: 15 minutos de espera
+    end if;
+  end if;
+  return case when ok then 'ok' else 'mal' end;
+end $$;
+revoke execute on function public.pos_pin_contador(bigint), public.pos_pin_probar(bigint, text) from anon, public, authenticated;
+do $$
+declare e bigint;
+begin
+  for e in select id from public.employees where pos_pin_hash is not null loop perform public.pos_pin_contador(e); end loop;
+end $$;
+
 -- «volatile» (revisión del 25/11): llamada sola, una función «stable» corre en modo de solo lectura y el freno de PIN no
--- podía anotar los intentos fallidos
+-- podía anotar los intentos fallidos.
+-- Por GET (o por POST a una función «stable») PostgREST abre la transacción en solo lectura: ahí un PIN equivocado no se
+-- puede anotar y se podían probar los 10.000 sin freno. Sin poder anotar el intento, no se revisa el PIN.
 create or replace function public.pos_auth(p_emp bigint, p_pin text) returns bigint
 language plpgsql volatile security definer set search_path = public, extensions as $$
 begin
+  if current_setting('transaction_read_only') = 'on' then raise exception 'El PIN no se revisa en una consulta de solo lectura'; end if;
   if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
   if public.pos_pin_frenado() then raise exception 'Demasiados PIN equivocados en las tablets: espera un minuto y vuelve a entrar.'; end if;
   -- Mismo tope que la pantalla: 5 PIN equivocados de una persona en 10 minutos
   if (select count(*) from public.pos_log where employee_id = p_emp and action = 'pin_fallido' and at > now() - interval '10 minutes') >= 5 then
     raise exception 'Demasiados intentos. Espera 10 minutos.';
   end if;
-  if not exists (select 1 from public.employees e where e.id = p_emp and e.active and e.pos_pin_hash is not null
-                 and e.pos_pin_hash = extensions.crypt(coalesce(p_pin, ''), e.pos_pin_hash)) then
-    perform public.pos_pin_fallo();
-    raise exception 'PIN incorrecto. Vuelve a entrar.';
-  end if;
-  return p_emp;
+  case public.pos_pin_probar(p_emp, p_pin)
+    when 'ok' then return p_emp;
+    when 'bloqueada' then raise exception 'Demasiados PIN equivocados seguidos: espera 15 minutos o pide al dueño un PIN nuevo.';
+    else
+      perform public.pos_pin_fallo();
+      raise exception 'PIN incorrecto. Vuelve a entrar.';
+  end case;
 end $$;
 
 -- Solo quien tenga «puede cobrar» (Gestión → Personal) cobra, descuenta, anula pedidos y abre/cierra caja.
@@ -501,13 +566,16 @@ $$;
 
 create or replace function public.pos_check_pin(p_emp bigint, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
-declare fails int; ok boolean;
+declare fails int; ok boolean; r text;
 begin
+  -- Como pos_auth: en una consulta de solo lectura (GET) no se revisa el PIN
+  if current_setting('transaction_read_only') = 'on' then raise exception 'El PIN no se revisa en una consulta de solo lectura'; end if;
   if not public.pos_is_device() then return jsonb_build_object('ok', false, 'error', 'Este dispositivo no está autorizado'); end if;
   select count(*) into fails from public.pos_log where employee_id = p_emp and action = 'pin_fallido' and at > now() - interval '10 minutes';
   if fails >= 5 then return jsonb_build_object('ok', false, 'error', 'Demasiados intentos. Espera 10 minutos.'); end if;
-  select exists (select 1 from public.employees e where e.id = p_emp and e.active and e.pos_pin_hash is not null
-                 and e.pos_pin_hash = extensions.crypt(coalesce(p_pin, ''), e.pos_pin_hash)) into ok;
+  r := public.pos_pin_probar(p_emp, p_pin);   -- el tope por persona (pos_auth) vale también aquí
+  if r = 'bloqueada' then return jsonb_build_object('ok', false, 'error', 'Demasiados PIN equivocados seguidos: espera 15 minutos o pide al dueño un PIN nuevo.'); end if;
+  ok := r = 'ok';
   insert into public.pos_log (employee_id, action) values (p_emp, case when ok then 'entrada' else 'pin_fallido' end);
   return case when ok then jsonb_build_object('ok', true, 'name', public.pos_emp_name(p_emp),
                                               'can_charge', (select pos_can_charge from public.employees where id = p_emp))
@@ -523,6 +591,8 @@ create or replace function public.pos_pin_login(p_pin text, p_entrar boolean def
 language plpgsql security definer set search_path = public, extensions as $$
 declare fails int; ids bigint[];
 begin
+  -- Por GET (solo lectura) los PIN sin dueño no se anotaban y se probaban los 10.000 en minutos (revisión del 25/11)
+  if current_setting('transaction_read_only') = 'on' then raise exception 'El PIN no se revisa en una consulta de solo lectura'; end if;
   if not public.pos_is_device() then return jsonb_build_object('ok', false, 'error', 'Este dispositivo no está autorizado'); end if;
   if coalesce(p_pin, '') !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'error', 'PIN incorrecto'); end if;
   select count(*) into fails from public.pos_log where employee_id is null and action = 'pin_fallido' and at > now() - interval '10 minutes';
@@ -536,6 +606,10 @@ begin
   if array_length(ids, 1) > 1 then return jsonb_build_object('ok', false, 'elegir', true, 'error', 'Ese PIN lo tienen dos personas: toca tu nombre'); end if;
   select count(*) into fails from public.pos_log where employee_id = ids[1] and action = 'pin_fallido' and at > now() - interval '10 minutes';
   if fails >= 5 then return jsonb_build_object('ok', false, 'error', 'Demasiados intentos. Espera 10 minutos.'); end if;
+  -- El tope por persona también vale aquí (y acertar lo deja en cero)
+  if public.pos_pin_probar(ids[1], p_pin) = 'bloqueada' then
+    return jsonb_build_object('ok', false, 'error', 'Demasiados PIN equivocados seguidos: espera 15 minutos o pide al dueño un PIN nuevo.');
+  end if;
   if coalesce(p_entrar, true) then insert into public.pos_log (employee_id, action) values (ids[1], 'entrada'); end if;
   return jsonb_build_object('ok', true, 'id', ids[1], 'name', public.pos_emp_name(ids[1]),
                             'can_charge', (select pos_can_charge from public.employees where id = ids[1]));
@@ -1811,6 +1885,11 @@ begin
     raise exception 'Ese PIN ya lo usa otra persona: elige otro';
   end if;
   update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 8)) where id = p_emp;
+  -- PIN nuevo: su contador de PIN equivocados seguidos empieza de cero (así el dueño la desbloquea)
+  if found then
+    perform public.pos_pin_contador(p_emp);
+    perform setval(('public.pos_pin_seguidos_' || p_emp)::regclass, 1, false), setval(('public.pos_pin_ultimo_' || p_emp)::regclass, 1, false);
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------- Delivery

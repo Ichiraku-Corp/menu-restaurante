@@ -64,6 +64,9 @@ de caja**. La factura fiscal se hace a mano hasta que llegue la factura electró
   la laptop debe estar en la misma red (cocina 192.168.1.100, caja 192.168.0.20).
 - **Sin tasa del día:** Caja → «Escribir tasa» (la del euro BCV).
 - **Alguien olvidó su PIN:** el dueño le pone uno nuevo en Gestión → Nómina.
+- **«Demasiados PIN equivocados seguidos: espera 15 minutos»:** tras 10 PIN equivocados seguidos de una misma persona
+  (en la tablet o probando contra la base), esa persona queda bloqueada 15 minutos y después solo puede probar uno cada
+  15 minutos hasta que acierte. Si es ella de verdad, el dueño le pone un PIN nuevo en Gestión → Nómina (su cuenta vuelve a cero).
 
 ## Actualizaciones automáticas del puente
 
