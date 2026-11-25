@@ -88,9 +88,10 @@
         (o.others && Object.keys(o.others).length ? '<div class="others">También lleva: ' + Object.keys(o.others).map(function (k) { return esc(k) + " <b>" + Number(o.others[k]) + "</b>"; }).join(" · ") + "</div>" : "") +
         (o.pack && o.pack.length ? '<div class="others pack">Empacar: ' + o.pack.map(esc).join(" · ") + "</div>" : "") +
         (o.items.length > 1 ? '<button type="button" class="allready" data-all="' + o.id + '">Todo listo ✓</button>' : "") + "</section>";
-    }).join("") : '<p class="empty">No hay comandas pendientes 🍜</p>';
+    }).join("") : '<div class="vacia"><img src="assets/shibu/pequeno-06-pulgar-arriba.webp" alt="" width="310" height="560">' +
+      "<p><b>¡Cocina al día!</b>No hay comandas pendientes. Las nuevas salen aquí apenas las envíen desde la sala.</p></div>";
     var t = (data && data.today) || {};
-    $("stats").textContent = (t.count ? "Hoy: " + t.count + " platos · promedio " + String(t.avg).replace(".", ",") + " min" : "Hoy: sin platos listos todavía") +
+    $("stats").textContent = (t.count ? "Hoy: " + t.count + (Number(t.count) === 1 ? " plato" : " platos") + " · promedio " + String(t.avg).replace(".", ",") + " min" : "Hoy: sin platos listos todavía") +
       (orders.length ? " · " + orders.length + " comanda" + (orders.length === 1 ? "" : "s") + " en cola" : "");
     var rec = (data && data.recent) || [];
     $("recent").innerHTML = rec.length ? "Listos: " + rec.map(function (r) {

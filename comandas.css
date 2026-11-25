@@ -1,50 +1,84 @@
-/* Pantalla de cocina: letras grandes y colores fuertes para leer de lejos */
-:root { --bg:#14110f; --card:#221d1a; --line:#3a322d; --text:#fff8f1; --muted:#c9b8aa; --ok:#4fc27e; --warn:#f0a43a; --bad:#ff5f56; --accent:#e5206b; }
+/* Pantalla de cocina: letras grandes y colores fuertes para leer de lejos, con la marca «Pop dulce» (fondo Azul Noche,
+   letra Poppins y el logo). El semáforo del tiempo de cada comanda no cambia: verde, ámbar a los 10 min y rojo a los 20. */
+@font-face { font-family:"Poppins"; font-weight:500; font-display:swap; src:url(assets/fuentes/poppins-500.woff2) format("woff2"); }
+@font-face { font-family:"Poppins"; font-weight:600; font-display:swap; src:url(assets/fuentes/poppins-600.woff2) format("woff2"); }
+@font-face { font-family:"Poppins"; font-weight:700; font-display:swap; src:url(assets/fuentes/poppins-700.woff2) format("woff2"); }
+@font-face { font-family:"Poppins"; font-weight:800; font-display:swap; src:url(assets/fuentes/poppins-800.woff2) format("woff2"); }
+@font-face { font-family:"Poppins"; font-weight:900; font-display:swap; src:url(assets/fuentes/poppins-900.woff2) format("woff2"); }
+:root { --bg:#0E1530; --head:#121B40; --card:#18234D; --line:#2F3C77; --sombra:#070C26; --text:#FFFFFF; --muted:#AEB6DA;
+  --ok:#4fc27e; --warn:#f0a43a; --bad:#ff5f56; --accent:#EA5BA6; --accent-txt:#C8327F; --rosa-txt:#FF8CC8; --oro:#FFC928;
+  --dango:#EC6EA0; --imo:#F5BE14; --miso:#F38C32; }
 * { box-sizing:border-box; }
 .hidden { display:none !important; }
-html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:18px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html, body { margin:0; height:100%; }
+body { background:var(--bg) radial-gradient(rgba(234,91,166,.15) 1.4px, transparent 1.8px) 0 0 / 22px 22px; color:var(--text);
+  font:500 18px/1.35 "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
 button { font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .muted { color:var(--muted); }
 .err { color:var(--bad); }
-.login { max-width:380px; margin:12vh auto; padding:24px; background:var(--card); border-radius:18px; display:grid; gap:10px; }
-.login h1 { margin:0; }
-.login input { font:inherit; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
-.primary { background:var(--accent); color:#fff; border:0; border-radius:12px; padding:14px; font-weight:800; }
-.ghost { background:transparent; color:var(--text); border:1.5px solid var(--line); border-radius:999px; padding:6px 14px; font-weight:700; }
+/* Entrar (una sola vez en este equipo) */
+.login { max-width:400px; margin:6vh auto; padding:24px; background:var(--card); border:3px solid var(--line); border-radius:24px; box-shadow:6px 7px 0 var(--sombra);
+  display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; }
+.login .marca { display:block; width:160px; height:auto; margin:0 auto 4px; }
+.login h1 { margin:0; font-size:26px; font-weight:900; }
+.login p { margin:0; }
+.login input { min-width:0; width:100%; font:inherit; padding:12px; border-radius:14px; border:2px solid var(--line); background:var(--bg); color:var(--text); }
+.login input:focus { outline:none; border-color:var(--accent); }
+.primary { background:var(--accent-txt); color:#fff; border:2.5px solid #fff; border-radius:14px; padding:14px; font-weight:900; box-shadow:4px 5px 0 var(--sombra); }
+.ghost { background:transparent; color:var(--text); border:2px solid var(--line); border-radius:999px; padding:6px 14px; font-weight:800; white-space:nowrap; }
 .ghost.on { border-color:var(--ok); color:var(--ok); }
-header { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; padding:10px 14px; background:var(--bg); border-bottom:1px solid var(--line); }
-.brand { font-size:22px; }
+header { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; padding:8px 14px 12px; background:var(--head); }
+header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:5px; background:linear-gradient(118deg, var(--dango) 0 33%, var(--imo) 33% 66%, var(--miso) 66%); }
+.logo { display:block; height:clamp(36px, 4.6vh, 56px); width:auto; flex:none; }
+.brand { font-size:22px; font-weight:900; }
 .grow { flex:1; }
-.clock { font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; }
-.net { margin:0; padding:8px 14px; background:var(--bad); color:#fff; font-weight:700; }
-.board { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; padding:12px; align-items:start; }
-.empty { grid-column:1 / -1; text-align:center; padding:12vh 0; color:var(--muted); font-size:24px; }
-.card { background:var(--card); border:3px solid var(--ok); border-radius:16px; overflow:hidden; }
+.clock { font-size:26px; font-weight:900; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.net { margin:0; padding:8px 14px; background:var(--bad); color:#fff; font-weight:800; }
+.board { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:14px; padding:14px; align-items:start; }
+.card { background:var(--card); border:3px solid var(--ok); border-radius:18px; overflow:hidden; box-shadow:4px 5px 0 var(--sombra); }
 .card.warn { border-color:var(--warn); }
 .card.bad { border-color:var(--bad); animation:pulse 1.4s ease-in-out infinite; }
-@keyframes pulse { 50% { box-shadow:0 0 0 6px color-mix(in srgb, var(--bad) 35%, transparent); } }
-.card .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:10px 12px; background:color-mix(in srgb, var(--ok) 22%, var(--card)); }
-.card.warn .head { background:color-mix(in srgb, var(--warn) 25%, var(--card)); }
-.card.bad .head { background:color-mix(in srgb, var(--bad) 28%, var(--card)); }
-.card .head b { font-size:22px; }
+@keyframes pulse { 50% { box-shadow:0 0 0 6px color-mix(in srgb, var(--bad) 35%, transparent), 4px 5px 0 var(--sombra); } }
+.card .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:10px 12px; background:color-mix(in srgb, var(--ok) 24%, var(--card)); }
+.card.warn .head { background:color-mix(in srgb, var(--warn) 28%, var(--card)); }
+.card.bad .head { background:color-mix(in srgb, var(--bad) 30%, var(--card)); }
+.card .head b { font-size:22px; font-weight:900; }
 .card .head .t { font-size:26px; font-weight:900; font-variant-numeric:tabular-nums; }
 .card .sub { padding:0 12px 6px; font-size:14px; color:var(--muted); background:inherit; }
 .item { display:flex; gap:10px; width:100%; text-align:left; padding:12px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--text); }
 .item:active { background:color-mix(in srgb, var(--ok) 25%, transparent); }
 .item .q { font-size:24px; font-weight:900; min-width:2.2ch; }
 .item .n { font-size:21px; font-weight:800; }
-.item .v { display:block; font-size:16px; color:var(--muted); }
+.item .v { display:block; font-size:16px; color:var(--muted); font-weight:600; }
 .item .x { display:block; margin-top:3px; font-size:19px; font-weight:800; color:#8fd8ff; }
 .item .para { display:block; font-size:16px; font-weight:700; color:#8fd8ff; }
 .item .note { display:block; margin-top:4px; padding:4px 8px; border-radius:8px; background:#ffe06633; color:#ffe066; font-weight:800; font-size:17px; }
 .allready { display:block; width:100%; padding:12px; border:0; border-top:1px solid var(--line); background:var(--ok); color:#06210f; font-weight:900; font-size:18px; }
-.recent { display:flex; flex-wrap:wrap; gap:8px; padding:8px 12px 16px; color:var(--muted); font-size:15px; }
-.recent button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
+.recent { display:flex; flex-wrap:wrap; gap:8px; padding:8px 14px 16px; color:var(--muted); font-size:15px; }
+.recent button { background:var(--card); color:var(--text); border:1.5px solid var(--line); border-radius:999px; padding:6px 12px; }
+/* Sin comandas: Shibu con el pulgar arriba y un mensaje amable */
+.vacia { grid-column:1 / -1; display:flex; align-items:center; justify-content:center; gap:clamp(14px, 3vw, 40px); padding:5vh 16px; text-align:left; }
+.vacia img { display:block; height:clamp(170px, 34vh, 340px); width:auto; flex:none; filter:drop-shadow(4px 5px 0 var(--sombra)); }
+.vacia p { margin:0; max-width:420px; color:var(--muted); font-size:clamp(18px, 1.9vw, 24px); font-weight:600; }
+.vacia b { display:block; margin-bottom:6px; color:var(--oro); font-size:clamp(28px, 3.2vw, 44px); font-weight:900; line-height:1.1; }
+@media (max-width: 560px) { .vacia { flex-direction:column; text-align:center; } }
 /* Estaciones: cada pantalla elige la suya (queda guardada en este equipo) */
-.brand span { color:var(--accent); }
-.stations { display:flex; gap:8px; flex-wrap:wrap; padding:10px 14px 0; }
+.brand span { color:var(--rosa-txt); }
+.stations { display:flex; gap:8px; flex-wrap:wrap; padding:12px 14px 0; }
 .stations button { background:var(--card); color:var(--text); border:2px solid var(--line); border-radius:999px; padding:8px 16px; font-weight:800; font-size:17px; }
-.stations button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-.stations button b { display:inline-block; min-width:1.6em; margin-left:6px; padding:0 6px; border-radius:999px; background:#0005; font-size:15px; }
+.stations button.on { background:var(--accent-txt); border-color:#fff; color:#fff; box-shadow:3px 3px 0 var(--sombra); }
+.stations button b { display:inline-block; min-width:1.6em; margin-left:6px; padding:0 6px; border-radius:999px; background:#0006; font-size:15px; }
 .card .others { padding:8px 12px; border-top:1px dashed var(--line); font-size:15px; color:var(--muted); }
 .card .others b { color:var(--warn); }
+/* En la Fire acostada (962 px) la cabecera cabe en una fila: logo, estación, el resumen de hoy, la hora y los botones */
+@media (max-width: 1100px) {
+  .logo { height:34px; }
+  .brand { font-size:21px; }
+  #stats { font-size:15px; }
+  .clock { font-size:24px; }
+  header .ghost { font-size:15px; padding:5px 12px; }
+}
+@media (max-width: 760px) {
+  header { flex-wrap:wrap; row-gap:6px; }
+  #stats { order:5; flex-basis:100%; }
+}

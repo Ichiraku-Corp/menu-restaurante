@@ -42,6 +42,11 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     await cocina.click(".card .item"); await cocina.waitForTimeout(300);
     ok(await cocina.locator(".card").count() === 0, "al tocar el plato sale de la pantalla");
     ok(/Gyozas/.test(await cocina.textContent("#recent")), "queda en «Listos» por si hay que deshacer");
+    await cocina.waitForTimeout(400);
+    ok(/^Hoy: 1 plato · promedio/.test(await cocina.textContent("#stats")), "el resumen dice «Hoy: 1 plato» (en singular)");
+    ok(await cocina.evaluate(() => { const v = document.querySelector("#board .vacia"), i = v && v.querySelector("img");
+      return !!i && i.complete && i.naturalWidth > 0 && /shibu/.test(i.src) && /Cocina al día/.test(v.textContent) && /No hay comandas pendientes/.test(v.textContent); }),
+      "sin comandas, Shibu con el pulgar arriba dice «¡Cocina al día!»");
     // La tablet recibe el estado de cocina y muestra el aviso
     const listos = await cocina.evaluate(() => JSON.stringify(window.__S.items));
     await tablet.evaluate((it) => { window.__S.items = JSON.parse(it); }, listos);
