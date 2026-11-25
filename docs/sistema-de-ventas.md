@@ -68,6 +68,17 @@ de caja**. La factura fiscal se hace a mano hasta que llegue la factura electró
   (en la tablet o probando contra la base), esa persona queda bloqueada 15 minutos y después solo puede probar uno cada
   15 minutos hasta que acierte. Si es ella de verdad, el dueño le pone un PIN nuevo en Gestión → Nómina (su cuenta vuelve a cero).
 
+## Aviso instantáneo de PayPal (función `paypal-ipn`)
+
+PayPal avisa cada pago recibido a `https://<proyecto>.supabase.co/functions/v1/paypal-ipn` (se despliega sin verificación
+de JWT: PayPal no manda sesión). La función confirma con PayPal que el aviso es auténtico y solo lo guarda si el pago es
+**para la cuenta del restaurante y en USD**: un aviso auténtico de un pago entre otras cuentas no comprueba ningún cobro.
+
+- **Secreto** (Supabase → Edge Functions → Secrets): `PAYPAL_RECEIVER` = el correo principal de la cuenta PayPal del
+  restaurante y/o su id de comerciante (*Merchant ID*, en los datos del negocio de la cuenta PayPal), separados por coma.
+  **Sin él la función no guarda ningún aviso** (los pagos se siguen viendo por la revisión del puente cada 5 minutos).
+- Supabase ya define `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`.
+
 ## Actualizaciones automáticas del puente
 
 Desde la versión 1 el puente se actualiza solo: cada 10 minutos pregunta a Supabase
