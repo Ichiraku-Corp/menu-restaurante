@@ -479,10 +479,12 @@ $$;
 create or replace function public.pos_now_txt() returns text
 language sql stable as $$ select to_char(now() at time zone 'America/Caracas', 'DD/MM/YYYY HH24:MI') $$;
 
+-- El ancho tiene tope (revisión del 25/11): con un ancho de 200 millones, repeat() armaba 200 MB. Los tickets usan 24 a 48.
 create or replace function public.pos_line(l text, r text, w int default 48) returns text
 language sql immutable as $$
-  select case when length(l) + length(r) + 1 > w then left(l, greatest(w - length(r) - 1, 1)) else l end
-         || repeat(' ', greatest(w - least(length(l), greatest(w - length(r) - 1, 1)) - length(r), 1)) || r
+  select case when length(l) + length(r) + 1 > a.w then left(l, greatest(a.w - length(r) - 1, 1)) else l end
+         || repeat(' ', greatest(a.w - least(length(l), greatest(a.w - length(r) - 1, 1)) - length(r), 1)) || r
+  from (select least(greatest(coalesce(w, 48), 1), 200) as w) a
 $$;
 
 -- Siguiente número de orden del día (hora de Caracas).
@@ -2585,6 +2587,10 @@ revoke execute on function public.pos_split(bigint) from anon, public, authentic
 revoke execute on function public.pos_split_units(bigint) from anon, public, authenticated;
 revoke execute on function public.pos_totals(bigint) from anon, public, authenticated;
 revoke execute on function public.pos_rate() from anon, public, authenticated;
+-- Ayudantes de formato de tickets y comandas (revisión del 25/11): los usan solo funciones con permisos elevados, que
+-- siguen pudiendo. Abiertos al público, pos_line con un ancho gigante armaba cientos de megas.
+revoke execute on function public.pos_line(text, text, integer), public.pos_money(numeric), public.pos_doc(text),
+  public.pos_person_name(integer), public.pos_now_txt() from anon, public, authenticated;
 -- Tablas internas (sin políticas): nadie entra directo, solo a través de las funciones.
 do $$
 declare t text;
