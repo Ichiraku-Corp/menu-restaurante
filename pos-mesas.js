@@ -136,7 +136,8 @@ function drawBanners() {
 var META = null;
 function loadMeta() {
   if (!U || !U.charge) { META = null; return; }
-  rpc("pos_meta").then(function (m) { META = m; if (ST && !$("tablesView").classList.contains("hidden")) drawTables(); }).catch(function () { /* sin la meta, la caja sigue igual */ });
+  var u = U;
+  rpc("pos_meta").then(function (m) { META = m; if (ST && !$("tablesView").classList.contains("hidden")) drawTables(); }).catch(function (e) { pinViejo(e, u); /* sin la meta, la caja sigue igual */ });
 }
 setInterval(function () { if (U && U.charge && !document.hidden) loadMeta(); }, 60000);
 function metaTile() {

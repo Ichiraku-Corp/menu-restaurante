@@ -130,11 +130,34 @@ function entrar(emp, pin, r) {
   show("pin", false); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
   touch(); keepAwake(); syncFull(); goTables(); showAnnouncements({ id: U.id, pin: U.pin }); loadTopDishes(); loadNotas(); loadPromos(); loadMeta(); waStart();
   try { if (typeof shibuEntrar === "function") shibuEntrar(); } catch (e) { console.error(e); }
+  if (typeof srPasarPendientes === "function") srPasarPendientes();   // lo anotado sin internet que quedó sin pasar a su cuenta
 }
-$("btnUser").addEventListener("click", lock);
+// «Salir» y el bloqueo por inactividad: lo anotado sin enviar no se pierde, queda en la mesa como «sin enviar» (como cuando
+// otra persona toma la mesa)
+function salir(inactividad) {
+  if (U && cur.order && cur.cart.length) {
+    var id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", items = cartItems(), n = items.reduce(function (s2, i) { return s2 + num(i.qty); }, 0);
+    var p = rpc("pos_add", { p_order: id, p_items: items });
+    cur.cart = [];
+    p.then(function () { notice("Lo que estaba anotado en " + lugar + " (" + fmtQ(n) + (n === 1 ? " plato" : " platos") + ") quedó guardado en la mesa como «sin enviar».", "ok"); },
+      function (e) {
+        // Sin conexión: queda guardado en esta tablet y pasa a la mesa cuando vuelva (pos-sinred.js)
+        if (typeof SRH !== "undefined" && (errMsg(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errMsg(e)))) {
+          SRH.pos_add({ p_order: id, p_items: items });
+          notice("Sin conexión: lo que estaba anotado en " + lugar + " quedó guardado en esta tablet y pasa a la mesa cuando vuelva.", "ok");
+        } else notice("No se pudo guardar lo anotado en " + lugar + ": " + errMsg(e), "err");
+      });
+  }
+  if (inactividad) toast("Sesión bloqueada por inactividad");
+  lock();
+}
+$("btnUser").addEventListener("click", function () { salir(false); });
 // Bloqueo automático tras 10 minutos sin uso.
 var idle;
-function touch() { clearTimeout(idle); if (U) idle = setTimeout(function () { toast("Sesión bloqueada por inactividad"); lock(); }, 600000); }
+function touch() { clearTimeout(idle); if (U) idle = setTimeout(function () { salir(true); }, 600000); }
+// Una llamada automática (mesa ocupada, Shibu, meta del día…) con un PIN que ya no vale (se lo cambiaron o la dieron de baja):
+// la tablet se bloquea sola. Si siguiera llamando con el PIN viejo, frenaría los PIN de todo el local.
+function pinViejo(e, u) { if (!u || U !== u || !/PIN incorrecto/.test(errMsg(e))) return false; toast(errMsg(e), true); lock(); return true; }
 ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, touch, true); });
 
 // ---------------------------------------------------------------- Teléfono: barras inferiores y pantalla encendida
