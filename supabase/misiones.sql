@@ -240,6 +240,8 @@ alter table public.mis_personal enable row level security;
 alter table public.com_avisos enable row level security;
 
 -- La lista de Edgar con lo que decidió el 25/11 (nivel null = no va). Gestión puede cambiar nivel, puntos y días.
+-- Al volver a aplicar este archivo, el nombre, el texto y el ícono de cada carta se ponen al día con los aprobados
+-- (auditoría 25/11, s9: quedaban nombres viejos en las bases que ya tenían el catálogo); nivel, puntos y días no se tocan.
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
   (1,  'Diadema dorada', 'Duplica los puntos de tus misiones', '👑', 'x2_todo', 3, 20, 7, 11),
   (2,  'Taza de Shibu', 'Duplica los puntos de tus misiones de hoy', '☕', 'x2_hoy', 0, 3, 1, 12),
@@ -272,7 +274,8 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
   (28, 'Marco dorado', 'Tu tarjeta de Shibu y tu chapita se ven doradas', '🖼️', 'marco', null, 3, 7, 72),
   (29, 'Ya no eres novata', 'Shibu te llama por tu nombre en vez de «novata»', '📛', 'nombre', null, 4, 7, 73),
   (30, 'Pin de honor', 'Una insignia para siempre en tu carnet: estrella, ramen o taiyaki', '📍', 'insignia', 4, 12, null, 74)
-on conflict (id) do nothing;
+on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono
+  where (com_catalogo.nombre, com_catalogo.texto, com_catalogo.icono) is distinct from (excluded.nombre, excluded.texto, excluded.icono);
 
 -- ---------------------------------------------------------------- Saldos
 create or replace function public.mis_saldo(p_emp bigint) returns int
@@ -289,12 +292,15 @@ language sql stable security definer set search_path = public as $$
 -- ---------------------------------------------------------------- Lo que cuenta para las misiones
 -- Lo que una persona anotó en pedidos cobrados entre dos días (los dos incluidos). No cuentan los platos anulados,
 -- los de Ref 0 (canjes y premios), Yummy ni el consumo de empleados. Es la regla de las misiones y de «Mis ventas».
+-- Cada plato cuenta lo que de verdad se cobró por él: el descuento del pedido se reparte entre sus platos (en proporción a
+-- lo que vale cada uno) y los pedidos que quedan en Ref 0 (cortesías) no cuentan (auditoría 25/11, s1).
 create or replace function public.mis_items_rango(p_emp bigint, p_desde date, p_hasta date)
 returns table (order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
                es_extra boolean, cat text, kind text, abierta timestamptz, cerrada timestamptz, enviada timestamptz,
                fecha date, mesa text, numero int)
 language sql stable security definer set search_path = public as $$
-  select i.order_id, i.qty, i.qty * i.unit_price, i.dish_id, coalesce(d.name, i.name), coalesce(i.variant, ''), coalesce(i.promo, ''),
+  select i.order_id, i.qty, case when dc.disc > 0 then round(i.qty * i.unit_price * (1 - dc.disc / dc.sub), 2) else i.qty * i.unit_price end,
+         i.dish_id, coalesce(d.name, i.name), coalesce(i.variant, ''), coalesce(i.promo, ''),
          coalesce(c.es_extra, false) or i.extra_de is not null, coalesce(c.name, ''), o.kind, o.opened_at, o.closed_at, i.sent_at,
          (o.closed_at at time zone 'America/Caracas')::date,
          case when o.kind = 'delivery' then 'Delivery' when o.kind = 'llevar' then 'Para llevar'
@@ -302,6 +308,11 @@ language sql stable security definer set search_path = public as $$
          o.day_number
   from public.pos_orders o
   join public.pos_items i on i.order_id = o.id
+  -- El descuento del pedido (como en pos_totals: nunca más que el subtotal) y el subtotal, solo si hay descuento
+  cross join lateral (select case when o.discount > 0 then least(o.discount, s.sub) else 0 end as disc, s.sub
+                      from (select case when o.discount > 0
+                                        then (select coalesce(sum(x.qty * x.unit_price), 0) from public.pos_items x where x.order_id = o.id and x.status <> 'anulado')
+                                        else 1 end as sub) s) dc
   left join public.pos_tables t on t.id = o.table_id
   left join public.dishes d on d.id = i.dish_id
   left join public.categories c on c.id = d.category_id
@@ -310,6 +321,7 @@ language sql stable security definer set search_path = public as $$
     and i.created_by = p_emp and i.status <> 'anulado' and i.unit_price > 0
     and coalesce(o.channel, 'propio') <> 'yummy'
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
+    and dc.sub > dc.disc   -- cortesía: el descuento cubre todo el pedido
 $$;
 
 -- Comandas de una persona en un día: lo que ella anotó en pedidos cobrados ese día (con la misma regla)
@@ -348,11 +360,29 @@ create or replace function public.mis_tipo_medible(p_tipo text) returns boolean 
   select p_tipo in ('comandas', 'atendidas', 'ventas', 'unidades', 'distintos', 'secciones', 'comandas_con', 'promedio', 'primera',
                     'platos_comanda', 'vs_ayer', 'vs_semana', 'top_ventas', 'equipo_meta', 'equipo_unidades', 'sellos', 'clientes_nuevos',
                     'para_llevar', 'delivery', 'rapidas', 'express', 'sin_anulaciones', 'sin_bajas', 'proporcion', 'vuelven', 'opiniones',
-                    'nombrada', 'sin_quejas', 'racha', 'cierre_cuadrado')
+                    'nombrada', 'sin_quejas', 'racha', 'cierre_cuadrado', 'cobradas', 'cobradas_datos')
 $$;
 -- Las que solo se saben al cerrar la caja
 create or replace function public.mis_tipo_cierre(p_tipo text) returns boolean language sql immutable set search_path = public as $$
-  select p_tipo in ('top_ventas', 'sin_anulaciones', 'sin_bajas', 'proporcion', 'sin_quejas', 'cierre_cuadrado') $$;
+  select p_tipo in ('top_ventas', 'sin_anulaciones', 'sin_bajas', 'proporcion', 'sin_quejas', 'cierre_cuadrado', 'cobradas_datos') $$;
+-- Las que cuentan opiniones de los clientes (#69, #72 y #73) quedan en pausa: una mesera podía calificar su propio recibo
+-- con el QR y cumplirlas (auditoría 25/11, i17). No salen en el sorteo del día, no se ofrecen con las cartas, no se
+-- muestran ni dan puntos hasta que exista una confirmación del dueño de cada opinión.
+create or replace function public.mis_tipo_opinion(p_tipo text) returns boolean language sql immutable set search_path = public as $$
+  select p_tipo in ('opiniones', 'nombrada', 'sin_quejas') $$;
+
+-- Las cuentas que una persona cobró en un día (las cajeras): sin premios de la máquina, cortesías en Ref 0, Yummy ni
+-- consumo del personal, como la regla de las misiones (auditoría 25/11, e3: misiones de caja que dependen de la cajera)
+create or replace function public.mis_cobradas(p_emp bigint, p_fecha date)
+returns table (order_id bigint, kind text, cliente boolean)
+language sql stable security definer set search_path = public as $$
+  select o.id, o.kind, o.customer_id is not null from public.pos_orders o
+  where o.closed_by = p_emp and o.status = 'cobrada' and not coalesce(o.premio, false)
+    and o.closed_at >= (p_fecha::timestamp at time zone 'America/Caracas') and o.closed_at < ((p_fecha + 1)::timestamp at time zone 'America/Caracas')
+    and coalesce(o.channel, 'propio') <> 'yummy'
+    and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
+    and (select t.total from public.pos_totals(o.id) t) > 0
+$$;
 
 -- Cuánto lleva y cuánto pide la misión: {"actual": 2, "meta": 3}
 create or replace function public.mis_medir(p_emp bigint, p_fecha date, p_tipo text, p_params jsonb) returns jsonb
@@ -521,6 +551,17 @@ begin
     select case when count(*) >= coalesce((p_params ->> 'minimo')::int, 1) and min(c.monto) >= v_monto then 1 else 0 end into a
     from public.mis_comandas(p_emp, p_fecha) c;
     m := 1;
+  when 'cobradas' then
+    -- cuentas que ella cobró (las cajeras); con «kind», solo las de ese tipo (para llevar); con «cliente», solo las que
+    -- llevan los datos del cliente (#108 a #112)
+    select count(*) into a from public.mis_cobradas(p_emp, p_fecha) k
+    where (not p_params ? 'kind' or k.kind = p_params ->> 'kind') and (not coalesce((p_params ->> 'cliente')::boolean, false) or k.cliente);
+  when 'cobradas_datos' then
+    -- al cierre: los datos del cliente en «pct» % o más de las cuentas que cobró, con un mínimo de cuentas (#113)
+    select case when count(*) >= coalesce((p_params ->> 'minimo')::int, 1)
+                 and count(*) filter (where k.cliente) * 100 >= coalesce((p_params ->> 'pct')::numeric, 90) * count(*) then 1 else 0 end
+      into a from public.mis_cobradas(p_emp, p_fecha) k;
+    m := 1;
   else a := 0; m := 1e12;  -- todavía no se puede medir
   end case;
   return jsonb_build_object('actual', coalesce(a, 0), 'meta', m);
@@ -541,6 +582,7 @@ begin
       if exists (select 1 from public.mis_dia where fecha = p_fecha and grupo = g and nivel = n) then continue; end if;
       select k.* into c from public.mis_catalogo k
       where k.activa and k.para in ('todas', g) and k.dias in ('todos', t) and public.mis_tipo_medible(k.tipo)
+        and not public.mis_tipo_opinion(k.tipo)   -- las de opiniones, en pausa (i17)
         and case when n = 0 then k.extra else not k.extra and k.nivel = n end
         and (not coalesce((k.params ->> 'semana')::boolean, false) or plato <> '')
         and (not coalesce((k.params ->> 'promo')::boolean, false) or promo)
@@ -609,6 +651,7 @@ begin
   perform public.com_asignar(p_emp, p_fecha);   -- las misiones extra de los pergaminos de ese día
   for d in select * from public.com_misiones(p_emp, p_fecha) order by slot loop
     if exists (select 1 from public.mis_logros where employee_id = p_emp and fecha = p_fecha and nivel = d.slot) then continue; end if;
+    if public.mis_tipo_opinion(d.tipo) then continue; end if;   -- las de opiniones no dan puntos (en pausa, i17)
     if public.mis_tipo_cierre(d.tipo) and not p_cierre then continue; end if;
     if (d.tipo like 'equipo_%' or public.mis_tipo_cierre(d.tipo)) and not public.mis_trabajo(p_emp, p_fecha) then continue; end if;
     r := public.mis_medir_seguro(p_emp, p_fecha, d.tipo, d.params);
@@ -783,13 +826,31 @@ create table if not exists public.mis_top_premios (
   unique (mes, employee_id));
 alter table public.mis_top_premios enable row level security;
 
+-- El mes tiene que estar contado completo antes de repartir (auditoría 25/11, s2): mientras siga abierta una caja de ese mes
+-- (su cierre todavía no midió las misiones del último día) no se reparte; las misiones del cierre que quedaron pendientes
+-- de ese mes se revisan aquí primero, y si alguna no se pudo revisar, el premio espera a la próxima vez.
 create or replace function public.mis_top_revisar(p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
-declare v_mes date := (date_trunc('month', p_fecha) - interval '1 month')::date; premios jsonb := public.mis_ajustes() -> 'premios_top';
+declare v_mes date := (date_trunc('month', p_fecha) - interval '1 month')::date; v_fin date := date_trunc('month', p_fecha)::date;
+  premios jsonb := public.mis_ajustes() -> 'premios_top'; pend record; espera text;
 begin
   if exists (select 1 from public.pos_kv where key = 'top_maid' and (value ->> 'mes')::date >= v_mes) then return; end if;
+  if exists (select 1 from public.pos_sessions s where s.status = 'abierta' and s.opened_at < (v_fin::timestamp at time zone 'America/Caracas')) then return; end if;
   perform pg_advisory_xact_lock(hashtext('mis_top_revisar'));
   if exists (select 1 from public.pos_kv where key = 'top_maid' and (value ->> 'mes')::date >= v_mes) then return; end if;
+  -- (sin esperar candados: si otra tablet está revisando a esa maid, queda pendiente y se reparte en la próxima vuelta)
+  espera := current_setting('ichiraku.mis_sin_espera', true);
+  perform set_config('ichiraku.mis_sin_espera', '1', true);
+  for pend in select p.employee_id, p.fecha from public.mis_pendientes p where p.fecha >= v_mes and p.fecha < v_fin order by p.fecha, p.employee_id loop
+    begin
+      if public.mis_revisar(pend.employee_id, pend.fecha, true) >= 0 then
+        delete from public.mis_pendientes where employee_id = pend.employee_id and fecha = pend.fecha;
+      end if;
+    exception when others then null;
+    end;
+  end loop;
+  perform set_config('ichiraku.mis_sin_espera', coalesce(espera, ''), true);
+  if exists (select 1 from public.mis_pendientes where fecha >= v_mes and fecha < v_fin) then return; end if;
   with ins as (
     insert into public.mis_top_premios (mes, employee_id, puesto, puntos, nombre)
     select v_mes, r.employee_id, r.puesto, (premios ->> (r.puesto - 1))::int, r.nombre
@@ -857,6 +918,19 @@ create or replace function public.tienda_lunes(p_fecha date) returns date langua
   select (p_fecha - (extract(isodow from p_fecha)::int - 1))::date $$;
 create or replace function public.tienda_quincena(p_fecha date) returns date language sql immutable set search_path = public as $$
   select (date '2026-01-05' + ((public.tienda_lunes(p_fecha) - date '2026-01-05') / 14) * 14)::date $$;
+-- Las que rotan, en el orden de esa semana (n = 1, 2, 3…). Prefieren las que le cuestan poco al local por punto
+-- (tienda_costo / puntos; auditoría 25/11, e5): salen al azar de las («rota_ventanas» + 2) más baratas por punto, así cada
+-- semana igual cambian; las más caras por punto van al final y solo salen si no hay otras.
+create or replace function public.tienda_rota_orden(p_fecha date)
+returns table (item_id bigint, n bigint)
+language sql stable security definer set search_path = public as $$
+  with r as (select t.id, public.tienda_costo(t.id) / greatest(public.tienda_puntos(t.id), 1) as cpp
+             from public.tienda_items t where t.activo and t.ventana = 'rota'),
+  b as (select r.id, row_number() over (order by r.cpp, r.id) as barata from r)
+  select b.id, row_number() over (order by b.barata > greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)) + 2,
+                                           md5(public.tienda_lunes(p_fecha)::text || '#' || b.id::text))
+  from b
+$$;
 -- Lo que hay en la máquina esa semana: todas las fijas, 3 de las que rotan y 1 premium. La elección es la misma para
 -- todas durante la semana (sale de la fecha, no de quién mira)
 create or replace function public.tienda_vitrina(p_fecha date)
@@ -864,9 +938,8 @@ returns table (item_id bigint, ventana text)
 language sql stable security definer set search_path = public as $$
   select t.id, t.ventana from public.tienda_items t where t.activo and t.ventana = 'fija'
   union all
-  (select t.id, t.ventana from public.tienda_items t where t.activo and t.ventana = 'rota'
-   order by md5(public.tienda_lunes(p_fecha)::text || '#' || t.id::text)
-   limit greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)))
+  select o.item_id, 'rota' from public.tienda_rota_orden(p_fecha) o
+  where o.n <= greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3))
   union all
   (select t.id, t.ventana from public.tienda_items t where t.activo and t.ventana = 'premium'
    order by md5(public.tienda_quincena(p_fecha)::text || '#' || t.id::text) limit 1)
@@ -874,9 +947,8 @@ $$;
 -- La ventana extra (mejora de nivel 2 de estrellas, Edgar 25/11): la que sigue a las que rotan esa semana
 create or replace function public.tienda_vitrina_extra(p_fecha date) returns bigint
 language sql stable security definer set search_path = public as $$
-  select t.id from public.tienda_items t where t.activo and t.ventana = 'rota'
-  order by md5(public.tienda_lunes(p_fecha)::text || '#' || t.id::text)
-  offset greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)) limit 1
+  select o.item_id from public.tienda_rota_orden(p_fecha) o
+  where o.n = greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)) + 1
 $$;
 -- Unidades que quedan esta semana de un premio que rota (null: los demás no se acaban)
 create or replace function public.tienda_quedan(p_item bigint, p_fecha date) returns int
@@ -945,9 +1017,16 @@ create or replace function public.com_listo(p_efecto text) returns boolean langu
                       'regalo', 'duelo', 'cupon', 'premio_sorpresa', 'insignia') $$;
 create or replace function public.com_instantaneo(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('fichas3', 'regalo', 'premio_sorpresa', 'insignia', 'cambio', 'reloj') $$;
+-- duelo_hasta: hasta qué hora (de 0 a 24, hora de Venezuela) se puede comprar el Control de consola (auditoría 25/11, s5)
 create or replace function public.com_reglas() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select '{"activos": 2, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3}'::jsonb || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
+  select '{"activos": 2, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
+         || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
+-- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
+create or replace function public.com_duelo_hasta() returns int
+language sql stable security definer set search_path = public as $$
+  select case when h ~ '^\d{1,2}$' then case when h::int <= 24 then h::int else 18 end else 18 end
+  from (select public.com_reglas() ->> 'duelo_hasta' as h) z $$;
 -- El sorteo de la máquina (Edgar, 25/11): cada maid ve cada día sus propios comodines («vitrina» en los ajustes: 3; 0 = todos),
 -- sacados de todos los de la máquina, también los de un nivel que todavía no tiene (salen con candado). No cambia en el día.
 create or replace function public.com_sorteo(p_emp bigint, p_fecha date) returns int[]
@@ -969,6 +1048,7 @@ language sql stable security definer set search_path = public as $$
 
 -- Las misiones de una maid ese día: las de su grupo (con la que cambió o eligió con el Mapa en su lugar) y las de los
 -- pergaminos. slot = lo que se guarda en mis_logros.nivel; nivel = 0 la extra del día, 1 fácil, 2 media, 3 difícil.
+-- Las de opiniones (en pausa, i17) no salen aunque se hayan sorteado antes de la pausa.
 create or replace function public.com_misiones(p_emp bigint, p_fecha date)
 returns table (slot smallint, nivel smallint, texto text, tipo text, params jsonb, puntos int, origen text)
 language sql stable security definer set search_path = public as $$
@@ -976,10 +1056,10 @@ language sql stable security definer set search_path = public as $$
          coalesce(p.origen, 'dia')
   from public.mis_dia d
   left join public.mis_personal p on p.employee_id = p_emp and p.fecha = d.fecha and p.slot = d.nivel
-  where d.fecha = p_fecha and d.grupo = public.mis_grupo(p_emp)
+  where d.fecha = p_fecha and d.grupo = public.mis_grupo(p_emp) and not public.mis_tipo_opinion(coalesce(p.tipo, d.tipo))
   union all
   select p.slot, p.nivel, p.texto, p.tipo, p.params, p.puntos, p.origen
-  from public.mis_personal p where p.employee_id = p_emp and p.fecha = p_fecha and p.slot >= 10
+  from public.mis_personal p where p.employee_id = p_emp and p.fecha = p_fecha and p.slot >= 10 and not public.mis_tipo_opinion(p.tipo)
 $$;
 
 -- Misiones que le pueden tocar con un comodín: activas, de su grupo y del tipo de día, que se midan solas, que no sean
@@ -988,7 +1068,7 @@ create or replace function public.com_candidatas(p_emp bigint, p_fecha date, p_n
 language sql stable security definer set search_path = public as $$
   select x.* from public.mis_catalogo x
   where x.activa and not x.extra and x.para in ('todas', public.mis_grupo(p_emp)) and x.dias in ('todos', public.mis_tipo_dia(p_fecha))
-    and public.mis_tipo_medible(x.tipo) and x.tipo not like 'equipo\_%' and x.tipo <> 'racha'
+    and public.mis_tipo_medible(x.tipo) and not public.mis_tipo_opinion(x.tipo) and x.tipo not like 'equipo\_%' and x.tipo <> 'racha'
     and (p_nivel = 0 or x.nivel = p_nivel)
     and (not coalesce((x.params ->> 'semana')::boolean, false) or coalesce(public.mis_ajustes() ->> 'plato_semana', '') <> '')
     and (not coalesce((x.params ->> 'promo')::boolean, false) or public.mis_hay_promo(p_fecha))
@@ -1067,7 +1147,8 @@ begin
   return v_extra;
 end $$;
 
--- Hora feliz: de 3 a 5 p. m., cada comanda suya (lo que ella anotó) de Ref 25 o más da +1, máximo 3 al día
+-- Hora feliz: de 3 a 5 p. m., cada comanda suya (lo que ella anotó) de Ref 25 o más da +1, máximo 3 al día. Solo las
+-- comandas cerradas después de comprar el reloj (auditoría 25/11, s7: no paga las que ya pasaron).
 create or replace function public.com_hora_feliz(p_emp bigint, p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record; n int; ya int;
@@ -1076,12 +1157,12 @@ begin
   if c.id is null then return; end if;
   if not public.mis_candado('hora_feliz', p_emp) then return; end if;
   select least(3, count(*))::int into n from public.mis_comandas(p_emp, p_fecha) m
-  where m.monto >= 25 and extract(hour from m.cerrada at time zone 'America/Caracas') between 15 and 16;
+  where m.monto >= 25 and extract(hour from m.cerrada at time zone 'America/Caracas') between 15 and 16 and m.cerrada >= c.at;
   select coalesce(sum(delta), 0)::int into ya from public.mis_puntos where employee_id = p_emp and motivo = 'hora_feliz:' || p_fecha::text;
   if n > ya then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, n - ya, 'hora_feliz:' || p_fecha::text, c.id); end if;
 end $$;
 
--- Bandera del equipo: si hoy el local llega a la meta del día, cada maid que trabajó gana +1 (una vez)
+-- Foto de equipo (la bandera): si hoy el local llega a la meta del día, cada maid que trabajó gana +1 (una vez)
 create or replace function public.com_bandera(p_emp bigint, p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record; m jsonb;
@@ -1094,30 +1175,35 @@ begin
   if (m ->> 'meta') is null or coalesce((m ->> 'vendido')::numeric, 0) < (m ->> 'meta')::numeric then return; end if;
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, 1, 'bandera', c.id);
   insert into public.com_avisos (employee_id, icono, texto)
-  values (p_emp, '🚩', '¡El local llegó a la meta! La bandera de ' || coalesce(public.pos_emp_name(c.employee_id), 'una compañera') || ' te dio +1 punto');
+  values (p_emp, '📸', '¡El local llegó a la meta! La Foto de equipo de ' || coalesce(public.pos_emp_name(c.employee_id), 'una compañera') || ' te dio +1 punto');
 end $$;
 
--- Duelos: al cerrar la caja (o al día siguiente) se comparan las ventas del día. Si la retada no trabajó, se devuelven los puntos.
+-- Control de consola (el duelo): al cerrar la caja (o al día siguiente) se compara lo que vendió cada una ese día DESDE QUE
+-- SE COMPRÓ LA CARTA, lo que mandó a cocina después del reto (auditoría 25/11, s5: antes contaba todo el día y se ganaba
+-- comprándola al final). Si la retada no trabajó después del reto, se devuelven los puntos.
 create or replace function public.com_resolver_duelos(p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record; va numeric; vb numeric; rival bigint; nom text;
 begin
   for c in select * from public.com_compras where efecto = 'duelo' and not usado and desde <= p_fecha order by id for update loop
     rival := (c.datos ->> 'rival')::bigint; nom := coalesce(public.pos_emp_name(rival), 'tu compañera');
-    va := public.mis_venta_dia(c.employee_id, c.desde); vb := public.mis_venta_dia(rival, c.desde);
-    if not public.mis_trabajo(rival, c.desde) then
+    select coalesce(sum(m.monto), 0) into va from public.mis_items(c.employee_id, c.desde) m where m.enviada >= c.at;
+    select coalesce(sum(m.monto), 0) into vb from public.mis_items(rival, c.desde) m where m.enviada >= c.at;
+    if not exists (select 1 from public.mis_items(rival, c.desde) m where m.enviada >= c.at)
+       and not exists (select 1 from public.pos_orders o where o.closed_by = rival and o.status = 'cobrada' and not coalesce(o.premio, false)
+                         and o.closed_at >= c.at and o.closed_at < ((c.desde + 1)::timestamp at time zone 'America/Caracas')) then
       update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('resultado', 'no_trabajo') where id = c.id;
       if c.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (c.employee_id, c.puntos, 'comodin_devuelto', c.id); end if;
       insert into public.com_avisos (employee_id, icono, texto)
-      values (c.employee_id, '⚔️', nom || ' no trabajó el día del duelo: te devolvimos ' || c.puntos || ' puntos');
+      values (c.employee_id, '🎮', nom || ' no trabajó después de tu reto: te devolvimos ' || c.puntos || ' puntos');
     else
       update public.com_compras set usado = true, usado_at = now(),
         datos = datos || jsonb_build_object('resultado', case when va > vb then 'gano' else 'perdio' end, 'ventas', va, 'ventas_rival', vb) where id = c.id;
       if va > vb then
         insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (c.employee_id, 4, 'duelo', c.id);
-        insert into public.com_avisos (employee_id, icono, texto) values (c.employee_id, '⚔️', '¡Ganaste el duelo contra ' || nom || '! +4 puntos');
+        insert into public.com_avisos (employee_id, icono, texto) values (c.employee_id, '🎮', '¡Ganaste el reto contra ' || nom || '! +4 puntos');
       else
-        insert into public.com_avisos (employee_id, icono, texto) values (c.employee_id, '⚔️', 'El duelo contra ' || nom || ' fue para ella esta vez');
+        insert into public.com_avisos (employee_id, icono, texto) values (c.employee_id, '🎮', 'El reto contra ' || nom || ' fue para ella esta vez');
       end if;
     end if;
   end loop;
@@ -1142,7 +1228,13 @@ language sql stable security definer set search_path = public as $$
     when not public.com_instantaneo(k.efecto)
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha) then 'activo'
     when not public.com_instantaneo(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= coalesce((select (j ->> 'activos')::int from r), 2) then 'activos'
+    -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5)
+    when k.efecto = 'duelo' and p_fecha = public.mis_hoy()
+         and extract(hour from now() at time zone 'America/Caracas') >= public.com_duelo_hasta() then 'tarde'
     when k.efecto = 'bandera' and exists (select 1 from public.com_compras c where c.efecto = 'bandera' and c.desde = p_fecha) then 'bandera'
+    -- La Foto de equipo no se vende si el local ya llegó a la meta de hoy (auditoría 25/11, s7)
+    when k.efecto = 'bandera' and (select (m ->> 'meta') is not null and coalesce((m ->> 'vendido')::numeric, 0) >= (m ->> 'meta')::numeric
+                                   from (select public.meta_dia(p_fecha) as m) z) then 'meta'
     when k.efecto = 'insignia'
          and (select count(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia') >= 3 then 'insignias'
     when k.efecto = 'cambio' and not exists (
@@ -1177,7 +1269,9 @@ language sql stable security definer set search_path = public as $$
                  and (c.at at time zone 'America/Caracas')::date between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6),
     'ocupados', public.com_ocupados(p_emp, p_fecha),
     'insignias', coalesce((select jsonb_agg(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia'), '[]'::jsonb),
-    'companeras', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nombre', public.pos_emp_name(e.id)) order by public.pos_emp_name(e.id))
+    -- «anota»: si toma pedidos (las meseras); al Control de consola solo se reta a quien anota (s5)
+    'companeras', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nombre', public.pos_emp_name(e.id), 'anota', public.mis_grupo(e.id) = 'meseras')
+                                     order by public.pos_emp_name(e.id))
                   from public.employees e where e.id <> p_emp and public.mis_juega(e.id)), '[]'::jsonb),
     'avisos', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'icono', a.icono, 'texto', a.texto) order by a.at)
                 from public.com_avisos a where a.employee_id = p_emp and not a.visto), '[]'::jsonb),
@@ -1400,13 +1494,16 @@ begin
   b := public.com_bloqueo(p_emp, f, k.id, niv);
   if b = 'no' then raise exception 'Esa carta no está en la máquina'; end if;
   if b = 'sorteo' then raise exception 'Esa carta no te salió hoy en la máquina'; end if;
-  if b = 'comprado' then raise exception 'Ya lo compraste hoy: mañana salen otros'; end if;
+  if b = 'comprado' then raise exception 'Ya la compraste hoy: mañana salen otras'; end if;
   if b = 'nivel' then raise exception 'Esta carta se abre con el nivel % de estrellas (% ⭐)', k.nivel, (est -> 'niveles') ->> (k.nivel - 1); end if;
   if b = 'semana' then raise exception 'Ya compraste % cartas esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Esta carta es una por semana: vuelve el lunes'; end if;
   if b = 'activo' then raise exception 'Ya tienes esta carta activa'; end if;
   if b = 'activos' then raise exception 'Ya tienes % cartas activas: espera a que se acabe una', public.com_reglas() ->> 'activos'; end if;
-  if b = 'bandera' then raise exception 'Hoy ya hay bandera del equipo: otra compañera la compró'; end if;
+  if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
+    (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
+  if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
+  if b = 'meta' then raise exception 'El local ya llegó a la meta de hoy: la Foto de equipo vuelve mañana'; end if;
   if b = 'insignias' then raise exception 'Ya tienes las 3 insignias'; end if;
   if b = 'sin_misiones' then raise exception 'No te quedan misiones por cambiar hoy'; end if;
   if public.mis_saldo(p_emp) < k.puntos then raise exception 'Te faltan % puntos para %', k.puntos - public.mis_saldo(p_emp), k.nombre; end if;
@@ -1414,6 +1511,8 @@ begin
   if k.efecto in ('regalo', 'duelo') then
     otra := case when coalesce(v_datos ->> 'para', '') ~ '^\d{1,15}$' then (v_datos ->> 'para')::bigint end;
     if otra is null or otra = p_emp or not public.mis_juega(otra) then raise exception 'Elige a una compañera'; end if;
+    -- Al Control de consola solo se reta a quien anota pedidos (no a una cajera que solo cobra; auditoría 25/11, s5)
+    if k.efecto = 'duelo' and public.mis_grupo(otra) <> 'meseras' then raise exception 'Elige a una compañera que anote pedidos: las cajeras no entran en el reto'; end if;
     dat := jsonb_build_object(case when k.efecto = 'regalo' then 'para' else 'rival' end, otra);
   elsif k.efecto = 'insignia' then
     if coalesce(v_datos ->> 'insignia', '') not in ('estrella', 'ramen', 'taiyaki') then raise exception 'Elige tu insignia: estrella, ramen o taiyaki'; end if;
@@ -1449,8 +1548,8 @@ begin
     insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎁', quien || ' te regaló 3 puntos');
     msg := 'Le regalaste 3 puntos a ' || coalesce(public.pos_emp_name(otra), 'tu compañera');
   elsif k.efecto = 'duelo' then
-    insert into public.com_avisos (employee_id, icono, texto) values (otra, '⚔️', quien || ' te retó a un duelo de ventas hoy: ¡que gane la mejor!');
-    msg := 'Duelo con ' || coalesce(public.pos_emp_name(otra), 'tu compañera') || ': si hoy vendes más que ella, ganas 4 puntos';
+    insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎮', quien || ' te retó con el Control de consola: ¡desde ahora, que gane la que más venda!');
+    msg := 'Reto con ' || coalesce(public.pos_emp_name(otra), 'tu compañera') || ': si desde ahora vendes más que ella, ganas 4 puntos';
   elsif k.efecto = 'cambio' then
     mis := public.com_poner_mision(p_emp, f, nv, nv, 'cambio', cid, true);
     if mis is null then raise exception 'No hay otra misión de ese nivel para hoy'; end if;
@@ -1578,7 +1677,7 @@ begin
                    || ' +' || gana || ' punto' || case when gana > 1 then 's' else '' end
                    || case when gana < premio then ' (llegaste al tope de hoy)' else '' end end;
   dorada := public.jgo_dorada(p_emp, premio = 0);
-  if dorada then msg := msg || ' · La ficha dorada te devolvió la ficha'; end if;
+  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió la ficha'; end if;
   return jsonb_build_object('carretes', to_jsonb(r), 'premio', gana, 'al_tope', gana < premio, 'mensaje', msg, 'dorada', dorada) || public.jgo_contadores(p_emp);
 end $$;
 
@@ -1609,7 +1708,7 @@ begin
               else '¡x' || premio || '! +' || gana || ' punto' || case when gana > 1 then 's' else '' end
                    || case when gana < premio then ' (llegaste al tope de hoy)' else '' end end;
   dorada := public.jgo_dorada(p_emp, premio = 0);
-  if dorada then msg := msg || ' · La ficha dorada te devolvió la ficha'; end if;
+  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió la ficha'; end if;
   return jsonb_build_object('casilla', k, 'mult', premio, 'premio', gana, 'al_tope', gana < premio, 'mensaje', msg, 'dorada', dorada,
                             'casillas', to_jsonb(c)) || public.jgo_contadores(p_emp);
 end $$;
@@ -1632,7 +1731,7 @@ declare p record; j jsonb; c jsonb; fin boolean; espia boolean;
 begin
   select * into p from public.jgo_partidas where id = p_id;
   j := p.resultado -> 'jugador'; c := p.resultado -> 'crupier'; fin := p.estado = 'terminada';
-  espia := coalesce((p.resultado ->> 'espia')::boolean, false);   -- Carta bajo la manga: ve la carta tapada del crupier
+  espia := coalesce((p.resultado ->> 'espia')::boolean, false);   -- Espejito de bolsillo: ve la carta tapada del crupier
   return jsonb_build_object('id', p.id, 'jugador', j, 'total', public.jgo_bj_total(j),
       'crupier', case when fin or espia then c else jsonb_build_array(c -> 0, null) end, 'espia', espia,
       'dorada', coalesce((p.resultado ->> 'dorada')::boolean, false),
@@ -1695,7 +1794,7 @@ begin
   if public.jgo_bj_total(j) = 21 then
     perform public.jgo_bj_terminar(pid, case when public.jgo_bj_total(c) = 21 then 'empate' else 'blackjack' end);
   else
-    -- Carta bajo la manga (comodín): en esta mano ve la carta tapada del crupier
+    -- Espejito de bolsillo (carta): en esta mano ve la carta tapada del crupier
     select x.id into carta from public.com_activas(p_emp, public.mis_hoy()) x where x.efecto = 'carta' order by x.id limit 1;
     if carta is not null then
       update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('partida', pid) where id = carta;
@@ -1704,10 +1803,14 @@ begin
   end if;
   v := public.jgo_bj_vista(pid);
   return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · La ficha dorada te devolvió la ficha' else '' end) || public.jgo_contadores(p_emp);
+                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió la ficha' else '' end) || public.jgo_contadores(p_emp);
 end $$;
 
-create or replace function public.jgo_bj_accion(p_emp bigint, p_pin text, p_id bigint, p_accion text) returns jsonb
+-- p_cartas: cuántas cartas ve la tablet en la mano de la maid. Si no coincide con la mano de verdad (un «Pedir» llegó pero
+-- su respuesta se perdió y lo volvió a tocar), no se juega otra vez: vuelve la mano como está para que la tablet la ponga
+-- al día (auditoría 25/11, s8). Sin p_cartas (las tablets de antes) se juega como siempre.
+drop function if exists public.jgo_bj_accion(bigint, text, bigint, text);
+create or replace function public.jgo_bj_accion(p_emp bigint, p_pin text, p_id bigint, p_accion text, p_cartas int default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare p record; j jsonb; v jsonb;
 begin
@@ -1715,7 +1818,9 @@ begin
   perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- el mismo de las otras jugadas: el tope del día no se pasa
   select * into p from public.jgo_partidas where id = p_id and employee_id = p_emp and juego = 'blackjack' for update;
   if p.id is null then raise exception 'Mano no encontrada'; end if;
-  if p.estado = 'jugando' then
+  if p.estado = 'jugando' and p_cartas is not null and p_cartas <> jsonb_array_length(p.resultado -> 'jugador') then
+    null;   -- la tablet no tenía la mano al día: se le devuelve como está
+  elsif p.estado = 'jugando' then
     if p_accion = 'pedir' then
       j := (p.resultado -> 'jugador') || jsonb_build_array(p.mazo -> 0);
       update public.jgo_partidas set resultado = jsonb_set(resultado, '{jugador}', j), mazo = mazo - 0 where id = p.id;
@@ -1728,7 +1833,7 @@ begin
   end if;
   v := public.jgo_bj_vista(p.id);
   return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · La ficha dorada te devolvió la ficha' else '' end) || public.jgo_contadores(p_emp);
+                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió la ficha' else '' end) || public.jgo_contadores(p_emp);
 end $$;
 
 -- ---------------------------------------------------------------- Gestión
@@ -1776,8 +1881,8 @@ begin
          when x.key in ('nivel', 'minimo', 'desde', 'hasta', 'minutos', 'visitas', 'estrellas') then
            case when jsonb_typeof(x.value) <> 'number' then true
                 else (x.value #>> '{}')::numeric <> trunc((x.value #>> '{}')::numeric) or abs((x.value #>> '{}')::numeric) > 100000 end
-         when x.key in ('semana', 'grande', 'extras', 'promo', 'sorpresa') then jsonb_typeof(x.value) <> 'boolean'
-         when x.key in ('cat', 'con') then jsonb_typeof(x.value) <> 'string'
+         when x.key in ('semana', 'grande', 'extras', 'promo', 'sorpresa', 'cliente') then jsonb_typeof(x.value) <> 'boolean'
+         when x.key in ('cat', 'con', 'kind') then jsonb_typeof(x.value) <> 'string'
          when x.key = 'nombres' then jsonb_typeof(x.value) <> 'array'
          else false end) else true end) then
     raise exception 'Revisa los datos de la misión: los números van como números (horas, minutos y conteos sin decimales), los sí o no como true o false y «nombres» como una lista'; end if;
@@ -1833,6 +1938,9 @@ begin
   if jsonb_typeof(v -> 'comodines') <> 'object' or coalesce((v #>> '{comodines,activos}')::int, 0) not between 1 and 5
      or coalesce((v #>> '{comodines,semana}')::int, 0) not between 1 and 14 or coalesce((v #>> '{comodines,vitrina}')::int, 3) not between 0 and 30 then
     raise exception 'Revisa los comodines: de 1 a 5 activos, de 1 a 14 por semana y de 0 a 30 en la vitrina (0 = todos)'; end if;
+  if v #> '{comodines,duelo_hasta}' is not null
+     and (jsonb_typeof(v #> '{comodines,duelo_hasta}') <> 'number' or (v #>> '{comodines,duelo_hasta}') !~ '^\d{1,2}$' or (v #>> '{comodines,duelo_hasta}')::int > 24) then
+    raise exception 'Revisa los comodines: la hora límite del Control de consola va de 0 a 24 (sin decimales)'; end if;
   if (case when jsonb_typeof(v -> 'mejoras') = 'object' then exists (select 1 from jsonb_each(v -> 'mejoras') m
        where case jsonb_typeof(m.value) when 'null' then false when 'number' then (m.value #>> '{}')::numeric not in (0, 1, 2, 3, 4, 5) else true end)
      else true end) then
@@ -1907,7 +2015,8 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.com_efecto(bigint, date, int, boolean), public.com_premiar(bigint, date, int, int, bigint), public.com_hora_feliz(bigint, date),
   public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),
   public.tienda_vitrina_extra(date), public.tienda_entregar(bigint, text, bigint, int, boolean, text, boolean), public.tienda_sorpresa(bigint, text, int),
-  public.jgo_tope(bigint), public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean)
+  public.jgo_tope(bigint), public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean),
+  public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta()
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)
@@ -1930,7 +2039,7 @@ begin
                            'mis_top_visto(bigint, text, bigint)', 'mis_ventas(bigint, text)',
                            'jgo_estado(bigint, text)',
                            'jgo_tragamonedas(bigint, text)', 'jgo_ruleta(bigint, text)', 'jgo_bj_empezar(bigint, text)',
-                           'jgo_bj_accion(bigint, text, bigint, text)', 'gestion_misiones()', 'gestion_mision_guardar(bigint, boolean, text, integer, text, jsonb)',
+                           'jgo_bj_accion(bigint, text, bigint, text, integer)', 'gestion_misiones()', 'gestion_mision_guardar(bigint, boolean, text, integer, text, jsonb)',
                            'gestion_tienda_guardar(bigint, text, integer, bigint, text, boolean, text, integer)', 'gestion_misiones_ajustes(jsonb)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);
@@ -2039,6 +2148,19 @@ insert into public.mis_catalogo (numero, texto, nivel, dias, tipo, params) value
   (98, 'Registra los datos de 5 clientes al cobrar', 1, 'todos', 'clientes_nuevos', '{"n": 5}'),
   (99, 'Despacha 5 pedidos de delivery propio', 2, 'todos', 'delivery', '{"n": 5}'),
   (100, 'Cierra la caja sin pedidos abiertos y con todos los para llevar entregados', 1, 'todos', 'pendiente', '{}')
+on conflict (numero) do nothing;
+
+-- Misiones de caja que dependen de la cajera (auditoría 25/11, e3: tenían 13 y 6 no se podían cumplir): las cuentas que
+-- cobra, los datos del cliente al cobrar y los pedidos para llevar. Nacen apagadas como las demás; misiones-elegidas.sql
+-- las prende en una base nueva y en producción las prende supabase/datos-misiones-cajeras.sql (una sola vez). Los números
+-- 102 a 107 quedan para las que propuso el documento del 24/11 (rev 821) y el dueño todavía no decidió.
+insert into public.mis_catalogo (numero, texto, nivel, dias, tipo, params, para) values
+  (108, 'Cobra 12 cuentas en el turno', 1, 'todos', 'cobradas', '{"n": 12}', 'cajeras'),
+  (109, 'Cobra 4 pedidos para llevar', 1, 'todos', 'cobradas', '{"n": 4, "kind": "llevar"}', 'cajeras'),
+  (110, 'Cobra 20 cuentas en el turno', 2, 'todos', 'cobradas', '{"n": 20}', 'cajeras'),
+  (111, 'Anota los datos del cliente en 15 cuentas que cobres', 2, 'todos', 'cobradas', '{"n": 15, "cliente": true}', 'cajeras'),
+  (112, 'Cobra 30 cuentas en el turno', 3, 'fuertes', 'cobradas', '{"n": 30}', 'cajeras'),
+  (113, 'Datos del cliente en 9 de cada 10 cuentas que cobres (mínimo 15)', 3, 'todos', 'cobradas_datos', '{"pct": 90, "minimo": 15}', 'cajeras')
 on conflict (numero) do nothing;
 
 -- Premios de la máquina para empezar (doc «Economía de puntos y estrellas», 25/11): 2 fijas, 7 que rotan cada lunes

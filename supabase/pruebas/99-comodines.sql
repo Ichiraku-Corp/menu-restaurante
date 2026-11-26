@@ -45,7 +45,8 @@ insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos) va
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 update public.pos_kv set value = value - 'comodines' - 'mejoras' - 'estrellas_niveles' where key = 'misiones';
 -- La máquina con todos los comodines (vitrina 0); el sorteo de 3 por maid se prueba al final (17)
-update public.pos_kv set value = value || '{"comodines": {"vitrina": 0}}'::jsonb where key = 'misiones';
+-- (sin la hora límite del Control de consola, para que la prueba corra a cualquier hora: esa hora se prueba en 99-arr-shibu.sql)
+update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24}}'::jsonb where key = 'misiones';
 
 -- 1) La lista de Edgar y lo que ve la tablet
 select prueba.ok((select count(*) from public.com_catalogo) = 31 and (select count(*) from public.com_catalogo where nivel is not null) = 25
@@ -99,7 +100,7 @@ select prueba.ok(public.mis_fichas_saldo(:mei) = :f0 + 3, 'la Bolsa de fichas no
 select prueba.falla(format('select public.com_comprar(%s, %L, 19)', :mei, '8101'), 'ya compraste 3 cartas esta semana', 'el cuarto comodín de la semana no sale');
 
 -- Desde aquí: todas con el nivel 5 de estrellas y reglas más amplias (las reglas por defecto ya se probaron)
-update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "comodines": {"activos": 10, "semana": 20, "suman": true, "uno_semana": [22, 23], "vitrina": 0}}'::jsonb
+update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "comodines": {"activos": 10, "semana": 20, "suman": true, "uno_semana": [22, 23], "vitrina": 0, "duelo_hasta": 24}}'::jsonb
 where key = 'misiones';
 
 -- 4) Diadema (×2, 7 días) + Campanita (×3 a la próxima): se suman (×6) y la Campanita se gasta en una sola misión
@@ -211,6 +212,8 @@ select prueba.ok((public.mis_medir(:sol, :'hoy', 'racha', '{"dias": 2, "nivel": 
 set role authenticated;
 select public.com_comprar(:nami, '8102', 31);
 reset role;
+-- (lo compró a las 2 p. m.: la Hora feliz cuenta solo las comandas cerradas después de comprarla)
+update public.com_compras set at = pg_temp.a_las(:'hoy', 14) where employee_id = :nami and efecto = 'hora_feliz';
 select public.mis_saldo(:nami) as hn0 \gset
 select pg_temp.pedido(:nami, pg_temp.a_las(:'hoy', 15), array['Teuchi', 'Teuchi', 'Teuchi', 'Teuchi', 'Teuchi']) from generate_series(1, 4);
 select pg_temp.pedido(:nami, pg_temp.a_las(:'hoy', 18), array['Teuchi', 'Teuchi', 'Teuchi', 'Teuchi', 'Teuchi']);
@@ -248,7 +251,7 @@ select public.com_comprar(:luz, '8103', 19);
 select public.jgo_tragamonedas(:luz, '8103') as tg \gset
 reset role;
 select prueba.ok((:'tg'::jsonb ->> 'dorada')::boolean = ((:'tg'::jsonb ->> 'premio')::int = 0)
-  and ((:'tg'::jsonb ->> 'dorada')::boolean is false or :'tg'::jsonb ->> 'mensaje' like '%ficha dorada te devolvió la ficha%')
+  and ((:'tg'::jsonb ->> 'dorada')::boolean is false or :'tg'::jsonb ->> 'mensaje' like '%Omamori de la suerte te devolvió la ficha%')
   and not exists (select 1 from public.com_compras where employee_id = :luz and efecto = 'ficha_dorada' and not usado),
   'en el tragamonedas la Ficha dorada se gasta en la jugada y avisa si devolvió la ficha');
 set role authenticated;
@@ -264,7 +267,7 @@ select prueba.ok(case when :'bj'::jsonb ->> 'estado' = 'jugando'
 set role authenticated;
 select public.com_comprar(:mei, '8101', 21) as rban \gset
 reset role;
-select prueba.falla(format('select public.com_comprar(%s, %L, 21)', :nami, '8102'), 'hoy ya hay bandera', 'la Bandera es una por día para todo el equipo');
+select prueba.falla(format('select public.com_comprar(%s, %L, 21)', :nami, '8102'), 'hoy ya hay Foto de equipo', 'la Bandera es una por día para todo el equipo');
 select public.mis_revisar(:nami, :'hoy');
 select prueba.ok(not exists (select 1 from public.mis_puntos where motivo = 'bandera' and ref_id = (:'rban'::jsonb ->> 'id')::bigint)
   or (public.meta_dia(:'hoy') ->> 'meta') is not null, 'sin meta pasada, la bandera espera');
@@ -286,13 +289,15 @@ select prueba.falla(format('select public.com_comprar(%s, %L, 23, %L)', :luz, '8
 set role authenticated;
 select public.com_comprar(:luz, '8103', 23, jsonb_build_object('para', :mei)) as rdue \gset
 reset role;
+-- (el reto se compró a las 11 a. m.: cuenta lo que cada una mandó a cocina después)
+update public.com_compras set at = pg_temp.a_las(:'hoy', 11) where id = (:'rdue'::jsonb ->> 'id')::bigint;
 select public.mis_saldo(:luz) as lu0 \gset
 -- Luz vendió más que Mei hoy (5 Teuchi contra 1 Dorayaki)
 select pg_temp.pedido(:luz, pg_temp.a_las(:'hoy', 20), array['Teuchi', 'Teuchi', 'Teuchi', 'Teuchi', 'Teuchi']);
 select public.com_resolver_duelos(:'hoy');
 select prueba.ok(public.mis_saldo(:luz) = :lu0 + 4 and (select datos ->> 'resultado' = 'gano' from public.com_compras where id = (:'rdue'::jsonb ->> 'id')::bigint)
-  and exists (select 1 from public.com_avisos where employee_id = :mei and texto like '%te retó a un duelo%')
-  and exists (select 1 from public.com_avisos where employee_id = :luz and texto like '%Ganaste el duelo%'),
+  and exists (select 1 from public.com_avisos where employee_id = :mei and texto like '%te retó con el Control de consola%')
+  and exists (select 1 from public.com_avisos where employee_id = :luz and texto like '%Ganaste el reto%'),
   'el Duelo: al cerrar, si vendió más que su rival gana 4 puntos (y a la rival le llegó el aviso del reto)');
 -- Si la retada no trabajó ese día, se devuelven los puntos
 insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, datos)
@@ -395,7 +400,7 @@ select prueba.ok(jsonb_array_length(:'es2'::jsonb -> 'comodines' -> 'catalogo') 
   and public.com_bloqueo(:rin, :'hoy'::date + 1, :dentro, 5) is distinct from 'comprado',
   'el que compró queda «Comprado» en su lugar hasta el sorteo de mañana');
 select prueba.falla(format('select public.com_comprar(%s, %L, %s, %L)', :rin, '8106', :dentro, jsonb_build_object('para', :mei, 'insignia', 'ramen')),
-  'ya lo compraste hoy', 'no se compra dos veces el mismo día');
+  'ya la compraste hoy', 'no se compra dos veces el mismo día');
 update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
 
 -- 16) Permisos y Gestión
