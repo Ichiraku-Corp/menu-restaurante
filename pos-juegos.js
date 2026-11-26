@@ -510,11 +510,13 @@ function jgoBjEmpezar() {
     jgoBjValida(r); jgoBjMostrar(r, true);   // los contadores, al terminar de repartir (jgoBjFin)
   }).catch(function (e) { jgoOcupado(null); jgoError(e); });
 }
+// La tablet dice cuántas cartas ve en su mano (p_cartas): si un «Pedir» llegó pero su respuesta se perdió y se vuelve a
+// tocar, la base no reparte otra vez y devuelve la mano como está, y aquí se pone al día (auditoría 25/11, s8)
 function jgoBjAccion(acc) {
   var bj = JGO.bjMostrado;
   if (JGO.ocupado || !bj || bj.estado !== "jugando") return;
   jgoAcabarYa(); jgoOcupado("bj");
-  rpc("jgo_bj_accion", { p_id: bj.id, p_accion: acc }).then(function (r) {
+  rpc("jgo_bj_accion", { p_id: bj.id, p_accion: acc, p_cartas: (bj.jugador || []).length }).then(function (r) {
     jgoBjValida(r); jgoBjMostrar(r, false);
   }).catch(function (e) {
     jgoOcupado(null);
@@ -581,8 +583,8 @@ function jgoBjFin(r) {
     if (p > 0) jgoFiesta($("jgoBj"));
   } else {
     jgoRes("jgoBjRes", "");
-    // Carta bajo la manga (comodín): ve la carta tapada del crupier
-    jgoDice((r.espia ? "🃏 Con tu carta bajo la manga ves la del crupier. " : "") + (r.mensaje || "Tienes " + r.total + ". ¿Pides otra carta o te plantas?"));
+    // Espejito de bolsillo (carta): ve la carta tapada del crupier
+    jgoDice((r.espia ? "🪞 Con tu Espejito de bolsillo ves la carta tapada del crupier. " : "") + (r.mensaje || "Tienes " + r.total + ". ¿Pides otra carta o te plantas?"));
   }
   jgoOcupado(null);
 }

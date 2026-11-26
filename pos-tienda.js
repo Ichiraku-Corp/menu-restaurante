@@ -24,23 +24,26 @@ function vmHuella() {
 }
 // Sin respuesta o sin internet no se sabe si la compra llegó: Mi perfil se puede cerrar, pero la máquina no vende otra
 // vez hasta ver en la base si se compró (así no se paga dos veces)
+// Lo que pasó también va en la tarjeta de la explicación (VM.aviso): la pantalla verde no se ve en el teléfono acostado
+// (auditoría 25/11, s6)
 function vmFalla(err, huella) {
   if (err && err.otraMaid) return;
   VM.ocupada = false;
-  if (!vmRed(err)) { vmBoton(); vmMensaje(String(errMsg(err) || "No se pudo comprar").toUpperCase(), "falta"); return; }
-  VM.revisando = true; vmBoton();
+  if (!vmRed(err)) { var m = String(errMsg(err) || "No se pudo comprar"); VM.aviso = { txt: m, tipo: "falta" }; vmBoton(); vmMensaje(m.toUpperCase(), "falta"); return; }
+  VM.revisando = true; VM.aviso = { txt: "Sin respuesta: revisando si se compró…", tipo: "falta" }; vmBoton();
   vmMensaje("SIN RESPUESTA · REVISANDO SI SE COMPRÓ…", "falta");
   var quien = U && U.id;
   vmEspera(Promise.resolve().then(function () { return rpc("mis_estado"); })).then(function (e) {
     if (!U || U.id !== quien) return;
     SHIBU.est = e; shibuChip();
     var paso = huella != null && vmHuella() !== huella;
+    VM.aviso = paso ? { txt: "Sí se compró.", tipo: "ok" } : { txt: "No se compró: puedes intentar de nuevo.", tipo: "falta" };
     VM.revisando = false; VM.sel = null; VM.selId = null; VM.datos = null; VM.firma = vmFirma(); vmPintaSlots(); vmSaldo(); vmRecibo(); vmEligeMuestra(null);
     vmMensaje(paso ? "SÍ SE COMPRÓ · MIRA EL RECIBO" : "NO SE COMPRÓ · PUEDES INTENTAR DE NUEVO", paso ? "ok" : "falta");
     if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();
   }, function () {
     if (!U || U.id !== quien) return;
-    VM.revisando = false; vmBoton();
+    VM.revisando = false; VM.aviso = { txt: "Sin conexión: revisa tus puntos antes de volver a comprar.", tipo: "falta" }; vmBoton();
     vmMensaje("SIN CONEXIÓN · REVISA TUS PUNTOS ANTES DE VOLVER A COMPRAR", "falta");
   });
 }
@@ -63,25 +66,32 @@ function vmNivelAbre(t) {
   var n = vmCom() ? t.nivel : t.abre || e.premium_nivel || 2;
   return { n: n, estrellas: niv[n - 1] };
 }
+// Hasta qué hora se compra el Control de consola (la base lo manda en las reglas; si no, 6 p. m.) y la hora en palabras
+function vmDueloHasta() { var h = (vmComInfo().reglas || {}).duelo_hasta; return /^\d{1,2}$/.test(String(h)) && Number(h) <= 24 ? Number(h) : 18; }
+function vmHora(h) { return ((h + 11) % 12 + 1) + (h >= 12 && h < 24 ? " p. m." : " a. m."); }
 function vmBloqueoLcd(t) {
   var p = vmNivelAbre(t), r = vmComInfo().reglas || {};
   return { recarga: "RECARGANDO · VUELVE EL DÍA 1", hoy: "YA PEDISTE TUS PREMIOS DE HOY · VUELVE MAÑANA", grande: "1 PREMIO GRANDE POR SEMANA · VUELVE EL LUNES",
            nivel: "SE ABRE CON EL NIVEL " + p.n + " DE ESTRELLAS (" + p.estrellas + " ⭐)", agotado: "AGOTADO ESTA SEMANA · VUELVE EL LUNES",
            semana: "YA COMPRASTE " + (r.semana || 3) + " CARTAS ESTA SEMANA · VUELVE EL LUNES", uno_semana: "ES UNA POR SEMANA · VUELVE EL LUNES",
            activo: "YA LA TIENES ACTIVA", activos: "YA TIENES " + (r.activos || 2) + " CARTAS ACTIVAS · ESPERA A QUE SE ACABE UNA",
-           bandera: "HOY YA HAY BANDERA DEL EQUIPO", insignias: "YA TIENES LAS 3 INSIGNIAS", sin_misiones: "NO TE QUEDAN MISIONES POR CAMBIAR HOY",
-           comprado: "YA LO COMPRASTE HOY · MAÑANA SALEN OTROS", sorteo: "NO TE SALIÓ HOY" }[t.bloqueo] || "";
+           bandera: "HOY YA HAY FOTO DE EQUIPO", insignias: "YA TIENES LAS 3 INSIGNIAS", sin_misiones: "NO TE QUEDAN MISIONES POR CAMBIAR HOY",
+           comprado: "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
+           tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA LLEGÓ A LA META DE HOY · VUELVE MAÑANA" }[t.bloqueo] || "";
 }
 function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};
   return { recarga: "Recargando", hoy: "Mañana", grande: "1 por semana", nivel: "Nivel " + vmNivelAbre(t).n, agotado: "Agotado",
            semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: "Activa", activos: (r.activos || 2) + " activas",
-           bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana" }[t.bloqueo] || "";
+           bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
+           tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda" }[t.bloqueo] || "";
 }
 // Cuánto dura un comodín, en palabras (para el globo de Shibu)
 function vmComDura(t) {
   var e = t.efecto;
-  if (["x2_hoy", "sorpresa", "tope5", "bandera", "duelo"].indexOf(e) >= 0) return "Vale hoy.";
+  // El Control de consola cuenta lo vendido desde que se compra y tiene hora límite (auditoría 25/11, s5)
+  if (e === "duelo") return "Vale hoy: cuenta lo que vendan desde que la compras. Se compra hasta las " + vmHora(vmDueloHasta()) + ".";
+  if (["x2_hoy", "sorpresa", "tope5", "bandera"].indexOf(e) >= 0) return "Vale hoy.";
   if (["x3_proxima", "ficha_dorada", "carta"].indexOf(e) >= 0) return "Vale para la próxima (tienes 7 días para usarlo).";
   if (e === "x2_finde") return "Vale el sábado y el domingo.";
   if (e === "doble_media" || e === "mapa") return "Vale para mañana.";
@@ -117,7 +127,7 @@ function abrirTienda() { if (typeof shibuPerfil === "function") shibuPerfil("tie
 function vmAbre(cont) {
   if (!cont) return;
   vmSuelta(false);
-  VM.sel = null; VM.tecla = ""; VM.ocupada = false; VM.datos = null;
+  VM.sel = null; VM.tecla = ""; VM.ocupada = false; VM.datos = null; VM.aviso = null;
   VM.firma = vmFirma();
   vmDibuja(cont);
   vmMensajeInicial();
@@ -128,12 +138,12 @@ function vmAlDia() {
   var firma = vmFirma();
   if (firma === VM.firma) return;
   VM.firma = firma;
-  var datos = VM.datos;
+  var datos = VM.datos, aviso = VM.aviso;
   vmPintaSlots(); vmSaldo(); vmRecibo(); vmModos();
   // Lo elegido se vuelve a buscar por su número (si la máquina cambió de orden, no queda elegido otro)
   var ya = -1, l = vmItems();
   if (VM.sel != null) for (var k = 0; k < l.length; k++) if (l[k].id === VM.selId) { ya = k; break; }
-  if (ya >= 0) { vmElige(ya); VM.datos = datos; vmEligePinta(); vmBoton(); }
+  if (ya >= 0) { vmElige(ya); VM.datos = datos; VM.aviso = aviso; vmEligePinta(); vmBoton(); }
   else { VM.sel = null; VM.selId = null; vmEligeMuestra(null); vmMensajeInicial(); }
 }
 
@@ -184,7 +194,7 @@ function vmModos() {
 function vmCambiaModo(m) {
   if (VM.ocupada || m === VM.modo) return;
   vmSuelta(false);
-  VM.modo = m; VM.sel = null; VM.tecla = ""; VM.datos = null; VM.firma = vmFirma();
+  VM.modo = m; VM.sel = null; VM.tecla = ""; VM.datos = null; VM.aviso = null; VM.firma = vmFirma();
   vmModos(); vmPintaSlots(); vmTeclado(); vmRecibo(); vmEligeMuestra(null); vmMensajeInicial();
   var s = $("vmSlots"); if (s) s.scrollTop = 0;
 }
@@ -280,36 +290,47 @@ function vmBoton() {
   b.disabled = VM.ocupada || VM.revisando || !t || !!t.bloqueo || (vmCom() ? vmPuntos() < t.puntos || (!!t.elige && !VM.datos) : !vmRegalo() && vmPuntos() < vmPrecio(t));
   vmInfoPinta();
 }
+// La tarjeta de la explicación. VM.aviso: lo que acaba de pasar (lo que dio la compra, por qué no se pudo o que está
+// revisando si llegó); la pantalla verde y el globo de Shibu no se ven en todos los tamaños y esta tarjeta sí (auditoría
+// 25/11, s4 y s6). Se borra al elegir otra cosa.
 function vmInfoPinta() {
   var box = $("vmInfo"); if (!box) return;
-  var t = VM.sel == null ? null : vmItems()[VM.sel], com = vmCom();
+  var t = VM.sel == null ? null : vmItems()[VM.sel], com = vmCom(), av = VM.aviso, cls = av ? (av.tipo === "ok" ? " si" : " no") : "";
+  var avisoHtml = av ? '<p class="vi-estado">' + esc(av.txt) + "</p>" : "";
+  if (!t && av && av.item) {
+    box.className = "vm-info" + cls;
+    box.innerHTML = '<div class="vi-cab">' + (av.com ? '<span class="vi-ico cc-arte">' + vmArte(av.item) + "</span>" : '<span class="vi-foto">' + shibuFoto(av.item) + "</span>") +
+      '<span class="vi-tit"><b>' + esc(av.item.nombre) + "</b><small>¡Listo!</small></span></div>" + avisoHtml;
+    return;
+  }
   if (!t) {
     var c = vmComInfo(), r = c.reglas || {};
-    box.className = "vm-info vacio";
+    box.className = "vm-info vacio" + cls;
     box.innerHTML = "<p><b>" + (com ? "Toca una carta para ver qué hace." : "Toca un premio para ver qué es y cuánto cuesta.") + "</b></p>" +
       (com ? '<p class="vi-cuando">Puedes tener ' + (r.activos || 2) + " activas a la vez y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + ").</p>" :
-        '<p class="vi-cuando">Después mantén presionado el botón rosado hasta que se llene el anillo.</p>');
+        '<p class="vi-cuando">Después mantén presionado el botón rosado hasta que se llene el anillo.</p>') + avisoHtml;
     return;
   }
   var precio = com ? t.puntos : vmRegalo() ? 0 : vmPrecio(t), falta = precio - vmPuntos();
   var listo = !t.bloqueo && falta <= 0 && !(com && t.elige && !VM.datos);
-  var estado = VM.ocupada ? "Comprando…" : t.bloqueo ? vmBloqueoLcd(t).charAt(0) + vmBloqueoLcd(t).slice(1).toLowerCase() :
+  var estado = VM.ocupada ? "Comprando…" : av ? av.txt : t.bloqueo ? vmBloqueoLcd(t).charAt(0) + vmBloqueoLcd(t).slice(1).toLowerCase() :
     falta > 0 ? "Te faltan " + falta + " pts." : com && t.elige && !VM.datos ? "Elige abajo y luego mantén el botón rosado." :
     "Mantén presionado el botón rosado para " + (com ? "comprarla." : "comprarlo.");
-  box.className = "vm-info " + (listo ? "si" : "no");
+  box.className = "vm-info " + (av && !VM.ocupada ? cls.trim() : listo ? "si" : "no");
   box.innerHTML = '<div class="vi-cab">' + (com ? '<span class="vi-ico cc-arte">' + vmArte(t) + "</span>" : '<span class="vi-foto">' + shibuFoto(t) + "</span>") +
       '<span class="vi-tit"><b>' + esc(t.nombre) + "</b><small>" + vmCodigo(VM.sel) + " · " + (precio === 0 ? "Gratis" : precio + (precio === 1 ? " pt" : " pts")) + "</small></span></div>" +
     (com ? '<p class="vi-que"><b>Qué hace:</b> ' + esc(t.texto || "") + '</p><p class="vi-cuando">' + esc(vmComDura(t)) + "</p>" :
       t.ventana === "rota" && t.quedan != null && !t.bloqueo ? '<p class="vi-cuando">' + (t.quedan === 1 ? "Queda 1" : "Quedan " + t.quedan) + " esta semana.</p>" :
       t.ventana === "premium" ? '<p class="vi-cuando">Premio premium.</p>' : "") +
     '<p class="vi-estado">' + esc(estado) + "</p>";
+  if (av && box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight;   // (si la tarjeta se desliza, el aviso queda a la vista)
 }
 
 // ---- Elegir (tocando el vidrio o con el teclado)
 function vmElige(i) {
   if (VM.ocupada) return;
   var t = vmItems()[i]; if (!t) return;
-  VM.sel = i; VM.tecla = "";
+  VM.sel = i; VM.tecla = ""; VM.aviso = null;
   // Se compra lo que se eligió, al precio que se vio (si la máquina se refresca, se busca por su número)
   VM.selId = t.id; VM.selPrecio = vmCom() ? t.puntos : vmRegalo() ? 0 : vmPrecio(t);
   Array.prototype.forEach.call(document.querySelectorAll("#vmSlots .vm-slot"), function (s) { s.classList.toggle("sel", Number(s.dataset.i) === i); });
@@ -332,7 +353,9 @@ function vmElige(i) {
 // Antes de comprar: a quién (Regalo, Duelo), qué misión cambiar (Ficha de cambio) o qué insignia
 function vmEligeOpciones(t) {
   var e = SHIBU.est || {}, c = vmComInfo();
-  if (t.elige === "companera") return (c.companeras || []).map(function (x) { return { k: "para", v: x.id, txt: x.nombre }; });
+  // Al Control de consola solo se reta a quien anota pedidos (las cajeras que solo cobran no; auditoría 25/11, s5)
+  if (t.elige === "companera") return (c.companeras || []).filter(function (x) { return t.efecto !== "duelo" || x.anota !== false; })
+    .map(function (x) { return { k: "para", v: x.id, txt: x.nombre }; });
   if (t.elige === "insignia") return [["estrella", "⭐ Estrella"], ["ramen", "🍜 Ramen"], ["taiyaki", "🐟 Taiyaki"]].map(function (x) {
     return { k: "insignia", v: x[0], txt: x[1], off: (c.insignias || []).indexOf(x[0]) >= 0 };
   });
@@ -345,6 +368,8 @@ function vmEligeMuestra(t) {
   var box = $("vmElige"); if (!box) return;
   VM.eligiendo = t && t.elige ? t : null;
   box.hidden = !VM.eligiendo;
+  // Mientras elige, el botón MANTÉN queda siempre a la vista y las opciones se deslizan (tienda.css, auditoría 25/11, s3)
+  var pn = box.closest(".vm-panel"); if (pn) pn.classList.toggle("eligiendo", !!VM.eligiendo);
   if (!VM.eligiendo) { box.innerHTML = ""; return; }
   var tit = { companera: t.efecto === "duelo" ? "¿A quién retas?" : "¿A quién le regalas?", insignia: "¿Qué insignia quieres?", mision: "¿Qué misión cambias?" }[t.elige];
   box.innerHTML = "<b>" + esc(tit || "Elige") + '</b><div class="vm-ops">' + vmEligeOpciones(t).map(function (o) {
@@ -361,7 +386,7 @@ function vmEligePinta() {
 }
 function vmTecla(k) {
   if (VM.ocupada) return;
-  if (k === "borrar") { VM.tecla = ""; VM.sel = null; vmPintaSlots(); vmMensajeInicial(); return; }
+  if (k === "borrar") { VM.tecla = ""; VM.sel = null; VM.aviso = null; vmPintaSlots(); vmMensajeInicial(); return; }
   if (/^[A-Z]$/.test(k)) { VM.tecla = k; vmMensaje(k + "_"); return; }
   if (!VM.tecla) { vmMensaje("PRIMERO LA LETRA", "falta"); return; }
   var i = (VM.tecla.charCodeAt(0) - 65) * VM_COLS + Number(k) - 1;
@@ -388,9 +413,13 @@ function vmComprar() {
   var items = vmItems(), i = -1;
   for (var k = 0; k < items.length; k++) if (items[k].id === VM.selId) { i = k; break; }
   var t = items[i];
-  if (!t) { VM.sel = null; vmPintaSlots(); vmMensaje("ESE YA NO ESTÁ EN LA MÁQUINA · ELIGE OTRO", "falta"); return; }
+  if (!t) { VM.sel = null; VM.aviso = { txt: "Ese ya no está en la máquina: elige otro.", tipo: "falta" }; vmPintaSlots(); vmMensaje("ESE YA NO ESTÁ EN LA MÁQUINA · ELIGE OTRO", "falta"); return; }
   var precio = vmCom() ? t.puntos : vmRegalo() ? 0 : vmPrecio(t);
-  if (precio !== VM.selPrecio) { vmElige(i); vmMensaje("EL PRECIO CAMBIÓ: AHORA " + precio + " PTS · MANTÉN DE NUEVO SI LO QUIERES", "falta"); return; }
+  if (precio !== VM.selPrecio) {
+    vmElige(i); VM.aviso = { txt: "El precio cambió: ahora " + precio + " pts. Mantén de nuevo si lo quieres.", tipo: "falta" }; vmInfoPinta();
+    vmMensaje("EL PRECIO CAMBIÓ: AHORA " + precio + " PTS · MANTÉN DE NUEVO SI LO QUIERES", "falta"); return;
+  }
+  VM.aviso = null;
   if (vmCom()) { vmComprarCom(i, t); return; }
   var antes = vmPuntos(), quien = U.id, huella = vmHuella();
   VM.ocupada = true; vmBoton();
@@ -403,6 +432,7 @@ function vmComprar() {
       vmSaldo(antes); vmRecibo();
       vmMensaje("¡LISTO! " + t.nombre.toUpperCase() + " VA A COCINA", "ok");
       vmGlobo(shibuFrase("canje_aprobado") || "Tu premio va a cocina.");
+      VM.aviso = { txt: "Va a cocina.", tipo: "ok", item: t, com: false };
       VM.ocupada = false; VM.sel = null; VM.firma = vmFirma(); vmPintaSlots();
       if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();
       if (typeof shibuTabRedibuja === "function") shibuTabRedibuja();
@@ -423,6 +453,8 @@ function vmComprarCom(i, t) {
       vmSaldo(antes); vmRecibo();
       vmMensaje("¡LISTO! " + t.nombre.toUpperCase(), "ok");
       vmGlobo(r.mensaje || "");
+      // Lo que dio la carta (la Cápsula gachapón, la Comandera nueva…) también en la tarjeta: el globo no se ve en todos los tamaños
+      VM.aviso = { txt: r.mensaje || "Ya es tuya.", tipo: "ok", item: t, com: true };
       VM.ocupada = false; VM.sel = null; VM.datos = null; VM.firma = vmFirma(); vmPintaSlots(); vmEligeMuestra(null);
       if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();
       if (typeof shibuTabRedibuja === "function") shibuTabRedibuja();

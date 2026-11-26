@@ -12,9 +12,9 @@ var SHIBU = { frases: null, est: null, timer: null, vistos: {}, desde: {}, chipP
 // Lo que contesta la base tarde (de una maid que ya salió, o una revisión vieja) no se pinta (revisión del 25/11)
 function shibuVigente(ses) { return !!U && ses === SHIBU.sesion; }
 var NIVEL_TXT = { 0: "Extra del día", 1: "Fácil", 2: "Media", 3: "Difícil" };
-// Comodines (Edgar, 25/11): de dónde salió una misión propia de la maid
-var ORIGEN_TXT = { extra_facil: "📜 Pergamino", extra_dificil: "📜 Pergamino", doble_media: "📜 Pergamino", sorpresa: "🎲 Sorpresa",
-                   cambio: "🔄 Cambiada", mapa: "📋 De la carta del menú" };
+// Comodines (Edgar, 25/11): de dónde salió una misión propia de la maid (con el nombre aprobado de la carta; auditoría 25/11, s9)
+var ORIGEN_TXT = { extra_facil: "🗒️ Libreta de pedidos", extra_dificil: "📓 Cuaderno de retos", doble_media: "📒 Agenda de mañana",
+                   sorpresa: "🥠 Galleta de la fortuna", cambio: "🔄 Cambiada", mapa: "📋 De la carta del menú" };
 var INSIGNIA_IC = { estrella: "⭐", ramen: "🍜", taiyaki: "🐟" };
 var MIS_PLATA = ["ventas", "promedio", "primera", "vs_ayer", "vs_semana", "top_ventas", "equipo_meta"];
 var SHIBU_REVISA_MS = 30000;
@@ -368,8 +368,9 @@ function shibuComodinesHoy(e) {
   (c.activos || []).forEach(function (x) { if (x.efecto !== "duelo") filas.push(fila(x.icono || "✨", x.nombre, shibuComCuando(x))); });
   if (c.bandera) filas.push(fila("📸", "Foto de equipo", (c.bandera.mia ? "La compraste tú" : "La compró " + (c.bandera.de || "una compañera")) +
     (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local llega a la meta, +1 para todas")));
-  (c.duelos || []).forEach(function (d) { filas.push(fila("⚔️", d.reta ? "Duelo con " + (d.con || "") : "Duelo de " + (d.con || ""),
-    d.reta ? "Si hoy vendes más que ella, ganas 4 puntos" : "Te retó hoy: ¡que gane la mejor!")); });
+  // El Control de consola (el duelo): cuenta lo vendido desde el reto (auditoría 25/11, s5 y s9)
+  (c.duelos || []).forEach(function (d) { filas.push(fila("🎮", "Control de consola",
+    d.reta ? "Retaste a " + (d.con || "tu compañera") + ": si desde el reto vendes más que ella, ganas 4 puntos" : (d.con || "Una compañera") + " te retó hoy: ¡que gane la que más venda!")); });
   if (c.hora_feliz) filas.push(fila("🕒", "Hora feliz", "+" + c.hora_feliz + " hoy"));
   if (!filas.length) return "";
   return '<h3 class="hub-sub">Tus cartas</h3><ul class="hub-com">' + filas.join("") + "</ul>";

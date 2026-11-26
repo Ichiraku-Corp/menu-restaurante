@@ -150,6 +150,15 @@ button.vm-slot:active { transform:scale(.98); }
 /* Nada del panel se aplasta (la pantalla verde siempre se lee); mientras elige a quién o qué, el recibo se esconde */
 .vm-panel > * { flex-shrink:0; }
 .vm-elige:not([hidden]) ~ .vm-recibo { display:none; }
+/* Mientras elige a quién, qué misión o qué insignia (pos-tienda.js pone «eligiendo»), el botón MANTÉN queda siempre a la
+   vista al pie del panel: la explicación y las opciones se reparten lo que queda y se deslizan por dentro; Shibu y el
+   teclado se esconden mientras tanto (auditoría 25/11, s3) */
+.vm-panel.eligiendo { overflow:hidden; }
+.vm-panel.eligiendo > .vm-info { flex:0 1 auto; min-height:56px; overflow-y:auto; }
+.vm-panel.eligiendo > .vm-elige { flex:1 1 auto; min-height:84px; display:flex; flex-direction:column; }
+.vm-panel.eligiendo > .vm-shibu, .vm-panel.eligiendo > .vm-codigo { display:none; }
+.vm-elige > b { flex-shrink:0; }
+.vm-elige .vm-ops { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .vm-patas { position:absolute; left:48px; right:48px; bottom:-15px; display:flex; justify-content:space-between; pointer-events:none; }
 .vm-patas i { width:76px; height:13px; border:3px solid var(--ink); border-top:0; border-radius:0 0 10px 10px; background:#2B3B78; }
 
@@ -341,6 +350,10 @@ button.vm-slot:active { transform:scale(.98); }
   .lcd-fila b { font-size:18px; }
   .vm-boton-caja { padding:2px 0 4px; }
   .vi-cuando { display:none; }
+  /* Mientras elige (s3): la explicación cede primero su lugar a las opciones (queda su encabezado y se desliza) */
+  .vm-panel.eligiendo > .vm-info { flex-shrink:8; min-height:44px; }
+  .vm-elige { padding:6px 8px; }
+  .vm-elige b { margin-bottom:4px; }
 }
 
 /* De pie (tablet y teléfono): el vidrio arriba y el panel pegado abajo de la pantalla, con la explicación y el botón, mientras
@@ -368,6 +381,10 @@ button.vm-slot:active { transform:scale(.98); }
   .vm-vidrio.com.sorteo .vm-estantes { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 8px; }
   .vm-vidrio.com.sorteo .vm-slot.carta-c { min-height:0; }
   .vm-slot { scroll-margin:12px 0 190px; }
+  /* De pie el botón va al lado de la explicación, arriba de las opciones: el panel no se recorta y las opciones, si son
+     muchas, se deslizan sin que el panel crezca más que la pantalla (s3) */
+  .vm-panel.eligiendo { overflow:visible; }
+  .vm-elige .vm-ops { max-height:20vh; }
 }
 @media (max-width: 480px) {
   .vm-estantes, .vm-vidrio.com.sorteo .vm-estantes { grid-template-columns:repeat(2, minmax(0, 1fr)); }
