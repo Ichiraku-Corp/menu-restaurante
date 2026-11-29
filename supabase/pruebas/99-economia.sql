@@ -134,14 +134,16 @@ select public.tienda_canjear(:luz, '7103', :premium) as c4 \gset
 reset role;
 select prueba.ok((:'c4'::jsonb ->> 'id') is not null, 'con el nivel 2 de estrellas se abre la ventana premium');
 update public.tienda_canjes set at = at - interval '1 day' where employee_id = :mei;
-select public.mis_saldo(:mei) as s1 \gset
+select public.mis_saldo(:mei) as s1, (select coalesce(max(id), 0) from public.mis_puntos where employee_id = :mei) as p0 \gset
 set role authenticated;
 select (public.mis_estado(:mei, '7101') ->> 'regalo')::boolean as regalo_antes \gset
 select public.tienda_canjear(:mei, '7101', :refresco) as c5 \gset
 select public.tienda_canjear(:mei, '7101', :refresco) as c6 \gset
 reset role;
 select prueba.ok(:'regalo_antes'::boolean and (:'c5'::jsonb ->> 'regalo')::boolean and not (:'c6'::jsonb ->> 'regalo')::boolean
-  and public.mis_saldo(:mei) = :s1 - 5 and (select puntos = 0 and regalo from public.tienda_canjes where id = (:'c5'::jsonb ->> 'id')::bigint),
+  -- (solo lo que costaron los canjes: comprar en la tienda puede cumplir una de las misiones sorteadas del día y sumar puntos)
+  and (select coalesce(sum(delta), 0) from public.mis_puntos where employee_id = :mei and id > :p0 and motivo <> 'mision') = -5
+  and (select puntos = 0 and regalo from public.tienda_canjes where id = (:'c5'::jsonb ->> 'id')::bigint),
   'el nivel 4 regala un premio una sola vez: el primero no cuesta puntos, el siguiente sí');
 
 -- 9) Tope del mes en insumos: al llegar, la máquina se recarga hasta el día 1 (0 = sin tope)
