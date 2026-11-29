@@ -1,0 +1,263 @@
+// Revisión de diseño aprobada por el dueño («que todo se vea ordenado y en su lugar»), con los Supabase falsos:
+// en la tablet, el mapa con las 20 mesas (d1) y lo urgente resaltado (d6), el pedido entero a la vista (d2), el cobro en una
+// ventana ancha (d4), «Listo en cocina» sin tapar botones (d7), la caja a pantalla completa (d11), un mismo «× Cerrar» (d14) y
+// el texto chico sobre rosa legible (d15); en Gestión, lo que pide acción arriba (d5) e interruptores grandes (d10).
+// La ventanita del plato (d9) y el PIN de pie (d17) están en recorrido-extras.js. Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
+"use strict";
+const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
+const ROOT = path.join(__dirname, "..");
+const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
+const srv = http.createServer((q, r) => {
+  const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0]));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { "Content-Type": T[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r);
+});
+let fallos = 0;
+function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
+const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
+const FALSO_POS = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8");
+const FALSO_GES = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "gestion-falso.js"), "utf8");
+const ROSA_OSCURO = "rgb(200, 50, 127)";
+
+// Mesas de Feria con estados variados: comiendo, pidió la cuenta (hace 7 min), platos listos, sin enviar, más de 1 hora y
+// alguien tomando el pedido (Rin)
+function sembrarMesas() {
+  const S = window.__S, ahora = Date.now(), iso = (m) => new Date(ahora - m * 60000).toISOString();
+  let id = 5000;
+  const mk = (table_id, min, platos, extra) => {
+    const o = Object.assign({ id: ++id, kind: "mesa", table_id, label: "", status: "abierta", service_pct: 10, opened_at: iso(min), opened_by_id: 1 }, extra || {});
+    S.orders.push(o);
+    platos.forEach((x) => S.items.push({ id: ++id, order_id: o.id, dish_id: x[0], name: x[1], variant: x[2] || "", option: "", notes: "", qty: x[3], unit_price: x[4],
+      status: x[5] === "p" ? "pendiente" : "enviado", sent_at: iso(Math.max(1, min - 2)), ready_at: x[5] === "l" || x[5] === "s" ? iso(1) : null, served_at: x[5] === "s" ? iso(0) : null }));
+    return o;
+  };
+  mk(101, 25, [[11, "Tonkotsu", "Gr", 1, 15, "s"], [4, "Gyozas", "", 2, 5, "s"]]);
+  mk(103, 48, [[10, "Hokage", "", 1, 25, "s"]], { precuenta_at: iso(7) });
+  mk(104, 18, [[7, "Amaterasu", "Peq", 1, 10, "l"], [8, "Kyubi", "Gr", 1, 12, "l"]]);
+  mk(106, 3, [[1, "Pollo Saiyan", "Peq", 1, 8, "p"]]);
+  mk(108, 72, [[15, "Teuchi", "Gr", 1, 15, "s"]]);
+  mk(110, 12, [[12, "Kakashi", "Peq", 1, 10, ""]]);
+  mk(112, 35, [[17, "Luffy", "", 2, 6, "s"]], { precuenta_at: iso(2) });
+  const t = mk(115, 1, []);
+  window.__ATT = window.__ATT || {}; window.__ATT[t.id] = { id: 3, name: "Rin", dev: "Tablet Tokio" };
+  mk(117, 40, [[16, "Sanji", "", 2, 6, "s"]]);
+  mk(119, 15, [[21, "Roll Agatsuma", "", 1, 10, ""]]);
+}
+
+(async () => {
+  await new Promise((r) => srv.listen(8941, r));
+  const b = await chromium.launch();
+  const err = [];
+  const nueva = async (w, h, falso) => {
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+    await ctx.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript", body: falso || FALSO_POS }));
+    await ctx.route("**/vendor/sentry-*/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+    const p = await ctx.newPage(); p.on("pageerror", (e) => err.push(e.message)); p.on("dialog", (d) => d.accept().catch(() => {}));
+    return p;
+  };
+  const vis = (p, sel) => p.isVisible(sel).catch(() => false);
+  const entrar = async (p, pin) => {
+    await p.goto("http://localhost:8941/pos.html");
+    await p.fill("#devEmail", "a@b.c"); await p.fill("#devPass", "x"); await p.click("#device button");
+    for (const k of pin) await p.click(`#pad [data-k="${k}"]`);
+    await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(400);
+    if (await vis(p, "#annDlg")) await p.keyboard.press("Escape");
+    if (await vis(p, "#shibuDlg")) { await p.click("#shibuOk").catch(() => {}); await p.waitForTimeout(300); }
+    await p.evaluate(sembrarMesas); await p.evaluate(() => refreshState()); await p.waitForTimeout(500);
+    await p.click('#areas [data-area="Feria"]'); await p.waitForTimeout(300);
+    await p.evaluate(() => window.scrollTo(0, 0));
+  };
+  const abrirCaja = async (p) => {
+    await p.click("#btnCaja"); await p.waitForSelector("#cashDlg[open]");
+    if (await vis(p, "#openCash")) { await p.click("#openCash"); await p.waitForTimeout(500); }
+    await p.click("#cashClose"); await p.waitForTimeout(300);
+  };
+  const veinte = (p) => p.evaluate(() => { const L = [...document.querySelectorAll("#areaBody .tables [data-table]")];
+    return L.length + "/" + L.filter((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.right <= innerWidth; }).length; });
+  const paso = async (nombre, fn) => { try { await fn(); } catch (e) { fallos++; console.log("FALLÓ: " + nombre + " (" + e.message.split("\n")[0] + ")"); } };
+
+  try {
+    // ---------------------------------------------------------------- d1 y d6: el mapa en la Fire acostada (962×601)
+    const m = await nueva(962, 601);
+    await entrar(m, "1111");
+    await paso("d1 mesera", async () => {
+      ok((await veinte(m)) === "20/20", "d1: la mesera ve las 20 mesas de Feria en la Fire acostada (" + (await veinte(m)) + ")");
+      ok(!/Caja cerrada|caja está cerrada/.test(await m.textContent("#banners")), "d1: a la mesera no le sale «Caja cerrada» (no puede resolverlo)");
+      const pild = await m.evaluate(() => [...document.querySelectorAll("#banners .banner")].map((x) => parseFloat(getComputedStyle(x).borderTopLeftRadius)));
+      ok(pild.length > 0 && pild.every((r) => r > 100), "d1: los avisos van en pastillas cortas (" + pild.join(", ") + ")");
+    });
+    await paso("d6 colores", async () => {
+      const t = (n) => m.locator('#areaBody [data-table]:has(.num:text-is("' + n + '"))');
+      const css = (n, p) => t(n).evaluate((x, p) => getComputedStyle(x)[p], p);
+      ok((await css(1, "backgroundColor")) === "rgb(255, 255, 255)", "d6: «Comiendo» va en blanco (" + (await css(1, "backgroundColor")) + ")");
+      const cuenta = await t(3).evaluate((x) => { const c = x.querySelector(".cuenta"); return { bg: getComputedStyle(x).backgroundColor, fs: c ? parseFloat(getComputedStyle(c).fontSize) : 0, txt: x.textContent.replace(/\s+/g, " ") }; });
+      ok(cuenta.bg === "rgb(255, 201, 40)" && cuenta.fs >= 18 && /cuenta hace 7 min/.test(cuenta.txt), "d6: «Pidió la cuenta» va en Oro con los minutos grandes (" + JSON.stringify(cuenta) + ")");
+      ok(/inset/.test(await css(4, "boxShadow")) && /rgb\(34, 120, 74\)/.test(await css(4, "boxShadow")) && (await t(4).evaluate((x) => x.classList.contains("has-ready"))), "d6: los platos listos llevan su franja verde");
+      ok((await css(6, "borderTopColor")) === "rgb(243, 140, 50)", "d6: los platos sin enviar llevan borde naranja (" + (await css(6, "borderTopColor")) + ")");
+      ok(/Platos listos/.test(await m.textContent("#areaBody .legend")), "d6: la leyenda explica la franja de «Platos listos»");
+    });
+    await paso("d15 pestañas", async () => {
+      ok((await m.locator(".tabs button.on .cnt").evaluate((x) => getComputedStyle(x).backgroundColor)) === ROSA_OSCURO, "d15: el número de la pestaña elegida (13 px) va sobre rosa oscuro");
+    });
+    // ---------------------------------------------------------------- d2: el pedido entero a la vista mientras se toma
+    await paso("d2", async () => {
+      await m.click('#areaBody [data-table] .num:text-is("2")'); await m.waitForSelector("#orderView:not(.hidden)"); await m.waitForTimeout(300);
+      const toca = async (cat, plato) => { await m.click(`#cats button:has-text("${cat}")`); await m.click(`#dishes button:has-text("${plato}")`); await m.waitForTimeout(150); };
+      await toca("Entradas", "Gyozas");
+      await toca("Ramen", "Tonkotsu"); await m.click('#dishVariants button:has-text("Gr")'); await m.click("#dishAdd");
+      await m.click('#dishes button:has-text("Kakashi")'); await m.click('#dishVariants button:has-text("Peq")'); await m.click("#dishAdd");
+      await toca("Bebidas", "Bubble Tea"); if (await vis(m, "#dishDlg")) { await m.click('#dishOptions button:has-text("Taro")').catch(() => {}); await m.click("#dishAdd"); }
+      await m.click('#dishes button:has-text("Limonada rosa")');
+      await toca("Postres", "Mochi");
+      // (sin el aviso «Listo en cocina» de las mesas sembradas: mientras se ve, el pedido le deja su lugar abajo; ver d7)
+      await m.evaluate(() => { const n = document.getElementById("readyNote"); if (n) n.classList.remove("show"); document.body.classList.remove("rn-on");
+        document.getElementById("lines").scrollTop = 0; window.scrollTo(0, 0); }); await m.waitForTimeout(200);
+      const ver = () => m.evaluate(() => { const box = document.getElementById("lines").getBoundingClientRect(), L = [...document.querySelectorAll("#lines .line")];
+        const c = document.getElementById("cats").getBoundingClientRect();
+        return { lineas: L.filter((x) => { const r = x.getBoundingClientRect(); return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= innerHeight; }).length, total: L.length,
+          secciones: [...document.querySelectorAll("#cats button")].filter((x) => { const r = x.getBoundingClientRect(); return r.left >= c.left - 1 && r.right <= c.right + 1 && r.bottom <= innerHeight; }).length + "/" + document.querySelectorAll("#cats button").length,
+          columnas: getComputedStyle(document.getElementById("dishes")).gridTemplateColumns.split(" ").length,
+          totales: !!document.querySelector("#totals .tot.mini") && !!document.querySelector("#totals .tot.big small") }; });
+      let v = await ver();
+      ok(v.total === 6 && v.lineas >= 5, "d2: con 6 platos anotados se ven al menos 5 líneas enteras (" + v.lineas + " de " + v.total + ")");
+      ok(/^(\d+)\/\1$/.test(v.secciones) && v.columnas === 3, "d2: la carta muestra todas sus secciones (" + v.secciones + ") y los platos en 3 columnas");
+      ok(v.totales, "d2: los totales van en 2 renglones (el detalle chico y el total grande con sus Bs)");
+      await m.click("#moreBtn"); await m.waitForTimeout(200); v = await ver();
+      ok(v.lineas >= 3, "d2: con «Más opciones» abierto siguen a la vista " + v.lineas + " líneas (antes, ninguna)");
+      await m.click("#moreBtn");
+      // d15: el tamaño elegido en la ventanita del plato va sobre rosa oscuro
+      await m.click(`#cats button:has-text("Ramen")`); await m.click('#dishes button:has-text("Kisame")'); await m.click('#dishVariants button:has-text("Gr")');
+      await m.waitForTimeout(400);   // los botones cambian de color con una transición corta
+      ok((await m.locator("#dishVariants button.on").evaluate((x) => getComputedStyle(x).backgroundColor)) === ROSA_OSCURO, "d15: el chip elegido (tamaño, extras, notas) va sobre rosa oscuro");
+      await m.click("#dishCancel");
+      await m.click("#back"); await m.waitForTimeout(300);
+    });
+    // ---------------------------------------------------------------- d7: «Listo en cocina», una barra abajo que no tapa botones
+    await paso("d7", async () => {
+      await m.evaluate(() => { const S = window.__S, o = S.orders.find((x) => x.table_id === 110); S.items.find((i) => i.order_id === o.id).ready_at = new Date().toISOString(); return refreshState(); });
+      await m.waitForSelector("#readyNote.show", { timeout: 4000 });
+      await m.waitForTimeout(400);
+      const barra = await m.evaluate(() => { const r = document.getElementById("readyNote").getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), b: Math.round(r.bottom), h: Math.round(r.height), rn: document.body.classList.contains("rn-on") }; });
+      ok(barra.l === 0 && barra.r === 962 && barra.b === 601 && barra.h <= 60 && barra.rn, "d7: el aviso es una barra fina a lo ancho, pegada abajo (" + JSON.stringify(barra) + ")");
+      await m.click('#areaBody [data-table] .num:text-is("4")'); await m.waitForSelector("#orderView:not(.hidden)"); await m.waitForTimeout(300);
+      const tapa = await m.evaluate(() => { const n = document.getElementById("readyNote"); if (!n.classList.contains("show")) return "sin aviso";
+        const top = n.getBoundingClientRect().top; return ["send", "precuenta", "pay", "moreBtn"].filter((id) => { const e = document.getElementById(id); return e && e.offsetParent && e.getBoundingClientRect().bottom > top; }).join(",") || "nada"; });
+      ok(tapa === "nada", "d7: con el aviso a la vista, los botones del pedido quedan encima de él (tapa: " + tapa + ")");
+      await m.click("#back"); await m.waitForTimeout(300);
+    });
+    // ---------------------------------------------------------------- d14: el mismo «× Cerrar» arriba a la derecha
+    await paso("d14", async () => {
+      const ids = await m.evaluate(() => ["waClose", "waImgClose", "markClose", "uniClose", "listClose", "incClose", "tabClose", "cashClose", "perfilClose", "jgoCerrar"]
+        .filter((id) => { const e = document.getElementById(id); return !e || !e.classList.contains("xcerrar") || e.textContent.trim() !== "Cerrar"; }));
+      ok(!ids.length, "d14: las diez ventanas que se cierran usan el mismo botón «× Cerrar»" + (ids.length ? " (faltan: " + ids.join(", ") + ")" : ""));
+      const enSuLugar = async (abrir, id) => { await abrir(); await m.waitForTimeout(400);
+        return m.evaluate((id) => { const x = document.getElementById(id), r = x.getBoundingClientRect(), d = x.closest("dialog").getBoundingClientRect();
+          return r.height >= 44 && r.top - d.top < 70 && d.right - r.right < 60 ? "ok" : JSON.stringify({ h: r.height, top: r.top - d.top, der: d.right - r.right }); }, id); };
+      ok((await enSuLugar(() => m.evaluate(() => abrirJuegos()), "jgoCerrar")) === "ok", "d14: en Juegos va arriba a la derecha y mide 44 px"); await m.click("#jgoCerrar");
+      ok((await enSuLugar(() => m.evaluate(() => document.getElementById("perfilDlg").showModal()), "perfilClose")) === "ok", "d14: en Mi perfil va arriba a la derecha y mide 44 px");
+      await m.evaluate(() => document.getElementById("perfilDlg").close());
+      await m.evaluate(() => lock()); await m.waitForSelector("#pad [data-k]"); await m.click("#markMode");
+      ok((await enSuLugar(async () => { for (const k of "1111") await m.click(`#pad [data-k="${k}"]`); await m.waitForSelector("#markDlg[open]"); }, "markClose")) === "ok",
+        "d14: en Asistencia (antes abajo) va arriba a la derecha y mide 44 px");
+      await m.click("#markClose");
+    });
+    await m.context().close();
+
+    // ---------------------------------------------------------------- d1 cajera (con avisos y el resumen de caja), d4 y d11
+    const c = await nueva(962, 601);
+    await entrar(c, "2222");
+    await paso("d1 cajera", async () => {
+      ok(/Caja cerrada/.test(await c.textContent("#banners")), "d1: a quien cobra sí le sale «Caja cerrada»");
+      await abrirCaja(c); await c.click('#areas [data-area="Feria"]'); await c.waitForTimeout(300); await c.evaluate(() => window.scrollTo(0, 0));
+      ok((await veinte(c)) === "20/20", "d1: la cajera, con los avisos y el resumen de caja arriba, también ve las 20 mesas (" + (await veinte(c)) + ")");
+      const franja = await c.evaluate(() => { const L = [...document.querySelectorAll("#summary .s")]; return L.length >= 4 && new Set(L.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1; });
+      ok(franja, "d1: el resumen de caja va en una sola franja");
+      ok(/Meta de hoy · 71 %/.test(await c.textContent("#summary .s.meta")), "d1: la meta del día sigue en la franja");
+    });
+    await paso("d4", async () => {
+      await c.click('#areaBody [data-table] .num:text-is("3")'); await c.waitForSelector("#orderView:not(.hidden)");
+      await c.click("#pay"); await c.waitForTimeout(300);
+      if (await vis(c, "#cliDlg")) { await c.fill("#cQ", "04141234567"); await c.waitForSelector("#cName:visible, #cFicha:visible"); if (await vis(c, "#cName")) await c.fill("#cName", "Nami Sol"); await c.click("#cOk"); }
+      await c.waitForSelector("#payDlg[open]"); await c.waitForTimeout(300);
+      await c.click('#payMethods [data-m="efectivo_usd"]'); await c.$eval('#payLines [data-bill="50"]', (x) => x.click()); await c.waitForTimeout(400);
+      const v = await c.evaluate(() => { const d = document.getElementById("payDlg"), dr = d.getBoundingClientRect();
+        const ve = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); let n = el.parentElement, ok = r.height > 0 && r.top >= dr.top - 1 && r.bottom <= Math.min(dr.bottom, innerHeight) + 1;
+          while (n && n !== d) { const s = getComputedStyle(n); if (/(auto|scroll|hidden)/.test(s.overflowY)) { const z = n.getBoundingClientRect(); if (r.top < z.top - 1 || r.bottom > z.bottom + 1) ok = false; } n = n.parentElement; } return ok; };
+        const q = (s) => document.querySelector(s);
+        return { ancho: Math.round(dr.width), izq: Math.round(q(".pay-izq").getBoundingClientRect().left), der: Math.round(q(".pay-der").getBoundingClientRect().left),
+          faltan: [["total", "#payTotal"], ["métodos", '#payMethods [data-m="punto_debito"]'], ["pago", "#payLines .pay"], ["vuelto", "#payRest"], ["cómo dar el vuelto", '#changeCur [data-cur="MIX"]'], ["confirmar", "#payOk"]]
+            .filter((x) => !ve(q(x[1]))).map((x) => x[0]) }; });
+      ok(v.ancho >= 900 && v.der > v.izq + 400, "d4: el cobro es una ventana ancha en dos columnas (" + v.ancho + " px)");
+      ok(!v.faltan.length, "d4: con un billete puesto se ven a la vez el total, los métodos, el pago, el vuelto, cómo darlo y «Confirmar cobro»" + (v.faltan.length ? " (no se ven: " + v.faltan.join(", ") + ")" : ""));
+      await c.click("#payCancel"); await c.waitForTimeout(200); await c.click("#back"); await c.waitForTimeout(300);
+    });
+    await paso("d11", async () => {
+      await c.click("#btnCaja"); await c.waitForSelector("#cashDlg[open]"); await c.waitForTimeout(400);
+      const d = await c.evaluate(() => { const r = document.getElementById("cashDlg").getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(","); });
+      ok(d === "0,0,962,601", "d11: la caja ocupa la pantalla completa (" + d + ")");
+      await c.click('#cashBody [data-ctab="cierre"]'); await c.waitForTimeout(300);
+      const l = await c.evaluate(() => { const s = document.querySelector("#cashBody .csteps").getBoundingClientRect(), t = document.querySelector("#cashBody .arqueo").getBoundingClientRect(), f = document.querySelector("#cashBody .cashfoot").getBoundingClientRect();
+        return { pasosDer: Math.round(s.right), conteoIzq: Math.round(t.left), pie: f.bottom <= innerHeight + 1 && f.top > t.top }; });
+      ok(l.pasosDer < 300 && l.conteoIzq > l.pasosDer && l.pie, "d11: en «Cerrar caja» los pasos van a la izquierda, el conteo a la derecha y la diferencia abajo (" + JSON.stringify(l) + ")");
+      ok(await c.evaluate(() => { const x = document.getElementById("cashClose"), r = x.getBoundingClientRect(); return r.height >= 44 && r.right > innerWidth - 60 && r.top < 70; }), "d14: «× Cerrar» de la caja arriba a la derecha");
+      await c.click("#cashClose");
+    });
+    await c.context().close();
+
+    // ---------------------------------------------------------------- d6 en el teléfono: 3 columnas y nada se sale de su tarjeta
+    const t = await nueva(390, 844);
+    await entrar(t, "1111");
+    await paso("d6 teléfono", async () => {
+      const r = await t.evaluate(() => { const g = document.querySelector("#areaBody .tables"), cols = getComputedStyle(g).gridTemplateColumns.split(" ").length;
+        const fuera = [...document.querySelectorAll("#areaBody .tables [data-table] .pill, #areaBody .tables [data-table] .pend")].filter((x) => { const a = x.getBoundingClientRect(), z = x.closest("button").getBoundingClientRect(); return a.right > z.right + 0.5; }).length;
+        return { cols, fuera, ancho: document.documentElement.scrollWidth <= innerWidth }; });
+      ok(r.cols === 3 && r.fuera === 0 && r.ancho, "d6: en el teléfono las mesas van en 3 columnas y «esperando» no se sale de la tarjeta (" + JSON.stringify(r) + ")");
+    });
+    await paso("d4 teléfono", async () => {
+      ok(await t.evaluate(() => { const a = document.getElementById("payTotal"), b = document.getElementById("payMethods"); return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? true : getComputedStyle(document.querySelector("#payDlg .pay-total")).order < getComputedStyle(b).order; }),
+        "d4: en el teléfono el cobro sigue en una columna, con el total arriba de los métodos");
+    });
+    await t.context().close();
+
+    // ---------------------------------------------------------------- d5 y d10: Gestión en el teléfono
+    const g = await nueva(390, 844, FALSO_GES);
+    await g.goto("http://localhost:8941/gestion.html");
+    await g.waitForSelector("#app:not(.hidden)", { timeout: 8000 });
+    await g.waitForSelector("#iniAlertas .alerta", { timeout: 6000 }).catch(() => {});
+    await g.waitForSelector("#pnSem .s", { timeout: 6000 }).catch(() => {});
+    await paso("d5", async () => {
+      const r = await g.evaluate(() => { const y = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top + scrollY);
+        return { alertas: y("#iniAlertas"), panel: y("#iniInd"), n: document.querySelectorAll("#iniAlertas .alerta").length, cuantas: document.getElementById("iniCuantas").textContent,
+          titulo: document.querySelector(".card.revisar h2").textContent, estadoCols: getComputedStyle(document.getElementById("iniEstado")).gridTemplateColumns.split(" ").length,
+          semCols: getComputedStyle(document.getElementById("pnSem")).gridTemplateColumns.split(" ").length }; });
+      ok(r.alertas < r.panel && r.alertas < 900, "d5: «Para revisar» está en la primera pantalla, antes del panel (" + r.alertas + " px)");
+      ok(/^Para revisar/.test(r.titulo) && r.n > 0 && r.cuantas === String(r.n), "d5: «Para revisar» dice cuántas cosas hay (" + r.cuantas + ")");
+      ok(r.estadoCols === 2 && r.semCols === 2, "d5: el estado del local en pastillas de a dos y los semáforos de dos en dos");
+      ok(/Laptop de caja/.test(await g.textContent("#iniEstado")), "d5: el estado sigue diciendo cómo está la laptop de caja");
+    });
+    await paso("d10 disponible", async () => {
+      await g.click('#secs [data-sec="carta"]'); await g.click('#tabs [data-tab="platos"]'); await g.waitForTimeout(800);
+      const fila = g.locator(".dish-row", { hasText: "Gyozas" }).first();
+      const r = await fila.evaluate((x) => { const i = x.querySelector("input.avail"), l = i.closest("label"), a = i.getBoundingClientRect(), b = l.getBoundingClientRect();
+        return { i: Math.round(a.width) + "×" + Math.round(a.height), alto: Math.round(b.height), dice: [...l.querySelectorAll("span")].filter((s) => s.offsetParent).map((s) => s.textContent).join() }; });
+      ok(r.i === "52×30" && r.alto >= 44 && r.dice === "Disponible", "d10: «Disponible» es un interruptor grande (" + JSON.stringify(r) + ")");
+      await fila.locator("input.avail").uncheck(); await g.waitForTimeout(300);
+      const dice = await fila.evaluate((x) => [...x.querySelectorAll(".avl span")].filter((s) => s.offsetParent).map((s) => s.textContent).join());
+      ok(dice === "Agotado" && await g.evaluate(() => window.__G.calls.some((c) => c.table === "dishes" && c.op === "update" && c.value.available === false)), "d10: al tocarlo dice «Agotado» y guarda lo mismo que antes");
+    });
+    await paso("d10 pagar", async () => {
+      await g.click('#secs [data-sec="equipo"]'); await g.click('#tabs [data-tab="nomina"]'); await g.waitForTimeout(1000);
+      const chk = g.locator("input.paychk").first();
+      const antes = await chk.evaluate((x) => ({ alto: Math.round(x.getBoundingClientRect().height), dice: getComputedStyle(x, "::before").content }));
+      ok(antes.alto >= 44 && antes.dice === '"Pagar"', "d10: en Nómina hay un botón «Pagar» de 44 px (" + JSON.stringify(antes) + ")");
+      await chk.check(); await g.waitForTimeout(500);
+      const despues = await g.locator("input.paychk").first().evaluate((x) => getComputedStyle(x, "::before").content);
+      ok(despues === '"✓ Pagado"' && await g.evaluate(() => window.__G.tables.payroll_payments.length === 1), "d10: al tocarlo pasa a «✓ Pagado» y guarda el pago");
+    });
+    await g.context().close();
+  } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
+  ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.slice(0, 3).join(" | ") : ""));
+  await b.close(); srv.close();
+  if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }
+  console.log("TODAS LAS PRUEBAS DE LA REVISIÓN DE DISEÑO PASARON");
+})();
