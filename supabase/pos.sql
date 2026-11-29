@@ -500,12 +500,14 @@ end $$;
 -- ---------------------------------------------------------------- Mejores vendedores (incentivos)
 -- Cada plato cuenta para quien lo pidió en la tablet; solo pedidos cobrados y sin anulaciones.
 -- Ventas en Ref con IVA, sin el 10 % de servicio.
+-- Tops de ventas (día, semana y mes en la tablet, el cierre y el resumen semanal): solo el personal activo.
 create or replace function public.pos_ranking(p_from date, p_to date) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x.created_by, 'name', public.pos_emp_name(x.created_by), 'sales', x.sales, 'items', x.items, 'orders', x.orders)
                   order by x.sales desc, x.items desc), '[]'::jsonb)
   from (select i.created_by, round(sum(i.qty * i.unit_price), 2) sales, sum(i.qty) items, count(distinct i.order_id) orders
         from public.pos_items i join public.pos_orders o on o.id = i.order_id
+        join public.employees e on e.id = i.created_by and e.active   -- quien ya no trabaja no sale en los Tops (dueño, 28/11)
         where o.status = 'cobrada' and not o.premio and i.status <> 'anulado' and i.created_by is not null
           and (o.closed_at at time zone 'America/Caracas')::date between p_from and p_to
         group by i.created_by) x
