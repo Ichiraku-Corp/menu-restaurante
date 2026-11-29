@@ -249,11 +249,11 @@ await p.evaluate(()=>{const M=window.__MIS;
 await p.evaluate(()=>shibuPoll(false));await p.waitForSelector(".shibu-aviso.com",{timeout:4000});await p.waitForTimeout(400);
 ok(/Nami te regaló 3 puntos/.test(await p.textContent(".shibu-aviso.com"))&&(await M()).vistosCom.indexOf(501)>=0,"le llega el aviso del regalo de una compañera (una vez) y queda visto");
 await p.click("#btnShibu");await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(700);
-ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#perfilBody .mis-card")];const per=c.find(x=>/Vende 2 bebidas/.test(x.textContent)),sor=c.find(x=>/🎲/.test(x.textContent));
-    return c.length===6&&per&&/📜 Pergamino/.test(per.textContent)&&per.classList.contains("propia")&&/×2/.test(per.querySelector(".mis-com").textContent)
-      &&sor&&/\? puntos/.test(sor.textContent)&&/🎲 Sorpresa/.test(sor.textContent)&&/🔔 ×3 a la próxima/.test(sor.textContent)
+ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#perfilBody .mis-card")];const per=c.find(x=>/Vende 2 bebidas/.test(x.textContent)),sor=c.find(x=>/🥠/.test(x.textContent));
+    return c.length===6&&per&&/🗒️ Libreta de pedidos/.test(per.textContent)&&per.classList.contains("propia")&&/×2/.test(per.querySelector(".mis-com").textContent)
+      &&sor&&/\? puntos/.test(sor.textContent)&&/🥠 Galleta de la fortuna/.test(sor.textContent)&&/🔔 ×3 a la próxima/.test(sor.textContent)
       &&/×2 \+1/.test(c[1].querySelector(".mis-com").textContent);}),
-  "en «Hoy» salen sus misiones de pergamino y la sorpresa (con «? puntos»), y lo que suman sus comodines: ×2, +1 y la Campanita");
+  "en «Hoy» salen sus misiones de la Libreta de pedidos y de la Galleta de la fortuna (con «? puntos», cada una con el nombre de su carta), y lo que suman sus cartas: ×2, +1 y la Campana");
 ok(/Tus cartas/.test(await p.textContent("#perfilBody"))&&/Diadema dorada\s*Quedan 5 días/.test(await p.textContent("#perfilBody .hub-com"))
   &&await p.isVisible('#perfilBody .hub-atajo.comodines'),"«Tus comodines» dice cuánto le queda a cada uno y hay un atajo a los comodines de la máquina");
 ok(await p.locator("#perfilBody .mapa-box .mapa-op").count()===4&&/La de hoy: Comanda promedio/.test(await p.textContent("#perfilBody .mapa-box")),
@@ -312,7 +312,7 @@ await p.click("#perfilClose");await p.waitForTimeout(200);
 await p.evaluate(()=>{const M=window.__MIS;M.nuevos[1]=[{id:12,nivel:1,slot:11,texto:'Vende 2 bebidas',puntos:1,comodin:1,origen:'extra_facil'}];M.misiones[3].hecha=true;M.misiones[3].comodin=1;M.puntos[1]+=2;
   M.comodines.avisos=[{id:502,icono:'⚔️',texto:'Luz te retó a un duelo de ventas hoy: ¡que gane la mejor!'}];});
 await p.evaluate(()=>shibuPoll(false));await p.waitForSelector("#shibuDlg[open] .shibu-fiesta",{timeout:4000});await p.waitForTimeout(1600);
-ok(/\+2\s*puntos/.test(await p.textContent(".fiesta-premio"))&&/\(\+1 de tus cartas\)/.test(await p.textContent(".fiesta-premio"))&&/📜 Pergamino/.test(await p.textContent("#shibuBody .mis-card.fiesta")),
+ok(/\+2\s*puntos/.test(await p.textContent(".fiesta-premio"))&&/\(\+1 de tus cartas\)/.test(await p.textContent(".fiesta-premio"))&&/🗒️ Libreta de pedidos/.test(await p.textContent("#shibuBody .mis-card.fiesta")),
   "al cumplir la del pergamino con el ×2, la celebración suma los puntos de la misión y los del comodín");
 await foto("comodines-celebracion.png");
 ok((await M()).vistosCom.indexOf(502)<0,"el aviso del duelo espera a que se cierre la celebración (no se pierde detrás)");

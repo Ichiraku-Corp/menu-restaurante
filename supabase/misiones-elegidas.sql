@@ -8,6 +8,9 @@
 -- Esperan a una versión siguiente (aprobadas, pero todavía apagadas):
 --   #70 y #71 (opiniones de 5 estrellas): Edgar las quiere en una sección de misiones SEMANALES con metas acumulables.
 --   #80 (ninguna anulación por error al anotar): falta que al anular se diga si fue un error al anotar.
+-- Auditoría del 25/11 (aprobada por el dueño): las #108 a #113 de caja (e3) prendidas para las cajeras; en una base que ya
+-- tenía la selección las prende supabase/datos-misiones-cajeras.sql. Las de opiniones (#69, #72 y #73) quedan prendidas
+-- pero en pausa (misiones.sql → mis_tipo_opinion): no salen ni dan puntos hasta que exista una confirmación del dueño.
 -- ============================================================================
 do $$
 begin
@@ -61,7 +64,7 @@ begin
   -- 3) Para quién es: las de caja (cobrar, delivery, para llevar, cierre) para las cajeras; las de equipo, rachas, clientes
   --    nuevos y la extra de la tienda para todas; las demás (lo que cada una anota) para las meseras
   update public.mis_catalogo set para = case
-      when numero in (75, 96, 97, 98, 99, 100) then 'cajeras'
+      when numero in (75, 96, 97, 98, 99, 100, 108, 109, 110, 111, 112, 113) then 'cajeras'
       when numero in (58, 61, 62, 86, 87, 88, 89, 90, 91, 92, 93, 101) then 'todas'
       else 'meseras' end
   where numero is not null;
@@ -77,7 +80,8 @@ begin
       61, 62, 63, 64, 65, 69, 72, 73, 75,
       76, 77, 83,
       86, 87, 88, 89, 91, 92, 94, 101,
-      97, 98, 99) and public.mis_tipo_medible(tipo)), updated_at = now()
+      97, 98, 99,
+      108, 109, 110, 111, 112, 113) and public.mis_tipo_medible(tipo)), updated_at = now()
   where numero is not null;
 
   -- 6) El plato de la semana (para las #52 y #53)
