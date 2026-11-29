@@ -232,3 +232,83 @@ begin
   revoke execute on function public.pos_offline_sync(jsonb) from anon, public;
   grant execute on function public.pos_offline_sync(jsonb) to authenticated;
 end $$;
+
+-- ---------------------------------------------------------------- Libro de cada tablet (dueño, 29/11, c1)
+-- Sin internet, lo vendido quedaba solo en los archivos de la laptop: quien la usara podía borrar una línea, o anotarla como
+-- subida, y esa venta nunca llegaba al sistema (las tablets borraban su copia al volver el internet). Ahora cada tablet lleva
+-- la lista de lo que le dejó a la laptop (cada comanda y cada cobro, con su número) y al volver el internet la entrega aquí.
+-- Si la laptop no sube algo de esa lista, se avisa al dueño (pos_offline_revisar, cada 5 minutos) y sale en el correo del cierre.
+create table if not exists public.pos_offline_tablet (
+  uuid        text primary key check (uuid ~ '^[A-Za-z0-9_-]{8,64}$'),
+  kind        text not null check (kind in ('comanda', 'pago')),
+  device      text not null default '',
+  at          timestamptz not null,
+  label       text not null default '',
+  total       numeric(12,2),
+  items       int not null default 0,
+  employee_id bigint references public.employees(id) on delete set null,
+  reported_at timestamptz not null default now(),
+  alerted_at  timestamptz
+);
+create index if not exists pos_offline_tablet_at on public.pos_offline_tablet (at);
+alter table public.pos_offline_tablet enable row level security;
+revoke all on public.pos_offline_tablet from anon, authenticated;
+
+-- La tablet entrega su lista (sin PIN: también una tablet bloqueada). p_items: [{uuid, tipo: comanda|pago, at, label, total, n, emp}]
+create or replace function public.pos_offline_report(p_device text, p_items jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) > 500 then raise exception 'La lista no es válida'; end if;
+  insert into public.pos_offline_tablet (uuid, kind, device, at, label, total, items, employee_id)
+  select e ->> 'uuid', e ->> 'tipo', left(coalesce(nullif(trim(p_device), ''), 'Sin nombre'), 30),
+         case when coalesce(e ->> 'at', '') ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$'
+              then least(greatest((e ->> 'at')::timestamptz, now() - interval '30 days'), now()) else now() end,
+         left(coalesce(e ->> 'label', ''), 60),
+         case when coalesce(e ->> 'total', '') ~ '^-?\d{1,9}(\.\d+)?$' then round((e ->> 'total')::numeric, 2) end,
+         case when coalesce(e ->> 'n', '') ~ '^\d{1,4}$' then (e ->> 'n')::int else 0 end,
+         (select x.id from public.employees x where x.id::text = e ->> 'emp')
+  from jsonb_array_elements(p_items) e
+  where jsonb_typeof(e) = 'object' and coalesce(e ->> 'uuid', '') ~ '^[A-Za-z0-9_-]{8,64}$' and e ->> 'tipo' in ('comanda', 'pago')
+  on conflict (uuid) do nothing;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- Lo que las tablets le dejaron a la laptop y la laptop no subió: aviso al dueño, una vez por cosa. Se espera a que la laptop haya
+-- tenido tiempo (entregado hace más de 20 minutos y la laptop conectada al menos 10 minutos después), para no avisar mientras sube.
+create or replace function public.pos_offline_revisar() returns int
+language plpgsql security definer set search_path = public as $$
+declare visto timestamptz; ids text[]; lista text[]; n int;
+begin
+  select updated_at into visto from public.pos_kv where key = 'bridge_seen';
+  if visto is null then return 0; end if;
+  select array_agg(t.uuid order by t.at),
+         array_agg(to_char(t.at at time zone 'America/Caracas', 'DD/MM HH24:MI') || ' · ' || case t.kind when 'pago' then 'Cobro' else 'Comanda' end || ' · ' ||
+                   coalesce(nullif(t.label, ''), '—') ||
+                   case when t.kind = 'pago' and t.total is not null then ' · Ref ' || translate(to_char(t.total, 'FM999G999G990D00'), ',.', '.,')
+                        when t.items > 0 then ' · ' || t.items || case when t.items = 1 then ' plato' else ' platos' end else '' end ||
+                   ' · tablet ' || coalesce(nullif(t.device, ''), '—') || coalesce(' · ' || public.pos_emp_name(t.employee_id), '') order by t.at)
+    into ids, lista
+  from public.pos_offline_tablet t
+  where t.alerted_at is null and t.reported_at < now() - interval '20 minutes' and visto > t.reported_at + interval '10 minutes'
+    and not exists (select 1 from public.pos_offline_entries e where e.uuid = t.uuid);
+  n := coalesce(array_length(ids, 1), 0);
+  if n = 0 then return 0; end if;
+  if to_regprocedure('public.pos_alerta(text,text,text[])') is not null then
+    perform public.pos_alerta('sinred-falta-' || ids[1] || '-' || n,
+      'La laptop no subió ' || n || case when n = 1 then ' cosa hecha' else ' cosas hechas' end || ' sin internet',
+      array['Las tablets se las dejaron a la laptop durante el corte y ella no las subió al volver el internet (o se borraron de su archivo).'] || lista);
+  end if;
+  update public.pos_offline_tablet set alerted_at = now() where uuid = any(ids);
+  return n;
+end $$;
+
+do $$
+begin
+  revoke execute on function public.pos_offline_report(text, jsonb) from anon, public;
+  grant execute on function public.pos_offline_report(text, jsonb) to authenticated;
+  revoke execute on function public.pos_offline_revisar() from anon, public, authenticated;
+  grant execute on function public.pos_offline_revisar() to service_role;
+end $$;

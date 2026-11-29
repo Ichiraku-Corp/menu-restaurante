@@ -117,6 +117,8 @@
       // Cierre ciego (29/11): como la base, sin el primer conteo guardado no llegan el efectivo, sus pagos ni las ventas
       if(!S.session.blind){ delete m.efectivo_usd; delete m.efectivo_bs; r.payments=r.payments.filter(function(p){return p.method!=='efectivo_usd'&&p.method!=='efectivo_bs'}); r.sales=null; r.service=null; r.ciego=true; }
       return r; },
+    // Libro de la tablet: lo que le dejó a la laptop sin internet (29/11)
+    pos_offline_report:function(a){ window.__libro=(window.__libro||[]).concat(a.p_items||[]); window.__libroDev=a.p_device; return (a.p_items||[]).length; },
     pos_cash_blind:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar'}; if(!S.session) throw {message:'La caja no está abierta'};
       window.__blindArgs=a; if(!S.session.blind) S.session.blind={count:a.p_counted,at:new Date().toISOString()}; return R.pos_cash_summary(); },
     pos_canje:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar'}; var tipo=null,n=0,valor=0;

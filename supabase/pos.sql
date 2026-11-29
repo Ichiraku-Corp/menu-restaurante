@@ -1735,6 +1735,24 @@ drop policy if exists "manage pos_reports" on public.pos_reports;
 create policy "manage pos_reports" on public.pos_reports for select to authenticated using (public.can_manage());
 revoke all on public.pos_reports from anon;
 
+-- Lo hecho sin internet en el turno (dueño, 29/11, c1): cuántas comandas y cobros subió la laptop y lo que las tablets le dejaron
+-- y todavía no subió. Las tablas son de sinred.sql (se instala después): plpgsql para no pedirlas al crear la función.
+create or replace function public.pos_sinred_resumen(p_from timestamptz, p_to timestamptz) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if to_regclass('public.pos_offline_tablet') is null or to_regclass('public.pos_offline_entries') is null then return null; end if;
+  return jsonb_build_object(
+    'comandas', (select count(*) from public.pos_offline_entries where kind = 'comanda' and sent_at between p_from and p_to),
+    'cobros', (select count(*) from public.pos_offline_entries where kind = 'pago' and sent_at between p_from and p_to),
+    'cobrado', (select coalesce(round(sum((payload ->> 'total')::numeric), 2), 0) from public.pos_offline_entries
+                where kind = 'pago' and sent_at between p_from and p_to and coalesce(payload ->> 'total', '') ~ '^-?\d{1,9}(\.\d+)?$'),
+    'faltan', (select coalesce(jsonb_agg(jsonb_build_object('at', t.at, 'kind', t.kind, 'label', t.label, 'total', t.total, 'items', t.items,
+                 'device', t.device, 'by', public.pos_emp_name(t.employee_id)) order by t.at), '[]'::jsonb)
+               from public.pos_offline_tablet t where t.at between p_from and p_to
+                 and not exists (select 1 from public.pos_offline_entries e where e.uuid = t.uuid)));
+end $$;
+revoke execute on function public.pos_sinred_resumen(timestamptz, timestamptz) from anon, public, authenticated;
+
 create or replace function public.pos_session_report(p_session bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
   with s as (select * from public.pos_sessions where id = p_session),
@@ -1828,7 +1846,8 @@ language sql stable security definer set search_path = public as $$
              from public.pos_tab_moves m, s where m.kind in ('consumo', 'abono') and m.created_at between s.opened_at and coalesce(s.closed_at, now())),
     'tops', (select jsonb_build_object(
                'day', public.pos_ranking(d1, d2), 'week', public.pos_ranking(date_trunc('week', d1)::date, d2), 'month', public.pos_ranking(date_trunc('month', d1)::date, d2))
-             from dd)
+             from dd),
+    'sinred', (select public.pos_sinred_resumen(s.opened_at, coalesce(s.closed_at, now())) from s)
   )
 $$;
 

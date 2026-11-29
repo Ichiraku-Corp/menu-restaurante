@@ -29,6 +29,17 @@ function blindHtml(s, cnt) {
     `$ ${show("efectivo_usd", "")} · Bs ${show("efectivo_bs", "")}` +
     (changed ? ` · <b style="color:#b3261e">cambió después de ver lo esperado</b>` : ` · <span style="color:#2f7d4f">igual al conteo final</span>`) + "</p>";
 }
+// Lo hecho sin internet (29/11): lo que subió la laptop y lo que las tablets le dejaron y ella todavía no subió
+function sinredHtml(x, H) {
+  const falta = (x && x.faltan) || [];
+  if (!x || (!Number(x.comandas) && !Number(x.cobros) && !falta.length)) return "";
+  const pl = (n, a, b) => fq(n) + " " + (Number(n) === 1 ? a : b);
+  return H("Hecho sin internet") + `<p style="margin:0 0 6px">La laptop subió ${pl(x.comandas, "comanda", "comandas")} y ${pl(x.cobros, "cobro", "cobros")}` +
+    (Number(x.cobros) ? ` (Ref ${fm(x.cobrado)})` : "") + ".</p>" +
+    (falta.length ? `<p style="margin:0 0 6px;color:#b3261e"><b>⚠ Las tablets le dejaron a la laptop ${pl(falta.length, "cosa", "cosas")} que la laptop todavía no subió.</b> Si en unos minutos no llegan, revisa la laptop: se pudieron borrar de su archivo.</p>` +
+      table(["Hora", "Qué", "Cuenta", "Monto", "Tablet", "Quién"], falta.map((f) => [hh(f.at), f.kind === "pago" ? "Cobro" : "Comanda", he(f.label || "—"),
+        f.kind === "pago" && f.total != null ? "Ref " + fm(f.total) : pl(f.items || 0, "plato", "platos"), he(f.device || "—"), he(f.by || "—")]), [3]) : "");
+}
 function reportHtml(d) {
   if (d && d.kind === "semanal") return weekHtml(d);
   if (d && d.kind === "alerta") return alertHtml(d);
@@ -67,6 +78,7 @@ ${(d.unverified || []).length ? H("⚠ Pagos de PayPal/Binance sin confirmar") +
 ${(d.manual || []).length ? H("Pagos de PayPal/Binance confirmados a mano") + "<p style=\"margin:0 0 6px\">Se dieron por buenos a mano, pero el pago todavía no aparece en la plataforma. Siguen saliendo aquí hasta que aparezca (4 días).</p>" +
   table(["Hora", "Pedido", "Método", "Monto", "Referencia", "Quién cobró", "Confirmado"], d.manual.map((x) => [hh(x.at), he(x.label), MNAMES[x.method] || he(x.method), "$ " + fm(x.amount),
     he(x.reference || "—"), he(x.by), he(String(x.how || "").replace(/^manual:\s*/, "por ")) + " · " + hh(x.verified_at)]), [3]) : ""}
+${sinredHtml(d.sinred, H)}
 ${H("Cobros hechos fuera de la caja")}${(d.off_caja || []).length ? table(["Hora", "Pedido", "Quién", "Equipo", "Método", "Monto"], d.off_caja.map((x) => [hh(x.at), he(x.order), he(x.by), he(x.device), MNAMES[x.method] || he(x.method), (BS.has(x.method) ? "Bs " : "$ ") + fm(x.amount)]), [5]) : "<p style=\"color:#2f7d4f\">Ninguno: todos los cobros se hicieron en la caja.</p>"}
 ${H("Por área")}${table(["Área", "Pedidos", "Total"], (d.by_kind || []).map((x) => [he(x.kind), x.orders, "Ref " + fm(x.total)]), [1, 2])}
 ${H("Mejores vendedores (incentivos)")}${["day", "week", "month"].map((k) => {

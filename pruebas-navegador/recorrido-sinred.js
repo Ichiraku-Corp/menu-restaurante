@@ -122,6 +122,14 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     if (await page.isVisible("#cliDlg")) { await page.fill("#cQ", "04241112233"); await page.waitForSelector("#cName:visible, #cFicha:visible"); if (await page.isVisible("#cName")) await page.fill("#cName", "Cliente Prueba"); await page.click("#cOk"); }   // con internet se piden los datos del cliente
     await page.waitForSelector("#payDlg[open]"); await page.click('#payMethods [data-m="punto_debito"]'); await page.click("#payOk"); await page.waitForTimeout(400);
     ok(/ya se cobró sin internet/.test(await page.textContent("#payErr")) && await S((x) => !window.__S.payments.some((p) => p.order_id === x), feria2), "no deja cobrar otra vez la cuenta que se cobró sin internet");
+    // El libro de la tablet (29/11): al volver el internet entrega a la base todo lo que le dejó a la laptop, para comparar
+    const ids = enviados.map((x) => x.uuid).concat(cobros.map((x) => x.uuid));
+    await esperar(page, (n) => (window.__libro || []).length >= n, ids.length, 15000);
+    const libro = await S(() => ({ l: window.__libro || [], guardado: localStorage.getItem("sr-libro") }));
+    ok(ids.length >= 3 && ids.every((u) => libro.l.some((e) => e.uuid === u)) && libro.l.some((e) => e.tipo === "pago" && e.total === 11 && e.emp === 2)
+       && libro.l.some((e) => e.tipo === "comanda" && e.n > 0), "al volver el internet la tablet entrega a la base su lista de comandas y cobros que le dejó a la laptop");
+    await page.waitForTimeout(300);
+    ok(await S(() => localStorage.getItem("sr-libro") === "[]"), "y la borra de la tablet solo después de que la base la recibió");
     await page.click("#payCancel"); await page.click("#back");
     enviados = []; cobros = [];   // la laptop terminó de subir
     await esperar(page, () => document.getElementById("srBar").classList.contains("hidden"), null, 12000);

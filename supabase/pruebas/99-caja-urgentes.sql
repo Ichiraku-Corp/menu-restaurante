@@ -154,3 +154,40 @@ select prueba.ok((select blind_at is not null and blind_count ->> 'efectivo_usd'
                  and :'pv'::jsonb ->> 'blind_at' is not null,
   'ver la vista previa sin haber contado deja anotado «sin contar» a esa hora (el dueño lo ve en el correo)');
 rollback;
+
+-- ---------------------------------------------------------------- c1 · lo hecho sin internet no se puede borrar sin rastro
+-- Antes: sin internet, cada comanda y cada cobro quedaban solo en los archivos de la laptop; borrar una línea (o anotarla como
+-- subida) hacía desaparecer la venta. Ahora cada tablet entrega a la base su lista de lo que le dejó a la laptop.
+begin;
+select (select id from public.employees where name = 'Cajera Prueba') caja \gset
+update public.gestion_settings set alert_emails = 'alertas@prueba.test';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false);
+select prueba.falla(format('select public.pos_offline_report(%L, %L)', 'Caja', '[]'), 'no está autorizado', 'la laptop no entrega libros de tablet (solo las tablets)');
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_offline_report('Caja', jsonb_build_array(
+  jsonb_build_object('uuid', 'srLibroComanda01', 'tipo', 'comanda', 'at', to_char(now() - interval '50 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'label', 'Para llevar: Nami', 'n', 2, 'emp', :caja),
+  jsonb_build_object('uuid', 'spLibroCobro0001', 'tipo', 'pago', 'at', to_char(now() - interval '45 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'label', 'Para llevar: Nami', 'total', 25, 'n', 2, 'emp', :caja),
+  jsonb_build_object('uuid', 'malo', 'tipo', 'comanda'), jsonb_build_object('uuid', 'srLibroRaro00001', 'tipo', 'otra cosa'))) as n1 \gset
+select public.pos_offline_report('Caja', jsonb_build_array(jsonb_build_object('uuid', 'spLibroCobro0001', 'tipo', 'pago', 'total', 999))) as n2 \gset
+reset role;
+select prueba.ok(:n1 = 2 and :n2 = 0 and (select total = 25 and label = 'Para llevar: Nami' and employee_id = :caja and device = 'Caja'
+                                          from public.pos_offline_tablet where uuid = 'spLibroCobro0001'),
+  'la tablet entrega su lista (comanda y cobro, con cuenta, monto y quién); lo inválido se ignora y lo repetido no se cambia');
+-- La laptop sube la comanda pero no el cobro (como si alguien hubiera borrado esa línea de su archivo)
+insert into public.pos_offline_entries (uuid, device, sent_at, payload, kind) values ('srLibroComanda01', 'Caja', now() - interval '50 minutes', '{}'::jsonb, 'comanda');
+select public.pos_sinred_resumen(now() - interval '2 hours', now()) as sr \gset
+select prueba.ok((:'sr'::jsonb ->> 'comandas')::int >= 1 and jsonb_array_length(:'sr'::jsonb -> 'faltan') = 1
+                 and :'sr'::jsonb -> 'faltan' -> 0 ->> 'kind' = 'pago' and (:'sr'::jsonb -> 'faltan' -> 0 ->> 'total')::numeric = 25,
+  'el resumen del turno (correo del cierre) cuenta lo subido y muestra el cobro de Ref 25 que la laptop no subió');
+select prueba.ok(public.pos_offline_revisar() = 0, 'recién entregado no se avisa todavía (la laptop puede estar subiendo)');
+update public.pos_offline_tablet set reported_at = now() - interval '30 minutes' where uuid in ('srLibroComanda01', 'spLibroCobro0001');
+insert into public.pos_kv (key, value) values ('bridge_seen', '{}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
+update public.pos_kv set updated_at = now() where key = 'bridge_seen';
+select prueba.ok(public.pos_offline_revisar() = 1, 'con la laptop conectada un buen rato y el cobro sin subir, se avisa');
+select data as al from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' like 'sinred-falta-%' order by id desc limit 1 \gset
+select prueba.ok(:'al'::jsonb ->> 'titulo' = 'La laptop no subió 1 cosa hecha sin internet'
+                 and (:'al'::jsonb -> 'lineas' ->> 1) like '%Cobro · Para llevar: Nami · Ref 25,00 · tablet Caja · Cajera%',
+  'al dueño le llega el aviso con el cobro que falta (hora, cuenta, monto, tablet y quién)');
+select prueba.ok(public.pos_offline_revisar() = 0, 'y no se repite');
+rollback;

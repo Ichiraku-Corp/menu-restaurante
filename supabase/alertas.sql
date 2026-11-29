@@ -6,6 +6,7 @@
 --  · Descuentos grandes: Ref 15 o más, o más del 25 % de la cuenta.
 --  · La laptop de caja sin conectarse 15 minutos con la caja abierta.
 --  · Más de 2 canjes de la tarjeta de puntos en un turno (cada uno de más vuelve a avisar).
+--  · Lo que las tablets le dejaron a la laptop sin internet y la laptop no subió (sinred.sql, pos_offline_revisar).
 --  Van por la misma cola de correos del cierre (pos_reports): las envía el servidor (función «correo») y,
 --  de respaldo, la laptop. La de «laptop sin conexión» solo la puede enviar el servidor (necesita las
 --  claves del correo en Supabase → Edge Functions → Secrets).
@@ -144,6 +145,8 @@ create or replace function public.pos_alertas_revisar() returns void
 language plpgsql security definer set search_path = public as $$
 declare visto timestamptz; abiertos int;
 begin
+  -- Lo hecho sin internet que la laptop no subió (sinred.sql), aunque la caja ya esté cerrada
+  if to_regprocedure('public.pos_offline_revisar()') is not null then perform public.pos_offline_revisar(); end if;
   if not exists (select 1 from public.pos_sessions where status = 'abierta') then return; end if;
   select updated_at into visto from public.pos_kv where key = 'bridge_seen';
   if visto is null or visto > now() - interval '15 minutes' then return; end if;

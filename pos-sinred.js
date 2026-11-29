@@ -16,6 +16,24 @@ SR.token = srGet("token") || ""; SR.url = srGet("url") || "";
 (function () { var s = srGet("orders"); if (s) { SR.tmp = s.tmp || {}; SR.sent = s.sent || {}; SR.mine = s.mine || []; SR.paid = s.paid || {};
   SR.pend = s.pend || {}; SR.tanda = s.tanda || {}; SR.pinfo = s.pinfo || {}; } })();
 function srSaveOrders() { srSet("orders", { tmp: SR.tmp, sent: SR.sent, mine: SR.mine, paid: SR.paid, pend: SR.pend, tanda: SR.tanda, pinfo: SR.pinfo }); }
+// Libro de lo que esta tablet le dejó a la laptop sin internet (dueño, 29/11): cada comanda y cada cobro, con su número. Al volver
+// el internet se entrega a la base, que lo compara con lo que sube la laptop y avisa al dueño si algo no llegó (antes, borrar una
+// línea del archivo de la laptop no dejaba rastro). Se borra de aquí solo cuando la base confirma que lo recibió.
+SR.libro = srGet("libro") || [];
+function srLibro(e) {
+  if (!e || !e.uuid || SR.libro.some(function (x) { return x.uuid === e.uuid; })) return;
+  SR.libro.push(e); if (SR.libro.length > 500) SR.libro = SR.libro.slice(-500);
+  srSet("libro", SR.libro);
+}
+function srLibroEntregar() {
+  if (!SR.libro.length || SR.on || SR.entregando || typeof srRealRpc !== "function") return;
+  SR.entregando = true; var lote = SR.libro.slice(0, 200);
+  srRealRpc("pos_offline_report", { p_device: devName(), p_items: lote }).then(function (r) {
+    if (!r || r.error) return;
+    var ids = {}; lote.forEach(function (e) { ids[e.uuid] = 1; });
+    SR.libro = SR.libro.filter(function (e) { return !ids[e.uuid]; }); srSet("libro", SR.libro);
+  }).catch(function () { /* se reintenta en la próxima vuelta */ }).then(function () { SR.entregando = false; });
+}
 
 // SHA-256 (para recordar en esta tablet los PIN que ya entraron con internet; el servidor los vuelve a verificar al subir)
 function srSha256(msg) {
@@ -78,7 +96,7 @@ function srGoOffline() {
 }
 // ¿Volvió el internet?
 setInterval(function () {
-  if (!SR.on && !document.body.classList.contains("sinred")) { srPasarPendientes(); return; }
+  if (!SR.on && !document.body.classList.contains("sinred")) { srPasarPendientes(); srLibroEntregar(); return; }
   srRealRpc("pos_staff").then(function (r) {
     if (srNetErr(r)) return;
     if (!r.error && r.data) { srSet("staff", r.data); srPinsPrune(r.data); }
@@ -93,7 +111,7 @@ setInterval(function () {
       if (U) refreshState().catch(function () {});
       srWaitSync();
     }
-    srPasarPendientes();
+    srPasarPendientes(); srLibroEntregar();
   });
 }, 8000);
 
@@ -321,6 +339,7 @@ var SRH = {
                  items: d.items.filter(function (i) { return !i.synthetic && i.status !== "anulado"; }).map(function (i) { return { name: i.name, variant: i.variant || "", qty: num(i.qty), unit_price: num(i.unit_price) }; }) };
     return srBridge("/api/sinred/cobrar", { method: "POST", body: JSON.stringify(body) }).then(function (r) {
       SR.paid[srKey(key)] = true; SR.mine.push({ type: "pago", uuid: body.uuid, order: key, lines: body.lines, total: due }); delete SR.pend[id]; if (id < 0) delete SR.tmp[id]; srSaveOrders();
+      srLibro({ uuid: body.uuid, tipo: "pago", at: new Date().toISOString(), label: body.order.label, total: due, n: body.items.length, emp: U.id });
       if (r.impreso === false) toast("Cobrado y guardado en la laptop, pero el recibo no salió: " + (r.error || ""), true);
       return { total: num(d.totals.total), paid: due, rest: 0, change: ch, closed: true, offline: true };
     });
@@ -378,6 +397,8 @@ function srCuerpo(k, t, info) {
 }
 // La laptop ya tiene la tanda: sale de lo pendiente
 function srTandaHecha(k, t, body) {
+  var inf = body ? body.order : (SR.pinfo[k] || srOrderInfo(Number(k)) || {});
+  srLibro({ uuid: t.uuid, tipo: "comanda", at: new Date().toISOString(), label: (inf && inf.label) || "", n: body ? body.items.length : t.n, emp: U ? U.id : null });
   var list = SR.pend[k] || [];
   if (SR.tanda[k] === t) { list.splice(0, t.n); delete SR.tanda[k]; }
   if (!list.length) { delete SR.pend[k]; delete SR.pinfo[k]; }
