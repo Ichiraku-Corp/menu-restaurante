@@ -3,8 +3,9 @@
 // ---------------------------------------------------------------- Caja
 $("btnCaja").addEventListener("click", function () { openCash(); });
 $("cashClose").addEventListener("click", function () { $("cashDlg").close(); });
-function openCash() {
-  refreshState().then(function () { return Promise.all([q(sb.rpc("pos_cash_summary")), q(sb.rpc("pos_outside")).catch(function () { return []; })]); }).then(function (rr) {
+// keep: lo escrito en el cierre (se vuelve a poner al redibujar, por ejemplo al llegar lo esperado tras guardar el conteo)
+function openCash(keep) {
+  return refreshState().then(function () { return Promise.all([q(sb.rpc("pos_cash_summary")), q(sb.rpc("pos_outside")).catch(function () { return []; })]); }).then(function (rr) {
     var sm = rr[0]; OUTS = rr[1] || [];
     var h = '<div class="card" style="margin:10px 0"><div class="row between"><div><b>Tasa euro BCV de hoy</b><div class="muted">' +
       (ST.rate ? nf2.format(ST.rate) + " Bs/€" + (ST.rate_date !== today() ? " (es de otro día)" : "") : "Sin tasa") +
@@ -16,8 +17,10 @@ function openCash() {
         '<label class="grow">Fondo en efectivo Bs<input id="fBs" inputmode="decimal" value="0"></label></div><p><button type="button" class="primary big" id="openCash" style="width:100%">Abrir caja</button></p></div>';
     } else {
       CASH = sm; EXPECTED = {};
-      // Caja nueva (otro día, sin recargar la página): el cierre vuelve a empezar ciego, desde el efectivo
-      if (BLIND.session !== sm.id) { BLIND = { session: sm.id, revealed: false, first: null }; CSTEP = 1; CASHTAB = "res"; }
+      // Caja nueva (otro día, sin recargar la página): el cierre vuelve a empezar ciego, desde el efectivo. Si el primer conteo
+      // ya está guardado en la base (en esta u otra tablet, o antes de recargar la página), ya se ve todo.
+      if (BLIND.session !== sm.id) { BLIND = { session: sm.id, revealed: !!sm.blind_at }; CSTEP = 1; CASHTAB = "res"; }
+      else if (sm.blind_at) BLIND.revealed = true;
       var rows = METHODS.map(function (m) {
         var st = ' data-s="' + CSTEP_OF[m[0]] + '"';
         var v = sm.methods[m[0]] ? num(sm.methods[m[0]].amount) : 0, exp = v + (m[0] === "efectivo_usd" ? num(sm.opening_usd) : m[0] === "efectivo_bs" ? num(sm.opening_bs) : 0);
@@ -75,6 +78,7 @@ function openCash() {
       h = '<div class="ctabs" role="tablist"><button type="button" data-ctab="res">Resumen</button><button type="button" data-ctab="cierre">Cerrar caja</button><button type="button" data-ctab="tools">Herramientas</button></div>' +
         '<div data-cpanel="res">' + h + res + '</div><div data-cpanel="cierre">' + cie + '</div><div data-cpanel="tools">' + tools + "</div>";
       $("cashBody").innerHTML = h;
+      cashRestore(keep);
       cashTab(CASHTAB || "res"); cashStep(CSTEP || 1); cashDiff();
       if (!$("cashDlg").open) $("cashDlg").showModal();
       return;
@@ -103,12 +107,13 @@ function cashSteps() { return Array.prototype.map.call(document.querySelectorAll
 function cashStep(n) {
   var list = cashSteps(); if (!list.length) return;
   if (list.indexOf(n) < 0) n = list[0];
+  // «Revisar y enviar»: primero se guarda en la base el conteo del efectivo y recién entonces llega lo esperado
+  if (n === list[list.length - 1] && !BLIND.revealed) { cashReveal(n); return; }
   CSTEP = n;
   document.querySelectorAll("#cashBody [data-s]").forEach(function (el) { el.classList.toggle("offstep", n !== 5 ? Number(el.dataset.s) !== n : el.dataset.s === "4"); });
   document.querySelectorAll("#cashBody [data-cstep]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.cstep) === n); });
   var st = CSTEPS.find(function (x) { return x.k === n; }); $("cstepHelp").innerHTML = st ? st.help : "";
   var last = n === list[list.length - 1];
-  if (last && !BLIND.revealed) { BLIND.revealed = true; BLIND.first = blindCash(); }
   var card = document.querySelector("#cashBody .cierre"); if (card) card.classList.toggle("blind", !BLIND.revealed);
   cashCiego();
   if (typeof cashDiff === "function" && $("cashTotalDiff")) cashDiff();
@@ -116,30 +121,46 @@ function cashStep(n) {
   cashDoneMarks();
 }
 // Cierre ciego: el efectivo se cuenta sin ver lo esperado ni la diferencia; todo se ve al llegar a «Revisar y enviar».
-// Si después de verlo se cambia lo contado, el primer conteo queda en la nota del cierre (y en el correo).
-var BLIND = { session: null, revealed: false, first: null };
+// Desde el 29/11 la base no le da a la tablet el efectivo esperado hasta que se guarda ese primer conteo (pos_cash_blind);
+// si después se cambia lo contado, el correo del cierre muestra los dos conteos (aunque se recargue la página).
+var BLIND = { session: null, revealed: false };
 // En el resumen tampoco se ven hasta entonces los totales con los que se deduce el efectivo (revisión del 25/11: «Bolívares
 // de hoy» menos pago móvil y punto daba el efectivo en Bs; las ventas y el servicio, el efectivo en total)
 function ciego(html) { return '<span data-ciego="si">' + html + '</span><span data-ciego="no" class="muted" style="font-size:13px">se ve al revisar</span>'; }
 function cashCiego() {
   document.querySelectorAll("#cashBody [data-ciego]").forEach(function (el) { el.classList.toggle("hidden", (el.dataset.ciego === "si") !== BLIND.revealed); });
 }
-function blindCash() {
-  var o = {}; ["efectivo_usd", "efectivo_bs"].forEach(function (k) { var i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]'); if (i) o[k] = i.value.trim(); });
-  return o;
+// Lo contado por método, tal como está escrito
+function cashCounted() {
+  var c = {}; document.querySelectorAll("#cashBody .cnt").forEach(function (i) { if (i.value.trim() !== "") c[i.dataset.m] = num(i.value); });
+  return c;
 }
-function blindFirstNote(counted) {
-  if (!BLIND.first) return "";
-  var now = blindCash(), keys = Object.keys(BLIND.first);
-  if (!keys.some(function (k) { return BLIND.first[k] !== now[k] && !(BLIND.first[k] !== "" && now[k] !== "" && num(BLIND.first[k]) === num(now[k])); })) return "";
-  counted._primer_conteo = {}; keys.forEach(function (k) { counted._primer_conteo[k] = BLIND.first[k] === "" ? null : num(BLIND.first[k]); });
-  return "Conteo antes de ver lo esperado: " + keys.map(function (k) { var v = BLIND.first[k]; return (k === "efectivo_usd" ? "efectivo $ " : "efectivo Bs ") + (v === "" ? "sin contar" : nf2.format(num(v))); }).join(" · ") + ".";
+function cashReveal(n) {
+  if (BLIND.busy) return;
+  if (!confirm("¿Terminaste de contar el efectivo? Al revisar se guarda este conteo y recién entonces se ve lo esperado. Si después lo cambias, en el correo salen los dos conteos.")) return;
+  var keep = cashKeep(); BLIND.busy = true;
+  rpc("pos_cash_blind", { p_counted: cashCounted() }).then(function () { BLIND.revealed = true; CSTEP = n; return openCash(keep); })
+    .catch(fail).then(function () { BLIND.busy = false; });
+}
+// Lo escrito en el cierre (conteos, billetes, afuera y la nota), para no perderlo al redibujar
+function cashKeyOf(i) { return i.id || i.className.split(" ")[0] + ":" + (i.dataset.m || i.dataset.den || i.dataset.ing); }
+function cashKeep() {
+  var k = {}; document.querySelectorAll("#cashBody .cnt, #cashBody .bcnt, #cashBody .icnt, #cashNotes").forEach(function (i) { if (i.value !== "") k[cashKeyOf(i)] = i.value; });
+  return k;
+}
+function cashRestore(k) {
+  if (!k) return;
+  document.querySelectorAll("#cashBody .cnt, #cashBody .bcnt, #cashBody .icnt, #cashNotes").forEach(function (i) { var key = cashKeyOf(i); if (key in k) i.value = k[key]; });
+  var br = document.querySelector("#cashBody [data-billrow]");
+  if (br && Array.prototype.some.call(br.querySelectorAll(".bcnt"), function (i) { return i.value !== ""; })) br.classList.remove("hidden");
 }
 // Un paso queda con ✓ cuando todo lo que tenía dinero esperado ya está contado
 function cashDoneMarks() {
   document.querySelectorAll("#cashBody [data-cstep]").forEach(function (b) {
     var k = Number(b.dataset.cstep), ok;
-    if (k <= 3) ok = METHODS.filter(function (m) { return CSTEP_OF[m[0]] === k; }).every(function (m) { var i = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]'); return !i || i.value.trim() !== "" || Math.abs(EXPECTED[m[0]] || 0) < 0.01; });
+    // En el cierre ciego no se sabe si hubo efectivo: se pide contarlo siempre
+    if (k <= 3) ok = METHODS.filter(function (m) { return CSTEP_OF[m[0]] === k; }).every(function (m) { var i = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]');
+      return !i || i.value.trim() !== "" || (!(CASH && CASH.ciego && k === 1) && Math.abs(EXPECTED[m[0]] || 0) < 0.01); });
     else if (k === 4) ok = Array.prototype.every.call(document.querySelectorAll("#cashBody .icnt"), function (i) { return i.value.trim() !== ""; });
     else ok = false;
     b.classList.toggle("done", !!ok);
@@ -167,7 +188,7 @@ $("cashBody").addEventListener("click", function (e) {
   } else if (id === "soldOut") { openSoldOut();
   } else if (id === "invCount") { openCount();
   } else if (id === "doClose") {
-    var counted = {}; document.querySelectorAll("#cashBody .cnt").forEach(function (i) { if (i.value.trim() !== "") counted[i.dataset.m] = num(i.value); });
+    var counted = cashCounted();
     var inv = {}, missing = 0; document.querySelectorAll("#cashBody .icnt").forEach(function (i) { if (i.value.trim() !== "") inv[i.dataset.ing] = num(i.value); else missing++; });
     if (missing && !confirm("Faltan " + missing + " productos de afuera por contar. ¿Seguir sin contarlos?")) return;
     var td = cashDiff();
@@ -181,8 +202,7 @@ $("cashBody").addEventListener("click", function (e) {
     }
     $("closeErr").classList.add("hidden");
     counted._inv = inv; var bb = billBreakdown(); if (bb) counted._billetes = bb.detail;
-    var first = blindFirstNote(counted), typed = $("cashNotes").value.trim();
-    closing = { counted: counted, notes: first ? (typed ? typed + " · " : "") + first : typed };
+    closing = { counted: counted, notes: $("cashNotes").value.trim() };
     rpc("pos_cash_preview", { p_counted: counted, p_notes: closing.notes }).then(function (d) {
       closing.recipients = d.recipients || "";
       $("repBody").innerHTML = window.IchirakuReporte ? window.IchirakuReporte.reportHtml(d) : "<pre>" + esc(JSON.stringify(d, null, 2)) + "</pre>";

@@ -96,7 +96,10 @@ select prueba.ok(public.pos_drop_empty(:mesera, '2222', :o4), 'una mesa abierta 
 -- ---------------------------------------------------------------- Salida de caja y cierre
 select prueba.falla(format('select public.pos_cash_out(%s, %L, %L, 10, %L)', :caja, '1111', 'efectivo_usd', ''), 'motivo', 'la salida de caja pide motivo');
 select public.pos_cash_out(:caja, '1111', 'efectivo_usd', 10, 'Pago delivery semanal');
-select (public.pos_cash_summary() -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric as efe \gset
+-- Cierre ciego (29/11): antes de guardar el primer conteo la tablet no recibe el efectivo esperado ni las ventas
+select prueba.ok(public.pos_cash_summary() -> 'methods' -> 'efectivo_usd' is null and public.pos_cash_summary() ->> 'sales' is null
+                 and (public.pos_cash_summary() ->> 'ciego')::boolean, 'cierre ciego: antes de contar, la tablet no recibe el efectivo esperado ni las ventas');
+select (public.pos_cash_blind(:caja, '1111', '{"efectivo_usd":62}'::jsonb) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric as efe \gset
 select prueba.ok(:efe + 50 = 62, format('efectivo esperado: 50 de fondo + 22 cobrados - 10 de salida = 62 (dio %s)', :efe + 50));
 select public.pos_cash_close(:caja, '1111', '{"efectivo_usd":62,"pago_movil":2000}'::jsonb, '');
 reset role;

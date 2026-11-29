@@ -14,6 +14,17 @@ function table(head, rows, right) {
   const tr = rows.map((r) => "<tr>" + r.map((c, i) => `<td style="text-align:${right.includes(i) ? "right" : "left"};padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top">${c}</td>`).join("") + "</tr>").join("");
   return `<table style="border-collapse:collapse;width:100%;font-size:14px;margin:6px 0 18px">${th ? "<thead><tr>" + th + "</tr></thead>" : ""}<tbody>${tr || `<tr><td style="padding:6px 8px;color:#777">Ninguno</td></tr>`}</tbody></table>`;
 }
+// Cierre ciego (29/11): el efectivo que se contó antes de ver lo esperado (queda guardado en la base) y si cambió después
+function blindHtml(s, cnt) {
+  const b = s.blind_count;
+  if (!s.blind_at || !b) return "";
+  const v = (x) => (x === null || x === undefined || x === "" ? null : Number(x));
+  const show = (k, cur) => (v(b[k]) === null ? "sin contar" : cur + fm(b[k]));
+  const changed = ["efectivo_usd", "efectivo_bs"].some((k) => (v(b[k]) === null ? v(cnt[k]) !== null : v(cnt[k]) === null || Math.abs(v(cnt[k]) - v(b[k])) >= 0.01));
+  return `<p style="margin:-10px 0 16px;color:#555">Efectivo contado antes de ver lo esperado (${hh(s.blind_at)}${s.blind_by ? ", " + he(s.blind_by) : ""}): ` +
+    `$ ${show("efectivo_usd", "")} · Bs ${show("efectivo_bs", "")}` +
+    (changed ? ` · <b style="color:#b3261e">cambió después de ver lo esperado</b>` : ` · <span style="color:#2f7d4f">igual al conteo final</span>`) + "</p>";
+}
 function reportHtml(d) {
   if (d && d.kind === "semanal") return weekHtml(d);
   if (d && d.kind === "alerta") return alertHtml(d);
@@ -37,6 +48,7 @@ ${H("Resumen")}${table([], [["Pedidos cobrados", fq(t.orders)], ["Pedidos anulad
 ${H("Métodos de pago y arqueo")}${table(["Método", "Pagos", "Monto", "En Ref", "Esperado en caja", "Contado", "Diferencia"], methods, [1, 2, 3, 4, 5, 6])}
 ${d.yummy_mes && Number(d.yummy_mes.ref) > 0 ? `<p style="margin:8px 0 0">Yummy en lo que va de mes: <b>Ref ${fm(d.yummy_mes.ref)}</b> (${fq(d.yummy_mes.pedidos)} ${Number(d.yummy_mes.pedidos) === 1 ? "pedido" : "pedidos"}), por cobrarle a Yummy.</p>` : ""}
 ${cnt._billetes ? `<p style="margin:-10px 0 16px;color:#555">Efectivo $ contado por billetes: ${Object.keys(cnt._billetes).map((k) => he(k === "otros" ? "monedas y otros $ " + fm(cnt._billetes[k]) : k + " × " + fq(cnt._billetes[k]))).join(" · ")}</p>` : ""}
+${blindHtml(s, cnt)}
 ${H("Cobros por persona")}${table(["Quién cobró", "Método", "Pagos", "Monto", "En Ref"], (d.cashiers || []).map((x) => [he(x.name), MNAMES[x.method] || he(x.method), x.count, (BS.has(x.method) ? "Bs " : "$ ") + fm(x.amount), "Ref " + fm(x.amount_ref)]), [2, 3, 4])}
 ${(d.outs || []).length ? H("Salidas de caja") + table(["Hora", "Motivo", "Monto", "Quién"], d.outs.map((x) => [hh(x.at), he(x.reason), (x.method === "efectivo_bs" ? "Bs " : "$ ") + fm(x.amount), he(x.by)]), [2]) : ""}
 ${H("Conteo de afuera")}${table(["Producto", "Según sistema", "Contado", "Diferencia"], (Array.isArray(cnt._inv) ? cnt._inv : []).map((x) => {

@@ -1554,18 +1554,23 @@ begin
   return sid;
 end $$;
 
-create or replace function public.pos_cash_summary(p_session bigint default null) returns jsonb
+-- Cierre ciego de verdad (dueño, 29/11, c2): el primer conteo del efectivo, con quién y a qué hora, se guarda en la base antes
+-- de que la tablet reciba lo esperado (pos_cash_blind). Hasta entonces pos_cash_summary no entrega a las tablets nada con lo que
+-- se saque el efectivo esperado. El correo del cierre muestra ese primer conteo junto al final.
+alter table public.pos_sessions add column if not exists blind_count jsonb;
+alter table public.pos_sessions add column if not exists blind_at timestamptz;
+alter table public.pos_sessions add column if not exists blind_by bigint references public.employees(id) on delete set null;
+
+-- Todo el arqueo de un turno, sin filtrar: solo lo usan otras funciones (pos_cash_summary, la vista previa y el cierre).
+create or replace function public.pos_cash_summary_core(p_session bigint) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare s record; r jsonb;
 begin
-  if not (public.pos_is_device() or public.can_manage()) then raise exception 'Sin permiso'; end if;
-  select * into s from public.pos_sessions where id = coalesce(p_session, (select id from public.pos_sessions where status = 'abierta'));
+  select * into s from public.pos_sessions where id = p_session;
   if s.id is null then return null; end if;
-  -- Las tablets solo ven el arqueo de la caja abierta (o el de la que pos_cash_close acaba de cerrar en esta misma
-  -- operación: su closed_at es now()). Los turnos anteriores, solo Gestión (revisión del 25/11).
-  if not public.can_manage() and s.status <> 'abierta' and s.closed_at is distinct from now() then raise exception 'Sin permiso'; end if;
   select jsonb_build_object(
     'id', s.id, 'status', s.status, 'opened_at', s.opened_at, 'closed_at', s.closed_at,
+    'blind_at', s.blind_at, 'blind_by', public.pos_emp_name(s.blind_by), 'blind_count', s.blind_count,
     'opened_by', public.pos_emp_name(s.opened_by), 'opening_usd', s.opening_usd, 'opening_bs', s.opening_bs,
     'methods', (select coalesce(jsonb_object_agg(m.method, jsonb_build_object('currency', m.currency, 'amount', m.amount, 'amount_ref', m.amount_ref)), '{}'::jsonb)
                 from (select method, min(currency) currency, sum(amount) amount, sum(amount_ref) amount_ref
@@ -1603,6 +1608,61 @@ begin
   ) into r;
   return r;
 end $$;
+revoke execute on function public.pos_cash_summary_core(bigint) from anon, public, authenticated;
+
+create or replace function public.pos_cash_summary(p_session bigint default null) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s record; r jsonb;
+begin
+  if not (public.pos_is_device() or public.can_manage()) then raise exception 'Sin permiso'; end if;
+  select * into s from public.pos_sessions where id = coalesce(p_session, (select id from public.pos_sessions where status = 'abierta'));
+  if s.id is null then return null; end if;
+  -- Las tablets solo ven el arqueo de la caja abierta (o el de la que pos_cash_close acaba de cerrar en esta misma
+  -- operación: su closed_at es now()). Los turnos anteriores, solo Gestión (revisión del 25/11).
+  if not public.can_manage() and s.status <> 'abierta' and s.closed_at is distinct from now() then raise exception 'Sin permiso'; end if;
+  r := public.pos_cash_summary_core(s.id);
+  -- Cierre ciego: mientras no esté guardado el primer conteo, a las tablets no les llega el efectivo cobrado ni sus pagos, ni
+  -- las ventas, el servicio o el delivery del turno (con ellos y lo demás se sacaba el efectivo esperado). Lo de banco y
+  -- divisas digitales sí: se revisa contra el teléfono y el lote del punto.
+  if not public.can_manage() and s.status = 'abierta' and s.blind_at is null then
+    r := r || jsonb_build_object(
+      'methods', coalesce(r -> 'methods', '{}'::jsonb) - 'efectivo_usd' - 'efectivo_bs',
+      'payments', (select coalesce(jsonb_agg(x.v order by x.n), '[]'::jsonb) from jsonb_array_elements(coalesce(r -> 'payments', '[]'::jsonb)) with ordinality x(v, n)
+                   where x.v ->> 'method' not in ('efectivo_usd', 'efectivo_bs')),
+      'sales', null, 'service', null, 'delivery', null, 'ciego', true);
+  end if;
+  return r;
+end $$;
+
+-- Guarda el primer conteo del efectivo de un turno (solo la primera vez): lo llaman pos_cash_blind, la vista previa y el cierre.
+create or replace function public.pos_cash_blind_save(p_session bigint, p_emp bigint, p_counted jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare c jsonb := '{}'::jsonb; k text; v jsonb;
+begin
+  foreach k in array array['efectivo_usd', 'efectivo_bs'] loop
+    v := case when jsonb_typeof(p_counted) = 'object' then p_counted -> k end;
+    c := c || jsonb_build_object(k, case when jsonb_typeof(v) = 'number' and public.pos_num_ok((v #>> '{}')::numeric, 1e12) then v else 'null'::jsonb end);
+  end loop;
+  update public.pos_sessions set blind_count = c, blind_at = now(), blind_by = p_emp where id = p_session and blind_at is null;
+  if found then insert into public.pos_log (employee_id, action, detail) values (p_emp, 'conteo_ciego', c); end if;
+end $$;
+revoke execute on function public.pos_cash_blind_save(bigint, bigint, jsonb) from anon, public, authenticated;
+
+-- La cajera terminó de contar el efectivo sin ver lo esperado («Revisar y enviar»): se guarda ese primer conteo y desde ese
+-- momento la tablet recibe todo el arqueo. Si ya estaba guardado no se cambia: lo que se escriba después es el conteo final y
+-- el correo muestra los dos.
+create or replace function public.pos_cash_blind(p_emp bigint, p_pin text, p_counted jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare s record;
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  select * into s from public.pos_sessions where status = 'abierta' for update;
+  if s.id is null then raise exception 'La caja no está abierta'; end if;
+  perform public.pos_cash_blind_save(s.id, p_emp, p_counted);
+  return public.pos_cash_summary(s.id);
+end $$;
+revoke execute on function public.pos_cash_blind(bigint, text, jsonb) from anon, public;
+grant execute on function public.pos_cash_blind(bigint, text, jsonb) to authenticated;
 
 -- Rehace las ventas de un día en la gestión (Ventas e Inventario) a partir de los pedidos cobrados.
 -- Un día cargado a mano en Gestión (o por n8n) no se pisa (revisión del 25/11: uno cargado de noche con la fecha de
@@ -1688,7 +1748,8 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'session', (select jsonb_build_object('id', s.id, 'opened_at', s.opened_at, 'closed_at', s.closed_at, 'opened_by', public.pos_emp_name(s.opened_by),
                  'closed_by', public.pos_emp_name(s.closed_by), 'opening_usd', s.opening_usd, 'opening_bs', s.opening_bs,
-                 'expected', s.expected, 'counted', s.counted, 'notes', s.notes) from s),
+                 'expected', s.expected, 'counted', s.counted, 'notes', s.notes,
+                 'blind_count', s.blind_count, 'blind_at', s.blind_at, 'blind_by', public.pos_emp_name(s.blind_by)) from s),
     'rate', public.pos_rate(),
     'totals', (select jsonb_build_object('orders', count(*) filter (where status = 'cobrada' and not premio), 'cancelled', count(*) filter (where status = 'anulada'),
                  'sales', coalesce(sum(subtotal - disc) filter (where status = 'cobrada'), 0), 'discounts', coalesce(sum(disc) filter (where status = 'cobrada'), 0),
@@ -1828,7 +1889,8 @@ begin
   delete from public.pos_orders o where o.status = 'abierta' and not exists (select 1 from public.pos_items i where i.order_id = o.id)
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id);
   if exists (select 1 from public.pos_orders where status = 'abierta') then raise exception 'Hay mesas abiertas: cóbralas o anúlalas antes de cerrar'; end if;
-  sm := public.pos_cash_summary(s.id);
+  perform public.pos_cash_blind_save(s.id, p_emp, p_counted);   -- sin «Revisar» antes (página vieja): el conteo del cierre es el primero
+  sm := public.pos_cash_summary_core(s.id);
   -- esperado por método, en su moneda (el efectivo incluye el fondo inicial)
   select jsonb_object_agg(m, round(coalesce((sm -> 'methods' -> m ->> 'amount')::numeric, 0)
            + case m when 'efectivo_usd' then s.opening_usd when 'efectivo_bs' then s.opening_bs else 0 end, 2))
@@ -2038,9 +2100,11 @@ returns jsonb language plpgsql volatile security definer set search_path = publi
 declare s record; sm jsonb; exp jsonb; r jsonb;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
-  select * into s from public.pos_sessions where status = 'abierta';
+  select * into s from public.pos_sessions where status = 'abierta' for update;
   if s.id is null then raise exception 'La caja no está abierta'; end if;
-  sm := public.pos_cash_summary(s.id);
+  -- Ver la vista previa es ver lo esperado: si el primer conteo no estaba guardado, es lo que se contó hasta aquí (a esta hora)
+  perform public.pos_cash_blind_save(s.id, p_emp, p_counted);
+  sm := public.pos_cash_summary_core(s.id);
   select jsonb_object_agg(m, round(coalesce((sm -> 'methods' -> m ->> 'amount')::numeric, 0)
            + case m when 'efectivo_usd' then s.opening_usd when 'efectivo_bs' then s.opening_bs else 0 end, 2))
     into exp from unnest(array['efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito']) m;

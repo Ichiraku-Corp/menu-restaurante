@@ -336,7 +336,9 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     ok(!(await page.isVisible("#closeErr")), "al escribir la nota desaparece el aviso");
     await page.click("#doClose"); await page.waitForSelector("#repDlg[open]", { timeout: 5000 });
     ok(true, "con la nota escrita, el cierre avanza a la revisión");
-    ok(/Vuelto dado por pago móvil · Conteo antes de ver lo esperado: efectivo \$ 15,00/.test(await page.textContent("#repBody")), "la nota del cierre lleva el primer conteo (15) porque se cambió después de ver lo esperado");
+    ok(/Vuelto dado por pago móvil/.test(await page.textContent("#repBody")), "la vista previa lleva la nota del cierre");
+    ok(await S(() => !!window.__blindArgs && window.__blindArgs.p_counted.efectivo_usd === 15 && window.__closeArgs === undefined),
+      "al pasar a «Revisar y enviar» se guardó en la base el primer conteo del efectivo (15), antes de ver lo esperado (queda en el correo aunque después se cambie)");
     // Al día siguiente (sin recargar la página) el cierre vuelve a empezar ciego, desde el efectivo
     await page.click("#repSend"); await page.waitForTimeout(500);
     ok(await S(() => !!window.__closed), "cierra la caja");

@@ -101,3 +101,56 @@ select prueba.ok(jsonb_array_length(:'rep'::jsonb -> 'canjes') = 3
                       from jsonb_array_elements(:'rep'::jsonb -> 'canjes') x),
   'el correo del cierre trae los 3 canjes: qué se regaló, cuánto valía (Ref 4 cada uno) y quién lo hizo');
 rollback;
+
+-- ---------------------------------------------------------------- c2 · cierre ciego de verdad
+-- Antes: cualquier tablet, sin PIN, pedía a la base cuánto efectivo debía haber (pos_cash_summary), y la vista previa con el PIN
+-- de cajera lo daba a cualquier hora; el «primer conteo» vivía solo en la memoria de la página.
+begin;
+select (select id from public.employees where name = 'Cajera Prueba') caja, (select id from public.employees where name = 'Mesera Prueba') mesera \gset
+update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_cash_open(:caja, '1111', 20, 0) as ses \gset
+select public.pos_open(:mesera, '2222', null, 'Ciego') as o \gset
+select public.pos_add(:mesera, '2222', :o, jsonb_build_array(jsonb_build_object('dish_id', (select min(id) from public.dishes where jsonb_array_length(variants) = 0 and available), 'qty', 1)));
+select public.pos_send(:mesera, '2222', :o);
+reset role;
+select total as t from public.pos_totals(:o) \gset
+set role authenticated;
+select public.pos_pay(:caja, '1111', :o, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t, 'device', 'Caja')));
+select public.pos_cash_summary() as sm \gset
+select prueba.ok(:'sm'::jsonb -> 'methods' -> 'efectivo_usd' is null and :'sm'::jsonb ->> 'sales' is null and :'sm'::jsonb ->> 'service' is null
+                 and :'sm'::jsonb ->> 'delivery' is null and (:'sm'::jsonb ->> 'ciego')::boolean
+                 and not exists (select 1 from jsonb_array_elements(:'sm'::jsonb -> 'payments') x where x ->> 'method' in ('efectivo_usd', 'efectivo_bs')),
+  'antes del primer conteo, la tablet (sin PIN) no recibe el efectivo cobrado, sus pagos, ni las ventas, el servicio o el delivery');
+select prueba.ok((:'sm'::jsonb ->> 'orders')::int >= 1 and :'sm'::jsonb ->> 'opening_usd' is not null, 'sí ve cuántos pedidos van y el fondo que ella misma abrió');
+select prueba.falla(format('select public.pos_cash_blind(%s, %L, %L)', :mesera, '2222', '{"efectivo_usd": 1}'), 'permiso', 'guardar el conteo pide el PIN de quien cobra');
+select public.pos_cash_blind(:caja, '1111', format('{"efectivo_usd": %s}', :t + 15)::jsonb) as rev \gset
+select prueba.ok((:'rev'::jsonb -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric = :t and (:'rev'::jsonb ->> 'sales')::numeric > 0
+                 and :'rev'::jsonb ->> 'blind_at' is not null and :'rev'::jsonb ->> 'ciego' is null,
+  'al guardar el primer conteo («Revisar y enviar») ya llega lo esperado');
+select prueba.ok((public.pos_cash_summary() -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric = :t, 'y desde entonces el arqueo llega completo (aunque se recargue la página)');
+select public.pos_cash_blind(:caja, '1111', format('{"efectivo_usd": %s}', :t + 20)::jsonb);
+reset role;
+select prueba.ok((select (blind_count ->> 'efectivo_usd')::numeric = :t + 15 and blind_count ? 'efectivo_bs' and blind_count ->> 'efectivo_bs' is null and blind_by = :caja
+                  from public.pos_sessions where id = :ses),
+  'el primer conteo queda guardado en la base con quién lo hizo, y no se cambia si se vuelve a «Revisar»');
+select prueba.ok(exists (select 1 from public.pos_log where action = 'conteo_ciego' and employee_id = :caja), 'queda en el registro');
+update public.pos_orders set status = 'anulada' where status = 'abierta';   -- las que dejaron abiertas otras pruebas
+set role authenticated;
+select public.pos_cash_close(:caja, '1111', format('{"efectivo_usd": %s}', :t + 20)::jsonb, 'Recontado') ->> 'id' as cerrada \gset
+reset role;
+select data as rep from public.pos_reports where session_id = :ses and data ->> 'kind' is null order by id desc limit 1 \gset
+select prueba.ok((:'rep'::jsonb -> 'session' -> 'blind_count' ->> 'efectivo_usd')::numeric = :t + 15
+                 and (:'rep'::jsonb -> 'session' -> 'counted' ->> 'efectivo_usd')::numeric = :t + 20 and :'rep'::jsonb -> 'session' ->> 'blind_by' like 'Cajera%',
+  'el correo del cierre lleva el primer conteo (antes de ver lo esperado) y el conteo final');
+-- Sin «Revisar» antes (página vieja): la vista previa guarda el conteo de ese momento como primero
+update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+set role authenticated;
+select public.pos_cash_open(:caja, '1111', 0, 0) as ses2 \gset
+select public.pos_cash_preview(:caja, '1111', '{}'::jsonb) -> 'session' as pv \gset
+reset role;
+select prueba.ok((select blind_at is not null and blind_count ->> 'efectivo_usd' is null from public.pos_sessions where id = :ses2)
+                 and :'pv'::jsonb ->> 'blind_at' is not null,
+  'ver la vista previa sin haber contado deja anotado «sin contar» a esa hora (el dueño lo ve en el correo)');
+rollback;

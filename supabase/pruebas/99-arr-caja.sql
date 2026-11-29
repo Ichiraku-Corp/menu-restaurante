@@ -71,7 +71,8 @@ insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_b
 select public.pos_tab_balance(:mesera) as deuda0 \gset
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
-select coalesce((public.pos_cash_summary() -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as ef0 \gset
+-- (con el cierre ciego, el efectivo esperado llega después de guardar el primer conteo: pos_cash_blind)
+select coalesce((public.pos_cash_blind(:caja, '1111', '{}'::jsonb) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as ef0 \gset
 select public.pos_tab_pay(:caja, '1111', :mesera, '[{"method": "efectivo_usd", "amount": 20}]', 'Caja', 'arrcaja-abono-1') as ab1 \gset
 select public.pos_tab_pay(:caja, '1111', :mesera, '[{"method": "efectivo_usd", "amount": 20}]', 'Caja', 'arrcaja-abono-1') as ab2 \gset
 select coalesce((public.pos_cash_summary() -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as ef1 \gset
