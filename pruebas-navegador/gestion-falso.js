@@ -25,6 +25,8 @@
       promos: [{ id: 1, name: "Happy hour", percent: 20, days: [1, 2, 3, 4], start_time: "15:00:00", end_time: "18:00:00", date_from: null, date_to: null, dish_ids: [], category_ids: [3], active: true }]
     }
   };
+  // Datos propios de una prueba (window.__EXTRA) e internet lento por tabla (window.__DELAY = { dishes: 1500 })
+  if (window.__EXTRA) window.__EXTRA(G);
   var gy = M.dishes.find(function (d) { return d.name === "Gyozas"; });
   if (gy) G.tables.recipe_items = [{ id: 1, dish_id: gy.id, variant: "", ingredient_id: 1, qty: 80, unit: "g", position: 1 }, { id: 2, dish_id: gy.id, variant: "", ingredient_id: 2, qty: 60, unit: "g", position: 2 },
                                    { id: 3, dish_id: gy.id, variant: "", ingredient_id: 5, qty: 30, unit: "ml", position: 3 }];
@@ -58,12 +60,23 @@
       rows = []; return b; }; });
     b.then = function (ok, ko) {
       if (del) { del = false; G.tables[t] = G.tables[t].filter(function (r) { return !filt.every(function (f) { return String(r[f[0]]) === String(f[1]); }); }); }
+      var ms = window.__DELAY && window.__DELAY[t];
+      if (ms) return new Promise(function (r) { setTimeout(r, ms); }).then(function () { return res(rows); }).then(ok, ko);
       return res(rows).then(ok, ko);
     };
     return b;
   }
   var R = {
     can_manage: function () { return true; },
+    upsert_daily_sales: function (a) { G.calls.push({ rpc: "upsert_daily_sales", args: a }); return { date: a.p_date, items: (a.p_items || []).length, consumo: 0 }; },
+    register_movement: function (a) { G.calls.push({ rpc: "register_movement", args: a }); return { stock: 0, unit: "kg", cost: 0 }; },
+    // Como la base de datos: la receta de un plato (o tamaño) se reemplaza completa
+    recipe_save: function (a) {
+      G.calls.push({ rpc: "recipe_save", args: a });
+      G.tables.recipe_items = G.tables.recipe_items.filter(function (l) { return !(l.dish_id === a.p_dish && (l.variant || "") === (a.p_variant || "")); })
+        .concat(a.p_lines.map(function (l, k) { return { id: 300 + k + G.tables.recipe_items.length, dish_id: a.p_dish, variant: a.p_variant || "", ingredient_id: l.ingredient_id, qty: l.qty, unit: l.unit, position: k }; }));
+      return a.p_lines.length;
+    },
     svc_monthly: function () { return []; }, svc_tabs: function () { return []; },
     svc_month: function (a) { return { month: a.p_month, info: { status: "borrador", rate: 100, max_from_bonus: 40 }, service_pos: 0, tips_pos: 0, service_hist: 0, lines: [], employees: [] }; },
     perf_month: function () { return { no_data: true, people: [], rules: {} }; },
@@ -183,8 +196,10 @@
       return res({ signedUrl: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#eee"/><text x="20" y="200" font-size="22">Factura</text></svg>') }); } }; } },
     rpc: function (n, a) {
       return Promise.resolve().then(function () {
-        if (!R[n]) return { data: null, error: { message: "función falsa no definida: " + n } };
-        try { return { data: R[n](a || {}), error: null }; } catch (e) { return { data: null, error: e }; }
+        // window.__RPC: respuestas propias de una prueba (o un error, lanzándolo)
+        var f = (window.__RPC && window.__RPC[n]) || R[n];
+        if (!f) return { data: null, error: { message: "función falsa no definida: " + n } };
+        try { return { data: f(a || {}), error: null }; } catch (e) { return { data: null, error: e }; }
       });
     }
   };

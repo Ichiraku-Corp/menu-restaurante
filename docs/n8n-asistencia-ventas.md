@@ -92,7 +92,8 @@ Al cierre de cada día, n8n lee el reporte del sistema de ventas y llama a:
 ```
 
 - `p_total` y `p_methods` van **sin** el 10 % de servicio; el servicio va en `p_service`.
-- Si se envía otra vez el mismo día, **reemplaza** los datos de ese día (no duplica).
+- Si se envía otra vez el mismo día, **reemplaza** los datos de ese día (no duplica). Un día que llenó la caja
+  (sistema de ventas propio) no se reemplaza: da error, porque se rehace solo cada vez que se cierra la caja.
 - Los platos se enlazan solos con la carta si el nombre coincide; si no, aparecen marcados como
   «no está en la carta» en Gestión → Ventas.
 
@@ -119,10 +120,12 @@ ya fijó la cantidad real.
 
 ```json
 { "p_ingredient": "Pollo", "p_kind": "merma", "p_qty": 2, "p_unit": "kg",
-  "p_reason": "Se dañó en la nevera", "p_employee": "7", "p_source": "asistente" }
+  "p_reason": "Se dañó en la nevera", "p_device_user": "7", "p_source": "asistente" }
 ```
 
 - `p_kind`: `compra`, `merma`, `conteo` (fija la cantidad contada), `ajuste` (+ o −).
 - `p_unit`: puede ser distinta de la de compra si es del mismo tipo (g ↔ kg, ml ↔ L).
-- `p_employee`: nº del equipo facial, número de empleado o nombre (opcional).
+- Quién lo reporta (opcional): `p_device_user` con el nº del equipo facial, o `p_employee` con el número de
+  empleado de Gestión (o el nombre exacto). Van aparte porque el nº del equipo de una persona puede ser el número
+  de empleado de otra.
 - Devuelve el stock resultante, el costo de lo movido y si quedó por debajo del mínimo (`below_min`).

@@ -123,7 +123,7 @@ function weekSubject(d) { return `Resumen semanal ${dd(d.from)} al ${dd(d.to)} �
 function weekHtml(d) {
   const t = d.totals || {}, H = (x) => `<h2 style="font-size:17px;margin:22px 0 4px;color:#e5206b">${x}</h2>`;
   const prev = Number(d.prev_total || 0), chg = prev > 0 ? Math.round((Number(t.total) / prev - 1) * 100) : null;
-  const dl = d.delivery || {}, outs = d.outs || [];
+  const dl = d.delivery || {}, outs = d.outs || [], ab = d.abonos || {};
   const paidDl = outs.filter((x) => /deliver/i.test(x.reason)).reduce((a, x) => a + Number(x.amount_ref || 0), 0);
   const big = (lbl, val, sub) => `<td style="padding:10px 12px;border:1px solid #eee;border-radius:8px;vertical-align:top"><div style="font-size:12px;color:#666;text-transform:uppercase">${lbl}</div><div style="font-size:22px;font-weight:700">${val}</div>${sub ? `<div style="font-size:12px;color:#666">${sub}</div>` : ""}</td>`;
   const diffCell = (n) => `<b style="color:${Math.abs(n) < 0.01 ? "#2f7d4f" : "#b3261e"}">${n > 0 ? "+" : ""}${fm(n)}</b>`;
@@ -144,7 +144,7 @@ ${H("Por tipo de pedido")}${table(["Tipo", "Pedidos", "Total"], (d.by_kind || []
 ${H("Cuadre de caja de cada día")}${table(["Cierre", "Cajera", "Diferencias por método", "Total en Ref", "Notas"], (d.sessions || []).map((x) => [hh(x.closed_at), he(x.by),
     Object.keys(x.diffs || {}).filter((k) => Math.abs(x.diffs[k]) >= 0.01).map((k) => (MNAMES[k] || he(k)) + ": " + (BS.has(k) ? "Bs " : "$ ") + fm(x.diffs[k])).join("<br>") || "Todo cuadró",
     diffCell(Number(x.diff_ref || 0)), he(x.notes)]), [3])}
-${H("Métodos de pago")}${table(["Método", "Pagos", "Monto", "En Ref"], (d.methods || []).map((x) => [MNAMES[x.method] || he(x.method), x.count, (BS.has(x.method) ? "Bs " : "$ ") + fm(x.amount), "Ref " + fm(x.amount_ref)]), [1, 2, 3])}
+${H("Métodos de pago")}${table(["Método", "Pagos", "Monto", "En Ref"], (d.methods || []).map((x) => [MNAMES[x.method] || he(x.method), x.count, (BS.has(x.method) ? "Bs " : "$ ") + fm(x.amount), "Ref " + fm(x.amount_ref)]), [1, 2, 3])}${Number(d.tips) || Number(ab.amount_ref) ? `<p style="margin:-10px 0 8px;color:#777;font-size:12px">Ya sin los vueltos. Van aparte: propinas Ref ${fm(d.tips)}${Number(ab.amount_ref) ? ` y abonos del personal a sus cuentas Ref ${fm(ab.amount_ref)}` : ""}.</p>` : ""}
 ${H("Platos más vendidos")}${table(["Plato", "Cantidad", "Ventas"], (d.dishes || []).map((x) => [he(x.name), fq(x.qty), "Ref " + fm(x.amount)]), [1, 2])}
 ${(d.kitchen || []).length ? H("Tiempos de cocina (de enviado a listo)") + table(["Plato", "Veces", "Promedio", "M\u00e1s lento"], d.kitchen.map((x) => [he(x.name), x.count, fq(x.avg) + " min", fq(x.max) + " min"]), [1, 2, 3]) : ""}
 ${H("Mejores vendedores")}${table(["#", "Vendedor", "Platos", "Pedidos", "Ventas"], (d.sellers || []).map((r, i) => [i + 1, he(r.name), fq(r.items), r.orders, "Ref " + fm(r.sales)]), [2, 3, 4])}

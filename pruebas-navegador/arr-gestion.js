@@ -1,0 +1,224 @@
+// Arreglos de Gestión (revisión del 25/11) en un navegador real con el Supabase falso (gestion-falso.js): fechas de
+// Caracas de noche, «Guardar» y «Eliminar» que no guardan dos veces, días de la caja solo para ver, faltas desde la
+// fecha de ingreso, receta en un solo pedido, dos precios de tamaño seguidos con internet lento y la vista previa
+// de la planilla con el número ya entendido.
+// Uso: node pruebas-navegador/arr-gestion.js   (necesita Playwright y Chromium; puerto 8923)
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const http = require("http");
+const { chromium } = require("playwright");
+
+const ROOT = path.join(__dirname, "..");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
+const server = http.createServer((req, res) => {
+  const f = path.join(ROOT, decodeURIComponent(req.url.split("?")[0]));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "Content-Type": TYPES[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(res);
+});
+const menu = fs.readFileSync(path.join(ROOT, "data", "menu.json"), "utf8");
+const falso = fs.readFileSync(path.join(__dirname, "gestion-falso.js"), "utf8");
+
+let fallos = 0;
+function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; console.log("FALLÓ: " + msg); } }
+
+// extra: código que corre antes de la página (datos propios con window.__EXTRA, internet lento con window.__DELAY,
+// respuestas o errores del servidor con window.__RPC). hora: reloj falso (hora de Caracas).
+async function abrir(browser, extra, hora) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "America/Caracas", locale: "es-VE" });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errores = [];
+  page.on("pageerror", (e) => errores.push(e.message));
+  page.on("dialog", (d) => d.accept().catch(() => {}));
+  if (hora) await page.clock.install({ time: new Date(hora) });
+  await page.addInitScript(extra || "");
+  await page.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript", body: "window.__MENU=" + menu + ";" + falso }));
+  await page.route("**/vendor/sentry-*/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.goto("http://localhost:8923/gestion.html");
+  await page.waitForSelector("#app:not(.hidden)", { timeout: 10000 });
+  if (hora) await page.clock.runFor(1500); else await page.waitForTimeout(800);
+  return { page, ctx, errores };
+}
+const tab = (page, t) => page.evaluate((t) => document.querySelector('#tabs [data-tab="' + t + '"]').click(), t);
+const llamadas = (page, f) => page.evaluate(new Function("return window.__G.calls.filter(" + f + ")"));
+// Cada caso corre aparte: si uno se cae, los demás se prueban igual
+async function caso(browser, extra, hora, fn) {
+  const v = await abrir(browser, extra, hora);
+  try { await fn(v.page, v.errores); } catch (e) { fallos++; console.log("FALLÓ: " + String(e && e.message || e).split("\n")[0]); }
+  finally { await v.ctx.close(); }
+}
+
+(async () => {
+  await new Promise((r) => server.listen(8923, r));
+  const browser = await chromium.launch();
+  try {
+    // ---- i9: de noche (30/11 9:30 p. m. en Caracas, que en UTC ya es el 1/12) las fechas que propone Gestión son las de Caracas
+    {
+      await caso(browser, "", "2026-11-30T21:30:00-04:00", async (page, errores) => {
+        await tab(page, "gastos"); await page.click("#addExp");
+        const gasto = await page.inputValue("#f_expense_date"); await page.click("#dlgCancel");
+        await tab(page, "ventas"); await page.click("#addSale");
+        const dia = await page.inputValue("#f_sale_date"); await page.click("#dlgCancel");
+        await tab(page, "clientes"); await page.click("#addCli");
+        const cli = await page.inputValue("#f_registered_at"); await page.click("#dlgCancel");
+        ok(gasto === "2026-11-30" && dia === "2026-11-30" && cli === "2026-11-30",
+          "a las 9:30 p. m. del 30/11 «+ Gasto», «+ Día» y «+ Cliente» proponen el 30/11, no mañana (" + [gasto, dia, cli].join(", ") + ")");
+        ok(await page.inputValue("#expMonth") === "2026-11" && await page.inputValue("#attHalf") === "2", "el mes y la quincena que muestra son los de Caracas");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- u6: con internet lento, dos toques en «Guardar» (o en «Eliminar») guardan una sola vez; si falla, se puede volver a guardar
+    {
+      const hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
+      const extra = "window.__DELAY = { payroll_adjustments: 1500, expenses: 1500 };" +
+        "window.__EXTRA = function (G) { G.tables.employees = [{ id: 31, name: 'Mei', job_title: 'Maid', area_id: null, pay_quincena: 150, monthly_extra: 0, active: true }];" +
+        " G.tables.expenses = [{ id: 7, concept: 'Gas Mei', amount: 30, kind: 'variable', expense_date: '" + hoy + "', area_id: null, notes: '' }]; };";
+      await caso(browser, extra, null, async (page, errores) => {
+        await page.waitForTimeout(2500);   // la carga inicial también espera a los gastos (internet lento)
+        const btn = page.locator('#dlgForm button[type="submit"]');
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await page.waitForTimeout(300);
+        await page.click("#addAdj"); await page.waitForSelector("#dlg[open]");
+        await page.selectOption("#f_kind", "descuento"); await page.fill("#f_amount", "20"); await page.fill("#f_reason", "Adelanto");
+        await btn.click(); await page.waitForTimeout(200);
+        const apagado = await btn.isDisabled();
+        await btn.click({ force: true, timeout: 1000 }).catch(() => {});
+        await page.press("#f_reason", "Enter").catch(() => {});
+        await page.waitForTimeout(2500);
+        const adj = (await llamadas(page, 'function (c) { return c.table === "payroll_adjustments" && c.op === "insert"; }')).length;
+        ok(apagado && adj === 1, "mientras guarda, «Guardar» queda apagado: dos toques (y Enter) en un descuento guardan uno solo (" + adj + ")");
+        await page.click('#secs [data-sec="dinero"]'); await tab(page, "gastos"); await page.waitForTimeout(300);
+        await page.click("#addExp"); await page.waitForSelector("#dlg[open]");
+        await page.fill("#f_concept", "Hielo Mei"); await page.fill("#f_amount", "15");
+        await btn.click(); await page.waitForTimeout(200); await btn.click({ force: true, timeout: 1000 }).catch(() => {});
+        await page.waitForTimeout(2500);
+        const gas = (await llamadas(page, 'function (c) { return c.table === "expenses" && c.op === "insert"; }')).length;
+        ok(gas === 1 && !(await page.isVisible("#dlg[open]")), "un gasto con dos toques se guarda una vez y la ventana se cierra (" + gas + ")");
+        await page.click('#expVar [data-exp="7"]'); await page.waitForSelector("#dlg[open]");
+        ok(!(await btn.isDisabled()), "el siguiente formulario abre con «Guardar» encendido");
+        await page.click("#dlgDelete"); await page.waitForTimeout(200);
+        const delApagado = await page.isDisabled("#dlgDelete");
+        await page.click("#dlgDelete", { force: true, timeout: 1000 }).catch(() => {});
+        await page.waitForTimeout(2500);
+        const del = (await llamadas(page, 'function (c) { return c.table === "expenses" && c.op === "delete"; }')).length;
+        ok(delApagado && del === 1, "«Eliminar» también se apaga mientras borra: dos toques borran una vez (" + del + ")");
+        // si el servidor falla, el error se ve y «Guardar» vuelve a encenderse
+        await page.evaluate(() => { window.__RPC = { upsert_daily_sales: function () { throw new Error("Sin internet: no se guardó"); } }; });
+        await tab(page, "ventas"); await page.click("#addSale"); await page.waitForSelector("#dlg[open]");
+        await page.fill("#f_m_efectivo", "50"); await btn.click(); await page.waitForTimeout(600);
+        ok(/Sin internet/.test(await page.textContent("#dlgErr")) && !(await btn.isDisabled()) && await page.isVisible("#dlg[open]"),
+          "si no se pudo guardar, lo dice y «Guardar» queda encendido para intentar otra vez");
+        await page.evaluate(() => { window.__RPC = {}; });
+        await btn.click(); await page.waitForTimeout(600);
+        ok((await llamadas(page, 'function (c) { return c.rpc === "upsert_daily_sales"; }')).length === 1 && !(await page.isVisible("#dlg[open]")), "y el segundo intento guarda");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- u13: un día que llenó la caja (con Yummy) se abre solo para ver; uno cargado a mano se sigue editando
+    {
+      const hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10), otro = hoy.slice(0, 8) + (hoy.slice(8) === "01" ? "02" : "01");
+      const extra = "window.__EXTRA = function (G) { G.tables.daily_sales = [" +
+        "{ sale_date: '" + hoy + "', total: 100, service_amount: 10, tickets: 8, source: 'pos', notes: 'Sistema de ventas propio', by_method: { efectivo: 40, pago_movil: 45, yummy: 25 } }," +
+        "{ sale_date: '" + otro + "', total: 50, service_amount: 5, tickets: 3, source: 'manual', notes: 'día sin caja', by_method: { efectivo: 50 } }]; G.tables.sales_items = []; };";
+      await caso(browser, extra, null, async (page, errores) => {
+        await tab(page, "ventas"); await page.waitForTimeout(300);
+        await page.click('#salesDays tr[data-sale="' + hoy + '"]'); await page.waitForSelector("#dlg[open]");
+        const ro = await page.evaluate(() => ({
+          dis: [...document.querySelectorAll("#dlgFields input, #dlgFields select, #dlgFields textarea")].every((x) => x.disabled),
+          cerrar: document.getElementById("dlgCancel").textContent, vista: document.getElementById("salePreview").textContent,
+          yummy: document.getElementById("f_m_yummy") ? document.getElementById("f_m_yummy").value : null, txt: document.getElementById("dlgFields").textContent }));
+        ro.guardar = await page.isVisible('#dlgForm button[type="submit"]'); ro.eliminar = await page.isVisible("#dlgDelete");
+        ok(ro.dis && !ro.guardar && !ro.eliminar && ro.cerrar === "Cerrar", "un día de la caja se abre solo para ver: sin «Guardar» ni «Eliminar», con «Cerrar»");
+        ok(/Ref 100,00/.test(ro.vista) && ro.yummy === "25" && /viene de la caja/.test(ro.txt), "muestra el total de la caja (Ref 100,00) y lo de Yummy, y dice que viene de la caja: " + ro.vista);
+        await page.evaluate(() => document.getElementById("dlgForm").requestSubmit());
+        await page.waitForTimeout(400);
+        ok((await llamadas(page, 'function (c) { return c.rpc === "upsert_daily_sales"; }')).length === 0, "ni enviando el formulario se pisa el día de la caja");
+        await page.click("#dlgCancel");
+        await page.click('#salesDays tr[data-sale="' + otro + '"]'); await page.waitForSelector("#dlg[open]");
+        ok(!(await page.isDisabled("#f_m_efectivo")) && await page.isVisible('#dlgForm button[type="submit"]') && await page.textContent("#dlgCancel") === "Cancelar",
+          "un día cargado a mano se sigue editando");
+        await page.fill("#f_notes", "llovió"); await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(400);
+        const up = (await llamadas(page, 'function (c) { return c.rpc === "upsert_daily_sales"; }')).map((c) => c.args);
+        ok(up.length === 1 && up[0].p_date === otro && up[0].p_total === 50 && up[0].p_source === "manual", "y se guarda como siempre");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- i10: entra el 23/11 (lun–sáb 12:00–22:00) y marca puntual: en Asistencia no tiene faltas por los días de antes
+    {
+      const ev = [];
+      for (let d = 23; d <= 28; d++) { ev.push({ id: 900 + d, employee_id: 41, event_time: `2026-11-${d}T11:58:00-04:00`, kind: "in" }); ev.push({ id: 950 + d, employee_id: 41, event_time: `2026-11-${d}T22:01:00-04:00`, kind: "out" }); }
+      const sc = {}; for (let k = 1; k <= 6; k++) sc[k] = { in: "12:00", out: "22:00" };
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = [{ id: 41, name: 'Sol', job_title: 'Mesonera', area_id: null, pay_quincena: 150, monthly_extra: 0, active: true," +
+        " start_date: '2026-11-23', device_user_id: '41', schedule: " + JSON.stringify(sc) + " }]; G.tables.attendance_events = " + JSON.stringify(ev) + "; };";
+      await caso(browser, extra, "2026-11-29T20:00:00-04:00", async (page, errores) => {
+        await tab(page, "asistencia"); await page.clock.runFor(500);
+        const celdas = await page.$$eval('#attList tr[data-att="41"] td', (tds) => tds.map((t) => t.textContent.trim()));
+        ok(celdas[2] === "0", "quien entró el 23/11 no tiene faltas por los días antes de su ingreso (faltas: " + celdas[2] + ")");
+        await page.click('#attList tr[data-att="41"]'); await page.waitForSelector("#dlg[open]");
+        const det = await page.textContent("#dlgFields");
+        ok(/antes de su ingreso/.test(det) && !/falta/.test(det), "el detalle marca esos días «antes de su ingreso», no «falta»");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- i12: la receta se guarda en un solo pedido (recipe_save), sin borrar primero
+    {
+      await caso(browser, "", null, async (page, errores) => {
+        await page.click('#secs [data-sec="carta"]'); await tab(page, "recetas"); await page.waitForTimeout(400);
+        await page.click('#recList tr[data-dish] >> text=Gyozas'); await page.waitForSelector("#recDlg[open]");
+        await page.fill("#recLines .line[data-i='0'] .li-qty", "90"); await page.dispatchEvent("#recLines .line[data-i='0'] .li-qty", "input");
+        await page.click("#recSave"); await page.waitForTimeout(600);
+        const rs = await llamadas(page, 'function (c) { return c.rpc === "recipe_save"; }');
+        const directas = await llamadas(page, 'function (c) { return c.table === "recipe_items"; }');
+        ok(rs.length === 1 && rs[0].args.p_variant === "" && rs[0].args.p_lines.length === 3 && rs[0].args.p_lines[0].qty === 90 && directas.length === 0,
+          "«Guardar» de la receta es un solo pedido con las 3 líneas (si falla, la receta queda como estaba)");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- i13: dos precios de tamaño cambiados seguidos con internet lento: no vuelve el precio viejo
+    {
+      await caso(browser, "window.__DELAY = { dishes: 1500 };", null, async (page, errores) => {
+        await page.click('#secs [data-sec="carta"]'); await tab(page, "platos"); await page.waitForTimeout(400);
+        const row = page.locator('#plList .dish-row[data-pl="1"]');
+        // como la dueña: escribe el precio del Peq, pasa al del Gr, lo escribe y sale (cada salida guarda)
+        await row.locator('input.vprice[data-i="0"]').fill("11.5"); await row.locator('input.vprice[data-i="1"]').focus();
+        await page.waitForTimeout(300);
+        await row.locator('input.vprice[data-i="1"]').fill("15.5"); await row.locator('input.vprice[data-i="1"]').blur();
+        await page.waitForTimeout(400);
+        const enCamino = (await llamadas(page, 'function (c) { return c.table === "dishes" && c.op === "update"; }')).length;
+        await page.waitForTimeout(3500);
+        const env = (await llamadas(page, 'function (c) { return c.table === "dishes" && c.op === "update"; }')).map((c) => c.value);
+        const ult = env[env.length - 1] || {};
+        ok(env.length === 2 && JSON.stringify((ult.variants || []).map((v) => v.price)) === "[11.5,15.5]" && ult.price === 11.5,
+          "Peq a 11,50 y Gr a 15,50 seguidos: el último guardado lleva los dos (" + env.map((p) => JSON.stringify((p.variants || []).map((v) => v.price))).join(" → ") + ")");
+        ok(enCamino === 1, "el segundo guardado del mismo plato espera a que termine el primero");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- i1: la vista previa de la planilla muestra lo que se entendió («1.000» es mil)
+    {
+      const extra = "window.__RPC = { import_data: function (a) { return { dry: a.p_dry, nuevo: 2, actualiza: 0, error: 0, rows: [" +
+        "{ n: 1, st: 'nuevo', msg: 'Harina Mei · 1.000 g a Ref 1,20' }, { n: 2, st: 'nuevo', msg: 'Sal Mei' }] }; } };";
+      await caso(browser, extra, null, async (page, errores) => {
+        await page.click('#secs [data-sec="ajustes"]'); await tab(page, "importar"); await page.waitForTimeout(300);
+        await page.fill("#impText", "nombre;unidad;cantidad_compra;precio_ref\nHarina Mei;g;1.000;1,20\nSal Mei;kg;1;1\n");
+        await page.click("#impCheck"); await page.waitForSelector("#impSum .pill");
+        const prev = await page.textContent("#impPrev");
+        ok(/1\.000 g a Ref 1,20/.test(prev), "la vista previa dice cómo se leyó cada fila (Harina Mei · 1.000 g a Ref 1,20)");
+        ok((prev.match(/Sal Mei/g) || []).length === 1, "y no repite el nombre cuando no hay nada más que decir");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+  } catch (e) {
+    fallos++; console.log("FALLÓ: " + (e && e.stack || e));
+  } finally {
+    await browser.close(); server.close();
+  }
+  console.log(fallos ? fallos + " FALLARON" : "TODOS LOS ARREGLOS DE GESTIÓN PASARON EN EL NAVEGADOR");
+  process.exit(fallos ? 1 : 0);
+})();

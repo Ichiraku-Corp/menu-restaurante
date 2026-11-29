@@ -35,7 +35,7 @@ language sql immutable set search_path = public as $$
 $$;
 create or replace function public.imp_family(u text) returns text
 language sql immutable set search_path = public as $$ select case when u in ('kg', 'g') then 'peso' when u in ('l', 'ml') then 'volumen' when u = 'unidad' then 'unidad' end $$;
--- Números escritos «12,50», «1.234,5» o «1,234.5»
+-- Números escritos «12,50», «1.234,5», «1,234.5» o «1.000» (mil, como se escribe aquí: punto cada tres cifras)
 create or replace function public.imp_num(p text) returns numeric
 language plpgsql immutable set search_path = public as $$
 declare s text := regexp_replace(coalesce(p, ''), '[^0-9,.\-]', '', 'g');
@@ -43,10 +43,21 @@ begin
   if s = '' then return null; end if;
   if s ~ ',' and s ~ '\.' then
     if position(',' in reverse(s)) < position('.' in reverse(s)) then s := replace(replace(s, '.', ''), ',', '.'); else s := replace(s, ',', ''); end if;
+  elsif s ~ '^-?[1-9]\d{0,2}(\.\d{3})+$' then s := replace(s, '.', '');
   else s := replace(s, ',', '.'); end if;
   return s::numeric;
 exception when others then return null;
 end $$;
+-- Un número como se lee aquí (1.000 = mil, 1,5 = uno y medio), para que la vista previa muestre lo que se entendió.
+-- p_dec: decimales fijos (precios); sin él, los que hagan falta.
+create or replace function public.imp_fmt(p numeric, p_dec int default null) returns text
+language sql immutable set search_path = public as $$
+  select case when x is null then '' else
+    case when x < 0 then '-' else '' end || regexp_replace(trunc(abs(x))::text, '(\d)(?=(\d{3})+$)', '\1.', 'g') ||
+    coalesce(',' || nullif(case when p_dec is null then rtrim(split_part(abs(x)::text, '.', 2), '0') else split_part(abs(x)::text, '.', 2) end, ''), '')
+  end
+  from (select case when p_dec is null then p else round(p, p_dec) end as x) z
+$$;
 
 -- Aplica una fila por vez y devuelve qué pasó con cada una
 create or replace function public.imp_apply(p_kind text, p_rows jsonb) returns jsonb
@@ -86,7 +97,7 @@ begin
         select id into sid from public.suppliers where public.imp_norm(name) = public.imp_norm(r ->> 'proveedor');
         if sid is null then insert into public.suppliers (name) values (left(trim(r ->> 'proveedor'), 80)) returning id into sid; end if;
       end if;
-      select id, buy_unit, is_prep into ing from public.ingredients where public.imp_norm(name) = public.imp_norm(r ->> 'nombre');
+      select id, buy_unit, is_prep, stock_qty into ing from public.ingredients where public.imp_norm(name) = public.imp_norm(r ->> 'nombre');
       if ing.is_prep then
         res := res || jsonb_build_object('n', i, 'st', 'error', 'msg', '«' || trim(r ->> 'nombre') || '» es una preparación: su costo sale de sus ingredientes (Insumos › Preparaciones)'); continue;
       end if;
@@ -96,18 +107,24 @@ begin
                 greatest(coalesce(public.imp_num(r ->> 'minimo'), 0), 0), case when public.imp_norm(r ->> 'zona') = 'afuera' then 'afuera' else 'cocina' end);
         st := 'nuevo';
       else
-        if public.imp_family(ing.buy_unit) <> public.imp_family(u) and exists (select 1 from public.recipe_items where ingredient_id = ing.id) then
-          res := res || jsonb_build_object('n', i, 'st', 'error', 'msg', 'Ya está en recetas en ' || ing.buy_unit || '; no se puede cambiar a ' || u); continue;
+        -- De peso a volumen o a unidades no hay conversión (el stock y las recetas están en la unidad de antes)
+        if public.imp_family(ing.buy_unit) <> public.imp_family(u) and (exists (select 1 from public.recipe_items where ingredient_id = ing.id)
+                                                                      or exists (select 1 from public.prep_items where ingredient_id = ing.id)) then
+          res := res || jsonb_build_object('n', i, 'st', 'error', 'msg', 'Ya está en recetas o preparaciones en ' || ing.buy_unit || '; no se puede cambiar a ' || u); continue;
+        end if;
+        if public.imp_family(ing.buy_unit) <> public.imp_family(u) and ing.stock_qty <> 0 then
+          res := res || jsonb_build_object('n', i, 'st', 'error', 'msg', 'Tiene ' || public.imp_fmt(ing.stock_qty) || ' ' || ing.buy_unit || ' en el inventario; no se puede cambiar a ' || u || ' (cuéntalo en 0 primero)'); continue;
         end if;
         update public.ingredients set buy_unit = u, buy_qty = q, buy_price = pr,
           waste_pct = coalesce(public.imp_num(r ->> 'merma'), waste_pct),
           supplier = coalesce(nullif(left(trim(coalesce(r ->> 'proveedor', '')), 80), ''), supplier), supplier_id = coalesce(sid, supplier_id),
-          min_qty = coalesce(greatest(public.imp_num(r ->> 'minimo'), 0), min_qty),
+          -- sin la columna «minimo» se queda el que tenía (greatest(null, 0) da 0 y lo borraba)
+          min_qty = case when public.imp_num(r ->> 'minimo') is null then min_qty else greatest(public.imp_num(r ->> 'minimo'), 0) end,
           zone = case public.imp_norm(r ->> 'zona') when 'afuera' then 'afuera' when 'cocina' then 'cocina' else zone end
         where id = ing.id;
         st := 'actualiza';
       end if;
-      res := res || jsonb_build_object('n', i, 'st', st, 'msg', trim(r ->> 'nombre') || ' · ' || q || ' ' || u || ' a Ref ' || pr);
+      res := res || jsonb_build_object('n', i, 'st', st, 'msg', trim(r ->> 'nombre') || ' · ' || public.imp_fmt(q) || ' ' || u || ' a Ref ' || public.imp_fmt(pr, 2));
     end loop;
 
   elsif p_kind = 'recetas' then
@@ -150,7 +167,8 @@ begin
       end if;
       for r in select * from jsonb_array_elements(grp.lines) loop
         res := res || jsonb_build_object('n', (r ->> '_n')::int, 'st', case when bad is null then 'nuevo' else 'error' end,
-          'msg', case when bad is null then dish.name || case when vlabel <> '' then ' (' || vlabel || ')' else '' end || ' · ' || (r ->> 'insumo') else bad end);
+          'msg', case when bad is null then dish.name || case when vlabel <> '' then ' (' || vlabel || ')' else '' end || ' · ' || (r ->> 'insumo') ||
+                      ' ' || public.imp_fmt(public.imp_num(r ->> 'cantidad')) || ' ' || public.imp_unit(r ->> 'unidad') else bad end);
       end loop;
     end loop;
 
@@ -396,3 +414,4 @@ begin
 end $$;
 revoke execute on function public.pos_customer_card(public.customers) from anon, public, authenticated;
 revoke execute on function public.imp_norm(text), public.phone_key(text), public.imp_unit(text), public.imp_family(text), public.imp_num(text) from anon;
+revoke execute on function public.imp_fmt(numeric, integer) from anon;

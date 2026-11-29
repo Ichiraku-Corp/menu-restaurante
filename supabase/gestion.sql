@@ -247,6 +247,10 @@ begin
   values (ing.id, sup_id, p_buy_price, p_buy_qty, p_buy_unit, old_c, new_c, chg, st, why, coalesce(p_source, 'n8n'),
           coalesce(p_raw, ''), case when st = 'applied' then now() end)
   returning id into new_id;
+  -- El precio nuevo reemplaza a los que esperaban aprobación del mismo insumo (revisión del 25/11: aprobar
+  -- en orden de la lista dejaba el viejo)
+  update public.price_updates set status = 'rejected', decided_at = now(), reason = reason || ' · reemplazado por un precio más nuevo'
+  where ingredient_id = ing.id and status = 'pending' and id <> new_id;
 
   if st = 'applied' then
     perform set_config('app.price_source', coalesce(p_source, 'n8n'), true);
@@ -264,6 +268,11 @@ begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   select * into u from public.price_updates where id = p_id and status = 'pending' for update;
   if u.id is null then raise exception 'Ese precio ya no está pendiente'; end if;
+  -- Uno viejo no pisa a uno más nuevo (llegado después o ya aplicado a mano o solo)
+  if p_approve and (exists (select 1 from public.price_updates n where n.ingredient_id = u.ingredient_id and n.id > u.id and n.status in ('pending', 'applied'))
+                    or exists (select 1 from public.price_history h where h.ingredient_id = u.ingredient_id and h.changed_at > u.created_at)) then
+    raise exception 'Ese precio quedó viejo: el insumo ya tiene uno más nuevo. Recházalo.';
+  end if;
   if p_approve then
     perform set_config('app.price_source', u.source || ' (aprobado)', true);
     update public.ingredients set buy_price = u.buy_price, buy_qty = u.buy_qty, buy_unit = u.buy_unit,
@@ -291,6 +300,10 @@ revoke execute on function public.propose_price(text, numeric, numeric, text, te
 revoke execute on function public.decide_price(bigint, boolean) from anon, public;
 grant execute on function public.propose_price(text, numeric, numeric, text, text, text, text) to authenticated, service_role;
 grant execute on function public.decide_price(bigint, boolean) to authenticated;
+-- Los que ya esperaban con uno más nuevo del mismo insumo quedan reemplazados (como hace ahora propose_price; sin efecto la segunda vez)
+update public.price_updates p set status = 'rejected', decided_at = now(), reason = p.reason || ' · reemplazado por un precio más nuevo'
+where p.status = 'pending'
+  and exists (select 1 from public.price_updates n where n.ingredient_id = p.ingredient_id and n.id > p.id and n.status in ('pending', 'applied'));
 
 -- ================================================================ Asistencia (reconocimiento facial vía n8n)
 -- El equipo facial guarda las caras; aquí solo llega QUIÉN marcó y CUÁNDO.
@@ -370,6 +383,10 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
   if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
+  -- Un día que llenó la caja se rehace solo al cerrarla (pos_sync_day): no se pisa desde aquí (revisión del 25/11)
+  if exists (select 1 from public.daily_sales where sale_date = p_date and source = 'pos') then
+    raise exception 'Las ventas del % vienen de la caja: se rehacen solas al cerrarla y no se cambian aquí', to_char(p_date, 'DD/MM');
+  end if;
   insert into public.daily_sales (sale_date, total, service_amount, by_method, tickets, source, notes, updated_at)
   values (p_date, coalesce(p_total, 0), coalesce(p_service, 0), coalesce(p_methods, '{}'::jsonb), coalesce(p_tickets, 0), coalesce(p_source, 'n8n'), coalesce(p_notes, ''), now())
   on conflict (sale_date) do update set total = excluded.total, service_amount = excluded.service_amount, by_method = excluded.by_method,
@@ -433,17 +450,14 @@ alter table public.inventory_movements add column if not exists delta numeric(12
 create index if not exists inventory_movements_time_idx on public.inventory_movements (created_at desc);
 create index if not exists inventory_movements_ing_idx on public.inventory_movements (ingredient_id, created_at desc);
 
--- Registra un movimiento. p_ingredient: id o nombre exacto. p_employee: id, nº del equipo facial o nombre.
+-- Registra un movimiento (interna: la usan register_movement y, con PIN, la caja: pos_count, pos_purchase y el
+-- conteo al cerrar). p_ingredient: id o nombre exacto. p_emp: id del empleado (o null).
 -- Convierte unidades del mismo tipo (g ↔ kg, ml ↔ l). Devuelve el stock resultante y el costo.
-create or replace function public.register_movement(
-  p_ingredient text, p_kind text, p_qty numeric, p_unit text default null,
-  p_reason text default '', p_employee text default null, p_source text default 'manual')
+create or replace function public.inv_move(
+  p_ingredient text, p_kind text, p_qty numeric, p_unit text, p_reason text, p_emp bigint, p_source text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare ing public.ingredients; emp bigint; u text; q numeric; newstock numeric; c numeric; new_id bigint;
+declare ing public.ingredients; emp bigint := p_emp; u text; q numeric; newstock numeric; c numeric; new_id bigint;
 begin
-  -- La cuenta «sala» solo puede registrar conteos (desde la caja, con PIN: pos_count en pos.sql).
-  -- La cuenta «sala» (caja, con PIN) solo registra conteos y compras que llegan.
-  if not (public.can_manage_or_service() or (coalesce(public.staff_role(), '') = 'sala' and p_kind in ('conteo', 'compra'))) then raise exception 'Sin permiso'; end if;
   if p_kind not in ('compra', 'merma', 'consumo', 'conteo', 'ajuste') then raise exception 'Tipo no válido: %', p_kind; end if;
   if p_qty is null or not (abs(p_qty) < 1e7) or (p_kind <> 'ajuste' and p_qty < 0) then raise exception 'Cantidad no válida'; end if;
 
@@ -458,12 +472,7 @@ begin
     raise exception 'La unidad % no corresponde a % (se compra en %)', u, ing.name, ing.buy_unit;
   end if;
   q := p_qty * public.unit_factor(u) / public.unit_factor(ing.buy_unit);
-
-  if p_employee is not null and p_employee <> '' then
-    select id into emp from public.employees where device_user_id = trim(p_employee);
-    if emp is null and p_employee ~ '^\d+$' then select id into emp from public.employees where id = p_employee::bigint; end if;
-    if emp is null then select id into emp from public.employees where lower(name) = lower(trim(p_employee)); end if;
-  end if;
+  if emp is not null and not exists (select 1 from public.employees where id = emp) then emp := null; end if;
 
   newstock := case p_kind when 'compra' then ing.stock_qty + q when 'conteo' then q when 'ajuste' then ing.stock_qty + q
                           else ing.stock_qty - q end;
@@ -478,13 +487,35 @@ begin
                             'cost', c, 'below_min', newstock < ing.min_qty, 'min', ing.min_qty, 'employee_id', emp);
 end $$;
 
+-- Registra un movimiento desde Gestión, Nex o n8n (solo dueño o admin con 2FA, o la llave de servicio; la tablet usa
+-- pos_count y pos_purchase, que piden PIN). p_employee: id del empleado (o su nombre exacto, si no se repite).
+-- p_device_user: el nº del equipo facial (solo n8n): va aparte porque puede coincidir con el id de otra persona.
+drop function if exists public.register_movement(text, text, numeric, text, text, text, text);
+create or replace function public.register_movement(
+  p_ingredient text, p_kind text, p_qty numeric, p_unit text default null,
+  p_reason text default '', p_employee text default null, p_source text default 'manual', p_device_user text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare emp bigint; e text := trim(coalesce(p_employee, ''));
+begin
+  if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
+  if trim(coalesce(p_device_user, '')) <> '' then
+    select id into emp from public.employees where device_user_id = trim(p_device_user);
+  elsif e ~ '^\d{1,18}$' then
+    select id into emp from public.employees where id = e::bigint;
+  elsif e <> '' then
+    select min(id) into emp from public.employees where lower(name) = lower(e) having count(*) = 1;
+  end if;
+  return public.inv_move(p_ingredient, p_kind, p_qty, p_unit, p_reason, emp, p_source);
+end $$;
+
 alter table public.inventory_movements enable row level security;
 drop policy if exists "manage inventory_movements" on public.inventory_movements;
 create policy "manage inventory_movements" on public.inventory_movements for all to authenticated
   using (public.can_manage()) with check (public.can_manage());
 revoke all on public.inventory_movements from anon;
-revoke execute on function public.register_movement(text, text, numeric, text, text, text, text) from anon, public;
-grant execute on function public.register_movement(text, text, numeric, text, text, text, text) to authenticated, service_role;
+revoke execute on function public.inv_move(text, text, numeric, text, text, bigint, text) from anon, public, authenticated;
+revoke execute on function public.register_movement(text, text, numeric, text, text, text, text, text) from anon, public;
+grant execute on function public.register_movement(text, text, numeric, text, text, text, text, text) to authenticated, service_role;
 
 -- ================================================================ Preparaciones (subrecetas)
 -- Una preparación es un insumo que se hace en la cocina (salsa agridulce, chop suey, naruto…). Las recetas la usan
@@ -578,8 +609,34 @@ end $$;
 drop trigger if exists prep_items_recalc on public.prep_items;
 create trigger prep_items_recalc after insert or update or delete on public.prep_items
   for each row execute function public.prep_items_recalc();
+-- Cambio de la unidad de compra (desde Gestión, la planilla o un precio nuevo): el stock, el mínimo y lo anotado en el
+-- inventario van en la unidad de compra, así que pasan a la nueva (5 kg = 5000 g; revisión del 25/11). De peso a volumen
+-- o a unidades no hay cómo convertir: solo se deja si el insumo no tiene stock ni se usa en recetas o preparaciones.
+create or replace function public.ingredients_unit_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare f numeric;
+begin
+  if new.buy_unit is not distinct from old.buy_unit then return new; end if;
+  if public.unit_family(new.buy_unit) = public.unit_family(old.buy_unit) then
+    f := public.unit_factor(old.buy_unit) / public.unit_factor(new.buy_unit);
+    -- si el mismo cambio ya trae el mínimo o el stock en la unidad nueva, se respeta
+    if new.stock_qty is not distinct from old.stock_qty then new.stock_qty := round(old.stock_qty * f, 3); end if;
+    if new.min_qty is not distinct from old.min_qty then new.min_qty := round(old.min_qty * f, 3); end if;
+    update public.inventory_movements set qty_stock = round(qty_stock * f, 3), stock_after = round(stock_after * f, 3), delta = round(delta * f, 3)
+    where ingredient_id = new.id;
+  elsif old.stock_qty <> 0 then
+    raise exception '«%» tiene % % en el inventario: no puede pasar de % a % (cuéntalo en 0 primero)', old.name, trim_scale(old.stock_qty), old.buy_unit, old.buy_unit, new.buy_unit;
+  elsif exists (select 1 from public.recipe_items where ingredient_id = new.id) or exists (select 1 from public.prep_items where ingredient_id = new.id) then
+    raise exception '«%» se usa en recetas o preparaciones: no puede pasar de % a %', old.name, old.buy_unit, new.buy_unit;
+  end if;
+  return new;
+end $$;
+drop trigger if exists ingredients_unit_change on public.ingredients;
+create trigger ingredients_unit_change before update of buy_unit on public.ingredients
+  for each row execute function public.ingredients_unit_change();
+
 -- Son funciones de disparador: solo las usa la base al guardar; nadie tiene que llamarlas por la API
-revoke execute on function public.prep_fill(), public.prep_cascade(), public.prep_items_check(), public.prep_items_recalc() from public, anon, authenticated;
+revoke execute on function public.prep_fill(), public.prep_cascade(), public.prep_items_check(), public.prep_items_recalc(), public.ingredients_unit_change() from public, anon, authenticated;
 
 -- Guardar una preparación completa (Gestión › Insumos › Preparaciones): todo o nada.
 -- p_lines: [{"ingredient_id": 3, "qty": 400, "unit": "g"}, …]. Devuelve su id.
@@ -622,12 +679,11 @@ grant execute on function public.prep_save(bigint, text, numeric, text, jsonb) t
 -- (movimientos "consumo" con source = 'ventas:AAAA-MM-DD'). Si se vuelve a
 -- aplicar el mismo día, primero deshace lo anterior: nunca descuenta dos veces.
 -- La merma del insumo se tiene en cuenta: 100 g útiles con 20 % de merma = 125 g de compra.
-create or replace function public.apply_sales_consumption(p_date date)
+-- Interna: la llaman apply_sales_consumption (Gestión y n8n) y el cierre de caja (pos_sync_day), venga de la cuenta que venga.
+create or replace function public.inv_sales_consumption(p_date date)
 returns int language plpgsql security definer set search_path = public as $$
 declare tag text := 'ventas:' || p_date::text; r record; n int := 0; newstock numeric;
 begin
-  -- También la cuenta «sala» del sistema de ventas, al cerrar caja (pos.sql).
-  if not (public.can_manage_or_service() or coalesce(public.staff_role(), '') = 'sala') then raise exception 'Sin permiso'; end if;
   -- 1) deshacer el consumo anterior de ese día
   for r in select ingredient_id, sum(qty_stock) q from public.inventory_movements
            where source = tag and kind = 'consumo' group by ingredient_id loop
@@ -635,7 +691,8 @@ begin
   end loop;
   delete from public.inventory_movements where source = tag and kind = 'consumo';
 
-  -- 2) calcular el consumo según recetas (tamaño exacto; si no hay, receta sin tamaño; si no, la primera).
+  -- 2) calcular el consumo según recetas (tamaño exacto; si no hay, la receta sin tamaño del plato). La de otro tamaño
+  --    no se usa (revisión del 25/11): un tamaño sin receta sale «sin receta» en Carta › Platos y no descuenta nada.
   --    Una preparación se descuenta en sus ingredientes, en proporción a lo que rinde.
   --    Solo se descuentan los insumos cuyo inventario se lleva (ya tuvieron una compra o un conteo).
   for r in
@@ -646,8 +703,7 @@ begin
       select s.dish_id, s.variant, s.sold,
         coalesce(
           (select ri.variant from public.recipe_items ri where ri.dish_id = s.dish_id and ri.variant = s.variant limit 1),
-          (select ri.variant from public.recipe_items ri where ri.dish_id = s.dish_id and ri.variant = '' limit 1),
-          (select min(ri.variant) from public.recipe_items ri where ri.dish_id = s.dish_id)) as rv
+          (select ri.variant from public.recipe_items ri where ri.dish_id = s.dish_id and ri.variant = '' limit 1)) as rv
       from sold s
     ), need(ingredient_id, q_base, depth) as (   -- cantidades en g, ml o unidades
       select ri.ingredient_id, p.sold * ri.qty * public.unit_factor(ri.unit), 1
@@ -679,8 +735,59 @@ begin
   end loop;
   return n;
 end $$;
+create or replace function public.apply_sales_consumption(p_date date)
+returns int language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
+  return public.inv_sales_consumption(p_date);
+end $$;
+revoke execute on function public.inv_sales_consumption(date) from anon, public, authenticated;
 revoke execute on function public.apply_sales_consumption(date) from anon, public;
 grant execute on function public.apply_sales_consumption(date) to authenticated, service_role;
+
+-- Renombrar un tamaño en la carta (Peq → Pequeño) se lleva su receta: las recetas se guardan por el nombre del tamaño
+-- (revisión del 25/11). Se reconoce por la posición: el tamaño que desaparece y el nuevo que queda en su lugar.
+create or replace function public.dishes_variant_rename() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare o text[]; n text[]; i int;
+begin
+  if jsonb_typeof(old.variants) is distinct from 'array' or jsonb_typeof(new.variants) is distinct from 'array' then return null; end if;
+  o := array(select coalesce(v ->> 'label', '') from jsonb_array_elements(old.variants) with ordinality x(v, k) order by k);
+  n := array(select coalesce(v ->> 'label', '') from jsonb_array_elements(new.variants) with ordinality x(v, k) order by k);
+  for i in 1 .. least(cardinality(o), cardinality(n)) loop
+    if o[i] <> n[i] and o[i] <> '' and n[i] <> '' and not (o[i] = any (n)) and not (n[i] = any (o))
+       and not exists (select 1 from public.recipe_items where dish_id = new.id and variant = n[i]) then
+      update public.recipe_items set variant = n[i] where dish_id = new.id and variant = o[i];
+    end if;
+  end loop;
+  return null;
+end $$;
+drop trigger if exists dishes_variant_rename on public.dishes;
+create trigger dishes_variant_rename after update of variants on public.dishes
+  for each row execute function public.dishes_variant_rename();
+revoke execute on function public.dishes_variant_rename() from public, anon, authenticated;
+
+-- Guardar la receta de un plato (o de uno de sus tamaños) completa, todo o nada (Gestión › Carta › Recetas). Antes eran
+-- dos pedidos (borrar e insertar): si fallaba el segundo, la receta quedaba vacía (revisión del 25/11).
+-- p_lines: [{"ingredient_id": 3, "qty": 80, "unit": "g"}, …]. Devuelve cuántas líneas quedaron.
+create or replace function public.recipe_save(p_dish bigint, p_variant text, p_lines jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare ln jsonb; n int := 0; v text := coalesce(p_variant, '');
+begin
+  if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  if not exists (select 1 from public.dishes where id = p_dish) then raise exception 'Ese plato ya no está en la carta'; end if;
+  if jsonb_typeof(coalesce(p_lines, '[]'::jsonb)) <> 'array' then raise exception 'La receta no es válida'; end if;
+  delete from public.recipe_items where dish_id = p_dish and variant = v;
+  for ln in select x from jsonb_array_elements(coalesce(p_lines, '[]'::jsonb)) with ordinality t(x, k) order by k loop
+    n := n + 1;
+    if coalesce((ln ->> 'qty')::numeric, 0) <= 0 then raise exception 'Línea %: falta la cantidad', n; end if;
+    insert into public.recipe_items (dish_id, variant, ingredient_id, qty, unit, position)
+    values (p_dish, v, (ln ->> 'ingredient_id')::bigint, (ln ->> 'qty')::numeric, ln ->> 'unit', n - 1);
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.recipe_save(bigint, text, jsonb) from anon, public;
+grant execute on function public.recipe_save(bigint, text, jsonb) to authenticated;
 
 -- ================================================================ IVA
 -- Los precios de la carta incluyen IVA: la gestión lo separa para calcular márgenes y utilidades.
