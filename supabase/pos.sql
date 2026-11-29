@@ -757,7 +757,10 @@ returns int language plpgsql security definer set search_path = public as $$
 declare it record; d record; price numeric; n int := 0; pid bigint; pname text; ppct numeric; ids bigint[] := '{}'; par bigint; nid bigint;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  if not exists (select 1 from public.pos_orders where id = p_order and status = 'abierta') then raise exception 'El pedido ya está cerrado'; end if;
+  -- El pedido queda bloqueado mientras se agrega (revisión del 25/11): si la caja lo está cobrando en ese momento, se espera
+  -- a que termine y se vuelve a mirar; así no entra un plato a una cuenta ya cobrada.
+  perform 1 from public.pos_orders where id = p_order and status = 'abierta' for update;
+  if not found then raise exception 'El pedido ya está cerrado'; end if;
   for it in select * from jsonb_to_recordset(coalesce(p_items, '[]'::jsonb))
             as x(dish_id bigint, variant text, option text, notes text, qty numeric, extra_de int, extra_de_item bigint) loop
     select * into d from public.dishes where id = it.dish_id;
@@ -797,31 +800,37 @@ begin
 end $$;
 
 -- Envía a cocina lo pendiente e imprime la comanda.
+-- Lo que escribe la tablet (notas, opción, nombre del cliente) va en una sola línea: sin saltos ni caracteres de control,
+-- para que la laptop no lo lea como una orden de impresión («@qr…», «^ANULAR…») (revisión del 25/11).
 create or replace function public.pos_send(p_emp bigint, p_pin text, p_order bigint)
 returns int language plpgsql security definer set search_path = public as $$
-declare body text; n int; num int; added boolean; lines text;
+declare body text; n int; num int; added boolean; lines text; st text; lbl text;
 begin
   perform public.pos_auth(p_emp, p_pin);
+  -- Bloqueado mientras se envía: dos «Enviar» a la vez del mismo pedido no imprimen dos comandas ni descuentan dos veces
+  -- el inventario (el segundo espera y ya no encuentra nada pendiente); y un pedido ya cobrado no se envía.
+  select status, day_number into st, num from public.pos_orders where id = p_order for update;
+  if st is distinct from 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
   select count(*) into n from public.pos_items where order_id = p_order and status = 'pendiente';
   if n = 0 then return 0; end if;
-  select day_number into num from public.pos_orders where id = p_order;
+  lbl := regexp_replace(coalesce(public.pos_order_label(p_order), ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g');
   added := exists (select 1 from public.pos_items x where x.order_id = p_order and x.status in ('enviado', 'anulado'));
   -- Los extras salen debajo de su plato («  + Extra huevo»; con número solo si no es uno por plato).
   -- Si el plato ya había salido, el extra sale solo y dice para cuál es.
   select string_agg(
            case when p.status = 'pendiente' then
              '  + ' || case when i.qty <> p.qty then trim_scale(i.qty)::text || ' ' else '' end || i.name ||
-             case when i.notes <> '' then E'\n    >> ' || i.notes else '' end
+             case when i.notes <> '' then E'\n    >> ' || regexp_replace(i.notes, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') else '' end
            else
              '^' || trim_scale(i.qty)::text || ' ' || i.name ||
              case when i.variant <> '' then ' ' || i.variant else '' end ||
-             case when i.option <> '' then E'\n  ' || i.option else '' end ||
-             case when i.notes <> '' then E'\n  >> ' || i.notes else '' end ||
+             case when i.option <> '' then E'\n  ' || regexp_replace(i.option, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') else '' end ||
+             case when i.notes <> '' then E'\n  >> ' || regexp_replace(i.notes, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') else '' end ||
              case when p.id is not null then E'\n  >> para ' || trim_scale(p.qty)::text || ' ' || p.name || case when p.variant <> '' then ' ' || p.variant else '' end else '' end
            end, E'\n' order by case when p.status = 'pendiente' then p.id else i.id end, i.id)
     into lines from public.pos_items i left join public.pos_items p on p.id = i.extra_de
     where i.order_id = p_order and i.status = 'pendiente';
-  body := '^' || public.pos_order_label(p_order) || E'\n' || case when added then E'^+ AGREGADO\n' else '' end ||
+  body := '^' || lbl || E'\n' || case when added then E'^+ AGREGADO\n' else '' end ||
           coalesce('Orden #' || num || '   ', '') || public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines || E'\n=';
   -- inventario de afuera: se descuenta al enviar
   perform public.inv_consume_item(i.id, -1) from public.pos_items i where i.order_id = p_order and i.status = 'pendiente';
@@ -829,7 +838,7 @@ begin
   perform public.pos_print('cocina', body);
   -- Copia para la comandera de pedidos de afuera (impresora de caja)
   perform public.pos_print('caja', '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n' ||
-    '^' || public.pos_order_label(p_order) || E'\n' || public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
+    '^' || lbl || E'\n' || public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
     'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n=\n' || lines || E'\n=');
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'enviar', p_order, jsonb_build_object('platos', n));
   return n;
@@ -838,12 +847,17 @@ end $$;
 -- Quitar un plato: si no se ha enviado se borra; si ya está en cocina se anula con motivo.
 create or replace function public.pos_void(p_emp bigint, p_pin text, p_item bigint, p_reason text default '')
 returns text language plpgsql security definer set search_path = public as $$
-declare it record; k record; extras text := '';
+declare it record; k record; extras text := ''; oid bigint; st text; why text;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  select i.*, o.status as ostatus into it from public.pos_items i join public.pos_orders o on o.id = i.order_id where i.id = p_item;
+  select order_id into oid from public.pos_items where id = p_item;
+  if oid is null then raise exception 'Plato no encontrado'; end if;
+  -- El pedido queda bloqueado mientras se anula (como al agregar, enviar y cobrar): si la caja lo está cobrando, se espera
+  -- y se vuelve a mirar (revisión del 25/11: anular durante el cobro dejaba la cuenta cobrada de menos)
+  select status into st from public.pos_orders where id = oid for update;
+  if st is distinct from 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
+  select * into it from public.pos_items where id = p_item;
   if it.id is null then raise exception 'Plato no encontrado'; end if;
-  if it.ostatus <> 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
   if it.status = 'pendiente' then
     delete from public.pos_items where extra_de = p_item and status = 'pendiente';   -- sus extras sin enviar se van con él
     delete from public.pos_items where id = p_item; return 'quitado';
@@ -862,9 +876,12 @@ begin
     values (p_emp, 'anular_plato', k.order_id, jsonb_build_object('plato', k.name, 'variante', k.variant, 'cantidad', k.qty,
             'monto', k.qty * k.unit_price, 'motivo', trim(p_reason)));
   end loop;
-  perform public.pos_print('cocina', '^ANULAR - ' || public.pos_order_label(it.order_id) || E'\n' || public.pos_now_txt() || E'\n=\n^' ||
+  -- En la comanda, el motivo y el nombre del pedido van en una sola línea (la laptop no los lee como órdenes de impresión)
+  why := regexp_replace(trim(p_reason), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g');
+  perform public.pos_print('cocina', '^ANULAR - ' || regexp_replace(public.pos_order_label(it.order_id), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n' ||
+    public.pos_now_txt() || E'\n=\n^' ||
     trim_scale(it.qty)::text || ' ' || it.name || case when it.variant <> '' then ' ' || it.variant else '' end || extras ||
-    E'\nMotivo: ' || trim(p_reason) || E'\n=');
+    E'\nMotivo: ' || why || E'\n=');
   insert into public.pos_log (employee_id, action, order_id, detail)
   values (p_emp, 'anular_plato', it.order_id, jsonb_build_object('plato', it.name, 'variante', it.variant, 'cantidad', it.qty,
           'monto', it.qty * it.unit_price, 'motivo', trim(p_reason)));
@@ -968,7 +985,9 @@ returns void language plpgsql security definer set search_path = public as $$
 declare n int; clean jsonb := '{}'::jsonb; it record; arr jsonb; v int; k int;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  if not exists (select 1 from public.pos_orders where id = p_order and status = 'abierta') then raise exception 'El pedido ya está cerrado'; end if;
+  -- Bloqueado como al cobrar (revisión del 25/11): si lo están cobrando, se espera y se vuelve a mirar
+  perform 1 from public.pos_orders where id = p_order and status = 'abierta' for update;
+  if not found then raise exception 'El pedido ya está cerrado'; end if;
   n := coalesce((p_split ->> 'n')::int, 0);
   if n < 2 then
     update public.pos_orders set split = null where id = p_order;
@@ -1174,12 +1193,23 @@ create or replace function public.pos_pay_core(p_emp bigint, p_order bigint, p_p
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare o record; t record; sess bigint; rt numeric; p record; cur text; ref numeric; paid numeric := 0; over numeric; chg jsonb := null; due numeric; who int; pover numeric := 0; inc record; pid bigint; tips numeric := 0;
   lm text; lc text;  -- método y moneda del último pago (para el vuelto que queda de propina)
+  ya int; devname text; dev text; seen boolean; src text;
 begin
   select * into o from public.pos_orders where id = p_order for update;
   if o.id is null or o.status <> 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
   -- Sin internet el dinero ya se recibió: se anota igual (si quedó algo sin enviar, el pedido sigue abierto y se avisa)
   if not coalesce(p_offline, false) and exists (select 1 from public.pos_items where order_id = p_order and status = 'pendiente') then
     raise exception 'Hay platos sin enviar a cocina: envíalos o quítalos antes de cobrar';
+  end if;
+  -- Cuenta dividida: a una persona que ya pagó su parte no se le cobra otra vez (revisión del 25/11). Con un reintento tras
+  -- perder la respuesta, o dos tablets a la vez, el segundo cobro cerraba la cuenta entera y la otra persona no pagaba.
+  -- Se mira dentro del bloqueo del pedido: el segundo cobro espera al primero y ya lo ve.
+  if coalesce((o.split ->> 'n')::int, 0) >= 2 then
+    select min(x.person) into ya from public.pos_split(p_order) x
+    where x.person > 0 and x.paid > 0.009 and round(x.total - x.paid, 2) <= 0.02
+      and x.person in (select y.person from jsonb_to_recordset(coalesce(p_payments, '[]'::jsonb)) as y(person int, amount numeric)
+                       where y.amount is not null and round(y.amount, 2) > 0);
+    if ya is not null then raise exception 'Persona % ya pagó su parte: no se cobró otra vez', ya; end if;
   end if;
   select id into sess from public.pos_sessions where status = 'abierta';
   if sess is null then raise exception 'La caja está cerrada: ábrela antes de cobrar'; end if;
@@ -1190,7 +1220,8 @@ begin
   if coalesce(p_offline, false) and p_at is not null then
     rt := coalesce((select eur from public.pos_rates where rate_date <= (p_at at time zone 'America/Caracas')::date order by rate_date desc limit 1), rt);
   end if;
-  for p in select * from jsonb_to_recordset(coalesce(p_payments, '[]'::jsonb)) as x(method text, amount numeric, reference text, person int, incoming_id bigint, device text, tip boolean, tab_employee_id bigint) loop
+  for p in select * from jsonb_to_recordset(coalesce(p_payments, '[]'::jsonb)) as x(method text, amount numeric, reference text, person int, incoming_id bigint, device text, tip boolean, tab_employee_id bigint,
+                                                                                  device_id text) loop
     if p.amount is null or round(p.amount, 2) <= 0 then continue; end if;
     if not public.pos_num_ok(p.amount) then raise exception 'Monto no válido'; end if;
     if coalesce(p.method, '') not in ('efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'cuenta', 'yummy') then
@@ -1218,12 +1249,33 @@ begin
       select * into inc from public.pos_incoming where id = p.incoming_id for update;
       if inc.id is null or inc.source <> p.method then raise exception 'Ese pago recibido no corresponde a %', p.method; end if;
       if inc.payment_id is not null then raise exception 'Ese pago de % ya se usó en otra cuenta', inc.source; end if;
+      src := case inc.source when 'paypal' then 'PayPal' when 'binance' then 'Binance' else inc.source end;
+      -- Queda comprobado solo si es lo que de verdad llegó (revisión del 25/11: se elegía un pago de 5 y se anotaban 50, o
+      -- uno en otra moneda): el mismo monto, en dólares, y que no se haya marcado «No es del restaurante»
+      if inc.ignored then raise exception 'Ese pago de % está marcado «No es del restaurante»: no se puede usar', src; end if;
+      if upper(trim(inc.currency)) not in ('USD', 'USDT', 'USDC') then
+        raise exception 'Ese pago de % llegó en % y solo se aceptan dólares (USD, USDT o USDC)', src,
+          coalesce(nullif(trim(inc.currency), ''), 'una moneda desconocida');
+      end if;
+      if abs(inc.amount - round(p.amount, 2)) > 0.01 then
+        raise exception 'Ese pago de % es de % y aquí dice %: tiene que ser el mismo monto que llegó', src,
+          public.pos_money(inc.amount), public.pos_money(p.amount);
+      end if;
       p.reference := inc.tx_id;
     end if;
+    -- «Cobro fuera de caja»: el nombre del equipo sale de su registro (pos_devices, por el id que manda la tablet) y no del
+    -- nombre que escribe la tablet (revisión del 25/11: un equipo que mandaba «Caja» apagaba el aviso). Lo cobrado sin
+    -- internet lo sube la laptop de caja con el nombre del equipo, como antes.
+    devname := null;
+    if not coalesce(p_offline, false) and nullif(trim(p.device_id), '') is not null then
+      select nullif(trim(d.name), '') into devname from public.pos_devices d where d.id = trim(p.device_id);
+    end if;
+    dev := left(coalesce(devname, nullif(trim(p.device), ''), 'Sin nombre'), 30);
+    seen := case when coalesce(p_offline, false) then coalesce(trim(p.device), '') = 'Caja' else coalesce(devname, '') = 'Caja' end;
     insert into public.pos_payments (order_id, method, currency, amount, amount_ref, rate, reference, created_by, session_id, person, incoming_id, device, alert_seen,
                                      is_tip, tab_employee_id)
     values (p_order, p.method, cur, round(p.amount, 2), ref, case when cur = 'BS' then rt end, left(coalesce(trim(p.reference), ''), 40), p_emp, sess, p.person, p.incoming_id,
-            left(coalesce(nullif(trim(p.device), ''), 'Sin nombre'), 30), coalesce(trim(p.device), '') = 'Caja', coalesce(p.tip, false), p.tab_employee_id)
+            dev, seen, coalesce(p.tip, false), p.tab_employee_id)
     returning id into pid;
     if p.incoming_id is not null then
       update public.pos_incoming set payment_id = pid where id = p.incoming_id;
@@ -1317,32 +1369,63 @@ begin
   return r;
 end $$;
 
+-- Anular un pedido. Una mesa abierta por error (sin platos ni pagos) se borra. Con pagos, solo si ya no le queda ningún plato
+-- (revisión del 25/11: un delivery pagado por adelantado al que se le anuló el plato no se podía cobrar, ni anular, ni cerrar
+-- la caja): se anula y queda registrada la devolución de lo pagado, por el mismo medio y con el motivo.
 create or replace function public.pos_cancel(p_emp bigint, p_pin text, p_order bigint, p_reason text default '')
 returns void language plpgsql security definer set search_path = public as $$
-declare sent int;
+declare o record; sent int; sess bigint; r record; why text := trim(coalesce(p_reason, '')); dev jsonb := '[]'::jsonb;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
-  if exists (select 1 from public.pos_payments where order_id = p_order) then raise exception 'Este pedido ya tiene pagos: no se puede anular'; end if;
-  -- mesa abierta por error, sin platos: se borra (no cuenta como anulación)
-  if not exists (select 1 from public.pos_items where order_id = p_order) then
-    delete from public.pos_orders where id = p_order and status = 'abierta'; return;
+  -- Bloqueado mientras se anula: si lo están cobrando en ese momento, se espera y se vuelve a mirar
+  select * into o from public.pos_orders where id = p_order for update;
+  if o.id is null then return; end if;
+  if o.status <> 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
+  if exists (select 1 from public.pos_payments where order_id = p_order) then
+    if exists (select 1 from public.pos_items where order_id = p_order and status <> 'anulado') then
+      raise exception 'Este pedido ya tiene pagos: no se puede anular';
+    end if;
+    if length(why) < 3 then raise exception 'Escribe el motivo de la devolución'; end if;
+    select id into sess from public.pos_sessions where status = 'abierta';
+    if sess is null then raise exception 'La caja está cerrada: ábrela para registrar la devolución'; end if;
+    -- Lo que entró por cada medio sale por el mismo (un pago negativo con el motivo): así lo esperado en la caja cuadra
+    for r in select p.method, p.currency, p.is_tip, p.tab_employee_id, sum(p.amount) amt, sum(p.amount_ref) aref, max(p.rate) rate
+             from public.pos_payments p where p.order_id = p_order
+             group by p.method, p.currency, p.is_tip, p.tab_employee_id having sum(p.amount) <> 0 or sum(p.amount_ref) <> 0
+             order by p.method loop
+      insert into public.pos_payments (order_id, method, currency, amount, amount_ref, rate, reference, created_by, session_id, alert_seen,
+                                       is_tip, tab_employee_id, verified_at, verified_how)
+      values (p_order, r.method, r.currency, -r.amt, -r.aref, r.rate, left('Devolución: ' || why, 80), p_emp, sess, true,
+              r.is_tip, r.tab_employee_id, now(), 'devolución');
+      -- Lo cargado a la cuenta de un empleado deja de ser deuda suya
+      if r.method = 'cuenta' and r.tab_employee_id is not null then
+        insert into public.pos_tab_moves (employee_id, kind, amount_ref, order_id, note, created_by)
+        values (r.tab_employee_id, 'ajuste', -r.aref, p_order, 'Devolución: ' || coalesce(public.pos_order_label(p_order), ''), coalesce(public.pos_emp_name(p_emp), ''));
+      end if;
+      dev := dev || jsonb_build_object('metodo', r.method, 'monto', -r.amt, 'ref', -r.aref);
+    end loop;
+  elsif not exists (select 1 from public.pos_items where order_id = p_order) then
+    -- mesa abierta por error, sin platos: se borra (no cuenta como anulación)
+    delete from public.pos_orders where id = p_order; return;
   end if;
   select count(*) into sent from public.pos_items where order_id = p_order and status = 'enviado';
-  if sent > 0 and length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Escribe el motivo de la anulación'; end if;
+  if sent > 0 and length(why) < 3 then raise exception 'Escribe el motivo de la anulación'; end if;
   if sent > 0 then
-    perform public.pos_print('cocina', '^ANULAR PEDIDO' || E'\n' || public.pos_order_label(p_order) || E'\n' || public.pos_now_txt() ||
-      E'\nMotivo: ' || trim(p_reason) || E'\n=');
+    -- En la comanda, el nombre del pedido y el motivo van en una sola línea (la laptop no los lee como órdenes de impresión)
+    perform public.pos_print('cocina', '^ANULAR PEDIDO' || E'\n' || regexp_replace(public.pos_order_label(p_order), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n' ||
+      public.pos_now_txt() || E'\nMotivo: ' || regexp_replace(why, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n=');
   end if;
   perform public.inv_consume_item(i.id, 1) from public.pos_items i where i.order_id = p_order and i.status = 'enviado';
-  update public.pos_items set status = 'anulado', void_reason = trim(coalesce(p_reason, '')), voided_by = p_emp, voided_at = now()
+  update public.pos_items set status = 'anulado', void_reason = why, voided_by = p_emp, voided_at = now()
   where order_id = p_order and status = 'enviado';
   delete from public.pos_items where order_id = p_order and status = 'pendiente';
-  update public.pos_orders set status = 'anulada', void_reason = trim(coalesce(p_reason, '')), closed_by = p_emp, closed_at = now(),
+  update public.pos_orders set status = 'anulada', void_reason = why, closed_by = p_emp, closed_at = now(),
     session_id = (select id from public.pos_sessions where status = 'abierta')
   where id = p_order and status = 'abierta';
   if not found then raise exception 'El pedido ya está cerrado'; end if;
   insert into public.pos_log (employee_id, action, order_id, detail)
-  values (p_emp, 'anular_pedido', p_order, jsonb_build_object('motivo', trim(coalesce(p_reason, '')), 'platos_enviados', sent));
+  values (p_emp, 'anular_pedido', p_order, jsonb_build_object('motivo', why, 'platos_enviados', sent)
+          || case when jsonb_array_length(dev) > 0 then jsonb_build_object('devolucion', dev) else '{}'::jsonb end);
 end $$;
 
 -- ---------------------------------------------------------------- Tasa del día
@@ -1726,13 +1809,47 @@ language sql stable security definer set search_path = public as $$
            'balance', public.pos_tab_balance(e.id), 'limit', e.tab_limit) order by public.pos_tab_balance(e.id) desc, e.name), '[]'::jsonb)
   from public.employees e where public.pos_is_device() and (e.active or public.pos_tab_balance(e.id) <> 0)
 $$;
+-- Operaciones que la tablet manda con un id propio (abonos, mercancía que llegó): si la misma llega dos veces (doble toque,
+-- o reintento después de perder la respuesta) la segunda no se vuelve a anotar y devuelve lo de la primera (revisión del 25/11).
+create table if not exists public.pos_ops (
+  id         text primary key,
+  kind       text not null,
+  result     jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists pos_ops_created on public.pos_ops (created_at);
+alter table public.pos_ops enable row level security;   -- sin políticas: solo a través de las funciones
+revoke all on public.pos_ops from anon, authenticated;
+-- null si la operación es nueva (queda apartada hasta el final de la transacción); si ya se hizo, lo que devolvió entonces.
+-- Si dos llegan a la vez, la segunda espera a que la primera termine (índice único) y ve su resultado.
+create or replace function public.pos_op_visto(p_op text, p_kind text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare r record;
+begin
+  if p_op is null then return null; end if;
+  if p_op !~ '^[A-Za-z0-9_-]{8,64}$' then raise exception 'Identificador de la operación no válido'; end if;
+  insert into public.pos_ops (id, kind) values (p_op, p_kind) on conflict (id) do nothing;
+  if found then
+    delete from public.pos_ops where created_at < now() - interval '7 days';
+    return null;
+  end if;
+  select * into r from public.pos_ops where id = p_op;
+  if r.kind <> p_kind then raise exception 'Identificador de la operación repetido'; end if;
+  return coalesce(r.result, '{}'::jsonb) || jsonb_build_object('repetido', true);
+end $$;
+revoke execute on function public.pos_op_visto(text, text) from anon, public, authenticated;
+
 -- Abono a la cuenta de un empleado: entra a la caja (cuenta en el arqueo) y baja su saldo.
-create or replace function public.pos_tab_pay(p_emp bigint, p_pin text, p_tab bigint, p_payments jsonb, p_device text default '')
+-- p_op: id de la operación que manda la tablet (el mismo abono que llega dos veces se anota una sola vez).
+drop function if exists public.pos_tab_pay(bigint, text, bigint, jsonb, text);
+create or replace function public.pos_tab_pay(p_emp bigint, p_pin text, p_tab bigint, p_payments jsonb, p_device text default '', p_op text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare sess bigint; rt numeric; p record; cur text; ref numeric; tot numeric := 0; pid bigint;
+declare sess bigint; rt numeric; p record; cur text; ref numeric; tot numeric := 0; pid bigint; prev jsonb; res jsonb;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   if not exists (select 1 from public.employees where id = p_tab) then raise exception 'Empleado no encontrado'; end if;
+  prev := public.pos_op_visto(p_op, 'abono');
+  if prev is not null then return prev || jsonb_build_object('balance', public.pos_tab_balance(p_tab)); end if;
   select id into sess from public.pos_sessions where status = 'abierta';
   if sess is null then raise exception 'La caja está cerrada: ábrela antes de recibir abonos'; end if;
   rt := public.pos_rate();
@@ -1754,7 +1871,9 @@ begin
   end loop;
   if tot <= 0 then raise exception 'Escribe el monto del abono'; end if;
   insert into public.pos_log (employee_id, action, detail) values (p_emp, 'abono_cuenta', jsonb_build_object('empleado', p_tab, 'monto', tot));
-  return jsonb_build_object('paid', tot, 'balance', public.pos_tab_balance(p_tab));
+  res := jsonb_build_object('paid', tot, 'balance', public.pos_tab_balance(p_tab));
+  if p_op is not null then update public.pos_ops set result = res where id = p_op; end if;
+  return res;
 end $$;
 
 -- Vista previa del reporte de cierre (lo mismo que llegará al correo) con lo que la cajera contó.
@@ -1831,16 +1950,28 @@ begin
 end $$;
 
 drop function if exists public.pos_set_delivery(bigint, text, bigint, text, text, text, numeric);
+-- La tarifa y el canal (propio o Yummy) cambian lo que se cobra: cambiarlos lo hace quien puede cobrar y queda en el registro
+-- (revisión del 25/11). El nombre, el teléfono y la dirección los corrige cualquiera.
 create or replace function public.pos_set_delivery(p_emp bigint, p_pin text, p_order bigint, p_name text, p_phone text, p_address text, p_fee numeric, p_channel text default null)
 returns void language plpgsql security definer set search_path = public as $$
+declare o record; fee numeric; chan text;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if p_fee is not null and not public.pos_num_ok(p_fee, 10000) then raise exception 'Tarifa de delivery no válida'; end if;
+  select * into o from public.pos_orders where id = p_order for update;
+  if o.id is null or o.status <> 'abierta' or o.kind <> 'delivery' then raise exception 'No se puede cambiar este pedido'; end if;
+  fee := round(greatest(coalesce(p_fee, 0), 0), 2);
+  chan := case when p_channel in ('propio', 'yummy') then p_channel else o.channel end;
+  if fee <> o.delivery_fee or chan <> o.channel then
+    if not exists (select 1 from public.employees where id = p_emp and pos_can_charge) then
+      raise exception 'Cambiar la tarifa del delivery o pasarlo a Yummy lo hace una cajera autorizada';
+    end if;
+    insert into public.pos_log (employee_id, action, order_id, detail)
+    values (p_emp, 'cambiar_delivery', p_order, jsonb_build_object('tarifa_antes', o.delivery_fee, 'tarifa', fee, 'canal_antes', o.channel, 'canal', chan));
+  end if;
   update public.pos_orders set label = left(trim(coalesce(p_name, label)), 40), phone = left(trim(coalesce(p_phone, '')), 30),
-    address = left(trim(coalesce(p_address, '')), 200), delivery_fee = greatest(coalesce(p_fee, 0), 0),
-    channel = case when p_channel in ('propio', 'yummy') then p_channel else channel end
-  where id = p_order and status = 'abierta' and kind = 'delivery';
-  if not found then raise exception 'No se puede cambiar este pedido'; end if;
+    address = left(trim(coalesce(p_address, '')), 200), delivery_fee = fee, channel = chan
+  where id = p_order;
 end $$;
 
 -- ---------------------------------------------------------------- Datos del cliente (al cobrar)
@@ -1968,7 +2099,7 @@ begin
   return n;
 end $$;
 
--- Empareja los pagos anotados a mano con lo que de verdad llegó: misma plataforma y monto, y la
+-- Empareja los pagos anotados a mano con lo que de verdad llegó: misma plataforma y monto, en dólares (USD, USDT o USDC), y la
 -- referencia si se escribió; si no, el pago recibido más cercano en hora (12 h antes a 6 h después).
 create or replace function public.pos_match_incoming() returns int
 language plpgsql security definer set search_path = public as $$
@@ -1979,6 +2110,7 @@ begin
              and created_at > now() - interval '4 days' order by created_at loop
     select x.* into i from public.pos_incoming x
     where x.source = p.method and x.payment_id is null and not x.ignored and abs(x.amount - p.amount) < 0.01
+      and upper(trim(x.currency)) in ('USD', 'USDT', 'USDC')   -- solo dólares (revisión del 25/11: 55 DOGE comprobaba «Binance 55»)
       and x.received_at between p.created_at - interval '12 hours' and p.created_at + interval '6 hours'
     order by (p.reference <> '' and (x.tx_id ilike '%' || p.reference || '%' or p.reference ilike '%' || x.tx_id || '%')) desc,
              abs(extract(epoch from x.received_at - p.created_at))
@@ -2151,13 +2283,17 @@ language sql stable security definer set search_path = public as $$
   from public.ingredients where zone = 'afuera'
 $$;
 -- p_items: [{"id": 3, "qty": 24}] en la unidad de compra
+-- p_op: id de la operación que manda la tablet (la misma mercancía que llega dos veces se suma una sola vez)
 drop function if exists public.pos_purchase(bigint, text, jsonb);
-create or replace function public.pos_purchase(p_emp bigint, p_pin text, p_items jsonb, p_photo text default null) returns int
+drop function if exists public.pos_purchase(bigint, text, jsonb, text);
+create or replace function public.pos_purchase(p_emp bigint, p_pin text, p_items jsonb, p_photo text default null, p_op text default null) returns int
 language plpgsql security definer set search_path = public as $$
-declare c record; n int := 0; who text;
+declare c record; n int := 0; who text; prev jsonb;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   if p_photo is not null and not public.pos_factura_ok(p_photo) then raise exception 'La foto de la factura no es válida'; end if;
+  prev := public.pos_op_visto(p_op, 'mercancia');
+  if prev is not null then return coalesce((prev ->> 'n')::int, 0); end if;
   select name into who from public.employees where id = p_emp;
   for c in select * from jsonb_to_recordset(coalesce(p_items, '[]'::jsonb)) as x(id bigint, qty numeric) loop
     if c.qty is null or c.qty <= 0 then continue; end if;
@@ -2173,6 +2309,7 @@ begin
             p_emp, (select id from public.pos_sessions where status = 'abierta'));
   end if;
   insert into public.pos_log (employee_id, action, detail) values (p_emp, 'mercancia', jsonb_build_object('insumos', n, 'foto', p_photo is not null));
+  if p_op is not null then update public.pos_ops set result = jsonb_build_object('n', n) where id = p_op; end if;
   return n;
 end $$;
 -- Conteo de afuera al cerrar: arma la lista esperado/contado y (si p_apply) lo registra
@@ -2455,8 +2592,8 @@ begin
     'pos_split(bigint)', 'pos_split_units(bigint)', 'pos_person_name(int)', 'pos_incoming_push(jsonb)', 'pos_incoming_list(text)',
     'pos_incoming_checked(text, text)', 'pos_bridge_check(int, jsonb)', 'pos_alerts_seen(bigint, text)',
     'pos_cash_preview(bigint, text, jsonb, text)', 'pos_auth_charge(bigint, text)', 'pos_device_hello(text, text, text)',
-    'pos_tabs_list()', 'pos_tab_pay(bigint, text, bigint, jsonb, text)', 'pos_tab_balance(bigint)', 'pos_outside()',
-    'pos_purchase(bigint, text, jsonb, text)', 'pos_incoming_ignore(bigint, text, bigint)', 'pos_payment_verify(bigint, text, bigint)',
+    'pos_tabs_list()', 'pos_tab_pay(bigint, text, bigint, jsonb, text, text)', 'pos_tab_balance(bigint)', 'pos_outside()',
+    'pos_purchase(bigint, text, jsonb, text, text)', 'pos_incoming_ignore(bigint, text, bigint)', 'pos_payment_verify(bigint, text, bigint)',
     'pos_cash_out(bigint, text, text, numeric, text, text)', 'pos_drop_empty(bigint, text, bigint)', 'pos_week_report(date)', 'pos_week_queue()', 'pos_kitchen(bigint)', 'pos_listos()', 'pos_kitchen_ready(bigint[], boolean)', 'pos_served(bigint, text, bigint)', 'pos_dish_times(integer)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated', f);

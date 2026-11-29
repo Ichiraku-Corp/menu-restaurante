@@ -7,7 +7,25 @@ var C = window.MENU_CONFIG || {};
 var $ = function (id) { return document.getElementById(id); };
 function show(id, on) { $(id).classList.toggle("hidden", !on); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-function num(v) { var n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; }
+// Montos como se escriben en Venezuela (revisión del 25/11: «15.000» se leía 15): con coma decimal, los puntos son de miles
+// («253.550,56» = 253550,56); sin coma, un punto con grupos de 3 cifras también es de miles («15.000», «1.500.000») y si no,
+// es el decimal («27.5»). Lo que ya es un número (lo que manda la base) se deja igual.
+function num(v) {
+  if (typeof v === "number") return isFinite(v) ? v : 0;
+  var s = String(v == null ? "" : v).replace(/\s/g, "");
+  if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^[-+]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  var n = parseFloat(s); return isFinite(n) ? n : 0;
+}
+// Un id por operación (abono, mercancía): si la misma llega dos veces a la base (doble toque, o reintento después de perder
+// la respuesta) se anota una sola vez. Se renueva cuando cambia lo que se manda y después de que salió bien (opListo).
+var OPS = {};
+function opId(kind, datos) {
+  var k = JSON.stringify(datos);
+  if (!OPS[kind] || OPS[kind].k !== k) OPS[kind] = { k: k, id: "op" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) };
+  return OPS[kind].id;
+}
+function opListo(kind) { delete OPS[kind]; }
 var nf2 = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function ref(n) { return "Ref " + nf2.format(n || 0); }
 function bs(n) { return "Bs " + nf2.format(n || 0); }

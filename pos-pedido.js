@@ -39,13 +39,22 @@ function attBeat() {
 function attClose() {
   if (!attLost || !cur.order) { attLost = null; return; }
   if (anyDialogOpen()) return;  // en medio de un cobro o una anulación: se cierra al terminar
-  var r = attLost, id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", items = cartItems(), n = items.reduce(function (s2, i) { return s2 + num(i.qty); }, 0);
+  var r = attLost, id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), n = items.reduce(function (s2, i) { return s2 + num(i.qty); }, 0);
+  // Ya se avisó que no se pudo guardar: mientras lo anotado siga en la pantalla no se reintenta solo (al enviarlo, se cierra)
+  if (attFalla && attFalla.id === id && attFalla.por === r.por && cur.cart.length) { attLost = null; return; }
   attLost = null; cur.cart = [];
-  (items.length ? rpc("pos_add", { p_order: id, p_items: items }).catch(function () {}) : Promise.resolve()).then(function () {
+  (items.length ? rpc("pos_add", { p_order: id, p_items: items }) : Promise.resolve()).then(function () {
     goTables(true);
     notice(r.por + " entró a " + lugar + " y se te cerró la mesa." + (items.length ? " Lo que tenías anotado (" + fmtQ(n) + (n === 1 ? " plato" : " platos") + ") quedó guardado en la mesa como «sin enviar»." : ""), "err");
+  }, function (e) {
+    // No se pudo guardar (revisión del 25/11: igual decía «quedó guardado»): lo anotado sigue en la pantalla para no perderlo
+    attFalla = { id: id, por: r.por };
+    if (cur.order === id) { cur.cart = cart.concat(cur.cart); drawTicket(); }
+    notice(r.por + " entró a " + lugar + ", pero lo que tenías anotado (" + cart.map(function (c) { return fmtQ(c.qty) + " " + c.dish.name + (c.variant ? " " + c.variant : ""); }).join(", ") +
+      ") NO se pudo guardar en la mesa: " + errMsg(e) + ". Sigue en tu pantalla: revísalo y envíalo.", "err");
   });
 }
+var attFalla = null;   // {id, por}: mesa en la que no se pudo guardar lo anotado al cerrársela
 setInterval(attBeat, 8000);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) attBeat(); });
 
@@ -359,7 +368,8 @@ function drawTicket() {
   $("splitBtn").disabled = !hasItems || pending > 0;
   label("splitBtn", "users", splitN(d) ? "Dividida entre " + splitN(d) + " · cambiar" : "Dividir por persona");
   label("moreBtn", "dots", "Más opciones" + (splitN(d) ? " · dividida entre " + splitN(d) : "") + (num(d.totals.discount) ? " · con descuento" : ""));
-  $("cancel").disabled = paid > 0;
+  // Con pagos solo se anula si ya no le quedan platos: se registra la devolución (revisión del 25/11; antes quedaba trabada)
+  $("cancel").disabled = paid > 0 && hasItems;
   var ed = $("editDeliv"); if (ed) ed.onclick = function () { delivForm(d); };
   syncOrderBar();
 }
@@ -380,8 +390,8 @@ $("lines").addEventListener("click", function (e) {
     else if (e.target.closest(".t")) { // tocar el nombre: poner o cambiar la nota para cocina
       var ch = notasDe(it0.dish.id);
       ask({ title: "Nota para cocina · " + it0.dish.name, help: ch.length ? "Toca una nota o escribe otra. Déjalo vacío para quitarla." : "Ej.: sin cebollín, bien cocido, para compartir. Déjalo vacío para quitarla.",
-            value: it0.notes || "", chips: ch }).then(function (v) {
-        if (v === null) return; it0.notes = String(v).trim().slice(0, 140); drawTicket();
+            value: it0.notes || "", chips: ch, max: 120 }).then(function (v) {
+        if (v === null) return; it0.notes = String(v).trim().slice(0, 120); drawTicket();   // 120 letras, como en la base
       });
       return;
     }
@@ -442,10 +452,11 @@ $("discount").addEventListener("click", function () {
   }).catch(fail);
 });
 $("cancel").addEventListener("click", function () {
-  var sent = cur.data.items.some(function (i) { return i.status === "enviado"; });
-  (sent ? ask({ title: "Anular todo el pedido", help: "Hay platos en cocina. Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
+  var sent = cur.data.items.some(function (i) { return i.status === "enviado"; }), dev = devolucionTxt(cur.data);
+  (dev ? ask({ title: "Anular el pedido y devolver lo pagado", help: "Ya pagó " + dev + ". Al anular queda registrada la devolución por el mismo medio: entrégale ese dinero al cliente. Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
+    : sent ? ask({ title: "Anular todo el pedido", help: "Hay platos en cocina. Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
         : Promise.resolve(confirm("¿Anular este pedido vacío?") ? "" : null))
-    .then(function (r) { if (r === null) return; return rpc("pos_cancel", { p_order: cur.order, p_reason: r }).then(function () { toast("Pedido anulado"); goTables(); }); }).catch(fail);
+    .then(function (r) { if (r === null) return; return rpc("pos_cancel", { p_order: cur.order, p_reason: r }).then(function () { toast(dev ? "Pedido anulado · devolución registrada: " + dev : "Pedido anulado"); goTables(); }); }).catch(fail);
 });
 
 // Mover mesa
