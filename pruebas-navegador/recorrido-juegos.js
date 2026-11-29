@@ -178,21 +178,25 @@ ok((await bajoFlecha()).k===10&&/¡x2! \+2 puntos/.test(await txt("#jgoRulRes"))
   "salió x2: «"+(await txt("#jgoRulRes"))+"», confeti y Shibu: «"+(await txt("#jgoBub"))+"»");
 await p.waitForTimeout(700);await foto("ruleta-gana.png");
 await p.click("#jgoRul [data-volver]");await elige("slot");
-// ---- Tamaños: tablet (1280×800) y teléfono (390×844): nada se sale a lo ancho, los botones miden 44 px o más y en la
-//      tablet cada juego cabe entero sin desplazar
+// ---- Tamaños (Edgar, 28/11: pantalla completa sin deslizar y Shibu grande): en la tablet, la Fire acostada y de pie y el
+//      teléfono de pie y acostado, la ventana llena la pantalla, cada vista cabe entera sin desplazar, nada se sale a lo
+//      ancho, los botones miden 44 px o más y la imagen de Shibu mide al menos 110 px de alto
 await p.evaluate(()=>{Object.assign(window.__S.jgo,{ganado_hoy:0,fichas:3});});
 const medir=()=>p.evaluate(()=>{const d=document.getElementById("jgoDlg"),r=d.getBoundingClientRect(),chicos=[...d.querySelectorAll("button")].filter(x=>x.offsetParent).map(x=>x.getBoundingClientRect()).filter(q=>q.width<44||q.height<44);
-  return {ancho:d.scrollWidth<=d.clientWidth+1&&r.left>=-1&&r.right<=innerWidth+1,chicos:chicos.length,cabe:d.scrollHeight<=d.clientHeight+1};});
-for(const [nombre,w,h] of [["la tablet",1280,800],["el teléfono",390,844]]){
+  const i=d.querySelector(".shibu-img"),ir=i&&!i.hidden?i.getBoundingClientRect():{height:0};
+  return {ancho:d.scrollWidth<=d.clientWidth+1&&r.left>=-1&&r.right<=innerWidth+1,chicos:chicos.length,cabe:d.scrollHeight<=d.clientHeight+1,
+    llena:Math.abs(r.width-innerWidth)<=1&&Math.abs(r.height-innerHeight)<=1,shibu:Math.round(ir.height)};});
+for(const [nombre,w,h] of [["la tablet",1280,800],["la Fire acostada",962,601],["la Fire de pie",601,962],["el teléfono acostado",844,390],["el teléfono",390,844]]){
   await p.setViewportSize({width:w,height:h});await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForTimeout(300);
   let bien=true;const detalle=[];
   for(const v of ["menu","slot","rul","bj"]){
     if(v!=="menu"){if(!(await p.isVisible("#jgoMenu")))await p.click(".jgo-vista:not(.hidden) [data-volver]");await elige(v);}
     await p.waitForTimeout(350);const x=await medir();
-    const mal=(x.ancho?"":" se sale a lo ancho")+(x.chicos?" con "+x.chicos+" botones chicos":"")+(w>1000&&!x.cabe?" no cabe sin desplazar":"");
+    const mal=(x.ancho?"":" se sale a lo ancho")+(x.chicos?" con "+x.chicos+" botones chicos":"")+(x.cabe?"":" no cabe sin desplazar")+
+      (x.llena?"":" no llena la pantalla")+(x.shibu>=110?"":" con Shibu de "+x.shibu+" px");
     detalle.push(v+mal);if(mal)bien=false;
     if(CAP&&w<500)await p.screenshot({path:path.join(CAP,"telefono-"+{menu:"menu",slot:"tragamonedas",rul:"ruleta",bj:"blackjack"}[v]+".png")});}
-  ok(bien,"en "+nombre+" ("+w+"×"+h+") "+(w>1000?"cada vista cabe entera, ":"")+"nada se sale a lo ancho y los botones miden 44 px o más ("+detalle.join(", ")+")");
+  ok(bien,"en "+nombre+" ("+w+"×"+h+") los juegos llenan la pantalla, cada vista cabe entera, nada se sale a lo ancho, los botones miden 44 px o más y Shibu se ve grande ("+detalle.join(", ")+")");
 }
 await p.click("#jgoBj [data-volver]");
 await elige("rul");await p.waitForTimeout(300);

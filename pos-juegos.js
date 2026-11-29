@@ -86,7 +86,7 @@ function abrirJuegos() {
   JGO.emp = U.id;
   var d = $("jgoDlg");
   if (!d.open) d.showModal();
-  jgoVista("menu", true);
+  jgoVista("menu", true); jgoAjusta();
   JGO.pose = "cara"; JGO_POSE = null;
   jgoDice("Un momento…");
   // Las frases y la cara de Shibu (data/shibu.json) ya suelen estar cargadas desde que entró; si no, se esperan aquí
@@ -143,7 +143,7 @@ function jgoVista(v, abriendo) {
   JGO.vista = v;
   Object.keys(JGO_VISTAS).forEach(function (k) { show(JGO_VISTAS[k], k === v); });
   jgoBotones(); if (!abriendo) jgoSaludo();
-  $("jgoDlg").scrollTop = 0;
+  $("jgoDlg").scrollTop = 0; jgoAjusta();
   if (abriendo) return;
   // El foco no se queda en un botón escondido: al juego, en «Volver»; al menú, en la tarjeta del juego de antes
   var f = v === "menu" ? document.querySelector('#jgoMenu [data-jgo="' + antes + '"]') : document.querySelector("#" + JGO_VISTAS[v] + " [data-volver]");
@@ -448,6 +448,7 @@ function jgoRulJugar() {
 }
 // En el teléfono la rueda puede quedar fuera de la vista: al girar, la ventana sube hasta ella
 function jgoALaVista(el) {
+  if ($("jgoDlg").scrollHeight <= $("jgoDlg").clientHeight + 1) return;   // a pantalla completa todo cabe: no se mueve
   var d = $("jgoDlg").getBoundingClientRect(), r = el.getBoundingClientRect(), pie = $("jgoRul").querySelector(".jgo-jugar").offsetHeight;
   if (r.top >= d.top && r.bottom <= d.bottom - pie) return;
   try { el.scrollIntoView({ block: "center", behavior: jgoAnima() ? "smooth" : "auto" }); } catch (e) { el.scrollIntoView(); }
@@ -588,6 +589,25 @@ function jgoBjFin(r) {
   }
   jgoOcupado(null);
 }
+
+// ---------------------------------------------------------------- Pantalla completa sin deslizar (Edgar, 28/11)
+// Cada juego (la máquina, la rueda, la mesa y las tres cartas) se dibuja a su tamaño natural dentro de .jgo-escena y aquí
+// se escala para que quepa entero en lo que queda de pantalla; en las tablets grandes crece hasta 1,5 veces. Las
+// animaciones no cambian: la escala va por fuera (transform), así que los carretes y las cartas usan sus medidas de siempre.
+var JGO_ESCALA_MAX = 1.5;
+function jgoAjusta() {
+  var d = $("jgoDlg"); if (!d || !d.open) return;
+  d.querySelectorAll(".jgo-escena").forEach(function (e) {
+    var x = e.firstElementChild;
+    if (!x || !e.clientWidth || !e.clientHeight || !x.offsetWidth || !x.offsetHeight) return;   // vista escondida
+    var s = Math.min(e.clientWidth / x.offsetWidth, e.clientHeight / x.offsetHeight, JGO_ESCALA_MAX);
+    x.style.setProperty("--s", Math.max(0.2, s).toFixed(3));
+  });
+}
+if (window.ResizeObserver) {
+  var jgoMide = new ResizeObserver(function () { jgoAjusta(); });
+  document.querySelectorAll("#jgoDlg .jgo-escena").forEach(function (e) { jgoMide.observe(e); if (e.firstElementChild) jgoMide.observe(e.firstElementChild); });
+} else window.addEventListener("resize", jgoAjusta);
 
 // ---------------------------------------------------------------- Arranque: se arma todo una vez y se conectan los botones
 jgoCarCrear(); jgoRuedaCrear(); jgoPremiosRul(); jgoPintaCont();

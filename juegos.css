@@ -219,64 +219,78 @@ button.carta:disabled { filter:grayscale(.9); opacity:.55; box-shadow:2px 3px 0 
   animation:jgoCae var(--t, 1.4s) var(--d, 0s) cubic-bezier(.3,.6,.45,1) forwards; }
 @keyframes jgoCae { 0% { opacity:1; transform:translate(0, 0) rotate(0); } 85% { opacity:1; } 100% { opacity:0; transform:translate(var(--x, 0), 560px) rotate(var(--r, 540deg)); } }
 
-@media (max-width: 760px) {
-  .jgo-cards { gap:14px; grid-template-columns:repeat(3, minmax(0, 1fr)); }
-  .jgo-rueda { width:min(300px, 100%); }
+/* ---- Pantalla completa sin deslizar (pedido de Edgar, 28/11): los juegos llenan la pantalla y Shibu sale grande.
+   Acostada (tablets y teléfonos): Shibu en una columna a la izquierda, con su globo arriba, y el juego a la derecha.
+   De pie: Shibu arriba, grande, junto a su globo. Cada juego (la máquina, la rueda, la mesa y las tres cartas) se dibuja a
+   su tamaño natural dentro de .jgo-escena y pos-juegos.js (jgoAjusta) lo escala para que quepa entero en lo que queda. */
+#jgoDlg { width:100vw; max-width:100vw; height:100vh; height:100dvh; max-height:none; margin:0; border:0; border-radius:0; box-shadow:none; overflow:hidden;
+  padding:max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+#jgoDlg[open] { display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:auto auto minmax(0, 1fr); grid-template-areas:"top" "shibu" "juego"; gap:10px; }
+#jgoDlg .jgo-top { grid-area:top; }
+#jgoDlg .jgo-menu, #jgoDlg .jgo-vista { grid-area:juego; min-height:0; display:flex; flex-direction:column; }
+#jgoDlg .jgo-vhead { flex:none; margin:0 0 8px; }
+#jgoDlg .jgo-escena { position:relative; flex:1 1 auto; min-height:0; }
+#jgoDlg .jgo-escena > * { position:absolute; left:50%; top:50%; margin:0; transform:translate(-50%, -50%) scale(var(--s, 1)); transform-origin:50% 50%; }
+#jgoDlg .jgo-escena > .jgo-cards { width:846px; padding:8px 4px 6px; }
+#jgoDlg .jgo-escena > .jgo-maquina { width:580px; }
+#jgoDlg .jgo-escena > .jgo-rueda { width:340px; }
+#jgoDlg .jgo-escena > .jgo-mesa { width:640px; }
+#jgoDlg .jgo-vista > .jgo-res { flex:none; min-height:46px; margin:6px 0 0; }
+#jgoDlg .jgo-jugar { flex:none; position:static; margin:8px 0 0; padding:0; border:0; background:none; }
+#jgoDlg .jgo-nota { flex:none; margin:6px 2px 0; }
+/* Shibu grande (antes medía unos 50 × 92): la imagen llena su caja sin deformarse, de pie sobre la base */
+#jgoDlg .jgo-shibu, #jgoDlg .jgo-shibu.pose { grid-area:shibu; display:flex; align-items:center; gap:16px; margin:0; min-height:0; }
+#jgoDlg .shibu-ava, #jgoDlg .jgo-shibu.pose .shibu-ava { position:relative; flex:none; width:clamp(92px, 17vh, 190px); height:clamp(112px, 21vh, 230px); min-width:0; }
+#jgoDlg .shibu-img, #jgoDlg .jgo-shibu.pose .shibu-img { position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:contain; object-position:50% 100%; }
+#jgoDlg .shibu-badge { position:absolute; left:50%; top:50%; width:76px; height:76px; margin:-38px 0 0 -38px; font-size:16px; }
+#jgoDlg .shibu-bub { font-size:17px; line-height:1.32; min-height:56px; padding:10px 18px; }
+/* Acostada: Shibu en su columna, con el globo arriba y la colita hacia él */
+@media (min-aspect-ratio: 5/4) and (min-width: 640px) {
+  #jgoDlg[open] { grid-template-columns:clamp(190px, 25vw, 330px) minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); grid-template-areas:"top top" "shibu juego"; column-gap:20px; }
+  #jgoDlg .jgo-shibu, #jgoDlg .jgo-shibu.pose { flex-direction:column-reverse; align-items:stretch; gap:16px; }
+  #jgoDlg .shibu-ava, #jgoDlg .jgo-shibu.pose .shibu-ava { width:auto; height:auto; flex:1 1 auto; min-height:110px; }
+  #jgoDlg .shibu-bub { flex:none; }
+  #jgoDlg .shibu-bub::before { left:calc(50% - 8px); top:auto; bottom:-9.5px; transform:rotate(-45deg); }
 }
-/* ---- Pantallas bajas (tablets chicas acostadas, ~960×600) y teléfonos: el botón de jugar queda fijo abajo de la
-   ventana, siempre a la mano aunque el juego no quepa entero */
-@media (max-height: 700px), (max-width: 560px) {
-  #jgoDlg { padding-bottom:0; }
-  .jgo-menu { padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px)); }
-  .jgo-jugar { position:sticky; bottom:0; z-index:6; margin:12px -20px 0; padding:10px 20px calc(10px + env(safe-area-inset-bottom, 0px)); background:var(--surface);
-    border-top:2px solid var(--ink); }
+/* De pie y angosta (teléfonos): los juegos tienen un tamaño natural más angosto y las cartas del menú van una debajo de
+   otra, acostadas (arte a la izquierda), para que las tres quepan sin deslizar */
+@media (max-aspect-ratio: 5/4) and (max-width: 640px) {
+  #jgoDlg .jgo-top { gap:8px; }
+  #jgoDlg .jgo-top h2 { font-size:20px; }
+  #jgoDlg .jgo-cont { order:3; flex-basis:100%; gap:6px 8px; }
+  #jgoDlg .jgo-pill { min-height:34px; padding:3px 11px; font-size:14px; }
+  #jgoDlg .jgo-hoy { font-size:13px; }
+  #jgoDlg .jgo-vhead h3 { font-size:20px; }
+  #jgoDlg .jgo-premios { margin:0; flex-basis:100%; font-size:13px; }
+  #jgoDlg .jgo-jugar button { flex:1 1 auto; min-width:0 !important; font-size:17px; }
+  #jgoDlg .jgo-escena > .jgo-maquina { width:420px; }
+  #jgoDlg .jgo-escena > .jgo-mesa { width:400px; }
+  #jgoDlg .jgo-mazo { display:none; }
+  #jgoDlg .jgo-escena > .jgo-cards { width:360px; display:grid; grid-template-columns:minmax(0, 1fr); grid-auto-flow:row; gap:12px; overflow:visible; padding:4px; }
+  #jgoDlg .carta { aspect-ratio:auto; display:grid; grid-template-columns:104px minmax(0, 1fr); grid-template-areas:"arte cab" "arte texto" "arte premios" "arte usar"; gap:6px 10px; padding:9px 10px; }
+  #jgoDlg .carta-cab { grid-area:cab; }
+  #jgoDlg .carta-arte { grid-area:arte; }
+  #jgoDlg .carta-arte > * { transform:scale(.8); }
+  #jgoDlg .carta-tipo { display:none; }
+  #jgoDlg .carta-texto { grid-area:texto; min-height:0; }
+  #jgoDlg .carta-premios { grid-area:premios; }
+  #jgoDlg .carta-usar { grid-area:usar; padding:6px; }
 }
-@media (max-height: 700px) and (min-width: 561px) {
-  .jgo-rueda { width:min(280px, 100%); }
-  .jgo-shibu { margin:8px 0; }
-  .shibu-ava { min-width:52px; height:52px; }
-  .shibu-badge { width:50px; height:50px; font-size:12.5px; }
-  .shibu-img { height:52px; }
-  .shibu-bub { min-height:42px; padding:7px 14px; }
-  .jgo-vhead { margin-bottom:8px; }
-  .jgo-carretes { --fila:66px; }
-  .jgo-maquina { padding:16px 14px; }
-  .jgo-res { margin-top:8px; }
-}
-/* ---- Teléfono: todo en una columna; el botón de jugar queda fijo abajo de la hoja */
-@media (max-width: 560px) {
-  #jgoDlg { padding:14px 12px 0; }
-  .jgo-top { gap:8px; }
-  .jgo-top h2 { font-size:20px; }
-  .jgo-cont { order:3; flex-basis:100%; gap:6px 8px; }
-  .jgo-pill { min-height:34px; padding:3px 11px; font-size:14px; }
-  .jgo-hoy { font-size:13px; }
-  .jgo-shibu { gap:14px; margin:12px 0 10px; }
-  .shibu-ava { min-width:50px; height:52px; }
-  .shibu-badge { width:50px; height:50px; font-size:12.5px; }
-  .shibu-img { height:52px; }
-  .shibu-bub { font-size:14.5px; padding:8px 12px; }
-  /* En el teléfono las cartas se deslizan de lado, como una mano de cartas */
-  .jgo-cards { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:min(72%, 236px); justify-content:start; gap:14px;
-    overflow-x:auto; scroll-snap-type:x mandatory; padding:8px 4px 12px; }
-  .carta { scroll-snap-align:center; }
-  .jgo-vhead { margin-bottom:10px; }
-  .jgo-vhead h3 { font-size:20px; }
-  .jgo-premios { margin:0; flex-basis:100%; font-size:13px; }
-  .jgo-maquina { padding:16px 10px; border-radius:24px; }
-  .jgo-maquina::before, .jgo-maquina::after { left:18px; right:18px; }
-  .jgo-carretes { --fila:64px; gap:6px; padding:7px; border-radius:16px; }
-  .jgo-res { font-size:16px; margin-top:10px; }
-  .jgo-res.gana span { font-size:17px; }
-  .jgo-jugar { margin:12px -12px 0; padding-left:12px; padding-right:12px; }
-  .jgo-jugar button { flex:1 1 auto; min-width:0 !important; font-size:17px; }
-  .jgo-mesa { padding:12px 12px 14px; border-radius:22px; }
-  .jgo-mazo { display:none; }
-  .jgo-carta { width:58px; height:82px; }
-  .jgo-carta .esq { font-size:15px; left:4px; top:4px; }
-  .jgo-carta .esq i { font-size:12px; }
-  .jgo-carta .esq.abajo { right:4px; bottom:4px; }
-  .jgo-carta .pinta { font-size:30px; }
-  .jgo-cartas { gap:6px; min-height:84px; }
+/* Pantallas muy bajas (teléfono acostado): lo de alrededor del juego se achica para que el juego quede grande */
+@media (max-height: 480px) {
+  #jgoDlg[open] { gap:6px; }
+  #jgoDlg .jgo-top h2 { font-size:18px; }
+  #jgoDlg .jgo-pill { min-height:30px; padding:2px 10px; font-size:13px; }
+  #jgoDlg .jgo-hoy { font-size:12.5px; }
+  #jgoDlg .jgo-cerrar, #jgoDlg .jgo-volver { min-height:44px; padding-top:4px; padding-bottom:4px; }
+  #jgoDlg .shibu-bub { font-size:14.5px; min-height:0; padding:7px 12px; }
+  #jgoDlg .jgo-vhead { margin-bottom:4px; }
+  #jgoDlg .jgo-vhead h3 { font-size:18px; }
+  #jgoDlg .jgo-premios { padding:3px 10px; font-size:12.5px; }
+  #jgoDlg .jgo-vista > .jgo-res { min-height:36px; margin-top:4px; font-size:15px; }
+  #jgoDlg .jgo-res span { padding:4px 14px; }
+  #jgoDlg .jgo-jugar { margin-top:4px; }
+  #jgoDlg .jgo-jugar button { min-height:44px; padding-top:6px; padding-bottom:6px; font-size:16px; }
+  #jgoDlg .jgo-nota { display:none; }
 }
 @media (prefers-reduced-motion: reduce) { .jgo-confeti { display:none; } .jgo-carrete.gira .jgo-tira { filter:none; } }

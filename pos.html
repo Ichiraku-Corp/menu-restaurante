@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="pos.css?v=a94305be05">
 <link rel="stylesheet" href="shibu.css?v=b81abcd4cf">
 <link rel="stylesheet" href="tienda.css?v=19f643b399">
-<link rel="stylesheet" href="juegos.css?v=677e9e92d6">
+<link rel="stylesheet" href="juegos.css?v=d0f1cb4f6d">
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
 <script src="monitoreo.js?v=becf3892de"></script>
@@ -30,7 +30,7 @@
 <script src="pos-whatsapp.js?v=5f1daed24f" defer></script>
 <script src="pos-sinred.js?v=c8aa7eed62" defer></script>
 <script src="pos-caja.js?v=3beb7b6d3a" defer></script>
-<script src="pos-juegos.js?v=f2bf404528" defer></script>
+<script src="pos-juegos.js?v=a0dde0f3f0" defer></script>
 <script src="pos-shibu.js?v=a78ca9185e" defer></script>
 <script src="pos-tienda.js?v=2a98848eaf" defer></script>
 </head>
@@ -369,7 +369,7 @@
   <!-- Elegir juego -->
   <div class="jgo-menu" id="jgoMenu">
     <p class="jgo-apagado hidden" id="jgoApagado" role="status">Los juegos están apagados por hoy</p>
-    <div class="jgo-cards">
+    <div class="jgo-escena"><div class="jgo-cards">
       <button type="button" class="jgo-card carta" data-jgo="slot">
         <span class="carta-cab"><b>Tragamonedas</b><span class="carta-costo" title="Usa 1 ficha"><i class="jgo-moneda" aria-hidden="true"></i>1</span></span>
         <span class="carta-arte arte-slot" aria-hidden="true"><span class="maq"><span class="maq-luz"></span><span class="maq-ventana"><i>🍜</i><i>🐶</i><i>🍣</i></span><span class="maq-boca"></span></span><span class="maq-palanca"></span></span>
@@ -394,14 +394,14 @@
         <span class="carta-premios"><span><em>Ganas</em><strong>+1</strong></span><span><em>Blackjack</em><strong>+2</strong></span></span>
         <span class="carta-usar">Usar carta</span>
       </button>
-    </div>
+    </div></div>
     <p class="jgo-nota">Las fichas se ganan cumpliendo las misiones del día. Lo que sale en cada jugada lo decide el sistema.</p>
   </div>
   <!-- Tragamonedas -->
   <section class="jgo-vista hidden" id="jgoSlot" aria-labelledby="jgoSlotTit">
     <div class="jgo-vhead"><button type="button" class="jgo-volver" data-volver>Volver</button><h3 id="jgoSlotTit">Tragamonedas</h3>
       <p class="jgo-premios"><b>Premios:</b> 3 iguales = 3 puntos · 2 iguales = 1 punto</p></div>
-    <div class="jgo-maquina" id="jgoMaquina"><div class="jgo-carretes" id="jgoCarretes" role="group" aria-label="Carretes"></div></div>
+    <div class="jgo-escena"><div class="jgo-maquina" id="jgoMaquina"><div class="jgo-carretes" id="jgoCarretes" role="group" aria-label="Carretes"></div></div></div>
     <p class="jgo-res" id="jgoSlotRes" aria-live="polite"></p>
     <div class="jgo-jugar"><button type="button" class="primary big" id="jgoGirar">Girar (1 ficha)</button></div>
   </section>
@@ -409,7 +409,7 @@
   <section class="jgo-vista hidden" id="jgoRul" aria-labelledby="jgoRulTit">
     <div class="jgo-vhead"><button type="button" class="jgo-volver" data-volver>Volver</button><h3 id="jgoRulTit">Ruleta</h3>
       <p class="jgo-premios" id="jgoRulPremios"><b>Premios:</b> x1 = 1 punto · x2 = 2 puntos · x3 = 3 puntos · Shibu = nada</p></div>
-    <div class="jgo-rueda" id="jgoRuedaBox"></div>
+    <div class="jgo-escena"><div class="jgo-rueda" id="jgoRuedaBox"></div></div>
     <p class="jgo-res" id="jgoRulRes" aria-live="polite"></p>
     <div class="jgo-jugar"><button type="button" class="primary big" id="jgoRulGirar">Girar (1 ficha)</button></div>
   </section>
@@ -417,12 +417,12 @@
   <section class="jgo-vista hidden" id="jgoBj" aria-labelledby="jgoBjTit">
     <div class="jgo-vhead"><button type="button" class="jgo-volver" data-volver>Volver</button><h3 id="jgoBjTit">Blackjack</h3>
       <p class="jgo-premios"><b>Premios:</b> ganar = 1 punto · blackjack = 2 puntos · empate = te devuelve la ficha</p></div>
-    <div class="jgo-mesa" id="jgoMesa">
+    <div class="jgo-escena"><div class="jgo-mesa" id="jgoMesa">
       <div class="jgo-mazo" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="jgo-mano"><p class="jgo-mano-tit">Crupier <b id="jgoBjTotC"></b></p><div class="jgo-cartas" id="jgoBjC"></div></div>
       <p class="jgo-res" id="jgoBjRes" aria-live="polite"></p>
       <div class="jgo-mano"><p class="jgo-mano-tit">Tú <b id="jgoBjTotJ"></b></p><div class="jgo-cartas" id="jgoBjJ"></div></div>
-    </div>
+    </div></div>
     <div class="jgo-jugar">
       <button type="button" class="primary big" id="jgoRepartir">Repartir (1 ficha)</button>
       <button type="button" class="primary big hidden" id="jgoPedir">Pedir</button>
