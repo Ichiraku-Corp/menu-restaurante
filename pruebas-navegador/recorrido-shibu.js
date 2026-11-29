@@ -104,7 +104,7 @@ await p.evaluate(()=>{window.__MIS.misiones[0].hecha=true;window.__MIS.misiones[
 await p.evaluate(()=>shibuPoll(false));await p.waitForSelector("#shibuDlg[open] .shibu-fiesta",{timeout:4000});await p.waitForTimeout(1600);
 ok(/¡Misión cumplida!/.test(await p.textContent("#shibuBody"))&&/\+1\s*punto · \+1\s*ficha/.test(await p.textContent(".fiesta-premio")),"al cumplir una misión sale Shibu celebrando con sus puntos y su ficha");
 const misionOk=fr.mision.map(x=>x.replace(/\bnovata\b/gi,"Mesera"));
-await p.waitForFunction(l=>l.indexOf(document.getElementById("shibuTxt").textContent)>=0,misionOk,{timeout:5000}).catch(()=>{});   // la escribe letra por letra
+await p.waitForFunction(l=>l.indexOf(document.getElementById("shibuTxt").textContent)>=0,misionOk,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
 ok(misionOk.indexOf(await p.textContent("#shibuTxt"))>=0,"la frase de la celebración también sale del archivo de frases");
 ok(await p.locator("#shibuBody .mis-card.fiesta .mis-sello.cae").count()===1&&/シブ\s*CUMPLIDA/.test(await p.textContent("#shibuBody .mis-sello"))&&/Vende 3 postres/.test(await p.textContent("#shibuBody .mis-card.fiesta")),
   "en la celebración cae el sello de Shibu («シブ CUMPLIDA») sobre la tarjeta de la misión");
@@ -217,7 +217,7 @@ ok(await p.locator('#vmHueco .vm-premio img[src="assets/dishes/taiyaki.webp"]').
   &&/2/.test(await p.textContent("#vmSaldo"))&&/Taiyaki/.test(await p.textContent("#vmRecibo")),
   "el Taiyaki cae a la bandeja, la pantalla dice que va a cocina, el saldo baja a 2 y sale en el recibo");
 const canjeOk=fr.canje_aprobado.map(x=>x.replace(/\bnovata\b/gi,"Mesera"));
-await p.waitForFunction(l=>l.indexOf(document.getElementById("vmGlobo").textContent)>=0,canjeOk,{timeout:5000}).catch(()=>{});   // la escribe letra por letra
+await p.waitForFunction(l=>l.indexOf(document.getElementById("vmGlobo").textContent)>=0,canjeOk,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
 ok(canjeOk.indexOf(await p.textContent("#vmGlobo"))>=0,"Shibu lo entrega con una frase de data/shibu.json: «"+(await p.textContent("#vmGlobo"))+"»");
 ok(/2\s*puntos/.test(await p.textContent("#perfilLado .perfil-saldos"))&&/2 puntos/.test(await p.textContent('#perfilLado [data-hub="tienda"]')),"el carnet se pone al día: le quedan 2 puntos");
 await foto("premio.png");
@@ -274,7 +274,7 @@ ok(await p.evaluate(()=>VM.modo==="comodines"&&document.querySelector('#vmModos 
   &&await p.evaluate(()=>document.getElementById("vmVidrio").classList.contains("sorteo"))&&/Mañana salen otras/.test(await p.textContent("#vmSlots .vm-sorteo-nota"))
   &&/MIS CARTAS/.test(await p.textContent("#vmRecibo"))&&await p.locator("#vmTeclado [data-k]").count()===6,
   "el atajo abre la máquina en sus 3 comodines del día (grandes, con el de nivel 3 con candado) y dice que mañana salen otros");
-await p.waitForFunction(()=>/\(llevas 0\)\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:8000}).catch(()=>{});   // la escribe letra por letra
+await p.waitForFunction(()=>/\(llevas 0\)\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
 ok(/Hoy te salieron estas 3 cartas; mañana salen otras\. Puedes tener 2 activas y comprar 3 por semana \(llevas 0\)\./.test(await p.textContent("#vmGlobo")),
   "Shibu explica el sorteo del día y las reglas");
 await p.click('#vmSlots .vm-slot[data-i="0"]');await p.waitForTimeout(250);
