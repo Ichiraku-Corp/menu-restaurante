@@ -35,7 +35,8 @@ function reportHtml(d) {
 ${prev}<h1 style="font-size:22px;margin:0">Cierre de caja · Ichiraku Ramen</h1>
 <p style="color:#555;margin:4px 0 0">Apertura ${hh(s.opened_at)} (${he(s.opened_by)}) · Cierre ${hh(s.closed_at)} (${he(s.closed_by)}) · Tasa € BCV ${fm(d.rate)}</p>
 ${H("Resumen")}${table([], [["Pedidos cobrados", fq(t.orders)], ["Pedidos anulados", fq(t.cancelled)], ["Ventas con IVA (sin servicio)", "Ref " + fm(t.sales)],
-    ["Descuentos", "Ref " + fm(t.discounts)], ["Servicio 10 %", "Ref " + fm(t.service)], ["Delivery", "Ref " + fm(t.delivery)], ["<b>Total cobrado</b>", "<b>Ref " + fm(t.total) + "</b>"],
+    ["Descuentos", "Ref " + fm(t.discounts)], ...((d.canjes || []).length ? [["Canjes de la tarjeta de puntos", fq(d.canjes.length) + " (regalado Ref " + fm(d.canjes.reduce((a, x) => a + Number(x.valor || 0), 0)) + ")"]] : []),
+    ["Servicio 10 %", "Ref " + fm(t.service)], ["Delivery", "Ref " + fm(t.delivery)], ["<b>Total cobrado</b>", "<b>Ref " + fm(t.total) + "</b>"],
     ["Fondo inicial", "$ " + fm(s.opening_usd) + " · Bs " + fm(s.opening_bs)]], [1])}
 ${H("Métodos de pago y arqueo")}${table(["Método", "Pagos", "Monto", "En Ref", "Esperado en caja", "Contado", "Diferencia"], methods, [1, 2, 3, 4, 5, 6])}
 ${d.yummy_mes && Number(d.yummy_mes.ref) > 0 ? `<p style="margin:8px 0 0">Yummy en lo que va de mes: <b>Ref ${fm(d.yummy_mes.ref)}</b> (${fq(d.yummy_mes.pedidos)} ${Number(d.yummy_mes.pedidos) === 1 ? "pedido" : "pedidos"}), por cobrarle a Yummy.</p>` : ""}
@@ -66,6 +67,8 @@ ${H("Por hora")}${table(["Hora", "Pedidos", "Total"], (d.hours || []).map((x) =>
 ${H("Platos vendidos")}${table(["Plato", "Cantidad", "Ventas"], (d.dishes || []).map((x) => [he(x.name + (x.variant ? " " + x.variant : "")), fq(x.qty), "Ref " + fm(x.amount)]), [1, 2])}
 ${H("Anulaciones de platos")}${table(["Pedido", "Plato", "Monto", "Quién", "Motivo"], (d.voids || []).map((x) => [he(x.order), fq(x.qty) + " " + he(x.item), "Ref " + fm(x.amount), he(x.by), he(x.reason)]), [2])}
 ${H("Descuentos")}${table(["Pedido", "Monto", "Quién", "Motivo"], (d.discounts || []).map((x) => [he(x.order), "Ref " + fm(x.amount), he(x.by), he(x.reason)]), [1])}
+${H("Canjes de la tarjeta de puntos (Ref 0)")}${table(["Hora", "Pedido", "Cliente", "Premio", "Valía", "Quién"], (d.canjes || []).map((x) => [hh(x.at), he(x.order),
+    x.client ? he(x.client) : "<i>sin cliente</i>", he(x.premio), "Ref " + fm(x.valor), he(x.by || "—")]), [4])}
 ${(d.premios || []).length ? H("Premios de misiones (Ref 0)") + table(["Quién", "Premio", "Valor en la carta"], d.premios.map((x) => [he(x.quien), fq(x.qty) + " " + he(x.premio), "Ref " + fm(x.valor)]), [2]) : ""}
 ${H("Pedidos anulados")}${table(["Pedido", "Quién", "Motivo"], (d.cancelled || []).map((x) => [he(x.order), he(x.by), he(x.reason)]), [])}
 ${H("Detalle de cada pedido")}${table(["Pedido", "Hora", "Mesera / Caja", "Platos", "Pagos", "Total"], (d.orders || []).map((x) => [he(x.label) + (x.status === "anulada" ? " <i>(anulado)</i>" : ""),

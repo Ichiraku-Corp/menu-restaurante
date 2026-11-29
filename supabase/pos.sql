@@ -1727,6 +1727,15 @@ language sql stable security definer set search_path = public as $$
               from public.pos_items i, s where i.status = 'anulado' and i.voided_at between s.opened_at and coalesce(s.closed_at, now())),
     'discounts', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(id), 'amount', discount, 'reason', discount_reason, 'by', public.pos_emp_name(discount_by))), '[]'::jsonb)
                   from o where discount > 0 and status = 'cobrada'),
+    -- Canjes de la tarjeta de puntos (dueño, 29/11): qué se regaló, cuánto valía, a qué cliente y quién lo hizo
+    'canjes', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(c.order_id), 'premio', c.premio, 'valor', c.valor,
+                 'client', (select cu.name || coalesce(' (' || cu.doc_id || ')', '') from o join public.customers cu on cu.id = o.customer_id where o.id = c.order_id),
+                 'by', public.pos_emp_name(l.employee_id), 'at', coalesce(l.at, c.closed_at)) order by coalesce(l.at, c.closed_at)), '[]'::jsonb)
+               from (select i.order_id, min(o.closed_at) closed_at, round(sum(i.qty * (i.canje ->> 'precio')::numeric), 2) valor,
+                            string_agg(trim_scale(i.qty)::text || ' ' || i.name || case when i.variant <> '' then ' ' || i.variant else '' end, ', ' order by i.id) premio
+                     from it i join o on o.id = i.order_id where i.canje is not null and i.status <> 'anulado' and o.status = 'cobrada' group by i.order_id) c
+               left join lateral (select x.employee_id, x.at from public.pos_log x where x.action = 'canje_tarjeta' and x.order_id = c.order_id
+                                  order by x.at desc, x.id desc limit 1) l on true),
     'cancelled', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(id), 'reason', void_reason, 'by', public.pos_emp_name(closed_by))), '[]'::jsonb)
                   from o where status = 'anulada'),
     'cashiers', (select coalesce(jsonb_agg(jsonb_build_object('name', n, 'method', m, 'count', c, 'amount', a, 'amount_ref', ar) order by n, ar desc), '[]'::jsonb)

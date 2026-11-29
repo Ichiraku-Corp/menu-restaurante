@@ -5,6 +5,7 @@
 --  · Platos anulados después de ir a cocina: uno caro (Ref 20 o más) o el tercero del día.
 --  · Descuentos grandes: Ref 15 o más, o más del 25 % de la cuenta.
 --  · La laptop de caja sin conectarse 15 minutos con la caja abierta.
+--  · Más de 2 canjes de la tarjeta de puntos en un turno (cada uno de más vuelve a avisar).
 --  Van por la misma cola de correos del cierre (pos_reports): las envía el servidor (función «correo») y,
 --  de respaldo, la laptop. La de «laptop sin conexión» solo la puede enviar el servidor (necesita las
 --  claves del correo en Supabase → Edge Functions → Secrets).
@@ -112,7 +113,33 @@ drop trigger if exists alerta_descuento on public.pos_orders;
 create trigger alerta_descuento after update of discount on public.pos_orders for each row execute function public.alerta_descuento();
 revoke execute on function public.alerta_descuento() from anon, public, authenticated;
 
--- 4) Laptop sin conexión con la caja abierta (se revisa cada 5 minutos)
+-- 4) Canjes de la tarjeta de puntos: más de 2 en el turno (dueño, 29/11). Cada canje de más vuelve a avisar, con la lista de
+--    todos los del turno (hora, cuenta, premio, lo que valía y quién lo hizo). Sin caja abierta se cuentan los del día.
+create or replace function public.alerta_canje() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare desde timestamptz; n int; lista text[];
+begin
+  select opened_at into desde from public.pos_sessions where status = 'abierta' limit 1;
+  desde := coalesce(desde, date_trunc('day', now() at time zone 'America/Caracas') at time zone 'America/Caracas');
+  select count(*), array_agg(public.pos_hora(l.at) || ' · ' || coalesce(public.pos_order_label(l.order_id), '—') || ' · ' ||
+                             coalesce((select string_agg(trim_scale((e ->> 'cantidad')::numeric)::text || ' ' || (e ->> 'plato'), ', ')
+                                       from jsonb_array_elements(case when jsonb_typeof(l.detail -> 'platos') = 'array' then l.detail -> 'platos' else '[]'::jsonb end) e),
+                                      l.detail ->> 'premio', '—') ||
+                             ' · valía Ref ' || public.pos_dinero(coalesce((l.detail ->> 'valor')::numeric, 0)) || ' · ' || coalesce(public.pos_emp_name(l.employee_id), '—')
+                             order by l.at, l.id)
+    into n, lista
+  from public.pos_log l where l.action = 'canje_tarjeta' and l.at >= desde;
+  if n > 2 then
+    perform public.pos_alerta('canjes-' || extract(epoch from desde)::bigint || '-' || n,
+      'Ya van ' || n || ' canjes de la tarjeta de puntos en este turno', lista);
+  end if;
+  return null;
+end $$;
+drop trigger if exists alerta_canje on public.pos_log;
+create trigger alerta_canje after insert on public.pos_log for each row when (new.action = 'canje_tarjeta') execute function public.alerta_canje();
+revoke execute on function public.alerta_canje() from anon, public, authenticated;
+
+-- 5) Laptop sin conexión con la caja abierta (se revisa cada 5 minutos)
 create or replace function public.pos_alertas_revisar() returns void
 language plpgsql security definer set search_path = public as $$
 declare visto timestamptz; abiertos int;

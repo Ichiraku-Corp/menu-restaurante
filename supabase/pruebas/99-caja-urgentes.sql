@@ -47,3 +47,57 @@ select prueba.ok(:'emparejo'::boolean and (select verified_how = 'auto' and inco
 select prueba.ok(not exists (select 1 from jsonb_array_elements(public.pos_session_report(:ses) -> 'manual') x where x ->> 'reference' = '123'),
   'y ya no sale como confirmado a mano en el correo');
 rollback;
+
+-- ---------------------------------------------------------------- c3 · canjes de la tarjeta en el correo y aviso si pasan de 2
+-- Antes: con el PIN de cajera se dejaban platos en Ref 0 todas las veces que quisiera, sin aviso y sin salir en el correo.
+begin;
+select (select id from public.employees where name = 'Cajera Prueba') caja, (select id from public.employees where name = 'Mesera Prueba') mesera,
+       (select id from public.dishes where name = 'Limonada rosa') limonada \gset
+update public.gestion_settings set alert_emails = 'alertas@prueba.test';
+update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';   -- un turno nuevo, solo con estos canjes
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_cash_open(:caja, '1111', 0, 0) as ses \gset
+-- Tres cuentas seguidas con 2 limonadas canjeadas, cobradas en Ref 0
+select public.pos_open(:mesera, '2222', null, 'Canje 1') as k1 \gset
+select public.pos_add(:mesera, '2222', :k1, jsonb_build_array(jsonb_build_object('dish_id', :limonada, 'qty', 2)));
+select public.pos_send(:mesera, '2222', :k1);
+reset role;
+select id as l1 from public.pos_items where order_id = :k1 \gset
+set role authenticated;
+select public.pos_canje(:caja, '1111', :k1, jsonb_build_array(jsonb_build_object('id', :l1, 'qty', 2))) ->> 'valor' as v1 \gset
+select public.pos_pay(:caja, '1111', :k1, '[]'::jsonb) ->> 'closed' as c1 \gset
+select public.pos_open(:mesera, '2222', null, 'Canje 2') as k2 \gset
+select public.pos_add(:mesera, '2222', :k2, jsonb_build_array(jsonb_build_object('dish_id', :limonada, 'qty', 2)));
+select public.pos_send(:mesera, '2222', :k2);
+reset role;
+select id as l2 from public.pos_items where order_id = :k2 \gset
+set role authenticated;
+select public.pos_canje(:caja, '1111', :k2, jsonb_build_array(jsonb_build_object('id', :l2, 'qty', 2)));
+select public.pos_pay(:caja, '1111', :k2, '[]'::jsonb);
+reset role;
+select prueba.ok(not exists (select 1 from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' like 'canjes-%'),
+  'con 2 canjes en el turno todavía no se avisa al dueño');
+set role authenticated;
+select public.pos_open(:mesera, '2222', null, 'Canje 3') as k3 \gset
+select public.pos_add(:mesera, '2222', :k3, jsonb_build_array(jsonb_build_object('dish_id', :limonada, 'qty', 2)));
+select public.pos_send(:mesera, '2222', :k3);
+reset role;
+select id as l3 from public.pos_items where order_id = :k3 \gset
+set role authenticated;
+select public.pos_canje(:caja, '1111', :k3, jsonb_build_array(jsonb_build_object('id', :l3, 'qty', 2)));
+select public.pos_pay(:caja, '1111', :k3, '[]'::jsonb);
+reset role;
+select prueba.ok(:'c1'::boolean and (select count(*) from public.pos_orders where id in (:k1, :k2, :k3) and status = 'cobrada') = 3,
+  'las tres cuentas con canje se cobran en Ref 0');
+select data as al from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' like 'canjes-%' order by id desc limit 1 \gset
+select prueba.ok(:'al'::jsonb ->> 'titulo' = 'Ya van 3 canjes de la tarjeta de puntos en este turno'
+                 and jsonb_array_length(:'al'::jsonb -> 'lineas') = 3
+                 and (:'al'::jsonb -> 'lineas' ->> 2) like '%2 Limonada rosa · valía Ref 4,00 · Cajera%',
+  'al tercer canje del turno le llega un aviso al dueño con la lista (cuenta, premio, lo que valía y quién)');
+select public.pos_session_report(:ses) as rep \gset
+select prueba.ok(jsonb_array_length(:'rep'::jsonb -> 'canjes') = 3
+                 and (select bool_and((x ->> 'valor')::numeric = 4 and x ->> 'premio' = '2 Limonada rosa' and x ->> 'by' like 'Cajera%')
+                      from jsonb_array_elements(:'rep'::jsonb -> 'canjes') x),
+  'el correo del cierre trae los 3 canjes: qué se regaló, cuánto valía (Ref 4 cada uno) y quién lo hizo');
+rollback;
