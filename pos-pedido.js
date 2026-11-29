@@ -33,8 +33,8 @@ var attLost = null;
 function attBeat() {
   if (!U || !cur.order || document.hidden || attOff()) return;
   if (attLost) { attClose(); return; }
-  var id = cur.order;
-  attCall(id, false).then(function (r) { if (r && r.ok === false && cur.order === id) { attLost = r; attClose(); } }).catch(function () { /* sin señal: se reintenta */ });
+  var id = cur.order, u = U;
+  attCall(id, false).then(function (r) { if (r && r.ok === false && cur.order === id) { attLost = r; attClose(); } }).catch(function (e) { pinViejo(e, u); /* sin señal: se reintenta */ });
 }
 function attClose() {
   if (!attLost || !cur.order) { attLost = null; return; }
@@ -74,10 +74,12 @@ function showOrder(id) {
 }
 function loadOrder() {
   if (!cur.order) return Promise.resolve();
-  return q(sb.rpc("pos_order", { p_order: cur.order })).then(function (d) {
+  var id = cur.order;
+  return q(sb.rpc("pos_order", { p_order: id })).then(function (d) {
+    if (cur.order !== id) return;   // ya se pasó a otra mesa: esta respuesta (lenta) es de la anterior
     if (!d || d.status !== "abierta") { toast(d ? "Este pedido ya se cerró" : "Pedido no encontrado"); goTables(); return; }
     cur.data = d; drawTicket();
-  }).catch(fail);
+  }).catch(function (e) { if (cur.order === id) fail(e); });
 }
 setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen()) loadOrder(); }, 6000);
 $("back").addEventListener("click", function () {
@@ -397,14 +399,24 @@ $("lines").addEventListener("click", function (e) {
 });
 
 var sending = false;
+// Recordatorio: si la comanda lleva ramen y en la cuenta no hay postre, al enviarla se recuerda ofrecerlo (sin preguntar nada)
+function catDe(dishId) {
+  var d = (MENU.dishes || []).find(function (x) { return x.id === dishId; }), c = d && (MENU.cats || []).find(function (x) { return x.id === d.category_id; });
+  return c ? c.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() : "";
+}
+function postreAviso(items) {
+  var ya = cur.data ? cur.data.items.filter(function (i) { return i.status !== "anulado"; }) : [];
+  var comanda = items.concat(ya.filter(function (i) { return i.status === "pendiente"; }));
+  return comanda.some(function (i) { return /ramen/.test(catDe(i.dish_id)); }) && !items.concat(ya).some(function (i) { return /postre|dulce/.test(catDe(i.dish_id)); });
+}
 $("send").addEventListener("click", function () {
   if (sending) return; sending = true; $("send").disabled = true;
-  var items = cartItems();
+  var items = cartItems(), postre = postreAviso(items);
   (items.length ? rpc("pos_add", { p_order: cur.order, p_items: items }) : Promise.resolve())
     .then(function () { cur.cart = []; return rpc("pos_send", { p_order: cur.order }); })
     .then(function (n) {
       if (n) campanita();
-      toast(n ? "Enviado a cocina (" + n + ")" : "Nada que enviar");
+      toast(n ? "Enviado a cocina (" + n + ")" + (postre ? " · ¿Le ofreciste postre? 🍮" : "") : "Nada que enviar");
       try { if (n && typeof shibuPronto === "function") shibuPronto(); } catch (e) { console.error(e); }   // las misiones avanzan: Shibu avisa enseguida
       return loadOrder();
     })

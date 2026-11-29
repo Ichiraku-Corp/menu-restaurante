@@ -126,7 +126,7 @@ function shibuPoll(alEntrar) {
     else if ((e.nuevos || []).length || shibuTopPendiente(e)) shibuCuandoLibre(shibuSiguiente);
     shibuHubAlDia();
     shibuTabRedibuja();
-  }).catch(function () {});
+  }).catch(function (e) { if (U && U.id === quien) pinViejo(e, U); });
 }
 function shibuTopPendiente(e) { var p = e && e.top_premio; return p && !SHIBU.topVisto[p.id] ? p : null; }
 // Lo que queda por celebrar: primero el premio del Top maid del mes, después las misiones cumplidas

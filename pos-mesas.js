@@ -99,6 +99,9 @@ function drawBanners() {
   if (!ST.rate) h += '<div class="banner warn">No hay tasa del euro BCV. Escríbela en «Caja» para poder cobrar en bolívares.</div>';
   if (ST.printer_oldest && Date.now() - new Date(ST.printer_oldest).getTime() > 60000)
     h += '<div class="banner">La impresión está atrasada (' + ST.printer_backlog + ' pendientes). Revisa que la laptop de caja y su puente de impresión estén encendidos.</div>';
+  // Una impresora que falla no frena a las demás, y las comandas de cocina no se pierden: esperan en la cola y salen solas
+  if (num(ST.printer_error)) h += '<div class="banner alert" id="prnBanner"><b>⚠ Impresora:</b> ' + esc(ST.printer_error_msg || "no imprime") +
+    '. Revisa que esté encendida y con papel: las comandas de cocina esperan y salen solas cuando vuelva.<span class="grow"></span><button type="button" id="prnRetry">Reimprimir lo que no salió</button></div>';
   var unv = ST.unverified || [];
   if (unv.length && U && U.charge) h += '<div class="banner alert"><b>⚠ Pagos sin confirmar (' + unv.length + "):</b> no aparecieron en la plataforma. Revísalos en el teléfono.<ul>" + unv.map(function (x) {
     return "<li>" + esc(x.label) + " · " + (x.method === "paypal" ? "PayPal" : "Binance") + " " + nf2.format(num(x.amount)) + (x.reference ? " · ref. " + esc(x.reference) : "") + " · " + esc(x.by || "") + " · " + ago(x.at) +
@@ -118,6 +121,11 @@ function drawBanners() {
   $("banners").innerHTML = h;
   var wb = $("waBanner"); if (wb) wb.onclick = function () { waOpen("orders"); };
   var sbtn = $("alertsSeen"); if (sbtn) sbtn.onclick = function () { rpc("pos_alerts_seen").then(refreshState).catch(fail); };
+  var pbtn = $("prnRetry"); if (pbtn) pbtn.onclick = function () {
+    pbtn.disabled = true;
+    rpc("pos_print_retry").then(function (n) { toast(n ? "Se vuelve a imprimir lo que no salió (" + n + ")" : "No hay nada por reimprimir"); return refreshState(); })
+      .catch(function (e) { pbtn.disabled = false; fail(e); });
+  };
   document.querySelectorAll("#banners [data-verify]").forEach(function (b) { b.onclick = function () {
     if (!confirm("¿Confirmas que viste este pago en tu teléfono (PayPal/Binance) y llegó completo?")) return;
     rpc("pos_payment_verify", { p_payment: Number(b.dataset.verify) }).then(function () { toast("Pago confirmado"); return refreshState(); }).catch(fail);
@@ -128,7 +136,8 @@ function drawBanners() {
 var META = null;
 function loadMeta() {
   if (!U || !U.charge) { META = null; return; }
-  rpc("pos_meta").then(function (m) { META = m; if (ST && !$("tablesView").classList.contains("hidden")) drawTables(); }).catch(function () { /* sin la meta, la caja sigue igual */ });
+  var u = U;
+  rpc("pos_meta").then(function (m) { META = m; if (ST && !$("tablesView").classList.contains("hidden")) drawTables(); }).catch(function (e) { pinViejo(e, u); /* sin la meta, la caja sigue igual */ });
 }
 setInterval(function () { if (U && U.charge && !document.hidden) loadMeta(); }, 60000);
 function metaTile() {
@@ -142,6 +151,7 @@ function metaTile() {
 function goTables(noSoltar) {
   // Al volver al mapa, la mesa queda libre de inmediato (salvo que ya la haya tomado otra persona)
   if (cur.order && noSoltar !== true && U && !attOff()) rpc("pos_soltar", { p_order: cur.order, p_device: attDev() }).catch(function () {});
+  if (typeof SR !== "undefined") SR.dudoso = null;   // un envío sin respuesta solo se reintenta con el mismo número desde la misma mesa
   cur.order = null; cur.data = null; cur.cart = [];
   show("orderView", false); show("tablesView", true); syncBars();
   window.scrollTo(0, 0);   // el mapa empieza arriba: así se ven los avisos (mesas esperando, impresora…)
