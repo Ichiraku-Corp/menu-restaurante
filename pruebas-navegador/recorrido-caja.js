@@ -184,7 +184,11 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     const pie = await page.evaluate(() => { const r = document.getElementById("payOk").getBoundingClientRect(); return r.bottom <= window.innerHeight && r.top >= 0; });
     ok(pie, "«Confirmar cobro» queda a la vista en la tablet sin tener que bajar");
     await page.click('#payMethods [data-m="zelle"]'); await page.waitForTimeout(250);
-    const visto = await page.evaluate(() => { const l = [...document.querySelectorAll("#payLines .pay")].pop().getBoundingClientRect(), f = document.querySelector("#payDlg .payfoot").getBoundingClientRect(); return l.bottom <= f.top + 1 && l.top >= 0; });
+    // Con el pie debajo (pantallas angostas) el pago queda encima de él; con el cobro en dos columnas (d4) el pie va en la de la
+    // derecha y no se cruzan. En los dos casos el pago se ve entero: nada lo tapa ni lo recorta.
+    const visto = await page.evaluate(() => { const e = [...document.querySelectorAll("#payLines .pay")].pop(), l = e.getBoundingClientRect(), f = document.querySelector("#payDlg .payfoot").getBoundingClientRect();
+      const tapa = l.left < f.right && f.left < l.right && l.top < f.bottom && f.top < l.bottom - 1, encima = (x, y) => e.contains(document.elementFromPoint(x, y));
+      return !tapa && l.top >= 0 && l.bottom <= window.innerHeight && encima(l.left + 12, l.top + 6) && encima(l.left + 12, l.bottom - 6); });
     ok(visto, "el pago recién añadido queda a la vista, sin quedar tapado por el pie fijo");
     await page.locator("#payLines .pay").last().locator(".del").click();
     await page.setViewportSize({ width: 1180, height: 900 });

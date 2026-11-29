@@ -36,6 +36,20 @@ de caja**. La factura fiscal se hace a mano hasta que llegue la factura electró
   meseras, horas, platos, anulaciones, descuentos y cada pedido) a los correos de Gestión → Ventas →
   Ajustes. Necesita en `config.json` una cuenta de Gmail con **contraseña de aplicación** (`correo`).
 - La tablet se **bloquea** sola a los 3 minutos sin uso.
+
+## Cómo se ve (pensado primero para la Fire HD 8 acostada, 962×601)
+
+- **Mapa de mesas:** los avisos van en pastillas cortas de una línea («Caja cerrada» solo lo ve quien cobra), el resumen
+  de caja en una franja y las mesas en 7 columnas: se ven las 20 de Feria sin bajar. Colores: comiendo en blanco,
+  pidió la cuenta en Oro con los minutos grandes, platos listos con franja verde arriba y platos sin enviar con borde
+  naranja. En el teléfono, 3 columnas.
+- **«Listo en cocina»:** una barra fina a lo ancho, pegada abajo (en el teléfono, encima de la barra de abajo); mientras
+  se ve, la pantalla le deja su lugar y no tapa «Precuenta» ni ninguna mesa.
+- **Pedido:** totales en 2 renglones, «Enviar a cocina» a lo ancho con «Precuenta» y «⋯» debajo, y la carta en 3 columnas.
+- **Cobro:** una ventana ancha en dos columnas: a la izquierda métodos, pagos y billetes; a la derecha, fijos, el total,
+  lo pagado, el vuelto y «Confirmar cobro» grande. En pantallas angostas sigue en una columna, como antes.
+- **Caja:** pantalla completa, igual que Mi perfil; en «Cerrar caja», los pasos a la izquierda y el conteo entero a la derecha.
+- **Cerrar:** todas las ventanas se cierran con el mismo botón «× Cerrar», arriba a la derecha y de 44 px.
 - Necesita internet. Si se cae, se anota en papel y se carga al volver.
 
 ## Instalación (una sola vez)

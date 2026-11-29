@@ -331,7 +331,7 @@ function drawTicket() {
   function cartLine(c, ix, sub) {
     return '<div class="line new' + (sub ? " sub" : "") + '" data-cart="' + ix + '"><span class="qty"><button type="button" data-dec aria-label="Uno menos">−</button><b>' + c.qty + '</b><button type="button" data-inc aria-label="Uno más">+</button></span><span class="t"><span>' + (sub || (c.para && c.para.item) ? "+ " + (emojiOf(c.dish) ? emojiOf(c.dish) + " " : "") : "") + esc(c.dish.name) + (c.variant ? " " + esc(c.variant) : "") + "</span>" +
       (c.para && c.para.item ? '<small class="para">para ' + esc(c.para.label) + "</small>" : "") +
-      (c.option ? "<small>" + esc(c.option) + "</small>" : "") + (c.notes ? "<small>» " + esc(c.notes) + "</small>" : "") + (promoOf(c.dish) ? '<small class="promo">' + esc(promoTxt(promoOf(c.dish))) + "</small>" : "") + '<small>nuevo, sin enviar · toca para ' + (c.notes ? "cambiar la nota" : "agregar nota") + '</small></span><span class="p">' +
+      (c.option ? "<small>" + esc(c.option) + "</small>" : "") + (c.notes ? "<small>» " + esc(c.notes) + "</small>" : "") + (promoOf(c.dish) ? '<small class="promo">' + esc(promoTxt(promoOf(c.dish))) + "</small>" : "") + '<small>nuevo · toca para ' + (c.notes ? "cambiar la nota" : "poner nota") + '</small></span><span class="p">' +
       ref(c.qty * priceOf(c.dish, c.variant)) + "</span></div>";
   }
   cur.cart.forEach(function (c, ix) {
@@ -347,13 +347,15 @@ function drawTicket() {
   var t = d.totals, cartSum = cur.cart.reduce(function (s, c) { return s + c.qty * (priceOf(c.dish, c.variant) + (c.extras || []).reduce(function (s2, x) { return s2 + priceOf(x, ""); }, 0)); }, 0), rate = ST && ST.rate;
   var sub = num(t.subtotal) + cartSum, disc = Math.min(num(t.discount), sub), svc = Math.round((sub - disc) * num(d.service_pct)) / 100, dl = num(t.delivery), tot = sub - disc + svc + dl, paid = num(t.paid);
   cur.due = tot - paid;
-  $("totals").innerHTML = '<div class="tot"><span>Subtotal</span><span>' + ref(sub) + "</span></div>" +
-    (disc ? '<div class="tot"><span>Descuento' + (d.discount_reason ? " (" + esc(d.discount_reason) + ")" : "") + "</span><span>−" + ref(disc) + "</span></div>" : "") +
-    (svc ? '<div class="tot"><span>Servicio ' + num(d.service_pct) + " %</span><span>" + ref(svc) + "</span></div>" : "") +
-    (dl ? '<div class="tot"><span>Delivery</span><span>' + ref(dl) + "</span></div>" : "") +
-    '<div class="tot big"><span>Total</span><span>' + ref(tot) + "</span></div>" +
-    (paid ? '<div class="tot"><span>Abonado</span><span>−' + ref(paid) + '</span></div><div class="tot big"><span>Falta</span><span>' + ref(tot - paid) + "</span></div>" : "") +
-    (rate ? '<div class="tot muted"><span>En bolívares</span><span>' + bs(Math.round((tot - paid) * rate * 100) / 100) + "</span></div>" : "") +
+  // Totales en 2 renglones (d2): el detalle chico en uno y lo que se cobra, grande, con su equivalente en Bs al lado
+  var mini = ["<span>Subtotal <b>" + ref(sub) + "</b></span>"];
+  if (disc) mini.push("<span>Descuento" + (d.discount_reason ? " (" + esc(d.discount_reason) + ")" : "") + " <b>−" + ref(disc) + "</b></span>");
+  if (svc) mini.push("<span>Servicio " + num(d.service_pct) + " % <b>" + ref(svc) + "</b></span>");
+  if (dl) mini.push("<span>Delivery <b>" + ref(dl) + "</b></span>");
+  if (paid) mini.push("<span>Total <b>" + ref(tot) + "</b></span>", "<span>Abonado <b>−" + ref(paid) + "</b></span>");
+  $("totals").innerHTML = '<div class="tot mini">' + mini.join("") + "</div>" +
+    '<div class="tot big"><span>' + (paid ? "Falta" : "Total") + "</span><span>" + ref(tot - paid) +
+    (rate ? '<small title="En bolívares">' + bs(Math.round((tot - paid) * rate * 100) / 100) + "</small>" : "") + "</span></div>" +
     (splitN(d) ? '<div class="psum">' + (d.split_totals || []).map(function (x) {
       var okp = x.person > 0 && num(x.paid) >= num(x.total) - 0.02 && num(x.total) > 0;
       return '<span style="--pc:' + pcol(x.person) + '"><i class="pdot' + (x.person ? "" : " none") + '"></i>' + (x.person ? "P" + x.person : "Sin asignar") + " " + ref(x.total) + (okp ? " ✓" : "") + "</span>";

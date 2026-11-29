@@ -48,7 +48,10 @@ await p.click('#cats button:has-text("Entradas")');await p.click('#dishes button
 await p.click("#pay");await p.waitForTimeout(300);await cliente();await p.click('#payMethods [data-m="efectivo_usd"]');await p.waitForTimeout(200);
 const sinVuelto=await p.isHidden("#changeBox");
 await p.$eval('#payLines [data-bill="20"]',x=>x.click());await p.waitForTimeout(250);
-const vis=await p.evaluate(()=>{const l=document.querySelector("#payLines .pay").getBoundingClientRect(),f=document.querySelector("#payDlg .payfoot").getBoundingClientRect();return l.bottom<=f.top+1;});
+// (con el pie debajo, el pago queda encima de él; con el cobro en dos columnas —d4— el pie va a la derecha y no se cruzan; el pago se ve entero)
+const vis=await p.evaluate(()=>{const e=document.querySelector("#payLines .pay"),l=e.getBoundingClientRect(),f=document.querySelector("#payDlg .payfoot").getBoundingClientRect();
+  const tapa=l.left<f.right&&f.left<l.right&&l.top<f.bottom&&f.top<l.bottom-1,encima=(x,y)=>e.contains(document.elementFromPoint(x,y));
+  return !tapa&&l.top>=0&&l.bottom<=innerHeight&&encima(l.left+12,l.top+6)&&encima(l.left+12,l.bottom-6);});
 ok(sinVuelto&&await p.isVisible("#changeBox")&&vis,"en la tablet, al aparecer «¿Cómo le das el vuelto?» el pago sigue a la vista (no lo tapa el pie)");
 await p.click("#payCancel");
 // Promoción de hoy (Gestión): la caja muestra el precio con la promo y el servidor lo cobra así

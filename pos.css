@@ -768,3 +768,214 @@ header { flex-wrap:wrap; row-gap:6px; }
   #btnShibu small { font-size:13px; color:var(--ink); }
 }
 @media (max-width: 430px) { header .rate, header .brand { display:none; } #btnUser .quien { max-width:8ch; } }
+
+/* ================================================================ Revisión de diseño (aprobada por el dueño): «que todo se vea
+   ordenado y en su lugar», pensado primero para la Fire acostada (962×601) */
+
+/* d14 · Un mismo botón para cerrar cada ventana: «× Cerrar», arriba a la derecha, de 44 px */
+.xcerrar { flex:none; min-height:44px; padding:6px 16px 6px 12px; gap:6px; border-radius:999px; border:2px solid var(--ink); background:#fff; color:var(--ink);
+  font:800 15px/1 var(--font); box-shadow:2px 3px 0 var(--ink); white-space:nowrap; }
+.xcerrar::before { content:"×" / ""; font-size:25px; font-weight:600; line-height:.7; }
+.xcerrar:active:not(:disabled) { transform:translate(2px, 2px); box-shadow:0 1px 0 var(--ink); }
+.xcerrar svg { display:none; }
+#perfilDlg .hub-cerrar.xcerrar { top:12px; right:16px; bottom:auto; left:auto; width:auto; padding:6px 13px 6px 9px; gap:4px; font-size:15px; border-radius:999px; box-shadow:2px 3px 0 var(--ink); }
+dialog > .row.between:first-child { align-items:center; gap:10px; }
+/* En el teléfono acostado «Cerrar» ya no va arriba de la barra de Mi perfil: la barra empieza arriba */
+@media (min-width: 761px) and (max-height: 480px), (orientation: landscape) and (max-height: 480px) and (min-width: 600px) { #perfilDlg .hub-lado { padding-top:10px; } }
+:root { --oro:#FFC928; --rn:0px; }
+
+/* d7 · «Listo en cocina»: una barra fina a lo ancho, pegada abajo (ya no una tarjeta flotante que tapaba «Precuenta» y
+   mesas). Mientras se ve, la página le deja su lugar (rn-on): nada queda debajo de ella. */
+#readyNote { left:0; right:0; bottom:0; width:auto; max-width:none; min-height:46px; transform:translateY(110%); justify-content:center; gap:10px;
+  padding:6px 16px calc(6px + env(safe-area-inset-bottom, 0px)); border-radius:0; border-width:2.5px 0 0; border-color:var(--ok); box-shadow:0 -6px 18px rgba(27,45,107,.18); }
+#readyNote.show { transform:none; }
+#readyNote .rn { font-size:20px; }
+body.rn-on { --rn:50px; }
+body.rn-on main { padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 860px) {
+  body.has-bar #readyNote { bottom:calc(66px + env(safe-area-inset-bottom, 0px)); padding-bottom:6px; }
+  body.has-bar.rn-on main { padding-bottom:calc(134px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 861px) and (max-height: 760px) { .ticket { max-height:calc(100vh - 148px - var(--rn)); } }
+
+/* d1 · Avisos en pastillas cortas, en una línea (los que traen una lista o un botón siguen a lo ancho) */
+#banners:not(:empty) { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+#banners .banner { display:flex; margin:0; padding:6px 14px; min-height:36px; border-radius:999px; font-size:14px; gap:6px; box-shadow:2px 2px 0 var(--ink); }
+#banners .banner.alert { flex:1 1 100%; border-radius:16px; }
+@media (max-width: 560px) { #banners .banner { display:block; min-height:0; padding:6px 12px; border-radius:14px; font-size:13px; } }
+/* d1 · El resumen de caja en una franja: cada dato en su pastilla y la meta con su barra al final */
+@media (min-width: 561px) {
+  .summary { flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+  .summary .s { flex:none; flex-direction:row; align-items:baseline; gap:7px; min-width:0; padding:5px 12px; border-radius:999px; box-shadow:2px 2px 0 var(--ink); white-space:nowrap; }
+  .summary .s span { font-size:10px; letter-spacing:.06em; }
+  .summary .s b { font-size:16px; }
+  .summary .s.meta { flex:1 1 auto; align-items:center; overflow:hidden; }
+  .summary .s.meta small { font-size:11px; }
+  .summary .s.meta .bar { flex:1 1 60px; min-width:40px; height:10px; margin:0 0 0 2px; }
+}
+@media (min-width: 861px) { .summary { flex-wrap:nowrap; } }
+
+/* d6 · Mapa: que lo urgente resalte. «Comiendo» (lo más común) en blanco; «Pidió la cuenta» en Oro con los minutos grandes;
+   platos listos con una franja verde arriba; platos sin enviar con borde naranja */
+#areaBody .tables button.busy { background:#fff; }
+#areaBody .tables button.bill { background:var(--oro); }
+#areaBody .tables button.bill .st, #areaBody .tables button.bill small { color:var(--ink); }
+.tables button .cuenta { display:block; font-size:22px; font-weight:900; letter-spacing:-.02em; line-height:1.05; color:var(--ink); white-space:nowrap; }
+.tables button .cuenta::before { content:"⏱ " / ""; font-size:.8em; }
+.vh { position:absolute !important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; margin:0; padding:0; }
+.tables button .cuenta.late { color:#9B1C1C; }
+/* En «Pidió la cuenta» los minutos grandes ya dicen que espera: sin la pastilla «esperando» la tarjeta no crece */
+#areaBody .tables button.bill .pill.wait { display:none; }
+#areaBody .tables button.has-ready { box-shadow:inset 0 7px 0 var(--ok), 4px 4px 0 var(--ink); }
+#areaBody .tables button.has-pend { border-color:var(--miso); box-shadow:0 0 0 2px var(--miso), 4px 4px 0 2px var(--ink); }
+#areaBody .tables button.has-pend.has-ready { box-shadow:inset 0 7px 0 var(--ok), 0 0 0 2px var(--miso), 4px 4px 0 2px var(--ink); }
+.tables button .pill, .tables button .pend { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.legend i.busy { background:#fff; border-color:var(--ink); }
+.legend i.bill { background:var(--oro); border-color:var(--ink); }
+.legend i.ready { background:#fff; border-color:var(--ink); box-shadow:inset 0 4px 0 var(--ok); }
+.legend i.pend { background:#fff; border:2.5px solid var(--miso); }
+@media (max-width: 560px) {
+  #areaBody .tables { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+  #areaBody .tables button { min-height:96px; padding:8px 9px; }
+  #areaBody .tables button .num { font-size:24px; }
+  #areaBody .tables button .amt { font-size:13px; }
+}
+
+/* d1 · En la Fire acostada se ven las 20 mesas de Feria: 7 columnas de tarjetas más bajas, pestañas más bajas */
+@media (min-width: 861px) and (max-height: 760px) {
+  main { padding-top:12px; }
+  #banners:not(:empty), .summary { margin-bottom:7px; }
+  .tabs { padding:0 2px 3px; gap:6px; }
+  .tabs button { min-height:40px; padding:3px 14px; }
+  #areaBody .tables { grid-template-columns:repeat(7, minmax(0, 1fr)); gap:8px; margin-top:4px; }
+  #areaBody .tables button { min-height:112px; padding:8px 8px 7px; gap:1px; border-radius:14px; justify-content:flex-start; }
+  #areaBody .tables button .st { font-size:10px; letter-spacing:.05em; line-height:1.2; }
+  #areaBody .tables button .num { font-size:25px; }
+  #areaBody .tables button .amt { font-size:14px; line-height:1.2; }
+  #areaBody .tables button small { font-size:11px; line-height:1.25; }
+  #areaBody .tables button .cuenta { font-size:20px; }
+  #areaBody .tables button .pill, #areaBody .tables button .pend { font-size:11px; padding:1px 7px; margin-top:2px; align-self:flex-start; }
+  #areaBody .tables button:not(.busy):not(.bill):not(.new) { justify-content:center; }
+  #areaBody .tables button:not(.busy):not(.bill):not(.new) .st { position:absolute; top:8px; left:9px; }
+}
+
+/* d2 · Pedido: ver el pedido completo mientras se toma. Totales en 2 renglones; en la Fire acostada, la carta en 3 columnas
+   con todas las secciones a la vista y el pedido con casi todo el alto para sus líneas («Enviar a cocina» a lo ancho y
+   debajo «Precuenta», «Cobrar» y «⋯» en una fila) */
+#totals .tot.mini { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 12px; padding:2px 0 3px; font-size:13px; color:var(--muted); font-weight:600; }
+#totals .tot.mini b { color:var(--text); font-weight:700; }
+#totals .tot.big { align-items:baseline; gap:8px; }
+#totals .tot.big > span:last-child { text-align:right; }
+#totals .tot.big small { margin-left:8px; font-size:13px; font-weight:700; color:var(--muted); white-space:nowrap; }
+@media (min-width: 861px) and (max-height: 760px) {
+  .orderhead h2 { font-size:21px; }
+  .order { grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); gap:12px; }
+  #orderView .menu.card { margin-top:8px !important; padding:12px; }
+  #orderView .search input { min-height:40px; padding-top:6px; padding-bottom:6px; }
+  #cats { flex-wrap:wrap; overflow:visible; padding:8px 0 2px; gap:6px; -webkit-mask-image:none; mask-image:none; }
+  #cats button { min-height:36px; padding:3px 12px; font-size:14px; }
+  .dishhint { margin:6px 2px 0; font-size:11.5px; }
+  #dishes { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:6px; }
+  #dishes button { min-height:60px; padding:6px 8px; gap:8px; border-radius:14px; box-shadow:2px 2px 0 var(--ink); }
+  #dishes button .plate { width:44px; height:44px; }
+  #dishes button .plate img, #dishes button .plate .ph, #dishes button > img, #dishes button > .ph { width:40px; height:40px; }
+  #dishes button .tx b { font-size:13.5px; line-height:1.15; }
+  #dishes button .tx span { font-size:11.5px; }
+  .ticket { margin-top:8px !important; max-height:calc(100vh - 138px - var(--rn)); padding:10px 12px; }
+  .ticket .meta { font-size:13px; padding-bottom:4px; }
+  .ticket .lines { margin:2px -6px; }
+  .ticket .line { padding:5px 6px; gap:8px; }
+  .ticket .line .t { font-size:14.5px; line-height:1.2; }
+  .ticket .line .t small { font-size:11.5px; line-height:1.25; }
+  .ticket .qty button { min-height:32px; width:32px; }
+  .ticket #totals { padding-top:4px; border-top:2px solid var(--ink); }
+  .ticket #totals .tot.big { font-size:20px; padding:0; }
+  .ticket .actions { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) 52px; gap:6px; margin-top:6px; }
+  .ticket .actions .full { grid-column:auto; }
+  .ticket .actions #send { grid-column:1 / -1; min-height:50px; font-size:18px; }
+  .ticket .actions #precuenta { grid-column:1; }
+  .ticket .actions #pay { grid-column:2; }
+  .ticket .actions:has(#pay.hidden) #precuenta { grid-column:1 / 3; }
+  .ticket .actions #moreBtn { grid-column:3; width:52px; padding:0; font-size:0; gap:0; border-style:solid; }
+  .ticket .actions #moreBtn .ic { width:26px; height:26px; }
+  .ticket .actions .morebox { grid-column:1 / -1; }
+}
+
+/* d4 · Cobro: todo a la vista. En pantallas angostas sigue en una columna, en el orden de siempre y con el pie fijo */
+#payDlg[open] { display:flex; flex-direction:column; }
+#payDlg[open] > *, #payDlg .pay-izq > *, #payDlg .pay-der > * { flex-shrink:0; }
+#payDlg .pay-izq, #payDlg .pay-der { display:contents; }
+#payDlg .pay-total { order:1; } #payDlg #selloBox { order:2; } #payDlg #payPersonsBox { order:3; } #payDlg .pay-hint { order:4; }
+#payDlg #payMethods { order:5; } #payDlg #payLines { order:6; } #payDlg .payfoot { order:7; }
+/* En la tablet acostada (y la caja), una ventana ancha en dos columnas: a la izquierda quién paga, los métodos, los pagos y
+   los billetes; a la derecha, fijos, el total, la tarjeta de puntos, lo pagado, el vuelto y «Confirmar cobro» grande */
+@media (min-width: 861px) {
+  #payDlg[open] { display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); column-gap:14px;
+    width:min(944px, calc(100vw - 16px)) !important; max-width:none; max-height:calc(100vh - 16px); padding:12px 14px 14px; overflow:hidden; }
+  #payDlg > h2, #payDlg > #notice { grid-column:1 / -1; }
+  #payDlg > h2 { margin:0 0 8px; font-size:22px; }
+  #payDlg .pay-izq { display:block; min-height:0; overflow:auto; padding:0 4px 8px 0; }
+  #payDlg .pay-izq > p.pay-hint { margin-top:0 !important; }
+  #payDlg .pay-izq > #payPersonsBox:not(.hidden) > p { margin-top:0 !important; }
+  #payDlg .pay-der { display:flex; flex-direction:column; min-height:0; overflow:auto; background:var(--raised); border:2px solid var(--ink); border-radius:18px;
+    padding:10px 12px 12px; box-shadow:3px 4px 0 var(--ink); }
+  #payDlg .pay-der .pay-total { align-items:flex-end; padding-bottom:6px; border-bottom:2px dashed var(--line); }
+  #payDlg .pay-der #payTotal { font-size:28px !important; }
+  #payDlg .pay-der .sello { margin:8px 0 0; padding:6px 8px; gap:6px; flex-wrap:nowrap; box-shadow:2px 3px 0 var(--accent); }
+  #payDlg .pay-der .sellochk { flex:1 1 auto; min-width:0; gap:8px; }
+  #payDlg .pay-der .sellochk input { width:24px; height:24px; }
+  #payDlg .pay-der .sellochk b { font-size:15px; }
+  #payDlg .pay-der .sellochk small { font-size:12px; line-height:1.25; }
+  #payDlg .pay-der .canjebtn { flex:none; min-height:38px; padding:2px 10px; font-size:12.5px; white-space:nowrap; }
+  #payDlg .pay-der .payfoot { position:static; display:flex; flex-direction:column; flex:1 0 auto; margin:8px 0 0; padding:0; border-top:0; box-shadow:none; background:transparent; }
+  #payDlg .pay-der .paysum .tot.big { font-size:22px; }
+  #payDlg .pay-der .chask { font-size:13px; }
+  #payDlg .pay-der #changeCur { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
+  #payDlg .pay-der #changeCur button { min-height:40px; margin:0; padding:4px 8px; font-size:14px; }
+  #payDlg .pay-der #changeCur button[data-cur="PROPINA"] { grid-column:span 2; }
+  #payDlg #payErr:empty { display:none; }
+  #payDlg .pay-der .dfoot { margin-top:auto !important; padding-top:10px; display:flex; flex-direction:column-reverse; gap:8px; align-items:stretch; }
+  #payDlg .pay-der .dfoot > .row { width:100%; flex-wrap:nowrap; gap:6px; }
+  #payDlg .pay-der .dfoot > .row:first-child button { flex:1 1 0; min-height:40px; padding:2px 4px; font-size:12.5px; white-space:nowrap; }
+  #payDlg .pay-der .dfoot > .row:last-child { flex-direction:column; }
+  #payDlg .pay-der .dfoot > .row:last-child > button { width:100%; }
+  #payDlg .pay-der .dfoot #payOk { min-height:58px; font-size:19px; }
+  #payDlg .methods { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
+  #payDlg .methods button { min-height:50px; font-size:13px; padding:6px 8px; gap:6px; }
+  #payDlg .methods button.top { min-height:56px; font-size:16px; }
+  #payDlg .pay { grid-template-columns:minmax(0, 1fr) 104px 104px minmax(0, .8fr) 42px; }
+}
+
+/* d11 · Caja y cierre a pantalla completa en la tablet acostada (y la caja): como «Mi perfil». En «Cerrar caja», los pasos
+   a la izquierda y el conteo entero a la derecha, con la diferencia y los botones siempre abajo */
+@media (min-width: 861px) {
+  #cashDlg[open] { position:fixed; inset:0; width:100vw !important; height:100vh; max-width:none; max-height:none; margin:0; border:0; border-radius:0;
+    box-shadow:none; padding:12px 20px 0; display:flex; flex-direction:column; overflow:hidden;
+    background:radial-gradient(rgba(234,91,166,.10) 1.6px, transparent 2px) 0 0 / 22px 22px, var(--bg); }
+  #cashDlg > .row.between:first-child h2 { font-size:24px; }
+  #cashDlg > #notice { flex:none; }
+  #cashBody { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  #cashBody > .ctabs { flex:none; width:min(640px, 100%); margin:8px 0 10px; }
+  #cashBody > [data-cpanel] { flex:1 1 auto; min-height:0; overflow:auto; padding:0 6px 16px 2px; }
+  #cashBody > [data-cpanel].hidden { display:none; }
+  #cashBody > [data-cpanel] > .card { margin:0 0 12px; }
+  #cashBody > [data-cpanel="res"] { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.4fr); gap:0 14px; align-content:start; }
+  #cashBody > [data-cpanel="res"] > .card:first-child { grid-column:1; }
+  #cashBody > [data-cpanel="res"] > .card:last-child { grid-column:2; grid-row:1 / span 3; }
+  #cashBody > [data-cpanel="cierre"] { padding-bottom:0; display:flex; flex-direction:column; }
+  #cashBody .card.cierre { flex:1 1 auto; margin:0; display:grid; grid-template-columns:230px minmax(0, 1fr); grid-auto-rows:min-content; column-gap:20px; align-content:start;
+    padding:14px 16px 0; min-height:100%; }
+  #cashBody .card.cierre > * { grid-column:2; }
+  #cashBody .card.cierre > .csteps { grid-column:1; grid-row:1 / span 20; align-self:start; position:sticky; top:0; grid-auto-flow:row; grid-auto-columns:auto;
+    grid-template-columns:minmax(0, 1fr); gap:8px; margin:0 0 14px; }
+  #cashBody .card.cierre > .csteps button { flex-direction:row; justify-content:flex-start; gap:10px; min-height:54px; padding:8px 12px; font-size:15px; text-align:left; }
+  #cashBody .card.cierre > .csteps button b { width:28px; height:28px; font-size:14px; }
+  #cashBody .card.cierre > .banner { margin:0 0 10px; }
+  #cashDlg .card.cierre .cashfoot { position:sticky; bottom:0; margin:auto -16px 0; padding:10px 16px 14px; align-self:end; }
+  /* Cada fila del conteo más baja: la casilla a la izquierda y lo que se lee y la diferencia a su lado */
+  #cashBody .arqueo td { padding-top:7px; padding-bottom:7px; }
+  #cashBody .arqueo td:last-child > div:not(.cwarn) { display:inline-block; vertical-align:middle; }
+  #cashBody .arqueo td:last-child > .cnt { width:min(200px, 48%); vertical-align:middle; }
+  #cashBody .arqueo td:last-child > .seepay { vertical-align:middle; }
+  #cashBody .arqueo td:last-child > [data-leido], #cashBody .arqueo td:last-child > .cdiff { margin:0 0 0 10px; }
+}

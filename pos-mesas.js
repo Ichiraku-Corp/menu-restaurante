@@ -84,21 +84,24 @@ function readyNote(list) {
   var n = $("readyNote");
   if (!n) {
     n = document.createElement("button"); n.type = "button"; n.id = "readyNote"; document.body.appendChild(n);
-    n.addEventListener("click", function () { n.classList.remove("show"); var id = Number(n.dataset.order); if (id && U) openOrder(id); });
+    n.addEventListener("click", function () { n.classList.remove("show"); document.body.classList.remove("rn-on"); var id = Number(n.dataset.order); if (id && U) openOrder(id); });
   }
   n.innerHTML = '<span class="rn">🍜</span><span><b>Listo en cocina</b> · ' + esc(list.map(function (o) { return o.label + ": " + o.ready + (num(o.ready) === 1 ? " plato" : " platos"); }).join(" · ")) +
     '</span><span class="rv">Ver</span>';
   n.dataset.order = list[0].id;
-  n.classList.add("show"); clearTimeout(readyNote._t); readyNote._t = setTimeout(function () { n.classList.remove("show"); }, 12000);
+  // Es una barra fina abajo; mientras se ve, la página le deja su lugar (rn-on) para que no tape ningún botón
+  n.classList.add("show"); document.body.classList.add("rn-on");
+  clearTimeout(readyNote._t); readyNote._t = setTimeout(function () { n.classList.remove("show"); document.body.classList.remove("rn-on"); }, 12000);
 }
 function today() { return new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10); }
 setInterval(function () { if (U && !document.hidden) refreshState().catch(function () {}); }, 5000);
 function drawBanners() {
   var h = "";
-  if (!ST.session) h += '<div class="banner warn">La caja está cerrada. Para cobrar, ábrela en «Caja».</div>';
-  if (!ST.rate) h += '<div class="banner warn">No hay tasa del euro BCV. Escríbela en «Caja» para poder cobrar en bolívares.</div>';
+  // Avisos cortos, en pastillas (d1). «Caja cerrada» solo a quien cobra: la mesera no puede resolverlo
+  if (!ST.session && U && U.charge) h += '<div class="banner warn"><b>🔒 Caja cerrada</b> · ábrela en «Caja» para cobrar</div>';
+  if (!ST.rate) h += '<div class="banner warn"><b>Sin tasa del euro BCV</b> · escríbela en «Caja» para cobrar en bolívares</div>';
   if (ST.printer_oldest && Date.now() - new Date(ST.printer_oldest).getTime() > 60000)
-    h += '<div class="banner">La impresión está atrasada (' + ST.printer_backlog + ' pendientes). Revisa que la laptop de caja y su puente de impresión estén encendidos.</div>';
+    h += '<div class="banner"><b>🖨 Impresión atrasada</b> (' + ST.printer_backlog + ' pendientes) · revisa la laptop de caja y su puente</div>';
   // Una impresora que falla no frena a las demás, y las comandas de cocina no se pierden: esperan en la cola y salen solas
   if (num(ST.printer_error)) h += '<div class="banner alert" id="prnBanner"><b>⚠ Impresora:</b> ' + esc(ST.printer_error_msg || "no imprime") +
     '. Revisa que esté encendida y con papel: las comandas de cocina esperan y salen solas cuando vuelva.<span class="grow"></span><button type="button" id="prnRetry">Reimprimir lo que no salió</button></div>';
@@ -108,14 +111,14 @@ function drawBanners() {
     return "<li>" + esc(x.label) + " · " + (x.method === "paypal" ? "PayPal" : "Binance") + " " + nf2.format(num(x.amount)) + (x.reference ? " · ref. " + esc(x.reference) : "") + " · " + esc(x.by || "") + " · " + ago(x.at) + "</li>";
   }).join("") + "</ul></div>";
   var low = ST.low_stock || [];
-  if (low.length && U && U.charge) h += '<div class="banner warn"><b>Queda poco afuera:</b> ' + low.map(function (x) { return esc(x.name) + " (" + (num(x.stock) <= 0 ? "AGOTADO" : fmtQ(x.stock)) + ")"; }).join(" · ") + " · Cuando llegue, regístralo en Caja → Llegó mercancía.</div>";
+  if (low.length && U && U.charge) h += '<div class="banner warn"><b>📦 Queda poco:</b> ' + low.map(function (x) { return esc(x.name) + " (" + (num(x.stock) <= 0 ? "AGOTADO" : fmtQ(x.stock)) + ")"; }).join(" · ") + "</div>";
   var al = (ST.alerts || []);
   if (al.length && U && U.charge) h += '<div class="banner alert"><b>⚠ Cobros hechos fuera de la caja (' + al.length + ")</b><ul>" + al.map(function (a) {
     return "<li>" + new Date(a.at).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + " · <b>" + esc(a.by || "") + "</b> cobró " + esc(a.label) + " · " + ref(num(a.amount_ref)) + " desde «" + esc(a.device) + "»</li>";
   }).join("") + '</ul><button type="button" id="alertsSeen">Visto</button></div>';
   // Mesas esperando: pidieron la cuenta hace 5 min o más sin cobrar, o abiertas más de 10 min sin ningún plato
   var wait = ST.orders.filter(function (o) { return waitInfo(o); });
-  if (wait.length) h += '<div class="banner warn"><b>Mesas esperando (' + wait.length + "):</b> " + wait.map(function (o) { return esc(o.label) + " — " + waitInfo(o); }).join(" · ") + "</div>";
+  if (wait.length) h += '<div class="banner warn espera"><b>⏳ Mesas esperando (' + wait.length + "):</b> " + wait.map(function (o) { return esc(o.label) + " — " + waitInfo(o); }).join(" · ") + "</div>";
   if (typeof WA !== "undefined" && WA.data && WA.data.orders.length) h = '<div class="banner alert"><b>📱 WhatsApp: ' + WA.data.orders.length + " pedido" + (WA.data.orders.length > 1 ? "s" : "") +
     ' por aceptar</b><span class="grow"></span><button type="button" id="waBanner">Ver pedidos</button></div>' + h;
   $("banners").innerHTML = h;
@@ -170,8 +173,8 @@ function drawTables() {
   var due = ST.orders.reduce(function (s, o) { return s + num(o.total) - num(o.paid); }, 0), asked = ST.orders.filter(function (o) { return o.precuenta_at; }).length,
     busyT = ST.orders.filter(function (o) { return o.kind === "mesa"; }).length;
   // Las cifras de caja (por cobrar, meta…) son para quien cobra; a quien atiende mesas el mapa le queda entero
-  $("summary").innerHTML = !(U && U.charge) ? "" : '<div class="s"><span>Mesas ocupadas</span><b>' + busyT + " / " + ST.tables.length + '</b></div><div class="s"><span>Por cobrar</span><b>' + ref(due) + "</b></div>" +
-    '<div class="s"><span>Pidieron la cuenta</span><b>' + asked + "</b></div>" + '<div class="s"><span>Caja</span><b style="color:' + (ST.session ? "var(--ok)" : "var(--warn)") + '">' + (ST.session ? "Abierta" : "Cerrada") + "</b></div>" + metaTile();
+  $("summary").innerHTML = !(U && U.charge) ? "" : '<div class="s"><span>Ocupadas</span><b>' + busyT + " / " + ST.tables.length + '</b></div><div class="s"><span>Por cobrar</span><b>' + ref(due) + "</b></div>" +
+    '<div class="s"><span>Cuentas pedidas</span><b>' + asked + "</b></div>" + '<div class="s"><span>Caja</span><b style="color:' + (ST.session ? "var(--ok)" : "var(--warn)") + '">' + (ST.session ? "Abierta" : "Cerrada") + "</b></div>" + metaTile();
   if (cur.area === "Para llevar" || cur.area === "Delivery") {
     var kind = cur.area === "Delivery" ? "delivery" : "llevar", list = ST.orders.filter(function (o) { return o.kind === kind; }), ent = kind === "llevar" ? ST.entregar || [] : [];
     // Ya cobrados y listos en cocina: al entregarlos salen de la pantalla de pedidos listos
@@ -199,7 +202,7 @@ function drawTables() {
     return;
   }
   var tables = ST.tables.filter(function (t) { return t.area === cur.area; });
-  $("areaBody").innerHTML = '<div class="legend"><span><i></i>Libre</span><span><i class="busy"></i>Comiendo</span><span><i class="bill"></i>Pidió la cuenta</span><span><i class="pend"></i>Platos sin enviar</span><span><i class="att"></i>Tomando pedido</span><span>Tiempo en naranja: más de 1 hora</span></div>' +
+  $("areaBody").innerHTML = '<div class="legend"><span><i></i>Libre</span><span><i class="busy"></i>Comiendo</span><span><i class="bill"></i>Pidió la cuenta</span><span><i class="ready"></i>Platos listos</span><span><i class="pend"></i>Platos sin enviar</span><span><i class="att"></i>Tomando pedido</span><span>Tiempo en naranja: más de 1 hora</span></div>' +
     '<div class="tables">' + tables.map(function (t) {
     var o = ST.orders.find(function (x) { return x.table_id === t.id; });
     return o ? tableCard(o, String(t.number), 'data-table="' + t.id + '"')
@@ -233,12 +236,13 @@ function drawTops() {
 }
 function tableCard(o, title, attr) {
   var at = o.atiende && !attMine(o.atiende) ? o.atiende : null;  // alguien está tomando el pedido ahora mismo
-  var m = Math.round((Date.now() - new Date(o.opened_at).getTime()) / 60000), cls = (o.precuenta_at ? "bill" : "busy") + (o.pending ? " has-pend" : "") + (at ? " att" : "");
+  var m = Math.round((Date.now() - new Date(o.opened_at).getTime()) / 60000), cls = (o.precuenta_at ? "bill" : "busy") + (o.pending ? " has-pend" : "") + (o.ready ? " has-ready" : "") + (at ? " att" : "");
+  // Pidió la cuenta: los minutos que lleva esperando van grandes (d6)
   return '<button type="button" class="' + cls + '" ' + attr + '><span class="st">' + (at ? "Tomando pedido" : o.precuenta_at ? "Pidió la cuenta" : o.items ? "Comiendo" : "Abierta") + '</span><span class="num">' + title + "</span>" +
     (at ? '<span class="pill att">' + esc(at.name || "Alguien") + "</span>" : "") +
-    '<span class="amt">' + ref(num(o.total) - num(o.paid)) + "</span><small>" + esc(o.opened_by || "") + " · " +
-    (o.precuenta_at ? '<span class="' + (minsSince(o.precuenta_at) >= CUENTA_AVISO_MIN ? "late" : "") + '">cuenta hace ' + mins(o.precuenta_at) + "</span>"
-                    : '<span class="' + (m >= 60 ? "late" : "") + '">' + mins(o.opened_at) + "</span>") + "</small>" + badges(o) + "</button>";
+    '<span class="amt">' + ref(num(o.total) - num(o.paid)) + "</span>" +
+    (o.precuenta_at ? "<small>" + esc(o.opened_by || "") + '</small><span class="cuenta' + (minsSince(o.precuenta_at) >= CUENTA_AVISO_MIN ? " late" : "") + '"><span class="vh">cuenta hace </span>' + mins(o.precuenta_at) + "</span>"
+                    : "<small>" + esc(o.opened_by || "") + " · " + '<span class="' + (m >= 60 ? "late" : "") + '">' + mins(o.opened_at) + "</span></small>") + badges(o) + "</button>";
 }
 function minsSince(t) { return Math.round((Date.now() - new Date(t).getTime()) / 60000); }
 // Pedir la cuenta y pagar tomaba 8 minutos en promedio (semana del 14/11): a los 5 ya se avisa
