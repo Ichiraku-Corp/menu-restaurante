@@ -368,6 +368,10 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     await page.click('#tabs [data-tab="ventas"]'); await page.waitForTimeout(300);
     ok(await page.isVisible("#pagosCard") && /Binance[\s\S]*Ref 20,00[\s\S]*BN-778[\s\S]*Ana/.test(await page.textContent("#pagosList")) && !(await page.isVisible("#sIva")),
       "Ventas muestra el pago de Binance sin comprobar (Ref 20, ref. BN-778, cobró Ana) y ya no tiene los ajustes");
+    // Solo el dueño lo da por bueno a mano, aquí (29/11): «Llegó» pregunta y lo confirma en la base
+    await page.click('#pagosList [data-pago="1"]'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => window.__G.calls.some((c) => c.rpc === "pos_payment_verify_owner" && c.args.p_payment === 1)),
+      "«Llegó» confirma a mano el pago (solo la cuenta del dueño puede)");
     // Equipo › Servicio y bonos: calificación por mesonero; Equipo › Cuentas
     await page.click('#secs [data-sec="equipo"]'); await page.click('#tabs [data-tab="servicio"]'); await page.waitForTimeout(300);
     ok(await page.isVisible("#mesCard") && /Sasha/.test(await page.textContent("#opMes")) && /3,5 ★/.test(await page.textContent("#opMes")), "Servicio y bonos muestra la calificación por mesonero");

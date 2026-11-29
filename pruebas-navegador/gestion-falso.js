@@ -50,7 +50,7 @@
   var LIVE = { payroll_adjustments: 1, payroll_payments: 1, kitchen_stations: 1 }, nextId = 100;
   function builder(t) {
     var rows = (G.tables[t] || []).slice(), b = {}, filt = [], del = false;
-    ["select", "order", "neq", "gte", "lte", "lt", "gt", "in", "limit", "is", "not", "single", "maybeSingle"].forEach(function (m) { b[m] = function () { return b; }; });
+    ["select", "order", "neq", "gte", "lte", "lt", "gt", "in", "limit", "is", "not", "or", "single", "maybeSingle"].forEach(function (m) { b[m] = function () { return b; }; });
     b.eq = function (k, v) { filt.push([k, v]); return b; };
     b.range = function (a, z) { rows = rows.slice(a, z + 1); return b; };
     ["insert", "update", "delete", "upsert"].forEach(function (m) { b[m] = function (v) {
@@ -68,6 +68,8 @@
   }
   var R = {
     can_manage: function () { return true; },
+    // «Llegó» en Pagos por comprobar: solo el dueño confirma a mano (29/11)
+    pos_payment_verify_owner: function (a) { G.calls.push({ rpc: "pos_payment_verify_owner", args: a }); return true; },
     upsert_daily_sales: function (a) { G.calls.push({ rpc: "upsert_daily_sales", args: a }); return { date: a.p_date, items: (a.p_items || []).length, consumo: 0 }; },
     register_movement: function (a) { G.calls.push({ rpc: "register_movement", args: a }); return { stock: 0, unit: "kg", cost: 0 }; },
     // Como la base de datos: la receta de un plato (o tamaño) se reemplaza completa
