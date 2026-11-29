@@ -154,7 +154,10 @@ button.vm-slot:active { transform:scale(.98); }
    vista al pie del panel: la explicación y las opciones se reparten lo que queda y se deslizan por dentro; Shibu y el
    teclado se esconden mientras tanto (auditoría 25/11, s3) */
 .vm-panel.eligiendo { overflow:hidden; }
-.vm-panel.eligiendo > .vm-info { flex:0 1 auto; min-height:56px; overflow-y:auto; }
+.vm-panel.eligiendo > .vm-info { flex:0 0 auto; max-height:42%; min-height:56px; overflow-y:auto; }
+/* La explicación va completa (antes se encogía junto con la lista y quedaba cortada a media línea): la que se desliza es la
+   lista; para que quepa, mientras elige se esconde la guía «Elige abajo…» (las opciones ya están a la vista) */
+.vm-panel.eligiendo > .vm-info .vi-guia { display:none; }
 .vm-panel.eligiendo > .vm-elige { flex:1 1 auto; min-height:84px; display:flex; flex-direction:column; }
 .vm-panel.eligiendo > .vm-shibu, .vm-panel.eligiendo > .vm-codigo { display:none; }
 .vm-elige > b { flex-shrink:0; }

@@ -293,6 +293,7 @@ function vmBoton() {
 // La tarjeta de la explicación. VM.aviso: lo que acaba de pasar (lo que dio la compra, por qué no se pudo o que está
 // revisando si llegó); la pantalla verde y el globo de Shibu no se ven en todos los tamaños y esta tarjeta sí (auditoría
 // 25/11, s4 y s6). Se borra al elegir otra cosa.
+var VM_GUIA = "Elige abajo y luego mantén el botón rosado.";
 function vmInfoPinta() {
   var box = $("vmInfo"); if (!box) return;
   var t = VM.sel == null ? null : vmItems()[VM.sel], com = vmCom(), av = VM.aviso, cls = av ? (av.tipo === "ok" ? " si" : " no") : "";
@@ -314,7 +315,7 @@ function vmInfoPinta() {
   var precio = com ? t.puntos : vmRegalo() ? 0 : vmPrecio(t), falta = precio - vmPuntos();
   var listo = !t.bloqueo && falta <= 0 && !(com && t.elige && !VM.datos);
   var estado = VM.ocupada ? "Comprando…" : av ? av.txt : t.bloqueo ? vmBloqueoLcd(t).charAt(0) + vmBloqueoLcd(t).slice(1).toLowerCase() :
-    falta > 0 ? "Te faltan " + falta + " pts." : com && t.elige && !VM.datos ? "Elige abajo y luego mantén el botón rosado." :
+    falta > 0 ? "Te faltan " + falta + " pts." : com && t.elige && !VM.datos ? VM_GUIA :
     "Mantén presionado el botón rosado para " + (com ? "comprarla." : "comprarlo.");
   box.className = "vm-info " + (av && !VM.ocupada ? cls.trim() : listo ? "si" : "no");
   box.innerHTML = '<div class="vi-cab">' + (com ? '<span class="vi-ico cc-arte">' + vmArte(t) + "</span>" : '<span class="vi-foto">' + shibuFoto(t) + "</span>") +
@@ -322,7 +323,7 @@ function vmInfoPinta() {
     (com ? '<p class="vi-que"><b>Qué hace:</b> ' + esc(t.texto || "") + '</p><p class="vi-cuando">' + esc(vmComDura(t)) + "</p>" :
       t.ventana === "rota" && t.quedan != null && !t.bloqueo ? '<p class="vi-cuando">' + (t.quedan === 1 ? "Queda 1" : "Quedan " + t.quedan) + " esta semana.</p>" :
       t.ventana === "premium" ? '<p class="vi-cuando">Premio premium.</p>' : "") +
-    '<p class="vi-estado">' + esc(estado) + "</p>";
+    '<p class="vi-estado' + (estado === VM_GUIA ? " vi-guia" : "") + '">' + esc(estado) + "</p>";
   if (av && box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight;   // (si la tarjeta se desliza, el aviso queda a la vista)
 }
 
