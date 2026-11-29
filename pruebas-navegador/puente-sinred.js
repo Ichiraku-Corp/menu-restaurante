@@ -22,7 +22,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + srv.address().port;
   const call = (p, o = {}) => fetch(base + p, Object.assign({ headers: { "x-sinred": "llave-prueba", "Content-Type": "application/json" } }, o)).then(async (r) => ({ status: r.status, body: await r.json() }));
-  const entry = { uuid: "srprueba0001", device: "Tablet Feria", emp: 1, emp_name: "Sasha", pin: "1111", added: false,
+  const entry = { uuid: "srprueba0001", device: "Tablet Feria", emp: 1, emp_name: "Nami", pin: "1111", added: false,
     order: { tmp: "sr-123456", kind: "mesa", table_id: 7, label: "Feria 4" }, items: [{ dish_id: 4, name: "Gyozas", qty: 2, notes: "sin salsa", unit_price: 5 }] };
 
   try {

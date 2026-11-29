@@ -85,10 +85,10 @@
     announcements_admin: function () { return []; },
     gestion_opiniones: function (a) { G.calls.push({ rpc: "gestion_opiniones", args: a });
       return { dias: a.p_dias, puente_qr: false, impresos: 40, respondidas: 6, promedio: 4.2, estrellas: [1, 0, 1, 1, 3],
-        por_mesonero: [{ nombre: "Sasha", n: 4, promedio: 4.5, bajas: 0 }, { nombre: "Ana", n: 2, promedio: 3.5, bajas: 1 }],
+        por_mesonero: [{ nombre: "Nami", n: 4, promedio: 4.5, bajas: 0 }, { nombre: "Ana", n: 2, promedio: 3.5, bajas: 1 }],
         lista: [{ order_id: 9, visita: "17/11 20:10", respondida: "17/11 21:02", mesa: "Feria 4", mesonero: "Ana", rating: 1, comment: "La sopa llegó fría <b>y tardó</b>", name: "Luis", phone: "0414-123.45.67", cambios: 1 },
-                { order_id: 8, visita: "17/11 19:40", respondida: "17/11 20:30", mesa: "Barra 2", mesonero: "Sasha", rating: 5, comment: "¡Umai! El tonkotsu", name: "", phone: "", cambios: 0 },
-                { order_id: 7, visita: "16/11 13:05", respondida: "16/11 15:00", mesa: "Para llevar", mesonero: "Sasha", rating: 3, comment: "", name: "", phone: "", cambios: 0 }] };
+                { order_id: 8, visita: "17/11 19:40", respondida: "17/11 20:30", mesa: "Barra 2", mesonero: "Nami", rating: 5, comment: "¡Umai! El tonkotsu", name: "", phone: "", cambios: 0 },
+                { order_id: 7, visita: "16/11 13:05", respondida: "16/11 15:00", mesa: "Para llevar", mesonero: "Nami", rating: 3, comment: "", name: "", phone: "", cambios: 0 }] };
     },
     gestion_clientes_repetidos: function () { G.calls.push({ rpc: "gestion_clientes_repetidos" });
       return G.unidos ? [] : [{ por: "telefono", clientes: [{ id: 21, name: "Ana Pérez", doc_id: "V12345678", phone: "04141234567", email: "", desde: "2026-11-24", origen: "pos", pedidos: 3 },
@@ -159,7 +159,7 @@
     },
     gestion_meta: function () { return { dia: new Date().toISOString().slice(0, 10), meta: 620, vendido: 320.45, pedidos: 21, promedio: 617.94, dias: 8, pct: 0 }; },
     gestion_inicio: function () { return { hoy: new Date().toISOString().slice(0, 10), ventas: 352.5, pedidos: 21, ventas_semana_pasada: 300, pedidos_semana_pasada: 18, abiertas: 3, abiertas_monto: 41.8,
-      caja: { abierta_desde: new Date(Date.now() - 5 * 3600e3).toISOString(), por: "Cajera" }, ultimo_cierre: { at: new Date(Date.now() - 20 * 3600e3).toISOString(), por: "Stefan", notas: "", correo: "enviado" },
+      caja: { abierta_desde: new Date(Date.now() - 5 * 3600e3).toISOString(), por: "Cajera" }, ultimo_cierre: { at: new Date(Date.now() - 20 * 3600e3).toISOString(), por: "Kai", notas: "", correo: "enviado" },
       laptop: new Date().toISOString(), impresion_atrasada: 0, poco_afuera: ["Agua (botella)"], precios_por_aprobar: 2, pagos_por_comprobar: 0,
       top_hoy: [{ name: "Gyozas", qty: 9 }, { name: "Ramen Naruto", qty: 7 }, { name: "Limonada rosa", qty: 5 }] }; },
     prep_save: function (a) {

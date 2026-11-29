@@ -374,7 +374,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
       "«Llegó» confirma a mano el pago (solo la cuenta del dueño puede)");
     // Equipo › Servicio y bonos: calificación por mesonero; Equipo › Cuentas
     await page.click('#secs [data-sec="equipo"]'); await page.click('#tabs [data-tab="servicio"]'); await page.waitForTimeout(300);
-    ok(await page.isVisible("#mesCard") && /Sasha/.test(await page.textContent("#opMes")) && /3,5 ★/.test(await page.textContent("#opMes")), "Servicio y bonos muestra la calificación por mesonero");
+    ok(await page.isVisible("#mesCard") && /Nami/.test(await page.textContent("#opMes")) && /3,5 ★/.test(await page.textContent("#opMes")), "Servicio y bonos muestra la calificación por mesonero");
     await page.click('#tabs [data-tab="cuentas"]'); await page.waitForTimeout(200);
     ok(await page.isVisible("#svcTabs") && !(await page.isVisible("#svcLiq")), "Cuentas del personal tiene su propia pestaña en Equipo");
     // Inicio › Panel: «Ver más →» lleva al detalle
