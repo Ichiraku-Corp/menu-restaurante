@@ -793,8 +793,15 @@ dialog > .row.between:first-child { align-items:center; gap:10px; }
 body.rn-on { --rn:50px; }
 body.rn-on main { padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 860px) {
-  body.has-bar #readyNote { bottom:calc(66px + env(safe-area-inset-bottom, 0px)); padding-bottom:6px; }
+  /* En el teléfono va justo encima de la barra de abajo (la de navegación mide 76 px; la del pedido, 66), y por debajo de
+     ella: si la barra crece, la barra tapa el aviso y nunca al revés */
+  body.has-bar #readyNote { z-index:19; bottom:calc(76px + env(safe-area-inset-bottom, 0px)); padding-bottom:6px; }
+  #orderBar:not(.hidden) ~ #readyNote { bottom:calc(66px + env(safe-area-inset-bottom, 0px)); }
+  #orderBar { min-height:calc(66px + env(safe-area-inset-bottom, 0px)); }
+  #bottomNav { min-height:calc(76px + env(safe-area-inset-bottom, 0px)); }
   body.has-bar.rn-on main { padding-bottom:calc(134px + env(safe-area-inset-bottom, 0px)); }
+  /* La barra de navegación, de una sola línea: «Por cobrar» ya no se parte en dos y la barra mide lo mismo en todos los teléfonos */
+  #bottomNav button { padding-left:2px; padding-right:2px; white-space:nowrap; }
 }
 @media (min-width: 861px) and (max-height: 760px) { .ticket { max-height:calc(100vh - 148px - var(--rn)); } }
 

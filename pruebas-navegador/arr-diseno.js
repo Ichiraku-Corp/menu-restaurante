@@ -213,6 +213,22 @@ function sembrarMesas() {
         return { cols, fuera, ancho: document.documentElement.scrollWidth <= innerWidth }; });
       ok(r.cols === 3 && r.fuera === 0 && r.ancho, "d6: en el teléfono las mesas van en 3 columnas y «esperando» no se sale de la tarjeta (" + JSON.stringify(r) + ")");
     });
+    await paso("d7 teléfono", async () => {
+      await t.evaluate(() => { const S = window.__S, o = S.orders.find((x) => x.table_id === 110); S.items.find((i) => i.order_id === o.id).ready_at = new Date().toISOString(); return refreshState(); });
+      await t.waitForSelector("#readyNote.show", { timeout: 4000 }); await t.waitForTimeout(400);
+      // justo encima de la barra de abajo: sin hueco y sin taparla (si la barra crece, ella queda encima del aviso)
+      const pegada = (id) => t.evaluate((id) => { const n = document.getElementById("readyNote"), bar = document.getElementById(id), r = n.getBoundingClientRect(), q = bar.getBoundingClientRect();
+        if (!n.classList.contains("show")) return "sin aviso";
+        const arriba = bar.contains(document.elementFromPoint(q.left + 12, q.top + 1)), dot = bar.querySelector(".dot"), d = dot && dot.getBoundingClientRect();
+        const numero = !d || !d.width || dot.contains(document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2));
+        return r.bottom >= q.top - 1 && arriba && numero && Math.round(r.width) === innerWidth ? "pegada" : JSON.stringify({ aviso: Math.round(r.bottom), barra: Math.round(q.top), arriba, numero }); }, id);
+      const alto = await t.evaluate(() => Math.round(document.getElementById("bottomNav").getBoundingClientRect().height));
+      ok((await pegada("bottomNav")) === "pegada" && alto <= 80, "d7: en el teléfono el aviso va justo encima de la barra de abajo, de una línea, sin tapar el número de «Por cobrar» (" + alto + " px)");
+      await t.click('#areaBody [data-table] .num:text-is("1")'); await t.waitForSelector("#orderView:not(.hidden)"); await t.waitForTimeout(300);
+      const enPedido = await pegada("orderBar");
+      ok(enPedido === "pegada", "d7: dentro del pedido, el aviso va justo encima de la barra del pedido (" + enPedido + ")");
+      await t.click("#back"); await t.waitForTimeout(300);
+    });
     await paso("d4 teléfono", async () => {
       ok(await t.evaluate(() => { const a = document.getElementById("payTotal"), b = document.getElementById("payMethods"); return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? true : getComputedStyle(document.querySelector("#payDlg .pay-total")).order < getComputedStyle(b).order; }),
         "d4: en el teléfono el cobro sigue en una columna, con el total arriba de los métodos");
