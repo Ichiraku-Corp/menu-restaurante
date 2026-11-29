@@ -109,8 +109,9 @@ function drawPays() {
           return '<option value="' + x.id + '"' + (Number(p.tab_employee_id) === x.id ? " selected" : "") + (left <= 0 ? " disabled" : "") + ">" + esc(x.name) + " · debe " + ref(x.balance) + (left <= 0 ? " (tope)" : " · le quedan " + ref(left)) + "</option>"; }).join("") + "</select>"
       : null;
     return '<div class="pay' + (p.tip ? " tip" : "") + '" data-i="' + i + '">' + head +
-      '<label class="money"><span>' + (isRef ? "$ / Ref" : "Bs") + '</span><input class="amt n" inputmode="decimal" value="' + esc(p.amount) + '" aria-label="Monto en ' + (isRef ? "divisas" : "bolívares") + '"></label>' +
-      '<label class="money eqm"><span>' + (isRef ? "= Bs" : "= Ref") + '</span><input class="eq n" inputmode="decimal" value="' + esc(eqOf(p)) + '" aria-label="Equivalente en ' + (isRef ? "bolívares" : "Ref") + '"' + (ST.rate ? "" : " disabled") + "></label>" +
+      // Con el pago recibido elegido, el monto queda fijo: es lo que llegó (revisión del 25/11)
+      '<label class="money"><span>' + (isRef ? "$ / Ref" : "Bs") + '</span><input class="amt n" inputmode="decimal" value="' + esc(p.amount) + '" aria-label="Monto en ' + (isRef ? "divisas" : "bolívares") + '"' + (p.incoming_id ? " readonly" : "") + "></label>" +
+      '<label class="money eqm"><span>' + (isRef ? "= Bs" : "= Ref") + '</span><input class="eq n" inputmode="decimal" value="' + esc(eqOf(p)) + '" aria-label="Equivalente en ' + (isRef ? "bolívares" : "Ref") + '"' + (ST.rate ? "" : " disabled") + (p.incoming_id ? " readonly" : "") + "></label>" +
       (extra !== null ? extra : VERIFY[p.method] ? (p.incoming_id
         ? '<button type="button" class="vbtn ver" data-ver>✓ ' + esc(p.verified.payer || "Verificado") + " · " + nf2.format(p.verified.amount) + " " + esc(p.verified.currency) + "</button>"
         : '<span class="refbox"><input class="refin" placeholder="Referencia" value="' + esc(p.reference) + '" aria-label="Referencia del pago"><button type="button" class="vbtn" data-ver title="Buscar el pago entre los recibidos">Buscar</button></span>')
@@ -193,6 +194,7 @@ $("paySplit").addEventListener("click", function () {
 $("payPartial").addEventListener("click", function () { doPay(true); });
 $("payLines").addEventListener("input", function (e) {
   var row = e.target.closest("[data-i]"); if (!row) return; var p = pays[Number(row.dataset.i)];
+  if (p.incoming_id && (e.target.classList.contains("amt") || e.target.classList.contains("eq"))) return;   // monto fijo: el que llegó
   if (e.target.classList.contains("amt")) { p.amount = e.target.value; p.billed = true; row.querySelector(".eq").value = eqOf(p); }
   else if (e.target.classList.contains("eq")) {
     var v = e.target.value.trim();
@@ -262,7 +264,8 @@ var paying = false;
 $("payOk").addEventListener("click", function () { doPay(false); });
 function doPay(partial) {
   if (paying) return; paying = true; $("payOk").disabled = true; $("payErr").textContent = ""; $("payErr").style.color = "var(--danger)";
-  var list = pays.map(function (p) { return { method: p.method, amount: num(p.amount), reference: p.reference, person: payPerson || null, incoming_id: p.incoming_id || null, device: devName() || "Sin nombre", tip: !!p.tip, tab_employee_id: p.tab_employee_id || null }; }).filter(function (p) { return p.amount > 0; });
+  // device_id: la base toma el nombre del equipo de su registro (el aviso de cobro fuera de caja no depende del nombre escrito)
+  var list = pays.map(function (p) { return { method: p.method, amount: p.incoming_id && p.verified ? num(p.verified.amount) : num(p.amount), reference: p.reference, person: payPerson || null, incoming_id: p.incoming_id || null, device: devName() || "Sin nombre", device_id: devId(), tip: !!p.tip, tab_employee_id: p.tab_employee_id || null }; }).filter(function (p) { return p.amount > 0; });
   // Al cobrarle a una persona, el resto de la mesa sigue abierto (abono), salvo que sea lo último que falta.
   if (!(typeof SR !== "undefined" && SR.on) && !clienteListo(cur.data) && list.some(function (p) { return !p.tip && p.method !== "cuenta" && p.method !== "yummy"; })) {
     $("payErr").textContent = "Faltan los datos del cliente: sin ellos solo se puede cobrar con Yummy o cargar a la cuenta de un empleado."; paying = false; updatePaySums(); return;
@@ -280,8 +283,33 @@ function doPay(partial) {
     toast(num(r.total) > 0.009 ? "Cobrado " + ref(r.total) + (ch ? (ch.currency === "PROPINA" ? " · " : " · Vuelto ") + chgTxt(ch) : "") : "Cuenta cerrada en Ref 0");
     chgAlert(ch);
     goTables();
-  }).catch(function (e) { $("payErr").textContent = errMsg(e); if (/PIN incorrecto/.test(errMsg(e))) lock(); })
-    .then(function () { paying = false; if (cur.data) updatePaySums(); });
+  }).catch(function (e) {
+    $("payErr").textContent = errMsg(e); if (/PIN incorrecto/.test(errMsg(e))) { lock(); return; }
+    return cobroRecargar();
+  }).then(function () { paying = false; if (cur.data) updatePaySums(); });
+}
+// Después de un error al cobrar (revisión del 25/11) se vuelve a leer la cuenta: la respuesta pudo perderse con el cobro ya
+// hecho, u otra tablet cobró a la vez. Así se ve lo que de verdad debe cada persona; si la que se cobraba ya pagó, se pasa a
+// la siguiente que debe. Si la cuenta ya se cerró, se sale del cobro.
+function cobroRecargar() {
+  var id = cur.order;
+  return loadOrder().then(function () {
+    if (!cur.data || cur.order !== id) { if ($("payDlg").open) $("payDlg").close(); return; }
+    if (!$("payDlg").open) return;
+    if (payPerson && personDue(payPerson) <= 0.02) {
+      var sig = (cur.data.split_totals || []).find(function (r) { return r.person > 0 && num(r.total) - num(r.paid) > 0.02; });
+      payPerson = sig ? sig.person : 0; pays = [];
+    }
+    drawPayPersons(); drawPays();
+  });
+}
+// Lo que se le devuelve al cliente al anular una cuenta sin platos que ya tenía pagos, por cada medio (como lo registra la base)
+function devolucionTxt(d) {
+  var por = {};
+  (d && d.payments || []).forEach(function (p) { var k = p.method + "|" + (p.currency || (minfo(p.method) || [])[2]); por[k] = (por[k] || 0) + num(p.amount); });
+  return Object.keys(por).filter(function (k) { return por[k] > 0.009; }).map(function (k) {
+    var m = k.split("|"); return (minfo(m[0]) || [m[0], m[0]])[1] + " " + (m[1] === "BS" ? bs(por[k]) : "$ " + nf2.format(por[k]));
+  }).join(" + ");
 }
 
 // ---------------------------------------------------------------- Tarjeta de puntos

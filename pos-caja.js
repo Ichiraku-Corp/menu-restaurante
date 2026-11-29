@@ -16,6 +16,8 @@ function openCash() {
         '<label class="grow">Fondo en efectivo Bs<input id="fBs" inputmode="decimal" value="0"></label></div><p><button type="button" class="primary big" id="openCash" style="width:100%">Abrir caja</button></p></div>';
     } else {
       CASH = sm; EXPECTED = {};
+      // Caja nueva (otro día, sin recargar la página): el cierre vuelve a empezar ciego, desde el efectivo
+      if (BLIND.session !== sm.id) { BLIND = { session: sm.id, revealed: false, first: null }; CSTEP = 1; CASHTAB = "res"; }
       var rows = METHODS.map(function (m) {
         var st = ' data-s="' + CSTEP_OF[m[0]] + '"';
         var v = sm.methods[m[0]] ? num(sm.methods[m[0]].amount) : 0, exp = v + (m[0] === "efectivo_usd" ? num(sm.opening_usd) : m[0] === "efectivo_bs" ? num(sm.opening_bs) : 0);
@@ -23,7 +25,8 @@ function openCash() {
         var list = (sm.payments || []).filter(function (p) { return p.method === m[0]; });
         return '<tr data-row="' + m[0] + '"' + st + '><td><span class="mname">' + logo(m[0]) + m[1] + "</span>" + (list.length ? '<button type="button" class="seepay' + (CSTEP_OF[m[0]] === 1 ? " cashsee" : "") + '" data-see="' + m[0] + '">ver ' + list.length + " pago" + (list.length === 1 ? "" : "s") + "</button>" : "") +
           '</td><td class="r exp"><span class="ev">' + (m[2] === "REF" ? "$ " : "Bs ") + nf2.format(exp) + '</span><span class="eb">se ve al revisar</span></td><td><input class="cnt n" data-m="' + m[0] + '" inputmode="decimal" placeholder="Contado en ' + (m[2] === "REF" ? "$" : "Bs") + '" style="padding:6px 8px">' +
-          (m[0] === "efectivo_usd" ? '<button type="button" class="seepay" data-bills="1">contar billetes</button>' : "") + '<div class="cdiff" data-diff="' + m[0] + '"></div></td></tr>' +
+          (m[0] === "efectivo_usd" ? '<button type="button" class="seepay" data-bills="1">contar billetes</button>' : "") +
+          '<div class="muted" style="font-size:12px" data-leido="' + m[0] + '"></div><div class="cdiff" data-diff="' + m[0] + '"></div></td></tr>' +
           (m[0] === "efectivo_usd" ? '<tr class="paylist hidden" data-billrow' + st + '><td colspan="3"><div class="billgrid">' + BILLS.map(function (d) {
             return '<label>' + (d ? "$" + d : "Monedas y otros $") + '<input class="bcnt n" data-den="' + d + '" inputmode="' + (d ? "numeric" : "decimal") + '" placeholder="' + (d ? "cuántos" : "$") + '"></label>'; }).join("") +
             '</div><p class="muted" style="margin:4px 0 0">Escribe cuántos billetes hay de cada uno; el total se pone solo.</p></td></tr>' : "") +
@@ -34,10 +37,10 @@ function openCash() {
       var outs = (sm.outs || []).length ? '<p class="muted" style="margin:6px 0">Salidas: ' + sm.outs.map(function (o) { return esc(o.reason) + " " + (o.method === "efectivo_usd" ? "$ " : "Bs ") + nf2.format(num(o.amount)) + " (" + esc(o.by || "") + ")"; }).join(" · ") + " — ya restadas del esperado.</p>" : "";
       // Pestaña 1: Resumen del turno
       var res = '<div class="card"><div class="row between"><b>Caja abierta</b><span class="muted">desde ' + new Date(sm.opened_at).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + " por " + esc(sm.opened_by || "") + "</span></div>" +
-        '<div class="tot"><span>Pedidos cobrados</span><b>' + sm.orders + '</b></div><div class="tot"><span>Ventas (con IVA)</span><b>' + ref(num(sm.sales)) + '</b></div><div class="tot"><span>Servicio</span><b>' + ref(num(sm.service)) + "</b></div>" +
+        '<div class="tot"><span>Pedidos cobrados</span><b>' + sm.orders + '</b></div><div class="tot"><span>Ventas (con IVA)</span><b>' + ciego(ref(num(sm.sales))) + '</b></div><div class="tot"><span>Servicio</span><b>' + ciego(ref(num(sm.service))) + "</b></div>" +
         // Yummy le paga al restaurante después por pago móvil: se ve aparte y no se cuenta en la gaveta
         (sm.methods && sm.methods.yummy && num(sm.methods.yummy.amount) ? '<div class="tot"><span>Yummy (por cobrar, no va en la gaveta)</span><b>' + ref(num(sm.methods.yummy.amount)) + "</b></div>" : "") +
-        (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de cerrar.</div>" : "") + bsReminder() + outs +
+        (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de cerrar.</div>" : "") + '<div data-ciego="si">' + bsReminder() + "</div>" + outs +
         "<h3>Anulaciones (" + sm.voids.length + ")</h3>" + (sm.voids.length ? sm.voids.map(function (v) { return '<div class="muted">' + esc(v.order) + " · " + fmtQ(v.qty) + " " + esc(v.item) + " · " + ref(num(v.amount)) + " · " + esc(v.by || "") + "<br>Motivo: " + esc(v.reason) + "</div>"; }).join("<hr>") : '<p class="muted">Ninguna</p>') +
         "<h3>Descuentos (" + sm.discounts.length + ")</h3>" + (sm.discounts.length ? sm.discounts.map(function (v) { return '<div class="muted">' + esc(v.order) + " · " + ref(num(v.amount)) + " · " + esc(v.by || "") + " · " + esc(v.reason) + "</div>"; }).join("") : '<p class="muted">Ninguno</p>') +
         "<h3>Tarjeta de puntos</h3><p class=\"muted\">" + (sm.sellos || 0) + (sm.sellos === 1 ? " sello entregado" : " sellos entregados") + " · " +
@@ -72,8 +75,6 @@ function openCash() {
       h = '<div class="ctabs" role="tablist"><button type="button" data-ctab="res">Resumen</button><button type="button" data-ctab="cierre">Cerrar caja</button><button type="button" data-ctab="tools">Herramientas</button></div>' +
         '<div data-cpanel="res">' + h + res + '</div><div data-cpanel="cierre">' + cie + '</div><div data-cpanel="tools">' + tools + "</div>";
       $("cashBody").innerHTML = h;
-      // Caja nueva (otro día, sin recargar la página): el cierre vuelve a empezar ciego, desde el efectivo
-      if (BLIND.session !== sm.id) { BLIND = { session: sm.id, revealed: false, first: null }; CSTEP = 1; CASHTAB = "res"; }
       cashTab(CASHTAB || "res"); cashStep(CSTEP || 1); cashDiff();
       if (!$("cashDlg").open) $("cashDlg").showModal();
       return;
@@ -109,6 +110,7 @@ function cashStep(n) {
   var last = n === list[list.length - 1];
   if (last && !BLIND.revealed) { BLIND.revealed = true; BLIND.first = blindCash(); }
   var card = document.querySelector("#cashBody .cierre"); if (card) card.classList.toggle("blind", !BLIND.revealed);
+  cashCiego();
   if (typeof cashDiff === "function" && $("cashTotalDiff")) cashDiff();
   $("cstepBack").classList.toggle("invisible", n === list[0]); $("cstepNext").classList.toggle("hidden", last); $("doClose").classList.toggle("hidden", !last);
   cashDoneMarks();
@@ -116,6 +118,12 @@ function cashStep(n) {
 // Cierre ciego: el efectivo se cuenta sin ver lo esperado ni la diferencia; todo se ve al llegar a «Revisar y enviar».
 // Si después de verlo se cambia lo contado, el primer conteo queda en la nota del cierre (y en el correo).
 var BLIND = { session: null, revealed: false, first: null };
+// En el resumen tampoco se ven hasta entonces los totales con los que se deduce el efectivo (revisión del 25/11: «Bolívares
+// de hoy» menos pago móvil y punto daba el efectivo en Bs; las ventas y el servicio, el efectivo en total)
+function ciego(html) { return '<span data-ciego="si">' + html + '</span><span data-ciego="no" class="muted" style="font-size:13px">se ve al revisar</span>'; }
+function cashCiego() {
+  document.querySelectorAll("#cashBody [data-ciego]").forEach(function (el) { el.classList.toggle("hidden", (el.dataset.ciego === "si") !== BLIND.revealed); });
+}
 function blindCash() {
   var o = {}; ["efectivo_usd", "efectivo_bs"].forEach(function (k) { var i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]'); if (i) o[k] = i.value.trim(); });
   return o;
@@ -145,7 +153,7 @@ $("cashBody").addEventListener("click", function (e) {
   var id = e.target.id;
   if (id === "setRate") {
     ask({ title: "Tasa del euro BCV (Bs por 1 €)", help: "Escribe la tasa oficial de hoy.", value: ST.rate || "", type: "number" }).then(function (v) {
-      if (v === null) return; return rpc("pos_set_rate", { p_rate: num(v), p_source: "manual" }).then(function () { toast("Tasa guardada"); openCash(); });
+      if (v === null) return; return rpc("pos_set_rate", { p_rate: num(v), p_source: "manual" }).then(function () { toast("Tasa guardada: " + num(v).toLocaleString("es-VE", { maximumFractionDigits: 4 }) + " Bs/€"); openCash(); });
     }).catch(fail);
   } else if (id === "openCash") {
     rpc("pos_cash_open", { p_usd: num($("fUsd").value), p_bs: num($("fBs").value) }).then(function () { toast("Caja abierta"); openCash(); }).catch(fail);
@@ -248,12 +256,16 @@ function bsReminder() {
 }
 // ---- Arqueo inteligente: diferencia en vivo, moneda equivocada y total en Ref
 var CASH = null, EXPECTED = {};
+// Un monto con su moneda según el método («Bs 15.000,00» o «$ 20,00»)
+function monto(method, n) { var m = minfo(method); return m && m[2] === "BS" ? bs(n) : "$ " + nf2.format(n || 0); }
 function cashDiff() {
   var rate = ST && ST.rate, total = 0, uncounted = 0;
   METHODS.forEach(function (m) {
     var inp = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]'), cell = document.querySelector('#cashBody [data-diff="' + m[0] + '"]');
     if (!inp || !cell) return;
     var exp = EXPECTED[m[0]] || 0, raw = inp.value.trim(), isBs = m[2] === "BS";
+    // Cómo se leyó lo escrito («253.550,56» → Bs 253.550,56): se ve aun en el cierre ciego
+    var li = document.querySelector('#cashBody [data-leido="' + m[0] + '"]'); if (li) li.textContent = raw === "" ? "" : "Se lee: " + (isBs ? "Bs " : "$ ") + nf2.format(num(raw));
     if (raw === "") { cell.innerHTML = ""; if (Math.abs(exp) > 0.009) uncounted++; return; }
     var c = num(raw), d = Math.round((c - exp) * 100) / 100, dRef = isBs ? (rate ? d / rate : 0) : d;
     total += dRef;
@@ -275,6 +287,12 @@ function billBreakdown() {
   return any ? { total: Math.round(total * 100) / 100, detail: out } : null;
 }
 $("cashBody").addEventListener("input", function (e) {
+  // Fondo de caja: el botón dice cómo se leyó lo escrito («15.000» → Bs 15.000,00)
+  if (e.target.id === "fUsd" || e.target.id === "fBs") {
+    var fu = num($("fUsd").value), fb = num($("fBs").value);
+    $("openCash").textContent = fu || fb ? "Abrir caja con fondo de $ " + nf2.format(fu) + " y Bs " + nf2.format(fb) : "Abrir caja";
+    return;
+  }
   if (e.target.id === "cashNotes" && e.target.value.trim().length >= 5) { e.target.classList.remove("need"); var ce = $("closeErr"); if (ce) ce.classList.add("hidden"); }
   if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); return; }
   if (e.target.classList.contains("cnt")) cashDiff();
@@ -283,7 +301,7 @@ $("cashBody").addEventListener("input", function (e) {
 function cashOut() {
   ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compra, adelanto). Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
     if (a === null || !(num(a) > 0)) return;
-    ask({ title: "¿Moneda?", help: "Escribe $ si salió en dólares o Bs si salió en bolívares.", value: "$" }).then(function (cur2) {
+    ask({ title: "¿Moneda?", help: "Monto: " + nf2.format(num(a)) + ". Escribe $ si salió en dólares o Bs si salió en bolívares.", value: "$" }).then(function (cur2) {
       if (cur2 === null) return; var method = /bs/i.test(cur2) ? "efectivo_bs" : "efectivo_usd";
       ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo, adelanto a Héctor.", value: "" }).then(function (why) {
         if (why === null) return;
@@ -292,7 +310,7 @@ function cashOut() {
           uploadFactura(ph).then(function (path) {
             if (path === null) return;
             var args = { p_method: method, p_amount: num(a), p_reason: why }; if (path) args.p_photo = path;
-            rpc("pos_cash_out", args).then(function () { toast(path ? "Salida registrada con su foto" : "Salida registrada"); openCash(); }).catch(fail);
+            rpc("pos_cash_out", args).then(function () { toast("Salida registrada: " + monto(method, num(a)) + (path ? " con su foto" : "")); openCash(); }).catch(fail);
           });
         });
       });
@@ -329,13 +347,21 @@ function openTabs() {
 $("tabBody").addEventListener("click", function (e) {
   var b = e.target.closest("[data-tab]"); if (!b) return; tabSel = TABS.find(function (x) { return x.id === Number(b.dataset.tab); });
   $("tabWho").textContent = "Abono de " + tabSel.name + " · debe " + ref(tabSel.balance); $("tabAmt").value = ""; $("tabErr").textContent = "";
-  show("tabPay", true); $("tabAmt").focus();
+  show("tabPay", true); tabLeido(); $("tabAmt").focus();
 });
+// El botón dice cómo se leyó el monto («15.000» → Bs 15.000,00) antes de registrarlo
+function tabLeido() { var v = $("tabAmt").value.trim(); $("tabOk").textContent = v ? "Registrar abono de " + monto($("tabMethod").value, num(v)) : "Registrar abono"; }
+$("tabAmt").addEventListener("input", tabLeido); $("tabMethod").addEventListener("change", tabLeido);
 $("tabOk").addEventListener("click", function () {
-  if (!tabSel) return; var amt = num($("tabAmt").value); if (!(amt > 0)) { $("tabErr").textContent = "Escribe el monto."; return; }
-  rpc("pos_tab_pay", { p_tab: tabSel.id, p_payments: [{ method: $("tabMethod").value, amount: amt, reference: "" }], p_device: devName() || "Sin nombre" }).then(function (r) {
-    toast("Abono registrado · " + tabSel.name + " ahora debe " + ref(r.balance)); openTabs();
-  }).catch(function (e2) { $("tabErr").textContent = errMsg(e2); });
+  var b = $("tabOk"); if (!tabSel || b.disabled) return; var amt = num($("tabAmt").value); if (!(amt > 0)) { $("tabErr").textContent = "Escribe el monto."; return; }
+  var quien = tabSel, pago = [{ method: $("tabMethod").value, amount: amt, reference: "" }];
+  // Mientras se guarda el botón queda apagado (revisión del 25/11: un doble toque anotaba dos abonos); y si el abono llega
+  // dos veces a la base (reintento), el id de la operación hace que se anote una sola vez
+  b.disabled = true; $("tabErr").textContent = "";
+  rpc("pos_tab_pay", { p_tab: quien.id, p_payments: pago, p_device: devName() || "Sin nombre", p_op: opId("abono", [quien.id, pago]) }).then(function (r) {
+    opListo("abono");
+    toast("Abono de " + monto(pago[0].method, amt) + " registrado · " + quien.name + " ahora debe " + ref(r.balance)); openTabs();
+  }).catch(function (e2) { $("tabErr").textContent = errMsg(e2); }).then(function () { b.disabled = false; });
 });
 $("tabClose").addEventListener("click", function () { $("tabDlg").close(); });
 
@@ -400,13 +426,17 @@ $("listFoot").addEventListener("click", function (e) {
     return;
   }
   if (e.target.id === "savePurchase") {
+    var sp = e.target; if (sp.disabled) return;
     var items = invRows.filter(function (r) { return r._c != null && num(r._c) > 0; }).map(function (r) { return { id: r.id, qty: num(r._c) }; });
     if (!items.length) return toast("No escribiste ninguna cantidad", true);
+    // Apagado mientras se guarda (revisión del 25/11: un doble toque sumaba la mercancía dos veces); la base ignora la repetida
+    sp.disabled = true;
+    var op = opId("mercancia", items);
     uploadFactura(buyPhoto).then(function (path) {
       if (path === null) return;
-      var args = { p_items: items }; if (path) args.p_photo = path;
-      rpc("pos_purchase", args).then(function (n) { buyPhoto = null; toast("Mercancía registrada (" + n + " productos)" + (path ? " con su foto" : "")); $("listDlg").close(); loadMenu(); refreshState(); }).catch(fail);
-    });
+      var args = { p_items: items, p_op: op }; if (path) args.p_photo = path;
+      return rpc("pos_purchase", args).then(function (n) { opListo("mercancia"); buyPhoto = null; toast("Mercancía registrada (" + n + " productos)" + (path ? " con su foto" : "")); $("listDlg").close(); loadMenu(); refreshState(); });
+    }).catch(fail).then(function () { sp.disabled = false; });
     return;
   }
   if (e.target.id !== "saveCount") return;
@@ -420,7 +450,9 @@ $("listClose").addEventListener("click", function () { $("listDlg").close(); });
 var askResolve = null, askCfg = null;
 function ask(cfg) {
   askCfg = cfg; $("askTitle").textContent = cfg.title; $("askHelp").textContent = cfg.help || ""; $("askErr").textContent = "";
-  var i = $("askInput"); i.value = cfg.value == null ? "" : cfg.value; i.setAttribute("inputmode", cfg.type === "number" ? "decimal" : "text");
+  // Un número que ya venía (la tasa, el descuento) se pone con coma decimal: así num() lo lee igual («254,123» y no 254.123 = miles)
+  var i = $("askInput"); i.value = cfg.value == null ? "" : typeof cfg.value === "number" ? String(cfg.value).replace(".", ",") : cfg.value; i.setAttribute("inputmode", cfg.type === "number" ? "decimal" : "text");
+  if (cfg.max) i.setAttribute("maxlength", cfg.max); else i.removeAttribute("maxlength");
   // Con notas rápidas no se abre el teclado: se toca una nota (o el campo, para escribir otra)
   var chips = cfg.chips || []; noteChips($("askChips"), chips, i);
   $("askDlg").showModal(); if (!chips.length) setTimeout(function () { i.focus(); i.select(); }, 50);
