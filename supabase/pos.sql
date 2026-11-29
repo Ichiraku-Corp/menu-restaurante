@@ -1714,7 +1714,9 @@ language sql stable security definer set search_path = public as $$
                  'payments', (select string_agg(p.method || ' ' || p.amount || case when p.is_tip then ' (propina)' else '' end ||
                                case when p.tab_employee_id is not null then ' (' || public.pos_emp_name(p.tab_employee_id) || ')' else '' end ||
                                case when p.reference not in ('', 'vuelto') then ' #' || p.reference
-                               when p.reference = 'vuelto' then ' (vuelto)' else '' end, ', ' order by p.id) from public.pos_payments p where p.order_id = o.id)
+                               when p.reference = 'vuelto' then ' (vuelto)' else '' end ||
+                               case when p.verified_how like 'manual%' and p.incoming_id is null then ' (confirmado a mano)' else '' end,
+                               ', ' order by p.id) from public.pos_payments p where p.order_id = o.id)
                ) order by o.closed_at), '[]'::jsonb) from o where not o.premio),
     'premios', (select coalesce(jsonb_agg(jsonb_build_object('quien', public.pos_emp_name(i.created_by),
                   'premio', i.name || case when i.variant <> '' then ' ' || i.variant else '' end, 'qty', i.qty,
@@ -1744,6 +1746,13 @@ language sql stable security definer set search_path = public as $$
     'unverified', (select coalesce(jsonb_agg(jsonb_build_object('label', coalesce(public.pos_order_label(p.order_id), 'Abono'), 'method', p.method,
                      'amount', p.amount, 'reference', p.reference, 'by', public.pos_emp_name(p.created_by), 'at', p.created_at) order by p.created_at), '[]'::jsonb)
                    from public.pos_payments p where p.session_id = p_session and p.method in ('binance', 'paypal') and p.amount > 0 and p.verified_at is null),
+    -- Confirmados a mano y sin el pago en la plataforma (dueño, 29/11): salen en cada cierre mientras se siguen buscando (4 días)
+    'manual', (select coalesce(jsonb_agg(jsonb_build_object('label', coalesce(public.pos_order_label(p.order_id), 'Abono'), 'method', p.method,
+                 'amount', p.amount, 'reference', p.reference, 'by', public.pos_emp_name(p.created_by), 'at', p.created_at,
+                 'how', p.verified_how, 'verified_at', p.verified_at) order by p.created_at), '[]'::jsonb)
+               from public.pos_payments p, s where p.method in ('binance', 'paypal') and p.amount > 0 and p.incoming_id is null
+                 and p.verified_how like 'manual%' and p.created_at <= coalesce(s.closed_at, now())
+                 and p.created_at > coalesce(s.closed_at, now()) - interval '4 days'),
     'tabs', (select coalesce(jsonb_agg(jsonb_build_object('name', public.pos_emp_name(m.employee_id), 'kind', m.kind, 'amount', m.amount_ref,
                'note', m.note, 'balance', public.pos_tab_balance(m.employee_id)) order by m.created_at), '[]'::jsonb)
              from public.pos_tab_moves m, s where m.kind in ('consumo', 'abono') and m.created_at between s.opened_at and coalesce(s.closed_at, now())),
@@ -2268,8 +2277,9 @@ create or replace function public.pos_match_incoming() returns int
 language plpgsql security definer set search_path = public as $$
 declare p record; i record; n int := 0;
 begin
+  -- También lo confirmado a mano (dueño, 29/11): al aparecer el pago de verdad deja de salir como «confirmado a mano».
   for p in select * from public.pos_payments
-           where method in ('binance', 'paypal') and amount > 0 and incoming_id is null and verified_at is null
+           where method in ('binance', 'paypal') and amount > 0 and incoming_id is null and (verified_at is null or verified_how like 'manual%')
              and created_at > now() - interval '4 days' order by created_at loop
     select x.* into i from public.pos_incoming x
     where x.source = p.method and x.payment_id is null and not x.ignored and abs(x.amount - p.amount) < 0.01
@@ -2317,15 +2327,37 @@ begin
   insert into public.pos_log (employee_id, action, detail) values (p_emp, 'pago_externo', jsonb_build_object('incoming', p_id));
 end $$;
 
--- Caja confirma a mano un pago que revisó en su teléfono (cuando la plataforma tarda en mostrarlo)
+-- «Ya lo vi, llegó» ya no se hace en la tablet (dueño, 29/11): la misma cajera que cobró podía dar por bueno un Binance o
+-- PayPal que nunca llegó (por ejemplo, le pagaron en efectivo y se quedó el dinero). Lo confirma solo el dueño, en Gestión
+-- (pos_payment_verify_owner). La función queda para que una tablet con la página vieja reciba un mensaje claro (sin permisos
+-- elevados: no toca nada).
 create or replace function public.pos_payment_verify(p_emp bigint, p_pin text, p_payment bigint) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security invoker set search_path = public as $$
 begin
-  perform public.pos_auth_charge(p_emp, p_pin);
-  update public.pos_payments set verified_at = now(), verified_how = 'manual: ' || coalesce(public.pos_emp_name(p_emp), '')
-  where id = p_payment and verified_at is null;
-  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'pago_confirmado', jsonb_build_object('pago', p_payment));
+  raise exception 'Solo el dueño puede confirmar a mano un pago de Binance o PayPal (en Gestión)';
 end $$;
+
+-- El dueño confirma a mano, en Gestión › Dinero › Ventas, un pago que vio en su teléfono y que no apareció solo. Queda como
+-- «manual: el dueño» y el correo del cierre lo sigue mostrando como confirmado a mano hasta que llegue el pago de verdad
+-- (pos_match_incoming lo sigue buscando y, al encontrarlo, pasa a 'auto').
+create or replace function public.pos_payment_verify_owner(p_payment bigint) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.can_manage() or not exists (select 1 from public.staff where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+                                            and role = 'dueño') then
+    raise exception 'Solo el dueño puede confirmar a mano un pago';
+  end if;
+  update public.pos_payments set verified_at = now(), verified_how = 'manual: el dueño'
+  where id = p_payment and verified_at is null and method in ('binance', 'paypal') and amount > 0;
+  get diagnostics n = row_count;
+  if n > 0 then
+    insert into public.pos_log (action, detail) values ('pago_confirmado', jsonb_build_object('pago', p_payment, 'por', 'dueño'));
+  end if;
+  return n > 0;
+end $$;
+revoke execute on function public.pos_payment_verify_owner(bigint) from anon, public;
+grant execute on function public.pos_payment_verify_owner(bigint) to authenticated;
 
 -- Lo que llegó en las últimas 36 h y todavía no se ha usado en ninguna cuenta.
 create or replace function public.pos_incoming_list(p_source text)

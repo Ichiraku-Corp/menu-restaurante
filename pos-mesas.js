@@ -103,9 +103,9 @@ function drawBanners() {
   if (num(ST.printer_error)) h += '<div class="banner alert" id="prnBanner"><b>⚠ Impresora:</b> ' + esc(ST.printer_error_msg || "no imprime") +
     '. Revisa que esté encendida y con papel: las comandas de cocina esperan y salen solas cuando vuelva.<span class="grow"></span><button type="button" id="prnRetry">Reimprimir lo que no salió</button></div>';
   var unv = ST.unverified || [];
-  if (unv.length && U && U.charge) h += '<div class="banner alert"><b>⚠ Pagos sin confirmar (' + unv.length + "):</b> no aparecieron en la plataforma. Revísalos en el teléfono.<ul>" + unv.map(function (x) {
-    return "<li>" + esc(x.label) + " · " + (x.method === "paypal" ? "PayPal" : "Binance") + " " + nf2.format(num(x.amount)) + (x.reference ? " · ref. " + esc(x.reference) : "") + " · " + esc(x.by || "") + " · " + ago(x.at) +
-      ' <button type="button" data-verify="' + x.id + '" style="min-height:32px;padding:4px 10px;font-size:13px">Ya lo vi, llegó</button></li>';
+  // Solo el dueño los confirma a mano, en Gestión (29/11): aquí solo se avisa
+  if (unv.length && U && U.charge) h += '<div class="banner alert"><b>⚠ Pagos sin confirmar (' + unv.length + "):</b> no aparecieron en la plataforma. Revísalos en el teléfono; si llegaron, avísale al dueño para que los confirme.<ul>" + unv.map(function (x) {
+    return "<li>" + esc(x.label) + " · " + (x.method === "paypal" ? "PayPal" : "Binance") + " " + nf2.format(num(x.amount)) + (x.reference ? " · ref. " + esc(x.reference) : "") + " · " + esc(x.by || "") + " · " + ago(x.at) + "</li>";
   }).join("") + "</ul></div>";
   var low = ST.low_stock || [];
   if (low.length && U && U.charge) h += '<div class="banner warn"><b>Queda poco afuera:</b> ' + low.map(function (x) { return esc(x.name) + " (" + (num(x.stock) <= 0 ? "AGOTADO" : fmtQ(x.stock)) + ")"; }).join(" · ") + " · Cuando llegue, regístralo en Caja → Llegó mercancía.</div>";
@@ -126,10 +126,6 @@ function drawBanners() {
     rpc("pos_print_retry").then(function (n) { toast(n ? "Se vuelve a imprimir lo que no salió (" + n + ")" : "No hay nada por reimprimir"); return refreshState(); })
       .catch(function (e) { pbtn.disabled = false; fail(e); });
   };
-  document.querySelectorAll("#banners [data-verify]").forEach(function (b) { b.onclick = function () {
-    if (!confirm("¿Confirmas que viste este pago en tu teléfono (PayPal/Binance) y llegó completo?")) return;
-    rpc("pos_payment_verify", { p_payment: Number(b.dataset.verify) }).then(function () { toast("Pago confirmado"); return refreshState(); }).catch(fail);
-  }; });
 }
 
 // Meta del día (solo quien cobra): promedio de ese día de la semana en las últimas 8 semanas contra lo cobrado hoy

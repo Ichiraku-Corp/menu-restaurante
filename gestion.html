@@ -449,7 +449,7 @@
       <div class="kpis" style="margin-top:12px" id="salesKpis"></div>
       <div class="card hidden" id="pagosCard" style="border-color:var(--warn)">
         <h2>Pagos por comprobar <span class="pill warn" id="pagosN">0</span></h2>
-        <p class="muted">Binance y PayPal de los últimos 2 días que nadie comprobó. Revisa en el teléfono que llegaron; en la caja se marcan con «Ya lo vi, llegó».</p>
+        <p class="muted">Binance y PayPal de los últimos 2 días que no aparecieron solos en la plataforma. Revisa en tu teléfono que llegaron completos y toca «Llegó»: solo tú puedes confirmarlos a mano (la caja ya no puede).</p>
         <div class="scroll" id="pagosList"></div>
       </div>
       <div class="card"><h2>Ventas por día</h2><div class="scroll" id="salesDays"></div></div>
@@ -2487,21 +2487,32 @@
       '<p class="muted">El servicio para el personal (' + money(T.serviceStaff) + ") no es ingreso del local. Los porcentajes son sobre las ventas netas (sin IVA). No incluye el impuesto sobre la renta.</p>"
       : '<div class="empty">Sin ventas registradas en este mes. Llegan solas de la caja; un día sin caja se carga en Dinero › Ventas con «+ Día».</div>';
   }
-  // Dinero › Ventas: pagos de Binance o PayPal de los últimos 2 días que nadie comprobó (los mismos que cuenta la alerta de Inicio)
+  // Dinero › Ventas: pagos de Binance o PayPal de los últimos 2 días que no aparecieron solos (los mismos que cuenta la alerta
+  // de Inicio). Solo el dueño los confirma a mano con «Llegó» (29/11); los confirmados siguen en la lista, marcados, hasta que
+  // aparezca el pago de verdad (igual que en el correo del cierre).
   var PAGO_NOM = { binance: "Binance", paypal: "PayPal" };
   function loadPagos() {
     if (!mfaOk) return;
-    opt(sb.from("pos_payments").select("id,order_id,method,amount,reference,created_by,created_at").in("method", ["binance", "paypal"]).is("verified_at", null).gt("amount", 0)
+    opt(sb.from("pos_payments").select("id,order_id,method,amount,reference,created_by,created_at,verified_at").in("method", ["binance", "paypal"]).is("incoming_id", null)
+      .or("verified_at.is.null,verified_how.like.manual*").gt("amount", 0)
       .gte("created_at", new Date(Date.now() - 2 * 864e5).toISOString()).order("created_at")).then(function (r) {
-      var l = r || [];
-      show("pagosCard", l.length > 0); $("pagosN").textContent = l.length;
-      $("pagosList").innerHTML = l.length ? '<table class="tbl"><thead><tr><th>Cuándo</th><th>Método</th><th class="n">Monto</th><th>Referencia</th><th class="hide-sm">Cobró</th></tr></thead><tbody>' +
+      var l = r || [], pend = l.filter(function (p) { return !p.verified_at; }).length;
+      show("pagosCard", l.length > 0); $("pagosN").textContent = pend;
+      $("pagosList").innerHTML = l.length ? '<table class="tbl"><thead><tr><th>Cuándo</th><th>Método</th><th class="n">Monto</th><th>Referencia</th><th class="hide-sm">Cobró</th><th></th></tr></thead><tbody>' +
         l.map(function (p) {
           var e = (S.employees || []).find(function (x) { return x.id === p.created_by; });
           return "<tr><td>" + esc(new Date(p.created_at).toLocaleString("es-VE", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) +
             "</td><td>" + esc(PAGO_NOM[p.method] || p.method) + '</td><td class="n">' + money(num(p.amount)) + "</td><td>" + (p.reference ? esc(p.reference) : '<span class="muted">sin referencia</span>') +
-            '</td><td class="hide-sm">' + (e ? esc(String(e.name).split(" ")[0]) : "—") + "</td></tr>";
+            '</td><td class="hide-sm">' + (e ? esc(String(e.name).split(" ")[0]) : "—") + "</td><td>" +
+            (p.verified_at ? '<span class="pill">Confirmado a mano</span>' : '<button type="button" data-pago="' + p.id + '">Llegó</button>') + "</td></tr>";
         }).join("") + "</tbody></table>" : "";
+      $("pagosList").querySelectorAll("[data-pago]").forEach(function (b) { b.onclick = function () {
+        if (!confirm("¿Viste este pago en tu teléfono y llegó completo? Queda como confirmado a mano hasta que aparezca en la plataforma.")) return;
+        b.disabled = true;
+        q(sb.rpc("pos_payment_verify_owner", { p_payment: Number(b.dataset.pago) })).then(function (ok) {
+          toast(ok ? "Pago confirmado" : "Ese pago ya estaba confirmado"); loadPagos();
+        }).catch(function (err) { b.disabled = false; fail(err); });
+      }; });
     });
   }
   // ---------------------------------------------------------------- Ajustes › General: todos los ajustes juntos
