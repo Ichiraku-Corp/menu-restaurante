@@ -662,6 +662,35 @@ dialog h2 { font-weight:900; }
 .dishes button .plate .ph.emo { font-size:32px; line-height:1; }
 .xchips .emo { font-size:18px; line-height:1; }
 .dishes button[data-plato="blanco"] .plate { background:#fff; }
+/* Ventanita del plato: «Añadir» queda siempre a la vista, pegado abajo, aunque haya muchos extras (antes, con los 13
+   extras, en la Fire acostada había que deslizar para llegar a él). La ventanita es más ancha en la tablet y los extras
+   van en 3 columnas cuando caben (en el teléfono, en 2, con el precio debajo si no cabe al lado). */
+#dishDlg { width:min(760px, calc(100vw - 32px)); }
+#dishDlg > .row.between { position:sticky; bottom:-20px; z-index:3; margin:14px -20px -20px; padding:12px 20px 16px; background:var(--surface);
+  border-top:1.5px solid var(--line); box-shadow:0 -10px 18px -14px rgba(0,0,0,.35); }
+#dishExtras .xchips { display:grid; grid-template-columns:repeat(auto-fill, minmax(208px, 1fr)); gap:8px; }
+#dishExtras .xchips button { justify-content:flex-start; gap:8px; text-align:left; border-radius:16px; padding:8px 12px; }
+#dishExtras .xchips button small { margin-left:auto; white-space:nowrap; }
+@media (min-width: 561px) {
+  /* La cantidad y la nota en una sola fila: la ventanita queda más baja */
+  #dishDlg[open] { display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:14px; align-items:center; }
+  #dishDlg[open] > * { grid-column:1 / -1; }
+  #dishDlg[open] > .stepper { grid-column:1; }
+  #dishDlg[open] > #dishNote { grid-column:2; }
+}
+@media (max-width: 560px) {
+  #dishDlg > .row.between { bottom:calc(-14px - env(safe-area-inset-bottom, 0px)); margin:12px -14px calc(-14px - env(safe-area-inset-bottom, 0px));
+    padding:10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  #dishExtras .xchips { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+  #dishExtras .xchips button { flex-wrap:wrap; column-gap:6px; row-gap:0; padding:6px 10px; min-height:46px; }
+  #dishExtras .xchips button small { margin-left:0; }
+}
+/* Texto pequeño (11 a 13 px) sobre rosa o en rosa: el rosa oscuro #C8327F, que tiene 5:1 con el blanco (el Rosa Ichiraku
+   tiene 3,2:1). El rosa claro queda para fondos grandes y títulos. */
+:root { --accent-txt:#C8327F; }
+.tabs button.on .cnt, #bottomNav .dot, .wabadge, .csteps button.on b, .chips button.on, .notechips button.on { background:var(--accent-txt); }
+header h1 small, .dishes button .tx em.promo, .line small.promo, .csteps button.on, #bottomNav button.on { color:var(--accent-txt); }
+.csteps button.on { border-color:var(--accent-txt); }
 /* La maid del día en la pantalla del PIN, abajo a la derecha, con su globito a la izquierda de la cara. Su alto y el
    lugar del globito los calcula pos-acceso.js para que nunca tape textos ni botones. */
 .maidpin { position:fixed; right:36px; bottom:-40px; height:520px; width:auto; pointer-events:none; z-index:0; }
@@ -674,6 +703,10 @@ dialog h2 { font-weight:900; }
 @keyframes maidIn { from { opacity:0; transform:translateX(28px); } }
 @keyframes bubIn { from { opacity:0; transform:scale(.85); } }
 @media (max-width: 599px), (max-height: 479px) { .maidpin, .maidbub { display:none !important; } }
+/* Tablet de pie: el título del PIN y «Marcar llegada o salida» van siempre en dos filas. Así la pantalla queda igual
+   antes y después de que cargue la letra Poppins, y la maid, que se acomoda apenas carga su dibujo (a veces antes que la
+   letra), ya no queda con su globo encima de «Desactivar este dispositivo». */
+@media (max-width: 759px) { #pin > .row.between:first-child { flex-direction:column; align-items:flex-start; } }
 
 /* Cliente: buscador único (teléfono, cédula o nombre), lista con los datos tapados, ficha y aviso de dobles */
 #cliDlg { width:min(520px, calc(100vw - 20px)); }

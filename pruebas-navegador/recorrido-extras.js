@@ -91,6 +91,19 @@ const falso = () => "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__
     ok(!sec.desborda || sec.mas, "en la tablet, si no caben, un degradado avisa que hay más secciones");
     await p.setViewportSize({ width: 1180, height: 900 }); await p.waitForTimeout(200);
 
+    // 0c) Con muchos extras (13, como en el local) en la Fire acostada: «Añadir» queda siempre a la vista abajo y los extras van en 3 columnas
+    await p.setViewportSize({ width: 962, height: 601 }); await p.waitForTimeout(200);
+    await p.evaluate(() => { ["cerdo", "panceta", "camarón", "lomito", "maíz", "cebollín", "naruto maki", "champiñón", "caldo", "tempura", "fideo"].forEach((n, k) =>
+      MENU.dishes.push({ id: 720 + k, category_id: 70, name: "Extra " + n, price: 2, variants: [], options: [], available: true, position: 3 + k, tags: ["solo-caja"], attributes: {}, prueba13: true })); });
+    await p.click('#cats button:has-text("Ramen")'); await p.click('#dishes button:has-text("Teuchi")'); await p.waitForSelector("#dishDlg[open]"); await p.waitForTimeout(250);
+    const v13 = await p.evaluate(() => { const d = document.getElementById("dishDlg"), r = d.getBoundingClientRect(), a = document.getElementById("dishAdd").getBoundingClientRect();
+      const xs = [...document.querySelectorAll("#dishExtras [data-x]")], fila1 = xs.filter((x) => Math.abs(x.getBoundingClientRect().top - xs[0].getBoundingClientRect().top) < 2).length;
+      return { extras: xs.length, columnas: fila1, desliza: d.scrollHeight > d.clientHeight + 1, aLaVista: a.top >= r.top && a.bottom <= Math.min(r.bottom, innerHeight) && r.right <= innerWidth }; });
+    ok(v13.extras === 13 && v13.columnas === 3 && v13.aLaVista, "con 13 extras en la Fire acostada, «Añadir» queda a la vista abajo y los extras van en 3 columnas (" + JSON.stringify(v13) + ")");
+    await p.click("#dishCancel");
+    await p.evaluate(() => { MENU.dishes = MENU.dishes.filter((d) => !d.prueba13); });
+    await p.setViewportSize({ width: 1180, height: 900 }); await p.waitForTimeout(200);
+
     // 1) Teuchi Gr con pollo y huevo desde la ventanita
     await p.click('#cats button:has-text("Ramen")'); await p.click('#dishes button:has-text("Teuchi")');
     await p.waitForSelector("#dishDlg[open]");
@@ -168,6 +181,32 @@ const falso = () => "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__
     const postres = await fondosDe("Postres"), bebidas = await fondosDe("Bebidas"), ramen = await fondosDe("Ramen");
     ok(postres.length > 0 && bebidas.length > 0 && postres.concat(bebidas).every((c) => c === "rgb(255, 255, 255)") && ramen.length > 0 && ramen.every((c) => c !== "rgb(255, 255, 255)"),
       "postres y bebidas tienen el platito blanco; el ramen sigue con el color de su maid");
+    // 8) Fire de pie recién encendida: si el dibujo de la maid carga antes que la letra Poppins, al cargar la letra la pantalla
+    //    no se corre y la maid y su globo siguen sin tapar «Desactivar este dispositivo» (pasaba en la revisión de diseño)
+    const ctx2 = await browser.newContext({ viewport: { width: 601, height: 962 } });
+    await ctx2.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript", body: falso() }));
+    await ctx2.route("**/*.woff2", (r) => setTimeout(() => r.continue().catch(() => {}), 1200));
+    const q = await ctx2.newPage(); q.on("pageerror", (e) => errores.push(e.message));
+    await q.goto("http://localhost:8801/pos.html");
+    await q.fill("#devEmail", "t@e.test"); await q.fill("#devPass", "x"); await q.click("#device button");
+    await q.waitForSelector("#pin:not(.hidden)");
+    // (sondeando con evaluate: waitForFunction necesita 'unsafe-eval', que la política de la página no permite)
+    for (let t = 0; t < 60 && !(await q.evaluate(() => !document.getElementById("maidPin").hidden && document.fonts.status === "loaded")); t++) await q.waitForTimeout(150);
+    await q.waitForTimeout(900);
+    const deDia = await q.evaluate(() => {
+      const rg = document.createRange(), cajas = [];
+      document.getElementById("pin").querySelectorAll("h2, p, button").forEach((el) => {
+        let r; if (el.tagName === "BUTTON") r = el.getBoundingClientRect(); else { rg.selectNodeContents(el); r = rg.getBoundingClientRect(); }
+        if (r.width && r.height) cajas.push(r);
+      });
+      const i = document.getElementById("maidPin"), b = document.getElementById("maidBub"), m = i.getBoundingClientRect(), g = b.getBoundingClientRect();
+      const sil = MAID_SILUETA[i.src.split("/").pop().replace(".webp", "")], fh = m.height / sil.length, bandas = [];
+      sil.forEach((f, k) => { if (f[1] > f[0] && m.top + k * fh < innerHeight) bandas.push({ left: m.left + m.width * f[0] / 100, right: m.left + m.width * f[1] / 100, top: m.top + k * fh, bottom: m.top + (k + 1) * fh }); });
+      const choca = (a) => cajas.some((c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top);
+      return { ve: !i.hidden && m.width > 0, letra: document.fonts.status, choca: bandas.some(choca) || (!b.hidden && choca(g)) };
+    });
+    ok(deDia.ve && deDia.letra === "loaded" && !deDia.choca, "en la Fire de pie, aunque la letra cargue después que la maid, ni ella ni su globo tapan nada (" + JSON.stringify(deDia) + ")");
+    await ctx2.close();
     ok(errores.length === 0, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message); }
   await browser.close(); server.close();
