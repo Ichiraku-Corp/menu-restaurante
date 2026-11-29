@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zoD6qxUwsAIrrY9hoOYxw4nmKbSSyaFB7GeBVLvTwO4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-X/wnKrHc2DfR0AZoZMAEeLE+r/8EGT8q3ghmlbCG/UU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -299,6 +299,52 @@
     .dish-row .prices { width:100%; } .dish-row .pp { min-width:0; }
     .cat-row input.sub { width:96px; }
   }
+  /* d5 · Inicio: lo que pide acción va arriba. «Para revisar» con filas que se tocan y «Estado del local» en 4 pastillas */
+  .grid2.ini { margin-top:12px; }
+  .grid2.ini > .card { margin-top:0; margin-bottom:12px; padding:12px 14px; }
+  .grid2.ini > .card h2 { display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:17px; }
+  .grid2.ini > .card.revisar { background:var(--imo-t, #FDEDB3); }
+  .grid2.ini .cuantas { display:inline-grid; place-items:center; min-width:24px; height:24px; padding:0 7px; border-radius:999px; background:#C8327F; color:#fff; font-size:13px; font-weight:800; }
+  .grid2.ini .cuantas[hidden] { display:none; }
+  .grid2.ini .alerta { min-height:46px; margin:0 0 6px; background:#fff; border:2px solid var(--ink, #1B2D6B); box-shadow:2px 2px 0 var(--ink, #1B2D6B); font-size:14.5px; align-items:center; }
+  .grid2.ini .alerta:last-child { margin-bottom:0; }
+  .grid2.ini .alerta span { color:#C8327F; }
+  #iniEstado { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  #iniEstado .estado { padding:7px 9px; gap:7px; border:1.5px solid var(--line); border-radius:12px; background:var(--raised, #FFFBF6); }
+  #iniEstado .estado:last-child { border-bottom:1.5px solid var(--line); }
+  #iniEstado .estado i { width:10px; height:10px; margin-top:5px; }
+  #iniEstado .estado b { font-size:14px; line-height:1.25; }
+  #iniEstado .estado span { display:block; font-size:12.5px; line-height:1.3; }
+  #iniEstado .estado em { font-size:11.5px; line-height:1.3; }
+  /* Semáforos del panel de dos en dos en el teléfono */
+  @media (max-width:560px) {
+    .sem { grid-template-columns:1fr 1fr; gap:8px; }
+    .sem .s { padding:10px 10px 8px; }
+    .sem .s b { font-size:20px; margin:2px 0 4px; }
+    .sem .s small { font-size:11px; margin-top:4px; }
+    .sem .s .lb { font-size:10px; }
+  }
+  /* d10 · Interruptores grandes: «Disponible / Agotado» de 44 px en Carta › Platos y «Pagar» → «✓ Pagado» en Nómina
+     (siguen siendo las mismas casillas: se tocan igual y guardan lo mismo) */
+  .dish-row .avl { min-height:44px; gap:8px; font-size:13px; font-weight:800; color:var(--ok); cursor:pointer; user-select:none; }
+  .dish-row .avl input.avail { -webkit-appearance:none; appearance:none; flex:none; width:52px; height:30px; margin:0; border-radius:999px; border:2px solid var(--ink, #1B2D6B);
+    background:var(--ok); position:relative; cursor:pointer; transition:background .15s; }
+  .dish-row .avl input.avail::before { content:""; position:absolute; top:2px; left:24px; width:22px; height:22px; border-radius:50%; background:#fff; border:2px solid var(--ink, #1B2D6B);
+    box-sizing:border-box; transition:left .15s; }
+  .dish-row .avl input.avail:not(:checked) { background:#E6E1EC; }
+  .dish-row .avl input.avail:not(:checked)::before { left:2px; }
+  .dish-row .avl input.avail:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .dish-row .avl:has(input:not(:checked)) { color:var(--danger); }
+  .dish-row .avl input:checked ~ .no, .dish-row .avl input:not(:checked) ~ .si { display:none; }
+  .tbl th.paycol, .tbl td.paycol { width:118px; }
+  input.paychk { -webkit-appearance:none; appearance:none; display:inline-grid; place-items:center; width:104px; min-height:44px; margin:0; padding:0 10px; border-radius:999px;
+    border:2px solid var(--ink, #1B2D6B); background:#fff; color:var(--ink, #1B2D6B); font-family:inherit; font-weight:800; font-size:14px; line-height:1; cursor:pointer; box-shadow:2px 2px 0 var(--ink, #1B2D6B); }
+  input.paychk::before { content:"Pagar"; font-weight:800; font-size:14px; }
+  input.paychk:checked { background:var(--ok); color:#fff; }
+  input.paychk:checked::before { content:"✓ Pagado"; }
+  input.paychk:disabled { opacity:.5; }
+  input.paychk:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  @media (max-width:560px) { #nomTbl th.paycol, #nomTbl td.paycol { width:96px; } input.paychk { width:88px; padding:0 6px; } input.paychk::before { font-size:13px; } }
 </style>
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
@@ -376,6 +422,11 @@
     <section data-panel="inicio">
       <div class="row between"><p class="muted" style="margin:0" id="iniFecha">Lo de hoy, en vivo.</p><button type="button" id="iniRefresh">Actualizar</button></div>
       <div class="kpis" style="margin-top:12px" id="iniKpis"><div class="kpi"><span>Cargando…</span></div></div>
+      <!-- Lo que pide acción va arriba (d5): «Para revisar» (se toca y lleva a su sección) y el estado del local en 4 pastillas -->
+      <div class="grid2 ini">
+        <div class="card revisar"><h2>Para revisar <span class="cuantas" id="iniCuantas" hidden></span></h2><div id="iniAlertas"></div></div>
+        <div class="card"><h2>Estado del local</h2><div id="iniEstado"></div></div>
+      </div>
       <div class="card metacard" id="iniMeta" hidden></div>
       <div class="card" id="iniInd">
         <div class="row between"><h2 style="margin:0">Panel</h2>
@@ -390,10 +441,6 @@
         <div class="pn-box"><h3>Horas fuertes <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">· últimas 4 semanas</span> <a class="vermas" href="#historico" data-go="historico">Ver más →</a></h3><div id="pnHoras"></div></div>
         <div class="pn-box"><h3>Platos que más venden y lo que dejan <a class="vermas" href="#platos" data-go="platos">Ver más →</a></h3><div id="pnPlatos"></div></div>
         <details class="pn-det"><summary>Todos los números del período</summary><div id="indBody"></div></details>
-      </div>
-      <div class="grid2 ini">
-        <div class="card"><h2>Estado</h2><div id="iniEstado"></div></div>
-        <div class="card"><h2>Alertas</h2><div id="iniAlertas"></div></div>
       </div>
       <div class="card"><h2>Lo más pedido hoy</h2><div id="iniTop"></div></div>
     </section>
@@ -421,7 +468,7 @@
         <div class="nomtasa" id="nomTasa" hidden></div>
         <p class="muted hidden" id="nomSetup">Para anotar faltas, descuentos y pagos, ejecuta <code>supabase/nomina.sql</code> en Supabase → SQL Editor.</p>
         <p class="muted">A pagar = quincena − faltas y descuentos (también lo que la cuenta del empleado pasa a la quincena), en bolívares a la tasa euro BCV de hoy.
-          Marca la casilla cuando le pagues a alguien: queda el monto, la tasa y la fecha. Toca el nombre para editar sus datos.</p>
+          Toca «Pagar» cuando le pagues a alguien: queda el monto, la tasa y la fecha. Toca el nombre para editar sus datos.</p>
         <div class="scroll" id="empList"></div>
         <p class="muted" id="nomCosto"></p>
       </div>
@@ -652,7 +699,7 @@
       <div class="card">
         <div class="row between"><h2 style="margin:0">Platos de la carta</h2>
           <div class="row"><a class="btn" href="./" target="_blank" rel="noopener">Ver la carta ↗</a><button class="primary" id="plNew">+ Nuevo plato</button></div></div>
-        <p class="muted">Cambia el precio en la lista y se guarda solo. Al lado de cada precio ves el <b>% de costo</b> de los insumos (sobre el precio sin IVA) y cuántos se vendieron en el período de «Lo que vende y lo que deja». Desmarca «Disponible» para mostrarlo como agotado.</p>
+        <p class="muted">Cambia el precio en la lista y se guarda solo. Al lado de cada precio ves el <b>% de costo</b> de los insumos (sobre el precio sin IVA) y cuántos se vendieron en el período de «Lo que vende y lo que deja». Toca el interruptor «Disponible» para mostrarlo como agotado.</p>
         <div id="plList"></div>
       </div>
       <div class="card">
@@ -1300,18 +1347,21 @@
       '<div class="kpi"><span>Ticket promedio</span><b>' + (n ? money(v / n) : "—") + "</b></div>" +
       '<div class="kpi"><span>Abiertas ahora</span><b>' + num(d.abiertas) + "</b><span>" + money(num(d.abiertas_monto)) + " por cobrar</span></div>";
     var lapAge = d.laptop ? (Date.now() - new Date(d.laptop).getTime()) / 60000 : null, uc = d.ultimo_cierre;
-    var row = function (ok, title, txt) { return '<div class="estado ' + (ok === true ? "ok" : ok === false ? "bad" : "") + '"><i></i><div><b>' + esc(title) + "</b><span>" + txt + "</span></div></div>"; };
+    // Cada estado en pocas palabras; el detalle (quién, por qué, la nota) va debajo, más chico
+    var row = function (ok, title, txt, extra) { return '<div class="estado ' + (ok === true ? "ok" : ok === false ? "bad" : "") + '"><i></i><div><b>' + esc(title) + "</b><span>" + txt + "</span>" + (extra ? "<em>" + extra + "</em>" : "") + "</div></div>"; };
     $("iniEstado").innerHTML =
-      row(true, "Caja", d.caja ? "Abierta desde las " + new Date(d.caja.abierta_desde).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + (d.caja.por ? " por " + esc(d.caja.por) : "") : "Cerrada") +
-      row(lapAge !== null && lapAge < 2, "Laptop de caja", lapAge === null ? "Sin datos todavía" : lapAge < 2 ? "Conectada" : "Sin conexión hace " + (lapAge < 120 ? Math.round(lapAge) + " min" : Math.round(lapAge / 60) + " h") + ": no salen comandas ni correos") +
+      row(true, "Caja", d.caja ? "Abierta desde las " + new Date(d.caja.abierta_desde).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) : "Cerrada", d.caja && d.caja.por ? "por " + esc(d.caja.por) : "") +
+      row(lapAge !== null && lapAge < 2, "Laptop de caja", lapAge === null ? "Sin datos todavía" : lapAge < 2 ? "Conectada" : "Sin conexión hace " + (lapAge < 120 ? Math.round(lapAge) + " min" : Math.round(lapAge / 60) + " h"),
+        lapAge !== null && lapAge >= 2 ? "no salen comandas ni correos" : "") +
       row(!num(d.impresion_atrasada), "Impresión", num(d.impresion_atrasada) ? num(d.impresion_atrasada) + " tickets esperando" : "Al día") +
-      (uc ? row(uc.correo === "enviado", "Último cierre", new Date(uc.at).toLocaleString("es-VE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + (uc.por ? " · " + esc(uc.por) : "") +
-        " · correo " + (uc.correo === "enviado" ? "enviado ✓" : uc.correo ? "pendiente" : "—") + (uc.notas ? '<em>«' + esc(uc.notas) + "»</em>" : "")) : "");
+      (uc ? row(uc.correo === "enviado", "Último cierre", new Date(uc.at).toLocaleString("es-VE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) +
+        " · correo " + (uc.correo === "enviado" ? "enviado ✓" : uc.correo ? "pendiente" : "—"), (uc.por ? esc(uc.por) : "") + (uc.notas ? (uc.por ? " · " : "") + "«" + esc(uc.notas) + "»" : "")) : "");
     var al = [];
     if ((d.poco_afuera || []).length) al.push(["cocina", "inventario", "Queda poco afuera: " + d.poco_afuera.join(", ")]);
     if (num(d.precios_por_aprobar)) al.push(["cocina", "insumos", num(d.precios_por_aprobar) + " precios de insumos por aprobar"]);
     if (num(d.pagos_por_comprobar)) al.push(["dinero", "ventas", num(d.pagos_por_comprobar) + " pagos de Binance o PayPal sin comprobar"]);
     $("iniAlertas").innerHTML = al.length ? al.map(function (a) { return '<button type="button" class="alerta" data-go="' + a[1] + '">' + esc(a[2]) + "<span>Ver →</span></button>"; }).join("") : '<p class="muted" style="margin:0">Todo en orden ✓</p>';
+    $("iniCuantas").hidden = !al.length; $("iniCuantas").textContent = al.length;
     var top = d.top_hoy || [], mx = top.length ? num(top[0].qty) : 0;
     $("iniTop").innerHTML = top.length ? top.map(function (t, i) { return '<div class="toprow"><b>' + (i + 1) + "</b><span>" + esc(t.name) + '</span><div class="bar"><i style="width:' + Math.round(num(t.qty) / mx * 100) + '%"></i></div><b class="n">' + nf3.format(num(t.qty)) + "</b></div>"; }).join("")
       : '<p class="muted" style="margin:0">Todavía no hay pedidos hoy.</p>';
@@ -3022,7 +3072,7 @@
         html += '<div class="dish-row" data-pl="' + d.id + '">' +
           (d.photo_url ? '<img class="pl-thumb" src="' + esc(d.photo_url) + '" alt="" loading="lazy">' : '<div class="pl-thumb"></div>') +
           '<div class="grow"><div class="name">' + esc(d.name) + '</div><div class="row" style="gap:10px;margin-top:2px">' +
-          '<label class="avl"><input type="checkbox" class="avail"' + (d.available ? " checked" : "") + "> Disponible</label>" +
+          '<label class="avl"><input type="checkbox" class="avail" role="switch"' + (d.available ? " checked" : "") + '><span class="si">Disponible</span><span class="no">Agotado</span></label>' +
           '<button type="button" class="small edit">Editar</button></div></div><div class="prices">' +
           (vs ? vs.map(function (v, i) {
             return '<div class="pr"><label>' + esc(v.label) + ' <input class="price vprice" data-i="' + i + '" type="number" step="0.01" min="0" inputmode="decimal" value="' + Number(v.price) +

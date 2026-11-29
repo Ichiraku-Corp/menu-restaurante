@@ -7,7 +7,7 @@ para cambiar precios, platos, fotos y disponibilidad.
   Guarda la última versión en el móvil, así que en visitas repetidas se ve al instante y se
   actualiza en segundo plano. Las fotos (≈7 KB cada una) se cargan solo cuando aparecen en pantalla.
 - **`gestion.html` › Carta › Platos** (antes `admin.html`, que ahora lleva allí): login, categorías, platos, nombre en japonés, tamaños (Peq/Gr)
-  con precio propio, sabores, precios editables directamente en la lista, "Agotado" con un clic,
+  con precio propio, sabores, precios editables directamente en la lista, un interruptor «Disponible / Agotado» en cada plato,
   subida de fotos (se comprimen en el navegador antes de subirlas) y generador del QR en PNG/SVG.
 - **Supabase** como backend gratuito: base de datos, almacenamiento de fotos y login.
 
@@ -33,7 +33,10 @@ para cambiar precios, platos, fotos y disponibilidad.
 `gestion.html` (enlace «Gestión de costos» en el panel) calcula los costos del restaurante,
 divididos por áreas: Administrativo, Cocina, Salón y barra, Seguridad y cámaras (editables).
 
-- **Nómina quincenal**: empleados con su área, pago por quincena y bonos del mes.
+- **Inicio**: las cifras de hoy y, justo debajo, «Para revisar» (cada aviso es una fila que lleva a donde se arregla) y
+  «Estado del local» (caja, laptop de caja, impresión y último cierre); los semáforos del panel van de dos en dos en el teléfono.
+- **Nómina quincenal**: empleados con su área, pago por quincena y bonos del mes. Al pagarle a alguien se toca «Pagar»
+  y queda «✓ Pagado» (con el monto, la tasa y la fecha).
 - **Gastos**: fijos (se repiten cada mes) y variables (con fecha).
 - **Insumos**: precio de compra, unidad y merma; calcula el costo real por kg, litro o unidad.
 - **Preparaciones** (salsas, masas, naruto…): lo que se hace en la cocina con varios insumos y cuánto
