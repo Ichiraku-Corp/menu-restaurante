@@ -414,4 +414,6 @@ begin
 end $$;
 revoke execute on function public.pos_customer_card(public.customers) from anon, public, authenticated;
 revoke execute on function public.imp_norm(text), public.phone_key(text), public.imp_unit(text), public.imp_family(text), public.imp_num(text) from anon;
-revoke execute on function public.imp_fmt(numeric, integer) from anon;
+-- Solo la llaman funciones con permisos del dueño (imp_apply): nadie la llama directo (con un número de miles de
+-- cifras el público gastaba tiempo del servidor).
+revoke execute on function public.imp_fmt(numeric, integer) from public, anon, authenticated;
