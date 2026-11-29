@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-86fOYoO48f+JXgvbfchx14B0vC4u2HtcUoI1L+JymPI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6s++9rSl+s0gWge6v59fUgzosBNNFgl1F8deWSLWOlU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -34,7 +34,6 @@
   @font-face { font-family: "Noto Sans JP"; font-weight: 900; font-display: swap; src: url(assets/fuentes/noto-sans-jp-900.woff2) format("woff2"); }
   :root {
     --pink: #EA5BA6; --pink-soft: #FDE3EF; --ink: #1B2D6B; --sky: #2FB2E8; --gold: #FFC928;
-    --pink-deep: #C8327F;   /* para texto pequeño (11 a 13 px) sobre rosa o en rosa: 5:1 con el blanco. El rosa claro queda para fondos grandes y títulos */
     --bg: #FAF6F0; --card: #ffffff; --text: #1B2D6B; --muted: #56628C; --line: #F0E4D8; --off: #B9B3C9;
     --miso: #F38C32; --dango: #EC6EA0; --imo: #F5BE14; --miso-t: #FDE0C4; --dango-t: #FBD6E5; --imo-t: #FDEDB3;
     --m: var(--imo); --t: var(--imo-t);
@@ -49,28 +48,24 @@
     background: var(--bg) radial-gradient(rgba(234,91,166,.16) 1.4px, transparent 1.8px) 0 0 / 20px 20px;
     -webkit-font-smoothing: antialiased; }
   [lang="ja"] { font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif; }
-  /* Cabecera baja (para que en la primera pantalla del teléfono ya asome comida): el gato a la izquierda del nombre y la tasa debajo */
-  header { position: relative; overflow: hidden; display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 12px;
-    text-align: left; color: var(--ink); padding: 14px 16px 12px; border-bottom: 3px solid var(--ink);
+  header { position: relative; overflow: hidden; text-align: center; color: var(--ink); padding: 26px 16px 24px; border-bottom: 3px solid var(--ink);
     background:
       linear-gradient(rgba(255,255,255,.6) 1.5px, transparent 1.5px) 0 0 / 24px 24px,
       linear-gradient(90deg, rgba(255,255,255,.6) 1.5px, transparent 1.5px) 0 0 / 24px 24px,
       linear-gradient(118deg, var(--dango-t) 0 34%, var(--imo-t) 34% 66%, var(--miso-t) 66% 100%); }
   header > * { position: relative; z-index: 1; }
-  header .kana { position: absolute; z-index: 0; left: 0; right: 0; bottom: -8px; white-space: nowrap; font-size: 42px; font-weight: 900; line-height: 1; text-align: center;
+  header .kana { position: absolute; z-index: 0; left: 0; right: 0; bottom: -10px; white-space: nowrap; font-size: 50px; font-weight: 900; line-height: 1;
     color: rgba(255,255,255,.75); pointer-events: none; }
-  header h1 { align-self: end; margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; color: var(--pink); white-space: nowrap;
-    -webkit-text-stroke: 7px #fff; paint-order: stroke fill; text-shadow: 3px 4px 0 var(--ink); }
+  header h1 { margin: 0; font-size: 33px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; color: var(--pink);
+    -webkit-text-stroke: 8px #fff; paint-order: stroke fill; text-shadow: 3px 5px 0 var(--ink); }
   header h1::before, header h1::after { content: "✦" / ""; display: inline-block; color: var(--gold); -webkit-text-stroke: 5px var(--ink); text-shadow: none; margin: 0 6px; }
-  header h1::before { display: none; }
-  header h1::after { font-size: 13px; vertical-align: 15px; margin-right: 0; }
-  header .brandlogo { grid-row: span 2; display: block; width: 66px; height: 66px; margin: 0; border-radius: 50%; background: #fff; border: 4px solid #fff;
-    box-shadow: 0 0 0 2.5px var(--ink), 3px 4px 0 2px var(--ink); transform: rotate(-5deg); }
-  header .tasa { grid-column: 1 / -1; justify-self: center; display: inline-block; margin-top: 10px; padding: 3px 12px; border-radius: 999px; background: #fff; color: var(--ink);
+  header h1::before { font-size: 22px; vertical-align: 14px; }
+  header h1::after { font-size: 15px; vertical-align: 22px; }
+  header .brandlogo { display: block; width: 94px; height: 94px; margin: 0 auto 10px; border-radius: 50%; background: #fff; border: 5px solid #fff;
+    box-shadow: 0 0 0 2.5px var(--ink), 4px 5px 0 2px var(--ink); transform: rotate(-5deg); }
+  header .tasa { display: inline-block; margin-top: 10px; padding: 3px 12px; border-radius: 999px; background: #fff; color: var(--ink);
     border: 2px solid var(--ink); box-shadow: 2px 3px 0 var(--ink); font-size: 12px; font-weight: 700; }
   header p { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
-  header #tagline { align-self: start; margin: 1px 0 0 2px; font-size: 13px; }
-  @media (max-width: 370px) { header h1 { font-size: 25px; } header .brandlogo { width: 60px; height: 60px; } }
   .buy { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
   .buy .pcol { flex: 1; min-width: 0; }
   .buy .prices { margin-top: 0; }
@@ -111,7 +106,7 @@
   .bienvenida .m2 { left: 50%; transform: translateX(-50%); height: 450px; bottom: -150px; z-index: 2; }
   .bienvenida .burbuja { position: absolute; left: 12px; bottom: 14px; z-index: 3; transform: rotate(-4deg); background: #fff; color: var(--ink); border: 2.5px solid var(--ink);
     border-radius: 18px; padding: 8px 14px; font-size: 16px; font-weight: 900; line-height: 1.2; box-shadow: 3px 4px 0 var(--ink); }
-  .bienvenida .burbuja small { display: block; font-size: 12px; font-weight: 700; color: #56628C; }
+  .bienvenida .burbuja small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
   .bienvenida .nombres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px 10px 14px; text-align: center; }
   .bienvenida .nombres a { display: grid; gap: 2px; align-content: start; text-decoration: none; color: var(--ink); font-size: 15px; font-weight: 900; border-radius: 14px; padding: 2px 0 4px; }
   .bienvenida .nombres a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -158,38 +153,6 @@
   .bienvenida .perfil .datos li { position: relative; padding-left: 17px; font-size: 12.5px; font-weight: 700; line-height: 1.3; text-shadow: 0 0 6px var(--t), 0 0 2px var(--t); }
   .bienvenida .perfil .datos li::before { content: "✦"; position: absolute; left: 0; top: -1px; color: var(--m); -webkit-text-stroke: .8px var(--ink); font-size: 13px; }
   @media (min-width: 521px) { .bienvenida .perfil .ficha { left: 26px; } .bienvenida .perfil .nom { font-size: 52px; } }
-  /* En el teléfono la presentación es apaisada (unos 300 px con los nombres): así, al abrir la carta, ya asoma el primer plato.
-     Todo se achica en la misma proporción (el alto pasa de 300 a 214 px). */
-  @media (max-width: 520px) {
-    .bienvenida { margin-top: 14px; }
-    .bienvenida .fondo { height: 214px; }
-    .bienvenida .intro > img { bottom: -86px; height: 300px; }
-    .bienvenida .m1 { left: -20px; } .bienvenida .m3 { right: -22px; }
-    .bienvenida .m2 { height: 321px; bottom: -107px; }
-    .bienvenida .burbuja { left: 8px; bottom: 6px; padding: 4px 10px 5px; border-radius: 14px; font-size: 13px; }
-    .bienvenida .burbuja small { font-size: 11px; }
-    .bienvenida .sello { top: 48%; width: min(43%, 170px); gap: 2px; }
-    .bienvenida .press { font-size: 15px; -webkit-text-stroke: 4px var(--ink); }
-    .bienvenida .nombres { padding: 8px 10px 9px; gap: 4px; }
-    .bienvenida .nombres a, .bienvenida .nombres > span { font-size: 14px; padding: 0 0 2px; }
-    .bienvenida .nombres small[lang="ja"] { font-size: 13px; line-height: 1.2; }
-    .bienvenida .nombres > *::before { height: 5px; margin-bottom: 5px; }
-    .bienvenida .perfil .kjfondo { font-size: 50px; top: 8px; right: 6px; }
-    .bienvenida .perfil[data-maid="miso"] .cerca { --fx: 155px; }
-    .bienvenida .perfil[data-maid="dango"] .cerca { --fx: 171px; }
-    .bienvenida .perfil[data-maid="imo"] .cerca { --fx: 147px; }
-    .bienvenida .perfil .ficha { left: 12px; width: min(56%, 300px); }
-    .bienvenida .perfil .rol { padding: 4px 9px; font-size: 9.5px; }
-    .bienvenida .perfil .nom { margin-top: 5px; font-size: 36px; -webkit-text-stroke: 6px var(--ink); }
-    .bienvenida .perfil .kj { margin-top: 3px; font-size: 14px; }
-    .bienvenida .perfil .stats { margin: 6px 0 5px; }
-    .bienvenida .perfil .stats li { padding: 3px 8px 4px; font-size: 13px; }
-    .bienvenida .perfil .stats b { font-size: 8.5px; }
-    .bienvenida .perfil .datos { gap: 1px; }
-    .bienvenida .perfil .datos li { font-size: 12px; padding-left: 15px; }
-    .bienvenida .perfil .datos li::before { font-size: 12px; }
-    .bienvenida .pausa { top: 8px; right: 8px; }
-  }
   .bienvenida .pausa { position: absolute; top: 10px; right: 10px; z-index: 5; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border-radius: 50%;
     background: #fff; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 2px 3px 0 var(--ink); cursor: pointer; }
   .bienvenida .pausa svg { width: 14px; height: 14px; } .bienvenida .pausa .reanudar { display: none; }
@@ -240,15 +203,14 @@
   [data-plato="blanco"] .plate, [data-plato="blanco"] .herobox { background: #fff; }
   .info { flex: 1; min-width: 0; }
   .dish h3 { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.2; letter-spacing: -0.01em; }
-  .jp { display: block; font-size: 11px; color: var(--pink-deep); font-weight: 900; margin-top: 3px; letter-spacing: .04em; }
+  .jp { display: block; font-size: 11px; color: var(--pink); font-weight: 900; margin-top: 3px; letter-spacing: .04em; }
   .dish p { margin: 6px 0 0; font-size: 13.5px; color: #3D4A78; }
   .prices { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-top: 8px; }
   /* Precio en esfera: REF pequeño arriba y el número grande; el tamaño (Peq/Gr) como etiqueta */
   .price { position: relative; width: 60px; height: 60px; flex: none; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 1px;
     background: var(--m); color: var(--ink); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 3px 3px 0 2px var(--ink); font-variant-numeric: tabular-nums; }
   .price i { font-size: 8.5px; font-weight: 800; font-style: normal; letter-spacing: .14em; line-height: 1; }
-  .price em { font-size: 21px; font-weight: 900; font-style: normal; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
-  .price em small { font-size: 12px; font-weight: 900; letter-spacing: 0; margin-left: .5px; }
+  .price em { font-size: 21px; font-weight: 900; font-style: normal; letter-spacing: -0.02em; line-height: 1; }
   .price b { position: absolute; top: -9px; left: -12px; background: #fff; color: var(--ink); font-size: 10px; font-weight: 800; line-height: 1; padding: 4px 7px;
     border-radius: 999px; border: 2px solid var(--ink); transform: rotate(-10deg); white-space: nowrap; }
   .price s { position: absolute; top: -10px; right: -14px; background: #fff; color: var(--muted); font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 6px;
@@ -276,14 +238,14 @@
     line-height: 1; cursor: pointer; display: grid; place-items: center; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 3px 3px 0 2px var(--ink); }
   .add:active { transform: translate(2px, 2px); box-shadow: 0 0 0 2px var(--ink), 1px 1px 0 2px var(--ink); }
   .dish.off .add { display: none; }
-  .qty-badge { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; background: var(--pink-deep); color: #fff;
+  .qty-badge { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; background: var(--pink); color: #fff;
     font-weight: 900; font-size: 14px; display: grid; place-items: center; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
   .chip.tag { background: var(--imo-t); }
-  .chip.promo { background: var(--pink-deep); color: #fff; }
+  .chip.promo { background: var(--pink); color: #fff; }
   .promobar { max-width: 720px; margin: 14px auto 0; padding: 0 16px; display: grid; gap: 10px; }
   .promobar div { background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); padding: 10px 14px; font-size: 14px; color: var(--text); }
-  .promobar b { color: var(--pink-deep); }
-  .promobar .now { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink-deep); color: #fff; font-size: 12px; font-weight: 800; border: 1.5px solid var(--ink); }
+  .promobar b { color: var(--pink); }
+  .promobar .now { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 12px; font-weight: 800; border: 1.5px solid var(--ink); }
   /* Barra del pedido */
   body.has-order main { padding-bottom: 100px; }
   .orderbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10; max-width: 696px; margin: 0 auto; display: none;
@@ -310,13 +272,12 @@
   .herobox { margin: 0 -18px; background: var(--t); border-bottom: 2.5px solid var(--ink); }
   .hero { width: 100%; aspect-ratio: 16 / 10; max-height: 36vh; object-fit: contain; display: block; mix-blend-mode: multiply; }
   .sheet h2 { margin: 16px 0 0; font-size: 24px; font-weight: 900; color: var(--ink); line-height: 1.15; padding-right: 40px; letter-spacing: -0.01em; }
-  .sheet h2 + .fine { padding-right: 34px; }
   .sheet-head { display: flex; gap: 14px; align-items: center; }
   .sheet-head .plate { width: 86px; height: 86px; }
   .sheet-head .photo { width: 80px; height: 80px; }
   .sheet-head h2 { margin-top: 0; }
   .sheet .desc { margin: 8px 0 0; font-size: 15px; }
-  .sheet h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--pink-deep); }
+  .sheet h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--pink); }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; }
   .pills label { position: relative; }
   .pills input { position: absolute; opacity: 0; pointer-events: none; }
@@ -356,13 +317,6 @@
   .mesa input:focus { border-color: var(--pink); outline: none; }
   .actions { display: grid; gap: 12px; }
   .link { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 8px; margin: 6px auto 0; display: block; }
-  /* «Mostrar a la maid»: el botón principal, a lo ancho; «Vaciar pedido» queda discreto debajo */
-  .cta.grande { justify-content: center; padding: 15px 16px; font-size: 19px; font-weight: 900; }
-  .link.vaciar { margin-top: 4px; padding: 10px 16px; font-size: 13px; font-weight: 600; text-decoration-color: rgba(86,98,140,.45); text-underline-offset: 3px; }
-  .sum #osTotal { text-align: right; }
-  .sum #osTotal small { display: block; margin-top: 2px; font-size: 15px; font-weight: 800; color: var(--muted); }
-  .sum .sep { display: none; }
-  .foot .sum { margin: 0 0 10px; padding: 0; border-top: 0; }
   /* Vista para el mesonero */
   .waiter { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto; padding: 22px 20px 40px; display: none; }
   .waiter.show { display: block; }
@@ -458,27 +412,27 @@
   <button class="close" type="button" data-close aria-label="Cerrar">×</button>
   <div class="body">
     <h2 id="osTitle">Mi pedido</h2>
-    <p class="fine">Revisa tu pedido y, cuando esté listo, muéstraselo a tu maid (o pídelo en caja).</p>
+    <p class="fine">Revisa tu pedido y díselo al mesonero o pídelo en caja.</p>
     <div id="osLines"></div>
     <div class="sub-row" id="osSubRow"><span>Subtotal</span><span id="osSub"></span></div>
     <div class="sub-row" id="osSvcRow"><span id="osSvcLabel">Servicio</span><span id="osSvc"></span></div>
-  </div>
-  <!-- El final del pedido, siempre a la vista: el total, «Mostrar a la maid» (abre la vista grande para enseñársela)
-       y «Vaciar pedido», discreto abajo -->
-  <div class="foot">
     <div class="sum"><span>Total</span><span id="osTotal"></span></div>
-    <label class="mesa" id="osMesa" hidden>Mesa nº <input id="mesa" inputmode="numeric" maxlength="4" placeholder="—" autocomplete="off"></label>
+  </div>
+  <div class="foot">
+    <div id="osActions">
+    <label class="mesa">Mesa nº <input id="mesa" inputmode="numeric" maxlength="4" placeholder="—" autocomplete="off"></label>
     <div class="actions">
-      <button class="cta grande" type="button" id="osShow">Mostrar a la maid</button>
+      <button class="cta" type="button" id="osShow" style="justify-content:center">Mostrar al mesonero</button>
       <button class="cta wa" type="button" id="osWa" hidden>Enviar por WhatsApp</button>
-      <button class="cta wa" type="button" id="osWaOrder" hidden>Pedir por WhatsApp · retiro o delivery</button>
     </div>
+    </div>
+    <button class="cta wa" type="button" id="osWaOrder" hidden style="width:100%;justify-content:center;margin-top:8px">Pedir por WhatsApp · retiro o delivery</button>
     <p class="fine" id="osWaNote" hidden style="text-align:center;margin:6px 0 0">Para retirar o delivery no se cobra el servicio; el envío depende de tu zona.</p>
-    <button class="link vaciar" type="button" id="osClear">Vaciar pedido</button>
+    <button class="link" type="button" id="osClear">Vaciar pedido</button>
   </div>
 </dialog>
 
-<div class="waiter" id="waiter" role="dialog" aria-modal="true" aria-label="Pedido para la maid">
+<div class="waiter" id="waiter" role="dialog" aria-modal="true" aria-label="Pedido para el mesonero">
   <div class="head"><div class="m" id="wMesa"></div><div class="t" id="wTime"></div></div>
   <ol id="wLines"></ol>
   <div class="tot" id="wTotal"></div>
@@ -498,11 +452,9 @@
   $("tagline").textContent = C.TAGLINE || "";
   document.title = (C.RESTAURANT_NAME || "Menú") + " · Menú";
 
-  // Un solo formato de precio en toda la carta, el venezolano: «Ref 27,50 · Bs 27.756,85» (coma decimal y punto de miles,
-  // siempre con dos decimales, como la caja)
-  var nf2 = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var fmt = C.PRICE_PREFIX
-    ? function (n) { return C.PRICE_PREFIX + " " + nf2.format(n); }
+    ? (function (nf) { return function (n) { return C.PRICE_PREFIX + " " + nf.format(n); }; })(
+        new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }))
     : (function (nf) { return function (n) { return nf.format(n); }; })(
         new Intl.NumberFormat(C.LOCALE || "es-ES", { style: "currency", currency: C.CURRENCY || "EUR" }));
 
@@ -530,8 +482,8 @@
   function variants(d) { return Array.isArray(d.variants) ? d.variants : []; }
   // Tasa del día (euro BCV): los precios también se ven en bolívares
   var RATE = null;
-  // En bolívares con sus céntimos, redondeado igual que la caja (Ref 27,50 a Bs 1.009,34 = Bs 27.756,85)
-  function bsFmt(ref) { return "Bs " + nf2.format(Math.round(ref * RATE * 100) / 100); }
+  // En bolívares enteros (con la tasa sobre Bs 1.000 los céntimos no dicen nada y así cabe al lado del precio)
+  function bsFmt(ref) { return "Bs " + Math.round(ref * RATE).toLocaleString("es-VE", { maximumFractionDigits: 0 }); }
   // Promociones de hoy (Gestión): valen en su horario (hora de Venezuela); la caja cobra lo mismo
   var PROMOS = [];
   function hhmm() { return new Date(Date.now() - 4 * 3600e3).toISOString().slice(11, 16); }
@@ -566,11 +518,6 @@
   function priceNum(n) {
     var s = fmt(n), pre = C.PRICE_PREFIX ? C.PRICE_PREFIX + " " : "";
     return pre && s.indexOf(pre) === 0 ? s.slice(pre.length) : s;
-  }
-  // En la esfera, los céntimos van más pequeños al lado del número («8,00»: el 8 grande y «,00» más chico)
-  function priceBall(n) {
-    var s = priceNum(n), k = s.lastIndexOf(",");
-    return k > 0 && C.PRICE_PREFIX ? esc(s.slice(0, k)) + "<small>" + esc(s.slice(k)) + "</small>" : esc(s);
   }
   // Cada categoría con el color de su maid: Miso (naranja) el ramen; Dango (rosa) bebidas y postres; Imo (amarillo) lo demás
   function maidOf(name) {
@@ -669,7 +616,7 @@
     var one = function (label, base) {
       var price = d.available ? promoPrice(d, base) : base;
       var chip = '<span class="price">' + (label ? "<b>" + esc(label) + "</b>" : "") + (price !== base ? "<s>" + esc(priceNum(base)) + "</s>" : "") +
-        (C.PRICE_PREFIX ? "<i>" + esc(String(C.PRICE_PREFIX).toUpperCase()) + "</i>" : "") + "<em>" + priceBall(price) + "</em></span>";
+        (C.PRICE_PREFIX ? "<i>" + esc(String(C.PRICE_PREFIX).toUpperCase()) + "</i>" : "") + "<em>" + esc(priceNum(price)) + "</em></span>";
       return bsRow ? '<span class="prow">' + chip + '<span class="pbs">' + esc(bsFmt(price)) + "</span></span>" : chip;
     };
     if (!v.length) return one("", Number(d.price) || 0);
@@ -872,8 +819,7 @@
     $("osSub").textContent = fmt(orderSubtotal());
     $("osSvcLabel").textContent = svcLabel;
     $("osSvc").textContent = fmt(orderService());
-    // Ref grande y, debajo, su equivalente en Bs (el « · » queda para los lectores de pantalla)
-    $("osTotal").innerHTML = esc(fmt(orderTotal())) + (RATE ? '<small><span class="sep"> · </span>' + esc(bsFmt(orderTotal())) + "</small>" : "");
+    $("osTotal").textContent = fmt(orderTotal()) + (RATE ? " · " + bsFmt(orderTotal()) : "");
   }
   $("osLines").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
@@ -895,11 +841,10 @@
   $("mesa").addEventListener("input", function () { try { sessionStorage.setItem(MESA_KEY, this.value.trim()); } catch (e) {} });
 
   var WA = String(C.WHATSAPP_NUMBER || "").replace(/\D/g, "");
-  // «Mostrar a la maid» sale siempre (es el final del pedido). ORDER_ACTIONS (config.js) suma el nº de mesa y «Enviar por
-  // WhatsApp» en el carrito; desactivado por ahora (si el QR trae ?mesa=7, la vista grande igual dice «Mesa 7»).
+  // ORDER_ACTIONS (config.js): mesa, «Mostrar al mesonero» y WhatsApp en el carrito. Desactivado por ahora.
   var ACTIONS = !!C.ORDER_ACTIONS;
-  $("osMesa").hidden = !ACTIONS;
-  $("osWa").hidden = !ACTIONS || !WA;
+  $("osActions").hidden = !ACTIONS;
+  $("osWa").hidden = !WA;
   function orderText() {
     var m = $("mesa").value.trim();
     return "Pedido" + (m ? " · Mesa " + m : "") + "\n\n" + order.map(function (l) {
@@ -935,19 +880,18 @@
 
   $("orderbar").addEventListener("click", function () { renderOrderSheet(); openSheet($("orderSheet")); });
 
-  // Vista grande para enseñar a la maid
+  // Vista grande para enseñar al mesonero
   $("osShow").addEventListener("click", function () {
-    var m = $("mesa").value.trim(), n = orderCount();
-    $("wMesa").textContent = m ? "Mesa " + m : "Mi pedido";
-    $("wTime").textContent = new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + " · " + n + (n === 1 ? " producto" : " productos");
+    var m = $("mesa").value.trim();
+    $("wMesa").textContent = m ? "Mesa " + m : "Pedido";
+    $("wTime").textContent = new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + " · " + orderCount() + " productos";
     $("wLines").innerHTML = order.map(function (l) {
       var d = DISHES[l.id] || { name: "?" };
       return '<li><span class="q">' + l.q + '×</span><span>' + esc(d.name) +
         (lineDesc(l) ? "<small>" + esc(lineDesc(l)) + "</small>" : "") + "</span></li>";
     }).join("");
     $("wTotal").innerHTML = (SVC ? '<div class="w-sub">Subtotal ' + esc(fmt(orderSubtotal())) + "</div>" +
-      '<div class="w-sub">' + esc(svcLabel) + " " + esc(fmt(orderService())) + "</div>" : "") + "Total " + esc(fmt(orderTotal())) +
-      (RATE ? '<div class="w-sub">' + esc(bsFmt(orderTotal())) + "</div>" : "");
+      '<div class="w-sub">' + esc(svcLabel) + " " + esc(fmt(orderService())) + "</div>" : "") + "Total " + esc(fmt(orderTotal()));
     closeSheet($("orderSheet"));
     $("waiter").classList.add("show"); $("waiter").scrollTop = 0;
     document.body.style.overflow = "hidden";

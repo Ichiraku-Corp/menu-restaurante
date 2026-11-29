@@ -17,10 +17,7 @@ para cambiar precios, platos, fotos y disponibilidad.
   tamaño, sabor, cantidad y una nota («sin cebolla»).
 - **Mi pedido**: botón «+» en cada plato y barra abajo con el número de productos y el total.
   El pedido se guarda en el móvil del cliente y se recalcula con los precios actuales.
-- **Mostrar a la maid**: el botón principal al final de «Mi pedido» (con el total siempre a la vista); abre una
-  pantalla grande con los productos y el total para enseñársela a la maid (dice la mesa si el QR la trae).
-- **Precios**: un solo formato en toda la carta, el venezolano: «Ref 27,50 · Bs 27.756,85» (coma decimal, punto
-  de miles y los Bs con sus céntimos, como los cobra la caja).
+- **Mostrar al mesonero**: pantalla grande con el número de mesa, los productos y el total.
 - **Número de mesa**: el cliente lo escribe, o viene en el QR si la URL lleva `?mesa=7`.
 - **Buscador** por nombre, descripción, sabor o etiqueta.
 - **Etiquetas** con icono: ⭐ Recomendado, 🌶️ Picante, 🆕 Nuevo, 🌱 Vegetariano (botones rápidos
@@ -109,7 +106,7 @@ node scripts/seed-sql.js
    En **Authentication → Providers → Email** desactiva *Allow new users to sign up*
    para que nadie más pueda registrarse.
 4. En **Project Settings → API** copia la *Project URL* y la *anon public key* en `config.js`.
-   Ahí también se configuran el nombre, el eslogan y el formato de precio (`Ref 2,50`).
+   Ahí también se configuran el nombre, el eslogan y el formato de precio (`Ref 2.5`).
 5. **Publica** la carpeta en cualquier hosting estático: GitHub Pages (Settings → Pages →
    Deploy from branch), Netlify o Vercel. No hay paso de compilación.
 6. Abre `https://tu-dominio/gestion.html`, entra, y descarga el QR en *Carta › Platos › Código QR de la carta*.
