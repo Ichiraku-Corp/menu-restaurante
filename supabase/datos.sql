@@ -304,26 +304,24 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- Gestión › Clientes: posibles repetidos y unir
--- Grupos con el mismo nombre (sin acentos ni mayúsculas), el mismo teléfono o la misma cédula.
+-- Grupos con la misma cédula, aunque esté escrita distinto (con o sin V, con puntos o guiones). Compartir el nombre o el
+-- teléfono es normal (Edgar, 30/11): un cliente está repetido solo si se repite la cédula.
 create or replace function public.gestion_clientes_repetidos() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare r jsonb;
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   with c as (
-    select c.*, public.pos_fold(regexp_replace(trim(c.name), '\s+', ' ', 'g')) nk, public.phone_key(c.phone) tk,
-           nullif(regexp_replace(coalesce(c.doc_id, ''), '\D', '', 'g'), '') dk,
+    select c.*, nullif(regexp_replace(coalesce(c.doc_id, ''), '\D', '', 'g'), '') dk,
            (select count(*) from public.pos_orders o where o.customer_id = c.id and o.status = 'cobrada') pedidos
     from public.customers c
   ), g as (
-    select 'nombre' por, nk k from c where nk <> '' group by nk having count(*) > 1
-    union all select 'telefono', tk from c where tk is not null group by tk having count(*) > 1
-    union all select 'cedula', dk from c where dk is not null group by dk having count(*) > 1
+    select 'cedula' por, dk k from c where dk is not null group by dk having count(*) > 1
   )
   select coalesce(jsonb_agg(jsonb_build_object('por', g.por, 'clientes', (
       select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'doc_id', c.doc_id, 'phone', c.phone, 'email', c.email,
                'desde', c.registered_at, 'origen', c.source, 'pedidos', c.pedidos) order by c.pedidos desc, c.id)
-      from c where (g.por = 'nombre' and c.nk = g.k) or (g.por = 'telefono' and c.tk = g.k) or (g.por = 'cedula' and c.dk = g.k)))
+      from c where c.dk = g.k))
     order by g.por, g.k), '[]'::jsonb) into r from g;
   return r;
 end $$;

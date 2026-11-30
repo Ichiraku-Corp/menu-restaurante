@@ -68,8 +68,17 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@
 set role authenticated;
 select public.gestion_clientes_repetidos() as rep \gset
 reset role;
-select prueba.ok(exists (select 1 from jsonb_array_elements(:'rep'::jsonb) g where g ->> 'por' = 'telefono'
-  and exists (select 1 from jsonb_array_elements(g -> 'clientes') c where (c ->> 'id')::bigint = :maria)), 'José y María salen como posibles repetidos por el teléfono');
+select prueba.ok(not exists (select 1 from jsonb_array_elements(:'rep'::jsonb) g, jsonb_array_elements(g -> 'clientes') c where (c ->> 'id')::bigint in (:jose, :maria))
+  and not exists (select 1 from jsonb_array_elements(:'rep'::jsonb) g where g ->> 'por' <> 'cedula'),
+  'compartir el teléfono (José y María) o el nombre es normal: no salen como repetidos (Edgar, 30/11)');
+insert into public.customers (name, doc_id) values ('Rin Prueba', 'V27111333'), ('Rin P.', '27.111.333'), ('Rin Prueba', 'V27111444');
+set role authenticated;
+select public.gestion_clientes_repetidos() as rep \gset
+reset role;
+select prueba.ok((select count(*) from jsonb_array_elements(:'rep'::jsonb) g, jsonb_array_elements(g -> 'clientes') c
+                   where g ->> 'por' = 'cedula' and c ->> 'name' in ('Rin Prueba', 'Rin P.')) = 2
+  and (select count(*) from jsonb_array_elements(:'rep'::jsonb) g where g ->> 'por' = 'cedula') = 1,
+  'la misma cédula escrita distinto (V27111333 y 27.111.333) sí sale como repetido; el mismo nombre con otra cédula no');
 set role authenticated;
 select public.gestion_unir_clientes(:jose, :maria) as u \gset
 reset role;

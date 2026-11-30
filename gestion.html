@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-X/wnKrHc2DfR0AZoZMAEeLE+r/8EGT8q3ghmlbCG/UU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Ip5swFC44NuxCVCk43n9gm4t13JGgfc3zhrs7rLJBP0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -554,7 +554,7 @@
       </div>
       <div class="card" id="repCard">
         <h2>Posibles repetidos</h2>
-        <p class="muted">Clientes con el mismo teléfono, la misma cédula o el mismo nombre. Marca cuál se queda y toca «Unir»: los pedidos y los datos de los otros pasan a ese. Si tienen cédulas distintas, no son la misma persona y no se unen.</p>
+        <p class="muted">Clientes con la misma cédula, aunque esté escrita distinto (con o sin V, con puntos). Compartir el nombre o el teléfono es normal: esos no salen aquí. Marca cuál se queda y toca «Unir»: los pedidos y los datos de los otros pasan a ese.</p>
         <div id="repList"><p class="muted">Cargando…</p></div>
       </div>
     </section>
@@ -3690,7 +3690,8 @@
   window.addEventListener("resize", function () { clearTimeout(histResize); histResize = setTimeout(function () { if (!document.querySelector('[data-panel="historico"]').hidden) renderHistorico(); }, 200); });
 
   // ---------------------------------------------------------------- Clientes
-  // ---- Posibles repetidos: el mismo teléfono, cédula o nombre; se marca cuál se queda y se unen los demás en ese
+  // ---- Posibles repetidos: la misma cédula (escrita distinto); se marca cuál se queda y se unen los demás en ese.
+  // El mismo nombre o el mismo teléfono no cuentan: es normal compartirlos (Edgar, 30/11).
   var REP = { grupos: [] }, REP_POR = { telefono: "Mismo teléfono", cedula: "Misma cédula", nombre: "Mismo nombre" };
   function loadRepetidos() {
     if (!mfaOk) return;

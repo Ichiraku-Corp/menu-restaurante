@@ -354,7 +354,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
 
     // Clientes › Clientes: posibles repetidos y unir en el marcado
     await page.click('#secs [data-sec="clientes"]'); await page.click('#tabs [data-tab="clientes"]'); await page.waitForSelector("#repList .rep", { timeout: 5000 });
-    ok(/Mismo teléfono · 2 clientes/.test(await page.textContent("#repList")) && /Ana P\./.test(await page.textContent("#repList")), "Clientes muestra los posibles repetidos (mismo teléfono)");
+    ok(/Misma cédula · 2 clientes/.test(await page.textContent("#repList")) && /Ana P\./.test(await page.textContent("#repList")), "Clientes muestra los posibles repetidos (misma cédula escrita distinto)");
     await page.click('#repList [data-unir="0"]'); await page.waitForTimeout(400);
     ok(await page.evaluate(() => { const c = window.__G.calls.filter((x) => x.rpc === "gestion_unir_clientes"); return c.length === 1 && c[0].args.p_queda === 21 && c[0].args.p_sale === 22; })
        && /No hay clientes repetidos/.test(await page.textContent("#repList")), "«Unir en el marcado» une a Ana P. en Ana Pérez (la que tiene más pedidos) y la lista queda limpia");
