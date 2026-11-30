@@ -237,7 +237,7 @@ if (canFull) {
 }
 syncFull();
 // La maid del día en la pantalla del PIN. Sale en las tablets y en la laptop, acostadas o paradas; en teléfonos no sale
-// y la imagen ni se descarga. Cada día le toca a una (Miso, Dango, Imo) y cada una tiene 10 frases que se turnan.
+// y la imagen ni se descarga. Cada día le toca a una (Miso, Dango, Imo) y sus frases se turnan (las aprobó Edgar el 29/11).
 // Su alto es una parte del alto de la pantalla (MAID_ESCALA); si así tapara algún texto o botón, se achica hasta
 // que no tape nada, y si no cabe, ese día no sale.
 var MAID_ESCALA = { acostada: 0.62, parada: 0.34 };
@@ -245,36 +245,51 @@ var MAIDS = [
   { img: "miso", hola: "¡Okaerinasai!", frases: [
     "¿Listos para el ramen? Yo ya revisé todo dos veces.",
     "Respira, sonríe y escribe tu PIN. Hoy sale todo bien.",
-    "Imaginé mil cosas que podían salir mal… y no pasó ninguna.",
     "Cada cliente que entra llega a casa. Recíbelo así.",
     "Un buen caldo no se apura. Una buena maid tampoco.",
-    "Si algo se complica, avísame. Aquí nadie atiende solo.",
-    "Fui la primera de mi clase. Hoy la primera mesa es tuya.",
-    "Mi perrito me despidió en la puerta. Ahora te recibo yo.",
-    "Horrores cósmicos: vencidos. Hora pico: vamos por ella.",
-    "Si cerramos bonito, hoy me premio con puré."] },
+    "Equipo listo, caldo listo. Hoy damos lo mejor.",
+    "Si ves a una compañera con mucho trabajo, échale una mano.",
+    "Revisa tu zona antes de abrir: servilletas, salsas y sonrisa.",
+    "Una capitana no grita: organiza. Vamos paso a paso.",
+    "En el ajedrez y en la hora pico gana quien piensa antes.",
+    "¿Dudas con un pedido? Pregunta: adivinar sale más caro.",
+    "Hoy cuento contigo. Y tú puedes contar conmigo.",
+    "Calentamiento hecho. ¡Ahora a correr la hora pico!",
+    "Cerramos en equipo o no cerramos. Así somos aquí."] },
   { img: "dango-moto", hola: "¡Okaerinasaiii!", frases: [
     "¡Hoy va a ser un día dulce! Lo presiento.",
     "¡Llegué volando en mi moto para verte!",
-    "Sonrisa puesta, delantal puesto… ¿y tu PIN? ¡Eso!",
     "¡Ofrece un postre en cada mesa! Bueno… o dos.",
-    "Me distraje mirando los postres. ¿Qué hacía? ¡Ah, tu PIN!",
     "¡Atender mesas es lo que más me gusta después de los dulces!",
     "Anoche serví bobas dormida. ¡Hoy despierta lo hago mejor!",
     "¡Cada cliente es un amigo que todavía no conoces!",
     "Hoy no se me cae ni un plato… ¡creo!",
-    "Al salir me voy de compras. ¡Pero primero, a brillar!"] },
+    "Al salir me voy de compras. ¡Pero primero, a brillar!",
+    "¡Buenos días! ¿Ya desayunaste? Yo dos veces.",
+    "¡Hoy le saco una sonrisa a cada mesa!",
+    "Si un cliente está triste, un postre lo arregla todo.",
+    "Vine cantando en la moto todo el camino. ¡La la la!",
+    "¡Qué bueno que llegaste! Ya te estaba esperando.",
+    "En el descanso te canto la canción del ramen. ¡Me la inventé!",
+    "Cada mesa feliz es una estrellita para el equipo."] },
   { img: "imo", hola: "Okaerinasai…", frases: [
     "Escribe tu PIN y a jugar.",
     "Nivel nuevo desbloqueado: el turno de hoy. Dificultad: normal.",
-    "Mi café y yo te damos la bienvenida. Sobre todo el café.",
     "Saqué tu carta del tarot: hoy cobras sin errores. No me falles.",
     "Guarda la partida y entra. Las mesas no se atienden solas.",
-    "Si la tablet se cuelga, no la sacudas. Llámame.",
     "Hice las cuentas: sonreír sube las propinas. Tú verás.",
-    "No cocino, pero sirvo como profesional. Tú también.",
     "Misión del día: sobrevivir a la hora pico. Recompensa: café.",
-    "Sí, sí, ya dije okaerinasai. Ahora escribe tu PIN."] }
+    "Sí, sí, ya dije okaerinasai. Ahora escribe tu PIN.",
+    "Turno iniciado. Objetivo: cero errores.",
+    "No vine a participar. Vine a ganar el turno.",
+    "Combo perfecto: pedido rápido, cobro exacto, cliente feliz.",
+    "Modo concentración activado. Escribe tu PIN.",
+    "Cierre cuadrado es victoria. Todo lo demás es empate.",
+    "Speedrun de la hora pico: sin pausas y sin errores.",
+    "Miré el Top de ventas. Todavía puedes alcanzarme. Todavía.",
+    "Error de cobro es game over. Revisa dos veces.",
+    "Hace calor. No me hables de eso. Escribe tu PIN.",
+    "Dificultad de hoy: difícil. Bien. Así me gusta."] }
 ];
 // Silueta de cada maid en 32 franjas de arriba abajo: desde dónde hasta dónde hay dibujo (en % del ancho de la imagen).
 // Sirve para acomodarla en el hueco libre sin tapar nada.
