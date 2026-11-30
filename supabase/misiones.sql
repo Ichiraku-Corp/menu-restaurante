@@ -567,6 +567,22 @@ begin
   return jsonb_build_object('actual', coalesce(a, 0), 'meta', m);
 end $$;
 
+-- ---------------------------------------------------------------- Cantidad según el día de la semana
+-- Algunas misiones piden una cantidad distinta según el día (Edgar, 30/11: «registra los datos de 10 clientes nuevos» de
+-- martes a viernes y 20 el sábado, el domingo y el lunes). En el catálogo, params.n es la cantidad de siempre y
+-- params.n_dia la de algunos días: {"1": 20, "6": 20, "7": 20} (1 = lunes … 7 = domingo). La misión de ese día sale con
+-- la cantidad del día en sus datos (lo que mide mis_medir) y en su texto.
+create or replace function public.mis_params_dia(p_params jsonb, p_fecha date) returns jsonb
+language sql immutable set search_path = public as $$
+  select case when jsonb_typeof(p_params -> 'n_dia' -> extract(isodow from p_fecha)::int::text) = 'number'
+              then (p_params - 'n_dia') || jsonb_build_object('n', p_params -> 'n_dia' -> extract(isodow from p_fecha)::int::text)
+              else coalesce(p_params, '{}'::jsonb) - 'n_dia' end $$;
+create or replace function public.mis_texto_dia(p_texto text, p_params jsonb, p_fecha date) returns text
+language sql immutable set search_path = public as $$
+  select case when jsonb_typeof(p_params -> 'n') = 'number' and public.mis_params_dia(p_params, p_fecha) -> 'n' <> p_params -> 'n'
+              then regexp_replace(p_texto, '\m' || (p_params ->> 'n') || '\M', public.mis_params_dia(p_params, p_fecha) ->> 'n')
+              else p_texto end $$;
+
 -- ---------------------------------------------------------------- Las misiones del día
 -- Se eligen la primera vez que alguien las pide, para las meseras y para las cajeras por separado: una por nivel (1, 2 y 3)
 -- y la extra (nivel 0), entre las activas para ese grupo y ese tipo de día, sin repetir la de ayer si hay otra. Las de un
@@ -594,8 +610,8 @@ begin
       if c.id is null then continue; end if;
       insert into public.mis_dia (fecha, grupo, nivel, catalogo_id, texto, tipo, params, puntos)
       values (p_fecha, g, n, c.id,
-              c.texto || case when coalesce((c.params ->> 'semana')::boolean, false) then ' (' || plato || ')' else '' end,
-              c.tipo, c.params, c.nivel)
+              public.mis_texto_dia(c.texto, c.params, p_fecha) || case when coalesce((c.params ->> 'semana')::boolean, false) then ' (' || plato || ')' else '' end,
+              c.tipo, public.mis_params_dia(c.params, p_fecha), c.nivel)
       on conflict do nothing;
     end loop;
   end loop;
@@ -1088,10 +1104,10 @@ begin
   where p_catalogo is null or x.id = p_catalogo limit 1;
   if k.id is null then return null; end if;
   pts := case when p_origen = 'sorpresa' then 1 + (('x' || substr(md5(coalesce(p_compra, 0)::text || '#sorpresa'), 1, 7))::bit(28)::int % 5) else k.nivel end;
-  txt := k.texto || case when coalesce((k.params ->> 'semana')::boolean, false) then ' (' || plato || ')' else '' end;
+  txt := public.mis_texto_dia(k.texto, k.params, p_fecha) || case when coalesce((k.params ->> 'semana')::boolean, false) then ' (' || plato || ')' else '' end;
   insert into public.mis_personal (employee_id, fecha, slot, nivel, catalogo_id, texto, tipo, params, puntos, origen, compra_id)
   values (p_emp, p_fecha, p_slot, k.nivel, k.id, txt, k.tipo,
-          k.params || case when p_origen = 'sorpresa' then '{"sorpresa": true}'::jsonb else '{}'::jsonb end, pts, p_origen, p_compra)
+          public.mis_params_dia(k.params, p_fecha) || case when p_origen = 'sorpresa' then '{"sorpresa": true}'::jsonb else '{}'::jsonb end, pts, p_origen, p_compra)
   on conflict (employee_id, fecha, slot) do update set nivel = excluded.nivel, catalogo_id = excluded.catalogo_id, texto = excluded.texto,
     tipo = excluded.tipo, params = excluded.params, puntos = excluded.puntos, origen = excluded.origen, compra_id = excluded.compra_id;
   return jsonb_build_object('slot', p_slot, 'nivel', k.nivel, 'texto', txt, 'puntos', pts);
@@ -2016,7 +2032,8 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),
   public.tienda_vitrina_extra(date), public.tienda_entregar(bigint, text, bigint, int, boolean, text, boolean), public.tienda_sorpresa(bigint, text, int),
   public.jgo_tope(bigint), public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean),
-  public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta()
+  public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta(),
+  public.mis_params_dia(jsonb, date), public.mis_texto_dia(text, jsonb, date)
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)

@@ -11,6 +11,9 @@
 -- Auditoría del 25/11 (aprobada por el dueño): las #108 a #113 de caja (e3) prendidas para las cajeras; en una base que ya
 -- tenía la selección las prende supabase/datos-misiones-cajeras.sql. Las de opiniones (#69, #72 y #73) quedan prendidas
 -- pero en pausa (misiones.sql → mis_tipo_opinion): no salen ni dan puntos hasta que exista una confirmación del dueño.
+-- 30/11 (Edgar): la #61 pide 10 clientes nuevos de martes a viernes y 20 el sábado, el domingo y el lunes; las #62, #111 y
+-- #113 (pocos registros o datos del cliente, que ya son obligatorios al cobrar) quedan apagadas. En producción lo hace
+-- supabase/datos-misiones-registros.sql (una sola vez).
 -- ============================================================================
 do $$
 begin
@@ -37,6 +40,7 @@ begin
     (45, 'Postre en la mitad de tus comandas (mínimo 6)', 3, 'flojos', 'proporcion', '{"con": "postre", "pct": 50, "minimo": 6}'),
     (46, 'Vende 4 ramen grandes', 1, 'todos', 'unidades', '{"n": 4, "cat": "Ramen", "grande": true}'),
     (58, 'Vende 3 artículos de la tienda del menú', 1, 'todos', 'unidades', '{"n": 3, "cat": "Tienda"}'),
+    (61, 'Registra los datos de 10 clientes nuevos', 1, 'todos', 'clientes_nuevos', '{"n": 10, "n_dia": {"1": 20, "6": 20, "7": 20}}'),
     (62, 'Registra 7 clientes nuevos', 2, 'todos', 'clientes_nuevos', '{"n": 7}'),
     (63, 'Atiende a 2 clientes que vuelven', 1, 'todos', 'vuelven', '{"n": 2}'),
     (64, 'Atiende a 5 clientes que vuelven', 2, 'todos', 'vuelven', '{"n": 5}'),
@@ -77,11 +81,11 @@ begin
       1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
       26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 40, 41, 42, 43, 44, 45,
       46, 47, 48, 52, 53, 54, 55, 56, 58, 59, 60,
-      61, 62, 63, 64, 65, 69, 72, 73, 75,
+      61, 63, 64, 65, 69, 72, 73, 75,
       76, 77, 83,
       86, 87, 88, 89, 91, 92, 94, 101,
       97, 98, 99,
-      108, 109, 110, 111, 112, 113) and public.mis_tipo_medible(tipo)), updated_at = now()
+      108, 109, 110, 112) and public.mis_tipo_medible(tipo)), updated_at = now()
   where numero is not null;
 
   -- 6) El plato de la semana (para las #52 y #53)

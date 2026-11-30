@@ -9,8 +9,8 @@ select setseed(0.24);
 
 -- 1) La selección quedó como la decidió Edgar
 select prueba.ok((select value ->> 'fecha' from public.pos_kv where key = 'misiones_elegidas') = '2026-11-24'
-  and (select count(*) from public.mis_catalogo where activa) = 81,
-  'la selección de Edgar está aplicada: 81 misiones prendidas (75 de la lista y las 6 de caja de la auditoría del 25/11)');
+  and (select count(*) from public.mis_catalogo where activa) = 78,
+  'la selección de Edgar está aplicada: 78 misiones prendidas (74 de la lista y 4 de las 6 de caja de la auditoría del 25/11; el 30/11 apagó la #62, la #111 y la #113)');
 select prueba.ok(not exists (select 1 from public.mis_catalogo where activa and numero in
     (4, 6, 38, 39, 49, 50, 51, 57, 66, 67, 68, 70, 71, 74, 78, 79, 80, 81, 82, 84, 85, 90, 93, 95, 96, 100)),
   'las rechazadas, las pendientes y las que esperan (semanales #70 y #71, anulación por error #80) quedan apagadas');
@@ -26,7 +26,7 @@ select prueba.ok((select texto = 'Cierra 3 comandas de $30 o más' and params ->
   'los cambios de Edgar están: 3 comandas en la #1, todos los días en la #3, nivel 1 en la #23, $20 en la #20, 4 postres en la #29, Gyozas en la #40, nivel 3 en la #94');
 select prueba.ok((select activa and nivel = 3 and tipo = 'equipo_meta' and params ->> 'pct' = '150' and para = 'todas' from public.mis_catalogo where numero = 101),
   'la #101 que pidió Edgar (el local pasa la meta por 50 % = 3 puntos) está prendida para todas');
-select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where activa and para = 'cajeras') = '{75,97,98,99,108,109,110,111,112,113}'
+select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where activa and para = 'cajeras') = '{75,97,98,99,108,109,110,112}'
   and (select array_agg(numero) from public.mis_catalogo where extra) = '{58}'
   and public.mis_ajustes() ->> 'plato_semana' = 'Tonkotsu',
   'las de caja son para las cajeras, la extra de todos los días es la de la tienda (#58) y el plato de la semana es Tonkotsu');

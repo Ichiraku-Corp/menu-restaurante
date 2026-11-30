@@ -255,9 +255,11 @@ select prueba.ok(not exists (select 1 from public.mis_dia where fecha = '2031-05
 update public.mis_catalogo k set activa = a.activa from activas_antes a where a.id = k.id;
 
 -- ---------------------------------------------------------------- e3) Misiones de caja que dependen de la cajera
-select prueba.ok((select count(*) = 6 and bool_and(activa and para = 'cajeras' and public.mis_tipo_medible(tipo)) and array_agg(distinct nivel order by nivel) = '{1,2,3}'
+select prueba.ok((select count(*) = 6 and bool_and(para = 'cajeras' and public.mis_tipo_medible(tipo))
+                    and array_agg(numero order by numero) filter (where activa) = '{108,109,110,112}'
+                    and array_agg(distinct nivel order by nivel) filter (where activa) = '{1,2,3}'
                   from public.mis_catalogo where numero between 108 and 113),
-  'e3: las 6 misiones nuevas de caja están prendidas para las cajeras, se pueden medir y cubren los 3 niveles');
+  'e3: las 6 misiones de caja son para las cajeras y se pueden medir; prendidas, las 4 que siguen (el 30/11 Edgar apagó la #111 y la #113), con los 3 niveles');
 insert into public.customers (name, phone) values ('Cliente Arreglo', '04140009101') returning id as cli \gset
 -- Luz cobra hoy: 3 cuentas buenas (una para llevar, una con los datos del cliente), un premio de la máquina, una cortesía,
 -- un Yummy y un consumo del personal (estas 4 no cuentan)
