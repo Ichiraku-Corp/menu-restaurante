@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Nl309XONAeec1eIm5FlqpSyd4CoFSE9qNf7LPlOmCw0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-+liVpR6URoMI91y9nI4pCN/VjPYgr4rw/srHyPZvZ5k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -532,11 +532,13 @@
   // Bienvenida con las maids: debajo, su nombre y su kanji; cada una lleva a la primera sección de su color
   // (Miso el ramen; Dango postres y bebidas; Imo lo demás). Lo que lleva cada una queda para los lectores de pantalla.
   // Arriba, una presentación que rota (Edgar, 25/11): las tres con el logo y después cada una de cerca con su ficha
-  // (de la ficha de personajes: edad y estatura; los tres datos los eligió Edgar). En su ficha, Dango e Imo le dicen
-  // al cliente una de sus frases (las aprobó Edgar el 29/11; Miso todavía no tiene); en cada vuelta, la siguiente.
+  // (de la ficha de personajes: edad y estatura; los tres datos los eligió Edgar). En su ficha, cada una le dice al
+  // cliente una de sus frases (las aprobó Edgar el 29 y el 30/11); en cada vuelta, la siguiente.
   var MAIDS = [
     { k: "miso", nombre: "Miso", kanji: "味噌", que: "ramen", rol: "Maid atleta", edad: 19, altura: "1,62 m", img: "miso", w: 396,
-      datos: ["Maid capitana", "La número 1 de su clase", "Le gusta el ajedrez"] },
+      datos: ["Maid capitana", "La número 1 de su clase", "Le gusta el ajedrez"],
+      dice: ["¡Okaerinasai! Hoy el caldo está en su punto. Lo revisé yo.", "¿Primera vez aquí? Empieza por un ramen. Confía en mí.",
+        "Tu ramen ya viene. En esta cocina nadie se queda atrás."] },
     { k: "dango", nombre: "Dango", kanji: "団子", que: "postres y bebidas", rol: "Maid cantante", edad: 18, altura: "1,75 m", img: "dango-moto", w: 454,
       datos: ["Ama los dulces", "Tiene una moto", "Comer es su pasión"],
       dice: ["¡Okaerinasaiii! ¿Ya viste los postres? ¡Son mis favoritos!", "¿Un postre para cerrar? ¡Prometo que vale la pena!"] },
@@ -582,7 +584,7 @@
     esc.forEach(function (e, j) { e.classList.remove("ya"); if (j !== i && e !== antes) e.classList.remove("on", "sale"); });
     if (antes && antes !== esc[i]) { antes.classList.remove("on"); antes.classList.add("sale"); antes.setAttribute("aria-hidden", "true");
       setTimeout(function () { if (antes !== esc[PRES.paso]) antes.classList.remove("sale"); }, 750); }
-    // Dango e Imo: al entrar su escena dicen la frase siguiente (la primera vez, una al azar)
+    // Al entrar su escena, la maid dice la frase siguiente (la primera vez, una al azar)
     var k = PASOS[i].k, m = MAIDS.filter(function (x) { return x.k === k; })[0], g = esc[i].querySelector(".burbuja");
     if (m && m.dice && g) { PRES.dicho[k] = PRES.dicho[k] == null ? Math.floor(Math.random() * m.dice.length) : (PRES.dicho[k] + 1) % m.dice.length; g.textContent = m.dice[PRES.dicho[k]]; }
     esc[i].classList.add("on"); esc[i].removeAttribute("aria-hidden");

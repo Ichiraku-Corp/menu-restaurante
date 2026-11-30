@@ -51,13 +51,14 @@
     if (hay && bub.hidden) globo(0);   // al volver a salir, empieza por «¡Tu pedido está listo!»
     $("prep").innerHTML = nums(d.preparando || [], false); $("ready").innerHTML = nums(d.listos || [], true); bub.hidden = !hay; encajar();
   }
-  // El globo: mientras hay pedidos listos, Dango e Imo se turnan cada 8 s con sus frases (las aprobó Edgar el 29/11).
-  // Cuando un pedido queda listo vuelve a la primera. Las de Imo salen con Imo.
+  // El globo: mientras hay pedidos listos, Dango, Imo y Miso se turnan cada 8 s con sus frases (las aprobó Edgar el 29
+  // y el 30/11), cada una con su dibujo. Cuando un pedido queda listo vuelve a la primera.
   var GLOBOS = [
     { m: "dango-moto", w: 454, t: "¡Tu pedido está listo!" },
-    { m: "dango-moto", w: 454, t: "¡Tu pedido está listo!", s: "Huele tan rico que casi me lo como…" },
     { m: "imo", w: 390, t: "Pedido listo.", s: "Tiempo récord. De nada." },
     { m: "dango-moto", w: 454, t: "¡Gracias por venir!", s: "Vuelve pronto, ¿sí? Te voy a extrañar." },
+    { m: "miso", w: 396, t: "¡Gracias por venir!", s: "La próxima vez te guardo la mejor mesa." },
+    { m: "dango-moto", w: 454, t: "¡Tu pedido está listo!", s: "Huele tan rico que casi me lo como…" },
     { m: "imo", w: 390, t: "Gracias por venir.", s: "Vuelve y supera tu récord de ramen." }
   ], gNum = 0, gDesde = Date.now(), gTimer = 0;
   var quieto = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

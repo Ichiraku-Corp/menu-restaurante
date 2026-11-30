@@ -1,6 +1,6 @@
 /* Pantalla de pedidos para llevar (TV): números grandes para leer desde lejos, con la marca «Pop dulce»:
    fondo Azul Noche, letra Poppins, el logo de Ichiraku y los números listos en Oro Estrella.
-   «¡Listo!» tiene dos zonas fijas: los números a la izquierda y Dango (o Imo) a la derecha, con su globo sobre la cabeza
+   «¡Listo!» tiene dos zonas fijas: los números a la izquierda y la maid de turno a la derecha, con su globo sobre la cabeza
    (así ni el globo ni Dango tapan nunca un número, en 962×601, 1280×720 ni 1920×1080). */
 @font-face { font-family:"Poppins"; font-weight:600; font-display:swap; src:url(assets/fuentes/poppins-600.woff2) format("woff2"); }
 @font-face { font-family:"Poppins"; font-weight:700; font-display:swap; src:url(assets/fuentes/poppins-700.woff2) format("woff2"); }
@@ -70,7 +70,7 @@ footer { flex:none; padding:4px 20px 12px; text-align:center; color:var(--muted)
 .dango .burbuja::after { content:""; position:absolute; z-index:-1; left:50%; bottom:-12px; width:20px; height:20px; margin-left:-10px; background:#fff;
   border-right:3px solid var(--ink); border-bottom:3px solid var(--ink); transform:rotate(45deg); }
 .dango .burbuja small { display:block; margin-top:.25em; font-size:.68em; font-weight:700; color:#56628C; line-height:1.2; }
-/* Al cambiar de frase el globo se apaga un instante (y la maid, si cambia de Dango a Imo o al revés) */
+/* Al cambiar de frase el globo se apaga un instante (y la maid, si le toca a otra) */
 .dango .burbuja, .maidmoto { transition:opacity .3s; }
 .dango.cambia .burbuja, .dango.cambia-maid .maidmoto { opacity:0; }
 /* Con consultas de contenedor, Dango crece lo más posible sin salirse de su zona (sin ellas, se ajusta igual) */

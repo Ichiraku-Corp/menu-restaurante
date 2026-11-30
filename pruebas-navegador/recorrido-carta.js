@@ -136,18 +136,20 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   await p.click(".bienvenida .pausa");
   await esperar(p, () => document.querySelector(".bienvenida").getAttribute("data-actual") === "dango", null, 7000);
   ok((await est()).pausa === "false", "al seguir, pasa a Dango");
-  // En su ficha, Dango (e Imo) le dicen al cliente una de sus frases aprobadas (29/11); Miso todavía no tiene. El globo no tapa la ficha.
+  // En su ficha, cada maid le dice al cliente una de sus frases aprobadas (29 y 30/11). El globo no tapa nada de la ficha.
   await esperar(p, () => document.querySelector('.perfil[data-maid="dango"] .burbuja').getAnimations().every((a) => a.playState === "finished"), null, 4000);
-  const globo = await p.evaluate(() => {
-    const e = document.querySelector('.bienvenida .perfil[data-maid="dango"]'), g = e.querySelector(".burbuja"), r = g.getBoundingClientRect(), rg = document.createRange();
+  const DICE = { miso: ["¡Okaerinasai! Hoy el caldo está en su punto. Lo revisé yo.", "¿Primera vez aquí? Empieza por un ramen. Confía en mí.", "Tu ramen ya viene. En esta cocina nadie se queda atrás."],
+    dango: ["¡Okaerinasaiii! ¿Ya viste los postres? ¡Son mis favoritos!", "¿Un postre para cerrar? ¡Prometo que vale la pena!"], imo: ["Okaerinasai. Elige con calma… pero no tanta: el sushi no espera."] };
+  const globos = await p.evaluate(() => [...document.querySelectorAll(".bienvenida .perfil")].map((e) => {
+    const g = e.querySelector(".burbuja"); if (!g) return { k: e.getAttribute("data-maid"), texto: null };
+    const r = g.getBoundingClientRect(), rg = document.createRange(), f = document.querySelector(".bienvenida .fondo").getBoundingClientRect();
     const tapa = [...e.querySelectorAll(".ficha .rol, .ficha .nom, .ficha .kj, .ficha .stats li, .ficha .datos li")].filter((x) => { rg.selectNodeContents(x);
       return [...rg.getClientRects()].some((q) => q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top); }).map((x) => x.textContent);
-    const f = document.querySelector(".bienvenida .fondo").getBoundingClientRect();
-    return { texto: g.textContent, se: getComputedStyle(g).opacity === "1", tapa: tapa.join(" | "), dentro: r.left >= f.left && r.right <= f.right && r.top >= f.top && r.bottom <= f.bottom,
-      miso: !!document.querySelector('.bienvenida .perfil[data-maid="miso"] .burbuja'), imo: (document.querySelector('.bienvenida .perfil[data-maid="imo"] .burbuja') || {}).textContent };
-  });
-  ok(["¡Okaerinasaiii! ¿Ya viste los postres? ¡Son mis favoritos!", "¿Un postre para cerrar? ¡Prometo que vale la pena!"].indexOf(globo.texto) >= 0 && globo.se && globo.dentro && globo.tapa === ""
-    && !globo.miso && /el sushi no espera\.$/.test(globo.imo || ""), "en su ficha, Dango le dice al cliente una de sus frases sin tapar sus datos (" + globo.texto + "); Imo también tiene la suya y Miso todavía no" + (globo.tapa ? ": tapa " + globo.tapa : ""));
+    return { k: e.getAttribute("data-maid"), texto: g.textContent, tapa: tapa.join(" | "), dentro: r.left >= f.left && r.right <= f.right && r.top >= f.top && r.bottom <= f.bottom,
+      se: !e.classList.contains("on") || getComputedStyle(g).opacity === "1" };
+  }));
+  ok(globos.length === 3 && globos.every((x) => DICE[x.k] && DICE[x.k].indexOf(x.texto) >= 0 && x.tapa === "" && x.dentro && x.se),
+    "en su ficha, cada maid le dice al cliente una de sus frases sin tapar sus datos (" + globos.map((x) => x.k + ": " + x.texto + (x.tapa ? " [tapa " + x.tapa + "]" : "")).join(" · ") + ")");
   await p.fill("#q", "gyoza");
   await esperar(p, () => document.querySelector(".bienvenida").hidden, null, 3000);
   ok((await est()).quieta, "al buscar, la bienvenida se aparta y se detiene");
