@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-gM+InujYcbaEkHQMAEcNJOvpuoYcPCQ5jYu8N21KF30='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Nl309XONAeec1eIm5FlqpSyd4CoFSE9qNf7LPlOmCw0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -106,7 +106,9 @@
   .bienvenida .m2 { left: 50%; transform: translateX(-50%); height: 450px; bottom: -150px; z-index: 2; }
   .bienvenida .burbuja { position: absolute; left: 12px; bottom: 14px; z-index: 3; transform: rotate(-4deg); background: #fff; color: var(--ink); border: 2.5px solid var(--ink);
     border-radius: 18px; padding: 8px 14px; font-size: 16px; font-weight: 900; line-height: 1.2; box-shadow: 3px 4px 0 var(--ink); }
-  .bienvenida .burbuja small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .bienvenida .burbuja small { display: block; font-size: 12px; font-weight: 700; color: #56628C; }
+  .bienvenida .perfil .burbuja { left: auto; right: 8px; bottom: 12px; max-width: min(calc(48% - 28px), 250px); margin: 0; transform: rotate(3deg); padding: 7px 11px;   /* a la derecha de la ficha: nunca tapa sus datos */
+    font-size: 13px; font-weight: 800; line-height: 1.28; text-wrap: balance; }
   .bienvenida .nombres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px 10px 14px; text-align: center; }
   .bienvenida .nombres a { display: grid; gap: 2px; align-content: start; text-decoration: none; color: var(--ink); font-size: 15px; font-weight: 900; border-radius: 14px; padding: 2px 0 4px; }
   .bienvenida .nombres a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -121,7 +123,7 @@
   .bienvenida .escena { position: absolute; inset: 0; z-index: 0; will-change: transform; }
   .bienvenida .escena.on { z-index: 2; } .bienvenida .escena.sale { z-index: 1; }
   .bienvenida .sello, .bienvenida .press, .bienvenida .perfil .cerca, .bienvenida .perfil .rol, .bienvenida .perfil .nom, .bienvenida .perfil .kj,
-  .bienvenida .perfil .stats, .bienvenida .perfil .datos li, .bienvenida .nombres > *::before { will-change: transform, opacity; }
+  .bienvenida .perfil .stats, .bienvenida .perfil .datos li, .bienvenida .perfil .burbuja, .bienvenida .nombres > *::before { will-change: transform, opacity; }
   .bienvenida .intro { background: repeating-linear-gradient(-45deg, rgba(255,255,255,.35) 0 10px, transparent 10px 20px), linear-gradient(90deg, var(--miso-t), var(--dango-t) 50%, var(--imo-t)); }
   /* El logo de Ichiraku (イチラク con la corona) en el centro, debajo de la cara de Dango; debajo, «ICHIRAKU RAMEN» en
      blanco sale de último y parpadea como el «PRESS START» de los juegos */
@@ -169,6 +171,7 @@
   @keyframes pres-llegar { from { opacity: 0; transform: translateX(28px) scale(1.06); } to { opacity: 1; transform: none; } }
   @keyframes pres-pop { 0% { opacity: 0; transform: scale(.55) rotate(-5deg); } 60% { opacity: 1; transform: scale(1.08) rotate(1deg); } 100% { opacity: 1; transform: none; } }
   @keyframes pres-subir { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+  @keyframes pres-globo { 0% { opacity: 0; transform: rotate(3deg) scale(.55); } 60% { opacity: 1; transform: rotate(3deg) scale(1.06); } 100% { opacity: 1; transform: rotate(3deg); } }
   @keyframes pres-sello { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(-12deg); } 65% { opacity: 1; transform: translate(-50%, -50%) scale(1.08) rotate(2deg); }
     100% { opacity: 1; transform: translate(-50%, -50%); } }
   .bienvenida .escena.on { animation: pres-barrer .7s cubic-bezier(.65, 0, .25, 1) both; }
@@ -182,6 +185,7 @@
   .bienvenida .perfil.on .stats { animation: pres-subir .4s .7s both; }
   .bienvenida .perfil.on .datos li { animation: pres-subir .4s .8s both; }
   .bienvenida .perfil.on .datos li:nth-child(2) { animation-delay: .9s; } .bienvenida .perfil.on .datos li:nth-child(3) { animation-delay: 1s; }
+  .bienvenida .perfil.on .burbuja { animation: pres-globo .55s 1.3s both; }
   /* La primera vez (al abrir la carta) las tres ya están ahí, sin barrido */
   .bienvenida .escena.on.ya { animation: none; }
   @media (prefers-reduced-motion: reduce) {
@@ -528,14 +532,17 @@
   // Bienvenida con las maids: debajo, su nombre y su kanji; cada una lleva a la primera sección de su color
   // (Miso el ramen; Dango postres y bebidas; Imo lo demás). Lo que lleva cada una queda para los lectores de pantalla.
   // Arriba, una presentación que rota (Edgar, 25/11): las tres con el logo y después cada una de cerca con su ficha
-  // (de la ficha de personajes: edad y estatura; los tres datos los eligió Edgar).
+  // (de la ficha de personajes: edad y estatura; los tres datos los eligió Edgar). En su ficha, Dango e Imo le dicen
+  // al cliente una de sus frases (las aprobó Edgar el 29/11; Miso todavía no tiene); en cada vuelta, la siguiente.
   var MAIDS = [
     { k: "miso", nombre: "Miso", kanji: "味噌", que: "ramen", rol: "Maid atleta", edad: 19, altura: "1,62 m", img: "miso", w: 396,
       datos: ["Maid capitana", "La número 1 de su clase", "Le gusta el ajedrez"] },
     { k: "dango", nombre: "Dango", kanji: "団子", que: "postres y bebidas", rol: "Maid cantante", edad: 18, altura: "1,75 m", img: "dango-moto", w: 454,
-      datos: ["Ama los dulces", "Tiene una moto", "Comer es su pasión"] },
+      datos: ["Ama los dulces", "Tiene una moto", "Comer es su pasión"],
+      dice: ["¡Okaerinasaiii! ¿Ya viste los postres? ¡Son mis favoritos!", "¿Un postre para cerrar? ¡Prometo que vale la pena!"] },
     { k: "imo", nombre: "Imo", kanji: "芋", que: "entradas, sushi y especiales", rol: "Maid streamer", edad: 19, altura: "1,61 m", img: "imo", w: 390,
-      datos: ["Fan n.º 1 del PlayStation 1", "Ama el café", "Odia el calor"] }
+      datos: ["Fan n.º 1 del PlayStation 1", "Ama el café", "Odia el calor"],
+      dice: ["Okaerinasai. Elige con calma… pero no tanta: el sushi no espera."] }
   ];
   function bienvenida(firstOf) {
     if (!firstOf.miso && !firstOf.dango && !firstOf.imo) return "";
@@ -549,7 +556,8 @@
         '<img class="cerca" src="assets/maids/' + m.img + '.webp" alt="" width="' + m.w + '" height="800" decoding="async">' +
         '<div class="ficha"><span class="rol">' + m.rol + '</span><strong class="nom">' + m.nombre + '</strong><span class="kj" lang="ja">' + m.kanji + "</span>" +
         '<ul class="stats"><li><b>Edad</b>' + m.edad + " años</li><li><b>Estatura</b>" + m.altura + "</li></ul>" +
-        '<ul class="datos">' + m.datos.map(function (d) { return "<li>" + d + "</li>"; }).join("") + "</ul></div></div>";
+        '<ul class="datos">' + m.datos.map(function (d) { return "<li>" + d + "</li>"; }).join("") + "</ul></div>" +
+        (m.dice ? '<p class="burbuja">' + esc(m.dice[0]) + "</p>" : "") + "</div>";
     };
     return '<div class="bienvenida" aria-label="Las maids de Ichiraku" data-actual="intro"><div class="fondo">' +
       '<div class="escena intro on ya">' +
@@ -566,7 +574,7 @@
   }
   // La presentación: 4 s las tres con el logo y 4 s cada una (vuelta de 16 s). Se detiene con el botón, cuando no se ve
   // (más abajo en la carta o en otra pestaña) y mientras se busca; al volver, sigue donde iba.
-  var PRES = { t: 0, paso: 0, quieta: false, visible: true, queda: 0, desde: 0, el: null, obs: null };
+  var PRES = { t: 0, paso: 0, quieta: false, visible: true, queda: 0, desde: 0, el: null, obs: null, dicho: {} };
   var PASOS = [{ k: "intro", ms: 4000 }, { k: "miso", ms: 4000 }, { k: "dango", ms: 4000 }, { k: "imo", ms: 4000 }];
   function presPaso(i) {
     var el = PRES.el, esc = el.querySelectorAll(".escena"), antes = esc[PRES.paso];
@@ -574,6 +582,9 @@
     esc.forEach(function (e, j) { e.classList.remove("ya"); if (j !== i && e !== antes) e.classList.remove("on", "sale"); });
     if (antes && antes !== esc[i]) { antes.classList.remove("on"); antes.classList.add("sale"); antes.setAttribute("aria-hidden", "true");
       setTimeout(function () { if (antes !== esc[PRES.paso]) antes.classList.remove("sale"); }, 750); }
+    // Dango e Imo: al entrar su escena dicen la frase siguiente (la primera vez, una al azar)
+    var k = PASOS[i].k, m = MAIDS.filter(function (x) { return x.k === k; })[0], g = esc[i].querySelector(".burbuja");
+    if (m && m.dice && g) { PRES.dicho[k] = PRES.dicho[k] == null ? Math.floor(Math.random() * m.dice.length) : (PRES.dicho[k] + 1) % m.dice.length; g.textContent = m.dice[PRES.dicho[k]]; }
     esc[i].classList.add("on"); esc[i].removeAttribute("aria-hidden");
     el.setAttribute("data-actual", PASOS[i].k); el.style.setProperty("--dur", PASOS[i].ms + "ms");
     PRES.queda = PASOS[i].ms; PRES.desde = Date.now();

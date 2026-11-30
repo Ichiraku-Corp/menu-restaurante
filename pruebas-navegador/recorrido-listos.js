@@ -58,6 +58,16 @@ async function esperar(page, fn, arg, ms = 8000) { const t = Date.now(); while (
       });
       ok(t === "", "en " + w + "×" + h + " ni el globo ni Dango tapan un número, y caben todos" + (t ? ": " + t : ""));
     }
+    // El globo se turna cada 8 s (frases aprobadas el 29/11): Dango dice otra de las suyas y, con las de Imo, sale Imo sin tapar ningún número
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await esperar(page, () => /Huele tan rico que casi me lo como/.test(document.getElementById("readyBub").textContent), null, 12000);
+    ok(/dango-moto\.webp$/.test(await page.getAttribute(".maidmoto", "src")), "el globo cambia de frase: «¡Tu pedido está listo! Huele tan rico que casi me lo como…», con Dango");
+    await esperar(page, () => /imo\.webp$/.test(document.querySelector(".maidmoto").getAttribute("src")) && !document.querySelector(".dango").classList.contains("cambia"), null, 12000);
+    const imo = await page.evaluate(() => { const i = document.querySelector(".maidmoto"), b = document.getElementById("readyBub").getBoundingClientRect(), m = i.getBoundingClientRect();
+      const choca = (a, c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top;
+      return { texto: document.getElementById("readyBub").textContent, cargada: i.complete && i.naturalWidth > 0,
+        tapa: [...document.querySelectorAll("#ready .num")].filter((n) => choca(n.getBoundingClientRect(), b) || choca(n.getBoundingClientRect(), m)).map((n) => n.textContent).join(",") }; });
+    ok(imo.texto === "Pedido listo.Tiempo récord. De nada." && imo.cargada && imo.tapa === "", "después le toca a Imo: «Pedido listo. Tiempo récord. De nada.», y ni ella ni su globo tapan un número" + (imo.tapa ? ": " + imo.tapa : ""));
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   await browser.close(); server.close();

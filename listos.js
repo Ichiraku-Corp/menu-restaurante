@@ -31,7 +31,7 @@
       if (seen) {
         var fresh = ready.filter(function (n) { return seen.indexOf(n) < 0; });
         fresh.forEach(function (n) { nuevos[n] = Date.now(); });
-        if (fresh.length) chime();
+        if (fresh.length) { chime(); globo(0); }
       }
       seen = ready; draw(d);
     }).catch(function (e) {
@@ -46,7 +46,36 @@
       return '<span class="num' + (isNew ? " new" : "") + '">' + n + "</span>";
     }).join("") : '<p class="empty">—</p>';
   }
-  function draw(d) { $("prep").innerHTML = nums(d.preparando || [], false); $("ready").innerHTML = nums(d.listos || [], true); $("readyBub").hidden = !(d.listos || []).length; encajar(); }
+  function draw(d) {
+    var hay = !!(d.listos || []).length, bub = $("readyBub");
+    if (hay && bub.hidden) globo(0);   // al volver a salir, empieza por «¡Tu pedido está listo!»
+    $("prep").innerHTML = nums(d.preparando || [], false); $("ready").innerHTML = nums(d.listos || [], true); bub.hidden = !hay; encajar();
+  }
+  // El globo: mientras hay pedidos listos, Dango e Imo se turnan cada 8 s con sus frases (las aprobó Edgar el 29/11).
+  // Cuando un pedido queda listo vuelve a la primera. Las de Imo salen con Imo.
+  var GLOBOS = [
+    { m: "dango-moto", w: 454, t: "¡Tu pedido está listo!" },
+    { m: "dango-moto", w: 454, t: "¡Tu pedido está listo!", s: "Huele tan rico que casi me lo como…" },
+    { m: "imo", w: 390, t: "Pedido listo.", s: "Tiempo récord. De nada." },
+    { m: "dango-moto", w: 454, t: "¡Gracias por venir!", s: "Vuelve pronto, ¿sí? Te voy a extrañar." },
+    { m: "imo", w: 390, t: "Gracias por venir.", s: "Vuelve y supera tu récord de ramen." }
+  ], gNum = 0, gDesde = Date.now(), gTimer = 0;
+  var quieto = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function globo(i) {
+    var g = GLOBOS[i], bub = $("readyBub"), img = document.querySelector(".maidmoto"), zona = document.querySelector(".dango"), src = "assets/maids/" + g.m + ".webp";
+    var poner = function () {
+      bub.textContent = g.t;
+      if (g.s) { var s = document.createElement("small"); s.textContent = g.s; bub.appendChild(s); }
+      if (img.getAttribute("src") !== src) { img.setAttribute("width", g.w); img.setAttribute("src", src); }
+      zona.classList.remove("cambia", "cambia-maid");
+    };
+    clearTimeout(gTimer); gNum = i; gDesde = Date.now();
+    if (quieto || bub.hidden) return poner();
+    zona.classList.add("cambia"); if (img.getAttribute("src") !== src) zona.classList.add("cambia-maid");
+    gTimer = setTimeout(poner, 300);
+  }
+  setInterval(function () { if (!$("readyBub").hidden && !document.hidden && Date.now() - gDesde >= 8000) globo((gNum + 1) % GLOBOS.length); }, 1000);
+  GLOBOS.forEach(function (g) { new Image().src = "assets/maids/" + g.m + ".webp"; });   // que ya estén cargadas cuando les toque
   // Cada columna tiene su zona fija (en «¡Listo!», Dango y su globo tienen la suya a la derecha). Si un día hay tantos
   // números que no caben, se achican un poco hasta que caben todos: ninguno queda cortado ni tapado.
   function encajar() {
