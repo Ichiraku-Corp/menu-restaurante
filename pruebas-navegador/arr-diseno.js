@@ -190,6 +190,12 @@ function sembrarMesas() {
             .filter((x) => !ve(q(x[1]))).map((x) => x[0]) }; });
       ok(v.ancho >= 900 && v.der > v.izq + 400, "d4: el cobro es una ventana ancha en dos columnas (" + v.ancho + " px)");
       ok(!v.faltan.length, "d4: con un billete puesto se ven a la vez el total, los métodos, el pago, el vuelto, cómo darlo y «Confirmar cobro»" + (v.faltan.length ? " (no se ven: " + v.faltan.join(", ") + ")" : ""));
+      // D13 (auditoría 30/11): «A cuenta» y debajo «empleado» en letra chica, sin paréntesis; ningún método se sale de su botón
+      const m13 = await c.evaluate(() => { const b = document.querySelector('#payMethods [data-m="cuenta"]'), s = b && b.querySelector("small");
+        return { texto: b ? b.innerText.trim().replace(/\s*\n+\s*/g, " / ") : "no está", chica: !!s && parseFloat(getComputedStyle(s).fontSize) < parseFloat(getComputedStyle(b).fontSize),
+          salen: [...document.querySelectorAll("#payMethods button")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.innerText.trim().replace(/\s+/g, " ") + " " + x.scrollWidth + ">" + x.clientWidth) }; });
+      ok(m13.texto === "A cuenta / empleado" && m13.chica, "D13: el botón dice «A cuenta» y debajo «empleado» en letra chica, sin paréntesis (" + m13.texto + ")");
+      ok(!m13.salen.length, "D13: en la Fire acostada ningún método de pago se sale de su botón" + (m13.salen.length ? " (" + m13.salen.join(", ") + ")" : ""));
       await c.click("#payCancel"); await c.waitForTimeout(200); await c.click("#back"); await c.waitForTimeout(300);
     });
     await paso("d11", async () => {

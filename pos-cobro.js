@@ -32,7 +32,7 @@ function abrirCobro(modo) {
     // Primero lo que más se usa (21/11: punto débito 58 % de los cobros, pago móvil 23 %): los dos primeros, más grandes
     $("payMethods").innerHTML = METHODS.slice().sort(function (a, b) { return cobroOrden(a[0]) - cobroOrden(b[0]); }).map(function (m, i) {
       return '<button type="button" class="mbtn' + (i < 2 ? " top" : "") + '" data-m="' + m[0] + '"' + (m[2] === "BS" && !ST.rate ? " disabled" : "") + ">" + logo(m[0]) + "<span>" + m[1] + "</span></button>"; }).join("") +
-      (off ? "" : '<button type="button" class="mbtn" data-m="cuenta">' + logo("cuenta") + "<span>A cuenta (empleado)</span></button>") +
+      (off ? "" : '<button type="button" class="mbtn" data-m="cuenta">' + logo("cuenta") + "<span>A cuenta<small>empleado</small></span></button>") +
       '<button type="button" class="mbtn" data-m="yummy">' + logo("yummy") + "<span>Yummy</span></button>" +
       '<button type="button" class="mbtn" data-tip="1">' + logo("propina") + "<span>+ Propina</span></button>";
     TABS = []; if (!off) rpc("pos_tabs_list").then(function (t) { TABS = t || []; if ($("payDlg").open) drawPays(); }).catch(function () {});
