@@ -1,5 +1,5 @@
 -- Misiones elegidas por Edgar (24/11): lo que aprobó está prendido con sus cambios; meseras y cajeras tienen sus misiones;
--- la de la tienda es la extra de todos los días; la #43 sale el 40 % de los días; el plato de la semana y la promo del
+-- la de la tienda es la extra de todos los días; una misión con «frecuencia» sale ese % de los días; el plato de la semana y la promo del
 -- día; y las formas nuevas de medir (clientes que vuelven, opiniones, rachas, cierre de caja cuadrado…).
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -9,8 +9,8 @@ select setseed(0.24);
 
 -- 1) La selección quedó como la decidió Edgar
 select prueba.ok((select value ->> 'fecha' from public.pos_kv where key = 'misiones_elegidas') = '2026-11-24'
-  and (select count(*) from public.mis_catalogo where activa) = 78,
-  'la selección de Edgar está aplicada: 78 misiones prendidas (74 de la lista y 4 de las 6 de caja de la auditoría del 25/11; el 30/11 apagó la #62, la #111 y la #113)');
+  and (select count(*) from public.mis_catalogo where activa) = 72,
+  'la selección de Edgar está aplicada: 72 misiones prendidas (74 de la lista y 4 de las 6 de caja de la auditoría del 25/11; el 30/11 apagó la #62, la #111 y la #113, y el 1/12 la #15, #40, #44, #48, #54 y #55)');
 select prueba.ok(not exists (select 1 from public.mis_catalogo where activa and numero in
     (4, 6, 38, 39, 49, 50, 51, 57, 66, 67, 68, 70, 71, 74, 78, 79, 80, 81, 82, 84, 85, 90, 93, 95, 96, 100)),
   'las rechazadas, las pendientes y las que esperan (semanales #70 y #71, anulación por error #80) quedan apagadas');
@@ -19,11 +19,11 @@ select prueba.ok(not exists (select 1 from public.mis_catalogo where activa and 
 select prueba.ok((select texto = 'Cierra 3 comandas de $30 o más' and params ->> 'n' = '3' from public.mis_catalogo where numero = 1)
   and (select dias = 'todos' from public.mis_catalogo where numero = 3)
   and (select nivel = 1 from public.mis_catalogo where numero = 23)
-  and (select params ->> 'monto' = '20' from public.mis_catalogo where numero = 20)
-  and (select texto = 'Vende 4 postres en una misma comanda' from public.mis_catalogo where numero = 29)
+  and (select params ->> 'monto' = '18' from public.mis_catalogo where numero = 20)
+  and (select texto = 'Vende 2 postres en una misma comanda' from public.mis_catalogo where numero = 29)
   and (select params -> 'nombres' = '["Gyozas"]'::jsonb from public.mis_catalogo where numero = 40)
   and (select nivel = 3 from public.mis_catalogo where numero = 94),
-  'los cambios de Edgar están: 3 comandas en la #1, todos los días en la #3, nivel 1 en la #23, $20 en la #20, 4 postres en la #29, Gyozas en la #40, nivel 3 en la #94');
+  'los cambios de Edgar están: 3 comandas en la #1, todos los días en la #3, nivel 1 en la #23, $18 en la #20 (1/12), 2 postres en la #29 (1/12), Gyozas en la #40, nivel 3 en la #94');
 select prueba.ok((select activa and nivel = 3 and tipo = 'equipo_meta' and params ->> 'pct' = '150' and para = 'todas' from public.mis_catalogo where numero = 101),
   'la #101 que pidió Edgar (el local pasa la meta por 50 % = 3 puntos) está prendida para todas');
 select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where activa and para = 'cajeras') = '{75,97,98,99,108,109,110,112}'
@@ -54,7 +54,8 @@ select prueba.ok(public.mis_grupo((select id from public.employees where job_tit
   and public.mis_grupo((select id from public.employees where coalesce(job_title, '') !~* '^\s*caj' limit 1)) = 'meseras',
   'quien tiene cargo de caja va con las cajeras; las demás, con las meseras');
 
--- 3) La #43 (la favorita de Edgar) sale el 40 % de los días
+-- 3) Una misión con «frecuencia» sale ese porcentaje de los días (así salía la #43 hasta el 1/12: se prueba con ella)
+update public.mis_catalogo set params = params || '{"frecuencia": 40}' where numero = 43;
 select id as m43 from public.mis_catalogo where numero = 43 \gset
 select prueba.ok((select count(*) filter (where public.mis_azar(d::date, :m43) < 40) between 100 and 140
                   from generate_series('2031-01-01'::date, '2031-10-27'::date, interval '1 day') d),
@@ -72,8 +73,8 @@ select prueba.ok((select catalogo_id = :m43 from public.mis_dia where fecha = :'
 -- 4) El plato de la semana va en el texto; sin plato no sale. La promo del día solo sale con una promo activa.
 update public.mis_catalogo set activa = false where numero <> 52 and nivel = 1 and not extra;
 select public.mis_asignar('2031-05-06');
-select prueba.ok((select texto from public.mis_dia where fecha = '2031-05-06' and grupo = 'meseras' and nivel = 1) = 'Vende 3 del plato de la semana (Tonkotsu)',
-  'la misión del plato de la semana dice cuál es: «Vende 3 del plato de la semana (Tonkotsu)»');
+select prueba.ok((select texto from public.mis_dia where fecha = '2031-05-06' and grupo = 'meseras' and nivel = 1) = 'Vende 1 del plato de la semana (Tonkotsu)',
+  'la misión del plato de la semana dice cuál es: «Vende 1 del plato de la semana (Tonkotsu)»');
 update public.pos_kv set value = value || '{"plato_semana": ""}' where key = 'misiones';
 select public.mis_asignar('2031-05-07');
 select prueba.ok(not exists (select 1 from public.mis_dia where fecha = '2031-05-07' and grupo = 'meseras' and nivel = 1),
