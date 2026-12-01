@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Io0a9dY22n2k4QUQqwcS/C2Uj1QkyHVZbvN7a322m24='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-yfWruNknEjESdH58OgE3e06OX3tyhnNa7AP4a6YnfE0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -243,6 +243,8 @@
     line-height: 1; cursor: pointer; display: grid; place-items: center; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 3px 3px 0 2px var(--ink); }
   .add:active { transform: translate(2px, 2px); box-shadow: 0 0 0 2px var(--ink), 1px 1px 0 2px var(--ink); }
   .dish.off .add { display: none; }
+  /* Teléfonos de menos de 390 px: con dos tamaños, Peq y Gr van en una sola fila y el «+» pasa debajo de los precios */
+  @media (max-width: 389.98px) { .buy.varios { flex-wrap: wrap; row-gap: 8px; } .buy.varios .pcol { flex-basis: 100%; } }
   .qty-badge { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; background: var(--pink-deep); color: #fff;
     font-weight: 900; font-size: 14px; display: grid; place-items: center; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
   .chip.tag { background: var(--imo-t); }
@@ -697,7 +699,7 @@
             tags.map(tagHtml).join("") +
             opts.map(function (t) { return '<span class="chip">' + esc(t) + "</span>"; }).join("") + "</div>" : "") +
           // Precios (en Ref y su equivalente en Bs) y el «+» a la derecha
-          '<div class="buy"><div class="pcol"><div class="prices' + (RATE && d.available ? " bs" : "") + '">' + priceHtml(d) + (d.available ? "" : '<span class="soldout">Agotado</span>') +
+          '<div class="buy' + (variants(d).length > 1 ? " varios" : "") + '"><div class="pcol"><div class="prices' + (RATE && d.available ? " bs" : "") + '">' + priceHtml(d) + (d.available ? "" : '<span class="soldout">Agotado</span>') +
           "</div></div>" +
           (d.available ? '<button class="add" type="button" data-add aria-label="Añadir ' + esc(d.name) + ' al pedido">+</button>' : "") +
           "</div></div></article>";

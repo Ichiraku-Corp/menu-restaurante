@@ -253,6 +253,21 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
     await q.context().close();
   }
 
+  // D7: en teléfonos de menos de 390 px, Peq y Gr van en una sola fila y el «+» pasa debajo de los precios; desde 390 px,
+  // la carta sigue igual (el «+» al lado)
+  for (const w of [360, 375, 390]) {
+    const q = await otraCarta(w, 740);
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    const r = await q.evaluate(() => [...document.querySelectorAll(".dish")].filter((d) => d.querySelectorAll(".price").length > 1).map((d) => {
+      const pr = [...d.querySelectorAll(".prices > *")].map((x) => x.getBoundingClientRect()), add = d.querySelector(".add").getBoundingClientRect();
+      const fondo = Math.max(...pr.map((x) => x.bottom)), der = Math.max(...pr.map((x) => x.right));
+      return (Math.abs(pr[0].top - pr[1].top) < 2 ? "fila" : "apilados") + "/" + (add.top >= fondo - 1 ? "debajo" : add.left >= der ? "al lado" : "encima");
+    }).concat(document.documentElement.scrollWidth > innerWidth ? ["se sale de la pantalla"] : []));
+    const quiere = w < 390 ? "fila/debajo" : "fila/al lado";
+    ok(r.length === 11 && r.every((x) => x === quiere), "D7: a " + w + " px los 11 platos con tamaño muestran Peq y Gr en una fila, con el «+» " + quiere.split("/")[1] + " (" + [...new Set(r)].join(", ") + ")");
+    await q.context().close();
+  }
+
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }
