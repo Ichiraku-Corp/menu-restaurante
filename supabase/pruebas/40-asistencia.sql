@@ -17,10 +17,10 @@ reset role;
 update public.gestion_settings set perf_rules = '{"max_late": 3, "max_absent": 5, "max_break_over": 3, "max_no_uniform": 0}';
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false);
-select (select x from jsonb_array_elements(public.perf_month(current_date) -> 'people') x where (x ->> 'employee_id')::bigint = :mesera) as p \gset
+select (select x from jsonb_array_elements(public.perf_month((now() at time zone 'America/Caracas')::date) -> 'people') x where (x ->> 'employee_id')::bigint = :mesera) as p \gset
 select prueba.ok((:'p'::jsonb ->> 'worked')::int = 1 and (:'p'::jsonb ->> 'no_uniform')::int = 1, 'el mes cuenta 1 día trabajado y 1 día sin uniforme');
 select prueba.ok((:'p'::jsonb ->> 'ok')::boolean = false and :'p'::jsonb -> 'reasons' ->> 0 = '1 días sin uniforme', 'con la regla de 0 días sin uniforme, no cumple y dice por qué');
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
-select prueba.falla('select public.perf_month(current_date)', 'Sin permiso', 'una tablet no ve el rendimiento');
+select prueba.falla('select public.perf_month((now() at time zone ''America/Caracas'')::date)', 'Sin permiso', 'una tablet no ve el rendimiento');
 reset role;
 \echo 'TODAS LAS PRUEBAS DE ASISTENCIA PASARON'
