@@ -11,10 +11,11 @@ const fs = require("fs"), path = require("path"), http = require("http"), { chro
 const { medirContraste } = require("./contraste");
 const ROOT = path.join(__dirname, ".."); let fallos = 0;
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
-const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
+// Como GitHub Pages: la carta vive en /menu-restaurante/ y lo que no existe responde con 404.html
 const srv = http.createServer((q, r) => {
-  const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0]));
-  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0]).replace(/^\/menu-restaurante\//, "/"));
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404, { "Content-Type": "text/html; charset=utf-8" }); return r.end(fs.readFileSync(path.join(ROOT, "404.html"))); }
   r.writeHead(200, { "Content-Type": T[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r);
 });
 const CAP = process.env.CAPTURAS;
@@ -162,6 +163,25 @@ const CAP = process.env.CAPTURAS;
     ver.Mal12345678a = { estado: "nueva", fecha: "24/11/2026", rating: null, comment: "", contacto: false, cambios: 3, google: null, atendio: "<b>x</b>" };
     await abrir("Mal12345678a");
     ok((await texto("titulo")) === "¿Cómo te fue?" && (await p.$$eval("#titulo b", (x) => x.length)) === 0, "un dato raro no se pinta como HTML");
+
+    // D11 (auditoría 30/11): Privacidad (se abre desde aquí) y la página de error con los colores, la letra (Poppins), el modo
+    // oscuro «Noche» y el logo de la carta; la de error firma «イチラク». En claro y en oscuro, toda la letra se lee bien.
+    for (const modo of ["light", "dark"]) {
+      await p.emulateMedia({ colorScheme: modo });
+      for (const [nombre, url] of [["Privacidad", "/privacidad.html"], ["la página de error", "/menu-restaurante/un-plato-viejo"]]) {
+        await p.goto("http://localhost:8806" + url); await p.evaluate(() => document.fonts.ready);
+        const v = await p.evaluate(() => { const b = getComputedStyle(document.body), m = getComputedStyle(document.querySelector("main")), logo = document.querySelector("img.logo");
+          return { fondo: b.backgroundColor, letra: b.fontFamily.split(",")[0].replace(/"/g, ""), poppins: [...document.fonts].some((f) => f.family.replace(/"/g, "") === "Poppins" && f.status === "loaded"),
+            borde: m.borderTopColor + " " + m.borderTopWidth, logo: !!logo && logo.complete && logo.naturalWidth > 0, firma: (document.querySelector('[lang="ja"]') || {}).textContent || "" }; });
+        const bajos = await p.evaluate(medirContraste);
+        const fondo = modo === "light" ? "rgb(250, 246, 240)" : "rgb(14, 21, 48)", borde = modo === "light" ? "rgb(27, 45, 107)" : "rgb(7, 12, 38)";
+        ok(v.fondo === fondo && v.letra === "Poppins" && v.poppins && v.borde.startsWith(borde) && v.logo, "D11: " + nombre + " en modo " + (modo === "light" ? "claro" : "oscuro") +
+          " con el fondo, la letra Poppins, los contornos Azul Noche y el logo de la carta (" + JSON.stringify(v) + ")");
+        ok(!bajos.length, "D11: " + nombre + " en modo " + (modo === "light" ? "claro" : "oscuro") + ": toda la letra se lee bien" + (bajos.length ? " (" + bajos.join(" · ") + ")" : ""));
+        if (url !== "/privacidad.html") ok(v.firma === "イチラク", "D11: la página de error firma «イチラク» (" + v.firma + ")");
+      }
+    }
+    await p.emulateMedia({ colorScheme: "light" });
 
     ok(err.length === 0, "sin errores en la página" + (err.length ? ": " + err.join(" | ") : ""));
     ok(csp.length === 0, "nada bloqueado por la política de seguridad" + (csp.length ? ": " + csp.join(" | ") : ""));
