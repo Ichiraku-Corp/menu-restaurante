@@ -19,6 +19,19 @@ const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
 const FALSO_POS = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8");
 const FALSO_GES = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "gestion-falso.js"), "utf8");
 const ROSA_OSCURO = "rgb(200, 50, 127)";
+// D12: los errores de Supabase al entrar (como los devuelve supabase-js 2.45) y lo que debe decir la pantalla
+const ERR_ENTRAR = { mala: { name: "AuthApiError", message: "Invalid login credentials", status: 400, code: "invalid_credentials" },
+  muchos: { name: "AuthApiError", message: "Request rate limit reached", status: 429, code: "over_request_rate_limit" },
+  sinred: { name: "AuthRetryableFetchError", message: "Failed to fetch", status: 0 },
+  otro: { name: "AuthApiError", message: "Database error querying schema", status: 500, code: "unexpected_failure" } };
+const DICE_ENTRAR = { mala: ": el correo o la contraseña no son correctos.", muchos: ": demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+  sinred: ": no hay conexión a internet. Revisa el wifi y vuelve a intentarlo.", otro: ". Vuelve a intentarlo en un momento." };
+// Supabase falso que no deja entrar (con el error de window.__ERR_ENTRAR); __SIN_SESION: Gestión empieza sin sesión
+const FALLA_ENTRAR = ";(function () { var cc = window.supabase.createClient; window.supabase.createClient = function () { var c = cc.apply(this, arguments);" +
+  " c.auth.signInWithPassword = function () { return Promise.resolve({ data: { user: null, session: null }, error: window.__ERR_ENTRAR }); };" +
+  " if (window.__SIN_SESION) { c.auth.onAuthStateChange = function (cb) { setTimeout(function () { cb('INITIAL_SESSION', null); }, 0); return { data: { subscription: { unsubscribe: function () {} } } }; };" +
+  " c.auth.getSession = function () { return Promise.resolve({ data: { session: null }, error: null }); }; }" +
+  " return c; }; })();";
 
 // Mesas de Feria con estados variados: comiendo, pidió la cuenta (hace 7 min), platos listos, sin enviar, más de 1 hora y
 // alguien tomando el pedido (Rin)
@@ -299,6 +312,35 @@ function sembrarMesas() {
       ok(t.titulo === "rgb(234, 91, 166)" && t.boton === ROSA_OSCURO, "D1: el título «Gestión» sigue en el rosa de marca y los botones van en rosa oscuro (" + JSON.stringify(t) + ")");
     });
     await gd.context().close();
+
+    // D12 · Los errores al entrar, en español (contraseña incorrecta, demasiados intentos, sin conexión); el texto original
+    // de Supabase va solo al registro de errores. En la pantalla de listos, la tablet, Gestión, comandas y cocina (Nex).
+    await paso("D12", async () => {
+      const config = fs.readFileSync(path.join(ROOT, "config.js"), "utf8").replace(/NEX_ENABLED:\s*false/, "NEX_ENABLED: true").replace(/SENTRY_DSN:\s*"[^"]*"/, 'SENTRY_DSN: ""');
+      for (const [pagina, falso, email, clave, boton, aviso, verbo, casos] of [
+        ["listos.html", FALSO_POS, "#email", "#password", "#login button", "#loginErr", "entrar", ["mala", "muchos", "sinred", "otro"]],
+        ["pos.html", FALSO_POS, "#devEmail", "#devPass", "#device button", "#devErr", "activar", ["mala", "sinred"]],
+        ["gestion.html", FALSO_GES, "#email", "#password", '#login button[type="submit"]', "#loginErr", "entrar", ["mala", "muchos"]],
+        ["comandas.html", FALSO_POS, "#email", "#password", "#login button", "#loginErr", "entrar", ["mala"]],
+        ["cocina.html", FALSO_POS, "#email", "#password", "#loginForm button", "#loginErr", "entrar", ["mala"]]]) {
+        const x = await nueva(962, 601, falso + FALLA_ENTRAR);
+        await x.addInitScript(() => { window.__SIN_SESION = true; window.__registro = []; window.Sentry = { captureMessage: (m) => window.__registro.push(String(m)) }; });
+        if (pagina === "cocina.html") await x.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: config }));
+        await x.goto("http://localhost:8941/" + pagina);
+        await x.waitForSelector(email, { state: "visible", timeout: 6000 });
+        for (const k of casos) {
+          await x.evaluate((e) => { window.__ERR_ENTRAR = e; window.__registro.length = 0; }, ERR_ENTRAR[k]);
+          await x.evaluate((s) => { document.querySelector(s).textContent = ""; }, aviso);
+          await x.fill(email, "sala@ejemplo.test"); await x.fill(clave, "clave-mala"); await x.click(boton);
+          for (let i = 0; i < 30 && !(await x.textContent(aviso)).trim(); i++) await x.waitForTimeout(100);
+          const dice = (await x.textContent(aviso)).trim(), reg = await x.evaluate(() => window.__registro.join(" | "));
+          const quiere = "No se pudo " + verbo + DICE_ENTRAR[k];
+          ok(dice === quiere, "D12: " + pagina + " (" + ERR_ENTRAR[k].message + ") dice «" + dice + "»");
+          ok(pagina === "cocina.html" || reg.includes(ERR_ENTRAR[k].message), "D12: " + pagina + ": el texto original solo va al registro de errores (" + (reg || "nada") + ")");
+        }
+        await x.context().close();
+      }
+    });
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.slice(0, 3).join(" | ") : ""));
   await b.close(); srv.close();

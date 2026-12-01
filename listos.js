@@ -17,8 +17,18 @@
   $("login").addEventListener("submit", function (e) {
     e.preventDefault(); $("loginErr").textContent = "";
     sb.auth.signInWithPassword({ email: $("email").value, password: $("password").value })
-      .then(function (r) { if (r.error) $("loginErr").textContent = "No se pudo entrar: " + r.error.message; });
+      .then(function (r) { if (r.error) $("loginErr").textContent = errorAlEntrar(r.error, "entrar"); });
   });
+  // Error al entrar, en español (contraseña incorrecta, demasiados intentos, sin conexión): el texto original de Supabase
+  // va solo al registro de errores
+  function errorAlEntrar(e, que) {
+    var m = String((e && e.message) || e || ""), st = e && e.status;
+    try { if (window.Sentry && window.Sentry.captureMessage) window.Sentry.captureMessage("No se pudo " + que + ": " + m, "warning"); } catch (x) { /* sin registro */ }
+    var t = st === 0 || (e && e.name === "AuthRetryableFetchError" && !st) || /failed to fetch|networkerror|load failed/i.test(m) ? "no hay conexión a internet. Revisa el wifi y vuelve a intentarlo."
+      : st === 429 || /rate limit|too many/i.test(m) ? "demasiados intentos. Espera unos minutos y vuelve a intentarlo."
+      : (e && e.code === "invalid_credentials") || /invalid login credentials/i.test(m) ? "el correo o la contraseña no son correctos." : "";
+    return t ? "No se pudo " + que + ": " + t : "No se pudo " + que + ". Vuelve a intentarlo en un momento.";
+  }
 
   // ---------------------------------------------------------------- Datos
   function load() {
