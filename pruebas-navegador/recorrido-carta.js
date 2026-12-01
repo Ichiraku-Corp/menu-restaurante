@@ -226,6 +226,33 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
     await q.context().close();
   }
 
+  // D3: en el teléfono, lo que se toca mide 44 px: las secciones, la pausa de la presentación, la × de las hojas, los − y +
+  // de «Mi pedido» (44×44) y «Vaciar pedido». Al tocar una sección, su título queda a la vista debajo de la barra.
+  {
+    const q = await otraCarta(360, 740, { hasTouch: true });
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    const med = (sel) => q.$$eval(sel, (l) => l.map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.width) + "×" + Math.round(r.height); }));
+    const alto = (l) => l.every((x) => Number(x.split("×")[1]) >= 44), cuadrado = (l) => l.every((x) => x.split("×").every((n) => Number(n) >= 44));
+    const pills = await med("nav a"), pausa = await med(".bienvenida .pausa");
+    ok(pills.length > 3 && alto(pills), "D3: las pastillas de secciones miden 44 px de alto (" + [...new Set(pills.map((x) => x.split("×")[1]))].join(", ") + ")");
+    ok(cuadrado(pausa), "D3: la pausa de la presentación mide 44×44 (" + pausa + ")");
+    await q.click('nav a:text-is("Postres")');
+    for (let y = -1, k = 0; k < 30; k++) { await q.waitForTimeout(250); const y2 = await q.evaluate(() => scrollY); if (y2 === y) break; y = y2; }   // espera a que termine de bajar
+    const titulo = await q.evaluate(() => { const n = document.querySelector("nav").getBoundingClientRect().bottom, h = [...document.querySelectorAll("main section > h2")].find((x) => x.textContent.startsWith("Postres")).getBoundingClientRect();
+      return Math.round(h.top - n); });
+    ok(titulo >= 4 && titulo <= 30, "D3: al tocar «Postres», su título queda a la vista justo debajo de la barra (" + titulo + " px)");
+    await q.evaluate(() => window.scrollTo(0, 0));
+    await q.evaluate(() => document.querySelector('.dish[data-id="1"] .add').click()); await q.waitForSelector("#dishSheet[open]");
+    const xFicha = await med("#dishSheet .close");
+    await q.click("#dsAdd"); await q.evaluate(() => document.querySelector('.dish[data-id="4"] .add').click());
+    await q.click("#orderbar"); await q.waitForSelector("#orderSheet[open]");
+    const xPedido = await med("#orderSheet .close"), pasos = await med("#osLines .stepper button"), vaciar = await med("#osClear");
+    ok(cuadrado(xFicha) && cuadrado(xPedido), "D3: la × de la ficha y de «Mi pedido» mide 44×44 (" + xFicha + " · " + xPedido + ")");
+    ok(pasos.length === 4 && cuadrado(pasos), "D3: los − y + de «Mi pedido» miden 44×44 (" + pasos.join(" ") + ")");
+    ok(alto(vaciar), "D3: «Vaciar pedido» mide 44 px de alto (" + vaciar + ")");
+    await q.context().close();
+  }
+
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }
