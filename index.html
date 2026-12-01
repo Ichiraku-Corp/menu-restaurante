@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-+liVpR6URoMI91y9nI4pCN/VjPYgr4rw/srHyPZvZ5k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-adwToYUDc4Twcs0ARUF6vzkatLDBKBN11xwPIcMj2gE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -452,7 +452,7 @@
 (function () {
   "use strict";
   var C = window.MENU_CONFIG || {};
-  var CACHE_KEY = "menu-cache-v2", ORDER_KEY = "menu-order-v1", MESA_KEY = "menu-mesa";
+  var CACHE_KEY = "menu-cache-v2", ORDER_KEY = "menu-order-v2", MESA_KEY = "menu-mesa";
   var $ = function (id) { return document.getElementById(id); };
 
   $("name").textContent = C.RESTAURANT_NAME || "Menú";
@@ -775,9 +775,23 @@
   // ---------------------------------------------------------------- Pedido
   // Cada línea: {id, v (tamaño), o (sabor), n (nota), q (cantidad)}. El precio
   // siempre se recalcula con la carta actual, nunca se guarda.
-  var order = recall(ORDER_KEY) || [];
+  // Se guarda con la hora del último cambio y se descarta solo a las 6 horas: quien vuelve otro día (o escanea el QR de
+  // otra mesa) no encuentra el pedido de la visita anterior. El que guardó la versión anterior no tiene hora: no se usa.
+  var ORDER_MAX_MS = 6 * 3600e3, orderTime = 0;
+  function readOrder() {
+    store("menu-order-v1", null);
+    var g = recall(ORDER_KEY), edad = g ? Date.now() - Number(g.hora) : NaN;
+    if (!g || !Array.isArray(g.lineas) || !(edad >= 0 && edad < ORDER_MAX_MS)) { if (g) store(ORDER_KEY, null); return []; }
+    orderTime = Number(g.hora); return g.lineas;
+  }
+  var order = readOrder();
   function lineKey(l) { return [l.id, l.v, l.o, l.n].join("|"); }
-  function saveOrder() { store(ORDER_KEY, order.length ? order : null); refreshOrder(); }
+  function writeOrder() { store(ORDER_KEY, order.length ? { hora: orderTime, lineas: order } : null); }
+  function saveOrder() { orderTime = Date.now(); writeOrder(); refreshOrder(); }
+  // Si la carta quedó abierta en el teléfono, al volver a verla se revisa también la hora del pedido
+  function orderExpired() { if (order.length && !(Date.now() - orderTime < ORDER_MAX_MS)) { order = []; writeOrder(); refreshOrder(); } }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) orderExpired(); });
+  window.addEventListener("pageshow", orderExpired);
   function cleanOrder() {
     if (!Object.keys(DISHES).length) return;
     var before = order.length;
@@ -785,7 +799,7 @@
       var d = DISHES[l.id];
       return d && d.available && unitPrice(d, l.v) != null && l.q > 0;
     });
-    if (order.length !== before) store(ORDER_KEY, order.length ? order : null);
+    if (order.length !== before) writeOrder();
   }
   function lineTotal(l) { var d = DISHES[l.id]; return d ? (unitPrice(d, l.v) || 0) * l.q : 0; }
   function orderSubtotal() { return order.reduce(function (s, l) { return s + lineTotal(l); }, 0); }

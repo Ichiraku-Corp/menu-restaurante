@@ -38,6 +38,23 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
     return r.fulfill({ contentType: "application/json", body: JSON.stringify(u.includes("/categories") ? m.categories : m.dishes) });
   });
 
+  // Otro teléfono con la misma carta falsa (cada uno con su almacenamiento): para las pruebas de la auditoría del 30/11
+  const URL = "http://localhost:8799/index.html";
+  const otraCarta = async (w, h, op) => {
+    const c = await b.newContext(Object.assign({ viewport: { width: w || 400, height: h || 820 } }, op || {}));
+    const q = await c.newPage(); q.on("pageerror", (e) => err.push(e.message)); q.on("dialog", (d) => d.accept());
+    await q.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body:
+      'window.MENU_CONFIG={SUPABASE_URL:"https://krjryvtnzgwwhanmbdrn.supabase.co",SUPABASE_ANON_KEY:"anon",RESTAURANT_NAME:"Ichiraku Ramen",TAGLINE:"Ramen",PRICE_PREFIX:"Ref",CURRENCY:"USD",LOCALE:"es-VE",SERVICE_PERCENT:10,ORDER_ACTIONS:false};' }));
+    await q.route("https://krjryvtnzgwwhanmbdrn.supabase.co/**", (r) => {
+      const u = r.request().url();
+      if (q.__sinRed) return r.abort("internetdisconnected");
+      if (u.includes("/rpc/menu_tasa")) return r.fulfill({ contentType: "application/json", body: JSON.stringify({ rate: 100, date: hoy }) });
+      if (u.includes("/rpc/menu_promos")) return r.fulfill({ contentType: "application/json", body: "[]" });
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify(u.includes("/categories") ? m.categories : m.dishes) });
+    });
+    return q;
+  };
+
   await p.goto("http://localhost:8799/index.html"); await p.waitForSelector("#menu article");
   ok(await p.evaluate(() => { const i = document.querySelector("header .brandlogo"); return i && i.complete && i.naturalWidth > 0; }), "se ve el logo del gato arriba");
   ok((await p.textContent("#name")) === "Ichiraku Ramen", "con el nombre del restaurante");
@@ -54,8 +71,7 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   ok(await p.evaluate(() => [...document.querySelectorAll("#menu .dish .photo")].every((i) => i.parentElement.classList.contains("plate"))), "cada foto va en su platito");
 
   // El total del pedido también en bolívares (Ref 5 + 10 % de servicio = Ref 5,50 = Bs 550)
-  await p.evaluate(() => localStorage.setItem("menu-order-v1", JSON.stringify([{ id: 4, v: "", o: "", n: "", q: 1 }])));
-  await p.reload(); await p.waitForSelector("#menu article");
+  await p.click('.dish[data-id="4"] .add');
   await p.click("#orderbar"); await p.waitForSelector("#orderSheet[open]");
   ok(/Bs 550$/.test(await p.textContent("#osTotal")), "el total del pedido también sale en Bs (" + (await p.textContent("#osTotal")) + ")");
   await p.keyboard.press("Escape");
@@ -182,6 +198,33 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   ok(tonos.anadir === ROSA + " 19px" && tonos.barra === ROSA + " 19px", "D1: «Añadir» y «Ver mi pedido» siguen en el rosa de marca, con letra de 19 px");
   await p.keyboard.press("Escape");
   promos = [];
+
+  // D2: «Mi pedido» guarda la hora del último cambio y se descarta solo a las 6 horas: quien vuelve otro día (o escanea
+  // el QR de otra mesa) no encuentra el pedido de la visita anterior
+  {
+    const q = await otraCarta();
+    await q.clock.install();
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    const barra = () => q.evaluate(() => document.body.classList.contains("has-order") ? "pedido de " + document.getElementById("obCount").textContent : "sin pedido");
+    await q.click('.dish[data-id="4"] .add');
+    await q.clock.fastForward("05:00:00"); await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "pedido de 1", "D2: a las 5 horas el pedido sigue ahí (" + (await barra()) + ")");
+    await q.click('.dish[data-id="4"] .add');
+    await q.clock.fastForward("05:50:00"); await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "pedido de 2", "D2: cada cambio vuelve a contar las 6 horas (" + (await barra()) + ")");
+    await q.clock.fastForward("00:20:00"); await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "sin pedido", "D2: pasadas 6 horas desde el último cambio, la carta abre sin el pedido anterior (" + (await barra()) + ")");
+    // La carta quedó abierta en el teléfono (en segundo plano): al volver a verla también se vacía
+    await q.click('.dish[data-id="4"] .add');
+    await q.clock.fastForward("06:05:00");
+    await q.evaluate(() => { window.dispatchEvent(new Event("pageshow")); document.dispatchEvent(new Event("visibilitychange")); });
+    ok((await barra()) === "sin pedido" && !(await q.evaluate(() => document.querySelector(".qty-badge"))), "D2: con la carta abierta en el teléfono, al volver a verla después de 6 horas el pedido se vacía");
+    // El pedido que guardó la versión anterior de la carta no tiene hora: no se sabe de cuándo es y no se muestra
+    await q.evaluate(() => localStorage.setItem("menu-order-v1", JSON.stringify([{ id: 10, v: "", o: "", n: "", q: 1 }, { id: 31, v: "", o: "Taro", n: "", q: 2 }])));
+    await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "sin pedido" && await q.evaluate(() => localStorage.getItem("menu-order-v1")) === null, "D2: el pedido viejo, guardado sin hora por la versión anterior, no aparece");
+    await q.context().close();
+  }
 
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
