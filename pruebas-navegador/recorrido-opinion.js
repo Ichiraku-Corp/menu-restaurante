@@ -8,6 +8,7 @@ async function esperar(pg, fn, arg, ms) {
   while (!(await pg.evaluate(fn, arg))) { if (Date.now() > fin) throw new Error("tiempo agotado esperando: " + String(fn).slice(0, 90)); await pg.waitForTimeout(100); }
 }
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
+const { medirContraste } = require("./contraste");
 const ROOT = path.join(__dirname, ".."); let fallos = 0;
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
 const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -62,6 +63,11 @@ const CAP = process.env.CAPTURAS;
     await p.click("#reintentar"); await esperar(p, () => !document.getElementById("form").hidden);
     ok((await texto("fecha")) === "Tu visita del 17/11/2026 · tarda 1 minuto", "«Intentar de nuevo» abre la opinión, con la fecha de la visita");
     ok(await p.evaluate(() => { const i = document.querySelector(".top img"); return i.complete && i.naturalWidth > 0; }), "se ve el logo de la carta arriba");
+    // D1 (auditoría 30/11): «TU OPINIÓN», «イチラク» y «Enviar» se leen bien; «Enviar» sigue en el rosa de marca, con letra de 19 px
+    let rosa = await p.evaluate(medirContraste, { rosa: true });
+    ok(!rosa.length, "D1: en la opinión ningún texto rosado queda bajo el contraste («TU OPINIÓN», «イチラク», «Enviar»)" + (rosa.length ? ": " + rosa.join(" · ") : ""));
+    const env = await p.evaluate(() => { const s = getComputedStyle(document.getElementById("enviar")); return s.backgroundColor + " " + s.fontSize; });
+    ok(env === "rgb(234, 91, 166) 19px", "D1: «Enviar» sigue en el rosa de marca, con letra de 19 px (" + env + ")");
 
     // Calificar con 5 estrellas: Google
     await p.click("#enviar");
@@ -85,6 +91,8 @@ const CAP = process.env.CAPTURAS;
       "con 5 estrellas lo invita a dejar la reseña en Google (en otra pestaña)");
     ok(await visible("cambiar"), "puede cambiar su opinión");
     await foto("2-gracias-google");
+    rosa = await p.evaluate(medirContraste, { rosa: true });
+    ok(!rosa.length, "D1: en las gracias tampoco («ありがとう»)" + (rosa.length ? ": " + rosa.join(" · ") : ""));
 
     // La cambia a 2 estrellas y deja su contacto: sin Google, avisa que el encargado ya lo sabe
     await p.click("#cambiar");

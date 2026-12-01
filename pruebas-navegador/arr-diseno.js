@@ -5,6 +5,7 @@
 // La ventanita del plato (d9) y el PIN de pie (d17) están en recorrido-extras.js. Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
+const { medirContraste } = require("./contraste");
 const ROOT = path.join(__dirname, "..");
 const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
 const srv = http.createServer((q, r) => {
@@ -271,6 +272,27 @@ function sembrarMesas() {
       ok(despues === '"✓ Pagado"' && await g.evaluate(() => window.__G.tables.payroll_payments.length === 1), "d10: al tocarlo pasa a «✓ Pagado» y guarda el pago");
     });
     await g.context().close();
+
+    // ---------------------------------------------------------------- Auditoría de diseño del 30/11
+    // D1 · Gestión en la computadora: los títulos de 12 px, las fichas rosadas («Ventas de hoy»…) y los botones con letra blanca
+    // van en el rosa oscuro de la tablet (#C8327F); el título «Gestión» sigue en el rosa de marca. Nada rosado queda bajo el contraste.
+    const gd = await nueva(1280, 800, FALSO_GES);
+    await gd.goto("http://localhost:8941/gestion.html");
+    await gd.waitForSelector("#app:not(.hidden)", { timeout: 8000 });
+    await gd.waitForSelector("#pnSem .s", { timeout: 6000 }).catch(() => {});
+    await paso("D1 Gestión", async () => {
+      const malos = [];
+      const medir = async (donde) => { (await gd.evaluate(medirContraste, { rosa: true })).forEach((x) => malos.push(donde + ": " + x)); };
+      await medir("Inicio");
+      for (const [sec, tab] of [["dinero", "ventas"], ["dinero", "resumen"], ["carta", "platos"], ["cocina", "inventario"], ["equipo", "nomina"], ["clientes", "clientes"], ["clientes", "opiniones"], ["ajustes", "general"]]) {
+        await gd.click('#secs [data-sec="' + sec + '"]'); await gd.click('#tabs [data-tab="' + tab + '"]'); await gd.waitForTimeout(700); await medir(tab);
+      }
+      ok(!malos.length, "D1: en Gestión ningún texto rosado queda bajo el contraste (títulos, «Ventas de hoy», botones)" + (malos.length ? ": " + malos.slice(0, 12).join(" · ") : ""));
+      const t = await gd.evaluate(() => { const c = (s, k) => { const e = document.querySelector(s); return e ? getComputedStyle(e)[k] : "no está"; };
+        return { titulo: c("header.top h1", "color"), boton: c("#addCli", "backgroundColor") }; });
+      ok(t.titulo === "rgb(234, 91, 166)" && t.boton === ROSA_OSCURO, "D1: el título «Gestión» sigue en el rosa de marca y los botones van en rosa oscuro (" + JSON.stringify(t) + ")");
+    });
+    await gd.context().close();
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.slice(0, 3).join(" | ") : ""));
   await b.close(); srv.close();

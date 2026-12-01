@@ -8,7 +8,9 @@ async function esperar(pg, fn, arg, ms) {
   while (!(await pg.evaluate(fn, arg))) { if (Date.now() > fin) throw new Error("tiempo agotado esperando: " + String(fn).slice(0, 90)); await pg.waitForTimeout(100); }
 }
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
+const { medirContraste } = require("./contraste");
 const ROOT = path.join(__dirname, ".."); let fallos = 0;
+const ROSA = "rgb(234, 91, 166)", ROSA_OSCURO = "rgb(200, 50, 127)";
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
 const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 const srv = http.createServer((q, r) => {
@@ -161,6 +163,26 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await esperar(p, () => document.querySelector(".bienvenida").classList.contains("quieta"), null, 3000).catch(() => {});
   ok((await est()).quieta, "si se baja por la carta y no se ve, se detiene (no gasta batería)");
+
+  // ---------------------------------------------------------------- Auditoría de diseño del 30/11
+  // D1: la letra chica rosada y las pastillas chicas con letra blanca van en el rosa oscuro de la tablet (#C8327F, 5:1);
+  // los botones grandes («Añadir», «Ver mi pedido») siguen en el rosa de marca, con letra de 19 px. Nada rosado queda bajo el contraste.
+  promos = [{ id: 1, name: "Happy hour", percent: 20, start: "00:00", end: "23:59", dish_ids: [], category_ids: [1], ahora: true }];
+  await p.reload(); await p.waitForSelector("#menu article"); await esperar(p, () => !document.getElementById("promoBar").hidden);
+  await p.click('.dish[data-id="4"] .add');   // Gyozas: sale su «×1» y la barra del pedido
+  let rosa = await p.evaluate(medirContraste, { rosa: true });
+  ok(!rosa.length, "D1: en la carta ningún texto rosado queda bajo el contraste (promo, «¡Ahora!», japonés, «×1», «Ver mi pedido»)" + (rosa.length ? ": " + rosa.join(" · ") : ""));
+  await p.click('.dish[data-id="1"] .add'); await p.waitForSelector("#dishSheet[open]");
+  rosa = await p.evaluate(medirContraste, { rosa: true });
+  ok(!rosa.length, "D1: en la ficha tampoco («TAMAÑO», «NOTA (OPCIONAL)», «Añadir»)" + (rosa.length ? ": " + rosa.join(" · ") : ""));
+  const tonos = await p.evaluate(() => { const c = (s, k) => getComputedStyle(document.querySelector(s))[k];
+    return { jp: c(".dish .jp", "color"), h4: c("#dsBody h4", "color"), ahora: c(".promobar .now", "backgroundColor"), promo: c(".chip.promo", "backgroundColor"),
+      x1: c(".qty-badge", "backgroundColor"), anadir: c("#dsAdd", "backgroundColor") + " " + c("#dsAdd", "fontSize"), barra: c("#orderbar", "backgroundColor") + " " + c("#orderbar", "fontSize") }; });
+  ok([tonos.jp, tonos.h4, tonos.ahora, tonos.promo, tonos.x1].every((x) => x === ROSA_OSCURO), "D1: japonés, «TAMAÑO», «¡Ahora!», la promo del plato y «×1» en rosa oscuro (" + JSON.stringify(tonos) + ")");
+  ok(tonos.anadir === ROSA + " 19px" && tonos.barra === ROSA + " 19px", "D1: «Añadir» y «Ver mi pedido» siguen en el rosa de marca, con letra de 19 px");
+  await p.keyboard.press("Escape");
+  promos = [];
+
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }

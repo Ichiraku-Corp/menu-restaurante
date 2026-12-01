@@ -34,6 +34,7 @@
   @font-face { font-family: "Noto Sans JP"; font-weight: 900; font-display: swap; src: url(assets/fuentes/noto-sans-jp-900.woff2) format("woff2"); }
   :root {
     --pink: #EA5BA6; --pink-soft: #FDE3EF; --ink: #1B2D6B; --sky: #2FB2E8; --gold: #FFC928;
+    --pink-deep: #C8327F;   /* el de la tablet, para letra chica rosada y pastillas chicas con letra blanca: 5:1 con el blanco. El rosa de marca queda en todo lo demás */
     --bg: #FAF6F0; --card: #ffffff; --text: #1B2D6B; --muted: #56628C; --line: #F0E4D8; --off: #B9B3C9;
     --miso: #F38C32; --dango: #EC6EA0; --imo: #F5BE14; --miso-t: #FDE0C4; --dango-t: #FBD6E5; --imo-t: #FDEDB3;
     --m: var(--imo); --t: var(--imo-t);
@@ -207,7 +208,7 @@
   [data-plato="blanco"] .plate, [data-plato="blanco"] .herobox { background: #fff; }
   .info { flex: 1; min-width: 0; }
   .dish h3 { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.2; letter-spacing: -0.01em; }
-  .jp { display: block; font-size: 11px; color: var(--pink); font-weight: 900; margin-top: 3px; letter-spacing: .04em; }
+  .jp { display: block; font-size: 11px; color: var(--pink-deep); font-weight: 900; margin-top: 3px; letter-spacing: .04em; }
   .dish p { margin: 6px 0 0; font-size: 13.5px; color: #3D4A78; }
   .prices { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-top: 8px; }
   /* Precio en esfera: REF pequeño arriba y el número grande; el tamaño (Peq/Gr) como etiqueta */
@@ -242,19 +243,19 @@
     line-height: 1; cursor: pointer; display: grid; place-items: center; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 3px 3px 0 2px var(--ink); }
   .add:active { transform: translate(2px, 2px); box-shadow: 0 0 0 2px var(--ink), 1px 1px 0 2px var(--ink); }
   .dish.off .add { display: none; }
-  .qty-badge { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; background: var(--pink); color: #fff;
+  .qty-badge { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; background: var(--pink-deep); color: #fff;
     font-weight: 900; font-size: 14px; display: grid; place-items: center; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
   .chip.tag { background: var(--imo-t); }
-  .chip.promo { background: var(--pink); color: #fff; }
+  .chip.promo { background: var(--pink-deep); color: #fff; }
   .promobar { max-width: 720px; margin: 14px auto 0; padding: 0 16px; display: grid; gap: 10px; }
   .promobar div { background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); padding: 10px 14px; font-size: 14px; color: var(--text); }
-  .promobar b { color: var(--pink); }
-  .promobar .now { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 12px; font-weight: 800; border: 1.5px solid var(--ink); }
+  .promobar b { color: var(--pink-deep); }
+  .promobar .now { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink-deep); color: #fff; font-size: 12px; font-weight: 800; border: 1.5px solid var(--ink); }
   /* Barra del pedido */
   body.has-order main { padding-bottom: 100px; }
   .orderbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10; max-width: 696px; margin: 0 auto; display: none;
     align-items: center; gap: 10px; width: auto; color: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 13px 18px; font: inherit; font-weight: 800;
-    font-size: 17px; cursor: pointer; box-shadow: 4px 5px 0 var(--ink); text-align: left;
+    font-size: 19px; cursor: pointer; box-shadow: 4px 5px 0 var(--ink); text-align: left;
     background: repeating-linear-gradient(-45deg, rgba(255,255,255,.16) 0 10px, transparent 10px 20px), var(--pink); }
   body.has-order .orderbar { display: flex; }
   .orderbar .count { background: #fff; color: var(--ink); border: 2px solid var(--ink); border-radius: 999px; min-width: 30px; height: 30px; padding: 0 8px;
@@ -281,7 +282,7 @@
   .sheet-head .photo { width: 80px; height: 80px; }
   .sheet-head h2 { margin-top: 0; }
   .sheet .desc { margin: 8px 0 0; font-size: 15px; }
-  .sheet h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--pink); }
+  .sheet h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--pink-deep); }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; }
   .pills label { position: relative; }
   .pills input { position: absolute; opacity: 0; pointer-events: none; }
@@ -302,6 +303,8 @@
   .cta:disabled { background: var(--off); cursor: not-allowed; }
   .cta.alt { background: #fff; color: var(--ink); justify-content: center; }
   .cta.wa { background: #25a35a; justify-content: center; }
+  /* Los botones grandes en el rosa de marca («Añadir», «Ver mi pedido»): letra de 19 px, que ya es letra grande y se lee bien sobre ese rosa */
+  .cta:not(.alt):not(.wa) { font-size: 19px; }
   .warn { color: #b3261e; font-size: 14px; font-weight: 600; margin: 8px 0 0; min-height: 1em; }
   /* Pedido */
   .line { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 2px dashed var(--line); }

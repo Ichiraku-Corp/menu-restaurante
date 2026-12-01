@@ -345,6 +345,14 @@
   input.paychk:disabled { opacity:.5; }
   input.paychk:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
   @media (max-width:560px) { #nomTbl th.paycol, #nomTbl td.paycol { width:96px; } input.paychk { width:88px; padding:0 6px; } input.paychk::before { font-size:13px; } }
+  /* D1 (auditoría 30/11) · El rosa oscuro de la tablet (#C8327F, 5:1 con el blanco) para la letra chica rosada y para lo que
+     lleva letra blanca chica sobre rosa: los títulos de 12 px, las fichas rosadas («Ventas de hoy»…) y los botones.
+     El rosa de marca queda en el título «Gestión», las barras y los gráficos. */
+  :root { --accent-txt:#C8327F; }
+  .pn-box h3, .indg h3 { color:var(--accent-txt); }
+  .kpi.main { background:repeating-linear-gradient(-45deg, rgba(255,255,255,.16) 0 10px, transparent 10px 20px), var(--accent-txt); }
+  button.primary, .opfil button.on, #plTagQuick button.on { background:var(--accent-txt); }
+  .opfil button.on, #plTagQuick button.on { border-color:var(--accent-txt); }
 </style>
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
