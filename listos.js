@@ -17,8 +17,18 @@
   $("login").addEventListener("submit", function (e) {
     e.preventDefault(); $("loginErr").textContent = "";
     sb.auth.signInWithPassword({ email: $("email").value, password: $("password").value })
-      .then(function (r) { if (r.error) $("loginErr").textContent = "No se pudo entrar: " + r.error.message; });
+      .then(function (r) { if (r.error) $("loginErr").textContent = errorAlEntrar(r.error, "entrar"); });
   });
+  // Error al entrar, en español (contraseña incorrecta, demasiados intentos, sin conexión): el texto original de Supabase
+  // va solo al registro de errores
+  function errorAlEntrar(e, que) {
+    var m = String((e && e.message) || e || ""), st = e && e.status;
+    try { if (window.Sentry && window.Sentry.captureMessage) window.Sentry.captureMessage("No se pudo " + que + ": " + m, "warning"); } catch (x) { /* sin registro */ }
+    var t = st === 0 || (e && e.name === "AuthRetryableFetchError" && !st) || /failed to fetch|networkerror|load failed/i.test(m) ? "no hay conexión a internet. Revisa el wifi y vuelve a intentarlo."
+      : st === 429 || /rate limit|too many/i.test(m) ? "demasiados intentos. Espera unos minutos y vuelve a intentarlo."
+      : (e && e.code === "invalid_credentials") || /invalid login credentials/i.test(m) ? "el correo o la contraseña no son correctos." : "";
+    return t ? "No se pudo " + que + ": " + t : "No se pudo " + que + ". Vuelve a intentarlo en un momento.";
+  }
 
   // ---------------------------------------------------------------- Datos
   function load() {
@@ -91,10 +101,30 @@
   function tick() { $("clock").textContent = new Date(Date.now() + skew).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }); }
 
   // ---------------------------------------------------------------- Sonido, pantalla encendida y pantalla completa
+  // La pantalla da al público: un minuto después de activar el sonido, «🔔 Sonido activo» y «⛶» se esconden (así un cliente
+  // no apaga el aviso) y vuelven con un toque largo en cualquier parte. El «apagado» no se guarda: al recargar, el sonido
+  // vuelve solo y, si el navegador pide un toque para sonar, la pantalla pide activarlo otra vez.
+  var OCULTAR_MS = 60000, LARGO_MS = 800, ocultar = 0, largo = 0, x0 = 0, y0 = 0;
+  function sonando() { return soundOn && !!audio && audio.state === "running"; }
+  function abrirAudio() {
+    try {
+      if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); audio.onstatechange = mostrarSonido; }
+      if (audio.state === "suspended") audio.resume().then(mostrarSonido, function () { /* el navegador pide un toque */ });
+    } catch (e) { /* sin sonido */ }
+    mostrarSonido();
+  }
+  function mostrarSonido() {
+    var ok = sonando(); $("sound").classList.toggle("on", ok); $("sound").textContent = ok ? "🔔 Sonido activo" : "🔔 Activar sonido"; botones(true);
+  }
+  // Los botones quedan a la vista mientras falte activar el sonido; con el sonido andando, se esconden al minuto
+  function botones(ver) {
+    clearTimeout(ocultar); $("sound").hidden = $("full").hidden = !ver;
+    if (ver && sonando()) ocultar = setTimeout(function () { botones(false); }, OCULTAR_MS);
+  }
   function chime() {
     if (!soundOn) return;
     try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (!audio) abrirAudio();
       [523, 659, 784].forEach(function (f, k) {
         var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + k * 0.16;
         o.frequency.value = f; o.connect(g); g.connect(audio.destination);
@@ -105,15 +135,23 @@
   function awake() { try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () { /* no se pudo: sigue igual */ }); } catch (e) { /* sin wake lock */ } }
   document.addEventListener("visibilitychange", function () { if (!document.hidden) awake(); });
   $("sound").addEventListener("click", function () {
-    soundOn = !soundOn; this.classList.toggle("on", soundOn); try { localStorage.setItem("listos-sonido", soundOn ? "1" : ""); } catch (e) { /* sigue igual */ } this.textContent = soundOn ? "🔔 Sonido activo" : "🔔 Activar sonido"; if (soundOn) chime();
+    if (sonando()) { soundOn = false; mostrarSonido(); return; }   // apagado: no se guarda (al recargar vuelve)
+    soundOn = true; try { localStorage.setItem("listos-sonido", "1"); } catch (e) { /* sigue igual */ }
+    abrirAudio(); chime();
   });
-  $("full").addEventListener("click", function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); });
+  $("full").addEventListener("click", function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); botones(true); });
+  // Toque largo (casi un segundo) en cualquier parte: vuelven los botones de sonido y pantalla completa
+  $("app").addEventListener("pointerdown", function (e) { x0 = e.clientX; y0 = e.clientY; clearTimeout(largo); largo = setTimeout(function () { botones(true); }, LARGO_MS); });
+  $("app").addEventListener("pointermove", function (e) { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 24) clearTimeout(largo); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) { $("app").addEventListener(t, function () { clearTimeout(largo); }); });
+  $("app").addEventListener("contextmenu", function (e) { e.preventDefault(); botones(true); });   // el toque largo del teléfono no abre su menú
 
   // ---------------------------------------------------------------- Pantalla fija (tablet en la pared, sin nadie que la recargue)
-  // Recuerda el sonido, no deja que la pantalla se apague y, si se publica una versión nueva, se recarga sola.
-  try { if (localStorage.getItem("listos-sonido") === "1") { soundOn = true; $("sound").classList.add("on"); $("sound").textContent = "🔔 Sonido activo"; } } catch (e) { /* sin almacenamiento */ }
+  // Si alguna vez se activó el sonido, vuelve a activarlo (el «apagado» no se guarda), no deja que la pantalla se apague y,
+  // si se publica una versión nueva, se recarga sola.
+  try { if (localStorage.getItem("listos-sonido") !== null) { soundOn = true; abrirAudio(); } } catch (e) { /* sin almacenamiento */ }
   // El navegador no deja sonar hasta el primer toque: cualquier toque en la pantalla lo vuelve a activar
-  document.addEventListener("pointerdown", function () { try { if (audio && audio.state === "suspended") audio.resume(); } catch (e) { /* nada */ } });
+  document.addEventListener("pointerdown", function () { try { if (audio && audio.state === "suspended") audio.resume().then(mostrarSonido, function () { /* sigue igual */ }); } catch (e) { /* nada */ } });
   function despierta() { try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () { /* no se pudo: sigue igual */ }); } catch (e) { /* nada */ } }
   function firma(h) { return (String(h).match(/(?:listos|monitoreo)\.(?:js|css)\?v=[0-9a-f]+/g) || []).sort().join(","); }
   var FIRMA = firma(document.documentElement.innerHTML);

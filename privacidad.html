@@ -7,23 +7,50 @@
 <title>Política de privacidad · Ichiraku Ramen</title>
 <meta name="description" content="Cómo Ichiraku Ramen trata los datos de sus clientes: carta digital, pedidos por WhatsApp, registro de clientes y facturación.">
 <link rel="icon" href="/menu-restaurante/assets/icon.svg" type="image/svg+xml">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAF6F0">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1530">
+<meta name="darkreader-lock">
 <style>
-  :root { --pink:#e5206b; --bg:#fff5f8; --card:#ffffff; --text:#2a1a22; --muted:#8a5b6e; --line:#f3d3df; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#1a1014; --card:#24161c; --text:#f6e9ee; --muted:#c9a5b4; --line:#4a2a37; } }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:24px 16px 48px; }
-  main { max-width:760px; margin:0 auto; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:22px 20px 28px; }
-  h1 { margin:0 0 4px; font-size:28px; font-weight:900; color:var(--pink); line-height:1.2; }
-  h2 { margin:28px 0 8px; font-size:20px; }
-  .muted { color:var(--muted); font-size:15px; }
-  table { width:100%; border-collapse:collapse; font-size:15px; margin:8px 0; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
-  a { color:var(--pink); font-weight:700; }
-  .back { display:inline-block; margin-top:26px; background:var(--pink); color:#fff; text-decoration:none; padding:12px 22px; border-radius:999px; }
-  ul { padding-left:22px; }
+  /* Con la marca de la carta («Pop dulce»): crema con puntos rosados, letra Poppins, contornos Azul Noche tipo sticker,
+     el logo del gato y el mismo modo oscuro «Noche». Los enlaces van en el rosa oscuro (letra chica rosada). */
+  @font-face { font-family: "Poppins"; font-weight: 500; font-display: swap; src: url(/menu-restaurante/assets/fuentes/poppins-500.woff2) format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 700; font-display: swap; src: url(/menu-restaurante/assets/fuentes/poppins-700.woff2) format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 800; font-display: swap; src: url(/menu-restaurante/assets/fuentes/poppins-800.woff2) format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 900; font-display: swap; src: url(/menu-restaurante/assets/fuentes/poppins-900.woff2) format("woff2"); }
+  @font-face { font-family: "Noto Sans JP"; font-weight: 900; font-display: swap; src: url(/menu-restaurante/assets/fuentes/noto-sans-jp-900.woff2) format("woff2"); }
+  :root { color-scheme: light dark; --pink: #EA5BA6; --pink-deep: #C8327F; --ink: #1B2D6B; --bg: #FAF6F0; --card: #ffffff; --text: #1B2D6B; --muted: #56628C;
+    --line: #F0E4D8; --link: var(--pink-deep); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg) radial-gradient(rgba(234,91,166,.16) 1.4px, transparent 1.8px) 0 0 / 20px 20px; color: var(--text);
+    font: 500 16px/1.6 "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px 16px 48px; -webkit-font-smoothing: antialiased; }
+  .top { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 18px; color: var(--text); text-decoration: none; }
+  .top .logo { width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 3px solid #fff; box-shadow: 0 0 0 2.5px var(--ink), 3px 4px 0 2px var(--ink); transform: rotate(-5deg); }
+  .top b { display: block; font-size: 22px; font-weight: 900; line-height: 1.1; letter-spacing: -.01em; }
+  .top span { display: block; font: 900 13px/1.3 "Noto Sans JP", "Hiragino Sans", sans-serif; letter-spacing: .12em; color: var(--pink-deep); }
+  main { max-width: 760px; margin: 0 auto; background: var(--card); border: 2.5px solid var(--ink); border-radius: 22px; box-shadow: 5px 6px 0 var(--ink); padding: 22px 20px 28px; }
+  h1 { margin: 0 0 4px; font-size: 28px; font-weight: 900; color: var(--pink); line-height: 1.2; letter-spacing: -.01em; }
+  h2 { margin: 28px 0 8px; font-size: 20px; font-weight: 800; line-height: 1.3; }
+  .muted { color: var(--muted); font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 2px dashed var(--line); vertical-align: top; }
+  th { font-weight: 800; }
+  a { color: var(--link); font-weight: 700; }
+  .back { display: inline-block; margin-top: 26px; background: var(--pink); color: #fff; text-decoration: none; font-weight: 800; font-size: 19px;   /* 19 px: letra grande sobre el rosa */
+    padding: 12px 24px; border: 2.5px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); }
+  ul { padding-left: 22px; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #070C26; --bg: #0E1530; --card: #18234D; --text: #F3F0FF; --muted: #AEB6DA; --line: rgba(255,255,255,.13); --link: #FF8CC8; }
+    body { background-image: radial-gradient(rgba(234,91,166,.24) 1.4px, transparent 1.8px); }
+    .top span { color: #FF8CC8; }
+  }
 </style>
 </head>
 <body>
+<a class="top" href="/menu-restaurante/">
+  <img class="logo" src="/menu-restaurante/assets/logo-gato.png" alt="" width="56" height="56">
+  <div><b>Ichiraku Ramen</b><span lang="ja">イチラク</span></div>
+</a>
 <main>
   <h1>Política de privacidad</h1>
   <p class="muted">Ichiraku Ramen · Última actualización: 12 de noviembre de 2026</p>

@@ -280,6 +280,7 @@
   @media (max-width: 560px) { .methods { grid-template-columns:repeat(2, 1fr); } }
   .methods button { font-size:14px; min-height:58px; display:flex; align-items:center; justify-content:flex-start; gap:8px; text-align:left; padding:8px 10px; }
   .methods button.top { grid-column:span 2; min-height:64px; font-size:17px; font-weight:800; }
+  .methods button small { display:block; font-size:.8em; font-weight:600; color:var(--muted); line-height:1.15; }   /* «A cuenta» y debajo «empleado» */
   /* Notas rápidas para cocina: botones que se tocan en vez de escribir */
   .notechips { margin:8px 0 2px; }
   .notechips:empty { display:none; }

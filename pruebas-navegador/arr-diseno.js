@@ -5,6 +5,7 @@
 // La ventanita del plato (d9) y el PIN de pie (d17) están en recorrido-extras.js. Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
+const { medirContraste } = require("./contraste");
 const ROOT = path.join(__dirname, "..");
 const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
 const srv = http.createServer((q, r) => {
@@ -18,6 +19,30 @@ const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
 const FALSO_POS = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8");
 const FALSO_GES = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "gestion-falso.js"), "utf8");
 const ROSA_OSCURO = "rgb(200, 50, 127)";
+// D12: los errores de Supabase al entrar (como los devuelve supabase-js 2.45) y lo que debe decir la pantalla
+const ERR_ENTRAR = { mala: { name: "AuthApiError", message: "Invalid login credentials", status: 400, code: "invalid_credentials" },
+  muchos: { name: "AuthApiError", message: "Request rate limit reached", status: 429, code: "over_request_rate_limit" },
+  sinred: { name: "AuthRetryableFetchError", message: "Failed to fetch", status: 0 },
+  otro: { name: "AuthApiError", message: "Database error querying schema", status: 500, code: "unexpected_failure" } };
+const DICE_ENTRAR = { mala: ": el correo o la contraseña no son correctos.", muchos: ": demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+  sinred: ": no hay conexión a internet. Revisa el wifi y vuelve a intentarlo.", otro: ". Vuelve a intentarlo en un momento." };
+// Supabase falso que no deja entrar (con el error de window.__ERR_ENTRAR); __SIN_SESION: Gestión empieza sin sesión
+const FALLA_ENTRAR = ";(function () { var cc = window.supabase.createClient; window.supabase.createClient = function () { var c = cc.apply(this, arguments);" +
+  " c.auth.signInWithPassword = function () { return Promise.resolve({ data: { user: null, session: null }, error: window.__ERR_ENTRAR }); };" +
+  " if (window.__SIN_SESION) { c.auth.onAuthStateChange = function (cb) { setTimeout(function () { cb('INITIAL_SESSION', null); }, 0); return { data: { subscription: { unsubscribe: function () {} } } }; };" +
+  " c.auth.getSession = function () { return Promise.resolve({ data: { session: null }, error: null }); }; }" +
+  " return c; }; })();";
+// D8: AudioContext falso. Empieza «suspended» (el navegador pide un toque para sonar) o «running», según sessionStorage.
+// Como el navegador, solo arranca con resume() durante un toque del usuario; sin toque, la promesa queda esperando.
+function audioFalso() {
+  window.__notas = 0;
+  class A { constructor() { this.state = sessionStorage.getItem("audio-inicio") || "suspended"; this.currentTime = 0; this.destination = {}; this.onstatechange = null; }
+    resume() { if (this.state === "running") return Promise.resolve(); if (!navigator.userActivation.isActive) return new Promise(() => {});
+      this.state = "running"; const f = this.onstatechange; setTimeout(() => { if (f) f.call(this, new Event("statechange")); }, 0); return Promise.resolve(); }
+    createOscillator() { return { frequency: {}, connect() {}, start() { window.__notas++; }, stop() {} }; }
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } }
+  window.AudioContext = A; window.webkitAudioContext = A;
+}
 
 // Mesas de Feria con estados variados: comiendo, pidió la cuenta (hace 7 min), platos listos, sin enviar, más de 1 hora y
 // alguien tomando el pedido (Rin)
@@ -194,6 +219,12 @@ function sembrarMesas() {
             .filter((x) => !ve(q(x[1]))).map((x) => x[0]) }; });
       ok(v.ancho >= 900 && v.der > v.izq + 400, "d4: el cobro es una ventana ancha en dos columnas (" + v.ancho + " px)");
       ok(!v.faltan.length, "d4: con un billete puesto se ven a la vez el total, los métodos, el pago, el vuelto, cómo darlo y «Confirmar cobro»" + (v.faltan.length ? " (no se ven: " + v.faltan.join(", ") + ")" : ""));
+      // D13 (auditoría 30/11): «A cuenta» y debajo «empleado» en letra chica, sin paréntesis; ningún método se sale de su botón
+      const m13 = await c.evaluate(() => { const b = document.querySelector('#payMethods [data-m="cuenta"]'), s = b && b.querySelector("small");
+        return { texto: b ? b.innerText.trim().replace(/\s*\n+\s*/g, " / ") : "no está", chica: !!s && parseFloat(getComputedStyle(s).fontSize) < parseFloat(getComputedStyle(b).fontSize),
+          salen: [...document.querySelectorAll("#payMethods button")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.innerText.trim().replace(/\s+/g, " ") + " " + x.scrollWidth + ">" + x.clientWidth) }; });
+      ok(m13.texto === "A cuenta / empleado" && m13.chica, "D13: el botón dice «A cuenta» y debajo «empleado» en letra chica, sin paréntesis (" + m13.texto + ")");
+      ok(!m13.salen.length, "D13: en la Fire acostada ningún método de pago se sale de su botón" + (m13.salen.length ? " (" + m13.salen.join(", ") + ")" : ""));
       await c.click("#payCancel"); await c.waitForTimeout(200); await c.click("#back"); await c.waitForTimeout(300);
     });
     await paso("d11", async () => {
@@ -276,6 +307,102 @@ function sembrarMesas() {
       ok(despues === '"✓ Pagado"' && await g.evaluate(() => window.__G.tables.payroll_payments.length === 1), "d10: al tocarlo pasa a «✓ Pagado» y guarda el pago");
     });
     await g.context().close();
+
+    // ---------------------------------------------------------------- Auditoría de diseño del 30/11
+    // D1 · Gestión en la computadora: los títulos de 12 px, las fichas rosadas («Ventas de hoy»…) y los botones con letra blanca
+    // van en el rosa oscuro de la tablet (#C8327F); el título «Gestión» sigue en el rosa de marca. Nada rosado queda bajo el contraste.
+    const gd = await nueva(1280, 800, FALSO_GES);
+    await gd.goto("http://localhost:8941/gestion.html");
+    await gd.waitForSelector("#app:not(.hidden)", { timeout: 8000 });
+    await gd.waitForSelector("#pnSem .s", { timeout: 6000 }).catch(() => {});
+    await paso("D1 Gestión", async () => {
+      const malos = [];
+      const medir = async (donde) => { (await gd.evaluate(medirContraste, { rosa: true })).forEach((x) => malos.push(donde + ": " + x)); };
+      await medir("Inicio");
+      for (const [sec, tab] of [["dinero", "ventas"], ["dinero", "resumen"], ["carta", "platos"], ["cocina", "inventario"], ["equipo", "nomina"], ["clientes", "clientes"], ["clientes", "opiniones"], ["ajustes", "general"]]) {
+        await gd.click('#secs [data-sec="' + sec + '"]'); await gd.click('#tabs [data-tab="' + tab + '"]'); await gd.waitForTimeout(700); await medir(tab);
+      }
+      ok(!malos.length, "D1: en Gestión ningún texto rosado queda bajo el contraste (títulos, «Ventas de hoy», botones)" + (malos.length ? ": " + malos.slice(0, 12).join(" · ") : ""));
+      const t = await gd.evaluate(() => { const c = (s, k) => { const e = document.querySelector(s); return e ? getComputedStyle(e)[k] : "no está"; };
+        return { titulo: c("header.top h1", "color"), boton: c("#addCli", "backgroundColor") }; });
+      ok(t.titulo === "rgb(234, 91, 166)" && t.boton === ROSA_OSCURO, "D1: el título «Gestión» sigue en el rosa de marca y los botones van en rosa oscuro (" + JSON.stringify(t) + ")");
+    });
+    await gd.context().close();
+
+    // D12 · Los errores al entrar, en español (contraseña incorrecta, demasiados intentos, sin conexión); el texto original
+    // de Supabase va solo al registro de errores. En la pantalla de listos, la tablet, Gestión, comandas y cocina (Nex).
+    await paso("D12", async () => {
+      const config = fs.readFileSync(path.join(ROOT, "config.js"), "utf8").replace(/NEX_ENABLED:\s*false/, "NEX_ENABLED: true").replace(/SENTRY_DSN:\s*"[^"]*"/, 'SENTRY_DSN: ""');
+      for (const [pagina, falso, email, clave, boton, aviso, verbo, casos] of [
+        ["listos.html", FALSO_POS, "#email", "#password", "#login button", "#loginErr", "entrar", ["mala", "muchos", "sinred", "otro"]],
+        ["pos.html", FALSO_POS, "#devEmail", "#devPass", "#device button", "#devErr", "activar", ["mala", "sinred"]],
+        ["gestion.html", FALSO_GES, "#email", "#password", '#login button[type="submit"]', "#loginErr", "entrar", ["mala", "muchos"]],
+        ["comandas.html", FALSO_POS, "#email", "#password", "#login button", "#loginErr", "entrar", ["mala"]],
+        ["cocina.html", FALSO_POS, "#email", "#password", "#loginForm button", "#loginErr", "entrar", ["mala"]]]) {
+        const x = await nueva(962, 601, falso + FALLA_ENTRAR);
+        await x.addInitScript(() => { window.__SIN_SESION = true; window.__registro = []; window.Sentry = { captureMessage: (m) => window.__registro.push(String(m)) }; });
+        if (pagina === "cocina.html") await x.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: config }));
+        await x.goto("http://localhost:8941/" + pagina);
+        await x.waitForSelector(email, { state: "visible", timeout: 6000 });
+        for (const k of casos) {
+          await x.evaluate((e) => { window.__ERR_ENTRAR = e; window.__registro.length = 0; }, ERR_ENTRAR[k]);
+          await x.evaluate((s) => { document.querySelector(s).textContent = ""; }, aviso);
+          await x.fill(email, "sala@ejemplo.test"); await x.fill(clave, "clave-mala"); await x.click(boton);
+          for (let i = 0; i < 30 && !(await x.textContent(aviso)).trim(); i++) await x.waitForTimeout(100);
+          const dice = (await x.textContent(aviso)).trim(), reg = await x.evaluate(() => window.__registro.join(" | "));
+          const quiere = "No se pudo " + verbo + DICE_ENTRAR[k];
+          ok(dice === quiere, "D12: " + pagina + " (" + ERR_ENTRAR[k].message + ") dice «" + dice + "»");
+          ok(pagina === "cocina.html" || reg.includes(ERR_ENTRAR[k].message), "D12: " + pagina + ": el texto original solo va al registro de errores (" + (reg || "nada") + ")");
+        }
+        await x.context().close();
+      }
+    });
+
+    // D8 · Pantalla de pedidos listos (de cara al cliente): un minuto después de activar el sonido, «🔔 Sonido activo» y «⛶»
+    // se esconden (un cliente ya no puede apagar el aviso) y vuelven con un toque largo. El «apagado» no se guarda: al
+    // recargar el sonido vuelve y, si el navegador pide un toque para sonar, la pantalla pide activarlo otra vez.
+    await paso("D8", async () => {
+      const l = await nueva(962, 601);
+      await l.addInitScript(audioFalso);
+      await l.clock.install();
+      await l.goto("http://localhost:8941/listos.html");
+      // (con Enter y sin tocar la pantalla: en la pantalla real la sesión queda guardada y al recargar nadie toca nada)
+      const entrar = async () => { await l.waitForSelector("#email", { state: "visible" }); await l.fill("#email", "sala@ejemplo.test"); await l.fill("#password", "x"); await l.press("#password", "Enter");
+        await l.waitForSelector("#app:not(.hidden)"); await l.waitForTimeout(300); };
+      const ver = async () => ({ sonido: await l.isVisible("#sound"), full: await l.isVisible("#full"), dice: (await l.textContent("#sound")).trim() });
+      const toque = async (ms) => { await l.mouse.move(300, 420); await l.mouse.down(); await l.waitForTimeout(ms); await l.mouse.up(); await l.waitForTimeout(150); };
+      await entrar();
+      let v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Activar sonido", "D8: al entrar pide activar el sonido (" + JSON.stringify(v) + ")");
+      await l.click("#sound"); await l.waitForTimeout(150);
+      await l.clock.fastForward(59000); v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Sonido activo", "D8: con el sonido activo, los botones siguen a la vista casi un minuto (" + JSON.stringify(v) + ")");
+      await l.clock.fastForward(2000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: al minuto de activar el sonido, «Sonido activo» y «⛶» se esconden (" + JSON.stringify(v) + ")");
+      await toque(100); v = await ver();
+      ok(!v.sonido && !v.full, "D8: un toque corto (un cliente) no los muestra");
+      await toque(1000); v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Sonido activo", "D8: con un toque largo vuelven (" + JSON.stringify(v) + ")");
+      await l.clock.fastForward(61000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: y al minuto se esconden otra vez");
+      await toque(1000); await l.click("#sound"); await l.waitForTimeout(150);
+      await l.clock.fastForward(61000); v = await ver();
+      const guardado = await l.evaluate(() => localStorage.getItem("listos-sonido"));
+      ok(v.sonido && v.full && v.dice === "🔔 Activar sonido" && guardado === "1", "D8: apagado, los botones quedan a la vista pidiendo activarlo y el «apagado» no se guarda (" + JSON.stringify(v) + ", guardado: " + guardado + ")");
+      // Al recargar (por ejemplo, con una versión nueva) el sonido vuelve. Si el navegador pide un toque para sonar, lo pide
+      await l.reload(); await entrar(); v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Activar sonido", "D8: al recargar, si el navegador pide un toque, la pantalla pide activar el sonido otra vez (" + JSON.stringify(v) + ")");
+      await l.mouse.click(300, 420); await l.waitForTimeout(200); v = await ver();
+      ok(v.dice === "🔔 Sonido activo", "D8: con un toque en cualquier parte el sonido queda activo (" + v.dice + ")");
+      await l.clock.fastForward(61000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: y al minuto los botones se esconden");
+      await l.evaluate(() => sessionStorage.setItem("audio-inicio", "running"));
+      await l.reload(); await entrar(); v = await ver();
+      ok(v.dice === "🔔 Sonido activo", "D8: si el navegador deja sonar sin tocar (recarga sola con la versión nueva), el sonido sigue activo (" + v.dice + ")");
+      await l.clock.fastForward(61000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: y los botones se esconden al minuto");
+      await l.context().close();
+    });
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.slice(0, 3).join(" | ") : ""));
   await b.close(); srv.close();

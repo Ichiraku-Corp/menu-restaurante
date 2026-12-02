@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-+liVpR6URoMI91y9nI4pCN/VjPYgr4rw/srHyPZvZ5k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-d4YH1pr6wXfQBARYW5cDhPv4dHlmTJsGDD65l758WLM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -34,6 +34,7 @@
   @font-face { font-family: "Noto Sans JP"; font-weight: 900; font-display: swap; src: url(assets/fuentes/noto-sans-jp-900.woff2) format("woff2"); }
   :root {
     --pink: #EA5BA6; --pink-soft: #FDE3EF; --ink: #1B2D6B; --sky: #2FB2E8; --gold: #FFC928;
+    --pink-deep: #C8327F;   /* el de la tablet, para letra chica rosada y pastillas chicas con letra blanca: 5:1 con el blanco. El rosa de marca queda en todo lo demás */
     --bg: #FAF6F0; --card: #ffffff; --text: #1B2D6B; --muted: #56628C; --line: #F0E4D8; --off: #B9B3C9;
     --miso: #F38C32; --dango: #EC6EA0; --imo: #F5BE14; --miso-t: #FDE0C4; --dango-t: #FBD6E5; --imo-t: #FDEDB3;
     --m: var(--imo); --t: var(--imo-t);
@@ -43,7 +44,7 @@
   [data-maid="imo"] { --m: var(--imo); --t: var(--imo-t); }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html { scroll-behavior: smooth; scroll-padding-top: 126px; }
+  html { scroll-behavior: smooth; scroll-padding-top: 136px; }
   body { margin: 0; color: var(--text); font: 500 16px/1.45 "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     background: var(--bg) radial-gradient(rgba(234,91,166,.16) 1.4px, transparent 1.8px) 0 0 / 20px 20px;
     -webkit-font-smoothing: antialiased; }
@@ -76,7 +77,7 @@
   /* Si las secciones no caben, la última se desvanece: avisa que hay más deslizando */
   nav ul.mas { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
   nav ul::-webkit-scrollbar { display: none; }
-  nav a { display: block; white-space: nowrap; padding: 5px 14px 5px 12px; border-radius: 999px; background: #fff; color: var(--ink);
+  nav a { display: block; white-space: nowrap; padding: 10px 14px 10px 12px; border-radius: 999px; background: #fff; color: var(--ink);   /* 44 px de alto, cómodas para el dedo */
     border: 2px solid var(--m); text-decoration: none; font-size: 14px; font-weight: 700; }
   nav a::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--m); margin-right: 7px; vertical-align: 1px; box-shadow: 0 0 0 1.5px var(--ink); }
   nav a.active { background: var(--m); border-color: var(--ink); box-shadow: 2px 3px 0 var(--ink); }
@@ -155,7 +156,7 @@
   .bienvenida .perfil .datos li { position: relative; padding-left: 17px; font-size: 12.5px; font-weight: 700; line-height: 1.3; text-shadow: 0 0 6px var(--t), 0 0 2px var(--t); }
   .bienvenida .perfil .datos li::before { content: "✦"; position: absolute; left: 0; top: -1px; color: var(--m); -webkit-text-stroke: .8px var(--ink); font-size: 13px; }
   @media (min-width: 521px) { .bienvenida .perfil .ficha { left: 26px; } .bienvenida .perfil .nom { font-size: 52px; } }
-  .bienvenida .pausa { position: absolute; top: 10px; right: 10px; z-index: 5; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border-radius: 50%;
+  .bienvenida .pausa { position: absolute; top: 10px; right: 10px; z-index: 5; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%;
     background: #fff; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 2px 3px 0 var(--ink); cursor: pointer; }
   .bienvenida .pausa svg { width: 14px; height: 14px; } .bienvenida .pausa .reanudar { display: none; }
   .bienvenida .pausa[aria-pressed="true"] .reanudar { display: block; } .bienvenida .pausa[aria-pressed="true"] .detener { display: none; }
@@ -207,7 +208,7 @@
   [data-plato="blanco"] .plate, [data-plato="blanco"] .herobox { background: #fff; }
   .info { flex: 1; min-width: 0; }
   .dish h3 { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.2; letter-spacing: -0.01em; }
-  .jp { display: block; font-size: 11px; color: var(--pink); font-weight: 900; margin-top: 3px; letter-spacing: .04em; }
+  .jp { display: block; font-size: 11px; color: var(--pink-deep); font-weight: 900; margin-top: 3px; letter-spacing: .04em; }
   .dish p { margin: 6px 0 0; font-size: 13.5px; color: #3D4A78; }
   .prices { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-top: 8px; }
   /* Precio en esfera: REF pequeño arriba y el número grande; el tamaño (Peq/Gr) como etiqueta */
@@ -227,6 +228,7 @@
   .soldout { font-size: 11px; font-weight: 800; color: #fff; background: var(--ink); padding: 3px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .06em;
     align-self: center; transform: rotate(-4deg); }
   .state { padding: 48px 0; text-align: center; color: var(--muted); }
+  .state .reintentar { display: inline-flex; flex: none; margin-top: 16px; padding: 12px 24px; }   /* «Intentar de nuevo» (sin conexión) */
   /* Buscador */
   .search { max-width: 720px; margin: 0 auto; padding: 0 16px 12px; }
   .search input { width: 100%; font: inherit; font-size: 16px; padding: 9px 14px 9px 38px; border-radius: 999px; border: 2px solid var(--ink); box-shadow: 2px 3px 0 var(--ink);
@@ -242,19 +244,21 @@
     line-height: 1; cursor: pointer; display: grid; place-items: center; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 3px 3px 0 2px var(--ink); }
   .add:active { transform: translate(2px, 2px); box-shadow: 0 0 0 2px var(--ink), 1px 1px 0 2px var(--ink); }
   .dish.off .add { display: none; }
-  .qty-badge { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; background: var(--pink); color: #fff;
+  /* Teléfonos de menos de 390 px: con dos tamaños, Peq y Gr van en una sola fila y el «+» pasa debajo de los precios */
+  @media (max-width: 389.98px) { .buy.varios { flex-wrap: wrap; row-gap: 8px; } .buy.varios .pcol { flex-basis: 100%; } }
+  .qty-badge { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; background: var(--pink-deep); color: #fff;
     font-weight: 900; font-size: 14px; display: grid; place-items: center; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
   .chip.tag { background: var(--imo-t); }
-  .chip.promo { background: var(--pink); color: #fff; }
+  .chip.promo { background: var(--pink-deep); color: #fff; }
   .promobar { max-width: 720px; margin: 14px auto 0; padding: 0 16px; display: grid; gap: 10px; }
   .promobar div { background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); padding: 10px 14px; font-size: 14px; color: var(--text); }
-  .promobar b { color: var(--pink); }
-  .promobar .now { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 12px; font-weight: 800; border: 1.5px solid var(--ink); }
+  .promobar b { color: var(--pink-deep); }
+  .promobar .now { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink-deep); color: #fff; font-size: 12px; font-weight: 800; border: 1.5px solid var(--ink); }
   /* Barra del pedido */
   body.has-order main { padding-bottom: 100px; }
   .orderbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10; max-width: 696px; margin: 0 auto; display: none;
     align-items: center; gap: 10px; width: auto; color: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 13px 18px; font: inherit; font-weight: 800;
-    font-size: 17px; cursor: pointer; box-shadow: 4px 5px 0 var(--ink); text-align: left;
+    font-size: 19px; cursor: pointer; box-shadow: 4px 5px 0 var(--ink); text-align: left;
     background: repeating-linear-gradient(-45deg, rgba(255,255,255,.16) 0 10px, transparent 10px 20px), var(--pink); }
   body.has-order .orderbar { display: flex; }
   .orderbar .count { background: #fff; color: var(--ink); border: 2px solid var(--ink); border-radius: 999px; min-width: 30px; height: 30px; padding: 0 8px;
@@ -270,18 +274,19 @@
   @media (prefers-reduced-motion: reduce) { dialog.sheet[open] { animation: none; } html { scroll-behavior: auto; } }
   .sheet .body { overflow-y: auto; padding: 0 18px 8px; -webkit-overflow-scrolling: touch; }
   .sheet .foot { padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); border-top: 2px dashed var(--line); background: var(--card); }
-  .sheet .close { position: absolute; top: 10px; right: 10px; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--ink);
+  .sheet .close { position: absolute; top: 10px; right: 10px; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--ink);
     background: #fff; color: var(--ink); font-size: 22px; font-weight: 700; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
   /* Foto grande de la ficha sobre el color de la maid (el blanco de la foto toma ese color) */
   .herobox { margin: 0 -18px; background: var(--t); border-bottom: 2.5px solid var(--ink); }
   .hero { width: 100%; aspect-ratio: 16 / 10; max-height: 36vh; object-fit: contain; display: block; mix-blend-mode: multiply; }
   .sheet h2 { margin: 16px 0 0; font-size: 24px; font-weight: 900; color: var(--ink); line-height: 1.15; padding-right: 40px; letter-spacing: -0.01em; }
+  .sheet h2 + .fine { padding-right: 48px; }   /* «Revisa tu pedido…» le deja su lugar a la × */
   .sheet-head { display: flex; gap: 14px; align-items: center; }
   .sheet-head .plate { width: 86px; height: 86px; }
   .sheet-head .photo { width: 80px; height: 80px; }
   .sheet-head h2 { margin-top: 0; }
   .sheet .desc { margin: 8px 0 0; font-size: 15px; }
-  .sheet h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--pink); }
+  .sheet h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--pink-deep); }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; }
   .pills label { position: relative; }
   .pills input { position: absolute; opacity: 0; pointer-events: none; }
@@ -302,6 +307,8 @@
   .cta:disabled { background: var(--off); cursor: not-allowed; }
   .cta.alt { background: #fff; color: var(--ink); justify-content: center; }
   .cta.wa { background: #25a35a; justify-content: center; }
+  /* Los botones grandes en el rosa de marca («Añadir», «Ver mi pedido»): letra de 19 px, que ya es letra grande y se lee bien sobre ese rosa */
+  .cta:not(.alt):not(.wa) { font-size: 19px; }
   .warn { color: #b3261e; font-size: 14px; font-weight: 600; margin: 8px 0 0; min-height: 1em; }
   /* Pedido */
   .line { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 2px dashed var(--line); }
@@ -309,8 +316,8 @@
   .line .what { flex: 1; min-width: 0; }
   .line .what b { display: block; color: var(--ink); font-weight: 800; }
   .line .what small { display: block; color: var(--muted); font-size: 13px; }
-  .line .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .line .stepper button { width: 34px; height: 36px; }
+  .line .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 64px; text-align: right; }   /* ancho fijo: los − y + quedan en columna */
+  .line .stepper button { width: 44px; height: 44px; }
   .sum { display: flex; justify-content: space-between; font-size: 20px; font-weight: 900; padding: 14px 0 4px; border-top: 2.5px solid var(--ink); margin-top: 4px; }
   .fine { color: var(--muted); font-size: 13px; margin: 2px 0 10px; }
   .sub-row { display: flex; justify-content: space-between; font-size: 15px; color: var(--muted); font-weight: 600; padding: 4px 0; font-variant-numeric: tabular-nums; }
@@ -320,7 +327,7 @@
   .mesa input { width: 90px; font: inherit; font-size: 18px; font-weight: 800; text-align: center; padding: 8px; border-radius: 14px; border: 2px solid var(--ink); color: var(--text); }
   .mesa input:focus { border-color: var(--pink); outline: none; }
   .actions { display: grid; gap: 12px; }
-  .link { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 8px; margin: 6px auto 0; display: block; }
+  .link { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 12px 16px; margin: 6px auto 0; display: block; }
   /* Vista para el mesonero */
   .waiter { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto; padding: 22px 20px 40px; display: none; }
   .waiter.show { display: block; }
@@ -449,7 +456,7 @@
 (function () {
   "use strict";
   var C = window.MENU_CONFIG || {};
-  var CACHE_KEY = "menu-cache-v2", ORDER_KEY = "menu-order-v1", MESA_KEY = "menu-mesa";
+  var CACHE_KEY = "menu-cache-v2", ORDER_KEY = "menu-order-v2", MESA_KEY = "menu-mesa";
   var $ = function (id) { return document.getElementById(id); };
 
   $("name").textContent = C.RESTAURANT_NAME || "Menú";
@@ -694,7 +701,7 @@
             tags.map(tagHtml).join("") +
             opts.map(function (t) { return '<span class="chip">' + esc(t) + "</span>"; }).join("") + "</div>" : "") +
           // Precios (en Ref y su equivalente en Bs) y el «+» a la derecha
-          '<div class="buy"><div class="pcol"><div class="prices' + (RATE && d.available ? " bs" : "") + '">' + priceHtml(d) + (d.available ? "" : '<span class="soldout">Agotado</span>') +
+          '<div class="buy' + (variants(d).length > 1 ? " varios" : "") + '"><div class="pcol"><div class="prices' + (RATE && d.available ? " bs" : "") + '">' + priceHtml(d) + (d.available ? "" : '<span class="soldout">Agotado</span>') +
           "</div></div>" +
           (d.available ? '<button class="add" type="button" data-add aria-label="Añadir ' + esc(d.name) + ' al pedido">+</button>' : "") +
           "</div></div></article>";
@@ -746,7 +753,7 @@
         var a = links[e.target.id];
         if (a) a.parentNode.parentNode.scrollTo({ left: a.offsetLeft - 16, behavior: "smooth" });
       });
-    }, { rootMargin: "-120px 0px -70% 0px" });
+    }, { rootMargin: "-130px 0px -70% 0px" });
     document.querySelectorAll("main section").forEach(function (s) { observer.observe(s); });
   }
 
@@ -766,15 +773,29 @@
   }
   $("q").addEventListener("input", function () {
     applySearch();
-    if (this.value) window.scrollTo({ top: $("menu").offsetTop - 120, behavior: "smooth" });
+    if (this.value) window.scrollTo({ top: $("menu").offsetTop - 130, behavior: "smooth" });
   });
 
   // ---------------------------------------------------------------- Pedido
   // Cada línea: {id, v (tamaño), o (sabor), n (nota), q (cantidad)}. El precio
   // siempre se recalcula con la carta actual, nunca se guarda.
-  var order = recall(ORDER_KEY) || [];
+  // Se guarda con la hora del último cambio y se descarta solo a las 6 horas: quien vuelve otro día (o escanea el QR de
+  // otra mesa) no encuentra el pedido de la visita anterior. El que guardó la versión anterior no tiene hora: no se usa.
+  var ORDER_MAX_MS = 6 * 3600e3, orderTime = 0;
+  function readOrder() {
+    store("menu-order-v1", null);
+    var g = recall(ORDER_KEY), edad = g ? Date.now() - Number(g.hora) : NaN;
+    if (!g || !Array.isArray(g.lineas) || !(edad >= 0 && edad < ORDER_MAX_MS)) { if (g) store(ORDER_KEY, null); return []; }
+    orderTime = Number(g.hora); return g.lineas;
+  }
+  var order = readOrder();
   function lineKey(l) { return [l.id, l.v, l.o, l.n].join("|"); }
-  function saveOrder() { store(ORDER_KEY, order.length ? order : null); refreshOrder(); }
+  function writeOrder() { store(ORDER_KEY, order.length ? { hora: orderTime, lineas: order } : null); }
+  function saveOrder() { orderTime = Date.now(); writeOrder(); refreshOrder(); }
+  // Si la carta quedó abierta en el teléfono, al volver a verla se revisa también la hora del pedido
+  function orderExpired() { if (order.length && !(Date.now() - orderTime < ORDER_MAX_MS)) { order = []; writeOrder(); refreshOrder(); } }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) orderExpired(); });
+  window.addEventListener("pageshow", orderExpired);
   function cleanOrder() {
     if (!Object.keys(DISHES).length) return;
     var before = order.length;
@@ -782,7 +803,7 @@
       var d = DISHES[l.id];
       return d && d.available && unitPrice(d, l.v) != null && l.q > 0;
     });
-    if (order.length !== before) store(ORDER_KEY, order.length ? order : null);
+    if (order.length !== before) writeOrder();
   }
   function lineTotal(l) { var d = DISHES[l.id]; return d ? (unitPrice(d, l.v) || 0) * l.q : 0; }
   function orderSubtotal() { return order.reduce(function (s, l) { return s + lineTotal(l); }, 0); }
@@ -1026,16 +1047,33 @@
   }
 
   // 1) Pinta al instante lo último que vio este móvil; 2) actualiza en segundo plano.
-  var cached = recall(CACHE_KEY);
+  // Si el teléfono no tiene la carta guardada y no hay conexión: «Intentar de nuevo», y lo intenta sola cuando vuelve la
+  // señal. Mientras tanto, la barra con el buscador se esconde (no hay nada que buscar).
+  var cached = recall(CACHE_KEY), cargando = false;
   if (cached) render(cached);
 
-  load().then(function (data) {
-    var fresh = JSON.stringify(data);
-    if (!cached || JSON.stringify(cached) !== fresh) render(data);
-    try { localStorage.setItem(CACHE_KEY, fresh); } catch (e) {}
-  }).catch(function () {
-    if (!cached) $("menu").innerHTML =
-      '<div class="state">No se pudo cargar el menú. Revisa tu conexión e inténtalo de nuevo.</div>';
+  function cargar() {
+    if (cargando) return;
+    cargando = true;
+    load().then(function (data) {
+      var fresh = JSON.stringify(data);
+      document.querySelector("nav").hidden = false;
+      if (!cached || JSON.stringify(cached) !== fresh) render(data);
+      cached = data;
+      try { localStorage.setItem(CACHE_KEY, fresh); } catch (e) {}
+    }).catch(function () {
+      if (cached) return;
+      document.querySelector("nav").hidden = true;
+      $("menu").innerHTML = '<div class="state">No se pudo cargar el menú. Revisa tu conexión e inténtalo de nuevo.<br>' +
+        '<button class="cta alt reintentar" type="button" id="reintentar">Intentar de nuevo</button></div>';
+    }).then(function () { cargando = false; });
+  }
+  cargar();
+  window.addEventListener("online", function () { if (!cached) cargar(); });
+  $("menu").addEventListener("click", function (e) {
+    if (!e.target.closest("#reintentar")) return;
+    $("menu").innerHTML = '<div class="state">Cargando menú…</div>';
+    cargar();
   });
 })();
 </script>

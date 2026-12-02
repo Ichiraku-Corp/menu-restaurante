@@ -8,7 +8,9 @@ async function esperar(pg, fn, arg, ms) {
   while (!(await pg.evaluate(fn, arg))) { if (Date.now() > fin) throw new Error("tiempo agotado esperando: " + String(fn).slice(0, 90)); await pg.waitForTimeout(100); }
 }
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
+const { medirContraste } = require("./contraste");
 const ROOT = path.join(__dirname, ".."); let fallos = 0;
+const ROSA = "rgb(234, 91, 166)", ROSA_OSCURO = "rgb(200, 50, 127)";
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
 const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 const srv = http.createServer((q, r) => {
@@ -36,6 +38,23 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
     return r.fulfill({ contentType: "application/json", body: JSON.stringify(u.includes("/categories") ? m.categories : m.dishes) });
   });
 
+  // Otro teléfono con la misma carta falsa (cada uno con su almacenamiento): para las pruebas de la auditoría del 30/11
+  const URL = "http://localhost:8799/index.html";
+  const otraCarta = async (w, h, op) => {
+    const c = await b.newContext(Object.assign({ viewport: { width: w || 400, height: h || 820 } }, op || {}));
+    const q = await c.newPage(); q.on("pageerror", (e) => err.push(e.message)); q.on("dialog", (d) => d.accept());
+    await q.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body:
+      'window.MENU_CONFIG={SUPABASE_URL:"https://krjryvtnzgwwhanmbdrn.supabase.co",SUPABASE_ANON_KEY:"anon",RESTAURANT_NAME:"Ichiraku Ramen",TAGLINE:"Ramen",PRICE_PREFIX:"Ref",CURRENCY:"USD",LOCALE:"es-VE",SERVICE_PERCENT:10,ORDER_ACTIONS:false};' }));
+    await q.route("https://krjryvtnzgwwhanmbdrn.supabase.co/**", (r) => {
+      const u = r.request().url();
+      if (q.__sinRed) return r.abort("internetdisconnected");
+      if (u.includes("/rpc/menu_tasa")) return r.fulfill({ contentType: "application/json", body: JSON.stringify({ rate: 100, date: hoy }) });
+      if (u.includes("/rpc/menu_promos")) return r.fulfill({ contentType: "application/json", body: "[]" });
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify(u.includes("/categories") ? m.categories : m.dishes) });
+    });
+    return q;
+  };
+
   await p.goto("http://localhost:8799/index.html"); await p.waitForSelector("#menu article");
   ok(await p.evaluate(() => { const i = document.querySelector("header .brandlogo"); return i && i.complete && i.naturalWidth > 0; }), "se ve el logo del gato arriba");
   ok((await p.textContent("#name")) === "Ichiraku Ramen", "con el nombre del restaurante");
@@ -52,8 +71,7 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   ok(await p.evaluate(() => [...document.querySelectorAll("#menu .dish .photo")].every((i) => i.parentElement.classList.contains("plate"))), "cada foto va en su platito");
 
   // El total del pedido también en bolívares (Ref 5 + 10 % de servicio = Ref 5,50 = Bs 550)
-  await p.evaluate(() => localStorage.setItem("menu-order-v1", JSON.stringify([{ id: 4, v: "", o: "", n: "", q: 1 }])));
-  await p.reload(); await p.waitForSelector("#menu article");
+  await p.click('.dish[data-id="4"] .add');
   await p.click("#orderbar"); await p.waitForSelector("#orderSheet[open]");
   ok(/Bs 550$/.test(await p.textContent("#osTotal")), "el total del pedido también sale en Bs (" + (await p.textContent("#osTotal")) + ")");
   await p.keyboard.press("Escape");
@@ -161,6 +179,150 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await esperar(p, () => document.querySelector(".bienvenida").classList.contains("quieta"), null, 3000).catch(() => {});
   ok((await est()).quieta, "si se baja por la carta y no se ve, se detiene (no gasta batería)");
+
+  // ---------------------------------------------------------------- Auditoría de diseño del 30/11
+  // D1: la letra chica rosada y las pastillas chicas con letra blanca van en el rosa oscuro de la tablet (#C8327F, 5:1);
+  // los botones grandes («Añadir», «Ver mi pedido») siguen en el rosa de marca, con letra de 19 px. Nada rosado queda bajo el contraste.
+  promos = [{ id: 1, name: "Happy hour", percent: 20, start: "00:00", end: "23:59", dish_ids: [], category_ids: [1], ahora: true }];
+  await p.reload(); await p.waitForSelector("#menu article"); await esperar(p, () => !document.getElementById("promoBar").hidden);
+  await p.click('.dish[data-id="4"] .add');   // Gyozas: sale su «×1» y la barra del pedido
+  let rosa = await p.evaluate(medirContraste, { rosa: true });
+  ok(!rosa.length, "D1: en la carta ningún texto rosado queda bajo el contraste (promo, «¡Ahora!», japonés, «×1», «Ver mi pedido»)" + (rosa.length ? ": " + rosa.join(" · ") : ""));
+  await p.click('.dish[data-id="1"] .add'); await p.waitForSelector("#dishSheet[open]");
+  rosa = await p.evaluate(medirContraste, { rosa: true });
+  ok(!rosa.length, "D1: en la ficha tampoco («TAMAÑO», «NOTA (OPCIONAL)», «Añadir»)" + (rosa.length ? ": " + rosa.join(" · ") : ""));
+  const tonos = await p.evaluate(() => { const c = (s, k) => getComputedStyle(document.querySelector(s))[k];
+    return { jp: c(".dish .jp", "color"), h4: c("#dsBody h4", "color"), ahora: c(".promobar .now", "backgroundColor"), promo: c(".chip.promo", "backgroundColor"),
+      x1: c(".qty-badge", "backgroundColor"), anadir: c("#dsAdd", "backgroundColor") + " " + c("#dsAdd", "fontSize"), barra: c("#orderbar", "backgroundColor") + " " + c("#orderbar", "fontSize") }; });
+  ok([tonos.jp, tonos.h4, tonos.ahora, tonos.promo, tonos.x1].every((x) => x === ROSA_OSCURO), "D1: japonés, «TAMAÑO», «¡Ahora!», la promo del plato y «×1» en rosa oscuro (" + JSON.stringify(tonos) + ")");
+  ok(tonos.anadir === ROSA + " 19px" && tonos.barra === ROSA + " 19px", "D1: «Añadir» y «Ver mi pedido» siguen en el rosa de marca, con letra de 19 px");
+  await p.keyboard.press("Escape");
+  promos = [];
+
+  // D2: «Mi pedido» guarda la hora del último cambio y se descarta solo a las 6 horas: quien vuelve otro día (o escanea
+  // el QR de otra mesa) no encuentra el pedido de la visita anterior
+  {
+    const q = await otraCarta();
+    await q.clock.install();
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    const barra = () => q.evaluate(() => document.body.classList.contains("has-order") ? "pedido de " + document.getElementById("obCount").textContent : "sin pedido");
+    await q.click('.dish[data-id="4"] .add');
+    await q.clock.fastForward("05:00:00"); await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "pedido de 1", "D2: a las 5 horas el pedido sigue ahí (" + (await barra()) + ")");
+    await q.click('.dish[data-id="4"] .add');
+    await q.clock.fastForward("05:50:00"); await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "pedido de 2", "D2: cada cambio vuelve a contar las 6 horas (" + (await barra()) + ")");
+    await q.clock.fastForward("00:20:00"); await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "sin pedido", "D2: pasadas 6 horas desde el último cambio, la carta abre sin el pedido anterior (" + (await barra()) + ")");
+    // La carta quedó abierta en el teléfono (en segundo plano): al volver a verla también se vacía
+    await q.click('.dish[data-id="4"] .add');
+    await q.clock.fastForward("06:05:00");
+    await q.evaluate(() => { window.dispatchEvent(new Event("pageshow")); document.dispatchEvent(new Event("visibilitychange")); });
+    ok((await barra()) === "sin pedido" && !(await q.evaluate(() => document.querySelector(".qty-badge"))), "D2: con la carta abierta en el teléfono, al volver a verla después de 6 horas el pedido se vacía");
+    // El pedido que guardó la versión anterior de la carta no tiene hora: no se sabe de cuándo es y no se muestra
+    await q.evaluate(() => localStorage.setItem("menu-order-v1", JSON.stringify([{ id: 10, v: "", o: "", n: "", q: 1 }, { id: 31, v: "", o: "Taro", n: "", q: 2 }])));
+    await q.reload(); await q.waitForSelector("#menu article");
+    ok((await barra()) === "sin pedido" && await q.evaluate(() => localStorage.getItem("menu-order-v1")) === null, "D2: el pedido viejo, guardado sin hora por la versión anterior, no aparece");
+    await q.context().close();
+  }
+
+  // D3: en el teléfono, lo que se toca mide 44 px: las secciones, la pausa de la presentación, la × de las hojas, los − y +
+  // de «Mi pedido» (44×44) y «Vaciar pedido». Al tocar una sección, su título queda a la vista debajo de la barra.
+  {
+    const q = await otraCarta(360, 740, { hasTouch: true });
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    const med = (sel) => q.$$eval(sel, (l) => l.map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.width) + "×" + Math.round(r.height); }));
+    const alto = (l) => l.every((x) => Number(x.split("×")[1]) >= 44), cuadrado = (l) => l.every((x) => x.split("×").every((n) => Number(n) >= 44));
+    const pills = await med("nav a"), pausa = await med(".bienvenida .pausa");
+    ok(pills.length > 3 && alto(pills), "D3: las pastillas de secciones miden 44 px de alto (" + [...new Set(pills.map((x) => x.split("×")[1]))].join(", ") + ")");
+    ok(cuadrado(pausa), "D3: la pausa de la presentación mide 44×44 (" + pausa + ")");
+    await q.click('nav a:text-is("Postres")');
+    for (let y = -1, k = 0; k < 30; k++) { await q.waitForTimeout(250); const y2 = await q.evaluate(() => scrollY); if (y2 === y) break; y = y2; }   // espera a que termine de bajar
+    const titulo = await q.evaluate(() => { const n = document.querySelector("nav").getBoundingClientRect().bottom, h = [...document.querySelectorAll("main section > h2")].find((x) => x.textContent.startsWith("Postres")).getBoundingClientRect();
+      return Math.round(h.top - n); });
+    ok(titulo >= 4 && titulo <= 30, "D3: al tocar «Postres», su título queda a la vista justo debajo de la barra (" + titulo + " px)");
+    await q.evaluate(() => window.scrollTo(0, 0));
+    await q.evaluate(() => document.querySelector('.dish[data-id="1"] .add').click()); await q.waitForSelector("#dishSheet[open]");
+    const xFicha = await med("#dishSheet .close");
+    await q.click("#dsAdd"); await q.evaluate(() => document.querySelector('.dish[data-id="4"] .add').click());
+    await q.click("#orderbar"); await q.waitForSelector("#orderSheet[open]");
+    const xPedido = await med("#orderSheet .close"), pasos = await med("#osLines .stepper button"), vaciar = await med("#osClear");
+    ok(cuadrado(xFicha) && cuadrado(xPedido), "D3: la × de la ficha y de «Mi pedido» mide 44×44 (" + xFicha + " · " + xPedido + ")");
+    ok(pasos.length === 4 && cuadrado(pasos), "D3: los − y + de «Mi pedido» miden 44×44 (" + pasos.join(" ") + ")");
+    ok(alto(vaciar), "D3: «Vaciar pedido» mide 44 px de alto (" + vaciar + ")");
+    await q.context().close();
+  }
+
+  // D7: en teléfonos de menos de 390 px, Peq y Gr van en una sola fila y el «+» pasa debajo de los precios; desde 390 px,
+  // la carta sigue igual (el «+» al lado)
+  for (const w of [360, 375, 390]) {
+    const q = await otraCarta(w, 740);
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    const r = await q.evaluate(() => [...document.querySelectorAll(".dish")].filter((d) => d.querySelectorAll(".price").length > 1).map((d) => {
+      const pr = [...d.querySelectorAll(".prices > *")].map((x) => x.getBoundingClientRect()), add = d.querySelector(".add").getBoundingClientRect();
+      const fondo = Math.max(...pr.map((x) => x.bottom)), der = Math.max(...pr.map((x) => x.right));
+      return (Math.abs(pr[0].top - pr[1].top) < 2 ? "fila" : "apilados") + "/" + (add.top >= fondo - 1 ? "debajo" : add.left >= der ? "al lado" : "encima");
+    }).concat(document.documentElement.scrollWidth > innerWidth ? ["se sale de la pantalla"] : []));
+    const quiere = w < 390 ? "fila/debajo" : "fila/al lado";
+    ok(r.length === 11 && r.every((x) => x === quiere), "D7: a " + w + " px los 11 platos con tamaño muestran Peq y Gr en una fila, con el «+» " + quiere.split("/")[1] + " (" + [...new Set(r)].join(", ") + ")");
+    await q.context().close();
+  }
+
+  // D10: en «Mi pedido», el texto de arriba le deja su lugar a la ×, y el monto de cada línea tiene un ancho fijo alineado a
+  // la derecha: los − y + quedan en columna aunque los montos tengan distinto largo («Ref 8», «Ref 1.5», «Ref 7.5», «Ref 25»)
+  for (const [w, h] of [[360, 740], [390, 844]]) {
+    const q = await otraCarta(w, h);
+    await q.addInitScript(() => localStorage.setItem("menu-order-v2", JSON.stringify({ hora: Date.now(), lineas: [{ id: 1, v: "Peq", o: "", n: "", q: 1 },
+      { id: 28, v: "", o: "", n: "", q: 1 }, { id: 24, v: "", o: "", n: "", q: 3 }, { id: 10, v: "", o: "", n: "", q: 1 }] })));
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    await q.click("#orderbar"); await q.waitForSelector("#orderSheet[open]"); await q.waitForTimeout(400);
+    const r = await q.evaluate(() => {
+      const x = document.querySelector("#orderSheet .close").getBoundingClientRect(), rg = document.createRange();
+      const tapa = [...document.querySelectorAll("#orderSheet h2, #orderSheet .body > .fine")].filter((e) => { rg.selectNodeContents(e);
+        return [...rg.getClientRects()].some((q) => q.width && q.left < x.right && q.right > x.left && q.top < x.bottom && q.bottom > x.top); }).map((e) => e.textContent);
+      const pasos = [...document.querySelectorAll("#osLines .stepper")].map((s) => Math.round(s.getBoundingClientRect().left));
+      const montos = [...document.querySelectorAll("#osLines .amt")].map((a) => { rg.selectNodeContents(a); const t = rg.getBoundingClientRect(), c = a.getBoundingClientRect();
+        return { txt: a.textContent, der: Math.round(t.right), caja: Math.round(c.right) }; });
+      return { tapa, pasos, montos };
+    });
+    ok(!r.tapa.length, "D10: a " + w + " px la × no tapa el título ni «Revisa tu pedido…»" + (r.tapa.length ? " (tapa: " + r.tapa.join(" | ") + ")" : ""));
+    ok(r.pasos.length === 4 && Math.max(...r.pasos) - Math.min(...r.pasos) <= 1, "D10: a " + w + " px los − y + quedan en columna (" + r.pasos.join(", ") + ")");
+    ok(r.montos.length === 4 && r.montos.every((m) => Math.abs(m.der - m.caja) <= 1 && m.der === r.montos[0].der), "D10: a " + w + " px los montos van alineados a la derecha (" + r.montos.map((m) => m.txt + "→" + m.der).join(", ") + ")");
+    await q.context().close();
+  }
+
+  // D9: sin la carta guardada y sin conexión, la carta ofrece «Intentar de nuevo», lo intenta sola cuando vuelve la señal y,
+  // mientras tanto, esconde el buscador (no hay nada que buscar)
+  {
+    const q = await otraCarta(360, 740);
+    const estado = () => q.evaluate(() => { const b = document.querySelector("#menu button");
+      return { aviso: /No se pudo cargar el menú/.test(document.getElementById("menu").textContent), boton: b ? b.textContent : "", buscador: !!document.getElementById("q").offsetParent,
+        platos: document.querySelectorAll("#menu article").length, secciones: document.querySelectorAll("nav a").length }; });
+    const hasta = async (fn) => { for (let i = 0; i < 50; i++) { const e = await estado(); if (fn(e)) return e; await q.waitForTimeout(100); } return estado(); };
+    q.__sinRed = true;
+    await q.goto(URL);
+    let e = await hasta((x) => x.aviso);
+    ok(e.aviso && e.boton === "Intentar de nuevo" && !e.buscador, "D9: sin conexión lo dice, ofrece «Intentar de nuevo» y esconde el buscador (" + JSON.stringify(e) + ")");
+    const reintentar = () => q.evaluate(() => { const b = document.querySelector("#menu button"); if (b) b.click(); return !!b; });
+    await reintentar(); e = await hasta((x) => x.aviso && x.boton);
+    ok(e.aviso && e.boton === "Intentar de nuevo" && !e.buscador, "D9: si sigue sin señal, «Intentar de nuevo» vuelve a avisar");
+    q.__sinRed = false;
+    await reintentar(); e = await hasta((x) => x.platos > 0);
+    ok(e.platos > 30 && e.secciones > 3 && e.buscador && !e.aviso, "D9: con señal, «Intentar de nuevo» carga la carta con su buscador y sus secciones (" + e.platos + " platos)");
+    await q.context().close();
+    // Lo intenta sola cuando vuelve la señal (el teléfono avisa que hay conexión otra vez)
+    const r = await otraCarta(360, 740);
+    r.__sinRed = true;
+    await r.goto(URL);
+    const aviso = async () => { for (let i = 0; i < 50; i++) { if (await r.evaluate(() => /No se pudo cargar/.test(document.getElementById("menu").textContent))) return true; await r.waitForTimeout(100); } return false; };
+    await aviso();
+    r.__sinRed = false;
+    await r.context().setOffline(true); await r.context().setOffline(false);
+    let ya = false; for (let i = 0; i < 50 && !ya; i++) { ya = await r.evaluate(() => document.querySelectorAll("#menu article").length > 0 && !!document.getElementById("q").offsetParent); if (!ya) await r.waitForTimeout(100); }
+    ok(ya, "D9: cuando vuelve la señal, la carta se carga sola (con el buscador)");
+    await r.context().close();
+  }
+
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }

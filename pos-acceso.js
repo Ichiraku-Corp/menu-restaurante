@@ -27,8 +27,18 @@ $("device").addEventListener("submit", function (e) {
   setDevName($("devName").value);
   e.preventDefault(); $("devErr").textContent = "";
   sb.auth.signInWithPassword({ email: $("devEmail").value.trim(), password: $("devPass").value })
-    .then(function (r) { if (r.error) $("devErr").textContent = "No se pudo activar: " + r.error.message; });
+    .then(function (r) { if (r.error) $("devErr").textContent = errorAlEntrar(r.error, "activar"); });
 });
+// Error al entrar, en español (contraseña incorrecta, demasiados intentos, sin conexión): el texto original de Supabase
+// va solo al registro de errores
+function errorAlEntrar(e, que) {
+  var m = String((e && e.message) || e || ""), st = e && e.status;
+  try { if (window.Sentry && window.Sentry.captureMessage) window.Sentry.captureMessage("No se pudo " + que + ": " + m, "warning"); } catch (x) { /* sin registro */ }
+  var t = st === 0 || (e && e.name === "AuthRetryableFetchError" && !st) || /failed to fetch|networkerror|load failed/i.test(m) ? "no hay conexión a internet. Revisa el wifi y vuelve a intentarlo."
+    : st === 429 || /rate limit|too many/i.test(m) ? "demasiados intentos. Espera unos minutos y vuelve a intentarlo."
+    : (e && e.code === "invalid_credentials") || /invalid login credentials/i.test(m) ? "el correo o la contraseña no son correctos." : "";
+  return t ? "No se pudo " + que + ": " + t : "No se pudo " + que + ". Vuelve a intentarlo en un momento.";
+}
 $("devOut").addEventListener("click", function () { if (confirm("¿Desactivar este dispositivo? Habrá que volver a escribir la cuenta de sala.")) sb.auth.signOut({ scope: "local" }); });   // solo esta tablet: las demás siguen con la cuenta de sala (1/12)
 
 var staffList = [];

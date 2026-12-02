@@ -72,7 +72,8 @@ const ORDER = { id: 41, status: "por_aceptar", kind: "delivery", zone: "Centro",
       return r.fulfill({ contentType: "application/json", body: JSON.stringify(u.includes("/categories") ? m.categories : m.dishes) });
     });
     await carta.route("https://wa.me/**", (r) => { waUrl = r.request().url(); return r.fulfill({ contentType: "text/html", body: "<p>WhatsApp</p>" }); });
-    await carta.addInitScript(() => localStorage.setItem("menu-order-v1", JSON.stringify([{ id: 2, v: "Gr", o: "", n: "", q: 1 }, { id: 4, v: "", o: "", n: "salsa teriyaki", q: 2 }])));
+    // «Mi pedido» se guarda con la hora del último cambio (se descarta a las 6 horas)
+    await carta.addInitScript(() => localStorage.setItem("menu-order-v2", JSON.stringify({ hora: Date.now(), lineas: [{ id: 2, v: "Gr", o: "", n: "", q: 1 }, { id: 4, v: "", o: "", n: "salsa teriyaki", q: 2 }] })));
     await carta.goto("http://localhost:8798/index.html");
     await carta.click("#orderbar"); await carta.waitForSelector("#orderSheet[open]");
     ok(await carta.isVisible("#osWaOrder"), "la carta muestra «Pedir por WhatsApp» cuando está activado");
