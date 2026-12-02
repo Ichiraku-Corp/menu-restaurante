@@ -277,7 +277,7 @@ select prueba.ok(not exists (select 1 from public.mis_puntos where motivo = 'ban
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 10, "vendido": 500}'::jsonb $$;
 select public.mis_revisar(e, :'hoy') from unnest(array[:mei, :nami, :mei]::bigint[]) e;
 select prueba.ok((select count(*) from public.mis_puntos where motivo = 'bandera' and ref_id = (:'rban'::jsonb ->> 'id')::bigint and employee_id in (:mei, :nami)) = 2
-  and exists (select 1 from public.com_avisos where employee_id = :nami and texto like '%llegó a la meta%'),
+  and exists (select 1 from public.com_avisos where employee_id = :nami and texto like '%pasó la meta%'),
   'cuando el local pasa la meta, cada maid que trabajó gana +1 una sola vez (y le avisa)');
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": null}'::jsonb $$;
 select public.mis_saldo(:sol) as so0 \gset

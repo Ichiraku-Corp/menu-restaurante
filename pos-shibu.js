@@ -371,7 +371,7 @@ function shibuComodinesHoy(e) {
   function fila(ic, nom, txt) { return '<li><span class="cm-ico" aria-hidden="true">' + esc(ic) + "</span><b>" + esc(nom) + "</b><small>" + esc(txt) + "</small></li>"; }
   (c.activos || []).forEach(function (x) { if (x.efecto !== "duelo") filas.push(fila(x.icono || "✨", x.nombre, shibuComCuando(x))); });
   if (c.bandera) filas.push(fila("📸", "Foto de equipo", (c.bandera.mia ? "La compraste tú" : "La compró " + (c.bandera.de || "una compañera")) +
-    (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local llega a la meta, +1 para todas")));
+    (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local pasa la meta por 10 %, +1 para todas")));
   // El Control de consola (el duelo): cuenta lo vendido desde el reto (auditoría 25/11, s5 y s9)
   (c.duelos || []).forEach(function (d) { filas.push(fila("🎮", "Control de consola",
     d.reta ? "Retaste a " + (d.con || "tu compañera") + ": si desde el reto vendes más que ella, ganas 4 puntos" : (d.con || "Una compañera") + " te retó hoy: ¡que gane la que más venda!")); });

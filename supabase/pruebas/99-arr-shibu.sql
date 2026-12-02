@@ -329,18 +329,19 @@ select prueba.ok(:'tres'::boolean and :'baratas'::boolean and :variadas >= 5,
   'e5: en 52 semanas las 3 que rotan (y la ventana extra) salen siempre de las 5 más baratas por punto, y siguen cambiando (' || :variadas || ' combinaciones)');
 
 -- ---------------------------------------------------------------- s7) La Foto de equipo no se vende con la meta ya alcanzada
+-- (desde el 1/12 la Foto pide pasar la meta por 10 %: auditoría 30/11, E13, en 99-aud-juegos.sql)
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 500}'::jsonb $$;
 select prueba.ok(public.com_bloqueo(:nami, :'hoy', 21, 0) = 'meta', 's7: con la meta de hoy ya alcanzada, la Foto de equipo sale bloqueada');
-select prueba.falla(format('select public.com_comprar(%s, %L, 21)', :nami, '9102'), 'ya llegó a la meta de hoy',
+select prueba.falla(format('select public.com_comprar(%s, %L, 21)', :nami, '9102'), 'ya pasó la meta de hoy por 10 %',
   's7: con la meta de hoy ya alcanzada, la Foto de equipo no se vende (antes daba +1 a todas por nada)');
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 100}'::jsonb $$;
 set role authenticated;
 select public.com_comprar(:nami, '9102', 21) as fo \gset
 reset role;
-create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 320}'::jsonb $$;
+create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 340}'::jsonb $$;
 select public.mis_revisar(:mei, :'hoy');
 select prueba.ok(exists (select 1 from public.com_avisos where employee_id = :mei and icono = '📸'
-                         and texto = '¡El local llegó a la meta! La Foto de equipo de Nami te dio +1 punto'),
+                         and texto = '¡El local pasó la meta por 10 %! La Foto de equipo de Nami te dio +1 punto'),
   's7/s9: antes de la meta sí se vende, y al llegar el aviso dice «la Foto de equipo de Nami» (no «la bandera»)');
 rollback;
 \echo 'TODAS LAS PRUEBAS DE LOS ARREGLOS DE SHIBU PASARON'

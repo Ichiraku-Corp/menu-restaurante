@@ -10,6 +10,7 @@
 //  E15 la cajera ve en el Top maid que ella no entra
 //  E10 la máquina dice que juntas las cartas no pasan de ×3 (y el botón MANTÉN sigue a la vista)
 //  E12 una jugada sin respuesta se suelta a tiempo y dice si la ficha se gastó; cerrar la ventana también la suelta
+//  E13 la Foto de equipo pide pasar la meta del día por 10 %
 // Uso: node pruebas-navegador/aud-juegos.js
 //   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
 //   <ID>-antes.png con lo que esa copia muestra (lo que mandaba la base de antes), sin revisar nada.
@@ -223,6 +224,21 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   const {ctx,p}=await tablet(b,{nombre:"Mei",estrellas:est(3,3,ANTES?0:1)},1280,800);
   await perfil(p,"hoy");
   await foto(p,"E11-carnet");
+  await ctx.close();
+}
+// ---------------------------------------------------------------- E13: la Foto de equipo pide pasar la meta por 10 %
+{
+  const {ctx,p,err}=await tablet(b,{nombre:"Mei",comodines:com({bandera:{de:"Nami",mia:false,cumplida:false},catalogo:[CARTA.foto,CARTA.taza,CARTA.galleta]})});
+  await perfil(p,"hoy");
+  await p.evaluate(()=>{const c=document.querySelector("#perfilBody .hub-com");if(c)c.scrollIntoView({block:"center"});});await p.waitForTimeout(300);
+  await foto(p,"E13");
+  ok(/Foto de equipo\s*La compró Nami · si el local pasa la meta por 10 %, \+1 para todas/.test(await texto(p,"#perfilBody .hub-com")),
+    "E13: en «Tus cartas» la Foto de equipo dice «si el local pasa la meta por 10 %, +1 para todas»");
+  await p.evaluate(()=>{VM.modo="comodines";document.querySelector('#perfilLado [data-hub="tienda"]').click();});await p.waitForTimeout(600);
+  await p.evaluate(()=>{SHIBU.est.comodines.catalogo[0].bloqueo="meta";VM.firma="";vmAlDia();});await p.waitForTimeout(300);
+  await carta(p,21);await p.waitForTimeout(300);
+  ok(/EL LOCAL YA PASÓ LA META DE HOY POR 10 %/.test(await texto(p,"#vmMsg")),"E13: con la meta ya pasada por 10 %, la máquina dice «EL LOCAL YA PASÓ LA META DE HOY POR 10 %»");
+  ok(err.length===0,"E13: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
 }
 // ---------------------------------------------------------------- E12: los juegos no se traban si el internet se cuelga

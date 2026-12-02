@@ -8,6 +8,7 @@
 --   E6  el Top maid sin las misiones de cartas · E7 empates en el Top maid
 --   E9  las misiones de cobrar de la cajera
 --   E10 una misión nunca vale más de ×3
+--   E13 la Foto de equipo y la #86 piden pasar la meta del día por 10 %
 --   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -255,6 +256,31 @@ select prueba.ok((public.com_efecto(:zoe, :'hoy', 1) ->> 'mult')::int = 2 and (p
   'E10: una sola carta sigue valiendo lo suyo (la Taza, ×2)');
 delete from public.com_compras where employee_id = :zoe;
 
+-- ---------------------------------------------------------------- E13) La Foto de equipo y la #86 piden pasar la meta por 10 %
+select prueba.ok((select texto = 'Equipo: el local pasa la meta del día por 10 %' and params = '{"pct": 110}'::jsonb and activa from public.mis_catalogo where numero = 86)
+  and (select texto from public.com_catalogo where id = 21) = 'Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 punto (la compra una, ganan todas)',
+  'E13: la #86 pide pasar la meta del día por 10 % y la Foto de equipo lo dice');
+-- (la máquina con todas las cartas: el sorteo de cada maid se prueba en E11)
+update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24}}'::jsonb where key = 'misiones';
+-- Una meta de prueba de Ref 300: el local va en Ref 320 (pasó la meta, pero no por 10 %)
+create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 320}'::jsonb $$;
+select prueba.ok(public.mis_medir(:sol, :'hoy', 'equipo_meta', '{"pct": 110}') = '{"actual": 320, "meta": 330.00}'::jsonb
+  and public.com_bloqueo(:rin, :'hoy', 21, 0) is null,
+  'E13: con Ref 320 de Ref 300 la #86 todavía no se cumple (pide Ref 330) y la Foto de equipo todavía se vende');
+insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta) values (:rin, 21, 'bandera', 1, :'hoy', :'hoy') returning id as foto \gset
+select public.com_bandera(:sol, :'hoy');
+select prueba.ok(not exists (select 1 from public.mis_puntos where motivo = 'bandera' and ref_id = :foto),
+  'E13: con la meta pasada por menos del 10 % la Foto de equipo no paga (antes +1 a cada una)');
+create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 331}'::jsonb $$;
+select public.com_bandera(:sol, :'hoy');
+select prueba.ok(exists (select 1 from public.mis_puntos where motivo = 'bandera' and ref_id = :foto and employee_id = :sol)
+  and exists (select 1 from public.com_avisos where employee_id = :sol and texto = '¡El local pasó la meta por 10 %! La Foto de equipo de Rin te dio +1 punto'),
+  'E13: al pasar la meta por 10 % (Ref 331 de 300) paga +1 a quien trabajó y se lo avisa');
+select prueba.ok(public.com_bloqueo(:nami, :'hoy', 21, 0) = 'bandera', 'E13: (ese día ya no se vende otra Foto de equipo)');
+delete from public.com_compras where id = :foto;
+select prueba.ok(public.com_bloqueo(:nami, :'hoy', 21, 0) = 'meta',
+  'E13: con la meta ya pasada por 10 % la Foto de equipo no se vende (ya no se puede perder)');
+
 -- ---------------------------------------------------------------- supabase/datos-aud-juegos.sql: una sola vez en producción
 -- Una base con lo de antes (como estaba en producción lo que cambia cada arreglo)
 update public.pos_kv set value = value || '{"estrellas_niveles": [5, 15, 30, 60, 100]}' where key = 'misiones';
@@ -263,6 +289,7 @@ update public.mis_catalogo k set texto = x.texto, params = x.params::jsonb, acti
 from (values (108, 'Cobra 12 cuentas en el turno', '{"n": 12}'), (110, 'Cobra 20 cuentas en el turno', '{"n": 20}'),
              (112, 'Cobra 30 cuentas en el turno', '{"n": 30}'), (99, 'Despacha 5 pedidos de delivery propio', '{"n": 5}')) x(numero, texto, params)
 where k.numero = x.numero;
+update public.mis_catalogo set texto = 'Equipo: el local llega a la meta del día', params = '{"pct": 100}' where numero = 86;
 delete from public.pos_kv where key = 'aud_juegos';
 \ir ../datos-aud-juegos.sql
 select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[3, 8, 15, 30, 50]'::jsonb and exists (select 1 from public.pos_kv where key = 'aud_juegos'),
@@ -273,6 +300,8 @@ select prueba.ok((select string_agg(numero || ':' || texto || ':' || (params ->>
                  = '108:Cobra 25 cuentas en el turno:25 | 110:Cobra 35 cuentas en el turno:35 | 112:Cobra 45 cuentas en el turno:45'
   and not (select activa from public.mis_catalogo where numero = 99),
   'supabase/datos-aud-juegos.sql pone las de cobrar de la cajera en 25, 35 y 45 cuentas y apaga la #99 (E9)');
+select prueba.ok((select texto = 'Equipo: el local pasa la meta del día por 10 %' and params = '{"pct": 110}'::jsonb from public.mis_catalogo where numero = 86),
+  'supabase/datos-aud-juegos.sql pone la #86 al 110 % de la meta (E13)');
 update public.pos_kv set value = value || '{"estrellas_niveles": [4, 9, 16, 31, 51]}' where key = 'misiones';
 \ir ../datos-aud-juegos.sql
 select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[4, 9, 16, 31, 51]'::jsonb,

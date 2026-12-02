@@ -268,7 +268,7 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
   (18, 'Pase de arcade', 'Hoy puedes ganar hasta 5 puntos jugando, en vez de 3', '🎟️', 'tope5', 3, 2, 1, 43),
   (19, 'Omamori de la suerte', 'Si pierdes tu próxima jugada, te devuelve la ficha', '🧿', 'ficha_dorada', 0, 1, null, 44),
   (20, 'Espejito de bolsillo', 'En tu próxima mano de blackjack ves la carta tapada del crupier', '🪞', 'carta', 1, 2, null, 45),
-  (21, 'Foto de equipo', 'Si hoy el local llega a la meta, todas las maids ganan +1 punto (la compra una, ganan todas)', '📸', 'bandera', 0, 1, 1, 51),
+  (21, 'Foto de equipo', 'Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 punto (la compra una, ganan todas)', '📸', 'bandera', 0, 1, 1, 51),
   (22, 'Cupcake para una amiga', 'Le regalas 3 puntos a otra maid', '🧁', 'regalo', 2, 4, null, 52),
   (23, 'Control de consola', 'Retas a una compañera: si hoy vendes más que ella, ganas 4 puntos (ella no pierde nada)', '🎮', 'duelo', 0, 2, 1, 53),
   (24, 'Tarjeta de sellos', 'Tu próximo premio de la máquina cuesta 30 % menos', '🎫', 'cupon', 2, 2, 7, 61),
@@ -1237,7 +1237,8 @@ begin
   if n > ya then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, n - ya, 'hora_feliz:' || p_fecha::text, c.id); end if;
 end $$;
 
--- Foto de equipo (la bandera): si hoy el local llega a la meta del día, cada maid que trabajó gana +1 (una vez)
+-- Foto de equipo (la bandera): si hoy el local pasa la meta del día por 10 %, cada maid que trabajó gana +1 (una vez).
+-- Con llegar a la meta (68 % de los días) salía casi gratis (Edgar, 1/12; auditoría 30/11, E13).
 create or replace function public.com_bandera(p_emp bigint, p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record; m jsonb;
@@ -1247,10 +1248,10 @@ begin
   if not public.mis_candado('bandera', p_emp) then return; end if;
   if exists (select 1 from public.mis_puntos where employee_id = p_emp and motivo = 'bandera' and ref_id = c.id) then return; end if;
   m := public.meta_dia(p_fecha);
-  if (m ->> 'meta') is null or coalesce((m ->> 'vendido')::numeric, 0) < (m ->> 'meta')::numeric then return; end if;
+  if (m ->> 'meta') is null or coalesce((m ->> 'vendido')::numeric, 0) < round((m ->> 'meta')::numeric * 1.10, 2) then return; end if;
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, 1, 'bandera', c.id);
   insert into public.com_avisos (employee_id, icono, texto)
-  values (p_emp, '📸', '¡El local llegó a la meta! La Foto de equipo de ' || coalesce(public.pos_emp_name(c.employee_id), 'una compañera') || ' te dio +1 punto');
+  values (p_emp, '📸', '¡El local pasó la meta por 10 %! La Foto de equipo de ' || coalesce(public.pos_emp_name(c.employee_id), 'una compañera') || ' te dio +1 punto');
 end $$;
 
 -- Control de consola (el duelo): al cerrar la caja (o al día siguiente) se compara lo que vendió cada una ese día DESDE QUE
@@ -1307,8 +1308,8 @@ language sql stable security definer set search_path = public as $$
     when k.efecto = 'duelo' and p_fecha = public.mis_hoy()
          and extract(hour from now() at time zone 'America/Caracas') >= public.com_duelo_hasta() then 'tarde'
     when k.efecto = 'bandera' and exists (select 1 from public.com_compras c where c.efecto = 'bandera' and c.desde = p_fecha) then 'bandera'
-    -- La Foto de equipo no se vende si el local ya llegó a la meta de hoy (auditoría 25/11, s7)
-    when k.efecto = 'bandera' and (select (m ->> 'meta') is not null and coalesce((m ->> 'vendido')::numeric, 0) >= (m ->> 'meta')::numeric
+    -- La Foto de equipo no se vende si el local ya pasó la meta de hoy por 10 %, lo que ella pide (auditoría 25/11, s7)
+    when k.efecto = 'bandera' and (select (m ->> 'meta') is not null and coalesce((m ->> 'vendido')::numeric, 0) >= round((m ->> 'meta')::numeric * 1.10, 2)
                                    from (select public.meta_dia(p_fecha) as m) z) then 'meta'
     when k.efecto = 'insignia'
          and (select count(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia') >= 3 then 'insignias'
@@ -1580,7 +1581,7 @@ begin
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
-  if b = 'meta' then raise exception 'El local ya llegó a la meta de hoy: la Foto de equipo vuelve mañana'; end if;
+  if b = 'meta' then raise exception 'El local ya pasó la meta de hoy por 10 %%: la Foto de equipo vuelve mañana'; end if;
   if b = 'insignias' then raise exception 'Ya tienes las 3 insignias'; end if;
   if b = 'sin_misiones' then raise exception 'No te quedan misiones por cambiar hoy'; end if;
   if public.mis_saldo(p_emp) < k.puntos then raise exception 'Te faltan % puntos para %', k.puntos - public.mis_saldo(p_emp), k.nombre; end if;
@@ -1646,7 +1647,7 @@ begin
   elsif k.efecto = 'x2_finde' then
     msg := case when v_desde = f then 'Vale este fin de semana' else 'Vale el sábado y el domingo' end;
   elsif k.efecto = 'bandera' then
-    msg := 'Si hoy el local llega a la meta, todas ganan +1';
+    msg := 'Si hoy el local pasa la meta por 10 %, todas ganan +1';
   else
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;

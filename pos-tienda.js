@@ -77,7 +77,7 @@ function vmBloqueoLcd(t) {
            activo: "YA LA TIENES ACTIVA", activos: "YA TIENES " + (r.activos || 2) + " CARTAS ACTIVAS · ESPERA A QUE SE ACABE UNA",
            bandera: "HOY YA HAY FOTO DE EQUIPO", insignias: "YA TIENES LAS 3 INSIGNIAS", sin_misiones: "NO TE QUEDAN MISIONES POR CAMBIAR HOY",
            comprado: "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
-           tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA LLEGÓ A LA META DE HOY · VUELVE MAÑANA" }[t.bloqueo] || "";
+           tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA PASÓ LA META DE HOY POR 10 % · VUELVE MAÑANA" }[t.bloqueo] || "";
 }
 function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};

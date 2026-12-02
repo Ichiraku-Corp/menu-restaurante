@@ -8,6 +8,7 @@
 --     (misiones.sql → mis_medir); la caja sigue con la #98.
 --   · E9: las misiones de cobrar de la cajera piden 25 (#108), 35 (#110) y 45 cuentas (#112); la #99 (5 delivery propio)
 --     queda apagada.
+--   · E13: la #86 pide pasar la meta del día por 10 %.
 -- Las misiones de un día que ya salieron no cambian; vale desde la próxima vez que se elijan. No toca premios del Top
 -- maid ya repartidos.
 -- ============================================================================
@@ -28,6 +29,9 @@ begin
                (112, 'Cobra 45 cuentas en el turno', '{"n": 45}')) x(numero, texto, params)
   where k.numero = x.numero;
   update public.mis_catalogo set activa = false, updated_at = now() where numero = 99;
+  -- E13
+  update public.mis_catalogo set texto = 'Equipo: el local pasa la meta del día por 10 %', params = '{"pct": 110}'::jsonb, updated_at = now()
+  where numero = 86;
   insert into public.pos_kv (key, value) values ('aud_juegos', jsonb_build_object('fecha', '2026-12-01'));
   raise notice 'Listo: economía de los juegos (auditoría del 30/11) aplicada';
 end $$;

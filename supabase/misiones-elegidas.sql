@@ -17,6 +17,7 @@
 -- 1/12 (Edgar, auditoría del 30/11; en producción lo hace supabase/datos-aud-juegos.sql, una sola vez):
 --   · la #61 es solo de las meseras (cada cliente nuevo cuenta para quien abrió la mesa; la caja sigue con la #98).
 --   · las de cobrar de la cajera piden 25 (#108), 35 (#110) y 45 cuentas (#112); la #99 (delivery propio) queda apagada.
+--   · la #86 pide pasar la meta del día por 10 %.
 -- ============================================================================
 do $$
 begin
@@ -54,7 +55,7 @@ begin
     (76, 'En 10 mesas, manda la comanda a cocina antes de 5 minutos', 2, 'todos', 'rapidas', '{"n": 10, "minutos": 5}'),
     (77, 'En 15 mesas, manda la comanda antes de 5 minutos', 3, 'fuertes', 'rapidas', '{"n": 15, "minutos": 5}'),
     (83, 'Mesa express: de abrir a cobrar en menos de 30 minutos, 3 veces', 1, 'normales', 'express', '{"n": 3, "minutos": 30}'),
-    (86, 'Equipo: el local llega a la meta del día', 1, 'todos', 'equipo_meta', '{"pct": 100}'),
+    (86, 'Equipo: el local pasa la meta del día por 10 %', 1, 'todos', 'equipo_meta', '{"pct": 110}'),
     (87, 'Equipo: el local pasa la meta del día por 20 %', 2, 'todos', 'equipo_meta', '{"pct": 120}'),
     (91, 'Racha: 3 días seguidos cumpliendo la misión fácil', 2, 'todos', 'racha', '{"dias": 3, "nivel": 1}'),
     (92, 'Racha: 5 días seguidos con al menos una misión', 3, 'todos', 'racha', '{"dias": 5}'),
