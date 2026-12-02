@@ -1,0 +1,137 @@
+-- Arreglos de la economía de los juegos (auditoría del 30/11, decisiones de Edgar del 1/12). Cada sección reproduce lo
+-- que encontró la auditoría (auditoria-30-11/economia.json) y comprueba el arreglo:
+--   E3  tope de 2 estrellas por maid al día y 30 días trabajados para los regalos de nivel 4 y 5
+--   E11 niveles de estrellas a las 3, 8, 15, 30 y 50 y el sorteo de cartas de su nivel o del siguiente
+--   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
+-- Todo en una transacción que se deshace al final.
+\set ON_ERROR_STOP 1
+\set QUIET 1
+begin;
+select setseed(0.30);
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
+  ('Mei Juegos', 'Maid', false, extensions.crypt('6101', extensions.gen_salt('bf'))),
+  ('Nami Juegos', 'Maid', false, extensions.crypt('6102', extensions.gen_salt('bf'))),
+  ('Luz Juegos', 'Maid', false, extensions.crypt('6103', extensions.gen_salt('bf'))),
+  ('Sol Juegos', 'Maid', false, extensions.crypt('6104', extensions.gen_salt('bf'))),
+  ('Rin Juegos', 'Maid', false, extensions.crypt('6105', extensions.gen_salt('bf'))),
+  ('Zoe Juegos', 'Maid', false, extensions.crypt('6107', extensions.gen_salt('bf'))),
+  ('Kai Juegos', 'Cajera', true, extensions.crypt('6106', extensions.gen_salt('bf')));
+select (select id from public.employees where name = 'Mei Juegos') mei, (select id from public.employees where name = 'Nami Juegos') nami,
+       (select id from public.employees where name = 'Luz Juegos') luz, (select id from public.employees where name = 'Sol Juegos') sol,
+       (select id from public.employees where name = 'Rin Juegos') rin, (select id from public.employees where name = 'Zoe Juegos') zoe,
+       (select id from public.employees where name = 'Kai Juegos') kai, public.mis_hoy() hoy \gset
+-- Solo juegan las de esta prueba (el Top maid y las compañeras no dependen de las otras pruebas)
+update public.employees set juega_misiones = false where id not in (:mei, :nami, :luz, :sol, :rin, :zoe, :kai);
+insert into public.pos_sessions (opened_by) select :kai where not exists (select 1 from public.pos_sessions where status = 'abierta');
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
+insert into public.staff (email, role) values ('dueno@prueba.test', 'dueño') on conflict do nothing;
+-- Los ajustes de siempre (los de cada prueba se ponen en su sección)
+insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
+update public.pos_kv set value = value - 'estrellas_niveles' - 'mejoras' - 'comodines' - 'mejoras_dias' where key = 'misiones';
+create function pg_temp.a_las(p_dia date, p_hora numeric) returns timestamptz language sql immutable as $$
+  select (p_dia + make_interval(secs => p_hora * 3600)) at time zone 'America/Caracas' $$;
+-- Un pedido cobrado: los platos los anota p_emp (a p_precio cada uno), la mesa la abre p_abre (si no, ella) y la cobra p_cobra
+create function pg_temp.pedido(p_emp bigint, p_cuando timestamptz, p_platos text[], p_precio numeric, p_cobra bigint default null,
+  p_cliente bigint default null, p_abre bigint default null) returns bigint
+language plpgsql as $$
+declare oid bigint; d text;
+begin
+  insert into public.pos_orders (kind, label, status, opened_by, opened_at, closed_by, closed_at, customer_id)
+  values ('mesa', 'Prueba', 'cobrada', coalesce(p_abre, p_emp), p_cuando - interval '25 minutes', coalesce(p_cobra, p_emp), p_cuando, p_cliente)
+  returning id into oid;
+  foreach d in array p_platos loop
+    insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by, created_at, sent_at)
+    select oid, x.id, x.name, 1, p_precio, 'enviado', p_emp, p_cuando - interval '24 minutes', p_cuando - interval '22 minutes'
+    from public.dishes x where x.name = d;
+  end loop;
+  return oid;
+end $$;
+-- Una opinión del QR del recibo con «p_estrellas», de un pedido que atendió p_emp, respondida a esa hora
+create function pg_temp.opinion(p_emp bigint, p_estrellas int, p_cuando timestamptz) returns bigint language plpgsql as $$
+declare oid bigint := pg_temp.pedido(p_emp, p_cuando - interval '10 minutes', array['Taiyaki'], 5);
+begin
+  insert into public.opiniones (order_id, token, rating, answered_at, created_at) values (oid, 'aud-juegos-' || oid, p_estrellas, p_cuando, p_cuando - interval '10 minutes');
+  return oid;
+end $$;
+
+-- ---------------------------------------------------------------- E3) Las estrellas no se fabrican con el QR del recibo
+-- Mei «califica» con 5 estrellas 5 recibos suyos hoy y 3 ayer (el QR no mira quién responde): cuentan 2 por día
+select count(pg_temp.opinion(:mei, 5, pg_temp.a_las(:'hoy', 0.5 + g / 60.0))) from generate_series(1, 5) g \gset x_
+select count(pg_temp.opinion(:mei, 5, pg_temp.a_las(:'hoy'::date - 1, 12 + g / 60.0))) from generate_series(1, 3) g \gset x_
+select public.mis_estrellas(:mei, :'hoy') as est \gset
+select prueba.ok((:'est'::jsonb ->> 'total')::int = 4
+  and (:'est'::jsonb ->> 'mes')::int = 2 + case when date_trunc('month', :'hoy'::date - 1) = date_trunc('month', :'hoy'::date) then 2 else 0 end,
+  'E3: 8 opiniones de 5 estrellas en dos días dan 4 estrellas y no 8 como antes (tope de 2 por maid al día): da ' || (:'est'::jsonb ->> 'total'));
+-- Una de 1 estrella hoy sí resta (el tope es para las que suman) y el nivel que alcanzó no se pierde
+select pg_temp.opinion(:mei, 1, pg_temp.a_las(:'hoy', 0.9)) \gset x_
+update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where key = 'misiones';
+select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 3 and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 4,
+  'E3: una opinión de 1 estrella sigue restando 1 (3 estrellas) y el nivel 4 que alcanzó no se pierde');
+-- Nivel 4 con solo 2 días trabajados: sin premio gratis ni premio extra al día
+select public.tienda_limites(:mei, :'hoy') as lim \gset
+select prueba.ok(not (:'lim'::jsonb ->> 'regalo')::boolean and (:'lim'::jsonb ->> 'canjes_dia')::int = 2,
+  'E3: con el nivel 4 pero 2 días trabajados no hay premio gratis ni premio extra al día (piden además 30 días trabajados)');
+-- Nami: nivel 5 (5 estrellas en 3 días) y 30 días trabajados (anotó algo cobrado cada uno de los últimos 30 días)
+select count(pg_temp.pedido(:nami, pg_temp.a_las(:'hoy'::date - g, 13), array['Teuchi'], 10)) from generate_series(1, 30) g \gset x_
+select count(pg_temp.opinion(:nami, 5, pg_temp.a_las(:'hoy'::date - 3 + (g / 2), 15 + g / 10.0))) from generate_series(0, 4) g \gset x_
+-- Luz: nivel 5 también, pero con 3 días trabajados; un premio de la máquina (pedido en Ref 0) no cuenta como día trabajado
+select count(pg_temp.opinion(:luz, 5, pg_temp.a_las(:'hoy'::date - 6 + (g / 2), 15 + g / 10.0))) from generate_series(0, 4) g \gset x_
+insert into public.pos_orders (kind, label, status, opened_by, opened_at, closed_by, closed_at, premio)
+values ('llevar', 'Premio: Luz', 'cobrada', :luz, pg_temp.a_las(:'hoy'::date - 8, 13), :luz, pg_temp.a_las(:'hoy'::date - 8, 13.1), true) returning id as premio_luz \gset
+insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by, created_at)
+select :premio_luz, id, name, 1, 0, 'enviado', :luz, pg_temp.a_las(:'hoy'::date - 8, 13) from public.dishes where name = 'Taiyaki';
+select prueba.ok(public.mis_dias_trabajados(:nami, :'hoy') = 30 and public.mis_dias_trabajados(:luz, :'hoy') = 3 and public.mis_dias_trabajados(:mei, :'hoy') = 2,
+  'E3: días trabajados = días en que anotó algo cobrado o cobró (Nami 30, Luz 3 sin contar el premio de la máquina, Mei 2)');
+select public.tienda_limites(:nami, :'hoy') as limn \gset
+select prueba.ok((:'limn'::jsonb ->> 'regalo')::boolean and (:'limn'::jsonb ->> 'canjes_dia')::int = 3
+  and not (public.tienda_limites(:luz, :'hoy') ->> 'regalo')::boolean and (public.tienda_limites(:luz, :'hoy') ->> 'canjes_dia')::int = 2,
+  'E3: con nivel 5 y 30 días trabajados, Nami tiene su premio gratis y un premio más al día; Luz (3 días) todavía no');
+insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos, visto) values (:nami, :'hoy', 1, 'Prueba', 2, true), (:luz, :'hoy', 1, 'Prueba', 1, true);
+select public.mis_ranking(:'hoy', :nami) as rk \gset
+select prueba.ok((select (r ->> 'corona')::boolean from jsonb_array_elements(:'rk'::jsonb) r where r ->> 'nombre' = 'Nami')
+  and not (select (r ->> 'corona')::boolean from jsonb_array_elements(:'rk'::jsonb) r where r ->> 'nombre' = 'Luz'),
+  'E3: en el Top maid lleva corona la de nivel 5 con 30 días trabajados (Nami); la de 3 días todavía no (Luz)');
+set role authenticated;
+select public.mis_estado(:luz, '6103') -> 'estrellas' as el \gset
+reset role;
+select prueba.ok((:'el'::jsonb ->> 'nivel')::int = 5 and (:'el'::jsonb ->> 'dias')::int = 3 and (:'el'::jsonb ->> 'dias_mejoras')::int = 30,
+  'E3: la tablet sabe cuántos días lleva trabajados y cuántos piden los regalos (para avisarle en su carnet)');
+update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
+
+-- ---------------------------------------------------------------- E11) Niveles de estrellas más cerca y el sorteo de cartas
+select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[3, 8, 15, 30, 50]'::jsonb
+  and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 1 and public.mis_estrellas(:mei, :'hoy') ->> 'nombre' = 'Debut'
+  and (public.mis_estrellas(:mei, :'hoy') ->> 'siguiente')::int = 8 and (public.mis_estrellas(:mei, :'hoy') ->> 'falta')::int = 5,
+  'E11: niveles a las 3, 8, 15, 30 y 50 estrellas: con 3 Mei ya es Debut y le faltan 5 para Idol del local (antes 5, 15, 30, 60 y 100)');
+-- El sorteo de cada día (3 cartas) sale solo de su nivel o del siguiente: con nivel 0, cartas de nivel 0 y 1
+select max((k ->> 'nivel')::int) as max0, count(distinct k ->> 'id') as dist0
+from generate_series(0, 59) d cross join lateral jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 0) -> 'catalogo') k \gset
+select max((k ->> 'nivel')::int) as max2, count(*) filter (where (k ->> 'nivel')::int = 3) as de3
+from generate_series(0, 59) d cross join lateral jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 2) -> 'catalogo') k \gset
+select prueba.ok(:max0 <= 1 and :dist0 = 17 and :max2 = 3 and :de3 > 0,
+  'E11: en 60 días, con nivel 0 le salen solo cartas de nivel 0 y 1 (las 17) y con nivel 2, hasta las de nivel 3, nunca la de nivel 4 (antes salían de todas): nivel máximo con nivel 0, ' || :max0);
+select prueba.ok((select bool_and(jsonb_array_length(public.com_estado(:zoe, :'hoy'::date + d, n) -> 'catalogo') = 3)
+                  from generate_series(0, 9) d, unnest(array[0, 2, 5]) n),
+  'E11: siguen siendo 3 cartas por día');
+
+-- ---------------------------------------------------------------- supabase/datos-aud-juegos.sql: una sola vez en producción
+-- Una base con lo de antes (como estaba en producción lo que cambia cada arreglo)
+update public.pos_kv set value = value || '{"estrellas_niveles": [5, 15, 30, 60, 100]}' where key = 'misiones';
+delete from public.pos_kv where key = 'aud_juegos';
+\ir ../datos-aud-juegos.sql
+select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[3, 8, 15, 30, 50]'::jsonb and exists (select 1 from public.pos_kv where key = 'aud_juegos'),
+  'supabase/datos-aud-juegos.sql pone los niveles de estrellas a las 3, 8, 15, 30 y 50 (E11) y deja su marca');
+update public.pos_kv set value = value || '{"estrellas_niveles": [4, 9, 16, 31, 51]}' where key = 'misiones';
+\ir ../datos-aud-juegos.sql
+select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[4, 9, 16, 31, 51]'::jsonb,
+  'corre una sola vez: si después se cambia algo, volver a correrlo no lo deshace');
+update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
+
+-- ---------------------------------------------------------------- Permisos: las funciones nuevas no se llaman desde afuera
+set role authenticated;
+select prueba.falla(format('select public.mis_dias_trabajados(%s, current_date)', :mei), 'permission denied', 'la tablet no llama a mis_dias_trabajados');
+select prueba.falla(format('select public.mis_mejora_ok(%s, current_date, %L)', :mei, 'gratis'), 'permission denied', 'ni a mis_mejora_ok');
+select prueba.falla(format('select public.com_sorteo(%s, current_date, 0)', :mei), 'permission denied', 'ni al sorteo de cartas');
+reset role;
+rollback;
+\echo 'TODAS LAS PRUEBAS DE LA ECONOMÍA DE LOS JUEGOS (AUDITORÍA 30/11) PASARON'

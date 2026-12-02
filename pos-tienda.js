@@ -62,7 +62,7 @@ function vmPuntos() { return (SHIBU.est && SHIBU.est.puntos) || 0; }
 function vmRegalo() { return !!(SHIBU.est && SHIBU.est.regalo); }
 // En qué nivel de estrellas se abre: el comodín dice el suyo; la premium y la ventana extra, el de su mejora
 function vmNivelAbre(t) {
-  var e = SHIBU.est || {}, niv = (e.estrellas && e.estrellas.niveles) || [5, 15, 30, 60, 100];
+  var e = SHIBU.est || {}, niv = (e.estrellas && e.estrellas.niveles) || [3, 8, 15, 30, 50];
   var n = vmCom() ? t.nivel : t.abre || e.premium_nivel || 2;
   return { n: n, estrellas: niv[n - 1] };
 }
@@ -118,6 +118,14 @@ function vmMensajeInicial() {
     vmMensaje("YA PEDISTE TUS " + e.canjes_dia + " PREMIOS DE HOY", "falta"); vmGlobo("Por hoy ya está. Mañana la máquina te espera."); return;
   }
   if (vmRegalo()) { vmMensaje("🎁 TIENES 1 PREMIO GRATIS", "ok"); vmGlobo("¡Llegaste al nivel 4 de estrellas! Elige el premio que quieras: este va por la casa."); return; }
+  // Con el nivel pero sin los días trabajados que piden el premio gratis y el premio extra del día (auditoría 30/11, E3):
+  // la pantalla lo dice (en la Fire el globo de Shibu no se ve)
+  var dias = typeof shibuDiasRegalo === "function" ? shibuDiasRegalo(e, ["gratis", "canje"]) : null;
+  if (dias) {
+    vmMensaje("🎁 PREMIO GRATIS Y PREMIO EXTRA: CON " + dias.pide + " DÍAS TRABAJADOS · LLEVAS " + dias.lleva);
+    vmGlobo("Tu premio gratis y el premio extra del día se abren con " + dias.pide + " días trabajados: llevas " + dias.lleva + ".");
+    return;
+  }
   vmMensaje("ELIGE UN PREMIO"); vmGlobo("");
 }
 

@@ -1,0 +1,132 @@
+// Arreglos de la economía de los juegos en la tablet y en Gestión (auditoría del 30/11, decisiones de Edgar del 1/12), en la
+// Fire acostada (962×601) y Gestión (1280×800), con el Supabase falso y las funciones falsas de recorrido-shibu.js:
+//  E3  la máquina y el carnet avisan que los regalos de su nivel piden 30 días trabajados (y cuántos lleva)
+//  E11 los niveles de estrellas (3, 8, 15, 30 y 50) y el sorteo de cartas de su nivel o del siguiente
+// Uso: node pruebas-navegador/aud-juegos.js
+//   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
+//   <ID>-antes.png con lo que esa copia muestra (lo que mandaba la base de antes), sin revisar nada.
+"use strict";
+const fs=require("fs"),path=require("path"),http=require("http"),{chromium}=require("playwright");
+const ROOT=process.env.RAIZ?path.resolve(process.env.RAIZ):path.join(__dirname,"..");
+const ANTES=process.env.MODO==="antes",CAP=process.env.CAPTURA||"";if(CAP)fs.mkdirSync(CAP,{recursive:true});
+let fallos=0;function ok(c,m){if(ANTES)return;if(c)console.log("ok: "+m);else{fallos++;console.log("FALLÓ: "+m);}}
+const T={".html":"text/html; charset=utf-8",".js":"text/javascript",".css":"text/css",".json":"application/json",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp",".woff2":"font/woff2"};
+const srv=http.createServer((q,r)=>{const f=path.join(ROOT,decodeURIComponent(q.url.split("?")[0]));if(!f.startsWith(ROOT)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);return r.end();}r.writeHead(200,{"Content-Type":T[path.extname(f)]||"application/octet-stream"});fs.createReadStream(f).pipe(r);});
+const FALSO_MIS=(fs.readFileSync(path.join(__dirname,"recorrido-shibu.js"),"utf8").match(/const FALSO_MIS=`([\s\S]*?)`;\n/)||[])[1];
+if(!FALSO_MIS){console.log("FALLÓ: no encontré las funciones falsas de recorrido-shibu.js");process.exit(1);}
+const FALSO=fs.readFileSync(path.join(__dirname,"supabase-falso.js"),"utf8"),GFALSO=fs.readFileSync(path.join(__dirname,"gestion-falso.js"),"utf8");
+const menu=fs.readFileSync(path.join(ROOT,"data/menu.json"),"utf8");
+// Lo que manda la base en cada escena (window.__AJ) reemplaza lo de mis_estado; «antes» es lo que mandaba la base de producción
+const EXTRA=`(function(){ var R=window.__R, orig=R.mis_estado;
+  R.mis_estado=function(a){ var r=orig(a), o=window.__AJ||{}; Object.keys(o).forEach(function(k){ r[k]=o[k]; }); return r; };
+})();`;
+const PORT=8931,URL="http://localhost:"+PORT;
+const foto=async(p,id)=>{if(CAP)await p.screenshot({path:path.join(CAP,id+(ANTES?"-antes":"-despues")+".png")});};
+const NIV=ANTES?[5,15,30,60,100]:[3,8,15,30,50],NOMBRES=["Debut","Idol del local","Estrella","Superestrella","Leyenda"];
+const MEJORAS={bronce:1,nombre:1,ventana:2,plata:3,oro:4,canje:4,gratis:4,animado:5,llavero:5,corona:5,premium:2};
+function est(total,mes,nivel,extra){const sig=NIV.find(v=>v>total);return Object.assign({total:total,mes:mes,nivel:nivel,nombre:nivel?NOMBRES[nivel-1]:"",
+  siguiente:sig||null,siguiente_nombre:sig?NOMBRES[nivel]:null,falta:sig?Math.max(1,sig-total):null,niveles:NIV,nombres:NOMBRES},extra||{});}
+function com(extra){return Object.assign({reglas:{activos:2,semana:3,suman:true,duelo_hasta:18},vitrina:3,semana:0,ocupados:0,activos:[],insignias:[],avisos:[],mapa:null,
+  bandera:null,duelos:[],hora_feliz:0,companeras:[{id:2,nombre:"Nami",anota:true},{id:3,nombre:"Luz",anota:true}],catalogo:[]},extra||{});}
+const CARTA={
+  taza:{id:2,nombre:"Taza de Shibu",texto:"Duplica los puntos de tus misiones de hoy",icono:"☕",efecto:"x2_hoy",nivel:0,puntos:3,dias:1,bloqueo:null,elige:null},
+  campana:{id:3,nombre:"Campana de cocina",texto:"Triplica los puntos de la próxima misión que cumplas",icono:"🛎️",efecto:"x3_proxima",nivel:0,puntos:4,dias:null,bloqueo:null,elige:null},
+  galleta:{id:10,nombre:"Galleta de la fortuna",texto:"Te da una misión extra hoy, con premio sorpresa de 1 a 5 puntos",icono:"🥠",efecto:"sorpresa",nivel:0,puntos:3,dias:null,bloqueo:null,elige:null},
+  libreta:{id:7,nombre:"Libreta de pedidos",texto:"Una misión fácil más cada día (1 punto)",icono:"🗒️",efecto:"extra_facil",nivel:1,puntos:2,dias:3,bloqueo:"nivel",elige:null},
+  diadema:{id:1,nombre:"Diadema dorada",texto:"Duplica los puntos de tus misiones",icono:"👑",efecto:"x2_todo",nivel:3,puntos:20,dias:7,bloqueo:"nivel",elige:null},
+  pin:{id:30,nombre:"Pin de honor",texto:"Una insignia para siempre en tu carnet: estrella, ramen o taiyaki",icono:"📍",efecto:"insignia",nivel:4,puntos:12,dias:null,bloqueo:"nivel",elige:"insignia"},
+  foto:{id:21,nombre:"Foto de equipo",texto:ANTES?"Si hoy el local llega a la meta, todas las maids ganan +1 punto (la compra una, ganan todas)":
+    "Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 punto (la compra una, ganan todas)",icono:"📸",efecto:"bandera",nivel:0,puntos:1,dias:1,bloqueo:null,elige:null}};
+const MIS_MESERA=[{nivel:1,slot:1,texto:"Vende 3 postres",puntos:1,tipo:"unidades",actual:1,meta:3,hecha:false},
+  {nivel:2,slot:2,texto:"Comanda promedio de $20 o más (mínimo 8 comandas)",puntos:2,tipo:"promedio",actual:14.5,meta:20,hecha:false},
+  {nivel:3,slot:3,texto:"Cierra 3 comandas de $50 o más",puntos:3,tipo:"comandas",actual:1,meta:3,hecha:false},
+  {nivel:0,slot:0,extra:true,texto:"Vende 3 artículos de la tienda del menú",puntos:1,tipo:"unidades",actual:0,meta:3,hecha:false}];
+
+async function tablet(b,aj,w,h){
+  const ctx=await b.newContext({viewport:{width:w||962,height:h||601},hasTouch:true,deviceScaleFactor:1});const p=await ctx.newPage();
+  const err=[];p.on("pageerror",e=>err.push(e.message));p.on("dialog",d=>d.accept());
+  await p.route("**/vendor/supabase-js-*/supabase.js",r=>r.fulfill({contentType:"application/javascript",body:"window.__MENU="+menu+";"+FALSO+"\n"+FALSO_MIS+"\n"+EXTRA}));
+  await p.addInitScript(a=>{window.__AJ=a;},aj||{});
+  await p.goto(URL+"/pos.html");await p.fill("#devEmail","a@b.c");await p.fill("#devPass","x");await p.click("#device button");
+  for(const c of "1111")await p.click(`#pad [data-k="${c}"]`);
+  await p.waitForSelector("#tablesView:not(.hidden)");await p.waitForTimeout(300);
+  if(await p.isVisible("#annDlg"))await p.keyboard.press("Escape");
+  await p.waitForSelector("#shibuDlg[open]",{timeout:6000}).catch(()=>{});await p.waitForTimeout(300);
+  if(await p.isVisible("#shibuDlg"))await p.evaluate(()=>document.getElementById("shibuOk").click());
+  await p.waitForTimeout(300);
+  return {ctx,p,err};
+}
+async function perfil(p,tab,modo){
+  await p.evaluate(()=>document.getElementById("btnShibu").click());await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(300);
+  if(tab&&tab!=="hoy"){await p.evaluate(([t,m])=>{if(m)VM.modo=m;document.querySelector('#perfilLado [data-hub="'+t+'"]').click();},[tab,modo||null]);await p.waitForTimeout(600);}
+}
+const texto=(p,sel)=>p.evaluate(s=>{const e=document.querySelector(s);return e?e.textContent.replace(/\s+/g," ").trim():"";},sel);
+const carta=async(p,id)=>{
+  await p.waitForFunction(id=>{const l=SHIBU.est.comodines.catalogo;const i=l.findIndex(x=>x.id===id);return !!document.querySelector('#vmSlots .vm-slot[data-i="'+i+'"]');},id,{timeout:8000});
+  return p.evaluate(id=>{const l=SHIBU.est.comodines.catalogo;const i=l.findIndex(x=>x.id===id);
+    const s=document.querySelector('#vmSlots .vm-slot[data-i="'+i+'"]');s.scrollIntoView({block:"nearest"});s.click();return i;},id);};
+
+(async()=>{await new Promise(r=>srv.listen(PORT,r));const b=await chromium.launch();
+try{
+// ---------------------------------------------------------------- E3: los regalos de los niveles altos piden 30 días trabajados
+// Lo que mandaba la base de antes: 104 estrellas fabricadas con el QR, nivel 5 y su premio gratis y premio extra; ahora,
+// con el tope de 2 por día, 52 estrellas (nivel 5 con los niveles nuevos) pero 12 días trabajados
+const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est(52,12,5,{dias:12,dias_mejoras:30}),regalo:false,canjes_dia:2};
+{ // En la Fire: lo dice la pantalla de la máquina (el carnet va angosto y el globo de Shibu no se ve)
+  const {ctx,p,err}=await tablet(b,Object.assign({nombre:"Mei",mejoras:MEJORAS},E3));
+  await perfil(p,"tienda","premios");
+  // (el globo de Shibu escribe letra por letra)
+  await p.waitForFunction(()=>{const g=document.getElementById("vmGlobo");return g&&(g.hidden||/\.$/.test(g.textContent));},null,{timeout:8000}).catch(()=>{});
+  await p.waitForTimeout(300);
+  await foto(p,"E3");
+  const lcd=await p.evaluate(()=>{const m=document.getElementById("vmMsg"),r=m.getBoundingClientRect();return {t:m.textContent,ve:r.width>0&&r.top>=0&&r.bottom<=innerHeight};});
+  ok(lcd.t==="🎁 PREMIO GRATIS Y PREMIO EXTRA: CON 30 DÍAS TRABAJADOS · LLEVAS 12"&&lcd.ve
+    &&await texto(p,"#vmGlobo")==="Tu premio gratis y el premio extra del día se abren con 30 días trabajados: llevas 12."
+    &&(await p.$$eval("#vmSlots .vm-slot .vm-etiqueta",l=>l.map(x=>x.textContent).join())).indexOf("GRATIS")<0,
+    "E3: con el nivel 5 y 12 días trabajados la máquina no regala el premio y su pantalla dice cuándo se abre («"+lcd.t+"»)");
+  ok(err.length===0,"E3: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
+{ // En la tablet grande (1280×800): el carnet
+  const {ctx,p,err}=await tablet(b,Object.assign({nombre:"Mei",mejoras:MEJORAS},JSON.parse(JSON.stringify(E3))),1280,800);
+  await perfil(p,"hoy");
+  await foto(p,"E3-carnet");
+  const regalo=await texto(p,"#perfilLado .carnet-regalo");
+  ok(regalo==="🎁 Los regalos de tu nivel se abren con 30 días trabajados: llevas 12.","E3: el carnet dice que los regalos de su nivel se abren con 30 días trabajados («"+regalo+"»)");
+  if(!ANTES){
+    await p.evaluate(()=>{window.__AJ.estrellas.dias=30;window.__AJ.regalo=true;window.__AJ.canjes_dia=3;shibuPoll(false);});await p.waitForTimeout(700);
+    ok(/Regalo de Leyenda: un llavero o una pulsera/.test(await texto(p,"#perfilLado .carnet-regalo")),"E3: al cumplir los 30 días trabajados, el carnet muestra el regalo de Leyenda");
+  }
+  ok(err.length===0,"E3: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
+// ---------------------------------------------------------------- E11: niveles 3, 8, 15, 30 y 50 y el sorteo de su nivel o el siguiente
+{
+  const cat=ANTES?[CARTA.taza,CARTA.diadema,CARTA.pin]:[CARTA.taza,CARTA.galleta,CARTA.libreta];
+  const {ctx,p,err}=await tablet(b,{nombre:"Mei",estrellas:est(3,3,ANTES?0:1),comodines:com({catalogo:cat})});
+  await perfil(p,"tienda","comodines");
+  await foto(p,"E11");
+  const carnet=await texto(p,"#perfilLado .carnet-estrellas");
+  ok(/Nivel 1 · Debut/.test(carnet)&&/Faltan 5 para Idol del local/.test(carnet),"E11: con 3 estrellas ya es Nivel 1 · Debut y le faltan 5 para Idol del local («"+carnet+"»)");
+  ok((await p.$$eval("#vmSlots .vm-slot.com",l=>l.length))===3&&(await p.$$eval("#vmSlots .vm-slot.com.b-nivel",l=>l.map(x=>x.getAttribute("aria-label")).join())).includes("Libreta"),
+    "E11: sus 3 cartas del día son de su nivel o del siguiente (la Libreta, de nivel 1, con candado)");
+  // Sin «niveles» en lo que manda la base, la tablet usa los de ahora
+  if(!ANTES){
+    await p.evaluate(()=>{delete window.__AJ.estrellas.niveles;window.__AJ.estrellas.nivel=0;window.__AJ.estrellas.total=1;VM.sel=null;shibuPoll(false);});await p.waitForTimeout(700);
+    await carta(p,7);await p.waitForTimeout(300);
+    ok(/NIVEL 1 DE ESTRELLAS \(3 ⭐\)/.test(await texto(p,"#vmMsg"))||/nivel 1 de estrellas \(3 ⭐\)/i.test(await texto(p,"#vmInfo")),
+      "E11: sin la lista de niveles, la tablet usa los nuevos (el nivel 1 se abre con 3 ⭐)");
+  }
+  ok(err.length===0,"E11: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
+{ // El carnet con sus estrellas (en la tablet grande; en la Fire va angosto)
+  const {ctx,p}=await tablet(b,{nombre:"Mei",estrellas:est(3,3,ANTES?0:1)},1280,800);
+  await perfil(p,"hoy");
+  await foto(p,"E11-carnet");
+  await ctx.close();
+}
+}catch(e){fallos++;console.log("FALLÓ: la prueba se detuvo: "+e.message);}
+await b.close();srv.close();
+if(ANTES){console.log("Capturas de antes guardadas"+(CAP?" en "+CAP:""));process.exit(0);}
+if(fallos){console.log(fallos+" prueba(s) fallaron");process.exit(1);}console.log("TODAS LAS PRUEBAS DE LA ECONOMÍA DE LOS JUEGOS EN LA TABLET PASARON");})();

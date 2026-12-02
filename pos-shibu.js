@@ -548,7 +548,7 @@ function shibuHubLado() {
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
   var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, fch, info, HUB.tab, hayJuegos, es.total, es.mes, es.nivel, e.mejoras,
-                              (e.comodines || {}).insignias]);
+                              (e.comodines || {}).insignias, es.dias, es.dias_mejoras]);
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
   $("perfilLado").innerHTML =
@@ -574,24 +574,35 @@ function shibuHubLado() {
   var nav = document.querySelector("#perfilLado .hub-nav"), on = nav && nav.querySelector(".hub-tab.on");
   if (on && nav.scrollWidth > nav.clientWidth + 1) nav.scrollLeft = Math.max(0, on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2);
 }
-// Estrellas de los clientes (Edgar, 25/11): cada opinión de 4 o 5 suma 1 y las de 1 o 2 restan 1. Niveles a las 5, 15, 30,
-// 60 y 100; el carnet cambia de marco con el nivel (bronce, plata, oro y el de Leyenda, que brilla)
+// Estrellas de los clientes (Edgar, 25/11): cada opinión de 4 o 5 suma 1 (hasta 2 por día) y las de 1 o 2 restan 1. Niveles
+// a las 3, 8, 15, 30 y 50 (auditoría 30/11, E11); el carnet cambia de marco con el nivel (bronce, plata, oro y el de
+// Leyenda, que brilla)
 function shibuMarco(n) {
   var mj = (SHIBU.est && SHIBU.est.mejoras) || { bronce: 1, plata: 3, oro: 4, animado: 5 };
   function ok(k) { return mj[k] != null && n >= mj[k]; }
   return ok("animado") ? "leyenda" : ok("oro") ? "oro" : ok("plata") ? "plata" : ok("bronce") ? "bronce" : "base";
 }
+// Los regalos de los niveles altos (premio gratis, un premio más al día, llavero o pulsera y corona) piden además días
+// trabajados (Edgar, 1/12: 30; auditoría 30/11, E3). Si ya tiene el nivel de alguno de «claves» pero le faltan días:
+// cuántos piden y cuántos lleva (el carnet y la máquina se lo dicen); si no, null.
+function shibuDiasRegalo(e, claves) {
+  var mj = (e && e.mejoras) || {}, es = (e && e.estrellas) || {}, n = es.nivel || 0;
+  if (!es.dias_mejoras || (Number(es.dias) || 0) >= es.dias_mejoras) return null;
+  return claves.some(function (k) { return mj[k] != null && n >= mj[k]; }) ? { pide: Number(es.dias_mejoras), lleva: Number(es.dias) || 0 } : null;
+}
 // Las insignias que compró (comodín de nivel 4) y el regalo de Leyenda (mejora de nivel 5: un llavero o una pulsera)
 function shibuInsigniasHtml(e) {
   var l = ((e && e.comodines) || {}).insignias || [], mj = (e && e.mejoras) || {}, n = ((e && e.estrellas) || {}).nivel || 0, h = "";
+  var dias = shibuDiasRegalo(e, ["gratis", "canje", "llavero", "corona"]);
   if (l.length) h += '<div class="carnet-insignias" aria-label="Sus insignias">' + l.map(function (k) {
     return '<span title="Insignia ' + esc(k) + '">' + (INSIGNIA_IC[k] || "🏅") + "</span>";
   }).join("") + "</div>";
-  if (mj.llavero != null && n >= mj.llavero) h += '<p class="carnet-regalo">🎁 Regalo de Leyenda: un llavero o una pulsera de Ichiraku. Pídeselo al encargado.</p>';
+  if (dias) h += '<p class="carnet-regalo">🎁 Los regalos de tu nivel se abren con ' + dias.pide + " días trabajados: llevas " + dias.lleva + ".</p>";
+  else if (mj.llavero != null && n >= mj.llavero) h += '<p class="carnet-regalo">🎁 Regalo de Leyenda: un llavero o una pulsera de Ichiraku. Pídeselo al encargado.</p>';
   return h;
 }
 function shibuEstrellasCarnet(es) {
-  es = es || {}; var total = es.total || 0, mes = es.mes || 0, n = es.nivel || 0, niv = es.niveles || [5, 15, 30, 60, 100];
+  es = es || {}; var total = es.total || 0, mes = es.mes || 0, n = es.nivel || 0, niv = es.niveles || [3, 8, 15, 30, 50];
   var antes = n > 0 ? niv[n - 1] : 0, sig = es.siguiente, pct = sig ? Math.max(0, Math.min(100, Math.round((total - antes) / (sig - antes) * 100))) : 100;
   return '<div class="carnet-estrellas" aria-label="' + esc(shibuS(total, "estrella", "estrellas") + " de los clientes" + (n ? ", nivel " + n + " " + es.nombre : "")) + '">' +
     '<div class="ce-fila"><span class="ce-total"><i aria-hidden="true">⭐</i><b id="hubEst">' + total + "</b> " + (total === 1 ? "estrella" : "estrellas") + "</span>" +
