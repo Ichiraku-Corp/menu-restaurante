@@ -6,6 +6,8 @@
 //  E5  «Vende más que ayer» sin ventas de antes para comparar: «Hoy no cuenta», sin barra
 //  E6  el Top maid dice que cuentan las misiones del día (no las extra de las cartas)
 //  E7  con empate, las empatadas van juntas en su escalón con «2.ª (empate)» y la siguiente queda 3.ª
+//  E9  las misiones de cobrar de la cajera (25, 35 y 45 cuentas)
+//  E15 la cajera ve en el Top maid que ella no entra
 // Uso: node pruebas-navegador/aud-juegos.js
 //   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
 //   <ID>-antes.png con lo que esa copia muestra (lo que mandaba la base de antes), sin revisar nada.
@@ -95,6 +97,34 @@ try{
   await p.evaluate(()=>{const n=document.querySelector("#perfilBody .olimpo-caja > .olimpo-nota:last-child");n.scrollIntoView({block:"end"});});await p.waitForTimeout(200);
   await foto(p,"E6");
   ok(err.length===0,"E7: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
+// ---------------------------------------------------------------- E15 y E9: la cajera (Hoy y Top maid)
+{
+  const rk=[{puesto:1,nombre:"Nami",puntos:12,yo:false,estrellas:4},{puesto:2,nombre:"Mei",puntos:7,yo:false,estrellas:3},{puesto:3,nombre:"Luz",puntos:4,yo:false,estrellas:1}];
+  const n=ANTES?[12,20,30]:[25,35,45];
+  const mis=[{nivel:1,slot:1,texto:"Cobra "+n[0]+" cuentas en el turno",puntos:1,tipo:"cobradas",actual:14,meta:n[0],hecha:ANTES},
+    {nivel:2,slot:2,texto:"Cobra "+n[1]+" cuentas en el turno",puntos:2,tipo:"cobradas",actual:14,meta:n[1],hecha:false},
+    {nivel:3,slot:3,texto:"Cobra "+n[2]+" cuentas en el turno",puntos:3,tipo:"cobradas",actual:14,meta:n[2],hecha:false},
+    {nivel:0,slot:0,extra:true,texto:"Vende 3 artículos de la tienda del menú",puntos:1,tipo:"unidades",actual:0,meta:3,hecha:false}];
+  const {ctx,p,err}=await tablet(b,{nombre:"Kai",grupo:"cajeras",ranking:rk,misiones:mis,estrellas:est(3,1,ANTES?0:1)});
+  await perfil(p,"hoy");
+  await foto(p,"E9");
+  ok((await p.$$eval("#perfilBody .mis-card .mis-texto",l=>l.map(x=>x.textContent))).slice(0,3).join("|")==="Cobra 25 cuentas en el turno|Cobra 35 cuentas en el turno|Cobra 45 cuentas en el turno",
+    "E9: la cajera ve sus misiones de cobrar con 25, 35 y 45 cuentas");
+  await p.evaluate(()=>document.querySelector('#perfilLado [data-hub="top"]').click());await p.waitForTimeout(600);
+  await foto(p,"E15");
+  const linea=await p.evaluate(()=>{const e=document.querySelector("#perfilBody .top-cajera");if(!e)return null;const r=e.getBoundingClientRect();
+    return {t:e.textContent,ve:r.top>=0&&r.bottom<=innerHeight&&r.width>0};});
+  ok(linea&&linea.t==="Las cajeras no entran en el Top maid: tus puntos van a la máquina."&&linea.ve,"E15: en el Top maid de la cajera, a la vista, «Las cajeras no entran en el Top maid: tus puntos van a la máquina.»");
+  ok(!/Tú todavía no sumas puntos/.test(await texto(p,"#perfilBody")),"E15: (a la cajera no le dice que todavía no suma puntos)");
+  ok(err.length===0,"E15: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
+{ // La mesera no ve esa línea
+  const {ctx,p}=await tablet(b,{nombre:"Mei"});
+  await perfil(p,"top");
+  ok(await p.locator("#perfilBody .top-cajera").count()===0,"E15: la mesera no ve la línea de las cajeras");
   await ctx.close();
 }
 // ---------------------------------------------------------------- E3: los regalos de los niveles altos piden 30 días trabajados

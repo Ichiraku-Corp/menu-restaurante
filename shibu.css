@@ -491,3 +491,5 @@
 }
 /* Auditoría 30/11, E7: «2.ª (EMPATE)» en el escalón de las empatadas del Top maid */
 .ol-num.empate { fill:#6B5E4A; stroke-width:0; letter-spacing:.04em; }
+/* Auditoría 30/11, E15: la línea fija de la cajera en el Top maid */
+.hub-nota.top-cajera { margin:-6px 2px 12px; font-size:14px; font-weight:700; color:var(--ink); }

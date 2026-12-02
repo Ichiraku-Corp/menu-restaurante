@@ -16,6 +16,7 @@
 -- supabase/datos-misiones-registros.sql (una sola vez).
 -- 1/12 (Edgar, auditoría del 30/11; en producción lo hace supabase/datos-aud-juegos.sql, una sola vez):
 --   · la #61 es solo de las meseras (cada cliente nuevo cuenta para quien abrió la mesa; la caja sigue con la #98).
+--   · las de cobrar de la cajera piden 25 (#108), 35 (#110) y 45 cuentas (#112); la #99 (delivery propio) queda apagada.
 -- ============================================================================
 do $$
 begin
@@ -58,7 +59,11 @@ begin
     (91, 'Racha: 3 días seguidos cumpliendo la misión fácil', 2, 'todos', 'racha', '{"dias": 3, "nivel": 1}'),
     (92, 'Racha: 5 días seguidos con al menos una misión', 3, 'todos', 'racha', '{"dias": 5}'),
     (94, 'Vende más que ayer', 3, 'todos', 'vs_ayer', '{}'),
-    (97, 'Cierre de caja con diferencia menor a Ref 1', 2, 'todos', 'cierre_cuadrado', '{"monto": 1}')
+    (97, 'Cierre de caja con diferencia menor a Ref 1', 2, 'todos', 'cierre_cuadrado', '{"monto": 1}'),
+    -- las de cobrar de la cajera salían solas con 12, 20 y 30 cuentas (cobra de 17 a 51 por día; auditoría 30/11, E9)
+    (108, 'Cobra 25 cuentas en el turno', 1, 'todos', 'cobradas', '{"n": 25}'),
+    (110, 'Cobra 35 cuentas en el turno', 2, 'todos', 'cobradas', '{"n": 35}'),
+    (112, 'Cobra 45 cuentas en el turno', 3, 'fuertes', 'cobradas', '{"n": 45}')
   ) x(numero, texto, nivel, dias, tipo, params)
   where k.numero = x.numero;
 
@@ -86,7 +91,7 @@ begin
       61, 63, 64, 65, 69, 72, 73, 75,
       76, 77, 83,
       86, 87, 88, 89, 91, 92, 94, 101,
-      97, 98, 99,
+      97, 98,
       108, 109, 110, 112) and public.mis_tipo_medible(tipo)), updated_at = now()
   where numero is not null;
 

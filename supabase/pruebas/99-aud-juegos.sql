@@ -6,6 +6,7 @@
 --       aparte los clientes nuevos con el mismo teléfono
 --   E5  «Vende más que ayer» y «…que tu promedio» sin ventas en la semana anterior
 --   E6  el Top maid sin las misiones de cartas · E7 empates en el Top maid
+--   E9  las misiones de cobrar de la cajera
 --   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -228,16 +229,31 @@ select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',
   'E7: el reparto da +10 a la 1.ª, +6 a cada una de las empatadas en el 2.º y +3 a la siguiente (antes la 3.ª no cobraba)');
 insert into public.pos_sessions (opened_by) values (:kai);   -- la caja de hoy, para lo que sigue
 
+-- ---------------------------------------------------------------- E9) Las misiones de cobrar de la cajera
+select prueba.ok((select string_agg(numero || ':' || texto || ':' || (params ->> 'n'), ' | ' order by numero) from public.mis_catalogo where numero in (108, 110, 112))
+                 = '108:Cobra 25 cuentas en el turno:25 | 110:Cobra 35 cuentas en el turno:35 | 112:Cobra 45 cuentas en el turno:45'
+  and (select activa and para = 'cajeras' from public.mis_catalogo where numero = 108) and (select activa from public.mis_catalogo where numero = 110)
+  and (select activa from public.mis_catalogo where numero = 112) and not (select activa from public.mis_catalogo where numero = 99),
+  'E9: la cajera cobra 25, 35 y 45 cuentas en sus misiones (antes 12, 20 y 30) y la de delivery propio (#99) quedó apagada');
+
 -- ---------------------------------------------------------------- supabase/datos-aud-juegos.sql: una sola vez en producción
 -- Una base con lo de antes (como estaba en producción lo que cambia cada arreglo)
 update public.pos_kv set value = value || '{"estrellas_niveles": [5, 15, 30, 60, 100]}' where key = 'misiones';
 update public.mis_catalogo set para = 'todas' where numero = 61;
+update public.mis_catalogo k set texto = x.texto, params = x.params::jsonb, activa = true
+from (values (108, 'Cobra 12 cuentas en el turno', '{"n": 12}'), (110, 'Cobra 20 cuentas en el turno', '{"n": 20}'),
+             (112, 'Cobra 30 cuentas en el turno', '{"n": 30}'), (99, 'Despacha 5 pedidos de delivery propio', '{"n": 5}')) x(numero, texto, params)
+where k.numero = x.numero;
 delete from public.pos_kv where key = 'aud_juegos';
 \ir ../datos-aud-juegos.sql
 select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[3, 8, 15, 30, 50]'::jsonb and exists (select 1 from public.pos_kv where key = 'aud_juegos'),
   'supabase/datos-aud-juegos.sql pone los niveles de estrellas a las 3, 8, 15, 30 y 50 (E11) y deja su marca');
 select prueba.ok((select para from public.mis_catalogo where numero = 61) = 'meseras',
   'supabase/datos-aud-juegos.sql deja la #61 solo para las meseras (E4)');
+select prueba.ok((select string_agg(numero || ':' || texto || ':' || (params ->> 'n'), ' | ' order by numero) from public.mis_catalogo where numero in (108, 110, 112))
+                 = '108:Cobra 25 cuentas en el turno:25 | 110:Cobra 35 cuentas en el turno:35 | 112:Cobra 45 cuentas en el turno:45'
+  and not (select activa from public.mis_catalogo where numero = 99),
+  'supabase/datos-aud-juegos.sql pone las de cobrar de la cajera en 25, 35 y 45 cuentas y apaga la #99 (E9)');
 update public.pos_kv set value = value || '{"estrellas_niveles": [4, 9, 16, 31, 51]}' where key = 'misiones';
 \ir ../datos-aud-juegos.sql
 select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[4, 9, 16, 31, 51]'::jsonb,

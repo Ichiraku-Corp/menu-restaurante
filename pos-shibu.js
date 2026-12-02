@@ -660,9 +660,10 @@ function shibuHubHoy(e) {
       return '<div class="canje-row ' + esc(c.estado) + '"><span>' + esc(c.nombre) + " · " + (c.regalo ? "gratis" : c.puntos + " pts") + "</span><b>" + esc(est[c.estado] || c.estado) + "</b></div>";
     }).join("") + "</div>" : "");
 }
-// ---- Top maid: el podio olímpico del mes
+// ---- Top maid: el podio olímpico del mes. La cajera ve una línea fija: ella no entra (auditoría 30/11, E15)
 function shibuHubTop(e) {
   return shibuHubCab("Top maid", "Las maids con más puntos de misiones en " + esc(shibuMes(e.fecha)) + ".") +
+    (e.grupo === "cajeras" ? '<p class="hub-nota top-cajera">Las cajeras no entran en el Top maid: tus puntos van a la máquina.</p>' : "") +
     (shibuOlimpo(e) || '<p class="muted">El Top maid sale cuando la base lo mande.</p>');
 }
 
