@@ -201,11 +201,14 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
       "la fila muestra la falta y lo que queda a pagar (Ref 130)");
     await fila("Ana Pérez").locator(".adjcol [data-adj]").click(); await page.waitForSelector("#dlg[open]");
     ok(/No vino viernes y sábado/.test(await page.textContent("#dlgFields")) && /1 día = Ref 10,00/.test(await page.textContent("#dlgFields")), "tocar los descuentos muestra el detalle de la quincena");
-    await page.click('#dlgFields [data-addadj="descuento"]'); await page.waitForTimeout(150);
-    ok((await page.inputValue("#f_employee_id")) === "11" && (await page.inputValue("#f_kind")) === "descuento" && !(await page.isVisible("#f_days")), "«+ Descuento» abre el formulario de esa persona, sin días");
-    await page.fill("#f_amount", "15.5"); await page.fill("#f_reason", "Adelanto"); await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(400);
-    ok(/Ref 114,50/.test(await fila("Ana Pérez").textContent()) && /1 descuento/.test(await fila("Ana Pérez").textContent()), "con el adelanto queda Ref 114,50 a pagar");
+    // los adelantos y daños van a su cuenta (auditoría del 30/11, G14): aquí, faltas, llegadas tarde, horas extra y bonos
+    await page.click('#dlgFields [data-addadj="falta"]'); await page.waitForTimeout(150);
+    await page.selectOption("#f_kind", "tarde"); await page.dispatchEvent("#f_kind", "input");
+    ok((await page.inputValue("#f_employee_id")) === "11" && (await page.inputValue("#f_kind")) === "tarde" && !(await page.isVisible("#f_days")), "«+ Falta» abre el formulario de esa persona; una llegada tarde va sin días");
+    await page.fill("#f_amount", "15.5"); await page.fill("#f_reason", "Llegó tarde el lunes"); await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(400);
+    ok(/Ref 114,50/.test(await fila("Ana Pérez").textContent()) && /tarde/.test(await fila("Ana Pérez").textContent()), "con la llegada tarde queda Ref 114,50 a pagar");
     await fila("Ana Pérez").locator(".paychk").check(); await page.waitForTimeout(400);
+    // la fecha de «Pagado»: en es-VE los días 1 a 9 salen con un dígito («2/12»)
     ok(await page.evaluate(() => { const p = window.__G.tables.payroll_payments[0]; return !!p && p.employee_id === 11 && p.amount_ref === 114.5 && p.rate === 1009.3413 && p.amount_bs === 115569.58; }) &&
        /Pagado \d{1,2}\/\d{1,2}/.test(await fila("Ana Pérez").textContent()) && /Bs 115\.569,58/.test(await fila("Ana Pérez").textContent()),
       "la casilla marca el pago con el monto, la tasa del día y los Bs");
@@ -217,9 +220,9 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     await fila("Ana Pérez").locator(".paychk").uncheck(); await page.waitForTimeout(400);
     ok(await page.evaluate(() => window.__G.tables.payroll_payments.length === 0) && !(await fila("Ana Pérez").locator(".paychk").isChecked()), "desmarcar la casilla (con confirmación) borra el pago");
     await fila("Ana Pérez").locator(".adjcol [data-adj]").click(); await page.waitForSelector("#dlg[open]");
-    await page.locator("#dlgFields tr", { hasText: "Adelanto" }).locator("[data-deladj]").click(); await page.waitForTimeout(400);
-    ok(await page.evaluate(() => window.__G.tables.payroll_adjustments.length === 1) && !/Adelanto/.test(await page.textContent("#dlgFields")) && /Ref 130,00/.test(await fila("Ana Pérez").textContent()),
-      "se puede borrar un descuento mal anotado y la cuenta vuelve a Ref 130");
+    await page.locator("#dlgFields tr", { hasText: "Llegó tarde el lunes" }).locator("[data-deladj]").click(); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => window.__G.tables.payroll_adjustments.length === 1) && !/Llegó tarde el lunes/.test(await page.textContent("#dlgFields")) && /Ref 130,00/.test(await fila("Ana Pérez").textContent()),
+      "se puede borrar algo mal anotado y la cuenta vuelve a Ref 130");
     await page.click("#dlgCancel");
     await page.click('#secs [data-sec="ajustes"]');
     ok(await page.isVisible('#tabs [data-tab="importar"]') && !(await page.isVisible('#tabs [data-tab="recetas"]')), "cada sección muestra solo sus pestañas");

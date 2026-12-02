@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zXnfYX0HY2Qy3thJITpwYVQcwJ9ttd8CFOSMQy+9Ugs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-4xJgrTWsA8WN5Jbo3geniiN3k8MLpAuYxuB+nKKz1o8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -67,6 +67,10 @@
   .adjsm { margin-top:6px; } .adjsm .adjbtn { text-align:left; }
   #nomTbl td.n { white-space:normal; } #nomTbl td.n b, .adjbtn { white-space:nowrap; } .adjbtn small { white-space:normal; }
   @media (max-width:560px) { #nomTbl th.paycol, #nomTbl td.paycol { width:38px; padding-left:2px; padding-right:2px; } }
+  /* Auditoría del 30/11: días de la quincena, lo que propone Asistencia y los movimientos anulados de una cuenta */
+  .nomdias { font-size:12px; color:var(--warn); font-weight:700; }
+  .tbl tr.nomprop td { background:color-mix(in srgb, var(--imo) 16%, transparent); }
+  .tbl tr.anulado td { opacity:.6; } .tbl tr.anulado .monto { text-decoration:line-through; }
   .muted.okc { color:var(--ok); }
   .scroll { overflow-x:auto; }
   /* Servicio: la página se ensancha y en la tabla de bonos el nombre y el monto en Bs quedan siempre a la vista */
@@ -464,11 +468,11 @@
         <div class="row between"><h2 style="margin:0">Nómina quincenal</h2>
           <div class="row"><input type="month" id="nomMonth" style="width:auto" aria-label="Mes">
             <select id="nomHalf" style="width:auto" aria-label="Quincena"><option value="1">1 – 15</option><option value="2">16 – fin de mes</option></select>
-            <button id="addAdj">+ Falta o descuento</button><button class="primary" id="addEmp">+ Empleado</button></div></div>
+            <button id="addAdj">+ Falta, extra o bono</button><button class="primary" id="addEmp">+ Empleado</button></div></div>
         <div class="nomtasa" id="nomTasa" hidden></div>
         <p class="muted hidden" id="nomSetup">Para anotar faltas, descuentos y pagos, ejecuta <code>supabase/nomina.sql</code> en Supabase → SQL Editor.</p>
-        <p class="muted">A pagar = quincena − faltas y descuentos (también lo que la cuenta del empleado pasa a la quincena), en bolívares a la tasa euro BCV de hoy.
-          Toca «Pagar» cuando le pagues a alguien: queda el monto, la tasa y la fecha. Toca el nombre para editar sus datos.</p>
+        <p class="muted">A pagar = la quincena por los días que trabajó (desde su ingreso y hasta su salida) − faltas y llegadas tarde + horas extra y bonos − lo que su cuenta pasa «A la quincena», en bolívares a la tasa euro BCV de hoy.
+          Adelantos y daños se anotan en su cuenta (Equipo › Cuentas). Toca «Pagar» cuando le pagues a alguien: queda el monto, la tasa y la fecha, y esa quincena ya no cambia. Toca el nombre para editar sus datos.</p>
         <div class="scroll" id="empList"></div>
         <p class="muted" id="nomCosto"></p>
       </div>
@@ -481,7 +485,8 @@
         <div class="row between"><h2 style="margin:0">Asistencia de la quincena</h2>
           <div class="row"><input type="month" id="attMonth" style="width:auto" aria-label="Mes">
             <select id="attHalf" style="width:auto" aria-label="Quincena"><option value="1">1 – 15</option><option value="2">16 – fin de mes</option></select></div></div>
-        <p class="muted">Las marcaciones llegan del equipo de reconocimiento facial vía n8n. Tolerancia de <b id="attTol">5</b> min · horas extra a <b id="attOt">1.5</b>× · descuentos proporcionales (se cambian en Ajustes › General). Toca un empleado para ver el detalle por día.</p>
+        <p class="muted">Las marcaciones llegan del equipo de reconocimiento facial vía n8n. Tolerancia de <b id="attTol">5</b> min · horas extra a <b id="attOt">1.5</b>× · descuentos proporcionales (se cambian en Ajustes › General). Toca un empleado para ver el detalle por día.
+          <b>Es una referencia:</b> lo que se paga se decide en Nómina, donde se aceptan estas faltas, llegadas tarde y horas extra.</p>
         <div class="scroll" id="attList"></div>
         <p class="help">Para calcular, cada empleado necesita su <b>horario</b> y su <b>nº en el equipo facial</b> (Nómina → editar empleado). La marcación más temprana del día cuenta como entrada y la más tardía como salida.</p>
       </div>
@@ -565,7 +570,8 @@
     <section data-panel="cuentas" hidden>
       <div class="card">
         <h2>Cuentas del personal</h2>
-        <p class="muted">Consumos a cuenta (se cargan en caja con el método «A cuenta») y abonos. Tope por persona: Ref 100.</p>
+        <p class="muted">La cuenta de cada persona: consumos a cuenta (se cargan en caja con el método «A cuenta»), adelantos, daños y abonos. Es el único lugar para anotar adelantos y daños:
+          desde aquí se descuentan del bono del servicio o pasan «A la quincena». Un movimiento mal anotado se anula con su motivo en «Ver cuenta». Tope por persona: Ref 100.</p>
         <div class="scroll" id="svcTabs"></div>
       </div>
     </section>
@@ -590,13 +596,13 @@
       <div class="card hidden" id="svcSetup"><p class="muted" style="margin:0">Para usar esta sección hay que ejecutar <code>supabase/servicio.sql</code>.</p></div>
       <div class="card">
         <h2>Servicio cobrado por mes</h2>
-        <p class="muted">El 10 % de servicio de cada mes: hasta el 7/11 sale del histórico de Syth y desde el 8/11 del sistema de ventas. Toca un mes para liquidarlo.</p>
+        <p class="muted">El 10 % de servicio de cada mes: hasta el 7/11 sale del histórico de Syth y desde el 8/11 del sistema de ventas. Toca un mes para liquidarlo (se liquida cuando ya terminó).</p>
         <div class="scroll" id="svcMonths"></div>
       </div>
       <div class="card" id="svcLiq">
         <div class="row between"><h2 style="margin:0" id="svcTitle">Liquidación</h2><input type="month" id="svcMonth" style="width:auto" aria-label="Mes a liquidar"></div>
         <p class="muted">Cada día 5: define el % de cada gasto y de cada persona según su rendimiento. Las propinas se reparten en partes iguales entre quienes tienen % &gt; 0.
-          Las deudas se descuentan del bono hasta <b id="svcCapTxt">Ref 40</b>; lo que pase va a la quincena. Si un mes no se descuentan, quedan pendientes en las cuentas para el siguiente pago.</p>
+          Lo que debe cada persona (su cuenta: consumos, adelantos y daños) se descuenta del bono hasta <b id="svcCapTxt">Ref 40</b>; lo que pase va «A la quincena». Si un mes no se descuenta, queda pendiente en las cuentas para el siguiente pago.</p>
         <div class="kpis" id="svcKpis"></div>
         <div id="svcBar"></div>
         <h3>Gastos que se pagan con el servicio</h3>
@@ -605,6 +611,7 @@
         <h3>Bonos del personal</h3>
         <div id="perfRules" class="perfrules"></div>
         <div class="scroll" id="svcPersonas"></div>
+        <p><button id="svcAddPersona" type="button">+ Persona</button></p>
         <p class="muted" style="font-size:13px">Rendimiento: <b>ventas</b> del mes en el sistema de ventas · <b>días</b> con marca en el equipo de asistencia · velocidad de cocina: próximamente con los cronómetros.</p>
         <p id="svcErr" class="muted" style="color:var(--danger)"></p>
         <div class="row between" id="svcActions"></div>
@@ -621,9 +628,10 @@
       <div class="card">
         <div class="row between"><h2 style="margin:0">Gastos</h2><button class="primary" id="addExp">+ Gasto</button></div>
         <p class="muted"><b>Fijo</b>: se repite cada mes (alquiler, internet). <b>Variable</b>: ocurre una vez (una reparación, una compra).</p>
-        <div class="row"><label for="expMonth" style="margin:0">Variables del mes</label><input type="month" id="expMonth" style="width:auto"></div>
-        <h3>Fijos mensuales</h3><div class="scroll" id="expFixed"></div>
+        <div class="row"><label for="expMonth" style="margin:0">Mes</label><input type="month" id="expMonth" style="width:auto"></div>
+        <h3>Fijos del mes</h3><div class="scroll" id="expFixed"></div>
         <h3>Variables del mes</h3><div class="scroll" id="expVar"></div>
+        <p class="muted" id="expOuts"></p>
       </div>
       <div class="card" id="facCard">
         <div class="row between"><h2 style="margin:0">Facturas de la caja</h2>
@@ -755,7 +763,8 @@
         <h3>Ventas y cobros</h3>
         <div class="grid2">
           <div><label for="sIva">IVA incluido en los precios (%)</label><input id="sIva" type="number" step="0.5" min="0" max="100" inputmode="decimal"></div>
-          <div><label for="sStaff">% del servicio para el personal</label><input id="sStaff" type="number" step="0.5" min="0" max="100" inputmode="decimal"></div>
+          <div><label for="sStaff">% del servicio para el personal (estimado)</label><input id="sStaff" type="number" step="0.5" min="0" max="100" inputmode="decimal">
+            <div class="muted">Se usa solo en los meses sin liquidación del servicio; con liquidación, vale lo que dice ella.</div></div>
           <div><label for="sDeb">Comisión débito (%)</label><input id="sDeb" type="number" step="0.01" min="0" inputmode="decimal"></div>
           <div><label for="sCre">Comisión crédito (%)</label><input id="sCre" type="number" step="0.01" min="0" inputmode="decimal"></div>
           <div><label for="sPm">Comisión pago móvil (%)</label><input id="sPm" type="number" step="0.01" min="0" inputmode="decimal"></div>
@@ -988,7 +997,7 @@
   var S = { areas: [], employees: [], expenses: [], ingredients: [], items: [], dishes: [], cats: [],
             pricing: false, suppliers: [], settings: { auto_apply_pct: 5 }, updates: [], history: [],
             attendance: false, events: [], salesByMonth: {}, itemsByMonth: {}, inventory: false, movsByMonth: {},
-            histDays: undefined, histProducts: null, customers: null };
+            histDays: undefined, histProducts: null, customers: null, pays: [], paidPer: [], outsByMonth: {} };
   function supName(i) {
     var x = i.supplier_id && S.suppliers.find(function (y) { return y.id === i.supplier_id; });
     return x ? x.name : (i.supplier || "");
@@ -1096,13 +1105,17 @@
       opt(sb.from("attendance_events").select("id").limit(1)),
       opt(sb.from("inventory_movements").select("id").limit(1)),
       opt(sb.from("promos").select("*").order("start_time")),
-      opt(sb.from("prep_items").select("*").order("position"))
+      opt(sb.from("prep_items").select("*").order("position")),
+      // Sueldos con su fecha «desde» y las quincenas ya pagadas de cada persona (auditoría del 30/11, G9)
+      opt(sb.from("employee_pay").select("*").order("since")),
+      opt(sb.from("payroll_payments").select("employee_id,period"))
     ]).then(function (r) {
       S.areas = r[0]; S.employees = r[1]; S.expenses = r[2]; S.ingredients = r[3]; S.items = r[4]; S.dishes = r[5]; S.cats = r[6];
       S.prepItems = r[14]; // null: falta ejecutar gestion.sql (sin preparaciones)
       S.pricing = r[7] !== null; S.suppliers = r[7] || []; S.settings = (r[8] || [])[0] || { auto_apply_pct: 5 };
       S.updates = r[9] || []; S.history = r[10] || [];
       S.attendance = r[11] !== null; S.inventory = r[12] !== null; S.promos = r[13];
+      S.pays = r[15] || []; S.paidPer = r[16] || [];
       return Promise.all([loadPeriods(), loadHist(), loadNomina(), loadStations()]);
     }).then(renderAll).catch(fail);
   }
@@ -1167,8 +1180,9 @@
         indTile("Insumos", K.insumos_pct != null ? pct(K.insumos_pct) : "—",
           K.insumos_pct != null ? "de lo vendido · con recetas para el " + nf0.format(num(K.cobertura_pct)) + " % de las ventas" : "faltan recetas o ventas por plato", indCmp(K.insumos_pct, Kb.insumos_pct, "pts", "baja")),
         indTile("Nómina", K.nomina_pct != null ? pct(K.nomina_pct) : "—", money(K.nomina) + " en estos días", indCmp(K.nomina_pct, Kb.nomina_pct, "pts", "baja")),
-        indTile("Gastos", money(K.gastos), "fijos del mes repartidos por día, más los variables" + (num(K.perdidas) ? " · pérdidas de inventario " + money(K.perdidas) : ""), indCmp(K.gastos, Kb.gastos, "ref", "baja")),
-        indTile("Lo que queda", money(K.queda), (K.queda_pct != null ? pct(K.queda_pct) + " de las ventas sin IVA" : "") + ", después de insumos, nómina, gastos y comisiones",
+        indTile("Gastos", money(K.gastos), "fijos del mes repartidos por día, más los variables" + (num(K.salidas) ? " · salidas de caja " + money(K.salidas) + " aparte" : "") +
+          (num(K.perdidas) ? " · pérdidas de inventario " + money(K.perdidas) : ""), indCmp(K.gastos, Kb.gastos, "ref", "baja")),
+        indTile("Lo que queda", money(K.queda), (K.queda_pct != null ? pct(K.queda_pct) + " de las ventas sin IVA" : "") + ", después de insumos, nómina, gastos, salidas de caja y comisiones",
           indCmp(K.queda_pct, Kb.queda_pct, "pts", "sube"), num(K.queda) < 0)]) +
       indGroup("Servicio", [
         indTile("Tiempo de cocina", S2.cocina_min != null ? nf1.format(num(S2.cocina_min)) + " min" : "—",
@@ -1392,7 +1406,10 @@
     if (!$("svcMonth").value) $("svcMonth").value = prevMonth();
     return Promise.all([q(sb.rpc("svc_monthly")), q(sb.rpc("svc_tabs"))]).then(function (r) {
       $("svcSetup").classList.add("hidden"); SV.months = r[0] || []; SV.tabs = r[1] || [];
-      drawSvcMonths(); drawSvcTabs(); return openSvcMonth($("svcMonth").value);
+      drawSvcMonths(); drawSvcTabs(); renderResumen(); drawSalesKpis();   // la parte del personal sale de la liquidación de cada mes (G12)
+      // con cambios sin guardar, la liquidación abierta no se recarga: se perderían los % escritos (G13)
+      if (SV.dirty && SV.data && String(SV.data.month).slice(0, 7) === $("svcMonth").value) return;
+      return openSvcMonth($("svcMonth").value);
     }).catch(function (e) { if (/svc_|function/.test(e && e.message || "")) $("svcSetup").classList.remove("hidden"); else fail(e); });
   }
   function svcOf(x) { return x.service_manual != null ? num(x.service_manual) : num(x.service_hist) + num(x.service_pos); }
@@ -1405,13 +1422,20 @@
           (x.status === "liquidado" ? '<span class="pill" style="color:var(--ok)">Liquidado ✓</span>' : x.status === "borrador" ? "Borrador" : '<span class="muted">—</span>') + "</td></tr>";
       }).join("") + "</tbody></table>" + (SV.months.length > 13 && !SV.all ? '<p><button id="svcAll">Ver los ' + SV.months.length + " meses</button></p>" : "");
   }
+  // Cambiar de mes con cambios sin guardar: pregunta antes de descartarlos (G13)
+  function svcCambiarMes(ym) {
+    if (SV.dirty && SV.data && String(SV.data.month).slice(0, 7) !== ym && !confirm("Tienes cambios sin guardar en la liquidación de " + svLabel(String(SV.data.month)) + ". ¿Descartarlos?")) {
+      $("svcMonth").value = String(SV.data.month).slice(0, 7); return false;
+    }
+    $("svcMonth").value = ym; SV.dirty = false; openSvcMonth(ym); return true;
+  }
   $("svcMonths").addEventListener("click", function (e) {
-    if (e.target.id === "svcAll") { SV.all = true; drawSvcMonths(); return; } var tr = e.target.closest("[data-svm]"); if (!tr) return; $("svcMonth").value = tr.dataset.svm; openSvcMonth(tr.dataset.svm); $("svcLiq").scrollIntoView({ behavior: "smooth" }); });
-  $("svcMonth").addEventListener("change", function () { openSvcMonth(this.value); });
+    if (e.target.id === "svcAll") { SV.all = true; drawSvcMonths(); return; } var tr = e.target.closest("[data-svm]"); if (!tr) return; if (svcCambiarMes(tr.dataset.svm)) $("svcLiq").scrollIntoView({ behavior: "smooth" }); });
+  $("svcMonth").addEventListener("change", function () { svcCambiarMes(this.value); });
   function openSvcMonth(ym) {
     if (!ym) return Promise.resolve();
     return Promise.all([q(sb.rpc("svc_month", { p_month: ym + "-01" })), q(sb.rpc("perf_month", { p_month: ym + "-01" })).catch(function () { return null; })])
-      .then(function (r) { SV.data = r[0]; SV.raw = {}; SV.perf = {}; SV.perfInfo = r[1];
+      .then(function (r) { SV.data = r[0]; SV.raw = {}; SV.dirty = false; SV.perf = {}; SV.perfInfo = r[1];
         ((r[1] && r[1].people) || []).forEach(function (p) { SV.perf[p.employee_id] = p; }); drawSvcLiq(); }).catch(fail);
   }
   function svcCalc() {
@@ -1452,9 +1476,11 @@
   $("perfRules").addEventListener("click", function (e) {
     if (e.target.id === "perfSave") {
       var rules = {}; document.querySelectorAll("#perfRules [data-rule]").forEach(function (i) { if (i.value.trim() !== "") rules[i.dataset.rule] = Math.max(0, Math.round(num(i.value))); });
-      q(sb.rpc("perf_rules_save", { p_rules: rules, p_break_minutes: Math.round(num($("brkMin").value)) || null })).then(function () { toast("Reglas guardadas"); return openSvcMonth($("svcMonth").value); }).catch(fail);
+      q(sb.rpc("perf_rules_save", { p_rules: rules, p_break_minutes: Math.round(num($("brkMin").value)) || null })).then(function () {
+        toast("Reglas guardadas"); return q(sb.rpc("perf_month", { p_month: String(SV.data.month).slice(0, 10) }));
+      }).then(function (pm) { svcReadForm(); SV.raw = {}; SV.perfInfo = pm; SV.perf = {}; ((pm && pm.people) || []).forEach(function (x) { SV.perf[x.employee_id] = x; }); drawSvcLiq(); }).catch(fail);
     } else if (e.target.id === "perfZero") {
-      svcReadForm(); SV.raw = {};
+      svcReadForm(); SV.raw = {}; SV.dirty = true;
       SV.data.lines.forEach(function (l) { var p = l.employee_id && SV.perf[l.employee_id]; if (p && !p.ok) l.pct = 0; });
       drawSvcLiq(); toast("Listo: revisa y reparte lo que qued\u00f3 sin asignar");
     }
@@ -1487,23 +1513,28 @@
         '></td><td class="n">' + money(l.c.bonus) + '</td><td class="n">' + bsOf(l.c.bonus, k.rate) + "</td><td>" + (k.closed ? "" : '<button class="danger delg" title="Quitar">✕</button>') + "</td></tr>"; }).join("") +
       '<tr class="total"><td>Total gastos</td><td class="n">' + nf2.format(g.reduce(function (a, l) { return a + num(l.pct); }, 0)) + ' %</td><td class="n">' + money(g.reduce(function (a, l) { return a + l.c.bonus; }, 0)) + "</td><td></td><td></td></tr></tbody></table>";
     var tot = { bonus: 0, tip: 0, fb: 0, tp: 0, pay: 0 };
-    $("svcPersonas").innerHTML = '<table class="tbl"><thead><tr><th>Persona</th><th class="n">Ventas</th><th class="n">Días</th><th>Rendimiento</th><th class="n">%</th><th class="n">Bono</th><th class="n">Propina</th><th class="n">Deuda + daños</th><th class="n">Del bono</th><th class="n">A nómina</th><th class="n">A pagar</th><th class="n">En Bs</th></tr></thead><tbody>' +
+    $("svcPersonas").innerHTML = '<table class="tbl"><thead><tr><th>Persona</th><th class="n">Ventas</th><th class="n">Días</th><th>Rendimiento</th><th class="n">%</th><th class="n">Bono</th><th class="n">Propina</th><th class="n">Debe (su cuenta)</th><th class="n">Del bono</th><th class="n">A la quincena</th><th class="n">A pagar</th><th class="n">En Bs</th></tr></thead><tbody>' +
       pe.map(function (l) {
         ["bonus", "tip", "fb", "tp", "pay"].forEach(function (x) { tot[x] += l.c[x]; });
-        return '<tr data-line="' + d.lines.indexOf(l) + '"' + (l.active === false ? ' class="off"' : "") + '><td><b>' + esc(l.alias || l.label) + '</b><div class="muted" style="font-size:12px">' + esc(l.label) + (l.job ? " · " + esc(l.job) : "") + "</div></td>" +
+        return '<tr data-line="' + d.lines.indexOf(l) + '"' + (l.active === false ? ' class="off"' : "") + '><td><b>' + esc(l.alias || l.label) + '</b><div class="muted" style="font-size:12px">' + esc(l.label) + (l.job ? " · " + esc(l.job) : "") + "</div>" +
+          (l.active === false ? '<span class="pill warn">ya no trabaja aquí' + (l.salio ? " · salió el " + ddmm(l.salio) : "") + "</span>" : l.entro ? '<span class="pill">entró el ' + ddmm(l.entro) + "</span>" : "") + "</td>" +
           '<td class="n">' + (l.sales != null ? money(l.sales) : '<span class="muted">—</span>') + '</td><td class="n">' + (num(l.days) || '<span class="muted">—</span>') + "</td>" + perfCell(l) +
           '<td class="n"><input class="pct n" inputmode="decimal" style="width:70px" value="' + esc(rv("p" + d.lines.indexOf(l), num(l.pct))) + '"' + dis + "></td>" +
           '<td class="n">' + money(l.c.bonus) + '</td><td class="n">' + money(l.c.tip) + '</td>' +
-          '<td class="n">' + money(l.c.debt) + '<div><input class="dmg n" inputmode="decimal" placeholder="daños" title="Daños del mes" style="width:70px;margin-top:4px" value="' + esc(rv("d" + d.lines.indexOf(l), num(l.damages) ? num(l.damages) : "")) + '"' + dis + "></div></td>" +
+          '<td class="n">' + money(l.c.debt) + (num(l.damages) ? '<div class="muted" style="font-size:12px">con ' + money(l.damages) + " de daños</div>" : "") + "</td>" +
           '<td class="n">' + (l.c.fb ? "−" + money(l.c.fb) : "—") + '</td><td class="n" style="color:' + (l.c.tp ? "var(--danger)" : "inherit") + '">' + (l.c.tp ? money(l.c.tp) : l.c.debt - l.c.fb > 0.004 ? '<span class="muted">queda ' + money(l.c.debt - l.c.fb) + "</span>" : "—") + "</td>" +
           '<td class="n"><b>' + money(l.c.pay) + '</b></td><td class="n">' + bsOf(l.c.pay, k.rate) + "</td></tr>";
       }).join("") +
       '<tr class="total"><td>Total personal</td><td></td><td></td><td></td><td class="n">' + nf2.format(pe.reduce(function (a, l) { return a + num(l.pct); }, 0)) + ' %</td><td class="n">' + money(tot.bonus) + '</td><td class="n">' + money(tot.tip) +
       '</td><td></td><td class="n">−' + money(tot.fb) + '</td><td class="n">' + money(tot.tp) + '</td><td class="n"><b>' + money(tot.pay) + '</b></td><td class="n">' + bsOf(tot.pay, k.rate) + "</td></tr></tbody></table>";
-    $("svcAddGasto").hidden = k.closed; drawPerfRules(k.closed);
+    $("svcAddGasto").hidden = k.closed; $("svcAddPersona").hidden = k.closed; drawPerfRules(k.closed);
+    // un mes se liquida cuando ya terminó (G5); lo escrito y sin guardar se avisa (G13)
+    var ym = String(d.month).slice(0, 7), enCurso = ym >= ymNow(), fin = masDias(monthBounds(ym).to, 1);
     $("svcActions").innerHTML = k.closed
       ? '<span class="muted">Liquidado el ' + new Date(i.closed_at).toLocaleString("es-VE") + " por " + esc(i.closed_by) + '</span><span class="row"><button id="svcPrint">Imprimir</button><button class="danger" id="svcReopen">Reabrir' + (k.ded ? " (deshace los descuentos)" : "") + "</button></span>"
-      : '<button id="svcSave">Guardar borrador</button><span class="row"><button id="svcPrint">Imprimir</button><button class="primary" id="svcClose">' + (k.ded ? "Liquidar y descontar deudas" : "Liquidar sin descontar deudas") + "</button></span>";
+      : '<span class="row"><button id="svcSave">Guardar borrador</button>' + (SV.dirty ? '<span style="color:var(--warn);font-weight:700">Cambios sin guardar</span>' : "") + "</span>" +
+        '<span class="row"><button id="svcPrint">Imprimir</button>' + (enCurso ? '<span class="muted">Se liquida cuando termine el mes (desde el ' + ddmm(fin) + ")</span>"
+          : '<button class="primary" id="svcClose">' + (k.ded ? "Liquidar y descontar deudas" : "Liquidar sin descontar deudas") + "</button>") + "</span>";
   }
   function svcReadForm() {
     var d = SV.data, i = d.info || (d.info = {});
@@ -1523,11 +1554,11 @@
     var el = key && document.querySelector(key);
     if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (e) { /* nada */ } }
   }
-  $("svcLiq").addEventListener("input", function (e) { if (e.target.matches("input:not([type=month])") && !e.target.closest("#perfRules")) { svcReadForm(); svcRedraw(); } });
+  $("svcLiq").addEventListener("input", function (e) { if (e.target.matches("input:not([type=month])") && !e.target.closest("#perfRules")) { SV.dirty = true; svcReadForm(); svcRedraw(); } });
   $("svcLiq").addEventListener("click", function (e) {
     var id = e.target.id, d = SV.data;
     if (id === "svcFill" || id === "svcZero") {
-      svcReadForm(); SV.raw = {};
+      svcReadForm(); SV.raw = {}; SV.dirty = true;
       var people = d.lines.filter(function (l) { return l.kind === "persona" && l.active !== false; });
       if (id === "svcZero") d.lines.forEach(function (l) { if (l.kind === "persona") l.pct = 0; });
       else if (people.length) {
@@ -1536,8 +1567,23 @@
       }
       drawSvcLiq(); return;
     }
-    if (e.target.classList.contains("delg")) { svcReadForm(); SV.raw = {}; d.lines.splice(Number(e.target.closest("[data-line]").dataset.line), 1); drawSvcLiq(); return; }
-    if (id === "svcAddGasto") { svcReadForm(); SV.raw = {}; d.lines.push({ kind: "gasto", label: "Nuevo gasto", pct: 0 }); drawSvcLiq(); return; }
+    if (e.target.classList.contains("delg")) { svcReadForm(); SV.raw = {}; SV.dirty = true; d.lines.splice(Number(e.target.closest("[data-line]").dataset.line), 1); drawSvcLiq(); return; }
+    if (id === "svcAddGasto") { svcReadForm(); SV.raw = {}; SV.dirty = true; d.lines.push({ kind: "gasto", label: "Nuevo gasto", pct: 0 }); drawSvcLiq(); return; }
+    // «+ Persona»: quien no está en la liquidación (entró después de abrirla, o ya no trabaja aquí) entra con 0 % (G8)
+    if (id === "svcAddPersona") {
+      svcReadForm(); SV.raw = {};
+      var ya = d.lines.map(function (l) { return l.employee_id; }), libres = (d.employees || []).filter(function (x) { return ya.indexOf(x.id) < 0; });
+      if (!libres.length) { toast("Todo el personal ya está en la liquidación"); return; }
+      openForm({ title: "+ Persona en la liquidación de " + svLabel(String(d.month)), values: { employee_id: libres[0].id }, noRefresh: true,
+        fields: [{ k: "employee_id", label: "Persona", type: "select", full: true, options: libres.map(function (x) { return [x.id, x.name + (x.active === false ? " (ya no trabaja aquí)" : "")]; }) }],
+        extra: '<p class="muted">Entra con 0 %: ponle su porcentaje y guarda el borrador.</p>',
+        onSave: function (v) {
+          var x = libres.find(function (y) { return y.id === Number(v.employee_id); }), t = (SV.tabs || []).find(function (y) { return y.id === x.id; });
+          d.lines.push({ kind: "persona", employee_id: x.id, label: x.name, alias: x.name, active: x.active !== false, salio: x.salio || null, pct: 0, damages: 0, debt_now: t ? num(t.balance) : 0 });
+          SV.dirty = true; drawSvcLiq(); return Promise.resolve();
+        } });
+      return;
+    }
     if (id === "svcPrint") { window.print(); return; }
     if (id === "svcSave" || id === "svcClose") {
       svcReadForm(); $("svcErr").textContent = "";
@@ -1550,30 +1596,84 @@
         if (!confirm("¿Liquidar " + svLabel(String(d.month)) + "? " + (k.ded ? "Se descontarán las deudas de las cuentas del personal (hasta Ref " + nf2.format(k.cap) + " del bono; " + (k.rtp ? "el resto pasa a la quincena)." : "lo que no alcance queda pendiente en la cuenta).") : "Se paga el bono completo y las deudas quedan pendientes en las cuentas."))) return;
         p = p.then(function () { return q(sb.rpc("svc_month_close", { p_month: String(d.month) })); });
       }
-      p.then(function () { toast(id === "svcClose" ? "Mes liquidado" : "Borrador guardado"); return loadServicio(); }).catch(function (e2) { $("svcErr").textContent = e2.message || String(e2); });
+      p.then(function () { SV.dirty = false; toast(id === "svcClose" ? "Mes liquidado" : "Borrador guardado"); return loadServicio(); }).catch(function (e2) { $("svcErr").textContent = e2.message || String(e2); });
     }
     if (id === "svcReopen") {
-      if (!confirm("¿Reabrir? Se deshacen los descuentos que se registraron en las cuentas.")) return;
+      if (!confirm("¿Reabrir? Se deshacen los descuentos que se registraron en las cuentas. Si lo que pasó «A la quincena» ya se descontó en una quincena pagada, no se puede (se cobraría dos veces).")) return;
       q(sb.rpc("svc_month_reopen", { p_month: String(d.month) })).then(function () { toast("Reabierto"); return loadServicio(); }).catch(fail);
     }
   });
-  var SV_KIND = { saldo_inicial: "Saldo inicial", consumo: "Consumo", abono: "Abono", descuento_bono: "Descuento del bono", descuento_nomina: "A nómina", ajuste: "Ajuste" };
+  // Equipo › Cuentas: el único lugar para adelantos y daños (G14), con los mismos nombres en todas las pantallas; un
+  // movimiento mal anotado se anula con su motivo (G6) y «A la quincena» dice en qué quincena se descuenta (G3)
+  var SV_KIND = { saldo_inicial: "Saldo inicial", consumo: "Consumo", adelanto: "Adelanto", dano: "Daño", abono: "Abono", descuento_bono: "Descontado del bono",
+    descuento_nomina: "A la quincena", ajuste: "Ajuste", no_alcanzo: "No alcanzó la quincena", anulacion: "Anulación" };
   function drawSvcTabs() {
     $("svcTabs").innerHTML = '<table class="tbl"><thead><tr><th>Persona</th><th class="n">Saldo</th><th class="n">Tope</th><th>Últimos movimientos</th><th></th></tr></thead><tbody>' +
       SV.tabs.map(function (t) {
-        return '<tr' + (t.active ? "" : ' class="off"') + '><td><b>' + esc(t.alias) + '</b><div class="muted" style="font-size:12px">' + esc(t.name) + (t.active ? "" : " · inactivo") + '</div></td><td class="n"><b style="color:' + (num(t.balance) > num(t.limit) ? "var(--danger)" : "inherit") + '">' + money(t.balance) +
+        return '<tr' + (t.active ? "" : ' class="off"') + '><td><b>' + esc(t.alias) + '</b><div class="muted" style="font-size:12px">' + esc(t.name) + (t.active ? "" : " · inactivo" + (t.salio ? ", salió el " + ddmm(t.salio) : "")) + '</div></td><td class="n"><b style="color:' + (num(t.balance) > num(t.limit) ? "var(--danger)" : "inherit") + '">' + money(t.balance) +
           '</b></td><td class="n">' + money(t.limit) + '</td><td style="font-size:12px">' + (t.moves || []).slice(0, 4).map(function (m) {
-            return new Date(m.at).toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit" }) + " · " + SV_KIND[m.kind] + " " + (num(m.amount) > 0 ? "+" : "") + nf2.format(num(m.amount)) + (m.note ? " · " + esc(m.note) : "");
-          }).join("<br>") + '</td><td><button data-tabmove="' + t.id + '">+ Movimiento</button></td></tr>';
+            return new Date(m.at).toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit" }) + " · " + esc(SV_KIND[m.kind] || m.kind) + " " + (num(m.amount) > 0 ? "+" : "") + nf2.format(num(m.amount)) +
+              (m.voided_at ? " (anulado)" : "") + (m.note ? " · " + esc(m.note) : "");
+          }).join("<br>") + '</td><td><div class="row" style="flex-wrap:nowrap"><button data-tabmove="' + t.id + '">+ Movimiento</button><button data-tabver="' + t.id + '">Ver cuenta</button></div></td></tr>';
       }).join("") + "</tbody></table>";
   }
+  function tabMoveForm(t, kind) {
+    var e = S.employees.find(function (x) { return x.id === t.id; }) || {}, cur = q0(hoyCcs());
+    var pagada = function (d) { return (S.paidPer || []).some(function (p) { return p.employee_id === t.id && String(p.period).slice(0, 10) === d; }); };
+    var qs = [[cur, "la de hoy"], [q0(masDias(cur, -1)), "la que terminó, si todavía no se la pagaste"], [q0(masDias(q1(cur), 1)), "la próxima"]]
+      .filter(function (x) { return !pagada(x[0]) && trabaja(e, x[0], q1(x[0])); })
+      .map(function (x) { return [x[0], "Del " + Number(x[0].slice(8)) + " al " + ddmm(q1(x[0])) + " (" + x[1] + ")"]; });
+    openForm({ title: "Cuenta de " + t.alias + " · " + (num(t.balance) >= 0 ? "debe " + money(t.balance) : "a favor " + money(-num(t.balance))), values: { kind: kind || "abono", period: qs.length ? qs[0][0] : "" },
+      fields: [{ k: "kind", label: "Tipo", type: "select", options: [["abono", "Abono (pagó)"], ["adelanto", "Adelanto (se le dio dinero)"], ["dano", "Daño (rompió o perdió algo)"], ["consumo", "Consumo"],
+                 ["descuento_nomina", "A la quincena (se le descuenta al pagarle)"], ["saldo_inicial", "Saldo inicial / deuda vieja"], ["ajuste", "Ajuste (+ suma / − resta)"]] },
+               { k: "amount", label: "Monto (" + PFX + ")", type: "number", step: "0.01", neg: true, req: true },
+               { k: "period", label: "¿En qué quincena se le descuenta?", type: "select", full: true, hidden: true, options: qs.length ? qs : [["", "No tiene quincena por cobrar"]] },
+               { k: "note", label: "Nota", full: true }],
+      extra: '<p class="muted" id="tabHint"></p>',
+      onInput: function () {
+        var k = $("f_kind").value; $("f_period").parentNode.hidden = k !== "descuento_nomina";
+        $("tabHint").textContent = k === "descuento_nomina" ? "Pasa de su cuenta a la quincena: se le descuenta al pagarle (como máximo lo que debe)." : k === "ajuste" ? "Positivo suma a lo que debe; negativo (−) resta." :
+          k === "adelanto" || k === "dano" ? "Queda en su cuenta: se descuenta del bono del servicio (hasta el tope) o «A la quincena»." : "";
+      },
+      validate: function (v) {
+        if (!num(v.amount)) return "Escribe el monto.";
+        if (v.kind !== "ajuste" && v.amount < 0) return "Solo el ajuste puede ser negativo (resta).";
+        if (v.kind === "descuento_nomina" && !v.period) return t.alias + " no tiene quincena por cobrar: la deuda queda en su cuenta.";
+      },
+      onSave: function (v) { return q(sb.rpc("svc_tab_move", { p_emp: t.id, p_kind: v.kind, p_amount: num(v.amount), p_note: v.note || "", p_period: v.kind === "descuento_nomina" ? v.period : null })).then(loadServicio); } });
+  }
+  // La cuenta completa de una persona: cada movimiento, quién lo anotó y, si está mal, «Anular» con su motivo
+  var TAB_VER = null;
+  function tabVer(id) {
+    var t = SV.tabs.find(function (x) { return x.id === id; }); if (!t) return;
+    TAB_VER = id;
+    $("dlgTitle").textContent = "Cuenta de " + t.alias + " · " + (num(t.balance) >= 0 ? "debe " + money(t.balance) : "a favor " + money(-num(t.balance)));
+    $("dlgFields").innerHTML = (t.moves || []).length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Fecha</th><th>Movimiento</th><th class="n">Monto</th><th></th></tr></thead><tbody>' +
+      t.moves.map(function (m) {
+        return "<tr" + (m.voided_at ? ' class="anulado"' : "") + "><td>" + esc(new Date(m.at).toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit", year: "2-digit" })) + "</td><td><b>" + esc(SV_KIND[m.kind] || m.kind) + "</b>" +
+          (m.kind === "descuento_nomina" && m.period ? ' <span class="muted">quincena del ' + ddmm(m.period) + "</span>" : "") +
+          (m.note ? '<div class="muted">' + esc(m.note) + "</div>" : "") + (m.by ? '<div class="muted">' + esc(m.by) + "</div>" : "") +
+          (m.voided_at ? '<div class="muted" style="color:var(--danger)">Anulado: ' + esc(m.void_reason || "") + (m.voided_by ? " · " + esc(m.voided_by) : "") + "</div>" : "") +
+          '</td><td class="n"><span class="monto">' + (num(m.amount) > 0 ? "+" : "") + money(m.amount) + '</span></td><td class="n">' +
+          (m.puede_anular ? '<button type="button" class="small danger" data-anular="' + m.id + '">Anular</button>' : "") + "</td></tr>";
+      }).join("") + '</tbody></table></div><p class="muted">Anular deja el movimiento a la vista, tachado y con su motivo, y lo compensa en la cuenta. Queda en la auditoría.</p>'
+      : '<p class="muted">Sin movimientos.</p>';
+    form = { fields: [], onSave: function () { return Promise.resolve(); } };
+    show("dlgDelete", false); $("dlgFields").oninput = null; $("dlgErr").textContent = "";
+    $("dlgForm").querySelector('button[type="submit"]').hidden = true; $("dlgCancel").textContent = "Cerrar";
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  function anularMovimiento(id) {
+    var why = prompt("¿Por qué se anula este movimiento? (queda en la auditoría con tu nombre)");
+    if (why == null) return;
+    if (why.trim().length < 3) { toast("Escribe el motivo de la anulación"); return; }
+    q(sb.rpc("svc_tab_anular", { p_move: id, p_reason: why.trim() })).then(function () { toast("Anulado"); return loadServicio(); })
+      .then(function () { if (TAB_VER != null && $("dlg").open) tabVer(TAB_VER); }).catch(fail);
+  }
   $("svcTabs").addEventListener("click", function (e) {
+    var v = e.target.closest("[data-tabver]"); if (v) { tabVer(Number(v.dataset.tabver)); return; }
     var b = e.target.closest("[data-tabmove]"); if (!b) return; var t = SV.tabs.find(function (x) { return x.id === Number(b.dataset.tabmove); });
-    openForm({ title: "Cuenta de " + t.alias + " · saldo " + money(t.balance), values: { kind: "abono" },
-      fields: [{ k: "kind", label: "Tipo", type: "select", options: [["abono", "Abono (pagó)"], ["descuento_nomina", "Descontado en nómina"], ["consumo", "Consumo"], ["saldo_inicial", "Saldo inicial / deuda vieja"], ["ajuste", "Ajuste (+ suma / − resta)"]] },
-               { k: "amount", label: "Monto (" + PFX + ")", type: "number", step: "0.01", req: true }, { k: "note", label: "Nota", full: true }],
-      validate: function (v) { if (!num(v.amount)) return "Escribe el monto."; },
-      onSave: function (v) { return q(sb.rpc("svc_tab_move", { p_emp: t.id, p_kind: v.kind, p_amount: num(v.amount), p_note: v.note || "" })).then(loadServicio); } });
+    tabMoveForm(t);
   });
 
   // ---------------------------------------------------------------- Avisos al personal (con confirmación de lectura)
@@ -1715,8 +1815,47 @@
 
   // ---------------------------------------------------------------- Cálculos
   function ivaF() { return 1 + num(S.settings.iva_pct != null ? S.settings.iva_pct : 16) / 100; } // precios con IVA → ÷ ivaF() = sin IVA
-  function empMonthly(e) { return e.active ? num(e.pay_quincena) * 2 + num(e.monthly_extra) : 0; }
+  // Quincenas (auditoría del 30/11, G1, G2 y G9), con las mismas reglas que la base (nomina.sql): se trabaja desde la fecha de
+  // ingreso y hasta la de salida; el sueldo de cada quincena es el que valía ese día (historial con fecha «desde»).
+  function q0(d) { d = String(d).slice(0, 10); return d.slice(0, 8) + (Number(d.slice(8, 10)) >= 16 ? "16" : "01"); }
+  function q1(d) { d = q0(d); return d.slice(8) === "01" ? d.slice(0, 8) + "15" : monthBounds(d.slice(0, 7)).to; }
+  function difDias(a, b) { return Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5); }
+  function masDias(d, n) { var x = new Date(String(d).slice(0, 10) + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+  function ddmm(d) { return String(d).slice(8, 10) + "/" + String(d).slice(5, 7); }
+  function trabaja(e, d0, d1) { return (!e.start_date || e.start_date <= d1) && (!e.end_date || e.end_date >= d0) && (!!e.active || !!e.end_date); }
+  function sueldoEn(e, d) {
+    var h = (S.pays || []).filter(function (p) { return p.employee_id === e.id; }).sort(function (a, b) { return a.since < b.since ? -1 : 1; });
+    if (!h.length) return { pay: num(e.pay_quincena), extra: num(e.monthly_extra) };
+    var x = h.filter(function (p) { return String(p.since).slice(0, 10) <= d; }).pop() || h[0];
+    return { pay: num(x.pay_quincena), extra: num(x.monthly_extra) };
+  }
+  function quincenaDe(e, d0) {   // lo que le toca en la quincena que empieza en d0 por los días que trabajó
+    d0 = q0(d0); var d1 = q1(d0), de = difDias(d0, d1) + 1, s = sueldoEn(e, d0);
+    if (!trabaja(e, d0, d1)) return { trabaja: false, dias: 0, de: de, base: 0, sueldo: s.pay, extra: s.extra };
+    var f = e.start_date && e.start_date > d0 ? e.start_date : d0, t = e.end_date && e.end_date < d1 ? e.end_date : d1, n = Math.max(difDias(f, t) + 1, 0);
+    return { trabaja: true, dias: n, de: de, sueldo: s.pay, extra: s.extra, base: n >= de ? s.pay : Math.round(s.pay * n / de * 100) / 100 };
+  }
+  // Costo de una persona en el mes: sus dos quincenas por los días trabajados y la mitad del bono al mes en cada una
+  function empMonthly(e, ym) {
+    ym = ym || ymNow(); var t = 0;
+    [ym + "-01", ym + "-16"].forEach(function (d0) { var x = quincenaDe(e, d0); if (x.trabaja) t += x.base + Math.round(x.extra / 2 * x.dias / x.de * 100) / 100; });
+    return t;
+  }
   function inMonth(x, ym) { return String(x.expense_date || "").slice(0, 7) === ym; }
+  // Gasto fijo que se paga en el mes (desde y hasta qué mes, G9)
+  function fijoEnMes(x, ym) { var m = ym + "-01"; return x.kind === "fijo" && (!x.since || String(x.since).slice(0, 10) <= m) && (!x.until || String(x.until).slice(0, 10) >= m); }
+  function mesTxt(d) { return d ? String(d).slice(5, 7) + "/" + String(d).slice(0, 4) : ""; }
+  // Salidas de caja del mes (lo que salió de la gaveta), en Ref (G11)
+  function salidasMes(ym) { return (S.outsByMonth[ym] || []).reduce(function (t, p) { return t - num(p.amount_ref); }, 0); }
+  // Parte del servicio del mes que es del personal (G12): la de su liquidación (ya liquidada: lo que se les dio) o su
+  // borrador; si el mes no tiene, el % de Ajustes como estimado. Inicio y el Excel usan la misma regla.
+  function staffShare(ym, service) {
+    var m = (SV.months || []).find(function (x) { return String(x.month).slice(0, 7) === ym; }), aj = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15);
+    if (m && m.status === "liquidado" && m.staff_ref != null) return { staff: num(m.staff_ref), pct: service ? num(m.staff_ref) / service * 100 : num(m.staff_pct), fuente: "liquidado",
+      txt: "según la liquidación de " + svLabel(ym).toLowerCase() };
+    if (m && m.status && m.staff_pct != null) return { staff: service * num(m.staff_pct) / 100, pct: num(m.staff_pct), fuente: "borrador", txt: "según el borrador de la liquidación de " + svLabel(ym).toLowerCase() };
+    return { staff: service * aj / 100, pct: aj, fuente: "ajustes", txt: "estimado con el % de Ajustes: el mes no tiene liquidación" };
+  }
   function recipeCost(dishId, variant) {
     var lines = S.items.filter(function (l) { return l.dish_id === dishId && (l.variant || "") === (variant || ""); });
     if (!lines.length) return null;
@@ -1752,22 +1891,23 @@
     var rows = S.areas.map(function (a) { return { id: a.id, name: a.name, nom: 0, fix: 0, vari: 0 }; });
     var none = { id: null, name: "Sin área", nom: 0, fix: 0, vari: 0 };
     function rowFor(id) { return rows.find(function (r) { return r.id === id; }) || none; }
-    S.employees.forEach(function (e) { rowFor(e.area_id).nom += empMonthly(e); });
+    S.employees.forEach(function (e) { rowFor(e.area_id).nom += empMonthly(e, ym); });   // los sueldos de ese mes, por los días trabajados (G9)
     S.expenses.forEach(function (x) {
-      if (x.kind === "fijo") rowFor(x.area_id).fix += num(x.amount);
+      if (x.kind === "fijo") { if (fijoEnMes(x, ym)) rowFor(x.area_id).fix += num(x.amount); }   // los fijos que se pagaban ese mes (G9)
       else if (inMonth(x, ym)) rowFor(x.area_id).vari += num(x.amount);
     });
     if (none.nom || none.fix || none.vari) rows.push(none);
     var T = rows.reduce(function (s, r) { s.nom += r.nom; s.fix += r.fix; s.vari += r.vari; return s; }, { nom: 0, fix: 0, vari: 0 });
     var total = T.nom + T.fix + T.vari;
-    var V = S.attendance && (S.salesByMonth[ym] || []).length ? salesStats(ym) : null, LL = S.inventory ? lossStats(ym) : { merma: 0, faltante: 0 };
-    var res = V ? V.net + V.serviceLocal - V.fees - V.foodCost - total - LL.merma - LL.faltante : 0;
+    var V = S.attendance && (S.salesByMonth[ym] || []).length ? salesStats(ym) : null, LL = S.inventory ? lossStats(ym) : { merma: 0, faltante: 0 }, SAL = salidasMes(ym);
+    var res = V ? V.net + V.serviceLocal - V.fees - V.foodCost - total - LL.merma - LL.faltante - SAL : 0;
     $("kpis").innerHTML = (V ? '<div class="kpi main"><span>Utilidad neta estimada</span><b style="color:' + (res >= 0 ? "var(--ok)" : "var(--danger)") + '">' + money(res) + "</b><span>la última línea del estado de resultados</span></div>" +
         '<div class="kpi"><span>Ventas del mes</span><b>' + money(V.total) + "</b><span>con IVA, sin el servicio</span></div>" : "") +
       '<div class="kpi' + (V ? "" : " main") + '"><span>Costo del mes</span><b>' + money(total) + "</b><span>nómina + gastos fijos + variables</span></div>" +
       '<div class="kpi"><span>Nómina</span><b>' + money(T.nom) + "</b></div>" +
       '<div class="kpi"><span>Gastos fijos</span><b>' + money(T.fix) + "</b></div>" +
-      '<div class="kpi"><span>Gastos variables</span><b>' + money(T.vari) + "</b></div>";
+      '<div class="kpi"><span>Gastos variables</span><b>' + money(T.vari) + "</b></div>" +
+      '<div class="kpi"><span>Salidas de caja</span><b>' + money(SAL) + "</b><span>lo que salió de la gaveta</span></div>";
     $("byArea").innerHTML = '<table class="tbl"><thead><tr><th>Área</th><th class="n hide-sm">Nómina</th><th class="n hide-sm">Fijos</th><th class="n hide-sm">Variables</th><th class="n">Total</th><th class="hide-sm">% del total</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var t = r.nom + r.fix + r.vari, p = total ? t / total * 100 : 0;
@@ -1812,9 +1952,10 @@
       if (f.type === "select") input = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(v == null ? "" : v) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>";
       else if (f.type === "check") return '<label class="row"' + full + '><input type="checkbox" id="' + id + '"' + (v ? " checked" : "") + "> " + esc(f.label) + "</label>";
       else if (f.type === "area") input = '<textarea id="' + id + '">' + esc(v || "") + "</textarea>";
-      else input = '<input id="' + id + '" type="' + (f.type || "text") + '"' + (f.step ? ' step="' + f.step + '" min="0" inputmode="decimal"' : "") + (f.req ? " required" : "") +
+      // neg: el número puede ser negativo (los ajustes que restan, auditoría del 30/11 G6): sin mínimo
+      else input = '<input id="' + id + '" type="' + (f.type || "text") + '"' + (f.step ? ' step="' + f.step + '"' + (f.neg ? "" : ' min="0" inputmode="decimal"') : "") + (f.req ? " required" : "") +
         (f.ph ? ' placeholder="' + esc(f.ph) + '"' : "") + ' value="' + esc(v == null ? "" : v) + '">';
-      return "<div" + full + '><label for="' + id + '">' + esc(f.label) + "</label>" + input + (f.hint ? '<div class="muted">' + esc(f.hint) + "</div>" : "") + "</div>";
+      return "<div" + full + (f.hidden ? " hidden" : "") + '><label for="' + id + '">' + esc(f.label) + "</label>" + input + (f.hint ? '<div class="muted">' + esc(f.hint) + "</div>" : "") + "</div>";
     }).join("") + "</div>" + (cfg.extra || "");
     // readOnly: solo para ver (p. ej. un día de ventas que llenó la caja)
     if (cfg.readOnly) $("dlgFields").querySelectorAll("input, select, textarea").forEach(function (x) { x.disabled = true; });
@@ -1842,11 +1983,11 @@
     if (err) { $("dlgErr").textContent = err; return; }
     dlgBusy(true);
     // si mientras guardaba se cerró y se abrió otro formulario, no se toca el nuevo
-    form.onSave(v).then(function () { if (form !== cfg) return refresh(); dlgBusy(false); $("dlg").close(); toast("Guardado"); return refresh(); })
+    form.onSave(v).then(function () { if (form !== cfg) return cfg.noRefresh ? null : refresh(); dlgBusy(false); $("dlg").close(); toast("Guardado"); return cfg.noRefresh ? null : refresh(); })
       .catch(function (er) { if (form !== cfg) return fail(er); dlgBusy(false); $("dlgErr").textContent = er.message || String(er); });
   });
   $("dlgDelete").addEventListener("click", function () {
-    if ($("dlgDelete").disabled || !confirm("¿Eliminar definitivamente?")) return;
+    if ($("dlgDelete").disabled || !confirm(form.confirmDelete || "¿Eliminar definitivamente?")) return;
     var cfg = form;
     dlgBusy(true);
     form.onDelete().then(function () { if (form !== cfg) return refresh(); dlgBusy(false); $("dlg").close(); toast("Eliminado"); return refresh(); }).catch(function (er) {
@@ -1926,7 +2067,13 @@
     return half === "1" ? { from: ym + "-01", to: ym + "-15" } : { from: ym + "-16", to: b.to };
   }
   var NOM_SEQ = 0;   // solo vale la respuesta de la última consulta (al cambiar rápido de quincena)
-  function loadNomina() { var my = ++NOM_SEQ; return opt(sb.rpc("gestion_nomina", { p_desde: nomPeriod().from })).then(function (d) { if (my === NOM_SEQ) S.nom = d; }); }
+  function loadNomina() {
+    var my = ++NOM_SEQ, P = nomPeriod();
+    // las marcas de la quincena: Nómina propone las faltas, llegadas tarde y horas extra de Asistencia (G4)
+    var evs = S.attendance ? pageAll(function () { return sb.from("attendance_events").select("*").gte("event_time", new Date(new Date(P.from + "T00:00:00-04:00").getTime() - 864e5).toISOString())
+      .lte("event_time", new Date(new Date(P.to + "T23:59:59-04:00").getTime() + 864e5).toISOString()).order("event_time"); }).catch(function () { return []; }) : Promise.resolve([]);
+    return Promise.all([opt(sb.rpc("gestion_nomina", { p_desde: P.from })), evs]).then(function (r) { if (my === NOM_SEQ) { S.nom = r[0]; S.nomEvents = r[1]; } });
+  }
   function reloadNomina() { return loadNomina().then(renderNomina).catch(fail); }
   var DOW3 = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
   function diaCorto(d) { var x = new Date(String(d).slice(0, 10) + "T12:00:00"); return DOW3[x.getDay()] + " " + String(d).slice(8, 10) + "/" + String(d).slice(5, 7); }
@@ -1934,15 +2081,42 @@
   function tasaNom() { return S.nom && S.nom.tasa ? num(S.nom.tasa.eur) : 0; }
   function bsNom(n) { var t = tasaNom(); return t ? "Bs " + nf2.format(Math.round(n * t * 100) / 100) : ""; }
   function diasTxt(n) { n = num(n); return nf2.format(n).replace(/,00$/, "") + (n === 1 ? " día" : " días"); }
+  var ADJ_TXT = { falta: "Falta", tarde: "Llegada tarde", descuento: "Descuento", extra: "Horas extra", bono: "Bono" };
+  // La fila de una persona en la quincena, tal como la calcula la base (nom_fila): días trabajados, sueldo de esa quincena,
+  // lo que suman y restan faltas, llegadas tarde, horas extra, bonos y lo que su cuenta pasa «A la quincena» (G1, G2, G3, G4, G9)
   function nomOf(e) {
-    var N = S.nom || {}, adj = (N.ajustes || []).filter(function (a) { return a.employee_id === e.id; }), acc = (N.cuentas || []).filter(function (c) { return c.employee_id === e.id; });
-    var ded = adj.concat(acc).reduce(function (t, a) { return t + num(a.amount); }, 0);
-    var pay = (N.pagos || []).find(function (p) { return p.employee_id === e.id; }) || null, base = e.active ? num(e.pay_quincena) : 0;
-    return { adj: adj, acc: acc, pay: pay, base: base, ded: Math.round(ded * 100) / 100, net: Math.round((base - ded) * 100) / 100, debe: !!(adj.length || acc.length),
-             faltas: adj.filter(function (a) { return a.kind === "falta"; }).reduce(function (t, a) { return t + num(a.days); }, 0),
-             // Cuenta en la quincena quien cobra por quincena (no los socios con pago 0 ni los inactivos), o si ya tiene un pago anotado;
-             // a los demás se les muestra lo que deben (p. ej. la cuenta de alguien que ya no trabaja), sin casilla
-             desc: adj.filter(function (a) { return a.kind === "descuento"; }).length, cuenta: (e.active && num(e.pay_quincena) > 0) || !!pay };
+    var N = S.nom || {}, f = (N.filas || []).find(function (x) { return x.employee_id === e.id; }) || null;
+    var adj = (N.ajustes || []).filter(function (a) { return a.employee_id === e.id; }), acc = (N.cuentas || []).filter(function (c) { return c.employee_id === e.id; });
+    var pay = (N.pagos || []).find(function (p) { return p.employee_id === e.id; }) || null;
+    var suma = function (k) { return adj.filter(function (a) { return a.kind === k; }).reduce(function (t, a) { return t + num(a.amount); }, 0); };
+    return { f: f, adj: adj, acc: acc, pay: pay, trabaja: !!(f && f.trabaja), cuenta: !!(f && f.paga) || !!pay,
+      base: f ? num(f.base) : 0, sueldo: f ? num(f.sueldo) : num(e.pay_quincena), net: f ? num(f.cobra) : 0, noAlc: f ? num(f.no_alcanza) : 0,
+      mas: f ? num(f.mas) : 0, menos: f ? num(f.menos) : 0, deudas: f ? num(f.deudas) : 0,
+      faltas: adj.filter(function (a) { return a.kind === "falta"; }).reduce(function (t, a) { return t + num(a.days); }, 0),
+      tarde: suma("tarde"), extra: suma("extra"), bono: suma("bono"), desc: adj.filter(function (a) { return a.kind === "descuento"; }).length,
+      debe: !!(adj.length || acc.length) };
+  }
+  // «entró el 23/11: 8 de 15 días» · «salió el 25/11: 10 de 15 días»
+  function diasQuincena(f) {
+    if (!f || !f.trabaja || num(f.dias) >= num(f.de)) return "";
+    return (f.entro ? "entró el " + ddmm(f.entro) + (f.salio ? " y " : "") : "") + (f.salio ? "salió el " + ddmm(f.salio) : "") + ": " + num(f.dias) + " de " + num(f.de) + " días";
+  }
+  // Lo que Asistencia y la ficha proponen para la quincena (G4): se acepta uno por uno o todo lo de Asistencia
+  function propuestas(e) {
+    var N = S.nom, R = nomOf(e); if (!N || !R.f || !R.f.trabaja || R.pay) return [];
+    var out = [], P = { from: String(N.desde).slice(0, 10), to: String(N.hasta).slice(0, 10) };
+    var ya = function (k, src) { return R.adj.some(function (a) { return a.kind === k && a.source === src; }); };
+    if (S.attendance && Object.keys(e.schedule || {}).length && S.nomEvents) {
+      var A = attendanceFor(e, P, S.nomEvents, R.sueldo), T = A.T, fac = num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5);
+      if (T.absent && T.faltaDed > 0 && !ya("falta", "asistencia")) out.push({ de: "asistencia", kind: "falta", days: T.absent, amount: T.faltaDed,
+        txt: diasTxt(T.absent) + " de falta (" + T.absentDates.map(diaCorto).join(", ") + ")", reason: "Asistencia: faltó el " + T.absentDates.map(ddmm).join(", ") });
+      if (T.lateDed > 0 && !ya("tarde", "asistencia")) out.push({ de: "asistencia", kind: "tarde", amount: T.lateDed,
+        txt: "Llegó tarde " + T.lateDays + (T.lateDays === 1 ? " vez" : " veces") + ": " + dur(T.late) + " en total", reason: "Asistencia: " + T.lateDays + " llegada" + (T.lateDays === 1 ? "" : "s") + " tarde (" + dur(T.late) + ")" });
+      if (T.otPay > 0 && !ya("extra", "asistencia")) out.push({ de: "asistencia", kind: "extra", amount: T.otPay,
+        txt: "Horas extra: " + dur(T.ot) + " a " + nf2.format(fac).replace(/,?0+$/, "") + "×", reason: "Asistencia: " + dur(T.ot) + " extra a " + nf2.format(fac).replace(/,?0+$/, "") + "×" });
+    }
+    if (num(R.f.bono_ficha) > 0) out.push({ de: "ficha", kind: "bono", amount: num(R.f.bono_ficha), txt: "Bono de la ficha (la mitad del bono al mes)", reason: "Bono de la ficha" });
+    return out;
   }
   function renderNomina() {
     var N = S.nom, t = N && N.tasa, nx = N && N.proxima;
@@ -1951,107 +2125,157 @@
     if (t) $("nomTasa").innerHTML = "<span>Tasa euro BCV de hoy <span class=\"muted\">(" + esc(diaCorto(t.fecha)) + ")</span></span><b>Bs " + nf2.format(num(t.eur)) + " por 1 €</b>" +
       (nx ? '<span class="muted">Desde el ' + esc(diaCorto(nx.fecha)) + ": Bs " + nf2.format(num(nx.eur)) + "</span>" : "");
     if (!S.employees.length) { $("empList").innerHTML = '<div class="empty">Aún no hay empleados. Pulsa «+ Empleado».</div>'; $("nomCosto").textContent = ""; return; }
-    var html = '<table class="tbl" id="nomTbl"><thead><tr><th class="paycol">Pagado</th><th>Empleado</th><th class="n hide-sm">Quincena</th><th class="n hide-sm">Faltas y descuentos</th><th class="n">A pagar</th><th class="n hide-sm">Costo/mes</th></tr></thead><tbody>';
-    var groups = S.areas.map(function (a) { return a.id; }).concat([null]), G = { q: 0, ded: 0, net: 0, m: 0, n: 0, paid: 0, rest: 0 };
+    var ymN = String(N && N.desde ? N.desde : nomPeriod().from).slice(0, 7);
+    var html = '<table class="tbl" id="nomTbl"><thead><tr><th class="paycol">Pagado</th><th>Empleado</th><th class="n hide-sm">Quincena</th><th class="n hide-sm">Faltas, extras y descuentos</th><th class="n">A pagar</th><th class="n hide-sm">Costo/mes</th></tr></thead><tbody>';
+    var groups = S.areas.map(function (a) { return a.id; }).concat([null]), G = { q: 0, adj: 0, net: 0, m: 0, n: 0, paid: 0, rest: 0 };
     groups.forEach(function (gid) {
       var list = S.employees.filter(function (e) { return (e.area_id || null) === gid || (gid === null && !S.areas.some(function (a) { return a.id === e.area_id; })); });
       if (!list.length) return;
       html += '<tr><td colspan="6" style="background:var(--chip);font-weight:800">' + esc(areaName(gid)) + "</td></tr>";
       list.forEach(function (e) {
-        var R = nomOf(e), net = Math.max(R.net, 0), parts = [];
-        G.m += empMonthly(e);
-        if (R.cuenta) { G.q += R.base; G.ded += R.ded; G.net += net; G.n++; if (R.pay) G.paid++; else G.rest += net; }
+        var R = nomOf(e), paid = R.pay, parts = [], props = N ? propuestas(e) : [];
+        // pagada: se muestra lo guardado al pagar (sueldo, días y monto), no lo de hoy (G9)
+        var det = paid && paid.detalle ? paid.detalle : R.f, base = paid && paid.base != null ? num(paid.base) : R.base, sueldo = paid && paid.sueldo != null ? num(paid.sueldo) : R.sueldo;
+        var net = paid ? num(paid.amount) : R.net, adjNet = Math.round((net - base) * 100) / 100;
+        G.m += empMonthly(e, ymN);
+        if (R.cuenta) { G.q += base; G.adj += adjNet; G.net += net; G.n++; if (paid) G.paid++; else G.rest += net; }
         if (R.faltas) parts.push(diasTxt(R.faltas) + " de falta");
+        if (R.tarde) parts.push("tarde");
         if (R.desc) parts.push(R.desc + (R.desc === 1 ? " descuento" : " descuentos"));
-        if (R.acc.length) parts.push("cuenta");
-        var adjBtn = '<button type="button" class="adjbtn" data-adj="' + e.id + '">' + (R.ded ? "−" + money(R.ded) + "<small>" + esc(parts.join(" · ")) + "</small>" : '<span class="muted">+ Agregar</span>') + "</button>";
-        var payInfo = R.pay ? '<div class="muted okc">Pagado ' + esc(new Date(R.pay.at).toLocaleDateString("es-VE", { timeZone: "America/Caracas", day: "2-digit", month: "2-digit" })) + "</div>" + (R.pay.bs != null ? '<div class="muted okc">Bs ' + nf2.format(num(R.pay.bs)) + "</div>" : "") +
-            (Math.abs(num(R.pay.amount) - net) > 0.009 ? '<span class="pill warn">cambió: ahora ' + money(net) + "</span>" : "")
+        if (R.acc.length) parts.push("de su cuenta");
+        if (R.extra) parts.push("horas extra");
+        if (R.bono) parts.push("bono");
+        var menos = R.menos + R.deudas, hay = menos || R.mas;
+        var txtAdj = (menos ? "−" + money(menos) : "") + (R.mas ? (menos ? " " : "") + "+" + money(R.mas) : "");
+        var propTxt = props.length ? '<small class="nomdias">' + (props.some(function (p) { return p.de === "asistencia"; }) ? "Asistencia propone →" : "Hay para aceptar →") + "</small>" : "";
+        var adjBtn = '<button type="button" class="adjbtn" data-adj="' + e.id + '">' + (hay ? txtAdj + "<small>" + esc(parts.join(" · ")) + "</small>" : '<span class="muted">+ Agregar</span>') + propTxt + "</button>";
+        var payInfo = paid ? '<div class="muted okc">Pagado ' + esc(new Date(paid.at).toLocaleDateString("es-VE", { timeZone: "America/Caracas", day: "2-digit", month: "2-digit" })) + "</div>" +
+            (paid.bs != null ? '<div class="muted okc">Bs ' + nf2.format(num(paid.bs)) + "</div>" : "") +
+            (R.f && Math.abs(num(paid.amount) - R.net) > 0.009 ? '<span class="pill warn">cambió: ahora ' + money(R.net) + "</span>" : "") +
+            (paid.detalle && num(paid.detalle.no_alcanza) > 0.004 ? '<div class="muted">' + money(paid.detalle.no_alcanza) + " volvieron a su cuenta</div>" : "")
           : R.cuenta && t ? '<div class="muted">' + bsNom(net) + "</div>" : "";
-        html += '<tr class="click' + (e.active ? "" : " off") + (R.pay ? " paid" : "") + '" data-emp="' + e.id + '"><td class="paycol">' +
-          (R.cuenta && N ? '<input type="checkbox" class="paychk" data-pay="' + e.id + '"' + (R.pay ? " checked" : "") + ' aria-label="Pagado: ' + esc(e.name) + '">' : "") + "</td>" +
-          "<td><b>" + esc(e.name) + '</b><div class="muted">' + esc(e.job_title || "") + (e.active ? (num(e.pay_quincena) > 0 ? "" : " · sin pago por quincena") : " · inactivo") + "</div>" + (N && (R.cuenta || R.debe) ? '<div class="show-sm adjsm">' + adjBtn + "</div>" : "") + "</td>" +
-          '<td class="n hide-sm">' + (e.active ? money(e.pay_quincena) : "—") + '</td><td class="n hide-sm adjcol">' + (N && (R.cuenta || R.debe) ? adjBtn : "—") + '</td><td class="n"><b' + (R.net < 0 ? ' style="color:var(--danger)"' : "") + ">" + (R.cuenta ? money(net) : "—") + "</b>" +
-          (R.net < 0 ? '<div class="muted">' + (R.cuenta ? "descuentos de más: " : "debe (sin quincena): ") + money(-R.net) + "</div>" : "") + payInfo + '</td><td class="n hide-sm">' + money(empMonthly(e)) + "</td></tr>";
+        var aviso = !paid && R.cuenta && R.noAlc > 0.004 ? '<div class="muted" style="color:var(--warn)">no alcanzan ' + money(R.noAlc) + ": vuelven a su cuenta al pagar</div>"
+          : !R.cuenta && R.deudas > 0.004 ? '<div class="muted">debe (sin quincena): ' + money(R.deudas) + "</div>" : "";
+        var dq = diasQuincena(det), sub = esc(e.job_title || "") + (e.active ? (num(R.f ? R.f.sueldo : e.pay_quincena) > 0 ? "" : " · sin pago por quincena") : " · inactivo" + (e.end_date ? ", salió el " + ddmm(e.end_date) : ""));
+        html += '<tr class="click' + (e.active || (R.cuenta && !paid) ? "" : " off") + (paid ? " paid" : "") + '" data-emp="' + e.id + '"><td class="paycol">' +
+          (R.cuenta && N ? '<input type="checkbox" class="paychk" data-pay="' + e.id + '"' + (paid ? " checked" : "") + ' aria-label="Pagado: ' + esc(e.name) + '">' : "") + "</td>" +
+          "<td><b>" + esc(e.name) + '</b><div class="muted">' + sub + "</div>" + (dq ? '<div class="nomdias">' + esc(dq) + "</div>" : "") +
+          (N && (R.cuenta || R.debe) ? '<div class="show-sm adjsm">' + adjBtn + "</div>" : "") + "</td>" +
+          '<td class="n hide-sm">' + (R.trabaja || paid ? money(base) + (Math.abs(base - sueldo) > 0.004 ? '<div class="muted">de ' + money(sueldo) + "</div>" : "") : "—") +
+          '</td><td class="n hide-sm adjcol">' + (N && (R.cuenta || R.debe) ? adjBtn : "—") + '</td><td class="n"><b>' + (R.cuenta ? money(net) : "—") + "</b>" + aviso + payInfo +
+          '</td><td class="n hide-sm">' + money(empMonthly(e, ymN)) + "</td></tr>";
       });
     });
-    html += '<tr class="total"><td></td><td>Total<div class="muted">' + G.paid + " de " + G.n + ' pagados</div></td><td class="n hide-sm">' + money(G.q) + '</td><td class="n hide-sm">' + (G.ded ? "−" + money(G.ded) : "—") +
+    html += '<tr class="total"><td></td><td>Total<div class="muted">' + G.paid + " de " + G.n + ' pagados</div></td><td class="n hide-sm">' + money(G.q) + '</td><td class="n hide-sm">' +
+      (Math.abs(G.adj) > 0.004 ? (G.adj < 0 ? "−" : "+") + money(Math.abs(G.adj)) : "—") +
       '</td><td class="n">' + money(G.net) + (t ? '<div class="muted">' + bsNom(G.net) + "</div>" : "") + '</td><td class="n hide-sm">' + money(G.m) + "</td></tr></tbody></table>";
     $("empList").innerHTML = html;
     $("nomCosto").innerHTML = (N ? (G.n && G.paid === G.n ? "<b>Quincena pagada completa.</b> " : "<b>Falta por pagar: " + money(G.rest) + (t ? " · " + bsNom(G.rest) : "") + "</b> · ") : "") +
-      "Costo mensual de la nómina (2 quincenas + bonos de los activos): " + money(G.m) + ".";
+      "Costo de la nómina en " + esc(svLabel(ymN).toLowerCase()) + " (las dos quincenas por los días trabajados, con los sueldos de ese mes, y los bonos al mes): " + money(G.m) + ".";
   }
-  // Pagado: guarda lo que se pagó, la tasa de hoy y los Bs; desmarcar lo borra
+  // «Pagar»: la base vuelve a calcular la quincena y guarda solo si es lo que se ve; quitar «Pagado» lo borra
   function markPaid(id, on, el) {
     // La quincena es la que se está viendo (S.nom), no la de los selectores (pueden ir por delante mientras carga)
-    var e = S.employees.find(function (x) { return x.id === id; }), P = S.nom && S.nom.desde ? String(S.nom.desde).slice(0, 10) : nomPeriod().from;
+    var e = S.employees.find(function (x) { return x.id === id; }), P = S.nom && S.nom.desde ? String(S.nom.desde).slice(0, 10) : nomPeriod().from, R = nomOf(e);
     if (!on) {
-      if (!confirm("¿Desmarcar el pago de " + e.name + "?")) { el.checked = true; return; }
+      if (!confirm("¿Quitar «Pagado» a " + e.name + "?" + (R.pay && R.pay.detalle && num(R.pay.detalle.no_alcanza) > 0.004 ? " Lo que volvió a su cuenta por no alcanzar se deshace." : ""))) { el.checked = true; return; }
       q(sb.from("payroll_payments").delete().eq("employee_id", id).eq("period", P)).then(function () { toast("Pago desmarcado"); return reloadNomina(); })
         .catch(function (er) { el.checked = true; fail(er); });
       return;
     }
-    // Antes de guardar vuelve a pedir la quincena (la tasa de hoy, algún descuento nuevo) y guarda solo si el monto es el que se ve
-    var visto = Math.max(nomOf(e).net, 0);
+    var visto = R.net;
     el.disabled = true;
-    loadNomina().then(function () {
-      var R = nomOf(e), net = Math.max(R.net, 0), rate = tasaNom();
-      if (!S.nom || String(S.nom.desde).slice(0, 10) !== P || !R.cuenta || Math.abs(net - visto) > 0.009) {
-        renderNomina(); notice("La quincena cambió mientras tanto: revisa el monto de " + e.name + " y vuelve a marcar."); return;
-      }
-      return q(sb.from("payroll_payments").insert({ employee_id: id, period: P, amount_ref: net, rate: rate || null, amount_bs: rate ? Math.round(net * rate * 100) / 100 : null }))
-        .then(function () { toast("Pagado: " + e.name + " · " + money(net) + (rate ? " · " + bsNom(net) : "")); return reloadNomina(); });
-    }).catch(function (er) { el.checked = false; fail(er); }).then(function () { el.disabled = false; });
+    q(sb.rpc("gestion_nomina_pagar", { p_emp: id, p_desde: P, p_visto: visto })).then(function () {
+      toast("Pagado: " + e.name + " · " + money(visto) + (tasaNom() ? " · " + bsNom(visto) : "")); return reloadNomina();
+    }).catch(function (er) { el.checked = false; notice(er && er.message || String(er)); return reloadNomina(); }).then(function () { el.disabled = false; });
   }
-  // Faltas y descuentos de una persona en la quincena (se pueden borrar los mal anotados)
+  // Lo de una persona en la quincena: lo anotado (se borra lo mal anotado), lo que viene de su cuenta y lo que proponen
+  // Asistencia y la ficha. Adelantos y daños van a su cuenta (G14).
   var ADJ_EMP = null;
   function adjDialog(id) {
-    var e = S.employees.find(function (x) { return x.id === id; }), R = nomOf(e), P = nomPeriod(), dia = num(e.pay_quincena) / 15;
+    var e = S.employees.find(function (x) { return x.id === id; }), R = nomOf(e), N = S.nom || {}, P0 = nomPeriod();
+    var P = { from: String(N.desde || P0.from).slice(0, 10), to: String(N.hasta || P0.to).slice(0, 10) }, dia = R.sueldo / 15, pagada = !!R.pay;
     ADJ_EMP = id;
-    $("dlgTitle").textContent = e.name + " · faltas y descuentos";
+    $("dlgTitle").textContent = e.name + " · quincena " + quincenaTxt(P);
     var rows = R.adj.map(function (a) {
-      return "<tr><td>" + (a.kind === "falta" ? '<span class="pill bad">Falta</span>' : '<span class="pill warn">Descuento</span>') + (a.source === "nex" ? ' <span class="pill">Nex</span>' : "") + "</td><td>" +
+      var suma = a.kind === "extra" || a.kind === "bono";
+      return "<tr><td>" + '<span class="pill ' + (a.kind === "falta" ? "bad" : suma ? "ok" : "warn") + '">' + esc(ADJ_TXT[a.kind] || a.kind) + "</span>" +
+        (a.source === "nex" ? ' <span class="pill">Nex</span>' : a.source === "asistencia" ? ' <span class="pill">Asistencia</span>' : a.source === "ficha" ? ' <span class="pill">Ficha</span>' : "") + "</td><td>" +
         esc((a.kind === "falta" ? diasTxt(a.days) + (a.reason ? " · " : "") : "") + (a.reason || "")) + '<div class="muted">' + esc((a.por || "") + " · " + new Date(a.at).toLocaleDateString("es-VE")) + "</div></td>" +
-        '<td class="n">−' + money(a.amount) + '</td><td class="n"><button type="button" class="small danger" data-deladj="' + a.id + '">Borrar</button></td></tr>';
+        '<td class="n">' + (suma ? "+" : "−") + money(a.amount) + '</td><td class="n">' + (pagada ? "" : '<button type="button" class="small danger" data-deladj="' + a.id + '">Borrar</button>') + "</td></tr>";
     }).concat(R.acc.map(function (c) {
-      return '<tr><td><span class="pill">Cuenta</span></td><td>' + esc(c.note || "Cuenta del empleado") + '<div class="muted">Se cambia en Dinero › Servicio</div></td><td class="n">−' + money(c.amount) + "</td><td></td></tr>";
+      return '<tr><td><span class="pill">Cuenta</span></td><td>' + esc(c.note || "A la quincena") + '<div class="muted">A la quincena: se cambia o se anula en Equipo › Cuentas</div></td><td class="n">−' + money(c.amount) + "</td><td></td></tr>";
     }));
-    $("dlgFields").innerHTML = '<p class="muted">Quincena ' + esc(quincenaTxt(P)) + " · pago " + money(e.pay_quincena) + (dia ? " · 1 día = " + money(dia) : "") + "</p>" +
-      (rows.length ? '<div class="scroll"><table class="tbl"><tbody>' + rows.join("") + "</tbody></table></div>" : '<p class="muted">Sin faltas ni descuentos en esta quincena.</p>') +
-      '<p style="font-size:17px;margin:12px 0"><b>A pagar: ' + money(Math.max(R.net, 0)) + "</b>" + (tasaNom() ? ' <span class="muted">· ' + bsNom(Math.max(R.net, 0)) + "</span>" : "") +
-      (R.pay ? ' <span class="pill ok">pagado</span>' : "") + '</p><div class="row"><button type="button" data-addadj="falta">+ Falta</button><button type="button" data-addadj="descuento">+ Descuento</button></div>';
+    var props = pagada ? [] : propuestas(e), hayAs = props.filter(function (p) { return p.de === "asistencia"; }).length;
+    var pr = props.map(function (p, i) {
+      return '<tr class="nomprop"><td><span class="pill">' + (p.de === "asistencia" ? "Asistencia" : "Ficha") + "</span></td><td>" + esc(p.txt) + '</td><td class="n">' + (p.kind === "extra" || p.kind === "bono" ? "+" : "−") + money(p.amount) +
+        '</td><td class="n"><button type="button" class="small" data-aceptar="' + i + '">Aceptar</button></td></tr>';
+    });
+    var cobra = pagada ? num(R.pay.amount) : R.net, dq = diasQuincena(pagada && R.pay.detalle ? R.pay.detalle : R.f);
+    $("dlgFields").innerHTML = '<p class="muted">Quincena ' + esc(quincenaTxt(P)) + " · pago " + money(R.sueldo) + (dia ? " · 1 día = " + money(dia) : "") + (dq ? " · " + esc(dq) + ": " + money(R.base) : "") + "</p>" +
+      (pr.length ? '<p style="margin:8px 0 4px"><b>Para aceptar</b></p><div class="scroll"><table class="tbl"><tbody>' + pr.join("") + "</tbody></table></div>" +
+        (hayAs > 1 ? '<p style="margin:6px 0 10px"><button type="button" data-aceptar="todo">Aceptar todo lo de Asistencia</button></p>' : "") : "") +
+      (rows.length ? '<div class="scroll"><table class="tbl"><tbody>' + rows.join("") + "</tbody></table></div>" : '<p class="muted">Sin faltas, extras ni descuentos en esta quincena.</p>') +
+      '<p style="font-size:17px;margin:12px 0"><b>A pagar: ' + money(cobra) + "</b>" + (tasaNom() ? ' <span class="muted">· ' + bsNom(cobra) + "</span>" : "") + (pagada ? ' <span class="pill ok">pagado</span>' : "") + "</p>" +
+      (!pagada && R.noAlc > 0.004 ? '<p class="muted" style="color:var(--warn)">No alcanzan ' + money(R.noAlc) + " de lo que debe: al pagar vuelven a su cuenta como deuda.</p>" : "") +
+      (pagada ? '<p class="muted">Esta quincena ya está pagada: para cambiarla, primero quita «Pagado».</p>'
+        : '<div class="row"><button type="button" data-addadj="falta">+ Falta</button><button type="button" data-addadj="bono">+ Extra o bono</button>' +
+          '<button type="button" data-ircuenta="' + e.id + '">Adelanto o daño: en su cuenta →</button></div>');
     form = { fields: [], onSave: function () { return Promise.resolve(); } };
     show("dlgDelete", false); $("dlgFields").oninput = null; $("dlgErr").textContent = "";
     $("dlgForm").querySelector('button[type="submit"]').hidden = true; $("dlgCancel").textContent = "Cerrar";
     if (!$("dlg").open) $("dlg").showModal();
   }
+  function aceptarPropuestas(id, cual) {
+    var e = S.employees.find(function (x) { return x.id === id; }), props = propuestas(e), P = String(S.nom.desde).slice(0, 10);
+    var sel = cual === "todo" ? props.filter(function (p) { return p.de === "asistencia"; }) : [props[Number(cual)]].filter(Boolean);
+    if (!sel.length) return;
+    q(sb.from("payroll_adjustments").insert(sel.map(function (p) {
+      return { employee_id: id, period: P, kind: p.kind, days: p.days || 0, amount_ref: p.amount, reason: p.reason.slice(0, 120), source: p.de === "asistencia" ? "asistencia" : "ficha" };
+    }))).then(function () { toast(sel.length === 1 ? "Aceptado" : "Aceptado lo de Asistencia"); return loadNomina(); }).then(function () { renderNomina(); adjDialog(id); }).catch(fail);
+  }
+  // A la cuenta del empleado (Equipo › Cuentas), con el formulario de su cuenta abierto
+  function irACuenta(id, kind) {
+    var e = S.employees.find(function (x) { return x.id === id; });
+    if ($("dlg").open) $("dlg").close();
+    var b = document.querySelector('#tabs [data-tab="cuentas"]'); if (b) b.click();
+    var t = (SV.tabs || []).find(function (x) { return x.id === id; }) || { id: id, alias: e ? e.name : "", name: e ? e.name : "", balance: 0, moves: [] };
+    tabMoveForm(t, kind || "adelanto");
+  }
   $("dlgFields").addEventListener("click", function (ev) {
-    var del = ev.target.closest("[data-deladj]"), add = ev.target.closest("[data-addadj]");
+    var del = ev.target.closest("[data-deladj]"), add = ev.target.closest("[data-addadj]"), ac = ev.target.closest("[data-aceptar]"), ir = ev.target.closest("[data-ircuenta]"), an = ev.target.closest("[data-anular]");
     if (del) {
-      if (!confirm("¿Borrar esta falta o descuento?")) return;
+      if (!confirm("¿Borrar esto de la quincena?")) return;
       q(sb.from("payroll_adjustments").delete().eq("id", Number(del.dataset.deladj))).then(function () { toast("Borrado"); return loadNomina(); })
         .then(function () { renderNomina(); adjDialog(ADJ_EMP); }).catch(fail);
     } else if (add) adjForm(ADJ_EMP, add.dataset.addadj);
+    else if (ac) aceptarPropuestas(ADJ_EMP, ac.dataset.aceptar);
+    else if (ir) irACuenta(Number(ir.dataset.ircuenta));
+    else if (an) anularMovimiento(Number(an.dataset.anular));
   });
+  // Falta, llegada tarde, horas extra o bono de la quincena (los adelantos y daños van a la cuenta del empleado, G14)
   function adjForm(empId, kind) {
-    var P = nomPeriod(), list = S.employees.filter(function (e) { return e.active || e.id === empId; }), touched = false;
-    if (!list.length) { toast("Primero añade empleados"); return; }
-    openForm({ title: (kind === "falta" ? "Falta" : kind === "descuento" ? "Descuento" : "Falta o descuento") + " · quincena " + quincenaTxt(P),
+    var N = S.nom || {}, P0 = nomPeriod(), P = { from: String(N.desde || P0.from).slice(0, 10), to: String(N.hasta || P0.to).slice(0, 10) }, touched = false;
+    var list = S.employees.filter(function (e) { var R = nomOf(e); return (R.trabaja && !R.pay) || e.id === empId; });
+    if (!list.length) { toast("Nadie trabaja en esta quincena sin pagar"); return; }
+    var sueldoDe = function (e) { return nomOf(e).sueldo; };
+    openForm({ title: "Falta, extra o bono · quincena " + quincenaTxt(P),
       values: { employee_id: empId || list[0].id, kind: kind || "falta", days: 1, amount: "", reason: "" },
       fields: [
         { k: "employee_id", label: "Empleado", type: "select", options: list.map(function (e) { return [e.id, e.name]; }) },
-        { k: "kind", label: "Tipo", type: "select", options: [["falta", "Falta"], ["descuento", "Descuento (adelanto, daño u otro)"]] },
+        { k: "kind", label: "Tipo", type: "select", options: [["falta", "Falta"], ["tarde", "Llegada tarde"], ["extra", "Horas extra (se suman)"], ["bono", "Bono u otro pago (se suma)"]] },
         { k: "days", label: "Días de falta", step: "0.5" },
-        { k: "amount", label: "Monto a descontar (" + PFX + ")", step: "0.01" },
-        { k: "reason", label: "Motivo", ph: "Ej.: no vino el sábado · adelanto del 10/11", full: true }
+        { k: "amount", label: "Monto (" + PFX + ")", step: "0.01" },
+        { k: "reason", label: "Motivo", ph: "Ej.: no vino el sábado · bono de alimentación", full: true }
       ],
-      extra: '<p class="muted" id="adjHint"></p>',
+      extra: '<p class="muted" id="adjHint"></p><p class="muted">¿Un adelanto o un daño? Se anotan en su cuenta (Equipo › Cuentas) y desde ahí pasan «A la quincena».</p>',
       onInput: function (ev) {
         if (ev && ev.target && ev.target.id === "f_amount") touched = true;
-        var e = S.employees.find(function (x) { return x.id === Number($("f_employee_id").value); }), falta = $("f_kind").value === "falta", dia = e ? num(e.pay_quincena) / 15 : 0;
+        var e = S.employees.find(function (x) { return x.id === Number($("f_employee_id").value); }), k = $("f_kind").value, falta = k === "falta", dia = e ? sueldoDe(e) / 15 : 0;
         $("f_days").parentNode.hidden = !falta;
         if (falta && !touched) $("f_amount").value = (Math.round(num($("f_days").value) * dia * 100) / 100).toFixed(2);
-        $("adjHint").textContent = falta ? "Cada día de falta descuenta la quincena ÷ 15" + (e ? " (" + money(dia) + " para " + e.name + ")" : "") + ". Puedes cambiar el monto." : "Se resta de lo que cobra en esta quincena.";
+        $("adjHint").textContent = falta ? "Cada día de falta descuenta la quincena ÷ 15" + (e ? " (" + money(dia) + " para " + e.name + ")" : "") + ". Puedes cambiar el monto."
+          : k === "tarde" ? "Se resta de lo que cobra en esta quincena." : "Se suma a lo que cobra en esta quincena.";
       },
       validate: function (v) {
         if (!v.employee_id) return "Elige el empleado.";
@@ -2065,21 +2289,51 @@
       } });
   }
   $("addAdj").addEventListener("click", function () { adjForm(null, null); });
+  // Quincenas para «El sueldo nuevo vale desde»: de la que terminó a dos meses adelante, sin las que ya se le pagaron (G9)
+  function quincenasOpc(e) {
+    var cur = q0(hoyCcs()), d = q0(masDias(cur, -1)), out = [], ult = (S.paidPer || []).filter(function (p) { return p.employee_id === e.id; })
+      .map(function (p) { return String(p.period).slice(0, 10); }).sort().pop() || "";
+    var tag = function (x) { return x < cur ? " (la que terminó)" : x === cur ? " (la de hoy)" : x === q0(masDias(q1(cur), 1)) ? " (la próxima)" : ""; };
+    for (var i = 0; i < 6; i++) { if (d > ult) out.push([d, "Del " + Number(d.slice(8)) + " al " + ddmm(q1(d)) + tag(d)]); d = q0(masDias(q1(d), 1)); }
+    return out;
+  }
+  // Al quitar «Activo»: pide la fecha de salida y avisa si tiene la quincena sin pagar (G2)
+  function avisoSalida(e) {
+    var R = e && S.nom ? nomOf(e) : null, N = S.nom || {};
+    if (R && R.trabaja && !R.pay) return "<b>" + esc(e.name) + " tiene la quincena " + esc(quincenaTxt({ from: String(N.desde).slice(0, 10), to: String(N.hasta).slice(0, 10) })) +
+      " sin pagar:</b> sigue en Nómina hasta su fecha de salida, con su «Pagar», para que le pagues.";
+    return "Pon su fecha de salida (su último día de trabajo): cobra la quincena hasta ese día.";
+  }
   function empForm(e) {
     var pin = "";
-    openForm({ title: e ? "Editar empleado" : "Nuevo empleado", values: e || { active: true, area_id: S.areas[0] && S.areas[0].id },
+    openForm({ title: e ? "Editar empleado" : "Nuevo empleado", values: e ? Object.assign({}, e, { pay_since: "" }) : { active: true, area_id: S.areas[0] && S.areas[0].id },
       fields: [
         { k: "name", label: "Nombre", req: true }, { k: "job_title", label: "Cargo", ph: "Cocinero, mesonero…" },
         { k: "area_id", label: "Área", type: "select", options: areaOptions(true) }, { k: "start_date", label: "Fecha de ingreso", type: "date" },
         { k: "pay_quincena", label: "Pago por quincena (" + PFX + ")", type: "number", step: "0.01" },
-        { k: "monthly_extra", label: "Bonos u otros pagos al mes (" + PFX + ")", type: "number", step: "0.01", hint: "Bono de alimentación, transporte, etc." },
+        { k: "monthly_extra", label: "Bonos u otros pagos al mes (" + PFX + ")", type: "number", step: "0.01", hint: "Bono de alimentación, transporte, etc. Nómina lo propone por quincena (la mitad en cada una)." },
+        e ? { k: "pay_since", label: "El sueldo nuevo vale desde", type: "select", full: true, hidden: true, options: [["", "Elige la quincena…"]].concat(quincenasOpc(e)),
+              hint: "Las quincenas de antes se quedan con el sueldo de antes." } : null,
         S.attendance ? { k: "device_user_id", label: "Nº de empleado en el equipo facial", ph: "Ej.: 7", hint: "El «Employee No.» con que lo registraste en el equipo." } : null,
         { k: "pos_pin", label: "PIN del sistema de ventas (4 dígitos)", ph: e && e.pos_pin_hash ? "•••• (déjalo vacío para no cambiarlo)" : "Ej.: 4821", hint: "Para entrar en las tablets y la caja. Escribe «borrar» para quitarlo." },
         { k: "pos_can_charge", label: "Puede cobrar, dar descuentos, anular pedidos y abrir/cerrar caja", type: "check", full: true },
-        { k: "active", label: "Activo (cuenta en la nómina)", type: "check", full: true }, { k: "notes", label: "Notas", type: "area", full: true }
+        { k: "active", label: "Activo (cuenta en la nómina)", type: "check", full: true },
+        { k: "end_date", label: "Fecha de salida (su último día de trabajo)", type: "date", hint: "Cobra la quincena hasta ese día." },
+        { k: "notes", label: "Notas", type: "area", full: true }
       ].filter(Boolean),
-      extra: S.attendance ? scheduleEditor(e && e.schedule) : "",
-      validate: function (v) { if (!v.name) return "Escribe el nombre."; if (!v.start_date) v.start_date = null;
+      extra: '<p class="help" id="empAviso" hidden></p>' + (S.attendance ? scheduleEditor(e && e.schedule) : ""),
+      confirmDelete: e && "¿Eliminar la ficha de " + e.name + "? Solo se puede si no tiene cuenta, marcas de asistencia, faltas, pagos ni liquidaciones. Si se fue, quita «Activo» y pon su fecha de salida: así se guarda su historial.",
+      onInput: function () {
+        if (e && $("f_pay_since")) $("f_pay_since").parentNode.hidden = num($("f_pay_quincena").value) === num(e.pay_quincena) && num($("f_monthly_extra").value) === num(e.monthly_extra);
+        var av = $("empAviso"), act = $("f_active").checked;
+        av.hidden = act; if (!act) av.innerHTML = avisoSalida(e);
+      },
+      validate: function (v) { if (!v.name) return "Escribe el nombre."; if (!v.start_date) v.start_date = null; if (!v.end_date) v.end_date = null;
+        if (!v.active && !v.end_date) return "Pon su fecha de salida (su último día de trabajo): cobra la quincena hasta ese día.";
+        if (v.start_date && v.end_date && v.end_date < v.start_date) return "La fecha de salida no puede ser antes de la de ingreso.";
+        if (v.active && v.end_date && v.end_date < hoyCcs()) return "Tiene fecha de salida del " + ddmm(v.end_date) + ": si volvió a trabajar, bórrala (y pon su nueva fecha de ingreso); si no, quita «Activo».";
+        if (e && (num(v.pay_quincena) !== num(e.pay_quincena) || num(v.monthly_extra) !== num(e.monthly_extra))) { if (!v.pay_since) return "Elige desde qué quincena vale el sueldo nuevo."; }
+        else delete v.pay_since;
         if (S.attendance) { var sc = readSchedule(); if (typeof sc === "string") return sc; v.schedule = sc; v.device_user_id = v.device_user_id || null; }
         pin = (v.pos_pin || "").trim(); delete v.pos_pin;
         if (pin && pin.toLowerCase() !== "borrar" && !/^[0-9]{4}$/.test(pin)) return "El PIN debe tener 4 dígitos."; },
@@ -2105,31 +2359,65 @@
     var t = 0;
     return '<table class="tbl"><thead><tr>' + (withDate ? "<th>Fecha</th>" : "") + '<th>Concepto</th><th class="hide-sm">Área</th><th class="n">Monto</th></tr></thead><tbody>' +
       list.map(function (x) { t += num(x.amount);
+        var meses = x.kind === "fijo" && (x.since || x.until) ? (x.since ? "desde " + mesTxt(x.since) : "") + (x.since && x.until ? " " : "") + (x.until ? "hasta " + mesTxt(x.until) : "") : "";
         return '<tr class="click" data-exp="' + x.id + '">' + (withDate ? "<td>" + esc(String(x.expense_date).slice(8, 10) + "/" + String(x.expense_date).slice(5, 7)) + "</td>" : "") +
-          "<td><b>" + esc(x.concept) + '</b><div class="muted">' + esc(areaName(x.area_id)) + (x.notes ? " · " + esc(x.notes) : "") + '</div></td><td class="hide-sm">' + esc(areaName(x.area_id)) + '</td><td class="n">' + money(x.amount) + "</td></tr>";
+          "<td><b>" + esc(x.concept) + '</b><div class="muted">' + esc(areaName(x.area_id)) + (meses ? " · " + meses : "") + (x.notes ? " · " + esc(x.notes) : "") + '</div></td><td class="hide-sm">' + esc(areaName(x.area_id)) + '</td><td class="n">' + money(x.amount) + "</td></tr>";
       }).join("") + '<tr class="total"><td' + (withDate ? ' colspan="2"' : "") + '>Total</td><td class="hide-sm"></td><td class="n">' + money(t) + "</td></tr></tbody></table>";
   }
   function renderGastos() {
-    var ym = $("expMonth").value || ymNow();
-    $("expFixed").innerHTML = expTable(S.expenses.filter(function (x) { return x.kind === "fijo"; }), false);
+    var ym = $("expMonth").value || ymNow(), otros = S.expenses.filter(function (x) { return x.kind === "fijo" && !fijoEnMes(x, ym); });
+    // los fijos que se pagan en el mes elegido (desde y hasta qué mes, G9)
+    $("expFixed").innerHTML = expTable(S.expenses.filter(function (x) { return fijoEnMes(x, ym); }), false) +
+      (otros.length ? '<p class="muted">No se pagan en ' + esc(svLabel(ym).toLowerCase()) + ": " + otros.map(function (x) {
+        return '<a href="#" data-exp="' + x.id + '">' + esc(x.concept) + "</a> (" + (x.since && String(x.since).slice(0, 7) > ym ? "desde " + mesTxt(x.since) : "hasta " + mesTxt(x.until)) + ")"; }).join(", ") + "</p>" : "");
     $("expVar").innerHTML = expTable(S.expenses.filter(function (x) { return x.kind !== "fijo" && inMonth(x, ym); }), true);
+    // las salidas de caja ya restan en la Ganancia: para no contarlas dos veces (G11)
+    var sal = S.outsByMonth[ym];
+    $("expOuts").innerHTML = sal && sal.length ? "Salidas de caja de " + esc(svLabel(ym).toLowerCase()) + ": <b>" + money(salidasMes(ym)) + "</b> (" + sal.length + "). Ya restan en la Ganancia: no las anotes también aquí." : "";
   }
+  // Gasto variable (una vez, con su fecha) o fijo (cada mes, desde y hasta qué mes). Cambiar el monto de un fijo pregunta desde
+  // qué mes vale: los meses de antes se quedan con el monto de antes (G9).
   function expForm(x) {
+    var mes = function (d) { return d ? String(d).slice(0, 7) : ""; }, fijoViejo = !!(x && x.kind === "fijo");
     openForm({ title: x ? "Editar gasto" : "Nuevo gasto",
-      values: x || { kind: "variable", expense_date: hoyCcs(), area_id: S.areas[0] && S.areas[0].id },
+      values: x ? Object.assign({}, x, { since: mes(x.since), until: mes(x.until), desde_monto: ymNow() }) : { kind: "variable", expense_date: hoyCcs(), since: ymNow(), until: "", area_id: S.areas[0] && S.areas[0].id },
       fields: [
         { k: "concept", label: "Concepto", req: true, ph: "Alquiler, luz, reparación…", full: true },
         { k: "area_id", label: "Área", type: "select", options: areaOptions(true) },
         { k: "kind", label: "Tipo", type: "select", options: [["variable", "Variable (una vez)"], ["fijo", "Fijo (cada mes)"]] },
         { k: "amount", label: "Monto (" + PFX + ")", type: "number", step: "0.01", req: true },
-        { k: "expense_date", label: "Fecha", type: "date", hint: "En los fijos solo sirve como referencia." },
+        { k: "expense_date", label: "Fecha", type: "date" },
+        { k: "since", label: "Desde (mes)", type: "month", hidden: true, hint: "El primer mes en que se paga." },
+        { k: "until", label: "Hasta (mes)", type: "month", hidden: true, hint: "Vacío: se sigue pagando." },
+        fijoViejo ? { k: "desde_monto", label: "El monto nuevo vale desde (mes)", type: "month", hidden: true, full: true, hint: "Los meses de antes se quedan con el monto de antes." } : null,
         { k: "notes", label: "Notas", type: "area", full: true }
-      ],
-      validate: function (v) { if (!v.concept) return "Escribe el concepto."; if (!(v.amount > 0)) return "El monto debe ser mayor que 0."; if (!v.expense_date) v.expense_date = hoyCcs(); },
-      onSave: saver("expenses", x && x.id), onDelete: x && deleter("expenses", x.id) });
+      ].filter(Boolean),
+      onInput: function () {
+        var fijo = $("f_kind").value === "fijo";
+        $("f_expense_date").parentNode.hidden = fijo; $("f_since").parentNode.hidden = !fijo; $("f_until").parentNode.hidden = !fijo;
+        if (fijoViejo) $("f_desde_monto").parentNode.hidden = !fijo || num($("f_amount").value) === num(x.amount);
+      },
+      validate: function (v) {
+        if (!v.concept) return "Escribe el concepto."; if (!(v.amount > 0)) return "El monto debe ser mayor que 0.";
+        if (v.kind === "fijo") {
+          if (!v.since && !(x && x.kind === "fijo" && !x.since)) return "Elige desde qué mes se paga.";
+          if (v.since && v.until && v.until < v.since) return "El mes «Hasta» no puede ser antes de «Desde».";
+          if (!v.expense_date) v.expense_date = v.since ? v.since + "-01" : hoyCcs();
+        } else if (!v.expense_date) v.expense_date = hoyCcs();
+      },
+      onSave: function (v) {
+        var cambio = fijoViejo && v.kind === "fijo" && num(v.amount) !== num(x.amount) && v.desde_monto && v.desde_monto > (mes(x.since) || "0000-00");
+        var row = { concept: v.concept, area_id: v.area_id, kind: v.kind, amount: v.amount, expense_date: v.expense_date, notes: v.notes,
+          since: v.kind === "fijo" && v.since ? v.since + "-01" : null, until: v.kind === "fijo" && v.until ? v.until + "-01" : null };
+        if (!cambio) return saver("expenses", x && x.id)(row);
+        // el de antes termina el mes anterior y uno nuevo, igual, empieza con el monto nuevo
+        return q(sb.from("expenses").update({ until: addMonth(v.desde_monto, -1) + "-01" }).eq("id", x.id))
+          .then(function () { return q(sb.from("expenses").insert(Object.assign({}, row, { since: v.desde_monto + "-01", expense_date: v.desde_monto + "-01" }))); });
+      },
+      onDelete: x && deleter("expenses", x.id) });
   }
   $("addExp").addEventListener("click", function () { expForm(null); });
-  ["expFixed", "expVar"].forEach(function (id) { $(id).addEventListener("click", function (ev) { var tr = ev.target.closest("[data-exp]"); if (tr) expForm(S.expenses.find(function (x) { return x.id === Number(tr.dataset.exp); })); }); });
+  ["expFixed", "expVar"].forEach(function (id) { $(id).addEventListener("click", function (ev) { var tr = ev.target.closest("[data-exp]"); if (!tr) return; ev.preventDefault(); expForm(S.expenses.find(function (x) { return x.id === Number(tr.dataset.exp); })); }); });
 
   // ---------------------------------------------------------------- Insumos
   function renderInsumos() {
@@ -2332,7 +2620,7 @@
     var ap = attPeriod();
     // margen de un día a cada lado por la zona horaria
     var fromTs = new Date(ap.from + "T00:00:00-04:00").getTime() - 864e5, toTs = new Date(ap.to + "T23:59:59-04:00").getTime() + 864e5;
-    var months = [$("month").value || ymNow(), $("salesMonth").value || ymNow(), $("invMonth").value || ymNow()].filter(function (m, i, a) { return a.indexOf(m) === i; });
+    var months = [$("month").value || ymNow(), $("salesMonth").value || ymNow(), $("invMonth").value || ymNow(), $("expMonth").value || ymNow()].filter(function (m, i, a) { return a.indexOf(m) === i; });
     return Promise.all([
       pageAll(function () { return sb.from("attendance_events").select("*").gte("event_time", new Date(fromTs).toISOString()).lte("event_time", new Date(toTs).toISOString()).order("event_time"); })
     ].concat(months.map(function (m) {
@@ -2342,7 +2630,12 @@
         pageAll(function () { return sb.from("sales_items").select("*").gte("sale_date", b.from).lte("sale_date", b.to).order("id"); })
       ].concat(S.inventory ? [pageAll(function () {
         return sb.from("inventory_movements").select("*").gte("created_at", new Date(b.from + "T00:00:00-04:00").toISOString()).lte("created_at", new Date(b.to + "T23:59:59-04:00").toISOString()).order("created_at", { ascending: false });
-      })] : [])).then(function (r) { S.salesByMonth[m] = r[0]; S.itemsByMonth[m] = r[1]; S.movsByMonth[m] = r[2] || []; });
+      })] : [Promise.resolve([])]).concat([
+        // Salidas de caja del mes (hielo, gas, transporte…): restan en la Ganancia como en el Excel (G11)
+        pageAll(function () { return sb.from("pos_payments").select("id,method,amount_ref,cash_out_reason,created_at").neq("cash_out_reason", "")
+          .gte("created_at", new Date(b.from + "T00:00:00-04:00").toISOString()).lte("created_at", new Date(b.to + "T23:59:59-04:00").toISOString()).order("created_at"); }).catch(function () { return null; })
+      ])).then(function (r) { S.salesByMonth[m] = r[0]; S.itemsByMonth[m] = r[1]; S.movsByMonth[m] = r[2] || [];
+        S.outsByMonth[m] = r[3] && r[3].filter(function (p) { return p.cash_out_reason && num(p.amount_ref) < 0 && local(p.created_at).date.slice(0, 7) === m; }); });
     }))).then(function (r) { S.events = r[0]; });
   }
   function reloadPeriods() { loadPeriods().then(renderAll).catch(fail); }
@@ -2379,23 +2672,27 @@
   function dur(min) { min = Math.round(min); return min >= 60 ? Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min" : min + " min"; }
 
   // ---------------------------------------------------------------- Cálculo de asistencia
-  function attendanceFor(e, period) {
+  // Faltas, llegadas tarde y horas extra de una quincena, con las marcas del período (events) y el sueldo de esa quincena.
+  // Los días antes de su ingreso o después de su salida no son faltas: la quincena ya se le paga solo por los días que
+  // trabajó (la misma regla de Nómina, auditoría del 30/11 G1 y G2). Cada parte va redondeada como la anota Nómina (G4).
+  function attendanceFor(e, period, events, pay) {
     var sc = e.schedule || {}, weekly = weeklyMinutes(sc), tol = num(S.settings.late_tolerance_min != null ? S.settings.late_tolerance_min : 5);
     var factor = num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5);
-    var rateMin = weekly > 0 ? (num(e.pay_quincena) * 2) / (weekly * 52 / 12) : 0; // Ref por minuto
+    if (pay == null) pay = sueldoEn(e, period.from).pay;
+    var rateMin = weekly > 0 ? (pay * 2) / (weekly * 52 / 12) : 0; // Ref por minuto
     var byDay = {};
-    S.events.forEach(function (ev) { if (ev.employee_id !== e.id) return; var l = local(ev.event_time); (byDay[l.date] = byDay[l.date] || []).push(l.min); });
-    var today = local(Date.now()), days = [], T = { worked: 0, late: 0, lateDays: 0, absent: 0, ot: 0, incomplete: 0, ded: 0, otPay: 0 };
+    (events || S.events).forEach(function (ev) { if (ev.employee_id !== e.id) return; var l = local(ev.event_time); (byDay[l.date] = byDay[l.date] || []).push(l.min); });
+    var today = local(Date.now()), days = [], T = { worked: 0, late: 0, lateDays: 0, absent: 0, absentDates: [], ot: 0, incomplete: 0, faltaDed: 0, lateDed: 0, ded: 0, otPay: 0 };
     for (var d = new Date(period.from + "T12:00:00Z"); d.toISOString().slice(0, 10) <= period.to; d.setUTCDate(d.getUTCDate() + 1)) {
       var ds = d.toISOString().slice(0, 10); if (ds > today.date) break;
       var s = sc[isoDow(ds)], evs = (byDay[ds] || []).sort(function (a, b) { return a - b; }), row = { date: ds, s: s, evs: evs, st: "", late: 0, ot: 0, worked: 0, ded: 0 };
+      var fuera = e.start_date && ds < e.start_date ? "antes" : e.end_date && ds > e.end_date ? "despues" : "";
       if (s) {
         var sIn = hm(s["in"]), sOut = sIn + dayMinutes(s);
         if (!evs.length) {
           if (ds === today.date && today.min < sOut) { row.st = "hoy"; }
-          // antes de su fecha de ingreso no es falta (la quincena se le paga desde que entró)
-          else if (e.start_date && ds < e.start_date) { row.st = "antes"; row.ded = dayMinutes(s) * rateMin; }
-          else { row.st = "falta"; row.ded = dayMinutes(s) * rateMin; T.absent++; }
+          else if (fuera) { row.st = fuera; }
+          else { row.st = "falta"; row.ded = dayMinutes(s) * rateMin; T.absent++; T.absentDates.push(ds); T.faltaDed += row.ded; }
         } else if (evs.length === 1) {
           row.st = ds === today.date ? "en turno" : "incompleta"; if (row.st === "incompleta") T.incomplete++;
         } else {
@@ -2403,18 +2700,19 @@
           row.worked = b - a; var late = a - sIn, ot = b - sOut;
           row.late = late > tol ? late : 0; row.ot = ot > tol ? ot : 0;
           row.ded = row.late * rateMin; row.st = row.late ? "tarde" : "ok";
-          if (row.late) T.lateDays++;
+          if (row.late) { T.lateDays++; T.lateDed += row.ded; }
         }
       } else if (evs.length >= 2) { // día libre trabajado: todo cuenta como extra
         row.worked = evs[evs.length - 1] - evs[0]; row.ot = row.worked; row.st = "extra";
       } else if (evs.length === 1) { row.st = "incompleta"; T.incomplete++; }
       else continue;
-      T.worked += row.worked; T.late += row.late; T.ot += row.ot; T.ded += row.ded;
+      T.worked += row.worked; T.late += row.late; T.ot += row.ot;
       days.push(row);
     }
-    T.otPay = T.ot * rateMin * factor;
-    T.pay = num(e.pay_quincena) - T.ded + T.otPay;
-    return { days: days, T: T, rateMin: rateMin, weekly: weekly };
+    T.faltaDed = r2(T.faltaDed); T.lateDed = r2(T.lateDed); T.ded = r2(T.faltaDed + T.lateDed); T.otPay = r2(T.ot * rateMin * factor);
+    var Q = quincenaDe(e, period.from); T.base = Q.base;
+    T.pay = r2(Q.base - T.ded + T.otPay);
+    return { days: days, T: T, rateMin: rateMin, weekly: weekly, Q: Q };
   }
 
   function renderAsistencia() {
@@ -2422,18 +2720,20 @@
     $("attTol").textContent = num(S.settings.late_tolerance_min != null ? S.settings.late_tolerance_min : 5);
     $("attOt").textContent = num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5);
     if (!S.attendance) { $("attList").innerHTML = ""; return; }
-    var period = attPeriod(), list = S.employees.filter(function (e) { return e.active; });
-    if (!list.length) { $("attList").innerHTML = '<div class="empty">No hay empleados activos.</div>'; return; }
+    // quien trabajó en la quincena: también quien entró o se fue en ella (G1, G2)
+    var period = attPeriod(), list = S.employees.filter(function (e) { return trabaja(e, period.from, period.to); });
+    if (!list.length) { $("attList").innerHTML = '<div class="empty">Nadie trabajó en esta quincena.</div>'; return; }
     var G = { ded: 0, otPay: 0, base: 0, pay: 0 };
-    $("attList").innerHTML = '<table class="tbl"><thead><tr><th>Empleado</th><th class="n hide-sm">Horas</th><th class="n hide-sm">Faltas</th><th class="n hide-sm">Tarde</th><th class="n hide-sm">Extra</th><th class="n">A pagar</th></tr></thead><tbody>' +
+    $("attList").innerHTML = '<table class="tbl"><thead><tr><th>Empleado</th><th class="n hide-sm">Horas</th><th class="n hide-sm">Faltas</th><th class="n hide-sm">Tarde</th><th class="n hide-sm">Extra</th><th class="n">Según asistencia</th></tr></thead><tbody>' +
       list.map(function (e) {
-        var A = attendanceFor(e, period), T = A.T, noSched = !A.weekly, noId = !e.device_user_id;
-        G.base += num(e.pay_quincena); G.ded += T.ded; G.otPay += T.otPay; G.pay += A.weekly ? T.pay : num(e.pay_quincena);
-        return '<tr class="click" data-att="' + e.id + '"><td><b>' + esc(e.name) + '</b><div class="muted">' + esc(areaName(e.area_id)) +
+        var A = attendanceFor(e, period), T = A.T, noSched = !A.weekly, noId = !e.device_user_id, val = A.weekly ? T.pay : T.base;
+        G.base += T.base; G.ded += T.ded; G.otPay += T.otPay; G.pay += val;
+        return '<tr class="click" data-att="' + e.id + '"><td><b>' + esc(e.name) + '</b><div class="muted">' + esc(areaName(e.area_id)) + (e.active ? "" : " · salió el " + ddmm(e.end_date)) +
           (noSched ? ' · <span class="pill warn">sin horario</span>' : "") + (noId ? ' · <span class="pill warn">sin nº de equipo</span>' : "") + (T.incomplete ? ' · <span class="pill warn">' + T.incomplete + " incompleta" + (T.incomplete > 1 ? "s" : "") + "</span>" : "") +
           '</div><div class="muted show-sm">' + dur(T.worked) + " · faltas " + T.absent + (T.late ? " · tarde " + dur(T.late) : "") + (T.ot ? " · extra " + dur(T.ot) : "") + '</div></td><td class="n hide-sm">' + dur(T.worked) + '</td><td class="n hide-sm">' + (T.absent ? '<span class="pill bad">' + T.absent + "</span>" : "0") +
           '</td><td class="n hide-sm">' + (T.late ? '<span class="pill warn">' + dur(T.late) + "</span>" : "—") + '</td><td class="n hide-sm">' + (T.ot ? dur(T.ot) : "—") +
-          '</td><td class="n"><b>' + money(A.weekly ? T.pay : num(e.pay_quincena)) + "</b>" + (A.weekly && (T.ded || T.otPay) ? '<div class="muted">' + (T.ded ? "−" + money(T.ded) : "") + (T.otPay ? " +" + money(T.otPay) : "") + "</div>" : "") + "</td></tr>";
+          '</td><td class="n"><b>' + money(val) + "</b>" + (A.Q.dias < A.Q.de ? '<div class="nomdias">' + A.Q.dias + " de " + A.Q.de + " días</div>" : "") +
+          (A.weekly && (T.ded || T.otPay) ? '<div class="muted">' + (T.ded ? "−" + money(T.ded) : "") + (T.otPay ? " +" + money(T.otPay) : "") + "</div>" : "") + "</td></tr>";
       }).join("") +
       '<tr class="total"><td>Total quincena<div class="muted">' + (G.ded ? "descuentos −" + money(G.ded) : "") + (G.otPay ? " · extra +" + money(G.otPay) : "") + '</div></td><td class="hide-sm"></td><td class="hide-sm"></td><td class="hide-sm"></td><td class="hide-sm"></td><td class="n">' + money(G.pay) + "</td></tr></tbody></table>";
   }
@@ -2441,7 +2741,8 @@
     var tr = ev.target.closest("[data-att]"); if (!tr) return;
     var e = S.employees.find(function (x) { return x.id === Number(tr.dataset.att); }), A = attendanceFor(e, attPeriod());
     var label = { ok: '<span class="pill ok">a tiempo</span>', tarde: '<span class="pill warn">tarde</span>', falta: '<span class="pill bad">falta</span>', incompleta: '<span class="pill warn">sin salida</span>',
-      extra: '<span class="pill ok">día extra</span>', hoy: '<span class="pill">hoy</span>', "en turno": '<span class="pill">en turno</span>', antes: '<span class="pill">antes de su ingreso</span>' };
+      extra: '<span class="pill ok">día extra</span>', hoy: '<span class="pill">hoy</span>', "en turno": '<span class="pill">en turno</span>', antes: '<span class="pill">antes de su ingreso</span>',
+      despues: '<span class="pill">después de su salida</span>' };
     $("dlgTitle").textContent = e.name + " · asistencia";
     $("dlgFields").innerHTML = (A.weekly ? '<p class="muted">Horario: ' + dur(A.weekly) + " por semana · valor hora " + money(A.rateMin * 60) + "</p>" : '<p class="muted">Sin horario: añádelo en Nómina para calcular retrasos y faltas.</p>') +
       (A.days.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Día</th><th class="hide-sm">Horario</th><th>Marcas</th><th>Estado</th><th class="n">Ajuste</th></tr></thead><tbody>' + A.days.map(function (r) {
@@ -2460,18 +2761,19 @@
   $("invMonth").value = ymNow();
   ["attMonth", "attHalf", "salesMonth", "invMonth"].forEach(function (id) { $(id).addEventListener("change", reloadPeriods); });
   $("month").removeEventListener("change", renderResumen); $("month").addEventListener("change", reloadPeriods);
+  $("expMonth").removeEventListener("change", renderGastos); $("expMonth").addEventListener("change", reloadPeriods);   // trae las salidas de caja de ese mes
 
   // ---------------------------------------------------------------- Ventas
   var METHODS = [["debito", "Débito"], ["credito", "Crédito"], ["pago_movil", "Pago móvil"], ["efectivo", "Efectivo"], ["otros", "Otros"]];
   function feePct(k) { var m = { debito: "fee_debito", credito: "fee_credito", pago_movil: "fee_pago_movil" }[k]; return m ? num(S.settings[m]) : 0; }
   function salesStats(ym) {
-    var days = S.salesByMonth[ym] || [], items = S.itemsByMonth[ym] || [], staffPct = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15);
+    var days = S.salesByMonth[ym] || [], items = S.itemsByMonth[ym] || [];
     var T = { total: 0, service: 0, tickets: 0, fees: 0, methods: {}, days: days.length };
     days.forEach(function (d) {
       T.total += num(d.total); T.service += num(d.service_amount); T.tickets += num(d.tickets);
       METHODS.forEach(function (m) { var v = num((d.by_method || {})[m[0]]); T.methods[m[0]] = (T.methods[m[0]] || 0) + v; T.fees += v * feePct(m[0]) / 100; });
     });
-    T.serviceStaff = T.service * staffPct / 100; T.serviceLocal = T.service - T.serviceStaff;
+    T.share = staffShare(ym, T.service); T.serviceStaff = T.share.staff; T.serviceLocal = T.service - T.serviceStaff;   // G12
     var dishes = {}, foodCost = 0, covered = 0;
     items.forEach(function (it) {
       var k = it.dish_name + "|" + it.variant, x = dishes[k] = dishes[k] || { name: it.dish_name, variant: it.variant, dish_id: it.dish_id, qty: 0, amount: 0, cost: null };
@@ -2492,20 +2794,26 @@
     if (!rc) { var d = S.dishes.find(function (y) { return y.id === dishId; }); if (d) { rc = recipeCost(d.id, ""); if (!rc) variants(d).some(function (v) { rc = recipeCost(d.id, v.label); return !!rc; }); } }
     return rc && !rc.broken ? rc.cost : null;
   }
-  function monthCosts(ym) {
+  function monthCosts(ym) {   // con los sueldos y los gastos fijos de ese mes (G9)
     var nom = 0, fix = 0, vari = 0;
-    S.employees.forEach(function (e) { nom += empMonthly(e); });
-    S.expenses.forEach(function (x) { if (x.kind === "fijo") fix += num(x.amount); else if (inMonth(x, ym)) vari += num(x.amount); });
+    S.employees.forEach(function (e) { nom += empMonthly(e, ym); });
+    S.expenses.forEach(function (x) { if (x.kind === "fijo") { if (fijoEnMes(x, ym)) fix += num(x.amount); } else if (inMonth(x, ym)) vari += num(x.amount); });
     return { nom: nom, fix: fix, vari: vari, total: nom + fix + vari };
   }
-  function renderVentas() {
-    if (!S.attendance) { $("salesKpis").innerHTML = '<div class="card" style="grid-column:1/-1"><p class="muted" style="margin:0">Para activar ventas, vuelve a ejecutar <code>supabase/gestion.sql</code>.</p></div>'; ["salesDays"].forEach(function (id) { $(id).innerHTML = ""; }); return; }
+  // Las cifras de arriba de Ventas (se vuelven a dibujar cuando llega la liquidación del servicio: la parte del personal, G12)
+  function drawSalesKpis() {
+    if (!S.attendance) return;
     var ym = $("salesMonth").value || ymNow(), T = salesStats(ym);
     $("salesKpis").innerHTML =
       '<div class="kpi main"><span>Ventas del mes</span><b>' + money(T.total) + "</b></div>" +
-      '<div class="kpi"><span>Servicio 10 % (local)</span><b>' + money(T.serviceLocal) + '</b><span>personal ' + money(T.serviceStaff) + "</span></div>" +
+      '<div class="kpi"><span>Servicio 10 % (local)</span><b>' + money(T.serviceLocal) + '</b><span>personal ' + money(T.serviceStaff) + " · " + esc(T.share.fuente === "ajustes" ? "estimado" : T.share.fuente === "liquidado" ? "liquidado" : "borrador") + "</span></div>" +
       '<div class="kpi"><span>Comisiones banco (est.)</span><b>' + money(T.fees) + "</b></div>" +
       '<div class="kpi"><span>Tickets · promedio</span><b>' + T.tickets + "</b><span>" + (T.tickets ? money(T.total / T.tickets) + " por ticket" : "—") + "</span></div>";
+  }
+  function renderVentas() {
+    if (!S.attendance) { $("salesKpis").innerHTML = '<div class="card" style="grid-column:1/-1"><p class="muted" style="margin:0">Para activar ventas, vuelve a ejecutar <code>supabase/gestion.sql</code>.</p></div>'; ["salesDays"].forEach(function (id) { $(id).innerHTML = ""; }); return; }
+    var ym = $("salesMonth").value || ymNow();
+    drawSalesKpis();
     var days = S.salesByMonth[ym] || [];
     var itemsM = S.itemsByMonth[ym] || [];
     $("salesDays").innerHTML = days.length ? '<table class="tbl"><thead><tr><th>Día</th><th class="n">Ventas</th><th class="n hide-sm">Costo insumos</th><th class="n">Utilidad bruta (sin IVA)</th><th class="n hide-sm">Tickets</th></tr></thead><tbody>' +
@@ -2521,10 +2829,9 @@
   // Dinero › Ganancia: el estado de resultados del mes elegido (antes en Ventas)
   function renderResultado(ym) {
     if (!S.attendance) { $("salesResult").innerHTML = '<p class="muted" style="margin:0">Para ver el resultado del mes, vuelve a ejecutar <code>supabase/gestion.sql</code>.</p>'; return; }
-    var T = salesStats(ym), C2 = monthCosts(ym);
+    var T = salesStats(ym), C2 = monthCosts(ym), SAL = salidasMes(ym), SP = T.share;
     var L = S.inventory ? lossStats(ym) : { merma: 0, faltante: 0 };
-    var gross = T.net - T.foodCost, opex = C2.nom + C2.fix + C2.vari + T.fees + L.merma + L.faltante, net = gross - opex + T.serviceLocal;
-    var staffPctV = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15);
+    var gross = T.net - T.foodCost, opex = C2.nom + C2.fix + C2.vari + SAL + T.fees + L.merma + L.faltante, net = gross - opex + T.serviceLocal;
     function line(label, v, cls, sub) { return "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + label + (sub ? '<div class="muted">' + sub + "</div>" : "") + '</td><td class="n">' + v + "</td></tr>"; }
     function pctOf(v) { return T.net ? " (" + pct(v / T.net * 100) + ")" : ""; }
     $("salesResult").innerHTML = T.days ? '<table class="tbl"><tbody>' +
@@ -2536,13 +2843,14 @@
       line("− Nómina", money(C2.nom)) +
       line("− Gastos fijos", money(C2.fix)) +
       line("− Gastos variables del mes", money(C2.vari)) +
+      line("− Salidas de caja", money(SAL), "", "Lo que salió de la gaveta (hielo, gas, transporte…): no las anotes también en Gastos.") +
       line("− Comisiones del banco (estimadas)", money(T.fees)) +
       line("− Mermas registradas", money(L.merma)) +
       line("− Faltantes en conteos", money(L.faltante), "", "Pérdidas que nadie registró") +
-      line("+ Servicio para el local (" + (100 - staffPctV) + " %)", money(T.serviceLocal)) +
+      line("+ Servicio para el local (" + nf2.format(100 - SP.pct).replace(/,00$/, "") + " %)", money(T.serviceLocal), "", "Lo que no es del personal, " + esc(SP.txt) + ".") +
       line("<b>Utilidad neta</b>" + pctOf(net), '<b style="color:' + (net >= 0 ? "var(--ok)" : "var(--danger)") + '">' + money(net) + "</b>", "total") +
       "</tbody></table>" +
-      '<p class="muted">El servicio para el personal (' + money(T.serviceStaff) + ") no es ingreso del local. Los porcentajes son sobre las ventas netas (sin IVA). No incluye el impuesto sobre la renta.</p>"
+      '<p class="muted">El servicio para el personal (' + money(T.serviceStaff) + ", " + esc(SP.txt) + ") no es ingreso del local. Los porcentajes son sobre las ventas netas (sin IVA). No incluye el impuesto sobre la renta.</p>"
       : '<div class="empty">Sin ventas registradas en este mes. Llegan solas de la caja; un día sin caja se carga en Dinero › Ventas con «+ Día».</div>';
   }
   // Dinero › Ventas: pagos de Binance o PayPal de los últimos 2 días que no aparecieron solos (los mismos que cuenta la alerta
@@ -2748,24 +3056,35 @@
     var NB = function (x) { return sinBs ? "" : N(x); }, RB = function (x) { return sinBs ? "" : r2(x); }, PED = sinN ? "" : { v: T.n, s: 5 };
     ventas.push([B("Total"), "", "", PED, N(T.v), N(T.base), N(T.iv), N(T.s), N(T.de), N(T.tot), NB(T.vBs), NB(T.baseBs), NB(T.ivBs), NB(T.sBs), NB(T.totBs)]);
     cobros.push([B("Total")].concat(MET_XL.map(function (m) { return T.met[m[0]] ? N(T.met[m[0]].ref) : ""; }), [N(T.div), N(T.div * 0.03)]));
-    var gastos = [[B("Fecha"), B("Concepto"), B("Tipo"), B("Monto Ref"), B("Foto de la factura")]], tg = 0;
-    (c.gastos || []).forEach(function (g) { tg += num(g.monto); gastos.push([fechaXl(g.fecha), g.concepto, g.tipo, r2(g.monto), g.factura ? "Sí (en Gestión › Gastos)" : ""]); });
+    var gastos = [[B("Fecha"), B("Concepto"), B("Tipo"), B("Monto Ref"), B("Foto de la factura")]], tg = 0, TG = { fijo: 0, variable: 0, salida: 0 };
+    (c.gastos || []).forEach(function (g) {
+      var cl = g.clase || (/^Salida/.test(g.tipo || "") ? "salida" : /^Fijo/.test(g.tipo || "") ? "fijo" : "variable");
+      tg += num(g.monto); TG[cl] = (TG[cl] || 0) + num(g.monto);
+      gastos.push([fechaXl(g.fecha), g.concepto, g.tipo, r2(g.monto), g.factura ? "Sí (en Gestión › Gastos)" : ""]);
+    });
     gastos.push([B("Total"), "", "", N(tg), ""]);
-    var nomina = [[B("Quincena"), B("Empleado"), B("Pagado Ref"), B("Tasa BCV €"), B("Pagado Bs"), B("Fecha de pago")]], tnr = 0, tnb = 0;
+    var nomina = [[B("Quincena"), B("Empleado"), B("Pagado Ref"), B("Tasa BCV €"), B("Pagado Bs"), B("Fecha de pago"), B("Sueldo de la quincena Ref"), B("Días trabajados")]], tnr = 0, tnb = 0;
     (c.nomina || []).forEach(function (y) {
       tnr += num(y.ref); tnb += num(y.bs);
-      var q = String(y.quincena); nomina.push([(q.slice(8, 10) === "01" ? "1 al 15" : "16 al fin") + " " + q.slice(5, 7) + "/" + q.slice(0, 4), y.empleado, r2(y.ref), y.tasa ? { v: num(y.tasa), s: 4 } : "", y.bs != null ? r2(y.bs) : "", fechaXl(y.fecha)]);
+      var q = String(y.quincena); nomina.push([(q.slice(8, 10) === "01" ? "1 al 15" : "16 al fin") + " " + q.slice(5, 7) + "/" + q.slice(0, 4), y.empleado, r2(y.ref), y.tasa ? { v: num(y.tasa), s: 4 } : "", y.bs != null ? r2(y.bs) : "", fechaXl(y.fecha),
+        y.sueldo != null ? r2(y.sueldo) : "", y.dias != null ? { v: num(y.dias), s: 5 } : ""]);
     });
-    if (nomina.length === 1) nomina.push(["Sin pagos marcados como «Pagado» en Gestión › Equipo › Nómina este mes."]); else nomina.push([B("Total"), "", N(tnr), "", N(tnb), ""]);
+    if (nomina.length === 1) nomina.push(["Sin pagos marcados como «Pagado» en Gestión › Equipo › Nómina este mes."]); else nomina.push([B("Total"), "", N(tnr), "", N(tnb), "", "", ""]);
+    // La parte del servicio del personal, con la misma regla y las mismas palabras que Ganancia (auditoría del 30/11, G12)
+    var sp = c.servicio_personal || null, staff = sp ? (sp.fuente === "liquidado" && sp.ref != null ? num(sp.ref) : T.s * num(sp.pct) / 100) : null;
+    var spTxt = !sp ? "" : sp.fuente === "liquidado" ? "según la liquidación del mes" : sp.fuente === "borrador" ? "según el borrador de la liquidación" : "estimado con el % de Ajustes";
     var res = [[B("Ichiraku Ramen · resumen de " + mes)],
       ["Del " + fechaXl(c.mes) + " al " + fechaXl(c.hasta) + ". Precios con IVA " + iva + " % incluido. Ref = euro BCV; los Bs van a la tasa BCV de cada día."], [],
       [B("Ventas"), B("Ref"), B(sinBs ? "Bs (sin tasa registrada)" : T.sinTasa ? "Bs (solo días con tasa)" : "Bs")],
       ["Ventas (IVA incluido, sin servicio ni delivery)", r2(T.v), RB(T.vBs)], ["   Base imponible", r2(T.base), RB(T.baseBs)], ["   IVA " + iva + " %", r2(T.iv), RB(T.ivBs)],
-      ["Servicio 10 % (para el personal)", r2(T.s), RB(T.sBs)], ["Delivery", r2(T.de), RB(T.deBs)], [B("Total cobrado"), N(T.tot), NB(T.totBs)], [T.syth ? "Pedidos (los días de Syth no traen el número)" : "Pedidos", PED], [],
-      [B("Cobros por método (sistema propio)"), B("Ref"), B("En su moneda"), B("Moneda")]];
+      ["Servicio 10 % cobrado", r2(T.s), RB(T.sBs)]].concat(staff == null ? [] : [["   Servicio para el personal (" + spTxt + ")", r2(staff)], ["   Servicio para el local", r2(T.s - staff)]], [
+      ["Delivery", r2(T.de), RB(T.deBs)], [B("Total cobrado"), N(T.tot), NB(T.totBs)], [T.syth ? "Pedidos (los días de Syth no traen el número)" : "Pedidos", PED], [],
+      [B("Cobros por método (sistema propio)"), B("Ref"), B("En su moneda"), B("Moneda")]]);
     MET_XL.forEach(function (m) { var x = T.met[m[0]]; if (x) res.push([m[1], r2(x.ref), r2(x.monto), m[2]]); });
     res.push(["Cobrado en divisas (efectivo $, Zelle, Binance, PayPal): base del IGTF", r2(T.div)], ["IGTF 3 % (si aplica; confírmalo con el contador)", r2(T.div * 0.03)], [],
-      [B("Gastos del mes (fijos, del mes y salidas de caja)"), N(tg)], [B("Nómina pagada (marcada en Gestión)"), N(tnr), N(tnb)], []);
+      // Los mismos renglones que el estado de resultados de Ganancia (G11): las salidas de caja van aparte
+      ["Gastos fijos del mes", r2(TG.fijo)], ["Gastos variables del mes", r2(TG.variable)], ["Salidas de caja (lo que salió de la gaveta)", r2(TG.salida)],
+      [B("Gastos del mes (total)"), N(tg)], [B("Nómina pagada (marcada en Gestión)"), N(tnr), N(tnb)], []);
     if (T.syth) res.push([T.syth + (T.syth === 1 ? " día viene" : " días vienen") + " de Syth: tienen el total y el servicio, sin el detalle por método de pago ni el número de pedidos."]);
     if (T.sinTasa) res.push([T.sinTasa + (T.sinTasa === 1 ? " día no tiene" : " días no tienen") + " tasa BCV registrada: sus Bs quedan en blanco."]);
     return XL.book([{ name: "Resumen", rows: res, widths: [58, 16, 16, 10] },
@@ -2852,7 +3171,7 @@
         { k: "ingredient_id", label: "Insumo", type: "select", full: true, options: bought().map(function (i) { return [String(i.id), i.name + " (hay " + qtyTxt(i.stock_qty, i.buy_unit) + ")"]; }) },
         { k: "kind", label: "Tipo", type: "select", options: [["compra", "Compra (suma)"], ["merma", "Merma o pérdida (resta)"], ["conteo", "Conteo físico (fija la cantidad)"], ["ajuste", "Ajuste (+ o −)"]] },
         { k: "unit", label: "Unidad", type: "select", options: Object.keys(U).map(function (u) { return [u, UNIT_LABEL[u]]; }) },
-        { k: "qty", label: "Cantidad", type: "number", step: "0.001", req: true },
+        { k: "qty", label: "Cantidad", type: "number", step: "0.001", req: true, neg: true },   // el ajuste puede restar (G6)
         { k: "employee", label: "¿Quién lo reporta?", type: "select", options: [["", "—"]].concat(S.employees.filter(function (e) { return e.active; }).map(function (e) { return [String(e.id), e.name]; })) },
         { k: "reason", label: "Motivo o nota", full: true, ph: "Factura 123, se quemó, se venció…" }
       ],
@@ -3228,12 +3547,23 @@
       $("plDlg").close(); toast("Guardado: " + row.name); return refresh();
     }).catch(fail).then(function () { $("plSave").disabled = false; });
   });
+  // Un plato con receta o ventas no se elimina: se marca «Agotado» (si no, su receta desaparece y las ventas pasadas pierden
+  // su costo; auditoría del 30/11, G15). La base lo frena igual si tiene ventas que aquí no se ven.
   $("plDelete").addEventListener("click", function () {
-    var d = PL.editing; if (!d || !confirm("¿Eliminar «" + d.name + "» de la carta?")) return;
+    var d = PL.editing; if (!d) return;
+    var agotar = function () { return q(sb.from("dishes").update({ available: false }).eq("id", d.id)).then(function () { $("plDlg").close(); toast(d.name + ": agotado"); return refresh(); }); };
+    if (S.items.some(function (l) { return l.dish_id === d.id; })) {
+      if (confirm("«" + d.name + "» tiene receta: si se elimina, sus ventas pasadas pierden el costo y la ganancia de esos meses sale mejor de lo que fue. ¿Lo marco «Agotado» en vez de eliminarlo?")) agotar().catch(fail);
+      return;
+    }
+    if (!confirm("¿Eliminar «" + d.name + "» de la carta? Si ya se vendió, mejor márcalo «Agotado».")) return;
     q(sb.from("dishes").delete().eq("id", d.id)).then(function () {
       var p = plStoragePath(d.photo_url); if (p) sb.storage.from(BUCKET).remove([p]);
       $("plDlg").close(); toast("Eliminado: " + d.name); return refresh();
-    }).catch(fail);
+    }).catch(function (er) {
+      if (/Agotado/.test(er && er.message || "") && confirm(er.message + " ¿Lo marco «Agotado»?")) return agotar().catch(fail);
+      fail(er);
+    });
   });
   // Botones rápidos de etiquetas: añaden o quitan la etiqueta del campo de texto
   function plTagList() { return $("plTags").value.split(",").map(function (t) { return t.trim(); }).filter(Boolean); }
@@ -3482,8 +3812,10 @@
       // Lo que se gana (últimos 12 meses completos)
       var F = histFoodPct(), fc = F.pct;
       try { var saved = localStorage.getItem("gestion-hist-fc"); if (saved && !F.auto) fc = num(saved) || fc; } catch (e) {}
-      var staffPctV = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15), MC = monthCosts(ymNow()), n12 = last12.length;
-      var net12 = t12 / ivaF(), food = net12 * fc / 100, fixed = (MC.nom + MC.fix) * n12, servL = s12 * (100 - staffPctV) / 100, gross = net12 - food, res = gross - fixed + servL;
+      // la nómina y los gastos fijos de cada mes, con los de entonces; el servicio del local según la liquidación de cada mes (G9, G12)
+      var n12 = last12.length, fixed = 0, servL = 0;
+      last12.forEach(function (m) { var MC = monthCosts(m), sv = R.byM[m].service; fixed += MC.nom + MC.fix; servL += sv - staffShare(m, sv).staff; });
+      var net12 = t12 / ivaF(), food = net12 * fc / 100, gross = net12 - food, res = gross - fixed + servL;
       function two(label, v, cls, sub) { return "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + label + (sub ? '<div class="muted">' + sub + "</div>" : "") + '</td><td class="n">' + money(v) + '</td><td class="n hide-sm">' + money(n12 ? v / n12 : 0) + "</td></tr>"; }
       var col = function (v) { return '<b style="color:' + (v >= 0 ? "var(--ok)" : "var(--danger)") + '">'; };
       $("histProfit").innerHTML = '<div class="row"><label for="histFc" style="margin:0">Costo de insumos (% de la venta neta)</label><input id="histFc" type="number" step="0.5" min="0" max="100" inputmode="decimal" style="width:90px" value="' + num(fc).toFixed(2) + '"' + (F.auto ? " disabled" : "") + '></div>' +
@@ -3492,11 +3824,11 @@
         two("Ventas (con IVA)", t12) + two("− IVA", t12 - net12) + two("<b>Ventas netas</b>", net12) +
         two("− Insumos (" + nf2.format(fc) + " %)", food) +
         "<tr class=\"total\"><td>Utilidad bruta</td><td class=\"n\">" + col(gross) + money(gross) + '</b></td><td class="n hide-sm">' + money(n12 ? gross / n12 : 0) + "</td></tr>" +
-        two("− Nómina y gastos fijos", fixed, "", "Con la nómina y los gastos de hoy (" + money(MC.nom + MC.fix) + " al mes); antes pudieron ser otros.") +
-        two("+ Servicio para el local (" + (100 - staffPctV) + " %)", servL) +
+        two("− Nómina y gastos fijos", fixed, "", "Los de cada mes, con los sueldos y los gastos fijos de entonces.") +
+        two("+ Servicio para el local", servL, "", "Lo que no es del personal, según la liquidación de cada mes (o el % de Ajustes si no tiene).") +
         "<tr class=\"total\"><td>Utilidad neta estimada" + (net12 ? " (" + pct(res / net12 * 100) + ")" : "") + '</td><td class="n">' + col(res) + money(res) + '</b></td><td class="n hide-sm">' + col(res) + money(n12 ? res / n12 : 0) + "</b></td></tr>" +
         "</tbody></table></div>" +
-        '<p class="muted">No incluye comisiones del banco, gastos variables, mermas ni impuesto sobre la renta. Cada mes en detalle está arriba, en el estado de resultados.</p>';
+        '<p class="muted">No incluye comisiones del banco, gastos variables, salidas de caja, mermas ni impuesto sobre la renta. Cada mes en detalle está arriba, en el estado de resultados.</p>';
       $("histFc").addEventListener("change", function () { try { localStorage.setItem("gestion-hist-fc", String(num($("histFc").value))); } catch (e) {} renderHistorico(); });
       // Día de la semana (últimos 12 meses)
       var since = new Date(Date.parse(R.last + "T00:00:00Z") - 364 * 864e5).toISOString().slice(0, 10), W7 = DOW.map(function () { return { t: 0, n: 0 }; });

@@ -47,9 +47,11 @@ grant execute on function public.gestion_inicio() to authenticated;
 -- Indicadores (KPI) de un período de días completos: Gestión › Inicio (últimos 7 o 30 días) y el resumen del lunes.
 --  · Ventas: como en la pestaña Ventas (cobrado con IVA, sin el servicio, con el delivery), pedidos, ticket promedio
 --    y cuánto fue mesa, para llevar y delivery.
---  · Costos y margen: % de insumos según las recetas (sobre lo vendido que tiene receta), % de nómina (la del mes,
---    repartida por día), gastos (fijos repartidos por día + variables del período) y lo que queda: la cuenta de
---    «Utilidad neta estimada» de Costos del mes, con los insumos estimados para todo lo vendido.
+--  · Costos y margen: % de insumos según las recetas (sobre lo vendido que tiene receta), % de nómina (la de cada día: los
+--    sueldos que valían ese día, de quien trabajaba ese día), gastos (los fijos de cada mes repartidos por día + variables
+--    del período), salidas de caja y lo que queda: la cuenta de «Utilidad neta» de Ganancia, con los insumos estimados para
+--    todo lo vendido. El servicio del local es lo que no es del personal según la liquidación de cada mes (o el % de Ajustes
+--    si el mes no tiene). Auditoría del 30/11: G9, G11 y G12.
 --  · Servicio: minutos de cocina (de enviado a listo), minutos por mesa (de abrir a cobrar) y calificación de clientes.
 --  · Control: descuentos, platos anulados después de ir a cocina y diferencias de los cierres de caja.
 -- ============================================================================
@@ -84,7 +86,7 @@ declare
   dias int := greatest(p_to - p_from + 1, 0);
   ivaf numeric; v record; f record; canales jsonb; s record; o record; k record;
   netas numeric; pct_ins numeric; ins_est numeric; nomina numeric; fijos numeric; variables numeric; perdidas numeric;
-  comisiones numeric; srv_local numeric; queda numeric;
+  comisiones numeric; srv_local numeric; queda numeric; salidas numeric;
 begin
   select * into st from public.gestion_settings where id = 1;
   ivaf := 1 + coalesce(st.iva_pct, 16) / 100;
@@ -106,14 +108,27 @@ begin
   netas := v.total / ivaf;
   pct_ins := case when f.cubierto > 0 then f.costo / (f.cubierto / ivaf) * 100 end;
   ins_est := coalesce(netas * pct_ins / 100, 0);
-  select coalesce(sum(e.pay_quincena * 2 + coalesce(e.monthly_extra, 0)), 0) * dias * 12 / 365 into nomina from public.employees e where e.active;
-  select coalesce(sum(x.amount), 0) * dias * 12 / 365 into fijos from public.expenses x where x.kind = 'fijo';
+  -- Nómina de cada día: el sueldo que valía ese día, de quien trabajaba ese día (desde su ingreso hasta su salida)
+  select coalesce(sum(sd.pay * 2 + sd.extra), 0) * 12 / 365 into nomina
+    from generate_series(p_from, p_to, interval '1 day') g(d)
+    join public.employees e on (e.start_date is null or e.start_date <= g.d::date)
+                           and (case when e.end_date is not null then e.end_date >= g.d::date else e.active end)
+    cross join lateral public.emp_sueldo(e.id, g.d::date) sd;
+  -- Gastos fijos de cada día: los que se pagaban ese mes
+  select coalesce(sum(x.amount), 0) * 12 / 365 into fijos
+    from generate_series(p_from, p_to, interval '1 day') g(d)
+    join public.expenses x on x.kind = 'fijo' and (x.since is null or x.since <= g.d::date)
+                          and (x.until is null or x.until >= date_trunc('month', g.d)::date);
   select coalesce(sum(x.amount), 0) into variables from public.expenses x where x.kind <> 'fijo' and x.expense_date between p_from and p_to;
+  -- Salidas de caja (hielo, gas, transporte… lo que salió de la gaveta), como en el Excel del contador
+  select coalesce(sum(-p.amount_ref), 0) into salidas from public.pos_payments p
+   where p.cash_out_reason <> '' and (p.created_at at time zone 'America/Caracas')::date between p_from and p_to;
   select coalesce(sum(abs(m.cost)) filter (where m.kind = 'merma' or (m.kind = 'conteo' and m.delta < 0)), 0) into perdidas
     from public.inventory_movements m where (m.created_at at time zone 'America/Caracas')::date between p_from and p_to;
   comisiones := v.debito * coalesce(st.fee_debito, 0) / 100 + v.credito * coalesce(st.fee_credito, 0) / 100 + v.pago_movil * coalesce(st.fee_pago_movil, 0) / 100;
-  srv_local := v.servicio * (1 - coalesce(st.service_staff_pct, 15) / 100);
-  queda := netas + srv_local - comisiones - ins_est - nomina - fijos - variables - perdidas;
+  select coalesce(sum(ds.service_amount * (1 - sp.pct / 100)), 0) into srv_local
+    from public.daily_sales ds cross join lateral public.svc_parte_personal(ds.sale_date) sp where ds.sale_date between p_from and p_to;
+  queda := netas + srv_local - comisiones - ins_est - nomina - fijos - variables - perdidas - salidas;
   -- Servicio
   select round(avg(extract(epoch from (i.ready_at - i.sent_at)) / 60)::numeric, 1) cocina, count(*) cocina_n into s
     from public.pos_items i
@@ -138,7 +153,7 @@ begin
     'costos', jsonb_build_object(
       'insumos_pct', round(pct_ins, 1), 'cobertura_pct', case when f.vendido > 0 then round(f.cubierto / f.vendido * 100) end,
       'insumos', round(ins_est, 2), 'nomina', round(nomina, 2), 'nomina_pct', case when netas > 0 then round(nomina / netas * 100, 1) end,
-      'gastos', round(fijos + variables, 2), 'comisiones', round(comisiones, 2), 'perdidas', round(perdidas, 2),
+      'gastos', round(fijos + variables, 2), 'salidas', round(salidas, 2), 'comisiones', round(comisiones, 2), 'perdidas', round(perdidas, 2),
       'servicio_local', round(srv_local, 2), 'netas', round(netas, 2),
       'queda', round(queda, 2), 'queda_pct', case when netas > 0 then round(queda / netas * 100, 1) end),
     'servicio', jsonb_build_object('cocina_min', s.cocina, 'cocina_n', s.cocina_n, 'mesa_min', o.mesa, 'mesa_n', o.mesa_n,

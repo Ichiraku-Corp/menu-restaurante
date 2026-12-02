@@ -48,9 +48,10 @@ delete from public.payroll_payments;  -- sin permiso no borra nada
 
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false);
 select prueba.ok(exists (select 1 from public.payroll_payments where employee_id = :mesera), 'una tablet no puede desmarcar un pago');
-select prueba.falla(format('delete from public.employees where id = %s', :mesera), 'foreign key', 'no se puede eliminar a alguien con pagos de nómina guardados (se desactiva)');
-delete from public.payroll_adjustments where reason = 'Adelanto';
+select prueba.falla(format('delete from public.employees where id = %s', :mesera), 'No se puede eliminar', 'no se puede eliminar a alguien con pagos de nómina guardados (se desactiva)');
+select prueba.falla('delete from public.payroll_adjustments where reason = ''Adelanto''', 'ya está pagada', 'con la quincena pagada no se borra un descuento (primero se quita «Pagado»)');
 delete from public.payroll_payments where employee_id = :mesera and period = :'q0';
+delete from public.payroll_adjustments where reason = 'Adelanto';
 select prueba.ok(not exists (select 1 from public.payroll_payments), 'desmarcar el pago lo borra (y queda en la auditoría)');
 select prueba.ok((select count(*) from public.payroll_adjustments where employee_id = :mesera) = 1, 'se puede borrar un descuento mal anotado');
 reset role;

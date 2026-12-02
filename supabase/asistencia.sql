@@ -102,9 +102,10 @@ begin
   for e in select * from public.employees where active or exists (select 1 from public.attendance_events a where a.employee_id = employees.id
              and (a.event_time at time zone 'America/Caracas')::date between m0 and m1) order by name loop
     late := 0; absent := 0; bover := 0; worked := 0;
-    -- Desde su fecha de ingreso: antes no trabajaba aquí y no son faltas (revisión del 25/11)
+    -- Desde su fecha de ingreso y hasta su fecha de salida: fuera de eso no trabajaba aquí y no son faltas (revisión del 25/11
+    -- y auditoría del 30/11, G2)
     d := greatest(m0, since, coalesce(e.start_date, m0));
-    while d <= least(m1, public.att_today()) loop
+    while d <= least(m1, public.att_today(), coalesce(e.end_date, m1)) loop
       sc := e.schedule -> extract(isodow from d)::int::text;
       select min(extract(hour from event_time at time zone 'America/Caracas') * 60 + extract(minute from event_time at time zone 'America/Caracas'))::int
         into fmin from public.attendance_events where employee_id = e.id and (event_time at time zone 'America/Caracas')::date = d and kind <> 'break_end' and kind <> 'break_start';

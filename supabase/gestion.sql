@@ -71,6 +71,20 @@ create table if not exists public.expenses (
 );
 create index if not exists expenses_date_idx on public.expenses (expense_date);
 
+-- Fecha de salida (su último día de trabajo) y desde qué quincena vale el sueldo de la ficha (auditoría del 30/11, G2 y G9):
+-- quien se va sigue en la nómina de la quincena en que se fue, con su pago hasta ese día (nomina.sql).
+alter table public.employees add column if not exists end_date date;
+alter table public.employees add column if not exists pay_since date;
+alter table public.employees drop constraint if exists employees_salida_check;
+alter table public.employees add constraint employees_salida_check check (end_date is null or start_date is null or end_date >= start_date);
+-- Gastos fijos: desde y hasta qué mes se pagan (el día 1 de cada mes; vacío = desde siempre / sigue). Un gasto fijo nuevo,
+-- o uno que subió o se acabó, no cambia la Ganancia ni el Excel de los meses de antes (G9).
+alter table public.expenses add column if not exists since date;
+alter table public.expenses add column if not exists until date;
+alter table public.expenses drop constraint if exists expenses_meses_check;
+alter table public.expenses add constraint expenses_meses_check check ((since is null or extract(day from since) = 1) and (until is null or extract(day from until) = 1)
+  and (since is null or until is null or until >= since));
+
 -- ---------------------------------------------------------------- Insumos
 -- Precio de compra: buy_price por buy_qty buy_unit (p. ej. Ref 10 por 2.5 kg).
 -- waste_pct: merma (lo que se pierde al limpiar o cocinar), sube el costo real.
