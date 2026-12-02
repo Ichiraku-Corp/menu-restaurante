@@ -78,6 +78,10 @@
       var pr=(window.__PROMOS||[]).find(function(x){return (x.dish_ids||[]).indexOf(d.id)>=0||(x.category_ids||[]).indexOf(d.category_id)>=0;}), lp=p; if(pr) p=Math.round(p*(1-pr.percent/100)*100)/100;
       S.items.push({id:++id,order_id:a.p_order,dish_id:d.id,name:d.name,variant:it.variant||'',option:it.option||'',notes:it.notes||'',qty:it.qty,unit_price:p,list_price:lp,promo:pr?pr.name+' -'+pr.percent+' %':'',status:'pendiente',extra_de:par}); ids.push(id); }); return a.p_items.length; },
     pos_send:function(a){ auth(a); var n=0; S.items.forEach(function(i){ if(i.order_id===a.p_order&&i.status==='pendiente'){i.status='enviado';i.sent_at=new Date(Date.now()-60000).toISOString();n++;} }); S.jobs.push('cocina'); return n; },
+    // Cambiar un plato «sin enviar» (S1)
+    pos_item_edit:function(a){ auth(a); var i=S.items.find(function(x){return x.id===a.p_item;}); if(!i) throw {message:'Plato no encontrado'};
+      if(i.status!=='pendiente') throw {message:'Ese plato ya salió a cocina: para cambiarlo, anúlalo con motivo'}; if(!(a.p_qty>0&&a.p_qty<=99)) throw {message:'Cantidad no válida'};
+      S.items.forEach(function(x){ if(x.extra_de===i.id&&x.status==='pendiente'&&x.qty===i.qty) x.qty=a.p_qty; }); i.qty=a.p_qty; i.notes=String(a.p_notes||'').trim(); window.__edit=a; return 1; },
     pos_void:function(a){ auth(a); var i=S.items.find(function(x){return x.id===a.p_item}); var kids=S.items.filter(function(x){return x.extra_de===i.id&&x.status!=='anulado';});
       var quitar=function(x){ S.items.splice(S.items.indexOf(x),1); };
       if(i.status==='pendiente'){ kids.forEach(function(k){ if(k.status==='pendiente') quitar(k); }); quitar(i); return 'quitado'; }

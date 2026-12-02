@@ -130,7 +130,8 @@ function sembrarMesas() {
       await m.waitForTimeout(400);   // los botones cambian de color con una transición corta
       ok((await m.locator("#dishVariants button.on").evaluate((x) => getComputedStyle(x).backgroundColor)) === ROSA_OSCURO, "d15: el chip elegido (tamaño, extras, notas) va sobre rosa oscuro");
       await m.click("#dishCancel");
-      await m.click("#back"); await m.waitForTimeout(300);
+      // «Mesas» guarda lo anotado en la mesa como «sin enviar» y lo avisa (auditoría 30/11, S2): se cierra el aviso
+      await m.click("#back"); await m.waitForTimeout(300); await m.click("#notice.show [data-nok]").catch(() => {});
     });
     // ---------------------------------------------------------------- d7: «Listo en cocina», una barra abajo que no tapa botones
     await paso("d7", async () => {

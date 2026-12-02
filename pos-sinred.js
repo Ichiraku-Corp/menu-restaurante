@@ -367,6 +367,17 @@ var SRH = {
     srSaveOrders();
     return "quitado";
   },
+  // Cambiar la cantidad o la nota de lo anotado sin internet que todavía no salió (auditoría 30/11, S1)
+  pos_item_edit: function (a) {
+    var k = cur.order, list = SR.pend[k] || [], ix = -100 - a.p_item, it = a.p_item <= -100 ? list[ix] : null, t = SR.tanda[k];
+    if (!it || it.item_id) throw new Error(a.p_item > 0 || (it && it.item_id) ? "Sin internet no se puede cambiar un plato guardado en la mesa: envíalo así o cámbialo cuando vuelva la conexión" : "Plato no encontrado");
+    if (t && ix < t.n) throw new Error("Ese plato ya se mandó a la laptop: vuelve a tocar «Enviar a cocina»");
+    var q = num(a.p_qty); if (!(q > 0 && q <= 99)) throw new Error("Cantidad no válida");
+    list.forEach(function (x) { if (x.de_lid && x.de_lid === it.lid && num(x.qty) === num(it.qty)) x.qty = q; });   // los extras uno por plato
+    it.qty = q; it.notes = String(a.p_notes || "").trim().slice(0, 120);
+    srSaveOrders();
+    return 1;
+  },
   // Cada tanda lleva su número desde el primer intento y lo conserva en los reintentos: si la laptop ya la tenía (se perdió la
   // respuesta), no la repite. Lo que se anotó después de un intento sin respuesta sale en otra tanda.
   pos_send: function (a) {
@@ -448,7 +459,7 @@ function srAnswer(name, args) {
     .then(function (d) { return { data: d, error: null }; }, function (e) { return { data: null, error: { message: e.message || String(e) } }; });
 }
 // Lo que cambia algo en el servidor: si se corta el internet en medio, pudo haber llegado aunque la respuesta se perdió
-var SR_ESCRIBE = { pos_open: 1, pos_open_delivery: 1, pos_add: 1, pos_send: 1, pos_void: 1, pos_pay: 1 };
+var SR_ESCRIBE = { pos_open: 1, pos_open_delivery: 1, pos_add: 1, pos_send: 1, pos_void: 1, pos_pay: 1, pos_item_edit: 1 };
 var SR_CORTE = "Se cortó el internet. Vuelve a tocar: ahora sigue por la laptop.";
 sb.rpc = function (name, args) {
   if (SR.on) return SRH[name] ? srAnswer(name, args) : Promise.resolve({ data: null, error: { message: "Sin internet: esto se hace cuando vuelva la conexión" } });

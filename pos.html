@@ -25,10 +25,10 @@
 <script src="pos-base.js?v=7b53fa7a2e" defer></script>
 <script src="pos-acceso.js?v=0ac7ae02ca" defer></script>
 <script src="pos-mesas.js?v=ab6a3edd50" defer></script>
-<script src="pos-pedido.js?v=b34a0835d4" defer></script>
+<script src="pos-pedido.js?v=d0568deedc" defer></script>
 <script src="pos-cobro.js?v=78624d3f4f" defer></script>
 <script src="pos-whatsapp.js?v=5f1daed24f" defer></script>
-<script src="pos-sinred.js?v=5bde78e4f6" defer></script>
+<script src="pos-sinred.js?v=e4eda6cd00" defer></script>
 <script src="pos-caja.js?v=0dc6220b2d" defer></script>
 <script src="pos-juegos.js?v=a0dde0f3f0" defer></script>
 <script src="pos-shibu.js?v=a78ca9185e" defer></script>
@@ -138,6 +138,18 @@
   <input id="dishNote" placeholder="Nota para cocina (opcional)" maxlength="120">
   <div class="chips notechips" id="dishNotes"></div>
   <div class="row between" style="margin-top:14px"><button type="button" id="dishCancel">Cancelar</button><button type="button" class="primary big" id="dishAdd">Añadir</button></div>
+</dialog>
+
+<!-- Un plato guardado «sin enviar»: cambiar la cantidad o la nota, o quitarlo (pregunta antes) -->
+<dialog id="pendDlg">
+  <h2 id="pendTitle"></h2>
+  <p class="muted" id="pendHelp"></p>
+  <div class="stepper" style="margin:10px 0"><button type="button" id="pendMinus" aria-label="Uno menos">−</button><b id="pendQty">1</b><button type="button" id="pendPlus" aria-label="Uno más">+</button></div>
+  <input id="pendNote" placeholder="Nota para cocina (opcional)" maxlength="120">
+  <div class="chips notechips" id="pendNotes"></div>
+  <p id="pendErr" class="muted" style="color:var(--danger)"></p>
+  <div class="row between" style="margin-top:14px"><button type="button" class="danger" id="pendDel">Quitar</button>
+    <div class="row"><button type="button" id="pendCancel">Cancelar</button><button type="button" class="primary big" id="pendOk">Guardar</button></div></div>
 </dialog>
 
 <!-- Un extra pedido aparte (desde «Extras»): ¿para cuál plato? -->

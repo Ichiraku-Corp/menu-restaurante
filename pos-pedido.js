@@ -47,6 +47,32 @@ function sinEnviar() {
   return { p: p, x: x, n: p + x };
 }
 function quitarCarrito(c) { cur.cart = cur.cart.filter(function (e) { return e !== c && !(e.para && e.para.cart === c); }); }
+// Lo anotado sin enviar no se pierde al dejar la cuenta («Mesas», el aviso de «Listo en cocina»): queda guardado en la mesa
+// como «sin enviar», igual que al «Salir» (auditoría 30/11, S2: «Mesas» lo descartaba). Sin conexión queda en esta tablet y
+// pasa a la mesa cuando vuelva. Si no se pudo guardar, vuelve a la pantalla. Devuelve si se guardó.
+function guardarCarrito() {
+  if (!U || !cur.order || !cur.cart.length) return Promise.resolve(true);
+  // Si está saliendo a cocina, se espera a que termine (lo que salió ya no se guarda otra vez)
+  if (sending) return new Promise(function (res) { var t = setInterval(function () { if (!sending) { clearInterval(t); res(guardarCarrito()); } }, 150); });
+  var id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), cc = carritoCuenta(), cuanto = platosTxt(cc.p, cc.x);
+  // Un envío a cocina que se cortó antes (mismo pedido y mismos platos) se reintenta con su número; si no, este guardado no es un envío
+  var previo = typeof SR !== "undefined" && SR.dudoso && SR.dudoso.order === id && SR.dudoso.items === srItemsKey(items) && SR.dudoso.envia;
+  cur.cart = [];
+  return rpc("pos_add", { p_order: id, p_items: items }).then(function () {
+    notice("Lo que estaba anotado en " + lugar + " (" + cuanto + ") quedó guardado en la mesa como «sin enviar».", "ok");
+    return true;
+  }, function (e) {
+    if (typeof SRH !== "undefined" && (errMsg(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errMsg(e)))) {
+      if (!previo) SR.dudoso = null;   // se guarda «sin enviar»: no sale por la laptop como comanda
+      SRH.pos_add({ p_order: id, p_items: items });
+      notice("Sin conexión: lo que estaba anotado en " + lugar + " quedó guardado en esta tablet y pasa a la mesa cuando vuelva.", "ok");
+      return true;
+    }
+    if (cur.order === id) { cur.cart = cart.concat(cur.cart); drawTicket(); }
+    notice("No se pudo guardar lo anotado en " + lugar + " (" + cuanto + "): " + errMsg(e) + ". Sigue en tu pantalla: revísalo y envíalo.", "err");
+    return false;
+  });
+}
 var attLost = null;
 function attBeat() {
   if (!U || !cur.order || document.hidden || attOff()) return;
@@ -110,9 +136,17 @@ function loadOrder() {
 }
 setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen()) loadOrder(); }, 6000);
 $("back").addEventListener("click", function () {
-  if (cur.cart.length && !confirm("Hay " + cur.cart.length + " platos sin enviar a cocina. ¿Salir y descartarlos?")) return;
+  var b = this;
+  // Con platos anotados sin enviar: quedan guardados en la mesa como «sin enviar», como al «Salir» (auditoría 30/11, S2;
+  // antes «Mesas» preguntaba y los descartaba). Si no se pudieron guardar, sigue en la cuenta para no perderlos.
+  if (cur.cart.length) {
+    if (b.disabled) return;
+    b.disabled = true;
+    guardarCarrito().then(function (ok) { b.disabled = false; if (ok) goTables(); });
+    return;
+  }
   // mesa abierta por error: se borra sola al salir si no tiene platos
-  if (cur.data && !cur.data.items.length && !cur.cart.length) rpc("pos_drop_empty", { p_order: cur.order }).then(refreshState).catch(function () {});
+  if (cur.data && !cur.data.items.length) rpc("pos_drop_empty", { p_order: cur.order }).then(refreshState).catch(function () {});
   goTables();
 });
 $("toggleMenu").addEventListener("click", function () {
@@ -421,11 +455,53 @@ $("lines").addEventListener("click", function (e) {
   }
   var l = e.target.closest("[data-item]"); if (!l || l.classList.contains("void")) return;
   var it = cur.data.items.find(function (i) { return i.id === Number(l.dataset.item); });
-  if (it.status === "pendiente") { rpc("pos_void", { p_item: it.id, p_reason: "" }).then(loadOrder).catch(fail); return; }   // sus extras sin enviar se van con él
+  if (!it || it.synthetic) return;
+  if (it.status === "pendiente") { pendEditar(it); return; }   // sus opciones, sin borrarlo (S1)
   var nk = cur.data.items.filter(function (x) { return x.extra_de === it.id && x.status !== "anulado"; }).length;
   ask({ title: "Anular " + fmtQ(it.qty) + " " + it.name + (it.variant ? " " + it.variant : "") + (nk ? (nk === 1 ? " y su extra" : " y sus " + nk + " extras") : ""),
         help: "Ya está en cocina. " + (nk ? (nk === 1 ? "Su extra también se anula. " : "Sus extras también se anulan. ") : "") + "Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
     .then(function (r) { if (r === null) return; return rpc("pos_void", { p_item: it.id, p_reason: r }).then(function () { toast("Anulado y avisado a cocina"); return loadOrder(); }); }).catch(fail);
+});
+
+// Un plato «sin enviar» de la cuenta (guardado al salir, al tomar la mesa otra persona o al volver el internet): tocarlo abre
+// sus opciones, como una línea nueva (cantidad y nota), y «Quitar» va aparte y pregunta antes (auditoría 30/11, S1: antes se
+// borraba al instante, sin ventana ni mensaje, y nunca llegaba a cocina).
+var PEND = null;
+function pendNombre(it) { return fmtQ(it.qty) + " " + it.name + (it.variant ? " " + it.variant : ""); }
+function pendExtras(it) { return cur.data.items.filter(function (x) { return x.extra_de === it.id && x.status === "pendiente"; }).length; }
+function pendEditar(it) {
+  PEND = { it: it, qty: num(it.qty) };
+  var nk = pendExtras(it);
+  $("pendTitle").textContent = pendNombre(it);
+  $("pendHelp").textContent = "Sin enviar: todavía no salió a cocina." + (nk ? (nk === 1 ? " Lleva un extra." : " Lleva " + nk + " extras.") : "") +
+    " Cambia la cantidad o la nota y toca «Guardar»; para enviarlo, «Enviar a cocina».";
+  $("pendQty").textContent = fmtQ(PEND.qty); $("pendNote").value = it.notes || ""; $("pendErr").textContent = "";
+  noteChips($("pendNotes"), notasDe(it.dish_id), $("pendNote"));
+  $("pendOk").disabled = false; $("pendDel").disabled = false;
+  $("pendDlg").showModal();
+}
+function pendCerrar() { PEND = null; if ($("pendDlg").open) $("pendDlg").close(); }
+$("pendMinus").addEventListener("click", function () { if (PEND && PEND.qty > 1) { PEND.qty = Math.max(1, PEND.qty - 1); $("pendQty").textContent = fmtQ(PEND.qty); } });
+$("pendPlus").addEventListener("click", function () { if (PEND && PEND.qty < 50) { PEND.qty = Math.min(50, PEND.qty + 1); $("pendQty").textContent = fmtQ(PEND.qty); } });
+$("pendCancel").addEventListener("click", pendCerrar);
+$("pendDlg").addEventListener("cancel", function () { PEND = null; });
+$("pendOk").addEventListener("click", function () {
+  var p = PEND, b = this; if (!p || b.disabled) return;
+  var notes = $("pendNote").value.trim().slice(0, 120);   // 120 letras, como en la base
+  if (p.qty === num(p.it.qty) && notes === (p.it.notes || "")) { pendCerrar(); return; }
+  b.disabled = true;
+  rpc("pos_item_edit", { p_item: p.it.id, p_qty: p.qty, p_notes: notes }).then(function () {
+    pendCerrar(); toast("Cambiado: " + fmtQ(p.qty) + " " + p.it.name + (p.it.variant ? " " + p.it.variant : "") + " (sin enviar)"); return loadOrder();
+  }).catch(function (e) { $("pendErr").textContent = errMsg(e); }).then(function () { b.disabled = false; });
+});
+$("pendDel").addEventListener("click", function () {
+  var p = PEND, b = this; if (!p || b.disabled) return;
+  var nk = pendExtras(p.it);
+  if (!confirm("¿Quitar " + pendNombre(p.it) + (nk ? (nk === 1 ? " y su extra" : " y sus " + nk + " extras") : "") + " de la cuenta?\n\nTodavía no salió a cocina.")) return;
+  b.disabled = true;
+  rpc("pos_void", { p_item: p.it.id, p_reason: "" }).then(function () {   // sus extras sin enviar se van con él
+    pendCerrar(); toast("Quitado: " + pendNombre(p.it)); return loadOrder();
+  }).catch(function (e) { $("pendErr").textContent = errMsg(e); }).then(function () { b.disabled = false; });
 });
 
 var sending = false;

@@ -982,6 +982,25 @@ begin
   return 'anulado';
 end $$;
 
+-- Cambiar un plato que todavía no salió a cocina (cantidad y nota), sin borrarlo (auditoría 30/11, S1: tocar un plato
+-- «sin enviar» lo borraba al instante). Los extras que iban uno por plato (con su misma cantidad) siguen la cantidad nueva.
+create or replace function public.pos_item_edit(p_emp bigint, p_pin text, p_item bigint, p_qty numeric, p_notes text default '')
+returns int language plpgsql security definer set search_path = public as $$
+declare it record; oid bigint; st text;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  select order_id into oid from public.pos_items where id = p_item;
+  if oid is null then raise exception 'Plato no encontrado'; end if;
+  select status into st from public.pos_orders where id = oid for update;   -- como al anotar, enviar y cobrar
+  if st is distinct from 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
+  select * into it from public.pos_items where id = p_item;
+  if it.status <> 'pendiente' then raise exception 'Ese plato ya salió a cocina: para cambiarlo, anúlalo con motivo'; end if;
+  if p_qty is null or round(p_qty, 2) <= 0 or p_qty > 99 then raise exception 'Cantidad no válida'; end if;
+  update public.pos_items set qty = round(p_qty, 2) where extra_de = p_item and status = 'pendiente' and qty = it.qty;
+  update public.pos_items set qty = round(p_qty, 2), notes = left(coalesce(trim(p_notes), ''), 120) where id = p_item;
+  return 1;
+end $$;
+
 create or replace function public.pos_discount(p_emp bigint, p_pin text, p_order bigint, p_amount numeric, p_reason text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -2882,6 +2901,7 @@ begin
     'pos_is_device()', 'pos_auth(bigint, text)', 'pos_emp_name(bigint)', 'pos_rate()', 'pos_order_label(bigint)', 'pos_totals(bigint)',
     'pos_print(text, text)', 'pos_next_number()', 'pos_staff()', 'pos_check_pin(bigint, text)', 'pos_pin_login(text, boolean)', 'pos_state()', 'pos_order(bigint)',
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
+    'pos_item_edit(bigint, text, bigint, numeric, text)',
     'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)',
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',

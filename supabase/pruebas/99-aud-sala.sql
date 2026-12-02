@@ -18,6 +18,36 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet
 select public.pos_cash_open(:caja, '1111', 0, 0) \g /dev/null
 reset role;
 \endif
+-- ---------------------------------------------------------------- S1: un plato «sin enviar» se cambia (cantidad y nota) sin borrarse
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_open(:mesera, '2222', null, 'Sol') as o1 \gset
+-- Lo que quedó guardado «sin enviar» (al salir, al tomar la mesa otra persona…): 2 Teuchi Gr, uno por plato con huevo, y un pollo aparte
+select public.pos_add(:mesera, '2222', :o1, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Gr', 'qty', 2),
+  jsonb_build_object('dish_id', :huevo, 'qty', 2, 'extra_de', 0), jsonb_build_object('dish_id', :pollo, 'qty', 1, 'extra_de', 0))) \g /dev/null
+reset role;
+select (select id from public.pos_items where order_id = :o1 and dish_id = :teuchi) t1, (select id from public.pos_items where order_id = :o1 and dish_id = :huevo) h1,
+       (select id from public.pos_items where order_id = :o1 and dish_id = :pollo) p1 \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_item_edit(:mesera, '2222', :t1, 3, '  bien caliente ') \g /dev/null
+reset role;
+select prueba.ok((select qty = 3 and notes = 'bien caliente' and status = 'pendiente' from public.pos_items where id = :t1),
+  'S1: el plato sin enviar se cambia (3 en vez de 2, con su nota) y sigue en la cuenta');
+select prueba.ok((select qty from public.pos_items where id = :h1) = 3 and (select qty from public.pos_items where id = :p1) = 1,
+  'S1: el extra que iba uno por plato sigue la cantidad nueva; el que iba aparte se queda como estaba');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select prueba.falla(format('select public.pos_item_edit(%s, %L, %s, 0, %L)', :mesera, '2222', :t1, ''), 'Cantidad', 'S1: la cantidad tiene que ser de 1 o más');
+select prueba.falla(format('select public.pos_item_edit(%s, %L, %s, 1, %L)', :mesera, '9999', :t1, ''), 'PIN', 'S1: cambiarlo pide el PIN');
+select public.pos_send(:mesera, '2222', :o1) \g /dev/null
+select prueba.falla(format('select public.pos_item_edit(%s, %L, %s, 1, %L)', :mesera, '2222', :t1, ''), 'ya salió a cocina',
+  'S1: lo que ya salió a cocina no se cambia así (se anula con motivo)');
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+select prueba.falla(format('select public.pos_item_edit(%s, %L, %s, 1, %L)', :mesera, '2222', :t1, ''), 'permission denied', 'S1: el público no puede llamarla');
+reset role;
 -- ---------------------------------------------------------------- S10: el número de la orden en el recibo y la precuenta
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
