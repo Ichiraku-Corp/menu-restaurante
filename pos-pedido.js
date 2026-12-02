@@ -31,8 +31,6 @@ function cartItems() {
   });
   return out;
 }
-// Líneas sin enviar (cada extra cuenta como línea, igual que en el servidor)
-function cartLines() { return cur.cart.reduce(function (s2, c) { return s2 + 1 + (c.extras || []).length; }, 0); }
 // Platos y extras por separado (auditoría 30/11, S15): un ramen con huevo y pollo es «1 plato + 2 extras», no «3 platos»
 function platosTxt(p, x) {
   p = num(p); x = num(x);
@@ -367,9 +365,9 @@ function drawTicket() {
   $("btnClient").innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>' +
     (d.client ? esc(d.client.name) : "Cliente") + "</span>";
   $("btnClient").classList.toggle("has", !!d.client);
-  var so = ST && ST.orders.find(function (x) { return x.id === d.id; }), rd = so ? so.ready || 0 : 0;
-  // Para llevar se «entrega» (y sale de la pantalla de pedidos listos); en mesa se «sirve»
-  show("served", rd > 0); $("servedTxt").textContent = rd + (rd === 1 ? " plato listo en cocina" : " platos listos en cocina") + (d.kind === "llevar" ? " · Ya lo entregué" : " · Ya lo serví");
+  var so = ST && ST.orders.find(function (x) { return x.id === d.id; }), rd = so ? num(so.ready) : 0, rx = so ? num(so.ready_x) : 0;
+  // Para llevar se «entrega» (y sale de la pantalla de pedidos listos); en mesa se «sirve». Los extras van aparte (S15)
+  show("served", rd + rx > 0); $("servedTxt").textContent = platosTxt(rd, rx) + (rd + rx === 1 ? " listo" : " listos") + " en cocina" + (d.kind === "llevar" ? " · Ya lo entregué" : " · Ya lo serví");
   $("orderMeta").innerHTML = d.kind === "mesa" ? "Servicio " + num(d.service_pct) + " %" : d.kind === "delivery"
     ? 'Delivery · ' + esc(d.phone || "sin teléfono") + ' <button type="button" id="editDeliv" style="min-height:32px;padding:4px 10px;font-size:13px">Editar datos</button><div class="muted" style="font-weight:400">' + esc(d.address || "Sin dirección") + "</div>"
     : "Para llevar (sin servicio)";
@@ -427,8 +425,8 @@ function drawTicket() {
       // Pidieron más después de la precuenta: la que tiene el cliente ya no cuadra (auditoría 30/11, S8)
       : d.precuenta_vieja ? '<div class="muted vieja" style="color:var(--warn);font-weight:700">La precuenta de las ' + hhmm(d.precuenta_vieja) +
         " ya no vale: pidieron más después. Imprime otra.</div>" : "");
-  var pending = cartLines() + d.items.filter(function (i) { return i.status === "pendiente"; }).length;
-  label("send", "send", pending ? "Enviar a cocina (" + pending + ")" : "Enviar a cocina");
+  var se = sinEnviar(), pending = se.n;
+  label("send", "send", pending ? "Enviar a cocina (" + platosTxt(se.p, se.x) + ")" : "Enviar a cocina");
   $("send").disabled = !pending || sending;   // mientras sale a cocina no se vuelve a tocar
   var hasItems = d.items.some(function (i) { return i.status !== "anulado"; });
   $("pay").disabled = !hasItems || pending > 0; $("precuenta").disabled = !hasItems || pending > 0;

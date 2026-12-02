@@ -63,36 +63,67 @@ function refreshState() {
   }, function (e) { healthDraw(false); throw e; });
 }
 // Plato listo: cuando cocina marca listo un plato de una mesa que abrí yo (o, si cobro, de un pedido para llevar
-// o delivery), la tablet suena, vibra y avisa abajo; tocar el aviso abre el pedido.
-var READY = null;
+// o delivery), la tablet suena, vibra y avisa; tocar el aviso abre el pedido. Los extras cuentan aparte (S15).
+// Si cobro, también avisa cuando sale de cocina un para llevar o un delivery ya cobrado (el de Yummy se cobra al enviarlo):
+// tocar el aviso lleva a su pestaña, donde se marca entregado o despachado (auditoría 30/11, S7).
+var READY = null, ENTREGAR = null;
 function readyMine(o) {
   if (!U) return false;
   var mine = o.opened_by_id != null ? o.opened_by_id === U.id : o.opened_by === U.name;
   return mine || (o.kind !== "mesa" && !!U.charge);
 }
 function readyCheck(s) {
-  var now = {}, news = [];
+  var now = {}, news = [], ent = {}, entNews = [];
   (s.orders || []).forEach(function (o) {
-    var r = num(o.ready); now[o.id] = r;
+    var r = num(o.ready) + num(o.ready_x); now[o.id] = r;
     if (READY && r > (READY[o.id] || 0) && readyMine(o)) news.push(o);
   });
-  READY = now;
-  if (!news.length) return;
-  chime(); readyNote(news);
+  // (después de entrar, la primera lectura solo marca lo que ya estaba: READY vuelve a null al bloquear)
+  (s.entregar || []).forEach(function (x) { ent[x.id] = true; if (READY && ENTREGAR && !ENTREGAR[x.id] && U && U.charge) entNews.push(x); });
+  READY = now; ENTREGAR = ent;
+  if (!news.length && !entNews.length) return;
+  chime(); readyNote(news, entNews);
 }
-function readyNote(list) {
+function entregarTxt(x) { return (x.kind === "delivery" ? x.label || "Delivery" : "Para llevar") + (x.n ? " #" + x.n : ""); }
+function readyNote(list, ent) {
+  ent = ent || [];
   var n = $("readyNote");
   if (!n) {
     n = document.createElement("button"); n.type = "button"; n.id = "readyNote"; document.body.appendChild(n);
-    n.addEventListener("click", function () { n.classList.remove("show"); document.body.classList.remove("rn-on"); var id = Number(n.dataset.order); if (id && U) openOrder(id); });
+    n.addEventListener("click", function () {
+      readyNoteOff();
+      var id = Number(n.dataset.order), area = n.dataset.area;
+      if (!U) return;
+      // Lo anotado sin enviar en la cuenta abierta queda guardado en la mesa antes de cambiar de pantalla (S2)
+      guardarCarrito().then(function (ok) {
+        if (!ok) return;
+        if (area) { cur.area = area; if (cur.order) goTables(); else drawTables(); return; }
+        if (id) openOrder(id);
+      });
+    });
   }
-  n.innerHTML = '<span class="rn">🍜</span><span><b>Listo en cocina</b> · ' + esc(list.map(function (o) { return o.label + ": " + o.ready + (num(o.ready) === 1 ? " plato" : " platos"); }).join(" · ")) +
-    '</span><span class="rv">Ver</span>';
-  n.dataset.order = list[0].id;
-  // Es una barra fina abajo; mientras se ve, la página le deja su lugar (rn-on) para que no tape ningún botón
-  n.classList.add("show"); document.body.classList.add("rn-on");
-  clearTimeout(readyNote._t); readyNote._t = setTimeout(function () { n.classList.remove("show"); document.body.classList.remove("rn-on"); }, 12000);
+  var txt = list.map(function (o) { return o.label + ": " + platosTxt(num(o.ready), num(o.ready_x)); })
+    .concat(ent.map(function (x) { return entregarTxt(x) + (x.kind === "delivery" ? " listo para despachar" : " listo para entregar"); }));
+  n.innerHTML = '<span class="rn">🍜</span><span><b>Listo en cocina</b> · ' + esc(txt.join(" · ")) + '</span><span class="rv">Ver</span>';
+  n.dataset.order = list.length ? list[0].id : "";
+  n.dataset.area = list.length ? "" : ent[0].kind === "delivery" ? "Delivery" : "Para llevar";
+  readyNoteOn(n);
 }
+// «Listo en cocina» (auditoría 30/11, S9): en la tablet y la caja va arriba, sobre la barra de arriba, y no mueve nada (antes,
+// abajo, la pantalla le dejaba lugar y «Enviar a cocina», «Precuenta» y las mesas subían 50 px mientras se veía). Tapa el
+// logo, la tasa y el indicador; los botones de la derecha (Caja, Salir…) siguen a la vista. En el teléfono va abajo, encima
+// de su barra, como antes.
+function readyNoteOn(n) {
+  var h = document.querySelector("header");
+  if (h && window.innerWidth > 860) {
+    var r = h.getBoundingClientRect(), der = r.right;
+    ["btnFull", "btnWa", "btnShibu", "btnCaja", "btnUser"].forEach(function (id) { var b = $(id); if (b && b.offsetParent) der = Math.min(der, b.getBoundingClientRect().left); });
+    n.style.top = Math.max(0, Math.round(r.top)) + "px"; n.style.height = Math.round(r.height) + "px"; n.style.width = Math.max(320, Math.round(der) - 10) + "px";
+  } else { n.style.top = n.style.height = n.style.width = ""; document.body.classList.add("rn-on"); }
+  n.classList.add("show");
+  clearTimeout(readyNote._t); readyNote._t = setTimeout(readyNoteOff, 12000);
+}
+function readyNoteOff() { var n = $("readyNote"); if (n) n.classList.remove("show"); document.body.classList.remove("rn-on"); }
 function today() { return new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10); }
 setInterval(function () { if (U && !document.hidden) refreshState().catch(function () {}); }, 5000);
 function drawBanners() {
@@ -121,7 +152,7 @@ function drawBanners() {
   if (wait.length) h += '<div class="banner warn espera"><b>⏳ Mesas esperando (' + wait.length + "):</b> " + wait.map(function (o) { return esc(o.label) + " — " + waitInfo(o); }).join(" · ") + "</div>";
   if (typeof WA !== "undefined" && WA.data && WA.data.orders.length) h = '<div class="banner alert"><b>📱 WhatsApp: ' + WA.data.orders.length + " pedido" + (WA.data.orders.length > 1 ? "s" : "") +
     ' por aceptar</b><span class="grow"></span><button type="button" id="waBanner">Ver pedidos</button></div>' + h;
-  $("banners").innerHTML = h;
+  $("banners").innerHTML = h; bannersMas();
   var wb = $("waBanner"); if (wb) wb.onclick = function () { waOpen("orders"); };
   var sbtn = $("alertsSeen"); if (sbtn) sbtn.onclick = function () { rpc("pos_alerts_seen").then(refreshState).catch(fail); };
   var pbtn = $("prnRetry"); if (pbtn) pbtn.onclick = function () {
@@ -130,6 +161,30 @@ function drawBanners() {
       .catch(function (e) { pbtn.disabled = false; fail(e); });
   };
 }
+
+// Los avisos del mapa van en una franja de alto fijo (auditoría 30/11, S9): cuando aparece uno («Mesas esperando»), las mesas
+// ya no bajan. Cada aviso es una pastilla de una línea; si no caben, la franja se desliza y un degradado avisa que hay más. Al
+// tocar un aviso se lee entero (con su lista). En el teléfono siguen uno debajo del otro, como antes. El botón de un aviso
+// («Reimprimir lo que no salió», «Visto», «Ver pedidos») siempre queda a la vista: se corta el texto, no el botón.
+function bannersMas() {
+  var b = $("banners"); if (!b) return;
+  if (window.innerWidth > 560) b.querySelectorAll(".banner").forEach(function (x) {
+    if (x.classList.contains("cb") || !x.querySelector(":scope > button")) return;
+    var t = document.createElement("span"); t.className = "bt";
+    Array.prototype.slice.call(x.childNodes).forEach(function (n) { if (n.nodeName !== "BUTTON") t.appendChild(n); });
+    x.insertBefore(t, x.firstChild); x.classList.add("cb");
+  });
+  b.classList.toggle("mas", b.scrollWidth - b.scrollLeft - b.clientWidth > 4);
+}
+$("banners").addEventListener("scroll", bannersMas, { passive: true });
+window.addEventListener("resize", bannersMas);
+$("banners").addEventListener("click", function (e) {
+  var b = e.target.closest(".banner"); if (!b || e.target.closest("button") || window.innerWidth <= 560) return;
+  var c = b.cloneNode(true);
+  c.querySelectorAll("button").forEach(function (x) { x.remove(); });
+  c.querySelectorAll("li").forEach(function (li) { li.textContent = " · " + li.textContent.trim(); });
+  notice(c.textContent.replace(/\s+/g, " ").trim(), b.classList.contains("alert") ? "err" : "ok");
+});
 
 // Meta del día (solo quien cobra): promedio de ese día de la semana en las últimas 8 semanas contra lo cobrado hoy
 var META = null;
@@ -163,8 +218,8 @@ function drawTables() {
   var maids = typeof shibuTabVisible === "function" && shibuTabVisible();
   if (cur.area === "Maids" && !maids) cur.area = AREAS[0];
   $("areas").innerHTML = AREAS.concat(maids ? ["Maids"] : [], ["Para llevar", "Delivery", "Por cobrar", "Tops"]).map(function (a) {
-    var n = a === "Maids" ? shibuTabCount() : a === "Para llevar" ? ST.orders.filter(function (o) { return o.kind === "llevar"; }).length + (ST.entregar || []).length
-      : a === "Delivery" ? ST.orders.filter(function (o) { return o.kind === "delivery"; }).length
+    var n = a === "Maids" ? shibuTabCount() : a === "Para llevar" ? ST.orders.filter(function (o) { return o.kind === "llevar"; }).length + entregarDe("llevar").length
+      : a === "Delivery" ? ST.orders.filter(function (o) { return o.kind === "delivery"; }).length + entregarDe("delivery").length
       : a === "Por cobrar" ? ST.orders.length
       : a === "Tops" ? 0
       : ST.orders.filter(function (o) { var t = tableById(o.table_id); return t && t.area === a; }).length;
@@ -176,10 +231,13 @@ function drawTables() {
   $("summary").innerHTML = !(U && U.charge) ? "" : '<div class="s"><span>Ocupadas</span><b>' + busyT + " / " + ST.tables.length + '</b></div><div class="s"><span>Por cobrar</span><b>' + ref(due) + "</b></div>" +
     '<div class="s"><span>Cuentas pedidas</span><b>' + asked + "</b></div>" + '<div class="s"><span>Caja</span><b style="color:' + (ST.session ? "var(--ok)" : "var(--warn)") + '">' + (ST.session ? "Abierta" : "Cerrada") + "</b></div>" + metaTile();
   if (cur.area === "Para llevar" || cur.area === "Delivery") {
-    var kind = cur.area === "Delivery" ? "delivery" : "llevar", list = ST.orders.filter(function (o) { return o.kind === kind; }), ent = kind === "llevar" ? ST.entregar || [] : [];
-    // Ya cobrados y listos en cocina: al entregarlos salen de la pantalla de pedidos listos
-    $("areaBody").innerHTML = (ent.length ? '<div class="card entregar"><b>Listos para entregar</b> <span class="muted">(ya cobrados)</span><div class="row" style="margin-top:8px">' +
-      ent.map(function (x) { return '<button type="button" class="readybtn" data-entregar="' + Number(x.id) + '">🍜 #' + esc(String(x.n)) + " · Entregado ✓</button>"; }).join("") + "</div></div>" : "") +
+    var kind = cur.area === "Delivery" ? "delivery" : "llevar", list = ST.orders.filter(function (o) { return o.kind === kind; }), ent = entregarDe(kind);
+    // Ya cobrados y listos en cocina: al entregarlos salen de la pantalla de pedidos listos. El delivery ya cobrado (Yummy) se
+    // marca «Despachado» cuando sale con el motorizado (S7)
+    $("areaBody").innerHTML = (ent.length ? '<div class="card entregar"><b>' + (kind === "delivery" ? "Listos para despachar" : "Listos para entregar") +
+      '</b> <span class="muted">(ya cobrados)</span><div class="row" style="margin-top:8px">' +
+      ent.map(function (x) { return '<button type="button" class="readybtn" data-entregar="' + Number(x.id) + '" data-kind="' + kind + '">' +
+        (kind === "delivery" ? "🛵 " + esc(entregarTxt(x)) + " · Despachado ✓" : "🍜 #" + esc(String(x.n)) + " · Entregado ✓") + "</button>"; }).join("") + "</div></div>" : "") +
       '<div class="tables">' + '<button type="button" id="' + (kind === "delivery" ? "newDeliv" : "newTogo") + '" class="new"><span class="num">+</span><small>Nuevo ' + (kind === "delivery" ? "delivery" : "para llevar") + "</small></button>" +
       list.map(function (o) { return tableCard(o, esc(o.label.replace(/^(Para llevar|Delivery): /, "") || cur.area), 'data-order="' + o.id + '"'); }).join("") + "</div>";
     return;
@@ -236,7 +294,7 @@ function drawTops() {
 }
 function tableCard(o, title, attr) {
   var at = o.atiende && !attMine(o.atiende) ? o.atiende : null;  // alguien está tomando el pedido ahora mismo
-  var m = Math.round((Date.now() - new Date(o.opened_at).getTime()) / 60000), cls = (o.precuenta_at ? "bill" : "busy") + (o.pending ? " has-pend" : "") + (o.ready ? " has-ready" : "") + (at ? " att" : "");
+  var m = Math.round((Date.now() - new Date(o.opened_at).getTime()) / 60000), cls = (o.precuenta_at ? "bill" : "busy") + (o.pending ? " has-pend" : "") + (num(o.ready) + num(o.ready_x) ? " has-ready" : "") + (at ? " att" : "");
   // Pidió la cuenta: los minutos que lleva esperando van grandes (d6)
   return '<button type="button" class="' + cls + '" ' + attr + '><span class="st">' + (at ? "Tomando pedido" : o.precuenta_at ? "Pidió la cuenta" : o.items ? "Comiendo" : "Abierta") + '</span><span class="num">' + title + "</span>" +
     (at ? '<span class="pill att">' + esc(at.name || "Alguien") + "</span>" : "") +
@@ -255,16 +313,22 @@ function waitInfo(o) {
 $("areaBody").addEventListener("click", function (e) {
   var b = e.target.closest("[data-entregar]"); if (!b) return;
   b.disabled = true;
-  rpc("pos_served", { p_order: Number(b.dataset.entregar) }).then(function () { toast("Entregado: sale de la pantalla de pedidos listos"); return refreshState(); })
+  rpc("pos_served", { p_order: Number(b.dataset.entregar) }).then(function () { toast(b.dataset.kind === "delivery" ? "Despachado" : "Entregado: sale de la pantalla de pedidos listos"); return refreshState(); })
     .catch(function (er) { b.disabled = false; fail(er); });
 });
 $("served").addEventListener("click", function () {
   rpc("pos_served", { p_order: cur.order }).then(function (n) { toast(n ? "Listo: " + n + " servido" + (n === 1 ? "" : "s") : "Nada pendiente"); show("served", false); return refreshState(); }).catch(fail);
 });
+// Platos listos en la mesa: los extras aparte (S15: un ramen con dos extras decía «3 listos»)
+function listosTxt(o) {
+  var p = num(o.ready), x = num(o.ready_x);
+  return p ? p + (p === 1 ? " listo" : " listos") + (x ? " +" + x + (x === 1 ? " extra" : " extras") : "") : x ? x + (x === 1 ? " extra listo" : " extras listos") : "";
+}
 function badges(o) {
-  return (o.ready ? '<span class="pill ready">🍜 ' + o.ready + " listo" + (o.ready === 1 ? "" : "s") + "</span>" : "") + (waitInfo(o) ? '<span class="pill wait">esperando</span>' : "") + (o.pending ? '<span class="pend">sin enviar</span>' : "") + (num(o.paid) > 0 ? '<span class="pill paid">abonó ' + ref(num(o.paid)) + "</span>" : "");
+  return (listosTxt(o) ? '<span class="pill ready">🍜 ' + listosTxt(o) + "</span>" : "") + (waitInfo(o) ? '<span class="pill wait">esperando</span>' : "") + (o.pending ? '<span class="pend">sin enviar</span>' : "") + (num(o.paid) > 0 ? '<span class="pill paid">abonó ' + ref(num(o.paid)) + "</span>" : "");
 }
 function tableById(id) { return ST && ST.tables.find(function (t) { return t.id === id; }); }
+function entregarDe(kind) { return ((ST && ST.entregar) || []).filter(function (x) { return (x.kind || "llevar") === kind; }); }
 function mins(ts) { var m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; }
 $("areas").addEventListener("click", function (e) {
   var b = e.target.closest("[data-area]"); if (!b) return;

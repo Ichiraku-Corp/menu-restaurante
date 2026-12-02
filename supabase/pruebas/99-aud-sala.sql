@@ -318,6 +318,34 @@ reset role;
 select prueba.ok((select extra_de from public.pos_items where order_id = :o6b and dish_id = :huevo) = :kak6
   and (select extra_de is null from public.pos_items where order_id = :o6b and dish_id = :pollo),
   'S6: … también el de un plato que ya estaba en la cuenta (y uno que apunta a un plato de otra cuenta queda suelto)');
+-- ---------------------------------------------------------------- S7: un delivery ya cobrado avisa cuando sale de cocina
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_open_delivery(:caja, '1111', 'Kai', '04141234501', 'Este', 0, 'yummy') as od7 \gset
+select public.pos_add(:caja, '1111', :od7, jsonb_build_array(jsonb_build_object('dish_id', :gy, 'qty', 2))) \g /dev/null
+select public.pos_send(:caja, '1111', :od7) \g /dev/null
+select (public.pos_order(:od7) -> 'totals' ->> 'total')::numeric as t7 \gset
+select public.pos_pay(:caja, '1111', :od7, jsonb_build_array(jsonb_build_object('method', 'yummy', 'amount', :t7))) \g /dev/null
+select prueba.ok(not exists (select 1 from jsonb_array_elements(public.pos_state() -> 'entregar') x where (x ->> 'id')::bigint = :od7),
+  'S7: mientras cocina lo prepara, no sale en «Listos para despachar»');
+reset role;
+select array_agg(id) as it7 from public.pos_items where order_id = :od7 \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_kitchen_ready(:'it7'::bigint[]) \g /dev/null
+select x as ent7 from jsonb_array_elements(public.pos_state() -> 'entregar') x where (x ->> 'id')::bigint = :od7 \gset
+reset role;
+select prueba.ok(:'ent7'::jsonb ->> 'kind' = 'delivery' and :'ent7'::jsonb ->> 'label' = 'Yummy: Kai',
+  'S7: el delivery de Yummy ya cobrado sale en la lista de listos de la caja cuando cocina lo marca listo (antes solo para llevar)');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_served(:caja, '1111', :od7) \g /dev/null
+select prueba.ok(not exists (select 1 from jsonb_array_elements(public.pos_state() -> 'entregar') x where (x ->> 'id')::bigint = :od7),
+  'S7: al marcarlo «Despachado» sale de la lista');
+select prueba.ok(not exists (select 1 from jsonb_array_elements(public.pos_listos() -> 'listos') x where (x ->> 'n')::int = (select day_number from public.pos_orders where id = :od7))
+  and not exists (select 1 from jsonb_array_elements(public.pos_listos() -> 'preparando') x where (x ->> 'n')::int = (select day_number from public.pos_orders where id = :od7)),
+  'S7: la pantalla de pedidos listos (la del cliente) sigue solo con para llevar');
+reset role;
 -- ---------------------------------------------------------------- S8: platos enviados después de la precuenta
 select t.id as mesa8 from public.pos_tables t where t.active and not exists (select 1 from public.pos_orders o where o.table_id = t.id and o.status = 'abierta')
   order by t.id limit 1 \gset
@@ -405,5 +433,23 @@ select prueba.ok((select status = 'anulada' and void_reason = 'Se fue sin pedir'
               and (detail ->> 'platos_sin_enviar')::int = 1),
   'S14: queda anulada con su motivo en el cierre, y dice cuántos platos sin enviar tenía');
 select prueba.ok(not exists (select 1 from public.pos_orders where id = :o14b), 'S14: una cuenta vacía se sigue borrando sin pedir motivo');
+-- ---------------------------------------------------------------- S15: los extras no cuentan como platos listos
+select t.id as mesa15 from public.pos_tables t where t.active and not exists (select 1 from public.pos_orders o where o.table_id = t.id and o.status = 'abierta')
+  order by t.id limit 1 \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_open(:mesera, '2222', :mesa15, '') as o15 \gset
+select public.pos_add(:mesera, '2222', :o15, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Gr', 'qty', 1),
+  jsonb_build_object('dish_id', :huevo, 'qty', 1, 'extra_de', 0), jsonb_build_object('dish_id', :pollo, 'qty', 1, 'extra_de', 0))) \g /dev/null
+select public.pos_send(:mesera, '2222', :o15) \g /dev/null
+reset role;
+select id as teu15 from public.pos_items where order_id = :o15 and dish_id = :teuchi \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_kitchen_ready(array[:teu15]::bigint[]) \g /dev/null
+select x as st15 from jsonb_array_elements(public.pos_state() -> 'orders') x where (x ->> 'id')::bigint = :o15 \gset
+reset role;
+select prueba.ok((:'st15'::jsonb ->> 'ready')::int = 1 and (:'st15'::jsonb ->> 'ready_x')::int = 2,
+  'S15: un ramen con dos extras listo cuenta 1 plato listo y 2 extras aparte (antes: «3 platos»)');
 rollback;
 \echo 'TODAS LAS PRUEBAS DE LOS ARREGLOS DE SALA DEL 30/11 PASARON'

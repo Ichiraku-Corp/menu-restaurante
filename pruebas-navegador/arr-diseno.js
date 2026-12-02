@@ -133,17 +133,21 @@ function sembrarMesas() {
       // «Mesas» guarda lo anotado en la mesa como «sin enviar» y lo avisa (auditoría 30/11, S2): se cierra el aviso
       await m.click("#back"); await m.waitForTimeout(300); await m.click("#notice.show [data-nok]").catch(() => {});
     });
-    // ---------------------------------------------------------------- d7: «Listo en cocina», una barra abajo que no tapa botones
+    // ---------------------------------------------------------------- d7: «Listo en cocina» sin tapar botones. Desde la auditoría del
+    // 30/11 (S9) va arriba, sobre la barra de arriba, y no mueve nada (abajo, la pantalla subía 50 px mientras se veía)
     await paso("d7", async () => {
       await m.evaluate(() => { const S = window.__S, o = S.orders.find((x) => x.table_id === 110); S.items.find((i) => i.order_id === o.id).ready_at = new Date().toISOString(); return refreshState(); });
       await m.waitForSelector("#readyNote.show", { timeout: 4000 });
       await m.waitForTimeout(400);
-      const barra = await m.evaluate(() => { const r = document.getElementById("readyNote").getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), b: Math.round(r.bottom), h: Math.round(r.height), rn: document.body.classList.contains("rn-on") }; });
-      ok(barra.l === 0 && barra.r === 962 && barra.b === 601 && barra.h <= 60 && barra.rn, "d7: el aviso es una barra fina a lo ancho, pegada abajo (" + JSON.stringify(barra) + ")");
+      const barra = await m.evaluate(() => { const r = document.getElementById("readyNote").getBoundingClientRect(), h = document.querySelector("header").getBoundingClientRect();
+        const der = ["btnCaja", "btnUser"].map((id) => document.getElementById(id)).filter((b) => b && b.offsetParent).every((b) => b.getBoundingClientRect().left >= r.right);
+        return { t: Math.round(r.top), b: Math.round(r.bottom), hb: Math.round(h.bottom), der, rn: document.body.classList.contains("rn-on") }; });
+      ok(barra.t === 0 && barra.b <= barra.hb + 1 && barra.der && !barra.rn, "d7: el aviso va arriba, sobre la barra de arriba, sin tapar sus botones ni mover la pantalla (" + JSON.stringify(barra) + ")");
       await m.click('#areaBody [data-table] .num:text-is("4")'); await m.waitForSelector("#orderView:not(.hidden)"); await m.waitForTimeout(300);
       const tapa = await m.evaluate(() => { const n = document.getElementById("readyNote"); if (!n.classList.contains("show")) return "sin aviso";
-        const top = n.getBoundingClientRect().top; return ["send", "precuenta", "pay", "moreBtn"].filter((id) => { const e = document.getElementById(id); return e && e.offsetParent && e.getBoundingClientRect().bottom > top; }).join(",") || "nada"; });
-      ok(tapa === "nada", "d7: con el aviso a la vista, los botones del pedido quedan encima de él (tapa: " + tapa + ")");
+        const a = n.getBoundingClientRect(); return ["send", "precuenta", "pay", "moreBtn", "back", "served"].filter((id) => { const e = document.getElementById(id); if (!e || !e.offsetParent) return false;
+          const r = e.getBoundingClientRect(); return r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; }).join(",") || "nada"; });
+      ok(tapa === "nada", "d7: con el aviso a la vista, no tapa ningún botón del pedido (tapa: " + tapa + ")");
       await m.click("#back"); await m.waitForTimeout(300);
     });
     // ---------------------------------------------------------------- d14: el mismo «× Cerrar» arriba a la derecha

@@ -698,7 +698,11 @@ begin
                  'precuenta_at', o.precuenta_at, 'phone', o.phone, 'channel', o.channel,
                  'pending', (select count(*) from public.pos_items i where i.order_id = o.id and i.status = 'pendiente'),
                  'items', (select count(*) from public.pos_items i where i.order_id = o.id and i.status <> 'anulado'),
-                 'ready', (select count(*) from public.pos_items i where i.order_id = o.id and i.status = 'enviado' and i.ready_at is not null and i.served_at is null),
+                 -- Listos en cocina: los platos y, aparte, sus extras (auditoría 30/11, S15: un ramen con dos extras decía «3 platos»)
+                 'ready', (select count(*) from public.pos_items i where i.order_id = o.id and i.status = 'enviado' and i.ready_at is not null and i.served_at is null
+                             and i.extra_de is null),
+                 'ready_x', (select count(*) from public.pos_items i where i.order_id = o.id and i.status = 'enviado' and i.ready_at is not null and i.served_at is null
+                               and i.extra_de is not null),
                  -- Quién está tomando el pedido ahora (avisó en los últimos 30 s)
                  'atiende', (select jsonb_build_object('id', a.employee_id, 'name', public.pos_emp_name(a.employee_id), 'dev', a.device, 'desde', a.started_at)
                              from public.pos_atendiendo a where a.order_id = o.id and a.seen_at > now() - interval '30 seconds')) order by o.opened_at), '[]'::jsonb)
@@ -718,12 +722,14 @@ begin
     'printer_oldest', (select min(created_at) from public.pos_print_jobs where status = 'pendiente' and created_at > now() - interval '1 day'),
     -- Para el indicador «Laptop · Impresora» de la tablet
     'bridge_seen', (select updated_at from public.pos_kv where key = 'bridge_seen'),
-    -- Para llevar ya cobrados, con todo listo en cocina y sin entregar: la caja los marca «Entregado» (salen de la pantalla de pedidos listos)
-    'entregar', (select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'n', z.n, 'label', z.label, 'at', z.listo_at) order by z.listo_at), '[]'::jsonb) from (
-        select o.id, o.day_number n, o.label, max(i.ready_at) listo_at
+    -- Para llevar y delivery ya cobrados, con todo listo en cocina y sin entregar: la caja los marca «Entregado» o «Despachado»
+    -- (los para llevar salen así de la pantalla de pedidos listos). El delivery cobrado al enviarlo (Yummy) también: antes
+    -- ninguna tablet avisaba que había salido de cocina (auditoría 30/11, S7)
+    'entregar', (select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'n', z.n, 'label', z.label, 'kind', z.kind, 'at', z.listo_at) order by z.listo_at), '[]'::jsonb) from (
+        select o.id, o.day_number n, public.pos_order_label(o.id) label, o.kind, max(i.ready_at) listo_at
         from public.pos_orders o join public.pos_items i on i.order_id = o.id and i.status = 'enviado'
         left join public.dishes dd on dd.id = i.dish_id left join public.categories cc on cc.id = dd.category_id
-        where o.kind = 'llevar' and o.status = 'cobrada' and o.opened_at > now() - interval '12 hours'
+        where o.kind in ('llevar', 'delivery') and o.status = 'cobrada' and o.opened_at > now() - interval '12 hours'
           and not (coalesce(dd.no_kitchen, false) or (dd.station_id is null and coalesce(cc.no_kitchen, false)))
         group by o.id
         having count(*) filter (where i.ready_at is null) = 0 and count(*) filter (where i.served_at is null) > 0 and max(i.ready_at) > now() - interval '30 minutes') z),
