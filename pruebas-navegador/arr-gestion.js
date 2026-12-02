@@ -80,14 +80,14 @@ async function caso(browser, extra, hora, fn) {
         const btn = page.locator('#dlgForm button[type="submit"]');
         await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await page.waitForTimeout(300);
         await page.click("#addAdj"); await page.waitForSelector("#dlg[open]");
-        await page.selectOption("#f_kind", "descuento"); await page.fill("#f_amount", "20"); await page.fill("#f_reason", "Adelanto");
+        await page.selectOption("#f_kind", "bono"); await page.fill("#f_amount", "20"); await page.fill("#f_reason", "Bono de alimentación");
         await btn.click(); await page.waitForTimeout(200);
         const apagado = await btn.isDisabled();
         await btn.click({ force: true, timeout: 1000 }).catch(() => {});
         await page.press("#f_reason", "Enter").catch(() => {});
         await page.waitForTimeout(2500);
         const adj = (await llamadas(page, 'function (c) { return c.table === "payroll_adjustments" && c.op === "insert"; }')).length;
-        ok(apagado && adj === 1, "mientras guarda, «Guardar» queda apagado: dos toques (y Enter) en un descuento guardan uno solo (" + adj + ")");
+        ok(apagado && adj === 1, "mientras guarda, «Guardar» queda apagado: dos toques (y Enter) en un bono guardan uno solo (" + adj + ")");
         await page.click('#secs [data-sec="dinero"]'); await tab(page, "gastos"); await page.waitForTimeout(300);
         await page.click("#addExp"); await page.waitForSelector("#dlg[open]");
         await page.fill("#f_concept", "Hielo Mei"); await page.fill("#f_amount", "15");
@@ -223,6 +223,117 @@ async function caso(browser, extra, hora, fn) {
     }, [ym, half]);
     const quiero = (id) => !process.env.CASOS || process.env.CASOS.split(",").includes(id);
     const emp = (o) => Object.assign({ area_id: null, monthly_extra: 0, active: true, job_title: "Mesonera" }, o);
+
+    // ---- G1 y G2: la quincena por los días trabajados; quien se fue sigue en su quincena con su «Pagar»
+    if (quiero("G1")) {
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([
+        emp({ id: 51, name: "Sol", pay_quincena: 150, start_date: "2026-11-23" }), emp({ id: 52, name: "Luz", pay_quincena: 150, active: false, end_date: "2026-11-25" }),
+        emp({ id: 53, name: "Nami", pay_quincena: 150 })]) + "; G.tables.pos_tab_moves = []; };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await quincena(page, "2026-11", "2"); await page.waitForTimeout(600);
+        const fila = (n) => page.locator("#empList tr", { hasText: n }).first();
+        const sol = await fila("Sol").textContent(), luz = await fila("Luz").textContent();
+        ok(/Ref 80,00/.test(sol) && /entró el 23\/11: 8 de 15 días/.test(sol), "G1: quien entró el 23/11 cobra 8 de 15 días: Ref 80 (antes Ref 150) · " + sol.replace(/\s+/g, " ").slice(0, 120));
+        ok(/Ref 100,00/.test(luz) && /salió el 25\/11: 10 de 15 días/.test(luz) && await fila("Luz").locator(".paychk").count() === 1,
+          "G2: quien se fue el 25/11 sigue en su quincena con sus 10 días (Ref 100) y su «Pagar»");
+        await fila("Luz").locator(".paychk").check(); await page.waitForTimeout(500);
+        const pg = (await llamadas(page, 'function (c) { return c.rpc === "gestion_nomina_pagar"; }')).map((c) => c.args);
+        ok(pg.length === 1 && pg[0].p_emp === 52 && pg[0].p_visto === 100 && String(pg[0].p_desde).slice(0, 10) === "2026-11-16", "G2: «Pagar» guarda su última quincena (Ref 100)");
+        ok(/Falta por pagar: Ref 230,00/.test(await page.textContent("#nomCosto")), "G2: «Falta por pagar» cuenta a quien se fue (Sol 80 + Nami 150 = Ref 230 después de pagarle a Luz)");
+        // Asistencia dice lo mismo para quien entró a mitad de quincena
+        await tab(page, "asistencia"); await page.evaluate(() => { const m = document.getElementById("attMonth"), h = document.getElementById("attHalf");
+          m.value = "2026-11"; h.value = "2"; h.dispatchEvent(new Event("change")); }); await page.waitForTimeout(500);
+        ok(/Ref 80,00/.test(await page.locator("#attList tr", { hasText: "Sol" }).first().textContent()) && await page.locator("#attList tr", { hasText: "Luz" }).count() === 1,
+          "G1: Asistencia da lo mismo (Ref 80) y también lista a quien se fue en esa quincena");
+        // Al quitar «Activo» pide la fecha de salida y avisa la quincena sin pagar
+        await tab(page, "nomina"); await page.waitForTimeout(300);
+        await fila("Nami").locator("td").nth(1).click(); await page.waitForSelector("#dlg[open]");
+        await page.uncheck("#f_active"); await page.dispatchEvent("#f_active", "input");
+        ok(/sin pagar/.test(await page.textContent("#dlgFields")), "G2: al quitar «Activo» avisa que tiene la quincena sin pagar");
+        await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(300);
+        ok(/fecha de salida/.test(await page.textContent("#dlgErr")), "G2: y pide la fecha de salida");
+        await page.fill("#f_end_date", "2026-11-28"); await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(500);
+        ok((await llamadas(page, 'function (c) { return c.table === "employees" && c.op === "update"; }')).some((c) => c.value.end_date === "2026-11-28" && c.value.active === false),
+          "G2: guarda la fecha de salida con la ficha");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- G3: lo que un adelanto no alcanza a restar vuelve a la cuenta (antes «descuentos de más» y se perdía)
+    if (quiero("G3")) {
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 61, name: "Kai", job_title: "Mesonero", pay_quincena: 150 })]) +
+        "; G.tables.pos_tab_moves = []; G.tables.payroll_adjustments = [{ id: 1, employee_id: 61, period: '2026-11-16', kind: 'descuento', days: 0, amount_ref: 200, reason: 'Adelanto', source: 'manual', created_at: '2026-11-20T15:00:00Z' }]; };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await quincena(page, "2026-11", "2"); await page.waitForTimeout(600);
+        const kai = await page.locator("#empList tr", { hasText: "Kai" }).first().textContent();
+        ok(/Ref 0,00/.test(kai) && /no alcanzan Ref 50,00: vuelven a su cuenta/.test(kai), "G3: un adelanto de Ref 200 en una quincena de Ref 150 avisa que los Ref 50 vuelven a su cuenta · " + kai.replace(/\s+/g, " ").slice(0, 140));
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- G4: Nómina trae las faltas, tardanzas y extras de Asistencia para aceptar, y «+ Extra o bono»
+    if (quiero("G4")) {
+      const sc = {}; for (let k = 1; k <= 6; k++) sc[k] = { in: "12:00", out: "22:00" };
+      const ev = []; let n = 1;
+      for (const d of [16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30]) {   // faltó el martes 24; el 25 llegó 12:30; el 26 se quedó hasta las 23:00
+        const dd = String(d).padStart(2, "0");
+        ev.push({ id: n++, employee_id: 71, event_time: `2026-11-${dd}T${d === 25 ? "12:30" : "11:58"}:00-04:00`, kind: "in" });
+        ev.push({ id: n++, employee_id: 71, event_time: `2026-11-${dd}T${d === 26 ? "23:00" : "22:01"}:00-04:00`, kind: "out" });
+      }
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 71, name: "Mei", job_title: "Maid", pay_quincena: 150, monthly_extra: 40,
+        device_user_id: "71", schedule: sc })]) + "; G.tables.attendance_events = " + JSON.stringify(ev) + "; G.tables.pos_tab_moves = []; };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await quincena(page, "2026-11", "2"); await page.waitForTimeout(800);
+        const fila = () => page.locator("#empList tr", { hasText: "Mei" }).first();
+        ok(/Asistencia/.test(await fila().textContent()), "G4: la fila avisa que Asistencia tiene algo que proponer");
+        await fila().locator(".adjcol [data-adj]").click(); await page.waitForSelector("#dlg[open]");
+        const prop = (await page.textContent("#dlgFields")).replace(/\s+/g, " ");
+        ok(/1 día de falta \(mar 24\/11\)[^R]*−Ref 11,54/.test(prop) && /tarde[^R]*30 min[^R]*−Ref 0,58/.test(prop) && /extra[^R]*1 h 00 min[^R]*\+Ref 1,73/.test(prop),
+          "G4: propone la falta del 24/11 (Ref 11,54, como Asistencia), 30 min tarde (Ref 0,58) y 1 h extra a 1,5× (Ref 1,73) · " + prop.slice(0, 200));
+        ok(/Bono de la ficha[^R]*\+Ref 20,00/.test(prop), "G4: y el bono de la ficha de la quincena (Ref 20 de Ref 40 al mes)");
+        await page.click("#dlgFields [data-aceptar='todo']"); await page.waitForTimeout(600);
+        const adj = await page.evaluate(() => window.__G.tables.payroll_adjustments.map((a) => a.kind + ":" + a.amount_ref + ":" + a.source).sort().join(","));
+        ok(adj === "extra:1.73:asistencia,falta:11.54:asistencia,tarde:0.58:asistencia", "G4: «Aceptar todo» anota la falta, la tardanza y las horas extra (" + adj + ")");
+        ok(/Ref 139,61/.test(await fila().textContent()), "G4: A pagar = 150 − 11,54 − 0,58 + 1,73 = Ref 139,61");
+        await page.click("#dlgFields [data-addadj='bono']"); await page.waitForSelector("#f_amount");
+        await page.fill("#f_amount", "20"); await page.fill("#f_reason", "Bono de alimentación"); await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(600);
+        ok(/Ref 159,61/.test(await fila().textContent()), "G4: «+ Extra o bono» suma (Ref 159,61)");
+        await page.click("#dlgCancel").catch(() => {});
+        await tab(page, "asistencia"); await page.evaluate(() => { const m = document.getElementById("attMonth"), h = document.getElementById("attHalf");
+          m.value = "2026-11"; h.value = "2"; h.dispatchEvent(new Event("change")); }); await page.waitForTimeout(500);
+        ok(/Ref 139,61/.test(await page.locator("#attList tr", { hasText: "Mei" }).first().textContent()) && /referencia/.test(await page.textContent('[data-panel="asistencia"]')),
+          "G4: Asistencia da la misma cifra (Ref 139,61) y dice que es una referencia: lo que se paga se decide en Nómina");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- G9: el sueldo nuevo pide desde qué quincena; un gasto fijo nuevo no cambia los meses de antes
+    if (quiero("G9")) {
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 101, name: "Rin", job_title: "Cocinero", pay_quincena: 150 })]) +
+        "; G.tables.expenses = [{ id: 1, concept: 'Alquiler', amount: 900, kind: 'fijo', expense_date: '2026-01-05', area_id: null, notes: '' }," +
+        " { id: 2, concept: 'Internet nuevo', amount: 40, kind: 'fijo', expense_date: '2026-12-01', since: '2026-12-01', area_id: null, notes: '' }]; };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await page.waitForTimeout(500);
+        await page.locator("#empList tr", { hasText: "Rin" }).first().locator("td").nth(1).click(); await page.waitForSelector("#dlg[open]");
+        ok(!(await page.isVisible("#f_pay_since")), "el «desde» del sueldo solo aparece si se cambia el sueldo");
+        await page.fill("#f_pay_quincena", "180"); await page.dispatchEvent("#f_pay_quincena", "input");
+        ok(await page.isVisible("#f_pay_since"), "G9: al cambiar el sueldo pregunta desde qué quincena vale");
+        await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(300);
+        ok(/desde qué quincena/.test(await page.textContent("#dlgErr")), "G9: no lo guarda sin elegir la quincena");
+        await page.selectOption("#f_pay_since", "2026-12-16"); await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(500);
+        ok((await llamadas(page, 'function (c) { return c.table === "employees" && c.op === "update"; }')).some((c) => c.value.pay_quincena === 180 && c.value.pay_since === "2026-12-16"),
+          "G9: guarda el sueldo con su fecha «desde»");
+        await page.click('#secs [data-sec="dinero"]'); await tab(page, "resumen");
+        await page.evaluate(() => { const m = document.getElementById("month"); m.value = "2026-10"; m.dispatchEvent(new Event("change")); }); await page.waitForTimeout(500);
+        const fijos = () => page.locator("#kpis .kpi", { has: page.locator("span", { hasText: /^Gastos fijos$/ }) }).first().textContent();
+        ok(/Ref 900,00/.test(await fijos()), "G9: la Ganancia de octubre no cuenta el internet que empezó en diciembre (Ref 900)");
+        await page.evaluate(() => { const m = document.getElementById("month"); m.value = "2026-12"; m.dispatchEvent(new Event("change")); }); await page.waitForTimeout(500);
+        ok(/Ref 940,00/.test(await fijos()), "y la de diciembre sí (Ref 940)");
+        await tab(page, "gastos"); await page.click("#addExp"); await page.waitForSelector("#dlg[open]"); await page.selectOption("#f_kind", "fijo"); await page.dispatchEvent("#f_kind", "input");
+        ok(await page.isVisible("#f_since") && await page.isVisible("#f_until"), "G9: un gasto fijo tiene «Desde» y «Hasta»");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
 
     // ---- G10 y G15: eliminar a un empleado o un plato con historia
     if (quiero("G10")) {

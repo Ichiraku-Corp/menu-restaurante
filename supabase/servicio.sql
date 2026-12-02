@@ -6,9 +6,12 @@
 --   · gastos (alcaldía/impuestos, transporte, bolsas de comida, almuerzo, alquiler…)
 --   · personas (bono según rendimiento: puntualidad, ventas, velocidad de cocina)
 -- Las propinas registradas al cobrar se reparten en partes iguales entre las personas con % > 0.
--- Las deudas del personal (cuentas en caja) se descuentan del bono hasta Ref 40 (max_from_bonus);
--- lo que pase se descuenta en la quincena. Con deduct_debts = false el mes se paga completo
--- y las deudas quedan pendientes en las cuentas para el siguiente pago.
+-- Las deudas del personal (su cuenta: consumos, adelantos, daños) se descuentan del bono hasta Ref 40 (max_from_bonus);
+-- lo que pase va «A la quincena» (la primera sin pagar en la que trabaja; si ya no tiene, queda en su cuenta).
+-- Con deduct_debts = false el mes se paga completo y las deudas quedan pendientes en las cuentas para el siguiente pago.
+-- Un mes se liquida cuando ya terminó, y no se reabre si lo que pasó a la quincena ya se descontó en una pagada.
+-- La cuenta del empleado es el único lugar para daños y adelantos (auditoría del 30/11, G14); un movimiento mal anotado
+-- se anula con su motivo y queda en la auditoría (G6).
 -- =====================================================================================
 
 create table if not exists public.svc_months (
@@ -41,6 +44,51 @@ create table if not exists public.svc_lines (
   pay_ref      numeric(12,2)
 );
 create index if not exists svc_lines_month on public.svc_lines (month);
+-- Cuenta del empleado (auditoría del 30/11): adelantos y daños se anotan aquí (G14); «A la quincena» dice en qué quincena se
+-- descuenta (period); lo que no alcanzó en una quincena vuelve como «no_alcanzo»; un movimiento mal anotado se anula con su
+-- motivo y otro movimiento que lo compensa («anulacion», voids_id) (G6).
+alter table public.pos_tab_moves add column if not exists period date;
+alter table public.pos_tab_moves add column if not exists voided_at timestamptz;
+alter table public.pos_tab_moves add column if not exists voided_by text;
+alter table public.pos_tab_moves add column if not exists void_reason text;
+alter table public.pos_tab_moves add column if not exists voids_id bigint;
+alter table public.pos_tab_moves drop constraint if exists pos_tab_moves_kind_check;
+alter table public.pos_tab_moves add constraint pos_tab_moves_kind_check check (kind in ('saldo_inicial', 'consumo', 'abono', 'descuento_bono', 'descuento_nomina',
+  'ajuste', 'adelanto', 'dano', 'no_alcanzo', 'anulacion'));
+do $$
+begin
+  if to_regprocedure('public.audit_row()') is not null then
+    drop trigger if exists audit_pos_tab_moves on public.pos_tab_moves;
+    create trigger audit_pos_tab_moves after insert or update or delete on public.pos_tab_moves for each row execute function public.audit_row();
+  end if;
+end $$;
+-- «A la quincena» siempre cae en una quincena sin pagar en la que la persona trabaja (G3): sin quincena elegida, la primera
+-- desde hoy; a quien ya no tiene quincena no se le pasa (la deuda queda en su cuenta).
+create or replace function public.pos_tab_move_quincena() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare e public.employees;
+begin
+  if new.kind <> 'descuento_nomina' then return new; end if;
+  select * into e from public.employees where id = new.employee_id;
+  if new.period is null then
+    new.period := public.nom_quincena_libre(new.employee_id, (coalesce(new.created_at, now()) at time zone 'America/Caracas')::date);
+    if new.period is null then
+      raise exception '% no tiene quincena por cobrar (ya no trabaja aquí o ya cobró la última): la deuda queda en su cuenta', coalesce(e.name, 'Esa persona');
+    end if;
+  else
+    new.period := public.nom_q0(new.period);
+    if exists (select 1 from public.payroll_payments where employee_id = new.employee_id and period = new.period) then
+      raise exception 'La quincena del % de % ya está pagada: elige otra', to_char(new.period, 'DD/MM'), e.name;
+    end if;
+    if not public.nom_trabaja(e.start_date, e.end_date, e.active, new.period, public.nom_q1(new.period)) then
+      raise exception '% no tiene quincena del % por cobrar: la deuda queda en su cuenta', e.name, to_char(new.period, 'DD/MM');
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.pos_tab_move_quincena() from anon, public, authenticated;
+drop trigger if exists pos_tab_move_quincena on public.pos_tab_moves;
+create trigger pos_tab_move_quincena before insert on public.pos_tab_moves for each row execute function public.pos_tab_move_quincena();
 alter table public.svc_months add column if not exists deduct_debts boolean not null default true;
 alter table public.svc_months alter column max_from_bonus set default 40;
 -- false = lo que el bono no cubre queda pendiente en la cuenta (se descuenta en el siguiente pago) en vez de pasar a quincena
@@ -150,8 +198,9 @@ end $$;
 -- Liquidar: calcula bonos, propinas y descuentos; registra los descuentos en las cuentas del personal.
 create or replace function public.svc_month_close(p_month date) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare m date := date_trunc('month', p_month)::date; mi record; svc numeric; tips numeric; n int; l record;
+declare m date := date_trunc('month', p_month)::date; mi record; svc numeric; tips numeric; n int; l record; tot jsonb; q date;
   bonus numeric; tip numeric; debt numeric; fb numeric; tp numeric; who text := coalesce(auth.jwt() ->> 'email', 'administración');
+  hoy date := (now() at time zone 'America/Caracas')::date;
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   select * into mi from public.svc_months where month = m for update;
@@ -170,12 +219,15 @@ begin
       if mi.deduct_debts then
         fb := least(debt, mi.max_from_bonus, bonus + tip);
         tp := case when mi.rest_to_payroll then debt - fb else 0 end;
+        -- a la primera quincena sin pagar en la que trabaja; quien ya no tiene quincena lo deja en su cuenta (G3)
+        q := case when tp > 0 then public.nom_quincena_libre(l.employee_id, hoy) end;
+        if q is null then tp := 0; end if;
       end if;  -- si no se descuenta, la deuda queda pendiente en la cuenta
       if fb > 0 then insert into public.pos_tab_moves (employee_id, kind, amount_ref, month, note, created_by)
         values (l.employee_id, 'descuento_bono', -fb, m, 'Descontado del bono de servicio ' || to_char(m, 'MM/YYYY'), who); end if;
-      if tp > 0 then insert into public.pos_tab_moves (employee_id, kind, amount_ref, month, note, created_by)
-        values (l.employee_id, 'descuento_nomina', -tp, m, 'Pasa a la quincena (excede Ref ' || mi.max_from_bonus || ')', who); end if;
-      if l.damages > 0 then  -- los daños se suman a la cuenta para que el descuento cuadre
+      if tp > 0 then insert into public.pos_tab_moves (employee_id, kind, amount_ref, month, period, note, created_by)
+        values (l.employee_id, 'descuento_nomina', -tp, m, q, 'A la quincena (pasa del tope de Ref ' || trim_scale(mi.max_from_bonus) || ' del bono)', who); end if;
+      if l.damages > 0 then  -- los daños de antes (escritos en la liquidación) se suman a la cuenta para que el descuento cuadre
         insert into public.pos_tab_moves (employee_id, kind, amount_ref, month, note, created_by) values (l.employee_id, 'ajuste', l.damages, m, 'Daños ' || to_char(m, 'MM/YYYY'), who);
       end if;
     end if;
@@ -209,14 +261,25 @@ begin
           order by public.pos_tab_balance(e.id) desc, e.name), '[]'::jsonb)
           from public.employees e where e.active or public.pos_tab_balance(e.id) <> 0);  -- quien ya no trabaja aquí solo aparece mientras deba algo
 end $$;
-create or replace function public.svc_tab_move(p_emp bigint, p_kind text, p_amount numeric, p_note text default '') returns numeric
+
+-- Anotar en la cuenta: abono (pagó), adelanto, daño, consumo, saldo inicial, ajuste (+ o −) o «A la quincena» (se le descuenta
+-- al pagarle, en la quincena elegida o en la primera sin pagar; nunca más de lo que debe).
+drop function if exists public.svc_tab_move(bigint, text, numeric, text);
+create or replace function public.svc_tab_move(p_emp bigint, p_kind text, p_amount numeric, p_note text default '', p_period date default null) returns numeric
 language plpgsql security definer set search_path = public as $$
+declare amt numeric;
 begin
   if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
-  if p_kind not in ('saldo_inicial', 'abono', 'descuento_nomina', 'ajuste', 'consumo') then raise exception 'Tipo no válido'; end if;
-  insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by)
-  values (p_emp, p_kind, case when p_kind in ('abono', 'descuento_nomina') then -abs(p_amount) when p_kind = 'ajuste' then p_amount else abs(p_amount) end,
-          coalesce(p_note, ''), coalesce(auth.jwt() ->> 'email', 'administración'));
+  if p_kind not in ('saldo_inicial', 'abono', 'descuento_nomina', 'ajuste', 'consumo', 'adelanto', 'dano') then raise exception 'Tipo no válido'; end if;
+  if p_amount is null or p_amount = 0 or not abs(p_amount) < 100000 then raise exception 'Escribe el monto'; end if;
+  amt := case when p_kind in ('abono', 'descuento_nomina') then -abs(p_amount) when p_kind = 'ajuste' then p_amount else abs(p_amount) end;
+  if p_kind = 'descuento_nomina' and abs(p_amount) > public.pos_tab_balance(p_emp) + 0.009 then
+    raise exception '% debe Ref %: a la quincena se pasa como máximo eso. ¿Un adelanto o un daño? Anótalo primero en su cuenta.',
+      coalesce(public.pos_emp_name(p_emp), 'Esa persona'), public.pos_money(greatest(public.pos_tab_balance(p_emp), 0));
+  end if;
+  insert into public.pos_tab_moves (employee_id, kind, amount_ref, period, note, created_by)
+  values (p_emp, p_kind, amt, case when p_kind = 'descuento_nomina' then p_period end,
+          left(coalesce(p_note, ''), 200), coalesce(auth.jwt() ->> 'email', 'administración'));
   return public.pos_tab_balance(p_emp);
 end $$;
 
@@ -224,7 +287,7 @@ do $$
 declare f text;
 begin
   foreach f in array array['svc_monthly()', 'svc_month(date)', 'svc_month_save(date, jsonb)', 'svc_month_close(date)', 'svc_month_reopen(date)',
-                           'svc_tabs()', 'svc_tab_move(bigint, text, numeric, text)'] loop
+                           'svc_tabs()', 'svc_tab_move(bigint, text, numeric, text, date)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);
   end loop;

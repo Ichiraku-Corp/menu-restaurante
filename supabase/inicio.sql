@@ -106,8 +106,17 @@ begin
   netas := v.total / ivaf;
   pct_ins := case when f.cubierto > 0 then f.costo / (f.cubierto / ivaf) * 100 end;
   ins_est := coalesce(netas * pct_ins / 100, 0);
-  select coalesce(sum(e.pay_quincena * 2 + coalesce(e.monthly_extra, 0)), 0) * dias * 12 / 365 into nomina from public.employees e where e.active;
-  select coalesce(sum(x.amount), 0) * dias * 12 / 365 into fijos from public.expenses x where x.kind = 'fijo';
+  -- Nómina de cada día: el sueldo que valía ese día, de quien trabajaba ese día (desde su ingreso hasta su salida)
+  select coalesce(sum(sd.pay * 2 + sd.extra), 0) * 12 / 365 into nomina
+    from generate_series(p_from, p_to, interval '1 day') g(d)
+    join public.employees e on (e.start_date is null or e.start_date <= g.d::date)
+                           and (case when e.end_date is not null then e.end_date >= g.d::date else e.active end)
+    cross join lateral public.emp_sueldo(e.id, g.d::date) sd;
+  -- Gastos fijos de cada día: los que se pagaban ese mes
+  select coalesce(sum(x.amount), 0) * 12 / 365 into fijos
+    from generate_series(p_from, p_to, interval '1 day') g(d)
+    join public.expenses x on x.kind = 'fijo' and (x.since is null or x.since <= g.d::date)
+                          and (x.until is null or x.until >= date_trunc('month', g.d)::date);
   select coalesce(sum(x.amount), 0) into variables from public.expenses x where x.kind <> 'fijo' and x.expense_date between p_from and p_to;
   select coalesce(sum(abs(m.cost)) filter (where m.kind = 'merma' or (m.kind = 'conteo' and m.delta < 0)), 0) into perdidas
     from public.inventory_movements m where (m.created_at at time zone 'America/Caracas')::date between p_from and p_to;

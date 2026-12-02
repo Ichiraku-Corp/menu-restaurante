@@ -10,7 +10,13 @@
                   { id: 12, name: "Luis Gómez", job_title: "Cocinero", area_id: null, pay_quincena: 180, monthly_extra: 40, active: true },
                   { id: 13, name: "Rosa Díaz", job_title: "Cajera", area_id: null, pay_quincena: 160, monthly_extra: 0, active: false },
                   { id: 14, name: "Marta Socia", job_title: "Socia", area_id: null, pay_quincena: 0, monthly_extra: 0, active: true }],
-      payroll_adjustments: [], payroll_payments: [], kitchen_stations: [], gestion_settings: [{ id: 1, iva_pct: 16, report_emails: "", alert_emails: "", alert_cash_diff: 5, meta_pct: 0, meta_insumos_pct: 35, meta_nomina_pct: 25, meta_comisiones_pct: 2, meta_cocina_min: 15, meta_calificacion: 4.5, opinion_qr: true, opinion_google: "", opinion_alerta: true }],
+      payroll_adjustments: [], payroll_payments: [], kitchen_stations: [], employee_pay: [],
+      // Cuentas del personal: lo que pasó «A la quincena» (Luis, y Rosa que ya no trabaja: así quedaba antes, sin quincena)
+      pos_tab_moves: [{ id: 81, employee_id: 12, kind: "consumo", amount_ref: 7, note: "Almuerzo", created_by: "caja", created_at: new Date(Date.now() - 3600e3).toISOString() },
+                      { id: 82, employee_id: 12, kind: "descuento_nomina", amount_ref: -7, note: "A la quincena (pasa del tope de Ref 40 del bono)", created_by: "dueno", created_at: new Date().toISOString() },
+                      { id: 83, employee_id: 13, kind: "consumo", amount_ref: 12, note: "Almuerzo", created_by: "caja", created_at: new Date(Date.now() - 3600e3).toISOString() },
+                      { id: 84, employee_id: 13, kind: "descuento_nomina", amount_ref: -12, note: "Pasa a la quincena (ya no trabaja)", created_by: "dueno", created_at: new Date().toISOString() }],
+      gestion_settings: [{ id: 1, iva_pct: 16, report_emails: "", alert_emails: "", alert_cash_diff: 5, meta_pct: 0, meta_insumos_pct: 35, meta_nomina_pct: 25, meta_comisiones_pct: 2, meta_cocina_min: 15, meta_calificacion: 4.5, opinion_qr: true, opinion_google: "", opinion_alerta: true }],
       ingredients: [{ id: 1, name: "Harina de trigo", buy_unit: "kg", buy_qty: 1, buy_price: 1.5, waste_pct: 0, stock_qty: 0, min_qty: 0 },
                     { id: 2, name: "Cerdo molido", buy_unit: "kg", buy_qty: 1, buy_price: 6, waste_pct: 0, stock_qty: 0, min_qty: 0 },
                     { id: 3, name: "Azúcar", buy_unit: "kg", buy_qty: 1, buy_price: 2, waste_pct: 0, stock_qty: 0, min_qty: 0 },
@@ -46,8 +52,37 @@
     }, 0);
   }
   function res(data) { return Promise.resolve({ data: data, error: null }); }
+  // Quincenas como la base (nomina.sql, nom_fila): días trabajados, sueldo de esa quincena, ajustes, cuenta y lo que cobra
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function q0(d) { d = String(d).slice(0, 10); return d.slice(0, 8) + (Number(d.slice(8, 10)) >= 16 ? "16" : "01"); }
+  function q1(d) { d = q0(d); if (d.slice(8) === "01") return d.slice(0, 8) + "15"; return d.slice(0, 8) + String(new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)).getUTCDate()); }
+  function difDias(a, b) { return Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5); }
+  function ccs(ts) { return new Date(new Date(ts).getTime() - 4 * 3600e3).toISOString().slice(0, 10); }
+  function trabaja(e, d0, d1) { return (!e.start_date || e.start_date <= d1) && (!e.end_date || e.end_date >= d0) && (!!e.active || !!e.end_date); }
+  function sueldo(e, d) {
+    var h = G.tables.employee_pay.filter(function (p) { return p.employee_id === e.id; }).sort(function (a, b) { return a.since < b.since ? -1 : 1; });
+    var x = h.filter(function (p) { return p.since <= d; }).pop() || h[0];
+    return x ? { pay: Number(x.pay_quincena), extra: Number(x.monthly_extra) } : { pay: Number(e.pay_quincena) || 0, extra: Number(e.monthly_extra) || 0 };
+  }
+  function periodoDe(m) { return m.period ? String(m.period).slice(0, 10) : q0(ccs(m.created_at)); }
+  function fila(e, d0) {
+    var d1 = q1(d0), de = difDias(d0, d1) + 1, s = sueldo(e, d0), tr = trabaja(e, d0, d1), dias = 0, f = null, t = null, base = 0;
+    if (tr) { f = e.start_date && e.start_date > d0 ? e.start_date : d0; t = e.end_date && e.end_date < d1 ? e.end_date : d1; dias = Math.max(difDias(f, t) + 1, 0); base = dias >= de ? s.pay : r2(s.pay * dias / de); }
+    var adj = G.tables.payroll_adjustments.filter(function (a) { return a.employee_id === e.id && String(a.period).slice(0, 10) === d0; });
+    var suma = function (ks) { return adj.filter(function (a) { return ks.indexOf(a.kind) >= 0; }).reduce(function (x, a) { return x + Number(a.amount_ref); }, 0); };
+    var cta = G.tables.pos_tab_moves.filter(function (m) { return m.employee_id === e.id && m.kind === "descuento_nomina" && !m.voided_at && periodoDe(m) === d0; })
+      .reduce(function (x, m) { return x - Number(m.amount_ref); }, 0);
+    var mas = suma(["extra", "bono"]), menosT = suma(["falta", "tarde"]), bruto = base + mas, menos = Math.min(menosT, bruto), tras = bruto - menos, deudas = suma(["descuento"]) + cta;
+    var cobra = Math.max(r2(tras - deudas), 0);
+    return { employee_id: e.id, trabaja: tr, paga: tr && (s.pay > 0 || bruto > 0), sueldo: s.pay, extra_mes: s.extra, desde: f, hasta: t, dias: dias, de: de,
+      entro: e.start_date && e.start_date > d0 && e.start_date <= d1 ? e.start_date : null, salio: e.end_date && e.end_date >= d0 && e.end_date <= d1 ? e.end_date : null,
+      base: base, mas: r2(mas), menos: r2(menosT), deudas: r2(deudas), cuenta: r2(cta), cobra: cobra, no_alcanza: r2(deudas - (tras - cobra)),
+      bono_ficha: tr && s.extra > 0 && !adj.some(function (a) { return a.kind === "bono" && a.source === "ficha"; }) ? r2(s.extra / 2 * dias / de) : 0,
+      pagado: G.tables.payroll_payments.some(function (p) { return p.employee_id === e.id && String(p.period).slice(0, 10) === d0; }) };
+  }
+  function saldo(id) { return r2(G.tables.pos_tab_moves.filter(function (m) { return m.employee_id === id; }).reduce(function (x, m) { return x + Number(m.amount_ref); }, 0)); }
   // Tablas «vivas»: lo que se inserta o borra queda (para recorrer la nómina como en la base real)
-  var LIVE = { payroll_adjustments: 1, payroll_payments: 1, kitchen_stations: 1 }, nextId = 100;
+  var LIVE = { payroll_adjustments: 1, payroll_payments: 1, kitchen_stations: 1, pos_tab_moves: 1 }, nextId = 100;
   function builder(t) {
     var rows = (G.tables[t] || []).slice(), b = {}, filt = [], del = false, borra = false;
     ["select", "order", "neq", "gte", "lte", "lt", "gt", "in", "limit", "is", "not", "or", "single", "maybeSingle"].forEach(function (m) { b[m] = function () { return b; }; });
@@ -109,15 +144,30 @@
       return { desde: d, hasta: new Date().toISOString().slice(0, 10), semanas: a.p_weeks, primera: d, dias: { 2: 3, 5: 8, 6: 8, 7: 8 }, celdas: c }; },
     gestion_nomina: function (a) {
       G.calls.push({ rpc: "gestion_nomina", args: a });
-      var d = String(a.p_desde), hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10), man = new Date(Date.parse(hoy) + 864e5).toISOString().slice(0, 10);
-      var hasta = d.slice(8) === "01" ? d.slice(0, 8) + "15" : d.slice(0, 8) + new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)).getUTCDate();
-      return { desde: d, hasta: hasta, tasa: { fecha: hoy, eur: 1009.3413 }, proxima: { fecha: man, eur: 1010.5608 },
-        ajustes: G.tables.payroll_adjustments.filter(function (x) { return x.period === d; }).map(function (x) {
-          return { id: x.id, employee_id: x.employee_id, kind: x.kind, days: x.days, amount: x.amount_ref, reason: x.reason, source: "manual", por: "dueno@ejemplo.test", at: x.created_at }; }),
-        cuentas: [{ employee_id: 12, amount: 7, note: "Pasa a la quincena (excede Ref 40)", at: new Date().toISOString() },
-                  { employee_id: 13, amount: 12, note: "Pasa a la quincena (ya no trabaja)", at: new Date().toISOString() }],
-        pagos: G.tables.payroll_payments.filter(function (x) { return x.period === d; }).map(function (x) {
-          return { employee_id: x.employee_id, amount: x.amount_ref, rate: x.rate, bs: x.amount_bs, por: "dueno@ejemplo.test", at: x.created_at }; }) };
+      var d = q0(String(a.p_desde)), hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10), man = new Date(Date.parse(hoy) + 864e5).toISOString().slice(0, 10), hasta = q1(d);
+      var tiene = function (e) { return G.tables.payroll_adjustments.some(function (x) { return x.employee_id === e.id && String(x.period).slice(0, 10) === d; })
+        || G.tables.payroll_payments.some(function (x) { return x.employee_id === e.id && String(x.period).slice(0, 10) === d; })
+        || G.tables.pos_tab_moves.some(function (m) { return m.employee_id === e.id && m.kind === "descuento_nomina" && !m.voided_at && periodoDe(m) === d; }); };
+      return { desde: d, hasta: hasta, dias: difDias(d, hasta) + 1, tasa: { fecha: hoy, eur: 1009.3413 }, proxima: { fecha: man, eur: 1010.5608 },
+        ajustes: G.tables.payroll_adjustments.filter(function (x) { return String(x.period).slice(0, 10) === d; }).map(function (x) {
+          return { id: x.id, employee_id: x.employee_id, kind: x.kind, days: x.days, amount: x.amount_ref, reason: x.reason, source: x.source || "manual", por: "dueno@ejemplo.test", at: x.created_at }; }),
+        cuentas: G.tables.pos_tab_moves.filter(function (m) { return m.kind === "descuento_nomina" && !m.voided_at && periodoDe(m) === d; }).map(function (m) {
+          return { id: m.id, employee_id: m.employee_id, amount: -Number(m.amount_ref), note: m.note, at: m.created_at }; }),
+        pagos: G.tables.payroll_payments.filter(function (x) { return String(x.period).slice(0, 10) === d; }).map(function (x) {
+          return { employee_id: x.employee_id, amount: x.amount_ref, rate: x.rate, bs: x.amount_bs, sueldo: x.salary_ref, base: x.base_ref, dias: x.days, detalle: x.detail, por: "dueno@ejemplo.test", at: x.created_at }; }),
+        filas: G.tables.employees.filter(function (e) { return trabaja(e, d, hasta) || tiene(e); }).map(function (e) { return fila(e, d); }) };
+    },
+    // «Pagar»: vuelve a calcular y guarda solo si es lo que se vio; lo que no alcanzó vuelve a su cuenta
+    gestion_nomina_pagar: function (a) {
+      G.calls.push({ rpc: "gestion_nomina_pagar", args: a });
+      var d = q0(String(a.p_desde)), e = G.tables.employees.find(function (x) { return x.id === a.p_emp; }), f = fila(e, d);
+      if (f.pagado) throw new Error("La quincena de " + e.name + " ya está marcada como pagada");
+      if (!f.trabaja) throw new Error(e.name + " no trabajó en esa quincena");
+      if (Math.abs(f.cobra - a.p_visto) > 0.009) throw new Error("La quincena de " + e.name + " cambió mientras tanto: ahora son Ref " + f.cobra);
+      G.tables.payroll_payments.push({ employee_id: e.id, period: d, amount_ref: f.cobra, rate: 1009.3413, amount_bs: r2(f.cobra * 1009.3413), salary_ref: f.sueldo, base_ref: f.base, days: f.dias,
+        detail: f, created_at: new Date().toISOString() });
+      if (f.no_alcanza > 0) G.tables.pos_tab_moves.push({ id: ++nextId, employee_id: e.id, kind: "no_alcanzo", amount_ref: f.no_alcanza, period: d, note: "No alcanzó", created_by: "dueno", created_at: new Date().toISOString() });
+      return f;
     },
     gestion_contador: function (a) {
       G.calls.push({ rpc: "gestion_contador", args: a }); var m = String(a.p_mes), d = function (n) { return m.slice(0, 8) + n; };

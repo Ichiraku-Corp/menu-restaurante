@@ -42,15 +42,18 @@ begin
       where pd.d is not null or coalesce(ds.total, 0) > 0), '[]'::jsonb),
     'gastos', coalesce((select jsonb_agg(g order by g ->> 'fecha', g ->> 'concepto') from (
         select jsonb_build_object('fecha', case when e.kind = 'fijo' then m0 else e.expense_date end, 'concepto', e.concept,
-               'tipo', case when e.kind = 'fijo' then 'Fijo del mes' else 'Gasto' end, 'monto', round(e.amount, 2), 'factura', false) g
-        from public.expenses e where e.kind = 'fijo' or e.expense_date between m0 and m1
+               'tipo', case when e.kind = 'fijo' then 'Fijo del mes' else 'Gasto' end, 'clase', case when e.kind = 'fijo' then 'fijo' else 'variable' end,
+               'monto', round(e.amount, 2), 'factura', false) g
+        from public.expenses e
+        where (e.kind = 'fijo' and (e.since is null or e.since <= m1) and (e.until is null or e.until >= m0))
+           or (e.kind <> 'fijo' and e.expense_date between m0 and m1)
         union all
         select jsonb_build_object('fecha', (p.created_at at time zone 'America/Caracas')::date, 'concepto', p.cash_out_reason,
                'tipo', 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ')', 'monto', round(-p.amount_ref, 2),
                'factura', exists (select 1 from public.pos_facturas f where f.payment_id = p.id))
         from public.pos_payments p where p.cash_out_reason <> '' and p.created_at >= t0 and p.created_at < t1) x), '[]'::jsonb),
     'nomina', coalesce((select jsonb_agg(jsonb_build_object('quincena', y.period, 'empleado', e.name, 'ref', y.amount_ref, 'tasa', y.rate, 'bs', y.amount_bs,
-                 'fecha', (y.paid_at at time zone 'America/Caracas')::date) order by y.period, e.name)
+                 'sueldo', y.salary_ref, 'dias', y.days, 'fecha', (y.paid_at at time zone 'America/Caracas')::date) order by y.period, e.name)
                from public.payroll_payments y join public.employees e on e.id = y.employee_id where y.period between m0 and m1), '[]'::jsonb)
   ) into r;
   return r;
