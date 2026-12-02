@@ -266,6 +266,18 @@ select prueba.ok((select bool_and(public.tienda_vitrina_extra('2027-01-04'::date
                                   and (select count(*) from public.tienda_vitrina('2027-01-04'::date + 7 * w) v where v.ventana = 'rota') = 3)
                   from generate_series(0, 39) w),
   'E14: cada semana siguen siendo 3 en la máquina y la ventana extra');
+-- E14 empieza el lunes 7/12/2026 (Edgar, 2/12): la semana del 30/11 conserva la vitrina de la regla de antes (las 5 más
+-- baratas por punto) y desde el 7/12 entran al sorteo los 7
+with r as (select t.id, public.tienda_costo(t.id) / greatest(public.tienda_puntos(t.id), 1) as cpp from public.tienda_items t where t.activo and t.ventana = 'rota'),
+     b as (select r.id, row_number() over (order by r.cpp, r.id) as barata from r),
+     viejo as (select b.id, row_number() over (order by b.barata > 3 + 2, md5('2026-11-30#' || b.id::text)) as n from b),
+     nuevo as (select b.id, row_number() over (order by b.barata > 3 + 4, md5('2026-12-07#' || b.id::text)) as n from b)
+select (select array_agg(item_id order by item_id) from public.tienda_rota_orden('2026-12-02') where n <= 3)
+         = (select array_agg(id order by id) from viejo where n <= 3) as semana_vieja,
+       (select array_agg(item_id order by item_id) from public.tienda_rota_orden('2026-12-09') where n <= 3)
+         = (select array_agg(id order by id) from nuevo where n <= 3) as semana_nueva \gset
+select prueba.ok(:'semana_vieja'::boolean and :'semana_nueva'::boolean,
+  'E14 empieza el lunes 7/12: la semana del 30/11 conserva su vitrina (no cambia a mitad de semana) y la del 7/12 ya sortea entre los 7');
 
 -- ---------------------------------------------------------------- E13) La Foto de equipo y la #86 piden pasar la meta por 10 %
 select prueba.ok((select texto = 'Equipo: el local pasa la meta del día por 10 %' and params = '{"pct": 110}'::jsonb and activa from public.mis_catalogo where numero = 86)

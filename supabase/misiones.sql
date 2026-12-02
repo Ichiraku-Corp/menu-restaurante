@@ -993,14 +993,16 @@ create or replace function public.tienda_quincena(p_fecha date) returns date lan
 -- Las que rotan, en el orden de esa semana (n = 1, 2, 3…). Prefieren las que le cuestan poco al local por punto
 -- (tienda_costo / puntos; auditoría 25/11, e5): salen al azar de las («rota_ventanas» + 4) más baratas por punto, así cada
 -- semana igual cambian; las más caras por punto van al final y solo salen si no hay otras. Con «+ 4» entran al sorteo los
--- 7 premios que rotan (antes «+ 2»: Bubble Tea y Limonada rosa nunca salían; auditoría 30/11, E14).
+-- 7 premios que rotan (antes «+ 2»: Bubble Tea y Limonada rosa nunca salían; auditoría 30/11, E14). La regla nueva empieza el
+-- lunes 7/12/2026 (Edgar, 2/12): la semana del 30/11 conserva su vitrina, para que nada cambie a mitad de semana.
 create or replace function public.tienda_rota_orden(p_fecha date)
 returns table (item_id bigint, n bigint)
 language sql stable security definer set search_path = public as $$
   with r as (select t.id, public.tienda_costo(t.id) / greatest(public.tienda_puntos(t.id), 1) as cpp
              from public.tienda_items t where t.activo and t.ventana = 'rota'),
   b as (select r.id, row_number() over (order by r.cpp, r.id) as barata from r)
-  select b.id, row_number() over (order by b.barata > greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)) + 4,
+  select b.id, row_number() over (order by b.barata > greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3))
+                                                         + case when public.tienda_lunes(p_fecha) < date '2026-12-07' then 2 else 4 end,
                                            md5(public.tienda_lunes(p_fecha)::text || '#' || b.id::text))
   from b
 $$;
