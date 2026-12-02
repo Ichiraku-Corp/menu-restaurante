@@ -8,6 +8,7 @@
 --   E6  el Top maid sin las misiones de cartas · E7 empates en el Top maid
 --   E9  las misiones de cobrar de la cajera
 --   E10 una misión nunca vale más de ×3
+--   E14 los 7 premios que rotan salen en el sorteo de los lunes
 --   E13 la Foto de equipo y la #86 piden pasar la meta del día por 10 %
 --   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
 -- Todo en una transacción que se deshace al final.
@@ -255,6 +256,16 @@ insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, 
 select prueba.ok((public.com_efecto(:zoe, :'hoy', 1) ->> 'mult')::int = 2 and (public.com_efecto(:zoe, :'hoy', 1, true) ->> 'mult')::int = 2,
   'E10: una sola carta sigue valiendo lo suyo (la Taza, ×2)');
 delete from public.com_compras where employee_id = :zoe;
+
+-- ---------------------------------------------------------------- E14) Los 7 premios que rotan salen en el sorteo de los lunes
+select count(distinct v.item_id) as rotan_salen, (select count(*) from public.tienda_items where activo and ventana = 'rota') as rotan
+from generate_series(0, 39) w cross join lateral public.tienda_vitrina('2027-01-04'::date + 7 * w) v where v.ventana = 'rota' \gset
+select prueba.ok(:rotan = 7 and :rotan_salen = 7,
+  'E14: en 40 semanas salen en la máquina los 7 premios que rotan (antes solo los 5 más baratos por punto): salen ' || :rotan_salen);
+select prueba.ok((select bool_and(public.tienda_vitrina_extra('2027-01-04'::date + 7 * w) is not null
+                                  and (select count(*) from public.tienda_vitrina('2027-01-04'::date + 7 * w) v where v.ventana = 'rota') = 3)
+                  from generate_series(0, 39) w),
+  'E14: cada semana siguen siendo 3 en la máquina y la ventana extra');
 
 -- ---------------------------------------------------------------- E13) La Foto de equipo y la #86 piden pasar la meta por 10 %
 select prueba.ok((select texto = 'Equipo: el local pasa la meta del día por 10 %' and params = '{"pct": 110}'::jsonb and activa from public.mis_catalogo where numero = 86)

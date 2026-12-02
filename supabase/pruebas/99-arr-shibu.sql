@@ -307,14 +307,17 @@ select prueba.ok((select array_agg(numero order by numero) from public.mis_catal
   'e3: supabase/datos-misiones-cajeras.sql las prende para producción una sola vez');
 
 -- ---------------------------------------------------------------- e5) La vitrina prefiere lo que le cuesta poco al local por punto
--- 7 premios que rotan, de Ref 0,01 a 0,30 de insumos por punto (el costo de prueba se fija aquí)
+-- 9 premios que rotan, de Ref 0,01 a 0,30 de insumos por punto (el costo de prueba se fija aquí). Desde el 1/12 entran al
+-- sorteo las 7 más baratas (con los 7 premios que rotan, todos; auditoría 30/11, E14); antes, las 5 más baratas.
 update public.tienda_items set activo = false where ventana = 'rota';
 insert into public.tienda_items (nombre, puntos, ventana, por_semana) values
   ('Rota e5 A', 10, 'rota', 5), ('Rota e5 B', 10, 'rota', 5), ('Rota e5 C', 10, 'rota', 5), ('Rota e5 D', 10, 'rota', 5),
-  ('Rota e5 E', 10, 'rota', 5), ('Rota e5 F caro', 10, 'rota', 5), ('Rota e5 G caro', 10, 'rota', 5);
+  ('Rota e5 E', 10, 'rota', 5), ('Rota e5 F', 10, 'rota', 5), ('Rota e5 G', 10, 'rota', 5), ('Rota e5 H caro', 10, 'rota', 5),
+  ('Rota e5 I caro', 10, 'rota', 5);
 create or replace function public.tienda_costo(p_item bigint) returns numeric language sql stable set search_path = public as $$
   select case t.nombre when 'Rota e5 A' then 0.10 when 'Rota e5 B' then 0.30 when 'Rota e5 C' then 0.50 when 'Rota e5 D' then 0.70
-                       when 'Rota e5 E' then 0.90 when 'Rota e5 F caro' then 2.00 when 'Rota e5 G caro' then 3.00 else 1 end
+                       when 'Rota e5 E' then 0.90 when 'Rota e5 F' then 1.10 when 'Rota e5 G' then 1.30
+                       when 'Rota e5 H caro' then 2.00 when 'Rota e5 I caro' then 3.00 else 1 end
   from public.tienda_items t where t.id = p_item $$;
 with sem as (
   select w, array_agg(t.nombre order by t.nombre) filter (where v.ventana = 'rota') as rota,
@@ -323,10 +326,11 @@ with sem as (
   group by w)
 select bool_and(cardinality(rota) = 3 and not (extra = any (rota))) as tres,
        bool_and(not exists (select 1 from unnest(rota || extra) x where x like '%caro')) as baratas,
-       count(distinct rota) as variadas
+       count(distinct rota) as variadas,
+       (select count(distinct x) from sem s2, unnest(s2.rota) x) as salen
 from sem \gset
-select prueba.ok(:'tres'::boolean and :'baratas'::boolean and :variadas >= 5,
-  'e5: en 52 semanas las 3 que rotan (y la ventana extra) salen siempre de las 5 más baratas por punto, y siguen cambiando (' || :variadas || ' combinaciones)');
+select prueba.ok(:'tres'::boolean and :'baratas'::boolean and :variadas >= 5 and :salen = 7,
+  'e5/E14: en 52 semanas las 3 que rotan (y la ventana extra) salen siempre de las 7 más baratas por punto, salen las 7 y siguen cambiando (' || :variadas || ' combinaciones)');
 
 -- ---------------------------------------------------------------- s7) La Foto de equipo no se vende con la meta ya alcanzada
 -- (desde el 1/12 la Foto pide pasar la meta por 10 %: auditoría 30/11, E13, en 99-aud-juegos.sql)

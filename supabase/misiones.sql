@@ -991,15 +991,16 @@ create or replace function public.tienda_lunes(p_fecha date) returns date langua
 create or replace function public.tienda_quincena(p_fecha date) returns date language sql immutable set search_path = public as $$
   select (date '2026-01-05' + ((public.tienda_lunes(p_fecha) - date '2026-01-05') / 14) * 14)::date $$;
 -- Las que rotan, en el orden de esa semana (n = 1, 2, 3…). Prefieren las que le cuestan poco al local por punto
--- (tienda_costo / puntos; auditoría 25/11, e5): salen al azar de las («rota_ventanas» + 2) más baratas por punto, así cada
--- semana igual cambian; las más caras por punto van al final y solo salen si no hay otras.
+-- (tienda_costo / puntos; auditoría 25/11, e5): salen al azar de las («rota_ventanas» + 4) más baratas por punto, así cada
+-- semana igual cambian; las más caras por punto van al final y solo salen si no hay otras. Con «+ 4» entran al sorteo los
+-- 7 premios que rotan (antes «+ 2»: Bubble Tea y Limonada rosa nunca salían; auditoría 30/11, E14).
 create or replace function public.tienda_rota_orden(p_fecha date)
 returns table (item_id bigint, n bigint)
 language sql stable security definer set search_path = public as $$
   with r as (select t.id, public.tienda_costo(t.id) / greatest(public.tienda_puntos(t.id), 1) as cpp
              from public.tienda_items t where t.activo and t.ventana = 'rota'),
   b as (select r.id, row_number() over (order by r.cpp, r.id) as barata from r)
-  select b.id, row_number() over (order by b.barata > greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)) + 2,
+  select b.id, row_number() over (order by b.barata > greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)) + 4,
                                            md5(public.tienda_lunes(p_fecha)::text || '#' || b.id::text))
   from b
 $$;
