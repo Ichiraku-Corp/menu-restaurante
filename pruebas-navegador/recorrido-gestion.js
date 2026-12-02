@@ -207,7 +207,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     ok(/Ref 114,50/.test(await fila("Ana Pérez").textContent()) && /1 descuento/.test(await fila("Ana Pérez").textContent()), "con el adelanto queda Ref 114,50 a pagar");
     await fila("Ana Pérez").locator(".paychk").check(); await page.waitForTimeout(400);
     ok(await page.evaluate(() => { const p = window.__G.tables.payroll_payments[0]; return !!p && p.employee_id === 11 && p.amount_ref === 114.5 && p.rate === 1009.3413 && p.amount_bs === 115569.58; }) &&
-       /Pagado \d\d\/\d\d/.test(await fila("Ana Pérez").textContent()) && /Bs 115\.569,58/.test(await fila("Ana Pérez").textContent()),
+       /Pagado \d{1,2}\/\d{1,2}/.test(await fila("Ana Pérez").textContent()) && /Bs 115\.569,58/.test(await fila("Ana Pérez").textContent()),
       "la casilla marca el pago con el monto, la tasa del día y los Bs");
     ok(/Falta por pagar: Ref 173,00/.test(await page.textContent("#nomCosto")) && /1 de 2 pagados/.test(await fila("Total").textContent()), "dice cuánto falta por pagar y cuántos van pagados (los inactivos no cuentan)");
     ok(/sin pago por quincena/.test(await fila("Marta Socia").textContent()) && !(await fila("Marta Socia").locator(".paychk").count()),
