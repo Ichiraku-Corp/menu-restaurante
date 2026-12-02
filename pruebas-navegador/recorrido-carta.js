@@ -268,6 +268,29 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
     await q.context().close();
   }
 
+  // D10: en «Mi pedido», el texto de arriba le deja su lugar a la ×, y el monto de cada línea tiene un ancho fijo alineado a
+  // la derecha: los − y + quedan en columna aunque los montos tengan distinto largo («Ref 8», «Ref 1.5», «Ref 7.5», «Ref 25»)
+  for (const [w, h] of [[360, 740], [390, 844]]) {
+    const q = await otraCarta(w, h);
+    await q.addInitScript(() => localStorage.setItem("menu-order-v2", JSON.stringify({ hora: Date.now(), lineas: [{ id: 1, v: "Peq", o: "", n: "", q: 1 },
+      { id: 28, v: "", o: "", n: "", q: 1 }, { id: 24, v: "", o: "", n: "", q: 3 }, { id: 10, v: "", o: "", n: "", q: 1 }] })));
+    await q.goto(URL); await q.waitForSelector("#menu article");
+    await q.click("#orderbar"); await q.waitForSelector("#orderSheet[open]"); await q.waitForTimeout(400);
+    const r = await q.evaluate(() => {
+      const x = document.querySelector("#orderSheet .close").getBoundingClientRect(), rg = document.createRange();
+      const tapa = [...document.querySelectorAll("#orderSheet h2, #orderSheet .body > .fine")].filter((e) => { rg.selectNodeContents(e);
+        return [...rg.getClientRects()].some((q) => q.width && q.left < x.right && q.right > x.left && q.top < x.bottom && q.bottom > x.top); }).map((e) => e.textContent);
+      const pasos = [...document.querySelectorAll("#osLines .stepper")].map((s) => Math.round(s.getBoundingClientRect().left));
+      const montos = [...document.querySelectorAll("#osLines .amt")].map((a) => { rg.selectNodeContents(a); const t = rg.getBoundingClientRect(), c = a.getBoundingClientRect();
+        return { txt: a.textContent, der: Math.round(t.right), caja: Math.round(c.right) }; });
+      return { tapa, pasos, montos };
+    });
+    ok(!r.tapa.length, "D10: a " + w + " px la × no tapa el título ni «Revisa tu pedido…»" + (r.tapa.length ? " (tapa: " + r.tapa.join(" | ") + ")" : ""));
+    ok(r.pasos.length === 4 && Math.max(...r.pasos) - Math.min(...r.pasos) <= 1, "D10: a " + w + " px los − y + quedan en columna (" + r.pasos.join(", ") + ")");
+    ok(r.montos.length === 4 && r.montos.every((m) => Math.abs(m.der - m.caja) <= 1 && m.der === r.montos[0].der), "D10: a " + w + " px los montos van alineados a la derecha (" + r.montos.map((m) => m.txt + "→" + m.der).join(", ") + ")");
+    await q.context().close();
+  }
+
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }

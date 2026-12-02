@@ -279,6 +279,7 @@
   .herobox { margin: 0 -18px; background: var(--t); border-bottom: 2.5px solid var(--ink); }
   .hero { width: 100%; aspect-ratio: 16 / 10; max-height: 36vh; object-fit: contain; display: block; mix-blend-mode: multiply; }
   .sheet h2 { margin: 16px 0 0; font-size: 24px; font-weight: 900; color: var(--ink); line-height: 1.15; padding-right: 40px; letter-spacing: -0.01em; }
+  .sheet h2 + .fine { padding-right: 48px; }   /* «Revisa tu pedido…» le deja su lugar a la × */
   .sheet-head { display: flex; gap: 14px; align-items: center; }
   .sheet-head .plate { width: 86px; height: 86px; }
   .sheet-head .photo { width: 80px; height: 80px; }
@@ -314,7 +315,7 @@
   .line .what { flex: 1; min-width: 0; }
   .line .what b { display: block; color: var(--ink); font-weight: 800; }
   .line .what small { display: block; color: var(--muted); font-size: 13px; }
-  .line .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .line .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 64px; text-align: right; }   /* ancho fijo: los − y + quedan en columna */
   .line .stepper button { width: 44px; height: 44px; }
   .sum { display: flex; justify-content: space-between; font-size: 20px; font-weight: 900; padding: 14px 0 4px; border-top: 2.5px solid var(--ink); margin-top: 4px; }
   .fine { color: var(--muted); font-size: 13px; margin: 2px 0 10px; }
