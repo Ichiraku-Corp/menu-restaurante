@@ -29,8 +29,22 @@ select prueba.ok((:'fl'::jsonb ->> 'trabaja')::boolean and (:'fl'::jsonb ->> 'ba
   'G2: quien salió el 25/11 (ya sin «Activo») sigue en la quincena con sus 10 de 15 días: Ref 100');
 select public.gestion_nomina('2026-12-20') as n2 \gset
 select prueba.ok(not exists (select 1 from jsonb_array_elements(:'n2'::jsonb -> 'filas') f where (f ->> 'employee_id')::bigint = :luz)
-                 and exists (select 1 from jsonb_array_elements(:'n2'::jsonb -> 'filas') f where (f ->> 'employee_id')::bigint = :sol and (f ->> 'base')::numeric = 150 and (f ->> 'de')::int = 16),
-  'en la quincena siguiente quien se fue ya no sale, y quien entró cobra completa (16 al 31/12: 16 días)');
+                 and exists (select 1 from jsonb_array_elements(:'n2'::jsonb -> 'filas') f where (f ->> 'employee_id')::bigint = :sol and (f ->> 'base')::numeric = 150 and (f ->> 'de')::int = 15),
+  'en la quincena siguiente quien se fue ya no sale, y quien entró cobra completa (16 al 31/12: 15 días comerciales)');
+-- G1 con mes de 30 días (Edgar lo eligió el 2/12): toda quincena vale 15 días; el 31 no suma y el último de febrero vale 30
+insert into public.employees (name, job_title, pay_quincena, start_date) values ('Rin', 'Mesonera', 150, '2026-12-17') returning id as rin \gset
+insert into public.employees (name, job_title, pay_quincena, start_date) values ('Kai', 'Mesonera', 150, '2027-02-20') returning id as kai2 \gset
+insert into public.employees (name, job_title, pay_quincena, active, end_date) values ('Zoe', 'Mesonera', 150, false, '2027-02-27') returning id as zoe \gset
+select public.nom_fila(:rin, '2026-12-16') as fr, public.nom_fila(:kai2, '2027-02-16') as fk, public.nom_fila(:zoe, '2027-02-16') as fz,
+       public.nom_fila(:nami, '2027-02-16') as ff \gset
+select prueba.ok((:'fr'::jsonb ->> 'dias')::int = 14 and (:'fr'::jsonb ->> 'de')::int = 15 and (:'fr'::jsonb ->> 'base')::numeric = 140,
+  'G1: quien entró el 17/12 cobra 14 de 15 días (del 17 al 30; el 31 no suma): Ref 140');
+select prueba.ok((:'fk'::jsonb ->> 'dias')::int = 11 and (:'fk'::jsonb ->> 'base')::numeric = 110,
+  'G1: en febrero, quien entró el 20/2 cobra 11 de 15 días (el 28 cuenta como el 30): Ref 110');
+select prueba.ok((:'fz'::jsonb ->> 'dias')::int = 12 and (:'fz'::jsonb ->> 'base')::numeric = 120,
+  'G1: en febrero, quien salió el 27/2 cobra 12 de 15 días: Ref 120');
+select prueba.ok((:'ff'::jsonb ->> 'dias')::int = 15 and (:'ff'::jsonb ->> 'base')::numeric = 150,
+  'G1: la quincena del 16 al 28/2 completa vale los 15 días: Ref 150');
 select public.gestion_nomina_pagar(:luz, '2026-11-16', 100) \g /dev/null
 select prueba.ok((select (amount_ref, salary_ref, base_ref, days) = (100.00, 150.00, 100.00, 10) from public.payroll_payments where employee_id = :luz and period = '2026-11-16'),
   'G2: a quien se fue se le marca «Pagar» su última quincena; queda lo pagado, el sueldo usado y los días');

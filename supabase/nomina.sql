@@ -108,6 +108,11 @@ create or replace function public.nom_q0(p date) returns date language sql immut
   select date_trunc('month', p)::date + case when extract(day from p) >= 16 then 15 else 0 end $$;
 create or replace function public.nom_q1(p date) returns date language sql immutable set search_path = public as $$
   select case when extract(day from p) < 16 then date_trunc('month', p)::date + 14 else (date_trunc('month', p) + interval '1 month - 1 day')::date end $$;
+-- Día comercial (mes de 30 días, como se paga la nómina en Venezuela; Edgar lo eligió el 2/12): cada quincena son 15 días,
+-- el 31 cuenta como el 30 y el último día de febrero también
+create or replace function public.nom_dia_com(p date) returns int language sql immutable set search_path = public as $$
+  select case when extract(month from p) = 2 and p = (date_trunc('month', p) + interval '1 month - 1 day')::date then 30
+              else least(extract(day from p)::int, 30) end $$;
 -- ¿Trabaja en la quincena d0–d1? Desde su ingreso y hasta su salida; quien está inactivo sin fecha de salida, no
 create or replace function public.nom_trabaja(p_start date, p_end date, p_active boolean, p_d0 date, p_d1 date) returns boolean
 language sql immutable set search_path = public as $$
@@ -225,7 +230,7 @@ drop trigger if exists payroll_pay_borrado on public.payroll_payments;
 create trigger payroll_pay_borrado after delete on public.payroll_payments for each row execute function public.payroll_pay_borrado();
 
 -- Lo de una persona en una quincena, ya calculado (Nómina, el pago y las pruebas usan esto mismo):
---  base: el sueldo de esa quincena por los días que trabajó · mas: horas extra y bonos · menos: faltas y llegadas tarde (no
+--  base: el sueldo de esa quincena ÷ 15 por los días que trabajó (días comerciales: nom_dia_com) · mas: horas extra y bonos · menos: faltas y llegadas tarde (no
 --  bajan de 0) · deudas: descuentos anotados antes aquí y lo que su cuenta pasa «A la quincena» · cobra: lo que queda ·
 --  no_alcanza: deuda que no se pudo descontar (vuelve a su cuenta al pagar) · bono_ficha: el bono de la ficha que toca
 --  en la quincena, mientras no se haya aceptado.
@@ -236,11 +241,12 @@ declare e public.employees; d0 date := public.nom_q0(p_desde); d1 date := public
 begin
   select * into e from public.employees where id = p_emp;
   if e.id is null then return null; end if;
-  de := d1 - d0 + 1;
+  de := 15;   -- mes de 30 días: toda quincena vale 15 días (2/12)
   trabaja := public.nom_trabaja(e.start_date, e.end_date, e.active, d0, d1);
   select * into s from public.emp_sueldo(p_emp, d0);
   if trabaja then
-    f := greatest(d0, coalesce(e.start_date, d0)); t := least(d1, coalesce(e.end_date, d1)); dias := greatest(t - f + 1, 0);
+    f := greatest(d0, coalesce(e.start_date, d0)); t := least(d1, coalesce(e.end_date, d1));
+    dias := greatest(public.nom_dia_com(t) - public.nom_dia_com(f) + 1, 0);
     base := case when dias >= de then s.pay else round(s.pay * dias / de, 2) end;
   end if;
   select coalesce(sum(amount_ref) filter (where kind in ('falta', 'tarde')), 0) as menos, coalesce(sum(amount_ref) filter (where kind = 'descuento'), 0) as deuda,
@@ -354,7 +360,7 @@ begin
   foreach f in array array['nom_fila(bigint, date)', 'nom_quincena_libre(bigint, date)', 'emp_sueldo(bigint, date)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
   end loop;
-  foreach f in array array['nom_q0(date)', 'nom_q1(date)', 'nom_trabaja(date, date, boolean, date, date)'] loop
+  foreach f in array array['nom_q0(date)', 'nom_q1(date)', 'nom_dia_com(date)', 'nom_trabaja(date, date, boolean, date, date)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
   end loop;
 end $$;

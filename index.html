@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-d4YH1pr6wXfQBARYW5cDhPv4dHlmTJsGDD65l758WLM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zxCThXyLlfwxnTijiPKALqujJsmvscky7QM/FEmqYr8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -318,6 +318,11 @@
   .line .what small { display: block; color: var(--muted); font-size: 13px; }
   .line .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 64px; text-align: right; }   /* ancho fijo: los − y + quedan en columna */
   .line .stepper button { width: 44px; height: 44px; }
+  /* «−» sobre la última unidad: pregunta en la misma línea antes de quitar el plato (D3, 2/12) */
+  .line.quitar { flex-wrap: wrap; }
+  .line .confirma { display: flex; gap: 8px; flex: none; }
+  .line .confirma button { min-height: 44px; padding: 0 16px; border-radius: 14px; border: 2px solid var(--ink); font: inherit; font-weight: 800; cursor: pointer; background: #fff; color: var(--ink); }
+  .line .confirma .si { background: var(--pink-deep); border-color: var(--pink-deep); color: #fff; }
   .sum { display: flex; justify-content: space-between; font-size: 20px; font-weight: 900; padding: 14px 0 4px; border-top: 2.5px solid var(--ink); margin-top: 4px; }
   .fine { color: var(--muted); font-size: 13px; margin: 2px 0 10px; }
   .sub-row { display: flex; justify-content: space-between; font-size: 15px; color: var(--muted); font-weight: 600; padding: 4px 0; font-variant-numeric: tabular-nums; }
@@ -381,6 +386,7 @@
     .note, .mesa input { background: var(--card2); color: var(--text); }
     .note::placeholder { color: #8F98C2; }
     .stepper { background: var(--card2); }
+    .line .confirma button:not(.si) { background: var(--card2); color: var(--text); border-color: var(--line); }
     .stepper span { color: var(--text); }
     .sum { border-top-color: rgba(255,255,255,.3); }
     .warn { color: #FF8A80; }
@@ -839,10 +845,14 @@
     if ($("orderSheet").open) renderOrderSheet();
   }
 
+  var porQuitar = -1;   // línea que espera «Quitar» o «Dejarlo» (el «−» sobre la última unidad no borra sin preguntar)
   function renderOrderSheet() {
     if (!order.length) { closeSheet($("orderSheet")); return; }
+    if (!order[porQuitar]) porQuitar = -1;
     $("osLines").innerHTML = order.map(function (l, i) {
       var d = DISHES[l.id] || { name: "?" };
+      if (i === porQuitar) return '<div class="line quitar"><div class="what"><b>¿Quitar ' + esc(d.name) + " de tu pedido?</b></div>" +
+        '<div class="confirma"><button type="button" class="si" data-quitar="' + i + '">Quitar</button><button type="button" data-dejar="' + i + '">Dejarlo</button></div></div>';
       return '<div class="line"><div class="what"><b>' + esc(d.name) + "</b>" +
         (lineDesc(l) ? "<small>" + esc(lineDesc(l)) + "</small>" : "") + "</div>" +
         '<div class="stepper"><button type="button" data-dec="' + i + '" aria-label="Quitar uno">−</button><span>' + l.q +
@@ -857,10 +867,13 @@
   }
   $("osLines").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-quitar")) { var k = Number(b.getAttribute("data-quitar")); porQuitar = -1; if (order[k]) { order.splice(k, 1); saveOrder(); } return; }
+    if (b.hasAttribute("data-dejar")) { porQuitar = -1; renderOrderSheet(); return; }
     var i = Number(b.getAttribute("data-inc") || b.getAttribute("data-dec"));
     if (!order[i]) return;
+    if (b.hasAttribute("data-dec") && order[i].q <= 1) { porQuitar = i; renderOrderSheet(); return; }   // pregunta antes de quitar el plato
+    porQuitar = -1;
     order[i].q += b.hasAttribute("data-inc") ? 1 : -1;
-    if (order[i].q <= 0) order.splice(i, 1);
     saveOrder();
   });
   $("osClear").addEventListener("click", function () {

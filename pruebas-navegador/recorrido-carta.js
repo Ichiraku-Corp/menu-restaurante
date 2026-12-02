@@ -74,6 +74,15 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
   await p.click('.dish[data-id="4"] .add');
   await p.click("#orderbar"); await p.waitForSelector("#orderSheet[open]");
   ok(/Bs 550$/.test(await p.textContent("#osTotal")), "el total del pedido también sale en Bs (" + (await p.textContent("#osTotal")) + ")");
+  // D3 (2/12): el «−» sobre la última unidad pregunta antes de quitar el plato; «Dejarlo» lo deja y «Quitar» lo quita
+  await p.click('#osLines [data-dec="0"]');
+  ok(/¿Quitar Gyozas de tu pedido\?/.test(await p.textContent("#osLines")) && await p.isVisible('#osLines [data-quitar="0"]') && await p.isVisible('#osLines [data-dejar="0"]'),
+    "D3: el «−» sobre la última unidad pregunta «¿Quitar Gyozas de tu pedido?» con «Quitar» y «Dejarlo»");
+  await p.click('#osLines [data-dejar="0"]');
+  ok((await p.textContent("#osLines .stepper span")) === "1" && /Bs 550$/.test(await p.textContent("#osTotal")), "D3: con «Dejarlo» el plato sigue en el pedido");
+  await p.click('#osLines [data-dec="0"]'); await p.click('#osLines [data-quitar="0"]'); await p.waitForTimeout(300);
+  ok(!(await p.isVisible("#orderSheet[open]")) && !(await p.isVisible('.dish[data-id="4"] .qty-badge')), "D3: con «Quitar» se quita el plato y, sin platos, «Mi pedido» se cierra");
+  await p.click('.dish[data-id="4"] .add');   // vuelve al pedido para lo que sigue
   await p.keyboard.press("Escape");
 
   // Al volver otro día con la misma carta, se actualiza la tasa (no se queda la guardada en el teléfono)

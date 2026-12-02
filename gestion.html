@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EE5GqjzXCzMT5vwW8RcmDtYYzBC5pnCONUuZesiqXYs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A4U44SaVhPe/GGqiY32K86jlFR2YGCw/WCveEGILigU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -1852,10 +1852,15 @@
     var x = h.filter(function (p) { return String(p.since).slice(0, 10) <= d; }).pop() || h[0];
     return { pay: num(x.pay_quincena), extra: num(x.monthly_extra) };
   }
-  function quincenaDe(e, d0) {   // lo que le toca en la quincena que empieza en d0 por los días que trabajó
-    d0 = q0(d0); var d1 = q1(d0), de = difDias(d0, d1) + 1, s = sueldoEn(e, d0);
+  // Día comercial (mes de 30 días): el 31 cuenta como el 30 y el último día de febrero también (como nom_dia_com en la base)
+  function diaCom(x) {
+    var y = +x.slice(0, 4), m = +x.slice(5, 7), d = +x.slice(8, 10);
+    return m === 2 && d === new Date(Date.UTC(y, 2, 0)).getUTCDate() ? 30 : Math.min(d, 30);
+  }
+  function quincenaDe(e, d0) {   // lo que le toca en la quincena que empieza en d0: quincena ÷ 15 por los días que trabajó
+    d0 = q0(d0); var d1 = q1(d0), de = 15, s = sueldoEn(e, d0);
     if (!trabaja(e, d0, d1)) return { trabaja: false, dias: 0, de: de, base: 0, sueldo: s.pay, extra: s.extra };
-    var f = e.start_date && e.start_date > d0 ? e.start_date : d0, t = e.end_date && e.end_date < d1 ? e.end_date : d1, n = Math.max(difDias(f, t) + 1, 0);
+    var f = e.start_date && e.start_date > d0 ? e.start_date : d0, t = e.end_date && e.end_date < d1 ? e.end_date : d1, n = Math.max(diaCom(t) - diaCom(f) + 1, 0);
     return { trabaja: true, dias: n, de: de, sueldo: s.pay, extra: s.extra, base: n >= de ? s.pay : Math.round(s.pay * n / de * 100) / 100 };
   }
   // Costo de una persona en el mes: sus dos quincenas por los días trabajados y la mitad del bono al mes en cada una
