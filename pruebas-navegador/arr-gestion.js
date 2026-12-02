@@ -396,6 +396,31 @@ async function caso(browser, extra, hora, fn) {
       });
     }
 
+    // ---- G11 y G12: Ganancia resta las salidas de caja y toma la parte del personal de la liquidación; el Excel dice lo mismo
+    if (quiero("G11")) {
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = []; G.tables.expenses = [];" +
+        " G.tables.daily_sales = [{ sale_date: '2026-11-10', total: 1160, service_amount: 100, tickets: 40, source: 'pos', notes: '', by_method: { efectivo: 1160 } }];" +
+        " G.tables.pos_payments = G.tables.pos_payments.concat([{ id: 7, order_id: null, method: 'efectivo_usd', amount: -30, amount_ref: -30, cash_out_reason: 'Hielo y gas', created_at: '2026-11-10T18:00:00Z' }]); };" +
+        "window.__RPC = { svc_monthly: function () { return [{ month: '2026-11-01', status: 'liquidado', staff_pct: 23, staff_ref: 23, service_pos: 100, service_hist: 0, tips_pos: 0, sales: 1160, sales_hist: 0 }]; } };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="dinero"]'); await tab(page, "resumen");
+        await page.evaluate(() => { const m = document.getElementById("month"); m.value = "2026-11"; m.dispatchEvent(new Event("change")); }); await page.waitForTimeout(600);
+        const r = (await page.textContent("#salesResult")).replace(/\s+/g, " ");
+        ok(/Salidas de caja[^R]*Ref 30,00/.test(r), "G11: Ganancia resta las salidas de caja del mes en una línea aparte (Ref 30) · " + r.slice(0, 60));
+        ok(/Servicio para el local \(77 %\)[^R]*Ref 77,00/.test(r) && /liquidación/.test(r), "G12: la parte del local sale de la liquidación de noviembre (77 % = Ref 77), no del 85 % de Ajustes");
+        const [dlx] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), page.click("#xlsContador")]);
+        const xb = fs.readFileSync(await dlx.path()); let res = "";
+        for (let i = 0; xb.readUInt32LE(i) === 0x04034b50;) {
+          const sz = xb.readUInt32LE(i + 18), nl = xb.readUInt16LE(i + 26), el = xb.readUInt16LE(i + 28);
+          if (xb.slice(i + 30, i + 30 + nl).toString() === "xl/worksheets/sheet1.xml") res = xb.slice(i + 30 + nl + el, i + 30 + nl + el + sz).toString();
+          i += 30 + nl + el + sz;
+        }
+        ok(/Salidas de caja/.test(res) && /Servicio para el personal/.test(res) && /Servicio para el local/.test(res) && !/Servicio 10 % \(para el personal\)/.test(res),
+          "G11 y G12: el Excel separa las salidas de caja y reparte el servicio con las mismas palabras que Ganancia");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
   } catch (e) {
     fallos++; console.log("FALLÓ: " + (e && e.stack || e));
   } finally {

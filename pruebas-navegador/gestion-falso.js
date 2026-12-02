@@ -196,7 +196,9 @@
         dias: [{ fecha: d("06"), tasa: 990.5, fuente: "syth", tickets: 30, ventas: 325.39, servicio: 17.38, delivery: 0, metodos: {} },
                { fecha: d("14"), tasa: 1009.3413, fuente: "pos", tickets: 61, ventas: 1210.4, servicio: 111.81, delivery: 16.7,
                  metodos: { efectivo_usd: { ref: 420, monto: 420 }, pago_movil: { ref: 350.5, monto: 353774.13 }, punto_debito: { ref: 400.41, monto: 404156.29 }, zelle: { ref: 168, monto: 168 } } }],
-        gastos: [{ fecha: m, concepto: "Alquiler", tipo: "Fijo del mes", monto: 900, factura: false }, { fecha: d("14"), concepto: "Compra de hielo & agua <2>", tipo: "Salida de caja (Efectivo $)", monto: 5, factura: true }],
+        gastos: [{ fecha: m, concepto: "Alquiler", tipo: "Fijo del mes", clase: "fijo", monto: 900, factura: false },
+                 { fecha: d("14"), concepto: "Compra de hielo & agua <2>", tipo: "Salida de caja (Efectivo $)", clase: "salida", monto: 5, factura: true }],
+        servicio_personal: { pct: 23, fuente: "borrador", ref: null },
         nomina: [{ quincena: m, empleado: "Ana Pérez", ref: 120, tasa: 1009.3413, bs: 121120.96, fecha: d("15") }] };
     },
     // Indicadores de ejemplo (números inventados): 7 días contra los 7 anteriores, o 30 contra 30
@@ -208,7 +210,7 @@
           ventas: { total: x.v * f, pedidos: Math.round(x.p * f), ticket: x.v / x.p,
                     canales: { mesa: { pedidos: Math.round(x.p * 0.7 * f), ventas: x.v * 0.68 * f }, llevar: { pedidos: Math.round(x.p * 0.22 * f), ventas: x.v * 0.21 * f },
                                delivery: { pedidos: Math.round(x.p * 0.08 * f), ventas: x.v * 0.11 * f } } },
-          costos: { insumos_pct: x.ins, cobertura_pct: 88, insumos: x.v / 1.16 * x.ins / 100 * f, nomina: 470.8 * f, nomina_pct: x.nom, gastos: 352.6 * f,
+          costos: { insumos_pct: x.ins, cobertura_pct: 88, insumos: x.v / 1.16 * x.ins / 100 * f, nomina: 470.8 * f, nomina_pct: x.nom, gastos: 352.6 * f, salidas: 30 * f,
                     comisiones: 41.2 * f, perdidas: 12.5 * f, servicio_local: 260.1 * f, netas: x.v / 1.16 * f, queda: x.v / 1.16 * x.q / 100 * f, queda_pct: x.q },
           servicio: { cocina_min: x.coc, cocina_n: Math.round(512 * f), mesa_min: x.mesa, mesa_n: Math.round(150 * f), calificacion: x.cal, calificaron: Math.round(23 * f), recibos_qr: Math.round(180 * f) },
           control: { descuentos: x.desc * f, descuentos_pct: x.desc / x.v * 100, anulados: Math.round(x.anu * f), anulados_monto: x.anu * 8.7 * f, cierres: n, cierres_fuera: x.cf, diferencia: x.dif } };

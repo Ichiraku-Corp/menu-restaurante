@@ -2,8 +2,10 @@
 -- Resumen del mes para el contador (Ichiraku)
 --  · Gestión → Dinero → Ventas → «Excel para el contador» arma un .xlsx con: resumen, ventas por día
 --    (base imponible e IVA incluido en los precios, servicio, delivery), cobros por método (con lo
---    cobrado en divisas: base del IGTF, si aplica), gastos (fijos, del mes y salidas de caja) y la
---    nómina marcada como pagada. En Ref y en Bs a la tasa euro BCV de cada día.
+--    cobrado en divisas: base del IGTF, si aplica), gastos (los fijos que se pagaban ese mes, los del mes y,
+--    aparte, las salidas de caja) y la nómina marcada como pagada. En Ref y en Bs a la tasa euro BCV de cada día.
+--  · La parte del servicio del personal sale de la liquidación del mes (o del % de Ajustes como estimado), con las
+--    mismas palabras que Ganancia (auditoría del 30/11: G9, G11 y G12).
 --  · Los días de Syth (antes del sistema propio) solo traen el total y el servicio.
 -- Se ejecuta después de gestion.sql, pos.sql y nomina.sql. Se puede volver a ejecutar.
 -- ============================================================================
@@ -49,12 +51,13 @@ begin
            or (e.kind <> 'fijo' and e.expense_date between m0 and m1)
         union all
         select jsonb_build_object('fecha', (p.created_at at time zone 'America/Caracas')::date, 'concepto', p.cash_out_reason,
-               'tipo', 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ')', 'monto', round(-p.amount_ref, 2),
+               'tipo', 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ')', 'clase', 'salida', 'monto', round(-p.amount_ref, 2),
                'factura', exists (select 1 from public.pos_facturas f where f.payment_id = p.id))
         from public.pos_payments p where p.cash_out_reason <> '' and p.created_at >= t0 and p.created_at < t1) x), '[]'::jsonb),
     'nomina', coalesce((select jsonb_agg(jsonb_build_object('quincena', y.period, 'empleado', e.name, 'ref', y.amount_ref, 'tasa', y.rate, 'bs', y.amount_bs,
                  'sueldo', y.salary_ref, 'dias', y.days, 'fecha', (y.paid_at at time zone 'America/Caracas')::date) order by y.period, e.name)
-               from public.payroll_payments y join public.employees e on e.id = y.employee_id where y.period between m0 and m1), '[]'::jsonb)
+               from public.payroll_payments y join public.employees e on e.id = y.employee_id where y.period between m0 and m1), '[]'::jsonb),
+    'servicio_personal', (select jsonb_build_object('pct', sp.pct, 'fuente', sp.fuente, 'ref', sp.ref) from public.svc_parte_personal(m0) sp)
   ) into r;
   return r;
 end $$;

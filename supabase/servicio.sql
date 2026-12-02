@@ -124,7 +124,10 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('month', a.m, 'orders', coalesce(ord.orders, 0), 'sales', coalesce(ord.sales, 0),
              'service_pos', coalesce(ord.service_pos, 0), 'tips_pos', coalesce(tip.tips_pos, 0),
              'service_hist', coalesce(hist.service_hist, 0), 'sales_hist', coalesce(hist.sales_hist, 0),
-             'service_manual', sm.service_manual, 'tips_manual', sm.tips_manual, 'status', sm.status) order by a.m desc), '[]'::jsonb)
+             'service_manual', sm.service_manual, 'tips_manual', sm.tips_manual, 'status', sm.status,
+             -- parte del personal (G12): el % de sus personas y, ya liquidado, lo que se les dio
+             'staff_pct', case when sm.month is not null then (select coalesce(sum(l.pct), 0) from public.svc_lines l where l.month = a.m and l.kind = 'persona') end,
+             'staff_ref', case when sm.status = 'liquidado' then (select coalesce(sum(l.bonus_ref), 0) from public.svc_lines l where l.month = a.m and l.kind = 'persona') end) order by a.m desc), '[]'::jsonb)
     from allm a left join ord on ord.m = a.m left join tip on tip.m = a.m left join hist on hist.m = a.m left join public.svc_months sm on sm.month = a.m);
 end $$;
 
@@ -249,7 +252,24 @@ begin
   update public.svc_months set status = 'borrador', closed_at = null, closed_by = '' where month = m;
 end $$;
 
--- Cuentas del personal en Gestión
+-- Parte del servicio de un mes que es del personal (G12): la de su liquidación (ya liquidada: lo que se les dio) o su
+-- borrador; si el mes no tiene, el % de Ajustes como estimado. Ganancia, Inicio y el Excel usan esta misma regla.
+create or replace function public.svc_parte_personal(p_mes date, out pct numeric, out fuente text, out ref numeric)
+language plpgsql stable security definer set search_path = public as $$
+declare m date := date_trunc('month', p_mes)::date; st text;
+begin
+  select status into st from public.svc_months where month = m;
+  if st is null then
+    select service_staff_pct into pct from public.gestion_settings where id = 1;
+    pct := coalesce(pct, 15); fuente := 'ajustes'; ref := null;
+  else
+    select coalesce(sum(l.pct), 0), case when st = 'liquidado' then coalesce(sum(l.bonus_ref), 0) end into pct, ref
+      from public.svc_lines l where l.month = m and l.kind = 'persona';
+    fuente := case when st = 'liquidado' then 'liquidado' else 'borrador' end;
+  end if;
+end $$;
+
+-- Cuentas del personal en Gestión (cada movimiento con su número, su quincena y si se puede anular)
 create or replace function public.svc_tabs() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -329,7 +349,7 @@ begin
     execute format('grant execute on function public.%s to authenticated, service_role', f);
   end loop;
   -- Ayudantes internos
-  foreach f in array array['svc_tab_anulable(bigint)'] loop
+  foreach f in array array['svc_parte_personal(date)', 'svc_tab_anulable(bigint)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
   end loop;
 end $$;

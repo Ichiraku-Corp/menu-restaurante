@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EpXD76VpBY3EXALRhFbxY6GLrgOZkoyXHDHt77jHU0w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-OZ4Cqz17OZ5hqRAvrZGKKjjqb0/W/WgASSTGyBPbRCY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -630,6 +630,7 @@
         <div class="row"><label for="expMonth" style="margin:0">Mes</label><input type="month" id="expMonth" style="width:auto"></div>
         <h3>Fijos del mes</h3><div class="scroll" id="expFixed"></div>
         <h3>Variables del mes</h3><div class="scroll" id="expVar"></div>
+        <p class="muted" id="expOuts"></p>
       </div>
       <div class="card" id="facCard">
         <div class="row between"><h2 style="margin:0">Facturas de la caja</h2>
@@ -761,7 +762,8 @@
         <h3>Ventas y cobros</h3>
         <div class="grid2">
           <div><label for="sIva">IVA incluido en los precios (%)</label><input id="sIva" type="number" step="0.5" min="0" max="100" inputmode="decimal"></div>
-          <div><label for="sStaff">% del servicio para el personal</label><input id="sStaff" type="number" step="0.5" min="0" max="100" inputmode="decimal"></div>
+          <div><label for="sStaff">% del servicio para el personal (estimado)</label><input id="sStaff" type="number" step="0.5" min="0" max="100" inputmode="decimal">
+            <div class="muted">Se usa solo en los meses sin liquidación del servicio; con liquidación, vale lo que dice ella.</div></div>
           <div><label for="sDeb">Comisión débito (%)</label><input id="sDeb" type="number" step="0.01" min="0" inputmode="decimal"></div>
           <div><label for="sCre">Comisión crédito (%)</label><input id="sCre" type="number" step="0.01" min="0" inputmode="decimal"></div>
           <div><label for="sPm">Comisión pago móvil (%)</label><input id="sPm" type="number" step="0.01" min="0" inputmode="decimal"></div>
@@ -1177,8 +1179,9 @@
         indTile("Insumos", K.insumos_pct != null ? pct(K.insumos_pct) : "—",
           K.insumos_pct != null ? "de lo vendido · con recetas para el " + nf0.format(num(K.cobertura_pct)) + " % de las ventas" : "faltan recetas o ventas por plato", indCmp(K.insumos_pct, Kb.insumos_pct, "pts", "baja")),
         indTile("Nómina", K.nomina_pct != null ? pct(K.nomina_pct) : "—", money(K.nomina) + " en estos días", indCmp(K.nomina_pct, Kb.nomina_pct, "pts", "baja")),
-        indTile("Gastos", money(K.gastos), "fijos del mes repartidos por día, más los variables" + (num(K.perdidas) ? " · pérdidas de inventario " + money(K.perdidas) : ""), indCmp(K.gastos, Kb.gastos, "ref", "baja")),
-        indTile("Lo que queda", money(K.queda), (K.queda_pct != null ? pct(K.queda_pct) + " de las ventas sin IVA" : "") + ", después de insumos, nómina, gastos y comisiones",
+        indTile("Gastos", money(K.gastos), "fijos del mes repartidos por día, más los variables" + (num(K.salidas) ? " · salidas de caja " + money(K.salidas) + " aparte" : "") +
+          (num(K.perdidas) ? " · pérdidas de inventario " + money(K.perdidas) : ""), indCmp(K.gastos, Kb.gastos, "ref", "baja")),
+        indTile("Lo que queda", money(K.queda), (K.queda_pct != null ? pct(K.queda_pct) + " de las ventas sin IVA" : "") + ", después de insumos, nómina, gastos, salidas de caja y comisiones",
           indCmp(K.queda_pct, Kb.queda_pct, "pts", "sube"), num(K.queda) < 0)]) +
       indGroup("Servicio", [
         indTile("Tiempo de cocina", S2.cocina_min != null ? nf1.format(num(S2.cocina_min)) + " min" : "—",
@@ -1394,7 +1397,8 @@
     if (!$("svcMonth").value) $("svcMonth").value = prevMonth();
     return Promise.all([q(sb.rpc("svc_monthly")), q(sb.rpc("svc_tabs"))]).then(function (r) {
       $("svcSetup").classList.add("hidden"); SV.months = r[0] || []; SV.tabs = r[1] || [];
-      drawSvcMonths(); drawSvcTabs(); return openSvcMonth($("svcMonth").value);
+      drawSvcMonths(); drawSvcTabs(); renderResumen(); drawSalesKpis();   // la parte del personal sale de la liquidación de cada mes (G12)
+      return openSvcMonth($("svcMonth").value);
     }).catch(function (e) { if (/svc_|function/.test(e && e.message || "")) $("svcSetup").classList.remove("hidden"); else fail(e); });
   }
   function svcOf(x) { return x.service_manual != null ? num(x.service_manual) : num(x.service_hist) + num(x.service_pos); }
@@ -1801,6 +1805,17 @@
   // Gasto fijo que se paga en el mes (desde y hasta qué mes, G9)
   function fijoEnMes(x, ym) { var m = ym + "-01"; return x.kind === "fijo" && (!x.since || String(x.since).slice(0, 10) <= m) && (!x.until || String(x.until).slice(0, 10) >= m); }
   function mesTxt(d) { return d ? String(d).slice(5, 7) + "/" + String(d).slice(0, 4) : ""; }
+  // Salidas de caja del mes (lo que salió de la gaveta), en Ref (G11)
+  function salidasMes(ym) { return (S.outsByMonth[ym] || []).reduce(function (t, p) { return t - num(p.amount_ref); }, 0); }
+  // Parte del servicio del mes que es del personal (G12): la de su liquidación (ya liquidada: lo que se les dio) o su
+  // borrador; si el mes no tiene, el % de Ajustes como estimado. Inicio y el Excel usan la misma regla.
+  function staffShare(ym, service) {
+    var m = (SV.months || []).find(function (x) { return String(x.month).slice(0, 7) === ym; }), aj = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15);
+    if (m && m.status === "liquidado" && m.staff_ref != null) return { staff: num(m.staff_ref), pct: service ? num(m.staff_ref) / service * 100 : num(m.staff_pct), fuente: "liquidado",
+      txt: "según la liquidación de " + svLabel(ym).toLowerCase() };
+    if (m && m.status && m.staff_pct != null) return { staff: service * num(m.staff_pct) / 100, pct: num(m.staff_pct), fuente: "borrador", txt: "según el borrador de la liquidación de " + svLabel(ym).toLowerCase() };
+    return { staff: service * aj / 100, pct: aj, fuente: "ajustes", txt: "estimado con el % de Ajustes: el mes no tiene liquidación" };
+  }
   function recipeCost(dishId, variant) {
     var lines = S.items.filter(function (l) { return l.dish_id === dishId && (l.variant || "") === (variant || ""); });
     if (!lines.length) return null;
@@ -1844,14 +1859,15 @@
     if (none.nom || none.fix || none.vari) rows.push(none);
     var T = rows.reduce(function (s, r) { s.nom += r.nom; s.fix += r.fix; s.vari += r.vari; return s; }, { nom: 0, fix: 0, vari: 0 });
     var total = T.nom + T.fix + T.vari;
-    var V = S.attendance && (S.salesByMonth[ym] || []).length ? salesStats(ym) : null, LL = S.inventory ? lossStats(ym) : { merma: 0, faltante: 0 };
-    var res = V ? V.net + V.serviceLocal - V.fees - V.foodCost - total - LL.merma - LL.faltante : 0;
+    var V = S.attendance && (S.salesByMonth[ym] || []).length ? salesStats(ym) : null, LL = S.inventory ? lossStats(ym) : { merma: 0, faltante: 0 }, SAL = salidasMes(ym);
+    var res = V ? V.net + V.serviceLocal - V.fees - V.foodCost - total - LL.merma - LL.faltante - SAL : 0;
     $("kpis").innerHTML = (V ? '<div class="kpi main"><span>Utilidad neta estimada</span><b style="color:' + (res >= 0 ? "var(--ok)" : "var(--danger)") + '">' + money(res) + "</b><span>la última línea del estado de resultados</span></div>" +
         '<div class="kpi"><span>Ventas del mes</span><b>' + money(V.total) + "</b><span>con IVA, sin el servicio</span></div>" : "") +
       '<div class="kpi' + (V ? "" : " main") + '"><span>Costo del mes</span><b>' + money(total) + "</b><span>nómina + gastos fijos + variables</span></div>" +
       '<div class="kpi"><span>Nómina</span><b>' + money(T.nom) + "</b></div>" +
       '<div class="kpi"><span>Gastos fijos</span><b>' + money(T.fix) + "</b></div>" +
-      '<div class="kpi"><span>Gastos variables</span><b>' + money(T.vari) + "</b></div>";
+      '<div class="kpi"><span>Gastos variables</span><b>' + money(T.vari) + "</b></div>" +
+      '<div class="kpi"><span>Salidas de caja</span><b>' + money(SAL) + "</b><span>lo que salió de la gaveta</span></div>";
     $("byArea").innerHTML = '<table class="tbl"><thead><tr><th>Área</th><th class="n hide-sm">Nómina</th><th class="n hide-sm">Fijos</th><th class="n hide-sm">Variables</th><th class="n">Total</th><th class="hide-sm">% del total</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var t = r.nom + r.fix + r.vari, p = total ? t / total * 100 : 0;
@@ -2315,6 +2331,9 @@
       (otros.length ? '<p class="muted">No se pagan en ' + esc(svLabel(ym).toLowerCase()) + ": " + otros.map(function (x) {
         return '<a href="#" data-exp="' + x.id + '">' + esc(x.concept) + "</a> (" + (x.since && String(x.since).slice(0, 7) > ym ? "desde " + mesTxt(x.since) : "hasta " + mesTxt(x.until)) + ")"; }).join(", ") + "</p>" : "");
     $("expVar").innerHTML = expTable(S.expenses.filter(function (x) { return x.kind !== "fijo" && inMonth(x, ym); }), true);
+    // las salidas de caja ya restan en la Ganancia: para no contarlas dos veces (G11)
+    var sal = S.outsByMonth[ym];
+    $("expOuts").innerHTML = sal && sal.length ? "Salidas de caja de " + esc(svLabel(ym).toLowerCase()) + ": <b>" + money(salidasMes(ym)) + "</b> (" + sal.length + "). Ya restan en la Ganancia: no las anotes también aquí." : "";
   }
   // Gasto variable (una vez, con su fecha) o fijo (cada mes, desde y hasta qué mes). Cambiar el monto de un fijo pregunta desde
   // qué mes vale: los meses de antes se quedan con el monto de antes (G9).
@@ -2561,7 +2580,7 @@
     var ap = attPeriod();
     // margen de un día a cada lado por la zona horaria
     var fromTs = new Date(ap.from + "T00:00:00-04:00").getTime() - 864e5, toTs = new Date(ap.to + "T23:59:59-04:00").getTime() + 864e5;
-    var months = [$("month").value || ymNow(), $("salesMonth").value || ymNow(), $("invMonth").value || ymNow()].filter(function (m, i, a) { return a.indexOf(m) === i; });
+    var months = [$("month").value || ymNow(), $("salesMonth").value || ymNow(), $("invMonth").value || ymNow(), $("expMonth").value || ymNow()].filter(function (m, i, a) { return a.indexOf(m) === i; });
     return Promise.all([
       pageAll(function () { return sb.from("attendance_events").select("*").gte("event_time", new Date(fromTs).toISOString()).lte("event_time", new Date(toTs).toISOString()).order("event_time"); })
     ].concat(months.map(function (m) {
@@ -2571,7 +2590,12 @@
         pageAll(function () { return sb.from("sales_items").select("*").gte("sale_date", b.from).lte("sale_date", b.to).order("id"); })
       ].concat(S.inventory ? [pageAll(function () {
         return sb.from("inventory_movements").select("*").gte("created_at", new Date(b.from + "T00:00:00-04:00").toISOString()).lte("created_at", new Date(b.to + "T23:59:59-04:00").toISOString()).order("created_at", { ascending: false });
-      })] : [])).then(function (r) { S.salesByMonth[m] = r[0]; S.itemsByMonth[m] = r[1]; S.movsByMonth[m] = r[2] || []; });
+      })] : [Promise.resolve([])]).concat([
+        // Salidas de caja del mes (hielo, gas, transporte…): restan en la Ganancia como en el Excel (G11)
+        pageAll(function () { return sb.from("pos_payments").select("id,method,amount_ref,cash_out_reason,created_at").neq("cash_out_reason", "")
+          .gte("created_at", new Date(b.from + "T00:00:00-04:00").toISOString()).lte("created_at", new Date(b.to + "T23:59:59-04:00").toISOString()).order("created_at"); }).catch(function () { return null; })
+      ])).then(function (r) { S.salesByMonth[m] = r[0]; S.itemsByMonth[m] = r[1]; S.movsByMonth[m] = r[2] || [];
+        S.outsByMonth[m] = r[3] && r[3].filter(function (p) { return p.cash_out_reason && num(p.amount_ref) < 0 && local(p.created_at).date.slice(0, 7) === m; }); });
     }))).then(function (r) { S.events = r[0]; });
   }
   function reloadPeriods() { loadPeriods().then(renderAll).catch(fail); }
@@ -2697,18 +2721,19 @@
   $("invMonth").value = ymNow();
   ["attMonth", "attHalf", "salesMonth", "invMonth"].forEach(function (id) { $(id).addEventListener("change", reloadPeriods); });
   $("month").removeEventListener("change", renderResumen); $("month").addEventListener("change", reloadPeriods);
+  $("expMonth").removeEventListener("change", renderGastos); $("expMonth").addEventListener("change", reloadPeriods);   // trae las salidas de caja de ese mes
 
   // ---------------------------------------------------------------- Ventas
   var METHODS = [["debito", "Débito"], ["credito", "Crédito"], ["pago_movil", "Pago móvil"], ["efectivo", "Efectivo"], ["otros", "Otros"]];
   function feePct(k) { var m = { debito: "fee_debito", credito: "fee_credito", pago_movil: "fee_pago_movil" }[k]; return m ? num(S.settings[m]) : 0; }
   function salesStats(ym) {
-    var days = S.salesByMonth[ym] || [], items = S.itemsByMonth[ym] || [], staffPct = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15);
+    var days = S.salesByMonth[ym] || [], items = S.itemsByMonth[ym] || [];
     var T = { total: 0, service: 0, tickets: 0, fees: 0, methods: {}, days: days.length };
     days.forEach(function (d) {
       T.total += num(d.total); T.service += num(d.service_amount); T.tickets += num(d.tickets);
       METHODS.forEach(function (m) { var v = num((d.by_method || {})[m[0]]); T.methods[m[0]] = (T.methods[m[0]] || 0) + v; T.fees += v * feePct(m[0]) / 100; });
     });
-    T.serviceStaff = T.service * staffPct / 100; T.serviceLocal = T.service - T.serviceStaff;
+    T.share = staffShare(ym, T.service); T.serviceStaff = T.share.staff; T.serviceLocal = T.service - T.serviceStaff;   // G12
     var dishes = {}, foodCost = 0, covered = 0;
     items.forEach(function (it) {
       var k = it.dish_name + "|" + it.variant, x = dishes[k] = dishes[k] || { name: it.dish_name, variant: it.variant, dish_id: it.dish_id, qty: 0, amount: 0, cost: null };
@@ -2735,14 +2760,20 @@
     S.expenses.forEach(function (x) { if (x.kind === "fijo") { if (fijoEnMes(x, ym)) fix += num(x.amount); } else if (inMonth(x, ym)) vari += num(x.amount); });
     return { nom: nom, fix: fix, vari: vari, total: nom + fix + vari };
   }
-  function renderVentas() {
-    if (!S.attendance) { $("salesKpis").innerHTML = '<div class="card" style="grid-column:1/-1"><p class="muted" style="margin:0">Para activar ventas, vuelve a ejecutar <code>supabase/gestion.sql</code>.</p></div>'; ["salesDays"].forEach(function (id) { $(id).innerHTML = ""; }); return; }
+  // Las cifras de arriba de Ventas (se vuelven a dibujar cuando llega la liquidación del servicio: la parte del personal, G12)
+  function drawSalesKpis() {
+    if (!S.attendance) return;
     var ym = $("salesMonth").value || ymNow(), T = salesStats(ym);
     $("salesKpis").innerHTML =
       '<div class="kpi main"><span>Ventas del mes</span><b>' + money(T.total) + "</b></div>" +
-      '<div class="kpi"><span>Servicio 10 % (local)</span><b>' + money(T.serviceLocal) + '</b><span>personal ' + money(T.serviceStaff) + "</span></div>" +
+      '<div class="kpi"><span>Servicio 10 % (local)</span><b>' + money(T.serviceLocal) + '</b><span>personal ' + money(T.serviceStaff) + " · " + esc(T.share.fuente === "ajustes" ? "estimado" : T.share.fuente === "liquidado" ? "liquidado" : "borrador") + "</span></div>" +
       '<div class="kpi"><span>Comisiones banco (est.)</span><b>' + money(T.fees) + "</b></div>" +
       '<div class="kpi"><span>Tickets · promedio</span><b>' + T.tickets + "</b><span>" + (T.tickets ? money(T.total / T.tickets) + " por ticket" : "—") + "</span></div>";
+  }
+  function renderVentas() {
+    if (!S.attendance) { $("salesKpis").innerHTML = '<div class="card" style="grid-column:1/-1"><p class="muted" style="margin:0">Para activar ventas, vuelve a ejecutar <code>supabase/gestion.sql</code>.</p></div>'; ["salesDays"].forEach(function (id) { $(id).innerHTML = ""; }); return; }
+    var ym = $("salesMonth").value || ymNow();
+    drawSalesKpis();
     var days = S.salesByMonth[ym] || [];
     var itemsM = S.itemsByMonth[ym] || [];
     $("salesDays").innerHTML = days.length ? '<table class="tbl"><thead><tr><th>Día</th><th class="n">Ventas</th><th class="n hide-sm">Costo insumos</th><th class="n">Utilidad bruta (sin IVA)</th><th class="n hide-sm">Tickets</th></tr></thead><tbody>' +
@@ -2758,10 +2789,9 @@
   // Dinero › Ganancia: el estado de resultados del mes elegido (antes en Ventas)
   function renderResultado(ym) {
     if (!S.attendance) { $("salesResult").innerHTML = '<p class="muted" style="margin:0">Para ver el resultado del mes, vuelve a ejecutar <code>supabase/gestion.sql</code>.</p>'; return; }
-    var T = salesStats(ym), C2 = monthCosts(ym);
+    var T = salesStats(ym), C2 = monthCosts(ym), SAL = salidasMes(ym), SP = T.share;
     var L = S.inventory ? lossStats(ym) : { merma: 0, faltante: 0 };
-    var gross = T.net - T.foodCost, opex = C2.nom + C2.fix + C2.vari + T.fees + L.merma + L.faltante, net = gross - opex + T.serviceLocal;
-    var staffPctV = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15);
+    var gross = T.net - T.foodCost, opex = C2.nom + C2.fix + C2.vari + SAL + T.fees + L.merma + L.faltante, net = gross - opex + T.serviceLocal;
     function line(label, v, cls, sub) { return "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + label + (sub ? '<div class="muted">' + sub + "</div>" : "") + '</td><td class="n">' + v + "</td></tr>"; }
     function pctOf(v) { return T.net ? " (" + pct(v / T.net * 100) + ")" : ""; }
     $("salesResult").innerHTML = T.days ? '<table class="tbl"><tbody>' +
@@ -2773,13 +2803,14 @@
       line("− Nómina", money(C2.nom)) +
       line("− Gastos fijos", money(C2.fix)) +
       line("− Gastos variables del mes", money(C2.vari)) +
+      line("− Salidas de caja", money(SAL), "", "Lo que salió de la gaveta (hielo, gas, transporte…): no las anotes también en Gastos.") +
       line("− Comisiones del banco (estimadas)", money(T.fees)) +
       line("− Mermas registradas", money(L.merma)) +
       line("− Faltantes en conteos", money(L.faltante), "", "Pérdidas que nadie registró") +
-      line("+ Servicio para el local (" + (100 - staffPctV) + " %)", money(T.serviceLocal)) +
+      line("+ Servicio para el local (" + nf2.format(100 - SP.pct).replace(/,00$/, "") + " %)", money(T.serviceLocal), "", "Lo que no es del personal, " + esc(SP.txt) + ".") +
       line("<b>Utilidad neta</b>" + pctOf(net), '<b style="color:' + (net >= 0 ? "var(--ok)" : "var(--danger)") + '">' + money(net) + "</b>", "total") +
       "</tbody></table>" +
-      '<p class="muted">El servicio para el personal (' + money(T.serviceStaff) + ") no es ingreso del local. Los porcentajes son sobre las ventas netas (sin IVA). No incluye el impuesto sobre la renta.</p>"
+      '<p class="muted">El servicio para el personal (' + money(T.serviceStaff) + ", " + esc(SP.txt) + ") no es ingreso del local. Los porcentajes son sobre las ventas netas (sin IVA). No incluye el impuesto sobre la renta.</p>"
       : '<div class="empty">Sin ventas registradas en este mes. Llegan solas de la caja; un día sin caja se carga en Dinero › Ventas con «+ Día».</div>';
   }
   // Dinero › Ventas: pagos de Binance o PayPal de los últimos 2 días que no aparecieron solos (los mismos que cuenta la alerta
@@ -2985,24 +3016,35 @@
     var NB = function (x) { return sinBs ? "" : N(x); }, RB = function (x) { return sinBs ? "" : r2(x); }, PED = sinN ? "" : { v: T.n, s: 5 };
     ventas.push([B("Total"), "", "", PED, N(T.v), N(T.base), N(T.iv), N(T.s), N(T.de), N(T.tot), NB(T.vBs), NB(T.baseBs), NB(T.ivBs), NB(T.sBs), NB(T.totBs)]);
     cobros.push([B("Total")].concat(MET_XL.map(function (m) { return T.met[m[0]] ? N(T.met[m[0]].ref) : ""; }), [N(T.div), N(T.div * 0.03)]));
-    var gastos = [[B("Fecha"), B("Concepto"), B("Tipo"), B("Monto Ref"), B("Foto de la factura")]], tg = 0;
-    (c.gastos || []).forEach(function (g) { tg += num(g.monto); gastos.push([fechaXl(g.fecha), g.concepto, g.tipo, r2(g.monto), g.factura ? "Sí (en Gestión › Gastos)" : ""]); });
+    var gastos = [[B("Fecha"), B("Concepto"), B("Tipo"), B("Monto Ref"), B("Foto de la factura")]], tg = 0, TG = { fijo: 0, variable: 0, salida: 0 };
+    (c.gastos || []).forEach(function (g) {
+      var cl = g.clase || (/^Salida/.test(g.tipo || "") ? "salida" : /^Fijo/.test(g.tipo || "") ? "fijo" : "variable");
+      tg += num(g.monto); TG[cl] = (TG[cl] || 0) + num(g.monto);
+      gastos.push([fechaXl(g.fecha), g.concepto, g.tipo, r2(g.monto), g.factura ? "Sí (en Gestión › Gastos)" : ""]);
+    });
     gastos.push([B("Total"), "", "", N(tg), ""]);
-    var nomina = [[B("Quincena"), B("Empleado"), B("Pagado Ref"), B("Tasa BCV €"), B("Pagado Bs"), B("Fecha de pago")]], tnr = 0, tnb = 0;
+    var nomina = [[B("Quincena"), B("Empleado"), B("Pagado Ref"), B("Tasa BCV €"), B("Pagado Bs"), B("Fecha de pago"), B("Sueldo de la quincena Ref"), B("Días trabajados")]], tnr = 0, tnb = 0;
     (c.nomina || []).forEach(function (y) {
       tnr += num(y.ref); tnb += num(y.bs);
-      var q = String(y.quincena); nomina.push([(q.slice(8, 10) === "01" ? "1 al 15" : "16 al fin") + " " + q.slice(5, 7) + "/" + q.slice(0, 4), y.empleado, r2(y.ref), y.tasa ? { v: num(y.tasa), s: 4 } : "", y.bs != null ? r2(y.bs) : "", fechaXl(y.fecha)]);
+      var q = String(y.quincena); nomina.push([(q.slice(8, 10) === "01" ? "1 al 15" : "16 al fin") + " " + q.slice(5, 7) + "/" + q.slice(0, 4), y.empleado, r2(y.ref), y.tasa ? { v: num(y.tasa), s: 4 } : "", y.bs != null ? r2(y.bs) : "", fechaXl(y.fecha),
+        y.sueldo != null ? r2(y.sueldo) : "", y.dias != null ? { v: num(y.dias), s: 5 } : ""]);
     });
-    if (nomina.length === 1) nomina.push(["Sin pagos marcados como «Pagado» en Gestión › Equipo › Nómina este mes."]); else nomina.push([B("Total"), "", N(tnr), "", N(tnb), ""]);
+    if (nomina.length === 1) nomina.push(["Sin pagos marcados como «Pagado» en Gestión › Equipo › Nómina este mes."]); else nomina.push([B("Total"), "", N(tnr), "", N(tnb), "", "", ""]);
+    // La parte del servicio del personal, con la misma regla y las mismas palabras que Ganancia (auditoría del 30/11, G12)
+    var sp = c.servicio_personal || null, staff = sp ? (sp.fuente === "liquidado" && sp.ref != null ? num(sp.ref) : T.s * num(sp.pct) / 100) : null;
+    var spTxt = !sp ? "" : sp.fuente === "liquidado" ? "según la liquidación del mes" : sp.fuente === "borrador" ? "según el borrador de la liquidación" : "estimado con el % de Ajustes";
     var res = [[B("Ichiraku Ramen · resumen de " + mes)],
       ["Del " + fechaXl(c.mes) + " al " + fechaXl(c.hasta) + ". Precios con IVA " + iva + " % incluido. Ref = euro BCV; los Bs van a la tasa BCV de cada día."], [],
       [B("Ventas"), B("Ref"), B(sinBs ? "Bs (sin tasa registrada)" : T.sinTasa ? "Bs (solo días con tasa)" : "Bs")],
       ["Ventas (IVA incluido, sin servicio ni delivery)", r2(T.v), RB(T.vBs)], ["   Base imponible", r2(T.base), RB(T.baseBs)], ["   IVA " + iva + " %", r2(T.iv), RB(T.ivBs)],
-      ["Servicio 10 % (para el personal)", r2(T.s), RB(T.sBs)], ["Delivery", r2(T.de), RB(T.deBs)], [B("Total cobrado"), N(T.tot), NB(T.totBs)], [T.syth ? "Pedidos (los días de Syth no traen el número)" : "Pedidos", PED], [],
-      [B("Cobros por método (sistema propio)"), B("Ref"), B("En su moneda"), B("Moneda")]];
+      ["Servicio 10 % cobrado", r2(T.s), RB(T.sBs)]].concat(staff == null ? [] : [["   Servicio para el personal (" + spTxt + ")", r2(staff)], ["   Servicio para el local", r2(T.s - staff)]], [
+      ["Delivery", r2(T.de), RB(T.deBs)], [B("Total cobrado"), N(T.tot), NB(T.totBs)], [T.syth ? "Pedidos (los días de Syth no traen el número)" : "Pedidos", PED], [],
+      [B("Cobros por método (sistema propio)"), B("Ref"), B("En su moneda"), B("Moneda")]]);
     MET_XL.forEach(function (m) { var x = T.met[m[0]]; if (x) res.push([m[1], r2(x.ref), r2(x.monto), m[2]]); });
     res.push(["Cobrado en divisas (efectivo $, Zelle, Binance, PayPal): base del IGTF", r2(T.div)], ["IGTF 3 % (si aplica; confírmalo con el contador)", r2(T.div * 0.03)], [],
-      [B("Gastos del mes (fijos, del mes y salidas de caja)"), N(tg)], [B("Nómina pagada (marcada en Gestión)"), N(tnr), N(tnb)], []);
+      // Los mismos renglones que el estado de resultados de Ganancia (G11): las salidas de caja van aparte
+      ["Gastos fijos del mes", r2(TG.fijo)], ["Gastos variables del mes", r2(TG.variable)], ["Salidas de caja (lo que salió de la gaveta)", r2(TG.salida)],
+      [B("Gastos del mes (total)"), N(tg)], [B("Nómina pagada (marcada en Gestión)"), N(tnr), N(tnb)], []);
     if (T.syth) res.push([T.syth + (T.syth === 1 ? " día viene" : " días vienen") + " de Syth: tienen el total y el servicio, sin el detalle por método de pago ni el número de pedidos."]);
     if (T.sinTasa) res.push([T.sinTasa + (T.sinTasa === 1 ? " día no tiene" : " días no tienen") + " tasa BCV registrada: sus Bs quedan en blanco."]);
     return XL.book([{ name: "Resumen", rows: res, widths: [58, 16, 16, 10] },
@@ -3730,8 +3772,10 @@
       // Lo que se gana (últimos 12 meses completos)
       var F = histFoodPct(), fc = F.pct;
       try { var saved = localStorage.getItem("gestion-hist-fc"); if (saved && !F.auto) fc = num(saved) || fc; } catch (e) {}
-      var staffPctV = num(S.settings.service_staff_pct != null ? S.settings.service_staff_pct : 15), MC = monthCosts(ymNow()), n12 = last12.length;
-      var net12 = t12 / ivaF(), food = net12 * fc / 100, fixed = (MC.nom + MC.fix) * n12, servL = s12 * (100 - staffPctV) / 100, gross = net12 - food, res = gross - fixed + servL;
+      // la nómina y los gastos fijos de cada mes, con los de entonces; el servicio del local según la liquidación de cada mes (G9, G12)
+      var n12 = last12.length, fixed = 0, servL = 0;
+      last12.forEach(function (m) { var MC = monthCosts(m), sv = R.byM[m].service; fixed += MC.nom + MC.fix; servL += sv - staffShare(m, sv).staff; });
+      var net12 = t12 / ivaF(), food = net12 * fc / 100, gross = net12 - food, res = gross - fixed + servL;
       function two(label, v, cls, sub) { return "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + label + (sub ? '<div class="muted">' + sub + "</div>" : "") + '</td><td class="n">' + money(v) + '</td><td class="n hide-sm">' + money(n12 ? v / n12 : 0) + "</td></tr>"; }
       var col = function (v) { return '<b style="color:' + (v >= 0 ? "var(--ok)" : "var(--danger)") + '">'; };
       $("histProfit").innerHTML = '<div class="row"><label for="histFc" style="margin:0">Costo de insumos (% de la venta neta)</label><input id="histFc" type="number" step="0.5" min="0" max="100" inputmode="decimal" style="width:90px" value="' + num(fc).toFixed(2) + '"' + (F.auto ? " disabled" : "") + '></div>' +
@@ -3740,11 +3784,11 @@
         two("Ventas (con IVA)", t12) + two("− IVA", t12 - net12) + two("<b>Ventas netas</b>", net12) +
         two("− Insumos (" + nf2.format(fc) + " %)", food) +
         "<tr class=\"total\"><td>Utilidad bruta</td><td class=\"n\">" + col(gross) + money(gross) + '</b></td><td class="n hide-sm">' + money(n12 ? gross / n12 : 0) + "</td></tr>" +
-        two("− Nómina y gastos fijos", fixed, "", "Con la nómina y los gastos de hoy (" + money(MC.nom + MC.fix) + " al mes); antes pudieron ser otros.") +
-        two("+ Servicio para el local (" + (100 - staffPctV) + " %)", servL) +
+        two("− Nómina y gastos fijos", fixed, "", "Los de cada mes, con los sueldos y los gastos fijos de entonces.") +
+        two("+ Servicio para el local", servL, "", "Lo que no es del personal, según la liquidación de cada mes (o el % de Ajustes si no tiene).") +
         "<tr class=\"total\"><td>Utilidad neta estimada" + (net12 ? " (" + pct(res / net12 * 100) + ")" : "") + '</td><td class="n">' + col(res) + money(res) + '</b></td><td class="n hide-sm">' + col(res) + money(n12 ? res / n12 : 0) + "</b></td></tr>" +
         "</tbody></table></div>" +
-        '<p class="muted">No incluye comisiones del banco, gastos variables, mermas ni impuesto sobre la renta. Cada mes en detalle está arriba, en el estado de resultados.</p>';
+        '<p class="muted">No incluye comisiones del banco, gastos variables, salidas de caja, mermas ni impuesto sobre la renta. Cada mes en detalle está arriba, en el estado de resultados.</p>';
       $("histFc").addEventListener("change", function () { try { localStorage.setItem("gestion-hist-fc", String(num($("histFc").value))); } catch (e) {} renderHistorico(); });
       // Día de la semana (últimos 12 meses)
       var since = new Date(Date.parse(R.last + "T00:00:00Z") - 364 * 864e5).toISOString().slice(0, 10), W7 = DOW.map(function () { return { t: 0, n: 0 }; });

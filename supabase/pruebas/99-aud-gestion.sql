@@ -192,6 +192,38 @@ delete from public.employees where id = :rin;
 select prueba.ok(not exists (select 1 from public.employees where id = :rin), 'una ficha sin historial (creada por error) sí se elimina');
 rollback;
 
+-- ================================================================ G11 y G12: salidas de caja y la parte del personal del servicio
+begin;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+update public.gestion_settings set service_staff_pct = 15 where id = 1;
+insert into public.daily_sales (sale_date, total, service_amount, by_method, tickets, source) values ('2026-05-05', 500, 100, '{"efectivo": 500}', 10, 'pos')
+  on conflict (sale_date) do update set total = excluded.total, service_amount = excluded.service_amount, by_method = excluded.by_method, tickets = excluded.tickets, source = excluded.source;
+select (public.kpi_calc('2026-05-04', '2026-05-10') -> 'costos') as k0 \gset
+insert into public.pos_payments (order_id, method, currency, amount, amount_ref, reference, cash_out_reason, created_at)
+  values (null, 'efectivo_usd', 'REF', -30, -30, 'salida', 'Hielo y gas Mei', '2026-05-06 14:00-04');
+select (public.kpi_calc('2026-05-04', '2026-05-10') -> 'costos') as k1 \gset
+select prueba.ok((:'k1'::jsonb ->> 'salidas')::numeric = 30 and (:'k0'::jsonb ->> 'queda')::numeric - (:'k1'::jsonb ->> 'queda')::numeric = 30,
+  'G11: «Lo que queda» de Inicio resta las salidas de caja (Ref 30), como el Excel');
+select prueba.ok(exists (select 1 from jsonb_array_elements(public.gestion_contador('2026-05-01') -> 'gastos') g where g ->> 'concepto' = 'Hielo y gas Mei' and g ->> 'clase' = 'salida' and (g ->> 'monto')::numeric = 30),
+  'G11: el Excel separa las salidas de caja de los gastos anotados');
+select prueba.ok((:'k0'::jsonb ->> 'servicio_local')::numeric = 85, 'sin liquidación del mes, la parte del local es el estimado de Ajustes (85 %)');
+delete from public.svc_months where month = '2026-05-01';
+select public.svc_month('2026-05-01') \g /dev/null
+select public.svc_month_save('2026-05-01', jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('kind', 'gasto', 'label', 'Gastos', 'pct', 77),
+  jsonb_build_object('kind', 'persona', 'employee_id', (select min(id) from public.employees where active), 'pct', 23)))) \g /dev/null
+select prueba.ok((public.kpi_calc('2026-05-04', '2026-05-10') -> 'costos' ->> 'servicio_local')::numeric = 77,
+  'G12: con la liquidación del mes (23 % para el personal), Inicio cuenta para el local el 77 % del servicio (antes el 85 % de Ajustes)');
+select prueba.ok((select (x ->> 'staff_pct')::numeric from jsonb_array_elements(public.svc_monthly()) x where (x ->> 'month')::date = '2026-05-01') = 23,
+  'la lista de meses del servicio trae la parte del personal (para Ganancia)');
+select public.gestion_contador('2026-05-01') -> 'servicio_personal' as sp \gset
+select prueba.ok((:'sp'::jsonb ->> 'pct')::numeric = 23 and :'sp'::jsonb ->> 'fuente' = 'borrador', 'G12: el Excel usa la misma parte del personal (23 %, del borrador)');
+select public.svc_month_save('2026-05-01', jsonb_build_object('service_manual', '100', 'lines', jsonb_build_array(jsonb_build_object('kind', 'gasto', 'label', 'Gastos', 'pct', 77),
+  jsonb_build_object('kind', 'persona', 'employee_id', (select min(id) from public.employees where active), 'pct', 23)))) \g /dev/null
+select public.svc_month_close('2026-05-01') \g /dev/null
+select public.gestion_contador('2026-05-01') -> 'servicio_personal' as sp \gset
+select prueba.ok((:'sp'::jsonb ->> 'ref')::numeric = 23 and :'sp'::jsonb ->> 'fuente' = 'liquidado', 'liquidado: lo que de verdad se le dio al personal (Ref 23)');
+rollback;
+
 -- ================================================================ G14: daños y adelantos van a la cuenta del empleado
 begin;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
