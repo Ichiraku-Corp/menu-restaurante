@@ -79,6 +79,75 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       ok((await p.locator("#payLines .amt").first().inputValue()) === "10.00" && !(await vis("#changeBox")), "K1: Yummy Ref 60 en un pedido de Ref 10 queda en Ref 10");
       await cerrarTodo(); await limpiar();
     });
+
+    // ---------------------------------------------------------------- K2: el abono repetido tras un corte
+    await paso("K2", async () => {
+      await pedido("K2 entre dos", 8);   // Ref 40
+      await S(() => { const f = window.__payOrigK2 = window.__R.pos_pay; window.__payK2 = []; let n = 0;
+        // 1ª: no llega a la base (corte); 2ª: la base la anota pero la respuesta se pierde; después, normal
+        window.__R.pos_pay = function (a) { window.__payK2.push(a); n++; if (n === 1) throw { message: "upstream request timeout" }; const r = f(a); if (n === 2) throw { message: "upstream request timeout" }; return r; }; });
+      await cobrar();
+      await p.click('#payMethods [data-m="punto_debito"]'); await espera(150);
+      await p.locator("#payLines .amt").last().fill("1050"); await p.locator("#payLines .amt").last().dispatchEvent("input");   // Bs 1.050 = Ref 20
+      await p.click("#payPartial"); await espera(700);
+      ok(await S(() => pays.length === 0) && /En esta cuenta todavía no hay ningún pago anotado/.test(await txt("#payErr")),
+        "K2: tras un error se vacían los pagos y dice que todavía no quedó nada anotado");
+      await p.click('#payMethods [data-m="punto_debito"]'); await espera(150);
+      await p.locator("#payLines .amt").last().fill("1050"); await p.locator("#payLines .amt").last().dispatchEvent("input");
+      await p.click("#payPartial"); await espera(700);
+      const ops = await S(() => window.__payK2.map((a) => a.p_op));
+      ok(ops.length === 2 && /^[A-Za-z0-9_-]{8,64}$/.test(ops[0] || "") && ops[0] === ops[1], "K2: el mismo cobro repetido lleva el mismo número de operación (la base lo anota una sola vez)");
+      ok(await S(() => pays.length === 0) && /Ya quedó anotado: Punto débito Bs 1\.050,00\. Falta Ref 20,00: añade solo lo que falta/.test(await txt("#payErr")) && /Ref 20,00/.test(await txt("#payTotal")),
+        "K2: si la respuesta se perdió, se vacían los pagos y dice lo que ya quedó anotado y lo que falta (" + (await txt("#payErr")).slice(-90) + ")");
+      await p.click('#payMethods [data-m="punto_debito"]'); await espera(150);
+      ok((await p.locator("#payLines .amt").last().inputValue()) === "1050.00", "K2: el siguiente pago propone solo lo que falta");
+      await p.click("#payOk"); await espera(700);
+      const ops2 = await S(() => window.__payK2.map((a) => a.p_op));
+      ok(ops2.length === 3 && ops2[2] !== ops2[1] && await S(() => window.__S.payments.filter((x) => x.order_id === cur.order || x.order_id === window.__payK2[0].p_order).length === 2),
+        "K2: la segunda persona es otra operación: se cobra y la cuenta queda con los dos pagos");
+      await S(() => { window.__R.pos_pay = window.__payOrigK2; });
+      await alMapa();
+    });
+
+    // ---------------------------------------------------------------- K9: el cliente no quiere dar sus datos
+    await paso("K9", async () => {
+      const id9 = await pedido("K9", 1, true);
+      await p.click("#pay"); await p.waitForSelector("#cliDlg[open]");
+      ok(await vis("#cSkipNoDatos") && (await txt("#cSkipNoDatos")) === "El cliente no quiere dar datos", "K9: en los datos del cliente está «El cliente no quiere dar datos»");
+      await p.click("#cSkipNoDatos"); await p.waitForSelector("#askDlg[open]");
+      await p.click("#askOk"); await espera(150);
+      ok(/al menos 3 letras/.test(await txt("#askErr")), "K9: el motivo es obligatorio");
+      await p.click('#askChips [data-nota="No quiso dar sus datos"]'); await p.click("#askOk"); await p.waitForSelector("#payDlg[open]"); await espera(200);
+      ok(/no quiere dar sus datos \(«No quiso dar sus datos»\)/.test(await txt("#payErr")), "K9: el cobro se abre y dice que sale contado en el cierre");
+      await p.click('#payMethods [data-m="punto_debito"]'); await espera(150); await p.click("#payOk"); await espera(600);
+      ok(await S((x) => window.__S.orders.find((o) => o.id === x).status === "cobrada" && window.__lastPay && (window.__payArgs || []).slice(-1)[0].p_sin_datos === "No quiso dar sus datos", id9),
+        "K9: se cobra con punto (antes solo «a cuenta» o Yummy) y el motivo va a la base");
+      await alMapa(); await p.click("#btnCaja"); await espera(400);
+      ok(/Cobros sin datos del cliente\s*1/.test(await txt('#cashBody [data-cpanel="res"]')), "K9: el resumen de «Caja» lo cuenta");
+      await cerrarTodo();
+    });
+
+    // ---------------------------------------------------------------- K10: la cuenta o la tasa cambian durante el cobro
+    await paso("K10", async () => {
+      await pedido("K10", 2);   // Ref 10
+      await cobrar();
+      // Otra tablet le agrega 2 Gyozas mientras tanto
+      await S(() => { const it = window.__S.items.find((i) => i.order_id === cur.order); window.__S.items.push(Object.assign({}, it, { id: 9901, qty: 2 })); });
+      await p.click('#payMethods [data-m="punto_debito"]'); await espera(150);
+      await p.click("#payOk"); await espera(700);
+      ok(/La cuenta cambió: revísala/.test(await txt("#payErr")) && await S(() => pays.length === 0) && /Ref 20,00/.test(await txt("#payTotal")) && await vis("#payDlg"),
+        "K10: si le agregaron un plato, «La cuenta cambió: revísala» y la ventana se refresca con el total nuevo");
+      // A medianoche entra otra tasa
+      await S(() => { window.__S.rate = 55; });
+      await p.click('#payMethods [data-m="punto_debito"]'); await espera(150);
+      await p.click("#payOk"); await espera(700);
+      ok(/La cuenta cambió/.test(await txt("#payErr")) && /55,00/.test(await txt("#payRateTxt")), "K10: si cambió la tasa, también avisa y la ventana trae la tasa nueva");
+      await p.click('#payMethods [data-m="punto_debito"]'); await espera(150);
+      await p.click("#payOk"); await espera(700);
+      ok(await S(() => window.__lastPay && window.__lastPay.payments[0].amount === 1100), "K10: con la cuenta y la tasa al día se cobra (Bs 1.100 = Ref 20 a 55)");
+      await S(() => { window.__S.rate = 52.5; return refreshState(); });
+      await alMapa();
+    });
   } catch (e) {
     fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]);
   }

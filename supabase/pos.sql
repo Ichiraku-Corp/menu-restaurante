@@ -95,6 +95,8 @@ alter table public.pos_orders add column if not exists sello        boolean not 
 -- Premio de las misiones de Shibu (sale a cocina en Ref 0): queda en el cierre aparte y no cuenta como pedido en los
 -- totales ni en el ticket promedio
 alter table public.pos_orders add column if not exists premio       boolean not null default false;
+-- El cliente no quiso dar sus datos (auditoría del 30/11, K9): el motivo que escribió la cajera; el cierre los cuenta
+alter table public.pos_orders add column if not exists sin_datos    text not null default '';
 update public.pos_orders set channel = 'yummy' where kind = 'delivery' and channel = 'propio' and label ilike '%yummy%';
 create unique index if not exists pos_orders_one_open_per_table on public.pos_orders (table_id)
   where status = 'abierta' and table_id is not null;
@@ -1465,18 +1467,52 @@ language sql stable set search_path = public as $$
 $$;
 revoke execute on function public.pos_es_yummy(bigint) from anon, public, authenticated;
 
+-- Auditoría del 30/11:
+--   p_op (K2): número de la operación. Si el mismo cobro llega dos veces (la respuesta se perdió en un corte y se repitió), se
+--     anota una sola vez y devuelve lo de la primera, con «repetido». Antes, repetir el abono de una persona cerraba la mesa.
+--   p_total y p_rate (K10): lo que mostraba la ventana de cobro (lo que faltaba por cobrar de la cuenta) y la tasa con que se
+--     calculó. Si mientras tanto otra tablet agregó un plato, se abonó algo o cambió la tasa (y se paga o se da vuelto en
+--     bolívares), se rechaza con «La cuenta cambió: revísala» y la tablet vuelve a leer la cuenta.
+--   p_sin_datos (K9): el cliente no quiso dar sus datos; el motivo queda en el pedido y el cierre los cuenta.
+drop function if exists public.pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean);
 create or replace function public.pos_pay(p_emp bigint, p_pin text, p_order bigint, p_payments jsonb, p_change_currency text default 'REF', p_partial boolean default false,
-                                          p_sello boolean default null)
+                                          p_sello boolean default null, p_op text default null, p_total numeric default null, p_rate numeric default null,
+                                          p_sin_datos text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare r jsonb;
+declare r jsonb; prev jsonb; tv record; rt numeric; motivo text := nullif(trim(coalesce(p_sin_datos, '')), '');
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
+  prev := public.pos_op_visto(p_op, 'cobro');
+  if prev is not null then return prev; end if;
+  if motivo is not null and length(motivo) < 3 then raise exception 'Escribe el motivo por el que el cliente no da sus datos'; end if;
+  -- Bloqueado mientras se compara: lo que cambie otra tablet espera a este cobro
+  perform 1 from public.pos_orders where id = p_order for update;
+  if p_total is not null then
+    select * into tv from public.pos_totals(p_order);
+    if tv.total is not null and abs(round(tv.total - tv.paid, 2) - round(p_total, 2)) > 0.009 then
+      raise exception 'La cuenta cambió: revísala (ahora falta Ref %)', public.pos_money(tv.total - tv.paid);
+    end if;
+  end if;
+  rt := public.pos_rate();
+  if p_rate is not null and rt is distinct from round(p_rate, 4)
+     and (coalesce(p_change_currency, '') in ('BS', 'MIX', 'MOVIL')
+          or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_payments) = 'array' then p_payments else '[]'::jsonb end) x
+                     where x ->> 'method' in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito'))) then
+    raise exception 'La cuenta cambió: revísala (la tasa ahora es % Bs por €)', coalesce(replace(trim_scale(rt)::text, '.', ','), 'ninguna');
+  end if;
   r := public.pos_pay_core(p_emp, p_order, p_payments, p_change_currency, p_partial, now(), false);
   -- Un sello por compra de Ref 20 o más: por debajo no se anota aunque llegue marcado. Los pedidos de Yummy no llevan sello.
   if p_sello is not null then
     update public.pos_orders set sello = p_sello and (select t.total from public.pos_totals(p_order) t) >= 19.995 and not public.pos_es_yummy(p_order)
     where id = p_order;
   end if;
+  if motivo is not null then
+    update public.pos_orders set sin_datos = left(motivo, 120) where id = p_order and customer_id is null;
+    if found then
+      insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'cobro_sin_datos', p_order, jsonb_build_object('motivo', left(motivo, 120)));
+    end if;
+  end if;
+  if p_op is not null then update public.pos_ops set result = r where id = p_op; end if;
   return r;
 end $$;
 
@@ -1612,6 +1648,8 @@ begin
     'outs', (select coalesce(jsonb_agg(jsonb_build_object('method', method, 'amount', -amount, 'reason', cash_out_reason, 'by', public.pos_emp_name(created_by), 'at', created_at) order by created_at), '[]'::jsonb)
              from public.pos_payments where session_id = s.id and cash_out_reason <> ''),
     'sellos', (select count(*) from public.pos_orders where session_id = s.id and status = 'cobrada' and sello),
+    -- Cobros sin datos del cliente (K9)
+    'sin_datos', (select count(*) from public.pos_orders where session_id = s.id and status = 'cobrada' and sin_datos <> ''),
     'canjes', (select jsonb_build_object('cuentas', count(distinct i.order_id), 'valor', coalesce(round(sum(i.qty * (i.canje ->> 'precio')::numeric), 2), 0))
                from public.pos_items i join public.pos_orders o on o.id = i.order_id
                where o.session_id = s.id and o.status = 'cobrada' and i.canje is not null and i.status <> 'anulado'),
@@ -1789,7 +1827,12 @@ language sql stable security definer set search_path = public as $$
     'totals', (select jsonb_build_object('orders', count(*) filter (where status = 'cobrada' and not premio), 'cancelled', count(*) filter (where status = 'anulada'),
                  'sales', coalesce(sum(subtotal - disc) filter (where status = 'cobrada'), 0), 'discounts', coalesce(sum(disc) filter (where status = 'cobrada'), 0),
                  'service', coalesce(sum(service) filter (where status = 'cobrada'), 0), 'delivery', coalesce(sum(delivery) filter (where status = 'cobrada'), 0),
-                 'total', coalesce(sum(total) filter (where status = 'cobrada'), 0)) from o),
+                 'total', coalesce(sum(total) filter (where status = 'cobrada'), 0),
+                 'sin_datos', count(*) filter (where status = 'cobrada' and sin_datos <> '')) from o),
+    -- Cobros a clientes que no quisieron dar sus datos (auditoría del 30/11, K9): cuál, por qué y quién cobró
+    'sin_datos', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(o.id), 'reason', o.sin_datos, 'total', o.total,
+                    'by', public.pos_emp_name(o.closed_by), 'at', o.closed_at) order by o.closed_at), '[]'::jsonb)
+                  from o where o.status = 'cobrada' and o.sin_datos <> ''),
     'methods', (select coalesce(jsonb_agg(jsonb_build_object('method', method, 'currency', currency, 'amount', amount, 'amount_ref', amount_ref, 'count', n) order by amount_ref desc), '[]'::jsonb)
                 from (select method, min(currency) currency, sum(amount) amount, sum(amount_ref) amount_ref, count(*) n from public.pos_payments where session_id = p_session group by method) m),
     'by_kind', (select coalesce(jsonb_agg(jsonb_build_object('kind', k, 'orders', n, 'total', tt) order by tt desc), '[]'::jsonb)
@@ -1940,7 +1983,8 @@ begin
     E'\n=\n' || public.pos_line('Pedidos cobrados', (sm ->> 'orders')) || E'\n' ||
     public.pos_line('Ventas (con IVA)', 'Ref ' || public.pos_money((sm ->> 'sales')::numeric)) || E'\n' ||
     public.pos_line('Servicio', 'Ref ' || public.pos_money((sm ->> 'service')::numeric)) || E'\n' ||
-    public.pos_line('Delivery', 'Ref ' || public.pos_money((sm ->> 'delivery')::numeric)) || E'\n=\n' ||
+    public.pos_line('Delivery', 'Ref ' || public.pos_money((sm ->> 'delivery')::numeric)) || E'\n' ||
+    case when coalesce((sm ->> 'sin_datos')::int, 0) > 0 then public.pos_line('Sin datos del cliente', sm ->> 'sin_datos') || E'\n' else '' end || '=' || E'\n' ||
     public.pos_line('Metodo', 'Esperado / Contado') || E'\n';
   foreach k in array array['efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal'] loop
     if coalesce((exp ->> k)::numeric, 0) = 0 and not (coalesce(p_counted, '{}'::jsonb) ? k) then continue; end if;
@@ -2894,7 +2938,7 @@ begin
     'pos_print(text, text)', 'pos_next_number()', 'pos_staff()', 'pos_check_pin(bigint, text)', 'pos_pin_login(text, boolean)', 'pos_state()', 'pos_order(bigint)',
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
     'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)',
-    'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean)',
+    'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
     'pos_set_available(bigint, text, bigint, boolean)', 'pos_find_customer(bigint, text, text)',

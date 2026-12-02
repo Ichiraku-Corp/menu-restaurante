@@ -21,15 +21,15 @@
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
 <script src="monitoreo.js?v=becf3892de"></script>
 <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
-<script src="reporte-cierre.js?v=10826deff5"></script>
+<script src="reporte-cierre.js?v=d164926b4f"></script>
 <script src="pos-base.js?v=7b53fa7a2e" defer></script>
 <script src="pos-acceso.js?v=0ac7ae02ca" defer></script>
 <script src="pos-mesas.js?v=ab6a3edd50" defer></script>
 <script src="pos-pedido.js?v=514ed8a3b1" defer></script>
-<script src="pos-cobro.js?v=289401636a" defer></script>
+<script src="pos-cobro.js?v=5f23d281c2" defer></script>
 <script src="pos-whatsapp.js?v=5f1daed24f" defer></script>
 <script src="pos-sinred.js?v=81ba6bb692" defer></script>
-<script src="pos-caja.js?v=0dc6220b2d" defer></script>
+<script src="pos-caja.js?v=90d2544e19" defer></script>
 <script src="pos-juegos.js?v=a0dde0f3f0" defer></script>
 <script src="pos-shibu.js?v=a78ca9185e" defer></script>
 <script src="pos-tienda.js?v=2a98848eaf" defer></script>
@@ -210,7 +210,8 @@
   <p id="cErr" class="muted" style="color:var(--danger)"></p>
   <div class="row between"><button type="button" id="cCancel">Cancelar</button><button type="button" class="primary" id="cOk">Guardar en el pedido</button></div>
   <p id="cSkipBox" class="hidden" style="text-align:center;margin:12px 0 0"><button type="button" id="cSkip" style="min-height:40px;font-size:14px">Es consumo de un empleado (va a su cuenta)</button>
-    <button type="button" id="cSkipYummy" style="min-height:40px;font-size:14px;margin-left:8px">Es un pedido de Yummy</button></p>
+    <button type="button" id="cSkipYummy" style="min-height:40px;font-size:14px;margin-left:8px">Es un pedido de Yummy</button>
+    <button type="button" id="cSkipNoDatos" style="min-height:40px;font-size:14px;margin-left:8px">El cliente no quiere dar datos</button></p>
 </dialog>
 
 <!-- Delivery -->

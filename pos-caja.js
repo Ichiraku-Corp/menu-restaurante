@@ -41,6 +41,8 @@ function openCash(keep) {
       // Pestaña 1: Resumen del turno
       var res = '<div class="card"><div class="row between"><b>Caja abierta</b><span class="muted">desde ' + new Date(sm.opened_at).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + " por " + esc(sm.opened_by || "") + "</span></div>" +
         '<div class="tot"><span>Pedidos cobrados</span><b>' + sm.orders + '</b></div><div class="tot"><span>Ventas (con IVA)</span><b>' + ciego(ref(num(sm.sales))) + '</b></div><div class="tot"><span>Servicio</span><b>' + ciego(ref(num(sm.service))) + "</b></div>" +
+        // Cobros a clientes que no quisieron dar sus datos (K9)
+        (num(sm.sin_datos) ? '<div class="tot"><span>Cobros sin datos del cliente</span><b>' + num(sm.sin_datos) + "</b></div>" : "") +
         // Yummy le paga al restaurante después por pago móvil: se ve aparte y no se cuenta en la gaveta
         (sm.methods && sm.methods.yummy && num(sm.methods.yummy.amount) ? '<div class="tot"><span>Yummy (por cobrar, no va en la gaveta)</span><b>' + ref(num(sm.methods.yummy.amount)) + "</b></div>" : "") +
         (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de cerrar.</div>" : "") + '<div data-ciego="si">' + bsReminder() + "</div>" + outs +

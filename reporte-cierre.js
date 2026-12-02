@@ -55,13 +55,20 @@ ${prev}<h1 style="font-size:22px;margin:0">Cierre de caja · Ichiraku Ramen</h1>
 ${H("Resumen")}${table([], [["Pedidos cobrados", fq(t.orders)], ["Pedidos anulados", fq(t.cancelled)], ["Ventas con IVA (sin servicio)", "Ref " + fm(t.sales)],
     ["Descuentos", "Ref " + fm(t.discounts)], ...((d.canjes || []).length ? [["Canjes de la tarjeta de puntos", fq(d.canjes.length) + " (regalado Ref " + fm(d.canjes.reduce((a, x) => a + Number(x.valor || 0), 0)) + ")"]] : []),
     ["Servicio 10 %", "Ref " + fm(t.service)], ["Delivery", "Ref " + fm(t.delivery)], ["<b>Total cobrado</b>", "<b>Ref " + fm(t.total) + "</b>"],
+    ...(Number(t.sin_datos) ? [["Cobros sin datos del cliente", fq(t.sin_datos)]] : []),
     ["Fondo inicial", "$ " + fm(s.opening_usd) + " · Bs " + fm(s.opening_bs)]], [1])}
 ${H("Métodos de pago y arqueo")}${table(["Método", "Pagos", "Monto", "En Ref", "Esperado en caja", "Contado", "Diferencia"], methods, [1, 2, 3, 4, 5, 6])}
 ${d.yummy_mes && Number(d.yummy_mes.ref) > 0 ? `<p style="margin:8px 0 0">Yummy en lo que va de mes: <b>Ref ${fm(d.yummy_mes.ref)}</b> (${fq(d.yummy_mes.pedidos)} ${Number(d.yummy_mes.pedidos) === 1 ? "pedido" : "pedidos"}), por cobrarle a Yummy.</p>` : ""}
 ${cnt._billetes ? `<p style="margin:-10px 0 16px;color:#555">Efectivo $ contado por billetes: ${Object.keys(cnt._billetes).map((k) => he(k === "otros" ? "monedas y otros $ " + fm(cnt._billetes[k]) : k + " × " + fq(cnt._billetes[k]))).join(" · ")}</p>` : ""}
 ${blindHtml(s, cnt)}
 ${H("Cobros por persona")}${table(["Quién cobró", "Método", "Pagos", "Monto", "En Ref"], (d.cashiers || []).map((x) => [he(x.name), MNAMES[x.method] || he(x.method), x.count, (BS.has(x.method) ? "Bs " : "$ ") + fm(x.amount), "Ref " + fm(x.amount_ref)]), [2, 3, 4])}
-${(d.outs || []).length ? H("Salidas de caja") + table(["Hora", "Motivo", "Monto", "Quién"], d.outs.map((x) => [hh(x.at), he(x.reason), (x.method === "efectivo_bs" ? "Bs " : "$ ") + fm(x.amount), he(x.by)]), [2]) : ""}
+${(d.outs || []).length ? H("Salidas de caja") + table(["Hora", "Motivo", "Monto", "Quién"], d.outs.map((x) => {
+    // Anulada con motivo (auditoría del 30/11, K8): tachada, con quién, cuándo y por qué; ya no cuenta en lo esperado
+    const m = (x.method === "efectivo_bs" ? "Bs " : "$ ") + fm(x.amount), a = x.anulada;
+    return [hh(x.at), he(x.reason) + (a ? `<br><b style="color:#b3261e">Anulada</b> por ${he(a.por || "—")} (${hh(a.at)}): ${he(a.motivo)}` : ""), a ? `<s>${m}</s>` : m, he(x.by)];
+  }), [2]) : ""}
+${(d.sin_datos || []).length ? H("Cobros sin datos del cliente") + "<p style=\"margin:0 0 6px\">El cliente no quiso dar sus datos: se cobró igual con el motivo.</p>" +
+  table(["Hora", "Pedido", "Motivo", "Total", "Quién cobró"], d.sin_datos.map((x) => [hh(x.at), he(x.order), he(x.reason), "Ref " + fm(x.total), he(x.by || "—")]), [3]) : ""}
 ${H("Conteo de afuera")}${table(["Producto", "Según sistema", "Contado", "Diferencia"], (Array.isArray(cnt._inv) ? cnt._inv : []).map((x) => {
     const diff = x.counted == null || x.expected == null ? null : Number(x.counted) - Number(x.expected);
     return [he(x.name), x.expected == null ? "primer conteo" : fq(x.expected) + " " + he(x.unit), x.counted == null ? "<i>sin contar</i>" : fq(x.counted) + " " + he(x.unit),
