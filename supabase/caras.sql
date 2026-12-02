@@ -31,9 +31,22 @@ create table if not exists public.cara_registro (
 );
 create index if not exists cara_registro_at on public.cara_registro (at);
 
+-- Códigos para registrar la cara en la tablet de cocina: se guarda solo su huella (sha256 con sal), nunca el código.
+create table if not exists public.cara_codigos (
+  id bigint generated always as identity primary key,
+  employee_id bigint not null references public.employees(id) on delete cascade,
+  sal text not null,
+  codigo_hash text not null,
+  creado_at timestamptz not null default now(),
+  vence_at timestamptz not null,
+  usado_at timestamptz,
+  fallos int not null default 0
+);
+
 alter table public.emp_caras enable row level security;
 alter table public.cara_registro enable row level security;
-revoke all on public.emp_caras, public.cara_registro from anon, authenticated;
+alter table public.cara_codigos enable row level security;
+revoke all on public.emp_caras, public.cara_registro, public.cara_codigos from anon, authenticated;
 
 -- Umbral: distancia máxima entre dos caras de la misma persona (modelo de 128 números: lo usual es 0,6; aquí más
 -- estricto). Margen: si la segunda persona más parecida está casi igual de cerca, no se adivina («dudoso»).
@@ -67,6 +80,7 @@ language sql security definer set search_path = public as $$
   delete from public.emp_caras c using public.employees e
    where e.id = c.employee_id and not (public.cara_habilitada(e, 'nex') or public.cara_habilitada(e, 'caja'));
   delete from public.cara_registro where at < now() - interval '30 days';
+  delete from public.cara_codigos where creado_at < now() - interval '1 day';
 $$;
 
 -- Al desactivar a alguien, ponerle salida o quitarle los dos permisos, su cara se borra en el acto.
@@ -110,12 +124,12 @@ begin
 end $$;
 
 -- Registrar la cara: de 3 a 8 muestras tomadas seguidas. Reemplaza las anteriores. Revisa que las muestras sean de una
--- misma cara y que esa cara no esté ya registrada a nombre de otra persona.
-create or replace function public.gestion_cara_guardar(p_emp bigint, p_modelo text, p_muestras jsonb) returns int
+-- misma cara y que esa cara no esté ya registrada a nombre de otra persona. (Interna: la llaman el dueño desde Gestión
+-- o la tablet de cocina con el código que dio el dueño.)
+create or replace function public.cara_guardar_muestras(p_emp bigint, p_modelo text, p_muestras jsonb) returns int
 language plpgsql security definer set search_path = public as $$
 declare e public.employees; aj jsonb := public.cara_ajustes(); m jsonb; v real[]; largo int; n int := 0; peor double precision; otra record;
 begin
-  if not public.can_manage() then raise exception 'Sin permiso'; end if;
   select * into e from public.employees where id = p_emp;
   if e.id is null then raise exception 'Persona no encontrada'; end if;
   if not (public.cara_habilitada(e, 'nex') or public.cara_habilitada(e, 'caja')) then
@@ -151,6 +165,79 @@ begin
       (select split_part(name, ' ', 1) from public.employees where id = otra.employee_id);
   end if;
   return n;
+end $$;
+
+create or replace function public.gestion_cara_guardar(p_emp bigint, p_modelo text, p_muestras jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  return public.cara_guardar_muestras(p_emp, p_modelo, p_muestras);
+end $$;
+
+-- Registro en la tablet de cocina (Edgar, 2/12): así la cara se toma con la misma cámara y la misma luz donde Nex la va a
+-- reconocer. El dueño lo autoriza en Gestión con un código de 6 números que dura 10 minutos y sirve una sola vez (tabla
+-- cara_codigos, arriba). Un código nuevo vence el anterior; 5 códigos equivocados vencen el vigente.
+create or replace function public.cara_codigo_hash(p_codigo text, p_sal text) returns text
+language sql immutable set search_path = public as $$
+  select encode(sha256(convert_to(p_sal || ':' || p_codigo, 'UTF8')), 'hex')
+$$;
+
+create or replace function public.gestion_cara_codigo(p_emp bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare e public.employees; c text; s text := replace(gen_random_uuid()::text, '-', ''); vence timestamptz := now() + interval '10 minutes';
+begin
+  if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  select * into e from public.employees where id = p_emp;
+  if e.id is null then raise exception 'Persona no encontrada'; end if;
+  if not (public.cara_habilitada(e, 'nex') or public.cara_habilitada(e, 'caja')) then
+    raise exception 'Primero anota la fecha del permiso firmado (y la persona tiene que estar activa)';
+  end if;
+  c := lpad((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))::bit(32)::bigint % 1000000)::text, 6, '0');
+  update public.cara_codigos set vence_at = least(vence_at, now()) where usado_at is null and vence_at > now();
+  insert into public.cara_codigos (employee_id, sal, codigo_hash, vence_at) values (e.id, s, public.cara_codigo_hash(c, s), vence);
+  return jsonb_build_object('codigo', c, 'vence_at', vence, 'nombre', split_part(e.name, ' ', 1));
+end $$;
+
+-- El código vigente que coincide, o nada. Si no coincide, suma un fallo a los vigentes. (Interna; no lanza error para
+-- que el fallo quede guardado.)
+create or replace function public.cara_codigo_valido(p_codigo text) returns public.cara_codigos
+language plpgsql security definer set search_path = public as $$
+declare k public.cara_codigos;
+begin
+  if coalesce(p_codigo, '') ~ '^[0-9]{6}$' then
+    select * into k from public.cara_codigos
+     where usado_at is null and vence_at > now() and fallos < 5 and codigo_hash = public.cara_codigo_hash(p_codigo, sal)
+     order by id desc limit 1;
+  end if;
+  if k.id is null then
+    update public.cara_codigos set fallos = fallos + 1 where usado_at is null and vence_at > now();
+  end if;
+  return k;
+end $$;
+
+-- Tablet de cocina: ¿de quién es este código? (para decir «Hola, Mei: mira a la cámara»)
+create or replace function public.cara_codigo_ver(p_codigo text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare k public.cara_codigos;
+begin
+  if coalesce(public.staff_role(), '') not in ('cocina', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  k := public.cara_codigo_valido(p_codigo);
+  if k.id is null then return jsonb_build_object('error', 'Código equivocado o vencido: pide uno nuevo en Gestión'); end if;
+  return jsonb_build_object('employee_id', k.employee_id, 'vence_at', k.vence_at,
+    'nombre', (select split_part(name, ' ', 1) from public.employees where id = k.employee_id));
+end $$;
+
+-- Tablet de cocina: guarda las muestras con el código y lo gasta.
+create or replace function public.cara_codigo_guardar(p_codigo text, p_modelo text, p_muestras jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare k public.cara_codigos; n int;
+begin
+  if coalesce(public.staff_role(), '') not in ('cocina', 'dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  k := public.cara_codigo_valido(p_codigo);
+  if k.id is null then return jsonb_build_object('error', 'Código equivocado o vencido: pide uno nuevo en Gestión'); end if;
+  n := public.cara_guardar_muestras(k.employee_id, p_modelo, p_muestras);
+  update public.cara_codigos set usado_at = now() where id = k.id;
+  return jsonb_build_object('muestras', n, 'nombre', (select split_part(name, ' ', 1) from public.employees where id = k.employee_id));
 end $$;
 
 create or replace function public.gestion_cara_borrar(p_emp bigint) returns void
@@ -200,11 +287,13 @@ do $$
 declare f text;
 begin
   foreach f in array array['cara_ajustes()', 'cara_habilitada(public.employees, text)', 'cara_distancia(real[], real[])',
-                           'cara_vector_ok(real[])', 'cara_limpiar()', 'cara_tras_cambio_emp()'] loop
+                           'cara_vector_ok(real[])', 'cara_limpiar()', 'cara_tras_cambio_emp()', 'cara_guardar_muestras(bigint, text, jsonb)',
+                           'cara_codigo_hash(text, text)', 'cara_codigo_valido(text)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
   end loop;
   foreach f in array array['gestion_caras()', 'gestion_cara_permiso(bigint, date, date)', 'gestion_cara_guardar(bigint, text, jsonb)',
-                           'gestion_cara_borrar(bigint)', 'cara_quien_es(text, text, real[])'] loop
+                           'gestion_cara_borrar(bigint)', 'cara_quien_es(text, text, real[])', 'gestion_cara_codigo(bigint)',
+                           'cara_codigo_ver(text)', 'cara_codigo_guardar(text, text, jsonb)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

@@ -112,6 +112,42 @@ select prueba.falla(format($q$select public.cara_quien_es('nex', 'face-api-128',
 reset role;
 delete from public.cara_registro where distancia is null;
 
+-- 6b) Registro en la tablet de cocina con el código que da el dueño: 10 minutos, una sola vez, uno a la vez
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false);
+select public.gestion_cara_codigo(:luz) ->> 'codigo' as cod_viejo \gset
+select public.gestion_cara_codigo(:luz) as cod_j \gset
+select :'cod_j'::jsonb ->> 'codigo' as cod \gset
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select prueba.falla(format('select public.cara_codigo_ver(%L)', :'cod'), 'Sin permiso', 'una tablet de sala no usa los códigos de registro');
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"cocina@prueba.test"}', false);
+select public.cara_codigo_ver(:'cod_viejo') as v1 \gset
+select public.cara_codigo_ver(:'cod') as v2 \gset
+select public.cara_codigo_guardar(:'cod', 'face-api-128', :'luz_m'::jsonb) as g1 \gset
+select public.cara_codigo_guardar(:'cod', 'face-api-128', :'luz_m'::jsonb) as g2 \gset
+reset role;
+select prueba.ok(:'cod' ~ '^[0-9]{6}$' and (:'cod_j'::jsonb ->> 'nombre') = 'Luz'
+  and (:'cod_j'::jsonb ->> 'vence_at')::timestamptz = now() + interval '10 minutes', 'el dueño recibe un código de 6 números para Luz que dura 10 minutos');
+select prueba.ok(:'v1'::jsonb ? 'error', 'pedir un código nuevo vence el anterior');
+select prueba.ok((:'v2'::jsonb ->> 'nombre') = 'Luz', 'con el código, la tablet sabe que es Luz');
+select prueba.ok((:'g1'::jsonb ->> 'muestras')::int = 3 and (select count(*) from public.emp_caras where employee_id = :luz) = 3,
+  'la tablet de cocina registra la cara de Luz con el código');
+select prueba.ok(:'g2'::jsonb ? 'error', 'el código sirve una sola vez');
+select prueba.ok(not exists (select 1 from public.cara_codigos where position(:'cod' in codigo_hash) > 0 or sal = :'cod'), 'el código no queda guardado, solo su huella');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false);
+select public.gestion_cara_codigo(:luz) ->> 'codigo' as cod3 \gset
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"cocina@prueba.test"}', false);
+select lpad(((:'cod3'::int + 1) % 1000000)::text, 6, '0') as malo \gset
+select public.cara_codigo_ver(:'malo') as x1 \gset
+select public.cara_codigo_ver(:'malo') as x2 \gset
+select public.cara_codigo_ver('12345') as x3 \gset
+select public.cara_codigo_ver(:'malo') as x4 \gset
+select public.cara_codigo_ver(:'malo') as x5 \gset
+select public.cara_codigo_ver(:'cod3') as v3 \gset
+reset role;
+select prueba.ok(:'x1'::jsonb ? 'error' and :'x3'::jsonb ? 'error' and :'v3'::jsonb ? 'error', 'después de 5 códigos equivocados, el código vigente ya no sirve');
+
 -- 7) Retirar los permisos, desactivar o pasar la fecha de salida borra la cara en el acto; el registro viejo, a los 30 días
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false);
@@ -121,6 +157,10 @@ reset role;
 select prueba.ok(:n_luz = 3 and not exists (select 1 from public.emp_caras where employee_id = :nami), 'al retirar los dos permisos se borra la cara de Nami');
 update public.employees set active = false where id = :mei;
 select prueba.ok(not exists (select 1 from public.emp_caras where employee_id = :mei), 'al desactivar a Mei se borra su cara');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false);
+select prueba.falla(format('select public.gestion_cara_codigo(%s)', :mei), 'Primero anota la fecha del permiso', 'a quien ya no está activa no se le da código');
+reset role;
 update public.employees set end_date = :'hoy'::date + 3 where id = :luz;
 select prueba.ok(exists (select 1 from public.emp_caras where employee_id = :luz), 'con la salida dentro de 3 días, la cara sigue hasta ese día');
 update public.employees set end_date = :'hoy'::date - 1 where id = :luz;
@@ -134,7 +174,11 @@ select prueba.ok(not exists (select 1 from public.cara_registro where at < now()
 
 -- 8) Nadie lee las caras directo de la tabla, y desde internet no se puede preguntar por caras
 select prueba.ok(not has_table_privilege('authenticated', 'public.emp_caras', 'select') and not has_table_privilege('anon', 'public.emp_caras', 'select')
-  and not has_table_privilege('authenticated', 'public.cara_registro', 'select'), 'nadie lee las caras ni el registro directo de la tabla');
+  and not has_table_privilege('authenticated', 'public.cara_registro', 'select') and not has_table_privilege('authenticated', 'public.cara_codigos', 'select'),
+  'nadie lee las caras, el registro ni los códigos directo de la tabla');
+select prueba.ok(not has_function_privilege('authenticated', 'public.cara_codigo_valido(text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.cara_guardar_muestras(bigint, text, jsonb)', 'execute'),
+  'nadie se salta el código ni el permiso llamando a las funciones internas');
 select prueba.ok(not has_function_privilege('anon', 'public.cara_quien_es(text, text, real[])', 'execute')
   and not has_function_privilege('anon', 'public.gestion_cara_guardar(bigint, text, jsonb)', 'execute')
   and not has_function_privilege('authenticated', 'public.cara_limpiar()', 'execute')
