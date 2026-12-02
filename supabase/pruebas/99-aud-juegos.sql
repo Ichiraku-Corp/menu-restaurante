@@ -7,6 +7,7 @@
 --   E5  «Vende más que ayer» y «…que tu promedio» sin ventas en la semana anterior
 --   E6  el Top maid sin las misiones de cartas · E7 empates en el Top maid
 --   E9  las misiones de cobrar de la cajera
+--   E10 una misión nunca vale más de ×3
 --   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -235,6 +236,24 @@ select prueba.ok((select string_agg(numero || ':' || texto || ':' || (params ->>
   and (select activa and para = 'cajeras' from public.mis_catalogo where numero = 108) and (select activa from public.mis_catalogo where numero = 110)
   and (select activa from public.mis_catalogo where numero = 112) and not (select activa from public.mis_catalogo where numero = 99),
   'E9: la cajera cobra 25, 35 y 45 cuentas en sus misiones (antes 12, 20 y 30) y la de delivery propio (#99) quedó apagada');
+
+-- ---------------------------------------------------------------- E10) El multiplicador de una misión nunca pasa de ×3
+-- Zoe con la Taza (×2 hoy), la Diadema (×2) y la Campana (×3 a la próxima)
+insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta) values
+  (:zoe, 2, 'x2_hoy', 3, :'hoy', :'hoy'), (:zoe, 1, 'x2_todo', 20, :'hoy', :'hoy'::date + 6), (:zoe, 3, 'x3_proxima', 4, :'hoy', :'hoy'::date + 6);
+select prueba.ok((public.com_efecto(:zoe, :'hoy', 1) ->> 'mult')::int = 3 and (public.com_efecto(:zoe, :'hoy', 1, true) ->> 'mult')::int = 3,
+  'E10: con la Taza y la Diadema la misión vale ×3 (antes ×4), y con la Campana también ×3 (antes ×12): ×'
+  || (public.com_efecto(:zoe, :'hoy', 1, true) ->> 'mult'));
+insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values (:zoe, :'hoy', 12, 'Una misión media de 2 puntos', 2) returning id as lz \gset
+select public.com_premiar(:zoe, :'hoy', 2, 2, :lz) as extra_z \gset
+select prueba.ok(:extra_z = 4 and (select extra from public.mis_logros where id = :lz) = 4
+  and (select usado from public.com_compras where employee_id = :zoe and efecto = 'x3_proxima'),
+  'E10: al cumplir una misión de 2 puntos con las tres cartas suma 4 más (×3 = 6 en total) y la Campana se gasta');
+delete from public.com_compras where employee_id = :zoe;
+insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta) values (:zoe, 2, 'x2_hoy', 3, :'hoy', :'hoy');
+select prueba.ok((public.com_efecto(:zoe, :'hoy', 1) ->> 'mult')::int = 2 and (public.com_efecto(:zoe, :'hoy', 1, true) ->> 'mult')::int = 2,
+  'E10: una sola carta sigue valiendo lo suyo (la Taza, ×2)');
+delete from public.com_compras where employee_id = :zoe;
 
 -- ---------------------------------------------------------------- supabase/datos-aud-juegos.sql: una sola vez en producción
 -- Una base con lo de antes (como estaba en producción lo que cambia cada arreglo)

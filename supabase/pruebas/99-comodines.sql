@@ -104,7 +104,8 @@ select prueba.falla(format('select public.com_comprar(%s, %L, 19)', :mei, '8101'
 update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "mejoras_dias": 0, "comodines": {"activos": 10, "semana": 20, "suman": true, "uno_semana": [22, 23], "vitrina": 0, "duelo_hasta": 24}}'::jsonb
 where key = 'misiones';
 
--- 4) Diadema (×2, 7 días) + Campanita (×3 a la próxima): se suman (×6) y la Campanita se gasta en una sola misión
+-- 4) Diadema (×2, 7 días) + Campanita (×3 a la próxima): se suman, pero una misión nunca pasa de ×3 (Edgar, 1/12;
+--    auditoría 30/11, E10: antes ×6), y la Campanita se gasta en una sola misión
 set role authenticated;
 select public.com_comprar(:nami, '8102', 1);
 select public.com_comprar(:nami, '8102', 3);
@@ -113,14 +114,14 @@ select pg_temp.pedido(:nami, pg_temp.a_las(:'hoy', 13), array['Teuchi', 'Teuchi'
 select public.mis_revisar(:nami, :'hoy');
 select pg_temp.pedido(:nami, pg_temp.a_las(:'hoy', 14), array['Dorayaki']);
 select public.mis_revisar(:nami, :'hoy');
-select prueba.ok((select extra from public.mis_logros where employee_id = :nami and fecha = :'hoy' and nivel = 2) = 10
+select prueba.ok((select extra from public.mis_logros where employee_id = :nami and fecha = :'hoy' and nivel = 2) = 4
   and (select extra from public.mis_logros where employee_id = :nami and fecha = :'hoy' and nivel = 1) = 1
   and (select usado from public.com_compras where employee_id = :nami and efecto = 'x3_proxima'),
-  'Diadema y Campanita se suman: la media de 2 puntos da 12 (×6); la siguiente, solo ×2; la Campanita se gastó');
+  'Diadema y Campanita juntas no pasan de ×3: la media de 2 puntos da 6 (antes 12, ×6); la siguiente, solo ×2; la Campanita se gastó');
 set role authenticated;
 select public.com_comprar(:nami, '8102', 2);
 reset role;
-select prueba.ok((public.com_efecto(:nami, :'hoy', 3) ->> 'mult')::int = 4, 'con Diadema y Taza, la difícil vale ×4 (se suman)');
+select prueba.ok((public.com_efecto(:nami, :'hoy', 3) ->> 'mult')::int = 3, 'con Diadema y Taza, la difícil vale ×3 (se suman, pero nunca más de ×3; antes ×4)');
 update public.pos_kv set value = jsonb_set(value, '{comodines,suman}', 'false') where key = 'misiones';
 select prueba.ok((public.com_efecto(:nami, :'hoy', 3) ->> 'mult')::int = 2, 'si Gestión dice que no se suman, vale el mayor (×2)');
 update public.pos_kv set value = jsonb_set(value, '{comodines,suman}', 'true') where key = 'misiones';
@@ -131,7 +132,7 @@ set role authenticated;
 select public.com_comprar(:sol, '8105', 4) as rdel \gset
 select public.com_comprar(:sol, '8105', 5) as raba \gset
 reset role;
-select prueba.ok((public.com_efecto(:sol, :'hoy', 3) ->> 'mult')::int = 2 * case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end
+select prueba.ok((public.com_efecto(:sol, :'hoy', 3) ->> 'mult')::int = least(3, 2 * case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end)
   and (public.com_efecto(:sol, :'hoy', 1) ->> 'mult')::int = case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end
   and (select extract(isodow from desde) in (6, 7) and extract(isodow from hasta) = 7 from public.com_compras where id = (:'raba'::jsonb ->> 'id')::bigint)
   and (public.com_efecto(:sol, (select desde from public.com_compras where id = (:'raba'::jsonb ->> 'id')::bigint), 1) ->> 'mult')::int = 2,

@@ -1076,7 +1076,8 @@ $$;
 
 -- ---------------------------------------------------------------- Comodines: lo que hacen (Edgar, 25/11)
 -- Reglas (pos_kv 'misiones' → comodines): 2 activos a la vez, 3 comprados por semana, los que duplican se suman
--- (×2 y ×2 = ×4) y el Regalo y el Duelo, uno por semana cada uno. El mismo comodín no se tiene dos veces activo.
+-- (×2 y ×2 = ×4), pero una misión nunca vale más de ×3 (com_efecto; auditoría 30/11, E10), y el Regalo y el Duelo, uno
+-- por semana cada uno. El mismo comodín no se tiene dos veces activo.
 -- Los que se usan al comprarlos (fichas, regalo, premio sorpresa, insignia, ficha de cambio) y el Reloj de arena, que
 -- solo guarda la racha, no ocupan lugar entre los activos.
 create or replace function public.mis_nivel(p_emp bigint, p_fecha date) returns int
@@ -1185,6 +1186,7 @@ end $$;
 
 -- Cuánto multiplican los comodines activos una misión de ese nivel ese día, y cuánto suman (+1 del Lazo rosa).
 -- La Campanita (×3 a la próxima) solo entra al cumplir (p_campanita); en la tablet se muestra aparte.
+-- Juntas, las cartas nunca pasan de ×3 (Edgar, 1/12: la Taza más la Campana daban ×6 y una misión de 3 puntos pagaba 18).
 create or replace function public.com_efecto(p_emp bigint, p_fecha date, p_nivel int, p_campanita boolean default false) returns jsonb
 language sql stable security definer set search_path = public as $$
   with m as (
@@ -1196,8 +1198,8 @@ language sql stable security definer set search_path = public as $$
            case when c.efecto = 'mas1_mision' then 1 else 0 end as mas
     from public.com_activas(p_emp, p_fecha) c)
   select jsonb_build_object(
-    'mult', case when coalesce((public.com_reglas() ->> 'suman')::boolean, true) then coalesce((select round(exp(sum(ln(x)))) from m), 1)
-                 else coalesce((select max(x) from m), 1) end,
+    'mult', least(3, case when coalesce((public.com_reglas() ->> 'suman')::boolean, true) then coalesce((select round(exp(sum(ln(x)))) from m), 1)
+                          else coalesce((select max(x) from m), 1) end),
     'mas', coalesce((select sum(mas) from m), 0),
     'campanita', exists (select 1 from public.com_activas(p_emp, p_fecha) c where c.efecto = 'x3_proxima'))
 $$;

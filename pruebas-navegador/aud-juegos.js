@@ -8,6 +8,7 @@
 //  E7  con empate, las empatadas van juntas en su escalón con «2.ª (empate)» y la siguiente queda 3.ª
 //  E9  las misiones de cobrar de la cajera (25, 35 y 45 cuentas)
 //  E15 la cajera ve en el Top maid que ella no entra
+//  E10 la máquina dice que juntas las cartas no pasan de ×3 (y el botón MANTÉN sigue a la vista)
 // Uso: node pruebas-navegador/aud-juegos.js
 //   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
 //   <ID>-antes.png con lo que esa copia muestra (lo que mandaba la base de antes), sin revisar nada.
@@ -174,6 +175,27 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
     "E5: sin ventas suyas de antes, «Vende más que ayer» y «…tu promedio» dicen «Hoy no cuenta: no hay ventas tuyas de antes para comparar», con la barra vacía ("+vs.map(c=>c.a+" "+c.w).join(" / ")+")");
   ok(/Llevas 1 de 4 misiones|Llevas 0 de 4 misiones/.test(await texto(p,"#perfilBody .hub-cab")),"E5: (las demás misiones siguen igual)");
   ok(err.length===0,"E5: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
+// ---------------------------------------------------------------- E10: la Taza y la Diadema juntas valen ×3 (no ×4)
+{
+  const mis=MIS_MESERA.map(m=>Object.assign({},m,{efecto:{mult:ANTES?4:3,mas:0,campanita:false}}));
+  const activos=[{id:901,comodin:2,nombre:"Taza de Shibu",icono:"☕",efecto:"x2_hoy",dias:1,empieza:false,ocupa:true},
+                 {id:902,comodin:1,nombre:"Diadema dorada",icono:"👑",efecto:"x2_todo",dias:6,empieza:false,ocupa:true}];
+  const {ctx,p,err}=await tablet(b,{nombre:"Mei",misiones:mis,estrellas:est(31,9,4,{dias:40,dias_mejoras:30}),
+    comodines:com({activos:activos,ocupados:2,catalogo:[CARTA.campana,CARTA.galleta,CARTA.taza]})});
+  await perfil(p,"hoy");
+  ok((await p.$$eval("#perfilBody .mis-card .mis-com",l=>l.map(x=>x.textContent))).every(x=>x==="×3"),"E10: con la Taza y la Diadema cada misión dice ×3 (lo que manda la base)");
+  await p.evaluate(()=>{VM.modo="comodines";document.querySelector('#perfilLado [data-hub="tienda"]').click();});await p.waitForTimeout(600);
+  await foto(p,"E10");
+  const info=await texto(p,"#vmInfo");
+  ok(/Juntas, una misión vale como máximo ×3\./.test(info),"E10: al entrar a las cartas, la máquina dice que juntas una misión vale como máximo ×3 («"+info+"»)");
+  // Al elegir una, el botón MANTÉN sigue a la vista en la Fire (la explicación no crece)
+  await carta(p,3);await p.waitForTimeout(300);
+  const boton=await p.evaluate(()=>{const r=document.getElementById("vmComprar").getBoundingClientRect(),c=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    return r.bottom<=innerHeight&&!!c&&(c.id==="vmComprar"||!!c.closest("#vmComprar"));});
+  ok(boton,"E10: con la Campana elegida, el botón MANTÉN se ve entero");
+  ok(err.length===0,"E10: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
 }
 // ---------------------------------------------------------------- E11: niveles 3, 8, 15, 30 y 50 y el sorteo de su nivel o el siguiente

@@ -101,6 +101,8 @@ function vmComDura(t) {
   return t.dias ? "Dura " + t.dias + (t.dias === 1 ? " día." : " días.") : "";
 }
 function vmFirma() { return JSON.stringify([VM.modo, vmItems(), vmPuntos(), ((SHIBU.est && SHIBU.est.canjes) || []).length, vmRegalo(), vmComInfo().activos]); }
+// Las cartas que multiplican se juntan, pero una misión nunca vale más de ×3 (Edgar, 1/12; auditoría 30/11, E10)
+var VM_TOPE = "Juntas, una misión vale como máximo ×3.";
 // Lo primero que dice la pantalla: si la máquina se recarga, si ya pidió lo del día o si tiene un premio gratis
 function vmMensajeInicial() {
   var it = vmItems(), e = SHIBU.est || {};
@@ -108,7 +110,7 @@ function vmMensajeInicial() {
     var c = vmComInfo(), r = c.reglas || {};
     vmMensaje("ELIGE UNA CARTA");
     vmGlobo((c.vitrina > 0 ? "Hoy te salieron estas " + (c.catalogo || []).length + " cartas; mañana salen otras. " : "Las cartas mejoran tu día: más puntos, misiones extra y ayudas. ") +
-      "Puedes tener " + (r.activos || 2) + " activas y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + ").");
+      "Puedes tener " + (r.activos || 2) + " activas y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE);
     return;
   }
   if (it.length && it.every(function (x) { return x.bloqueo === "recarga"; })) {
@@ -316,7 +318,7 @@ function vmInfoPinta() {
     var c = vmComInfo(), r = c.reglas || {};
     box.className = "vm-info vacio" + cls;
     box.innerHTML = "<p><b>" + (com ? "Toca una carta para ver qué hace." : "Toca un premio para ver qué es y cuánto cuesta.") + "</b></p>" +
-      (com ? '<p class="vi-cuando">Puedes tener ' + (r.activos || 2) + " activas a la vez y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + ").</p>" :
+      (com ? '<p class="vi-cuando">Puedes tener ' + (r.activos || 2) + " activas a la vez y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE + "</p>" :
         '<p class="vi-cuando">Después mantén presionado el botón rosado hasta que se llene el anillo.</p>') + avisoHtml;
     return;
   }
