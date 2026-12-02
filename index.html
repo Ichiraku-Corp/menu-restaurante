@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-yfWruNknEjESdH58OgE3e06OX3tyhnNa7AP4a6YnfE0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-d4YH1pr6wXfQBARYW5cDhPv4dHlmTJsGDD65l758WLM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -228,6 +228,7 @@
   .soldout { font-size: 11px; font-weight: 800; color: #fff; background: var(--ink); padding: 3px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .06em;
     align-self: center; transform: rotate(-4deg); }
   .state { padding: 48px 0; text-align: center; color: var(--muted); }
+  .state .reintentar { display: inline-flex; flex: none; margin-top: 16px; padding: 12px 24px; }   /* «Intentar de nuevo» (sin conexión) */
   /* Buscador */
   .search { max-width: 720px; margin: 0 auto; padding: 0 16px 12px; }
   .search input { width: 100%; font: inherit; font-size: 16px; padding: 9px 14px 9px 38px; border-radius: 999px; border: 2px solid var(--ink); box-shadow: 2px 3px 0 var(--ink);
@@ -1046,16 +1047,33 @@
   }
 
   // 1) Pinta al instante lo último que vio este móvil; 2) actualiza en segundo plano.
-  var cached = recall(CACHE_KEY);
+  // Si el teléfono no tiene la carta guardada y no hay conexión: «Intentar de nuevo», y lo intenta sola cuando vuelve la
+  // señal. Mientras tanto, la barra con el buscador se esconde (no hay nada que buscar).
+  var cached = recall(CACHE_KEY), cargando = false;
   if (cached) render(cached);
 
-  load().then(function (data) {
-    var fresh = JSON.stringify(data);
-    if (!cached || JSON.stringify(cached) !== fresh) render(data);
-    try { localStorage.setItem(CACHE_KEY, fresh); } catch (e) {}
-  }).catch(function () {
-    if (!cached) $("menu").innerHTML =
-      '<div class="state">No se pudo cargar el menú. Revisa tu conexión e inténtalo de nuevo.</div>';
+  function cargar() {
+    if (cargando) return;
+    cargando = true;
+    load().then(function (data) {
+      var fresh = JSON.stringify(data);
+      document.querySelector("nav").hidden = false;
+      if (!cached || JSON.stringify(cached) !== fresh) render(data);
+      cached = data;
+      try { localStorage.setItem(CACHE_KEY, fresh); } catch (e) {}
+    }).catch(function () {
+      if (cached) return;
+      document.querySelector("nav").hidden = true;
+      $("menu").innerHTML = '<div class="state">No se pudo cargar el menú. Revisa tu conexión e inténtalo de nuevo.<br>' +
+        '<button class="cta alt reintentar" type="button" id="reintentar">Intentar de nuevo</button></div>';
+    }).then(function () { cargando = false; });
+  }
+  cargar();
+  window.addEventListener("online", function () { if (!cached) cargar(); });
+  $("menu").addEventListener("click", function (e) {
+    if (!e.target.closest("#reintentar")) return;
+    $("menu").innerHTML = '<div class="state">Cargando menú…</div>';
+    cargar();
   });
 })();
 </script>

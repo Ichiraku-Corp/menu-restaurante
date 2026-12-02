@@ -291,6 +291,38 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
     await q.context().close();
   }
 
+  // D9: sin la carta guardada y sin conexión, la carta ofrece «Intentar de nuevo», lo intenta sola cuando vuelve la señal y,
+  // mientras tanto, esconde el buscador (no hay nada que buscar)
+  {
+    const q = await otraCarta(360, 740);
+    const estado = () => q.evaluate(() => { const b = document.querySelector("#menu button");
+      return { aviso: /No se pudo cargar el menú/.test(document.getElementById("menu").textContent), boton: b ? b.textContent : "", buscador: !!document.getElementById("q").offsetParent,
+        platos: document.querySelectorAll("#menu article").length, secciones: document.querySelectorAll("nav a").length }; });
+    const hasta = async (fn) => { for (let i = 0; i < 50; i++) { const e = await estado(); if (fn(e)) return e; await q.waitForTimeout(100); } return estado(); };
+    q.__sinRed = true;
+    await q.goto(URL);
+    let e = await hasta((x) => x.aviso);
+    ok(e.aviso && e.boton === "Intentar de nuevo" && !e.buscador, "D9: sin conexión lo dice, ofrece «Intentar de nuevo» y esconde el buscador (" + JSON.stringify(e) + ")");
+    const reintentar = () => q.evaluate(() => { const b = document.querySelector("#menu button"); if (b) b.click(); return !!b; });
+    await reintentar(); e = await hasta((x) => x.aviso && x.boton);
+    ok(e.aviso && e.boton === "Intentar de nuevo" && !e.buscador, "D9: si sigue sin señal, «Intentar de nuevo» vuelve a avisar");
+    q.__sinRed = false;
+    await reintentar(); e = await hasta((x) => x.platos > 0);
+    ok(e.platos > 30 && e.secciones > 3 && e.buscador && !e.aviso, "D9: con señal, «Intentar de nuevo» carga la carta con su buscador y sus secciones (" + e.platos + " platos)");
+    await q.context().close();
+    // Lo intenta sola cuando vuelve la señal (el teléfono avisa que hay conexión otra vez)
+    const r = await otraCarta(360, 740);
+    r.__sinRed = true;
+    await r.goto(URL);
+    const aviso = async () => { for (let i = 0; i < 50; i++) { if (await r.evaluate(() => /No se pudo cargar/.test(document.getElementById("menu").textContent))) return true; await r.waitForTimeout(100); } return false; };
+    await aviso();
+    r.__sinRed = false;
+    await r.context().setOffline(true); await r.context().setOffline(false);
+    let ya = false; for (let i = 0; i < 50 && !ya; i++) { ya = await r.evaluate(() => document.querySelectorAll("#menu article").length > 0 && !!document.getElementById("q").offsetParent); if (!ya) await r.waitForTimeout(100); }
+    ok(ya, "D9: cuando vuelve la señal, la carta se carga sola (con el buscador)");
+    await r.context().close();
+  }
+
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
   await b.close(); srv.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }
