@@ -204,5 +204,5 @@
     auth:{ onAuthStateChange:function(cb){cbs.push(cb); window.__authEmit=function(ev){ cbs.forEach(function(c){c(ev,session)}); }; setTimeout(function(){cb('INITIAL',session)})},
       signInWithPassword:function(){ session={user:{}}; cbs.forEach(function(cb){cb('SIGNED_IN',session)}); return Promise.resolve({error:null}); },
       getSession:function(){ return Promise.resolve({ data:{ session: session ? { access_token:'token-prueba' } : null }, error:null }); },
-      signOut:function(){ session=null; cbs.forEach(function(cb){cb('SIGNED_OUT',null)}); } } }; }};
+      signOut:function(o){ window.__salir=(o&&o.scope)||'global'; session=null; cbs.forEach(function(cb){cb('SIGNED_OUT',null)}); } } }; }};
 })();

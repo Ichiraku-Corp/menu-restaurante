@@ -190,7 +190,7 @@
     auth: {
       onAuthStateChange: function (cb) { setTimeout(function () { cb("SIGNED_IN", session); }, 0); return { data: { subscription: { unsubscribe: function () {} } } }; },
       getSession: function () { return res({ session: session }); },
-      signOut: function () { return res(null); }, signInWithPassword: function () { return res({ session: session }); },
+      signOut: function (o) { window.__salir = (o && o.scope) || "global"; return res(null); }, signInWithPassword: function () { return res({ session: session }); },
       mfa: { getAuthenticatorAssuranceLevel: function () { return res({ currentLevel: "aal2" }); }, listFactors: function () { return res({ totp: [] }); } }
     },
     from: builder,

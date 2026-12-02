@@ -29,7 +29,7 @@ $("device").addEventListener("submit", function (e) {
   sb.auth.signInWithPassword({ email: $("devEmail").value.trim(), password: $("devPass").value })
     .then(function (r) { if (r.error) $("devErr").textContent = "No se pudo activar: " + r.error.message; });
 });
-$("devOut").addEventListener("click", function () { if (confirm("¿Desactivar este dispositivo? Habrá que volver a escribir la cuenta de sala.")) sb.auth.signOut(); });
+$("devOut").addEventListener("click", function () { if (confirm("¿Desactivar este dispositivo? Habrá que volver a escribir la cuenta de sala.")) sb.auth.signOut({ scope: "local" }); });   // solo esta tablet: las demás siguen con la cuenta de sala (1/12)
 
 var staffList = [];
 function startDevice() {
