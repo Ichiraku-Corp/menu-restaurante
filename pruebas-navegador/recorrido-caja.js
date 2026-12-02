@@ -284,7 +284,9 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     // Salida de caja con foto de la factura (se achica a JPG y se sube al bucket privado «facturas»)
     const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
     await page.click('#cashBody [data-ctab="tools"]'); await page.click("#cashOutBtn");
-    for (const v of ["5", "$", "Compra de hielo"]) { await page.fill("#askInput", v); await page.click("#askOk"); await page.waitForTimeout(150); }
+    await page.fill("#askInput", "5"); await page.click("#askOk"); await page.waitForTimeout(150);
+    await page.click('#askBtns [data-askv="efectivo_usd"]'); await page.waitForTimeout(150);   // la moneda, con un botón (auditoría del 30/11, K8)
+    await page.fill("#askInput", "Compra de hielo"); await page.click("#askOk"); await page.waitForTimeout(150);
     ok(await page.isVisible("#photoDlg") && await page.isDisabled("#photoOk"), "después del motivo pide la foto de la factura (se puede seguir sin foto)");
     await page.setInputFiles("#photoFile", { name: "factura.png", mimeType: "image/png", buffer: PNG });
     await page.waitForSelector("#photoPrev:not([hidden])", { timeout: 5000 });
@@ -295,7 +297,9 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     // Si no se puede subir (sin internet), pregunta y registra sin la foto
     await S(() => { window.__UPLOAD_FAIL = true; });
     await page.click("#cashOutBtn");
-    for (const v of ["2", "$", "Propina delivery"]) { await page.fill("#askInput", v); await page.click("#askOk"); await page.waitForTimeout(150); }
+    await page.fill("#askInput", "2"); await page.click("#askOk"); await page.waitForTimeout(150);
+    await page.click('#askBtns [data-askv="efectivo_usd"]'); await page.waitForTimeout(150);   // la moneda, con un botón (auditoría del 30/11, K8)
+    await page.fill("#askInput", "Propina delivery"); await page.click("#askOk"); await page.waitForTimeout(150);
     await page.setInputFiles("#photoFile", { name: "factura.png", mimeType: "image/png", buffer: PNG });
     await page.waitForSelector("#photoPrev:not([hidden])", { timeout: 5000 }); await page.click("#photoOk"); await page.waitForTimeout(400);
     ok(await S(() => window.__out.p_reason === "Propina delivery" && !window.__out.p_photo), "si la foto no sube, avisa y registra la salida sin foto");

@@ -4,18 +4,36 @@
 var pays = [], changeCur = null, payPerson = 0;  // changeCur: cómo se da el vuelto (se elige cada vez, no hay uno por defecto)
 // Para cobrar hacen falta los datos del cliente (nombre y teléfono). Sin internet no se piden (no se pueden guardar).
 // Si es consumo de un empleado se puede seguir sin cliente, pero solo cargándolo a su cuenta.
-var sinCliente = false;
+// Si el cliente no quiere dar sus datos (auditoría del 30/11, K9) se cobra igual con el motivo: queda en el pedido y sale contado
+// en el cierre. Antes las únicas salidas eran «consumo de un empleado» y «pedido de Yummy», y se terminaban inventando datos.
+var sinCliente = false, sinDatos = "";
 $("pay").addEventListener("click", function () {
   var off = typeof SR !== "undefined" && SR.on;
   if (!off && cur.data && !clienteListo(cur.data) && !esYummy(cur.data)) { clientForm(true); return; }
   abrirCobro(esYummy(cur.data) ? "yummy" : false);
 });
-// modo: true = consumo de un empleado (solo a su cuenta); "yummy" = pedido de Yummy (sin datos del cliente)
-function abrirCobro(modo) {
+$("cSkipNoDatos").addEventListener("click", function () {
+  $("cliDlg").close();
+  ask({ title: "¿Por qué no da sus datos?", help: "Se cobra igual. El motivo queda en el pedido y sale contado en el cierre de caja.",
+        chips: ["No quiso dar sus datos", "No tiene teléfono a mano", "Está de paso"], value: "", required: 3, max: 120 }).then(function (m) {
+    if (m !== null) abrirCobro("sindatos", m);
+  });
+});
+// modo: true = consumo de un empleado (solo a su cuenta); "yummy" = pedido de Yummy (sin datos del cliente);
+// "sindatos" = el cliente no quiere dar sus datos (motivo: por qué)
+function abrirCobro(modo, motivo) {
   sinCliente = modo === true;
+  sinDatos = modo === "sindatos" ? String(motivo || "").trim() : "";
   var yummy = modo === "yummy";
   refreshState().then(function () {
     if (!ST.session) { toast("La caja está cerrada: ábrela en «Caja»", true); return; }
+    // K4 (auditoría del 30/11): con la caja de un turno anterior abierta, lo de hoy no se cobra ahí (la base tampoco lo deja):
+    // primero se cierra con el conteo y se abre la de hoy. Lo que quedó abierto de ese turno sí se cobra, para poder cerrarlo.
+    if (ST.session.vieja && !(typeof SR !== "undefined" && SR.on) && diaTurno(cur.data.opened_at) > diaTurno(ST.session.opened_at)) {
+      var aviso = "La caja abierta es del turno del " + fechaCorta(ST.session.opened_at) + ": ciérrala con el conteo en «Caja» y abre la de hoy antes de cobrar";
+      (U && U.charge ? cajaVieja(true) : Promise.resolve()).then(function () { toast(aviso, true); });   // el aviso, dentro de «Caja»
+      return;
+    }
     pays = []; changeCur = null; $("payErr").textContent = "";
     var sn = splitN(cur.data), rows = sn ? (cur.data.split_totals || []) : [];
     payPerson = 0;
@@ -25,7 +43,7 @@ function abrirCobro(modo) {
     show("payPersonsBox", !!sn && !off); show("paySplit", !sn && !off); show("payByPerson", !off);
     var t = cur.data.totals;
     $("payTitle").textContent = "Cobrar · " + cur.data.label;
-    var dueNow = num(t.total) - num(t.paid); splitEq = 0;
+    var dueNow = num(t.total) - num(t.paid);
     $("payTotal").textContent = ref(dueNow) + (num(t.paid) ? " · ya abonó " + ref(num(t.paid)) + " de " + ref(num(t.total)) : "");
     $("payRateTxt").textContent = ST.rate ? "Tasa € BCV " + nf2.format(ST.rate) : "Sin tasa: solo divisas";
     $("payTotalBs").textContent = ST.rate ? bs(Math.round(dueNow * ST.rate * 100) / 100) : "";
@@ -38,9 +56,10 @@ function abrirCobro(modo) {
     TABS = []; if (!off) rpc("pos_tabs_list").then(function (t) { TABS = t || []; if ($("payDlg").open) drawPays(); }).catch(function () {});
     $("payErr").textContent = off ? "Sin internet: el recibo sale en la laptop y el cobro se sube cuando vuelva la conexión."
       : sinCliente ? "Sin datos del cliente: solo se puede cargar a la cuenta de un empleado."
-      : yummy ? "Pedido de Yummy: queda anotado como Yummy (por cobrar). No pide datos del cliente." : "";
-    // La nota de Yummy es informativa (azul); los errores siguen en rojo
-    $("payErr").style.color = yummy && !off ? "var(--info)" : "var(--danger)";
+      : yummy ? "Pedido de Yummy: queda anotado como Yummy (por cobrar). No pide datos del cliente."
+      : sinDatos ? "El cliente no quiere dar sus datos («" + sinDatos + "»): se cobra igual y sale contado en el cierre." : "";
+    // Las notas de Yummy y de «sin datos» son informativas (azul); los errores siguen en rojo
+    $("payErr").style.color = (yummy || sinDatos) && !off ? "var(--info)" : "var(--danger)";
     // Un pedido de Yummy llega con el pago de Yummy ya puesto por lo que falta: solo queda confirmar
     if (yummy && dueNow > 0.009) pays = [{ method: "yummy", amount: (Math.round(dueNow * 100) / 100).toFixed(2), reference: "" }];
     $("selloChk").checked = !!cur.data.sello; show("canjeBtn", !off); drawSello();
@@ -48,7 +67,22 @@ function abrirCobro(modo) {
   }).catch(fail);
 }
 function payRef(p) { var m = minfo(p.method); return m[2] === "REF" ? num(p.amount) : (ST.rate ? num(p.amount) / ST.rate : 0); }
-var splitEq = 0;
+// «Partes iguales» se recuerda por cuenta entre abonos (auditoría del 30/11, K12): en cuántas partes y cuánto ya estaba pagado al
+// dividir. Cada parte es lo que faltaba al dividir entre las partes (antes se volvía a dividir lo que falta: Ref 30 entre 3 daba
+// Ref 10 y, tras un abono, Ref 6,67). La ventana dice qué parte se está cobrando.
+var PARTES = (function () { try { return JSON.parse(localStorage.getItem("pos-partes") || "{}") || {}; } catch (e) { return {}; } })();
+function partesGuardar() {
+  var hace = Date.now() - 2 * 864e5; Object.keys(PARTES).forEach(function (k) { if (!(PARTES[k].at > hace)) delete PARTES[k]; });
+  try { localStorage.setItem("pos-partes", JSON.stringify(PARTES)); } catch (e) {}
+}
+function parteInfo() {
+  var x = cur.data && !payPerson && PARTES[cur.order]; if (!x || !(x.n > 1)) return null;
+  var t = cur.data.totals, parte = Math.ceil((num(t.total) - num(x.desde)) / x.n * 100) / 100;
+  if (!(parte > 0)) return null;
+  var hechas = Math.max(0, Math.min(x.n, Math.floor((num(t.paid) - num(x.desde) + 0.02) / parte)));
+  return { n: x.n, parte: parte, k: Math.min(x.n, hechas + 1) };
+}
+function drawParte() { var pi = parteInfo(); $("paySplit").textContent = pi ? "Parte " + pi.k + " de " + pi.n + " · " + ref(pi.parte) : "Partes iguales"; }
 function personDue(p) { var r = (cur.data.split_totals || []).find(function (x) { return x.person === p; }); return r ? Math.max(0, Math.round((num(r.total) - num(r.paid)) * 100) / 100) : 0; }
 function drawPayPersons() {
   var rows = splitN(cur.data) ? (cur.data.split_totals || []).filter(function (r) { return r.person > 0; }) : [];
@@ -61,6 +95,7 @@ function drawPayPersons() {
   $("payTotal").textContent = ref(due0) + (payPerson ? " · " + pname(payPerson) : num(t.paid) ? " · ya abonó " + ref(num(t.paid)) + " de " + ref(num(t.total)) : "");
   $("payTotalBs").textContent = ST.rate ? bs(Math.round(due0 * ST.rate * 100) / 100) : "";
   $("payOk").textContent = payPerson ? "Cobrar a " + pname(payPerson) : "Confirmar cobro";
+  drawParte();
 }
 $("payPersons").addEventListener("click", function (e) {
   var b = e.target.closest("[data-pp]"); if (!b || b.disabled) return;
@@ -75,9 +110,9 @@ $("payMethods").addEventListener("click", function (e) {
   var t = e.target.closest("[data-tip]");
   if (t) { pays.push({ method: "efectivo_usd", amount: "", reference: "", tip: true }); drawPays(); var ins = document.querySelectorAll("#payLines .amt"); if (ins.length) ins[ins.length - 1].focus(); payReveal(); return; }
   var b = e.target.closest("[data-m]"); if (!b || b.disabled) return;
-  var m = minfo(b.dataset.m), s = paySums(), rest = Math.max(0, s.rest);
-  if (splitEq > 1) rest = Math.min(rest, Math.ceil(s.total / splitEq * 100) / 100);
-  pays.push({ method: m[0], amount: splitEq > 1 ? (m[2] === "REF" ? rest.toFixed(2) : (Math.round(rest * ST.rate * 100) / 100).toFixed(2)) : suggest(m[0]), reference: "" });
+  var m = minfo(b.dataset.m), s = paySums(), rest = Math.max(0, s.rest), pi = parteInfo();
+  if (pi) rest = Math.min(rest, pi.parte);
+  pays.push({ method: m[0], amount: pi ? (m[2] === "REF" ? rest.toFixed(2) : (Math.round(rest * ST.rate * 100) / 100).toFixed(2)) : suggest(m[0]), reference: "" });
   drawPays();
   // Si este pago cubre todo (lo más común: «todo con punto»), no se abre el teclado: queda listo para «Confirmar cobro».
   // Si es una parte (o ya había otro pago), se pone el cursor en el monto para escribirlo.
@@ -179,26 +214,34 @@ function updatePaySums() {
   $("payOk").disabled = (!pays.length && !cero) || s.rest > 0.02 || needChg;
   if (!payPerson) $("payOk").textContent = cero ? "Cerrar cuenta (Ref 0)" : "Confirmar cobro";
   show("payPartial", pays.length > 0 && s.rest > 0.02 && s.paid > 0 && !payPerson && !(typeof SR !== "undefined" && SR.on));
-  $("payPartial").textContent = "Cobrar solo " + ref(s.paid) + " (abono)";
+  var pi = parteInfo();
+  $("payPartial").textContent = "Cobrar solo " + ref(s.paid) + (pi ? " (parte " + pi.k + " de " + pi.n + ")" : " (abono)");
   var foot = $("payDlg").querySelector(".payfoot");
   if (foot && $("payDlg").open && foot.offsetHeight > payFootH + 4) {
     var a = document.activeElement; payReveal(a && a.closest ? a.closest("#payLines .pay") : null);
   } else if (foot) payFootH = foot.offsetHeight;
 }
 $("paySplit").addEventListener("click", function () {
-  ask({ title: "Dividir la cuenta", help: "¿Entre cuántas personas? Cada método que toques pondrá la parte de una persona.", value: "2", type: "number" }).then(function (v) {
-    if (v === null) return; splitEq = Math.max(1, Math.round(num(v)));
-    toast(splitEq > 1 ? "Cada parte: " + ref(Math.ceil(paySums().total / splitEq * 100) / 100) : "Sin dividir");
+  var id = cur.order, x = PARTES[id], t = cur.data.totals, pagado = num(t.paid), falta = num(t.total) - pagado;
+  // Si ya pagó alguien desde que se dividió (o antes de dividir), se pregunta por las personas que faltan
+  var desde = x && pagado - num(x.desde) < 0.01 ? num(x.desde) : pagado;
+  ask({ title: "Dividir la cuenta", help: desde > 0.009 ? "Ya pagaron " + ref(desde) + ". ¿Cuántas personas faltan por pagar? Se divide lo que falta (" + ref(falta) + ")."
+          : "¿Entre cuántas personas? Cada método que toques pondrá la parte de una persona.", value: String(x && desde === num(x.desde) ? x.n : 2), type: "number" }).then(function (v) {
+    if (v === null) return; var n = Math.max(1, Math.round(num(v)));
+    if (n > 1) PARTES[id] = { n: n, desde: desde, at: Date.now() }; else delete PARTES[id];
+    partesGuardar(); drawParte(); updatePaySums();
+    var pi = parteInfo(); toast(pi ? "Cada parte: " + ref(pi.parte) : "Sin dividir");
   });
 });
 $("payPartial").addEventListener("click", function () { doPay(true); });
 $("payLines").addEventListener("input", function (e) {
   var row = e.target.closest("[data-i]"); if (!row) return; var p = pays[Number(row.dataset.i)];
   if (p.incoming_id && (e.target.classList.contains("amt") || e.target.classList.contains("eq"))) return;   // monto fijo: el que llegó
-  if (e.target.classList.contains("amt")) { p.amount = e.target.value; p.billed = true; row.querySelector(".eq").value = eqOf(p); }
+  if (e.target.classList.contains("amt")) { p.amount = e.target.value; p.billed = true; topeSinVuelto(p, row); row.querySelector(".eq").value = eqOf(p); }
   else if (e.target.classList.contains("eq")) {
     var v = e.target.value.trim();
     p.amount = v === "" || !ST.rate ? "" : (isRefMethod(p.method) ? num(v) / ST.rate : num(v) * ST.rate).toFixed(2);
+    if (topeSinVuelto(p, row)) e.target.value = eqOf(p);
     row.querySelector(".amt").value = p.amount;
   }
   else if (e.target.classList.contains("refin")) p.reference = e.target.value;
@@ -206,6 +249,20 @@ $("payLines").addEventListener("input", function (e) {
   else if (e.target.classList.contains("tipm")) { p.method = e.target.value; drawPays(); return; }
   updatePaySums();
 });
+// «A cuenta» y Yummy no dan vuelto (auditoría del 30/11, K1): juntos no pasan de lo que falta por cobrar (de esa persona, si se
+// cobra por persona). Si se escribe más, el monto queda en lo que falta; la base tampoco lo acepta. El vuelto solo sale de lo
+// pagado en efectivo, tarjeta o divisas.
+function sinVuelto(p) { return !p.tip && (p.method === "cuenta" || p.method === "yummy"); }
+function topeSinVuelto(p, row) {
+  if (!sinVuelto(p)) return false;
+  var otros = pays.reduce(function (s, x) { return s + (x !== p && sinVuelto(x) ? num(x.amount) : 0); }, 0);
+  var tope = Math.max(0, Math.round((paySums().total - otros) * 100) / 100);
+  if (num(p.amount) <= tope + 0.009) return false;
+  p.amount = tope.toFixed(2); if (row) row.querySelector(".amt").value = p.amount;
+  $("payErr").style.color = "var(--danger)";
+  $("payErr").textContent = "A cuenta y Yummy no dan vuelto: como mucho " + ref(tope) + " (lo que falta por cobrar).";
+  return true;
+}
 // ---- Verificación: elegir el pago que de verdad llegó a Binance / PayPal (lo lee la laptop de caja)
 var VERIFY = { binance: "Binance", paypal: "PayPal" }, incFor = null, incRows = [];
 function ago(ts) { var m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000)); return m < 1 ? "ahora" : m < 60 ? "hace " + m + " min" : "hace " + Math.floor(m / 60) + " h " + (m % 60) + " min"; }
@@ -267,12 +324,25 @@ function doPay(partial) {
   // device_id: la base toma el nombre del equipo de su registro (el aviso de cobro fuera de caja no depende del nombre escrito)
   var list = pays.map(function (p) { return { method: p.method, amount: p.incoming_id && p.verified ? num(p.verified.amount) : num(p.amount), reference: p.reference, person: payPerson || null, incoming_id: p.incoming_id || null, device: devName() || "Sin nombre", device_id: devId(), tip: !!p.tip, tab_employee_id: p.tab_employee_id || null }; }).filter(function (p) { return p.amount > 0; });
   // Al cobrarle a una persona, el resto de la mesa sigue abierto (abono), salvo que sea lo último que falta.
-  if (!(typeof SR !== "undefined" && SR.on) && !clienteListo(cur.data) && list.some(function (p) { return !p.tip && p.method !== "cuenta" && p.method !== "yummy"; })) {
+  if (!(typeof SR !== "undefined" && SR.on) && !clienteListo(cur.data) && !sinDatos && list.some(function (p) { return !p.tip && p.method !== "cuenta" && p.method !== "yummy"; })) {
     $("payErr").textContent = "Faltan los datos del cliente: sin ellos solo se puede cobrar con Yummy o cargar a la cuenta de un empleado."; paying = false; updatePaySums(); return;
   }
   if (list.some(function (p) { return p.method === "cuenta" && !p.tab_employee_id; })) { $("payErr").textContent = "Elige a qué empleado se carga la cuenta."; paying = false; updatePaySums(); return; }
+  if (list.reduce(function (a, p) { return a + (sinVuelto(p) ? num(p.amount) : 0); }, 0) > paySums().total + 0.009) {
+    $("payErr").textContent = "A cuenta y Yummy no dan vuelto: no pueden pasar de lo que falta por cobrar (" + ref(paySums().total) + ")."; paying = false; updatePaySums(); return;
+  }
   if (payPerson) { var restAll = num(cur.data.totals.total) - num(cur.data.totals.paid) - list.reduce(function (a, p) { return a + (p.tip ? 0 : payRef(p)); }, 0); partial = restAll > 0.02; }
-  rpc("pos_pay", { p_order: cur.order, p_payments: list, p_change_currency: changeCur, p_partial: partial, p_sello: $("selloChk").checked }).then(function (r) {
+  var t0 = cur.data.totals, ordenId = cur.order;
+  var args = { p_order: cur.order, p_payments: list, p_change_currency: changeCur, p_partial: partial, p_sello: $("selloChk").checked,
+    // K10: lo que mostraba la ventana (lo que faltaba de la cuenta) y la tasa con que se calculó: si cambiaron, la base lo rechaza
+    p_total: Math.round((num(t0.total) - num(t0.paid)) * 100) / 100, p_rate: ST.rate || null,
+    // K2: número de la operación: si la respuesta se pierde y llega otra vez lo mismo, la base no lo anota dos veces
+    p_op: opId("cobro", [cur.order, payPerson, num(t0.paid), list, partial, changeCur]) };
+  if (sinDatos) args.p_sin_datos = sinDatos;
+  rpc("pos_pay", args).then(function (r) {
+    opListo("cobro");
+    if (r && r.repetido) toast("Ese cobro ya estaba anotado (se había perdido la respuesta): no se cobró dos veces");
+    if (r && r.closed !== false) { delete PARTES[ordenId]; partesGuardar(); }
     $("payDlg").close();
     try { if (typeof shibuPronto === "function") shibuPronto(); } catch (e) { console.error(e); }   // al cobrar avanzan las misiones de la caja
     if (r && r.closed === false) {
@@ -285,23 +355,41 @@ function doPay(partial) {
     goTables();
   }).catch(function (e) {
     $("payErr").textContent = errMsg(e); if (/PIN incorrecto/.test(errMsg(e))) { lock(); return; }
-    return cobroRecargar();
+    return cobroRecargar(errMsg(e));
   }).then(function () { paying = false; if (cur.data) updatePaySums(); });
 }
-// Después de un error al cobrar (revisión del 25/11) se vuelve a leer la cuenta: la respuesta pudo perderse con el cobro ya
-// hecho, u otra tablet cobró a la vez. Así se ve lo que de verdad debe cada persona; si la que se cobraba ya pagó, se pasa a
-// la siguiente que debe. Si la cuenta ya se cerró, se sale del cobro.
-function cobroRecargar() {
+// Después de un error al cobrar (revisión del 25/11) se vuelve a leer la cuenta y la tasa: la respuesta pudo perderse con el cobro
+// ya hecho, otra tablet cobró o cambió la cuenta a la vez, o cambió la tasa. Los pagos escritos se vacían (auditoría del 30/11,
+// K2: repetirlos anotaba otro abono y cerraba la mesa) y se dice lo que ya quedó anotado. Si la persona que se cobraba ya pagó,
+// se pasa a la siguiente que debe. Si la cuenta ya se cerró, se sale del cobro.
+function cobroRecargar(msg) {
   var id = cur.order;
-  return loadOrder().then(function () {
+  return Promise.all([loadOrder(), refreshState().catch(function () {})]).then(function () {
     if (!cur.data || cur.order !== id) { if ($("payDlg").open) $("payDlg").close(); return; }
     if (!$("payDlg").open) return;
     if (payPerson && personDue(payPerson) <= 0.02) {
       var sig = (cur.data.split_totals || []).find(function (r) { return r.person > 0 && num(r.total) - num(r.paid) > 0.02; });
-      payPerson = sig ? sig.person : 0; pays = [];
+      payPerson = sig ? sig.person : 0;
     }
+    pays = []; changeCur = null;
+    $("payRateTxt").textContent = ST.rate ? "Tasa € BCV " + nf2.format(ST.rate) : "Sin tasa: solo divisas";   // por si cambió la tasa (K10)
     drawPayPersons(); drawPays();
+    $("payErr").style.color = "var(--danger)";
+    // Sin internet (se cortó en medio del cobro) no se sabe qué llegó: no se puede decir lo anotado
+    var corte = (typeof SR !== "undefined" && SR.on) || (typeof SR_CORTE !== "undefined" && msg === SR_CORTE);
+    $("payErr").textContent = corte ? "Se cortó el internet: no se sabe si ese cobro llegó. Antes de cobrarlo otra vez, revisa la cuenta cuando vuelva la conexión (sin internet solo se cobra la cuenta completa, por la laptop)."
+      : (msg ? msg + " · " : "") + anotadoTxt();
   });
+}
+// Lo que ya quedó anotado en la cuenta (después de un error, para no cobrarlo otra vez)
+function anotadoTxt() {
+  var d = cur.data, ps = ((d && d.payments) || []).filter(function (p) { return num(p.amount) > 0; });
+  if (!d) return "";
+  if (!ps.length) return "En esta cuenta todavía no hay ningún pago anotado: vuelve a añadirlos.";
+  return "Ya quedó anotado: " + ps.map(function (p) {
+    var m = minfo(p.method) || [p.method, p.method];
+    return m[1] + " " + ((p.currency || m[2]) === "BS" ? bs(num(p.amount)) : "$ " + nf2.format(num(p.amount))) + (p.person ? " (" + pname(p.person) + ")" : "");
+  }).join(" · ") + ". Falta " + ref(Math.max(0, num(d.totals.total) - num(d.totals.paid))) + ": añade solo lo que falta.";
 }
 // Lo que se le devuelve al cliente al anular una cuenta sin platos que ya tenía pagos, por cada medio (como lo registra la base)
 function devolucionTxt(d) {
@@ -382,7 +470,7 @@ $("canjeList").addEventListener("click", function (e) {
   CJ[id] = qn; $("canjeErr").textContent = ""; drawCanje();
 });
 $("canjeCancel").addEventListener("click", function () { $("canjeDlg").close(); });
-function reabrirCobro() { $("payDlg").close(); return loadOrder().then(function () { if (cur.data) $("pay").click(); }); }
+function reabrirCobro() { var m = sinDatos; $("payDlg").close(); return loadOrder().then(function () { if (!cur.data) return; if (m) abrirCobro("sindatos", m); else $("pay").click(); }); }
 $("canjeOk").addEventListener("click", function () {
   var list = Object.keys(CJ).filter(function (x) { return CJ[x] > 0; }).map(function (x) { return { id: Number(x), qty: CJ[x] }; });
   $("canjeOk").disabled = true;

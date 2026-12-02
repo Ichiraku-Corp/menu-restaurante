@@ -57,7 +57,8 @@ function refreshState() {
   return q(sb.rpc("pos_state")).then(function (s) {
     ST = s; healthDraw(true); readyCheck(s);
     $("rate").classList.toggle("bad", !s.rate);
-    $("rate").textContent = s.rate ? "€ BCV " + nf2.format(s.rate) + (s.rate_date && s.rate_date !== today() ? " (de " + s.rate_date.slice(8, 10) + "/" + s.rate_date.slice(5, 7) + ")" : "") : "Sin tasa del día";
+    // La fecha solo si falta la tasa de un día hábil (auditoría del 30/11, K11: el fin de semana vale la del viernes)
+    $("rate").textContent = s.rate ? "€ BCV " + nf2.format(s.rate) + (s.rate_date && s.rate_vieja ? " (de " + s.rate_date.slice(8, 10) + "/" + s.rate_date.slice(5, 7) + ")" : "") : "Sin tasa del día";
     if (!$("tablesView").classList.contains("hidden")) drawTables();
     drawBanners();
   }, function (e) { healthDraw(false); throw e; });

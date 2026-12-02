@@ -95,6 +95,8 @@ alter table public.pos_orders add column if not exists sello        boolean not 
 -- Premio de las misiones de Shibu (sale a cocina en Ref 0): queda en el cierre aparte y no cuenta como pedido en los
 -- totales ni en el ticket promedio
 alter table public.pos_orders add column if not exists premio       boolean not null default false;
+-- El cliente no quiso dar sus datos (auditoría del 30/11, K9): el motivo que escribió la cajera; el cierre los cuenta
+alter table public.pos_orders add column if not exists sin_datos    text not null default '';
 update public.pos_orders set channel = 'yummy' where kind = 'delivery' and channel = 'propio' and label ilike '%yummy%';
 create unique index if not exists pos_orders_one_open_per_table on public.pos_orders (table_id)
   where status = 'abierta' and table_id is not null;
@@ -192,6 +194,8 @@ alter table public.pos_payments add column if not exists verified_at timestamptz
 alter table public.pos_payments add column if not exists verified_how text not null default '';
 -- Salida de caja (dinero que sale del cajón: pago a motorizados, compras, adelantos): pago negativo sin pedido
 alter table public.pos_payments add column if not exists cash_out_reason text not null default '';
+-- Salida anulada (auditoría del 30/11, K8): deja de contar (monto en 0) y aquí queda lo que era, quién la anuló, cuándo y por qué
+alter table public.pos_payments add column if not exists anulada jsonb;
 
 create table if not exists public.pos_print_jobs (
   id         bigint generated always as identity primary key,
@@ -389,6 +393,43 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.menu_tasa() from public;
 grant execute on function public.menu_tasa() to anon, authenticated;
+
+-- La tasa vigente es la del último día hábil del BCV (auditoría del 30/11, K11): el sábado, el domingo y los feriados vale la
+-- del último día hábil, y solo se avisa («es de otro día») si falta la de un día hábil. Un día de semana sin tasa es feriado
+-- para el BCV si ya hay una tasa de un día posterior: el BCV publica cada tarde la del próximo día hábil y se salta los feriados.
+-- p_hoy: para las pruebas (por defecto, hoy en Caracas).
+create or replace function public.pos_rate_vieja(p_hoy date default null) returns boolean
+language sql stable set search_path = public as $$
+  with h as (select coalesce(p_hoy, (now() at time zone 'America/Caracas')::date) d),
+  u as (select max(r.rate_date) f from public.pos_rates r, h where r.rate_date <= h.d)
+  select u.f is not null
+     and not exists (select 1 from public.pos_rates r, h where r.rate_date > h.d)
+     and exists (select 1 from generate_series(u.f + 1, h.d, interval '1 day') g where extract(isodow from g) < 6)
+  from u, h
+$$;
+
+-- Día del turno (auditoría del 30/11, K4): el de Caracas, pero lo que pasa antes de las 6 a. m. cuenta para el día anterior (un
+-- turno que cierra pasada la medianoche sigue siendo de su día).
+create or replace function public.pos_dia_turno(t timestamptz) returns date
+language sql stable set search_path = public as $$ select ((t at time zone 'America/Caracas') - interval '6 hours')::date $$;
+-- La caja abierta es de un turno anterior: se abrió otro día de turno y hace más de 6 horas (una caja que se abrió a las 5:50
+-- no pasa a ser «de ayer» a las 6:00).
+create or replace function public.pos_caja_vieja(p_opened timestamptz) returns boolean
+language sql stable set search_path = public as $$
+  select p_opened is not null and public.pos_dia_turno(p_opened) < public.pos_dia_turno(now()) and p_opened < now() - interval '6 hours'
+$$;
+-- Pedidos abiertos que traban el cierre del turno p_session (y «Revisar y enviar», K3): los que tienen platos o pagos. Si la caja
+-- es de un turno anterior (K4), los que se abrieron en el turno de hoy sin pagos en ese turno no la traban: se cobran en la caja de hoy.
+create or replace function public.pos_abiertos_turno(p_session bigint) returns int
+language sql stable set search_path = public as $$
+  select count(*)::int from public.pos_orders o, public.pos_sessions s
+  where s.id = p_session and o.status = 'abierta'
+    and (exists (select 1 from public.pos_items i where i.order_id = o.id) or exists (select 1 from public.pos_payments p where p.order_id = o.id))
+    and not (public.pos_caja_vieja(s.opened_at) and public.pos_dia_turno(o.opened_at) > public.pos_dia_turno(s.opened_at)
+             and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.session_id = s.id))
+$$;
+revoke execute on function public.pos_rate_vieja(date), public.pos_dia_turno(timestamptz), public.pos_caja_vieja(timestamptz),
+  public.pos_abiertos_turno(bigint) from anon, public, authenticated;
 
 create or replace function public.pos_money(x numeric) returns text
 language sql immutable as $$ select to_char(coalesce(x, 0), 'FM999G999G990D00') $$;
@@ -683,8 +724,12 @@ begin
   select jsonb_build_object(
     'rate', public.pos_rate(),
     'rate_date', (select max(rate_date) from public.pos_rates where rate_date <= (now() at time zone 'America/Caracas')::date),
+    -- K11: true solo si falta la tasa de un día hábil (el fin de semana y los feriados vale la del último día hábil)
+    'rate_vieja', public.pos_rate_vieja(),
     'service_pct', coalesce((select service_pct from public.gestion_settings limit 1), 10),
-    'session', (select jsonb_build_object('id', s.id, 'opened_at', s.opened_at, 'opened_by', public.pos_emp_name(s.opened_by))
+    -- vieja (K4): la caja abierta es de un turno anterior; quien cobra tiene que cerrarla con el conteo antes de cobrar lo de hoy
+    'session', (select jsonb_build_object('id', s.id, 'opened_at', s.opened_at, 'opened_by', public.pos_emp_name(s.opened_by),
+                                          'vieja', public.pos_caja_vieja(s.opened_at))
                 from public.pos_sessions s where s.status = 'abierta'),
     'tables', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'area', t.area, 'number', t.number) order by t.position), '[]'::jsonb)
                from public.pos_tables t where t.active),
@@ -1288,6 +1333,7 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare o record; t record; sess bigint; rt numeric; p record; cur text; ref numeric; paid numeric := 0; over numeric; chg jsonb := null; due numeric; who int; pover numeric := 0; inc record; pid bigint; tips numeric := 0;
   lm text; lc text;  -- método y moneda del último pago (para el vuelto que queda de propina)
   ya int; devname text; dev text; seen boolean; src text;
+  sopen timestamptz; cy numeric; py int; lim numeric;
 begin
   select * into o from public.pos_orders where id = p_order for update;
   if o.id is null or o.status <> 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
@@ -1305,10 +1351,33 @@ begin
                        where y.amount is not null and round(y.amount, 2) > 0);
     if ya is not null then raise exception 'Persona % ya pagó su parte: no se cobró otra vez', ya; end if;
   end if;
-  select id into sess from public.pos_sessions where status = 'abierta';
+  select id, opened_at into sess, sopen from public.pos_sessions where status = 'abierta';
   if sess is null then raise exception 'La caja está cerrada: ábrela antes de cobrar'; end if;
+  -- K4 (auditoría del 30/11): si la caja abierta es de un turno anterior, lo de hoy no se cobra dentro de ese turno (cuyo efectivo
+  -- probablemente ya se retiró): primero se cierra con el conteo y se abre la de hoy. Lo que quedó abierto de ese turno sí se
+  -- cobra, para poder cerrarlo. Lo cobrado sin internet ya se recibió: se anota igual.
+  if not coalesce(p_offline, false) and public.pos_caja_vieja(sopen) and public.pos_dia_turno(o.opened_at) > public.pos_dia_turno(sopen) then
+    raise exception 'La caja abierta es del turno del %: ciérrala con el conteo en «Caja» y abre la de hoy antes de cobrar',
+      to_char(sopen at time zone 'America/Caracas', 'DD/MM');
+  end if;
   select * into t from public.pos_totals(p_order);
   due := round(t.total - t.paid, 2);
+  -- K1 (auditoría del 30/11): «A cuenta» y Yummy no dan vuelto. Juntos no pasan de lo que falta por cobrar (de esa persona, en una
+  -- cuenta dividida): el vuelto solo sale de lo pagado en efectivo, tarjeta o divisas. Antes, «A cuenta» por Ref 30 en una cuenta de
+  -- Ref 10 sacaba $20 de la gaveta como vuelto.
+  select coalesce(sum(round(x.amount, 2)), 0), max(x.person) into cy, py
+  from jsonb_to_recordset(case when jsonb_typeof(p_payments) = 'array' then p_payments else '[]'::jsonb end) as x(method text, amount numeric, person int, tip boolean)
+  where x.method in ('cuenta', 'yummy') and not coalesce(x.tip, false) and x.amount is not null and round(x.amount, 2) > 0;
+  if cy > 0 then
+    lim := due;
+    if coalesce((o.split ->> 'n')::int, 0) >= 2 and py between 1 and (o.split ->> 'n')::int then
+      select round(x.total - x.paid, 2) into lim from public.pos_split(p_order) x where x.person = py;
+    end if;
+    if cy > greatest(coalesce(lim, 0), 0) + 0.009 then
+      raise exception '«A cuenta» y Yummy no pueden pasar de lo que falta por cobrar (Ref %): el vuelto solo sale de efectivo, tarjeta o divisas',
+        public.pos_money(greatest(coalesce(lim, 0), 0));
+    end if;
+  end if;
   rt := public.pos_rate();
   -- Un cobro hecho sin internet vale a la tasa del día en que se cobró, no a la del día en que se sube
   if coalesce(p_offline, false) and p_at is not null then
@@ -1448,18 +1517,52 @@ language sql stable set search_path = public as $$
 $$;
 revoke execute on function public.pos_es_yummy(bigint) from anon, public, authenticated;
 
+-- Auditoría del 30/11:
+--   p_op (K2): número de la operación. Si el mismo cobro llega dos veces (la respuesta se perdió en un corte y se repitió), se
+--     anota una sola vez y devuelve lo de la primera, con «repetido». Antes, repetir el abono de una persona cerraba la mesa.
+--   p_total y p_rate (K10): lo que mostraba la ventana de cobro (lo que faltaba por cobrar de la cuenta) y la tasa con que se
+--     calculó. Si mientras tanto otra tablet agregó un plato, se abonó algo o cambió la tasa (y se paga o se da vuelto en
+--     bolívares), se rechaza con «La cuenta cambió: revísala» y la tablet vuelve a leer la cuenta.
+--   p_sin_datos (K9): el cliente no quiso dar sus datos; el motivo queda en el pedido y el cierre los cuenta.
+drop function if exists public.pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean);
 create or replace function public.pos_pay(p_emp bigint, p_pin text, p_order bigint, p_payments jsonb, p_change_currency text default 'REF', p_partial boolean default false,
-                                          p_sello boolean default null)
+                                          p_sello boolean default null, p_op text default null, p_total numeric default null, p_rate numeric default null,
+                                          p_sin_datos text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare r jsonb;
+declare r jsonb; prev jsonb; tv record; rt numeric; motivo text := nullif(trim(coalesce(p_sin_datos, '')), '');
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
+  prev := public.pos_op_visto(p_op, 'cobro');
+  if prev is not null then return prev; end if;
+  if motivo is not null and length(motivo) < 3 then raise exception 'Escribe el motivo por el que el cliente no da sus datos'; end if;
+  -- Bloqueado mientras se compara: lo que cambie otra tablet espera a este cobro
+  perform 1 from public.pos_orders where id = p_order for update;
+  if p_total is not null then
+    select * into tv from public.pos_totals(p_order);
+    if tv.total is not null and abs(round(tv.total - tv.paid, 2) - round(p_total, 2)) > 0.009 then
+      raise exception 'La cuenta cambió: revísala (ahora falta Ref %)', public.pos_money(tv.total - tv.paid);
+    end if;
+  end if;
+  rt := public.pos_rate();
+  if p_rate is not null and rt is distinct from round(p_rate, 4)
+     and (coalesce(p_change_currency, '') in ('BS', 'MIX', 'MOVIL')
+          or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_payments) = 'array' then p_payments else '[]'::jsonb end) x
+                     where x ->> 'method' in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito'))) then
+    raise exception 'La cuenta cambió: revísala (la tasa ahora es % Bs por €)', coalesce(replace(trim_scale(rt)::text, '.', ','), 'ninguna');
+  end if;
   r := public.pos_pay_core(p_emp, p_order, p_payments, p_change_currency, p_partial, now(), false);
   -- Un sello por compra de Ref 20 o más: por debajo no se anota aunque llegue marcado. Los pedidos de Yummy no llevan sello.
   if p_sello is not null then
     update public.pos_orders set sello = p_sello and (select t.total from public.pos_totals(p_order) t) >= 19.995 and not public.pos_es_yummy(p_order)
     where id = p_order;
   end if;
+  if motivo is not null then
+    update public.pos_orders set sin_datos = left(motivo, 120) where id = p_order and customer_id is null;
+    if found then
+      insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'cobro_sin_datos', p_order, jsonb_build_object('motivo', left(motivo, 120)));
+    end if;
+  end if;
+  if p_op is not null then update public.pos_ops set result = r where id = p_op; end if;
   return r;
 end $$;
 
@@ -1528,11 +1631,21 @@ end $$;
 drop function if exists public.pos_set_rate(numeric, text, bigint, text);
 create or replace function public.pos_set_rate(p_rate numeric, p_source text default 'bcv', p_emp bigint default null, p_pin text default null, p_date date default null)
 returns void language plpgsql security definer set search_path = public as $$
-declare d date := (now() at time zone 'America/Caracas')::date;
+declare d date := (now() at time zone 'America/Caracas')::date; bcv numeric; mano boolean := coalesce(public.staff_role(), '') <> 'impresora';
 begin
-  if coalesce(public.staff_role(), '') <> 'impresora' then perform public.pos_auth_charge(p_emp, p_pin);
+  if mano then perform public.pos_auth_charge(p_emp, p_pin);
   elsif p_date is not null and p_date between d - 7 and d + 7 then d := p_date; end if;
   if coalesce(p_rate, 0) <= 0 or not public.pos_num_ok(p_rate) then raise exception 'Tasa no válida'; end if;
+  -- K7 (auditoría del 30/11): la tasa escrita a mano no se aleja más de 20 % de la última del BCV (la que trae la laptop, de
+  -- los últimos 30 días). Antes «289.561» se guardaba como 289 mil y todo lo de bolívares, también la carta, salía mil veces
+  -- más caro. La del BCV que trae la laptop entra siempre (puede saltar de verdad).
+  if mano then
+    select eur into bcv from public.pos_rates where source like 'bcv%' and rate_date <= d and rate_date > d - 30 order by rate_date desc limit 1;
+    if bcv is not null and abs(p_rate - bcv) > bcv * 0.2 then
+      raise exception 'La tasa % Bs por € se aleja más de 20 %% de la última del BCV (%): revisa cómo la escribiste',
+        replace(trim_scale(round(p_rate, 4))::text, '.', ','), replace(trim_scale(bcv)::text, '.', ',');
+    end if;
+  end if;
   insert into public.pos_rates (rate_date, eur, source, updated_at)
   values (d, round(p_rate, 4), coalesce(p_source, 'manual'), now())
   on conflict (rate_date) do update set eur = excluded.eur, source = excluded.source, updated_at = now();
@@ -1542,10 +1655,15 @@ end $$;
 -- ---------------------------------------------------------------- Caja
 create or replace function public.pos_cash_open(p_emp bigint, p_pin text, p_usd numeric default 0, p_bs numeric default 0)
 returns bigint language plpgsql security definer set search_path = public as $$
-declare sid bigint;
+declare sid bigint; ab timestamptz;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
-  if exists (select 1 from public.pos_sessions where status = 'abierta') then raise exception 'La caja ya está abierta'; end if;
+  select opened_at into ab from public.pos_sessions where status = 'abierta';
+  -- K4: si la que sigue abierta es de un turno anterior, se dice de qué día es
+  if found and public.pos_caja_vieja(ab) then
+    raise exception 'La caja del % sigue abierta: ciérrala con el conteo antes de abrir la de hoy', to_char(ab at time zone 'America/Caracas', 'DD/MM');
+  end if;
+  if found then raise exception 'La caja ya está abierta'; end if;
   if coalesce(p_usd, 0) < 0 or coalesce(p_bs, 0) < 0 or not public.pos_num_ok(coalesce(p_usd, 0)) or not public.pos_num_ok(coalesce(p_bs, 0)) then
     raise exception 'Fondo de caja no válido';
   end if;
@@ -1560,6 +1678,23 @@ end $$;
 alter table public.pos_sessions add column if not exists blind_count jsonb;
 alter table public.pos_sessions add column if not exists blind_at timestamptz;
 alter table public.pos_sessions add column if not exists blind_by bigint references public.employees(id) on delete set null;
+-- Lo esperado en la gaveta cuando se guardó ese primer conteo (auditoría del 30/11, K3): si después se cobra o sale efectivo, el
+-- correo compara las diferencias (conteo menos esperado) y no los conteos, que cambian de verdad
+alter table public.pos_sessions add column if not exists blind_expected jsonb;
+
+-- Salidas de caja de un turno, con el monto en positivo y en su moneda. Las anuladas (auditoría del 30/11, K8) salen con el monto
+-- que tenían y quién, cuándo y por qué se anularon (ya no cuentan en lo esperado).
+create or replace function public.pos_salidas(p_session bigint) returns jsonb
+language sql stable set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'method', p.method,
+           'amount', case when p.anulada is not null then (p.anulada ->> 'monto')::numeric else -p.amount end,
+           'reason', p.cash_out_reason, 'by', public.pos_emp_name(p.created_by), 'at', p.created_at,
+           'anulada', case when p.anulada is not null then jsonb_build_object('motivo', p.anulada ->> 'motivo',
+                             'por', public.pos_emp_name((p.anulada ->> 'por')::bigint), 'at', p.anulada ->> 'at') end)
+         order by p.created_at), '[]'::jsonb)
+  from public.pos_payments p where p.session_id = p_session and p.cash_out_reason <> ''
+$$;
+revoke execute on function public.pos_salidas(bigint) from anon, public, authenticated;
 
 -- Todo el arqueo de un turno, sin filtrar: solo lo usan otras funciones (pos_cash_summary, la vista previa y el cierre).
 create or replace function public.pos_cash_summary_core(p_session bigint) returns jsonb
@@ -1586,15 +1721,19 @@ begin
                 case when i.variant <> '' then ' ' || i.variant else '' end, 'qty', i.qty, 'amount', i.qty * i.unit_price,
                 'reason', i.void_reason, 'by', public.pos_emp_name(i.voided_by), 'at', i.voided_at) order by i.voided_at), '[]'::jsonb)
               from public.pos_items i where i.status = 'anulado' and i.voided_at >= s.opened_at and i.voided_at <= coalesce(s.closed_at, now())),
-    'open_orders', (select count(*) from public.pos_orders where status = 'abierta' and exists (select 1 from public.pos_items i where i.order_id = pos_orders.id)),
+    -- Los que traban el cierre (con platos o pagos); con la caja de un turno anterior, los de hoy no (K4)
+    'open_orders', public.pos_abiertos_turno(s.id),
+    'vieja', public.pos_caja_vieja(s.opened_at),
     'payments', (select coalesce(jsonb_agg(jsonb_build_object('method', p.method, 'amount', p.amount, 'ref', p.reference, 'at', p.created_at,
-                   'label', coalesce(public.pos_order_label(p.order_id), case when p.cash_out_reason <> '' then 'Salida: ' || p.cash_out_reason
+                   'label', coalesce(public.pos_order_label(p.order_id), case when p.cash_out_reason <> '' then case when p.anulada is not null then 'Salida anulada: ' else 'Salida: ' end || p.cash_out_reason
                             when p.tab_employee_id is not null then 'Abono de ' || public.pos_emp_name(p.tab_employee_id) else '' end),
                    'by', public.pos_emp_name(p.created_by)) order by p.created_at), '[]'::jsonb)
                  from public.pos_payments p where p.session_id = s.id and p.method <> 'cuenta'),
-    'outs', (select coalesce(jsonb_agg(jsonb_build_object('method', method, 'amount', -amount, 'reason', cash_out_reason, 'by', public.pos_emp_name(created_by), 'at', created_at) order by created_at), '[]'::jsonb)
-             from public.pos_payments where session_id = s.id and cash_out_reason <> ''),
+    -- Salidas: las anuladas (K8) salen con su monto de antes y quién, cuándo y por qué se anularon
+    'outs', public.pos_salidas(s.id),
     'sellos', (select count(*) from public.pos_orders where session_id = s.id and status = 'cobrada' and sello),
+    -- Cobros sin datos del cliente (K9)
+    'sin_datos', (select count(*) from public.pos_orders where session_id = s.id and status = 'cobrada' and sin_datos <> ''),
     'canjes', (select jsonb_build_object('cuentas', count(distinct i.order_id), 'valor', coalesce(round(sum(i.qty * (i.canje ->> 'precio')::numeric), 2), 0))
                from public.pos_items i join public.pos_orders o on o.id = i.order_id
                where o.session_id = s.id and o.status = 'cobrada' and i.canje is not null and i.status <> 'anulado'),
@@ -1643,10 +1782,26 @@ begin
     v := case when jsonb_typeof(p_counted) = 'object' then p_counted -> k end;
     c := c || jsonb_build_object(k, case when jsonb_typeof(v) = 'number' and public.pos_num_ok((v #>> '{}')::numeric, 1e12) then v else 'null'::jsonb end);
   end loop;
-  update public.pos_sessions set blind_count = c, blind_at = now(), blind_by = p_emp where id = p_session and blind_at is null;
+  -- K3: junto al conteo, lo esperado en la gaveta en ese momento (fondo + lo cobrado en efectivo − vueltos y salidas)
+  update public.pos_sessions s set blind_count = c, blind_at = now(), blind_by = p_emp,
+    blind_expected = jsonb_build_object(
+      'efectivo_usd', round(s.opening_usd + coalesce((select sum(p.amount) from public.pos_payments p where p.session_id = s.id and p.method = 'efectivo_usd'), 0), 2),
+      'efectivo_bs', round(s.opening_bs + coalesce((select sum(p.amount) from public.pos_payments p where p.session_id = s.id and p.method = 'efectivo_bs'), 0), 2))
+  where s.id = p_session and s.blind_at is null;
   if found then insert into public.pos_log (employee_id, action, detail) values (p_emp, 'conteo_ciego', c); end if;
 end $$;
 revoke execute on function public.pos_cash_blind_save(bigint, bigint, jsonb) from anon, public, authenticated;
+
+-- Con pedidos abiertos no se revisa el cierre (auditoría del 30/11, K3): el conteo ciego se gastaba si alguien tocaba «Revisar»
+-- antes de tiempo, y todo lo cobrado después salía en rojo en el correo. Lo usan pos_cash_blind y la vista previa.
+create or replace function public.pos_revisar_listo(p_session bigint) returns void
+language plpgsql stable set search_path = public as $$
+declare n int := public.pos_abiertos_turno(p_session);
+begin
+  if n = 1 then raise exception 'Hay 1 pedido abierto: cóbralo o anúlalo antes de revisar el cierre (al revisar se guarda el conteo)'; end if;
+  if n > 1 then raise exception 'Hay % pedidos abiertos: cóbralos o anúlalos antes de revisar el cierre (al revisar se guarda el conteo)', n; end if;
+end $$;
+revoke execute on function public.pos_revisar_listo(bigint) from anon, public, authenticated;
 
 -- La cajera terminó de contar el efectivo sin ver lo esperado («Revisar y enviar»): se guarda ese primer conteo y desde ese
 -- momento la tablet recibe todo el arqueo. Si ya estaba guardado no se cambia: lo que se escriba después es el conteo final y
@@ -1658,6 +1813,7 @@ begin
   perform public.pos_auth_charge(p_emp, p_pin);
   select * into s from public.pos_sessions where status = 'abierta' for update;
   if s.id is null then raise exception 'La caja no está abierta'; end if;
+  perform public.pos_revisar_listo(s.id);
   perform public.pos_cash_blind_save(s.id, p_emp, p_counted);
   return public.pos_cash_summary(s.id);
 end $$;
@@ -1767,12 +1923,17 @@ language sql stable security definer set search_path = public as $$
     'session', (select jsonb_build_object('id', s.id, 'opened_at', s.opened_at, 'closed_at', s.closed_at, 'opened_by', public.pos_emp_name(s.opened_by),
                  'closed_by', public.pos_emp_name(s.closed_by), 'opening_usd', s.opening_usd, 'opening_bs', s.opening_bs,
                  'expected', s.expected, 'counted', s.counted, 'notes', s.notes,
-                 'blind_count', s.blind_count, 'blind_at', s.blind_at, 'blind_by', public.pos_emp_name(s.blind_by)) from s),
+                 'blind_count', s.blind_count, 'blind_at', s.blind_at, 'blind_by', public.pos_emp_name(s.blind_by), 'blind_expected', s.blind_expected) from s),
     'rate', public.pos_rate(),
     'totals', (select jsonb_build_object('orders', count(*) filter (where status = 'cobrada' and not premio), 'cancelled', count(*) filter (where status = 'anulada'),
                  'sales', coalesce(sum(subtotal - disc) filter (where status = 'cobrada'), 0), 'discounts', coalesce(sum(disc) filter (where status = 'cobrada'), 0),
                  'service', coalesce(sum(service) filter (where status = 'cobrada'), 0), 'delivery', coalesce(sum(delivery) filter (where status = 'cobrada'), 0),
-                 'total', coalesce(sum(total) filter (where status = 'cobrada'), 0)) from o),
+                 'total', coalesce(sum(total) filter (where status = 'cobrada'), 0),
+                 'sin_datos', count(*) filter (where status = 'cobrada' and sin_datos <> '')) from o),
+    -- Cobros a clientes que no quisieron dar sus datos (auditoría del 30/11, K9): cuál, por qué y quién cobró
+    'sin_datos', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(o.id), 'reason', o.sin_datos, 'total', o.total,
+                    'by', public.pos_emp_name(o.closed_by), 'at', o.closed_at) order by o.closed_at), '[]'::jsonb)
+                  from o where o.status = 'cobrada' and o.sin_datos <> ''),
     'methods', (select coalesce(jsonb_agg(jsonb_build_object('method', method, 'currency', currency, 'amount', amount, 'amount_ref', amount_ref, 'count', n) order by amount_ref desc), '[]'::jsonb)
                 from (select method, min(currency) currency, sum(amount) amount, sum(amount_ref) amount_ref, count(*) n from public.pos_payments where session_id = p_session group by method) m),
     'by_kind', (select coalesce(jsonb_agg(jsonb_build_object('kind', k, 'orders', n, 'total', tt) order by tt desc), '[]'::jsonb)
@@ -1829,8 +1990,7 @@ language sql stable security definer set search_path = public as $$
                   from public.pos_payments p join public.pos_orders yo on yo.id = p.order_id, dd
                   where p.method = 'yummy' and yo.status = 'cobrada'
                     and (yo.closed_at at time zone 'America/Caracas')::date between date_trunc('month', dd.d1)::date and dd.d2),
-    'outs', (select coalesce(jsonb_agg(jsonb_build_object('method', method, 'amount', -amount, 'reason', cash_out_reason, 'by', public.pos_emp_name(created_by), 'at', created_at) order by created_at), '[]'::jsonb)
-             from public.pos_payments where session_id = p_session and cash_out_reason <> ''),
+    'outs', public.pos_salidas(p_session),
     'unverified', (select coalesce(jsonb_agg(jsonb_build_object('label', coalesce(public.pos_order_label(p.order_id), 'Abono'), 'method', p.method,
                      'amount', p.amount, 'reference', p.reference, 'by', public.pos_emp_name(p.created_by), 'at', p.created_at) order by p.created_at), '[]'::jsonb)
                    from public.pos_payments p where p.session_id = p_session and p.method in ('binance', 'paypal') and p.amount > 0 and p.verified_at is null),
@@ -1905,9 +2065,11 @@ begin
                    or (jsonb_typeof(e.value) = 'number' and not public.pos_num_ok((e.value #>> '{}')::numeric, 1e12)))) then
     raise exception 'El conteo tiene un monto que no es válido';
   end if;
+  -- Mesas abiertas por error (sin platos ni pagos) se borran; si la caja es de un turno anterior, las de hoy no (K4: las están usando)
   delete from public.pos_orders o where o.status = 'abierta' and not exists (select 1 from public.pos_items i where i.order_id = o.id)
-    and not exists (select 1 from public.pos_payments p where p.order_id = o.id);
-  if exists (select 1 from public.pos_orders where status = 'abierta') then raise exception 'Hay mesas abiertas: cóbralas o anúlalas antes de cerrar'; end if;
+    and not exists (select 1 from public.pos_payments p where p.order_id = o.id)
+    and not (public.pos_caja_vieja(s.opened_at) and public.pos_dia_turno(o.opened_at) > public.pos_dia_turno(s.opened_at));
+  if public.pos_abiertos_turno(s.id) > 0 then raise exception 'Hay mesas abiertas: cóbralas o anúlalas antes de cerrar'; end if;
   perform public.pos_cash_blind_save(s.id, p_emp, p_counted);   -- sin «Revisar» antes (página vieja): el conteo del cierre es el primero
   sm := public.pos_cash_summary_core(s.id);
   -- esperado por método, en su moneda (el efectivo incluye el fondo inicial)
@@ -1923,7 +2085,8 @@ begin
     E'\n=\n' || public.pos_line('Pedidos cobrados', (sm ->> 'orders')) || E'\n' ||
     public.pos_line('Ventas (con IVA)', 'Ref ' || public.pos_money((sm ->> 'sales')::numeric)) || E'\n' ||
     public.pos_line('Servicio', 'Ref ' || public.pos_money((sm ->> 'service')::numeric)) || E'\n' ||
-    public.pos_line('Delivery', 'Ref ' || public.pos_money((sm ->> 'delivery')::numeric)) || E'\n=\n' ||
+    public.pos_line('Delivery', 'Ref ' || public.pos_money((sm ->> 'delivery')::numeric)) || E'\n' ||
+    case when coalesce((sm ->> 'sin_datos')::int, 0) > 0 then public.pos_line('Sin datos del cliente', sm ->> 'sin_datos') || E'\n' else '' end || '=' || E'\n' ||
     public.pos_line('Metodo', 'Esperado / Contado') || E'\n';
   foreach k in array array['efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal'] loop
     if coalesce((exp ->> k)::numeric, 0) = 0 and not (coalesce(p_counted, '{}'::jsonb) ? k) then continue; end if;
@@ -2020,6 +2183,29 @@ begin
   end if;
   insert into public.pos_log (employee_id, action, detail) values (p_emp, 'salida_caja', jsonb_build_object('metodo', p_method, 'monto', p_amount, 'motivo', trim(p_reason), 'foto', p_photo is not null));
 end $$;
+-- Anular una salida de caja con motivo (auditoría del 30/11, K8): una salida mal escrita (moneda o monto) o repetida por un corte
+-- de internet no tenía cómo corregirse. Solo las del turno abierto. Deja de contar en lo esperado (monto en 0); lo que era, quién
+-- la anuló, cuándo y por qué queda en la salida y en el registro de la caja, y el correo del cierre la muestra tachada.
+create or replace function public.pos_cash_out_void(p_emp bigint, p_pin text, p_payment bigint, p_reason text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p record; why text := trim(coalesce(p_reason, ''));
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  select * into p from public.pos_payments where id = p_payment for update;
+  if p.id is null or p.cash_out_reason = '' then raise exception 'Eso no es una salida de caja'; end if;
+  if p.anulada is not null then raise exception 'Esa salida ya está anulada'; end if;
+  if not exists (select 1 from public.pos_sessions where id = p.session_id and status = 'abierta') then
+    raise exception 'Solo se anulan salidas de la caja abierta';
+  end if;
+  if length(why) < 3 then raise exception 'Escribe el motivo (ej.: era en bolívares, se registró dos veces)'; end if;
+  update public.pos_payments set amount = 0, amount_ref = 0,
+    anulada = jsonb_build_object('monto', -p.amount, 'ref', -p.amount_ref, 'motivo', left(why, 120), 'por', p_emp, 'at', now())
+  where id = p.id;
+  insert into public.pos_log (employee_id, action, detail)
+  values (p_emp, 'anular_salida', jsonb_build_object('salida', p.id, 'metodo', p.method, 'monto', -p.amount, 'motivo_salida', p.cash_out_reason,
+                                                     'motivo', left(why, 120), 'registro', public.pos_emp_name(p.created_by)));
+  return jsonb_build_object('id', p.id, 'method', p.method, 'amount', -p.amount);
+end $$;
 -- Salir de una mesa abierta por error (sin platos ni pagos): se borra sin dejar rastro de «anulada»
 create or replace function public.pos_drop_empty(p_emp bigint, p_pin text, p_order bigint) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -2089,6 +2275,11 @@ begin
   if prev is not null then return prev || jsonb_build_object('balance', public.pos_tab_balance(p_tab)); end if;
   select id into sess from public.pos_sessions where status = 'abierta';
   if sess is null then raise exception 'La caja está cerrada: ábrela antes de recibir abonos'; end if;
+  -- K4: con la caja de un turno anterior abierta, lo de hoy no entra en ese turno
+  if public.pos_caja_vieja((select opened_at from public.pos_sessions where id = sess)) then
+    raise exception 'La caja abierta es del turno del %: ciérrala con el conteo en «Caja» y abre la de hoy antes de cobrar',
+      (select to_char(opened_at at time zone 'America/Caracas', 'DD/MM') from public.pos_sessions where id = sess);
+  end if;
   rt := public.pos_rate();
   for p in select * from jsonb_to_recordset(coalesce(p_payments, '[]'::jsonb)) as x(method text, amount numeric, reference text) loop
     if p.amount is null or round(p.amount, 2) <= 0 or p.method = 'cuenta' then continue; end if;
@@ -2121,6 +2312,7 @@ begin
   perform public.pos_auth_charge(p_emp, p_pin);
   select * into s from public.pos_sessions where status = 'abierta' for update;
   if s.id is null then raise exception 'La caja no está abierta'; end if;
+  perform public.pos_revisar_listo(s.id);   -- K3: con pedidos abiertos tampoco
   -- Ver la vista previa es ver lo esperado: si el primer conteo no estaba guardado, es lo que se contó hasta aquí (a esta hora)
   perform public.pos_cash_blind_save(s.id, p_emp, p_counted);
   sm := public.pos_cash_summary_core(s.id);
@@ -2877,7 +3069,7 @@ begin
     'pos_print(text, text)', 'pos_next_number()', 'pos_staff()', 'pos_check_pin(bigint, text)', 'pos_pin_login(text, boolean)', 'pos_state()', 'pos_order(bigint)',
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
     'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)',
-    'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean)',
+    'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
     'pos_set_available(bigint, text, bigint, boolean)', 'pos_find_customer(bigint, text, text)',
@@ -2891,7 +3083,7 @@ begin
     'pos_cash_preview(bigint, text, jsonb, text)', 'pos_auth_charge(bigint, text)', 'pos_device_hello(text, text, text)',
     'pos_tabs_list()', 'pos_tab_pay(bigint, text, bigint, jsonb, text, text)', 'pos_tab_balance(bigint)', 'pos_outside()',
     'pos_purchase(bigint, text, jsonb, text, text)', 'pos_incoming_ignore(bigint, text, bigint)', 'pos_payment_verify(bigint, text, bigint)',
-    'pos_cash_out(bigint, text, text, numeric, text, text)', 'pos_drop_empty(bigint, text, bigint)', 'pos_week_report(date)', 'pos_week_queue()', 'pos_kitchen(bigint)', 'pos_listos()', 'pos_kitchen_ready(bigint[], boolean)', 'pos_served(bigint, text, bigint)', 'pos_dish_times(integer)'] loop
+    'pos_cash_out(bigint, text, text, numeric, text, text)', 'pos_cash_out_void(bigint, text, bigint, text)', 'pos_drop_empty(bigint, text, bigint)', 'pos_week_report(date)', 'pos_week_queue()', 'pos_kitchen(bigint)', 'pos_listos()', 'pos_kitchen_ready(bigint[], boolean)', 'pos_served(bigint, text, bigint)', 'pos_dish_times(integer)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

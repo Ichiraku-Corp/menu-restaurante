@@ -48,7 +48,8 @@ begin
         select jsonb_build_object('fecha', (p.created_at at time zone 'America/Caracas')::date, 'concepto', p.cash_out_reason,
                'tipo', 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ')', 'monto', round(-p.amount_ref, 2),
                'factura', exists (select 1 from public.pos_facturas f where f.payment_id = p.id))
-        from public.pos_payments p where p.cash_out_reason <> '' and p.created_at >= t0 and p.created_at < t1) x), '[]'::jsonb),
+        -- las salidas anuladas (auditoría del 30/11, K8) no son gastos
+        from public.pos_payments p where p.cash_out_reason <> '' and p.anulada is null and p.created_at >= t0 and p.created_at < t1) x), '[]'::jsonb),
     'nomina', coalesce((select jsonb_agg(jsonb_build_object('quincena', y.period, 'empleado', e.name, 'ref', y.amount_ref, 'tasa', y.rate, 'bs', y.amount_bs,
                  'fecha', (y.paid_at at time zone 'America/Caracas')::date) order by y.period, e.name)
                from public.payroll_payments y join public.employees e on e.id = y.employee_id where y.period between m0 and m1), '[]'::jsonb)

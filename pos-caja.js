@@ -3,12 +3,13 @@
 // ---------------------------------------------------------------- Caja
 $("btnCaja").addEventListener("click", function () { openCash(); });
 $("cashClose").addEventListener("click", function () { $("cashDlg").close(); });
-// keep: lo escrito en el cierre (se vuelve a poner al redibujar, por ejemplo al llegar lo esperado tras guardar el conteo)
-function openCash(keep) {
+// keep: lo escrito en el cierre (se vuelve a poner al redibujar, por ejemplo al llegar lo esperado tras guardar el conteo); si no
+// viene, lo que quedó guardado en la tablet (K6). tab: la pestaña con que se abre («cierre» para una caja de un turno anterior).
+function openCash(keep, tab) {
   return refreshState().then(function () { return Promise.all([q(sb.rpc("pos_cash_summary")), q(sb.rpc("pos_outside")).catch(function () { return []; })]); }).then(function (rr) {
     var sm = rr[0]; OUTS = rr[1] || [];
     var h = '<div class="card" style="margin:10px 0"><div class="row between"><div><b>Tasa euro BCV de hoy</b><div class="muted">' +
-      (ST.rate ? nf2.format(ST.rate) + " Bs/€" + (ST.rate_date !== today() ? " (es de otro día)" : "") : "Sin tasa") +
+      (ST.rate ? nf2.format(ST.rate) + " Bs/€" + (ST.rate_vieja ? " (es de otro día)" : "") : "Sin tasa") +
       '</div></div>' + (U.charge ? '<button type="button" id="setRate">Escribir tasa</button>' : "") + '</div><p class="muted" style="margin-bottom:0">Se actualiza sola desde el BCV a través de la laptop de caja; aquí puedes corregirla.</p></div>';
     if (!U.charge) {
       h += '<div class="card"><p class="muted" style="margin:0">Abrir, cerrar y cobrar lo hace una cajera autorizada.</p></div>';
@@ -21,6 +22,7 @@ function openCash(keep) {
       // ya está guardado en la base (en esta u otra tablet, o antes de recargar la página), ya se ve todo.
       if (BLIND.session !== sm.id) { BLIND = { session: sm.id, revealed: !!sm.blind_at }; CSTEP = 1; CASHTAB = "res"; }
       else if (sm.blind_at) BLIND.revealed = true;
+      if (tab) CASHTAB = tab;
       var rows = METHODS.map(function (m) {
         var st = ' data-s="' + CSTEP_OF[m[0]] + '"';
         var v = sm.methods[m[0]] ? num(sm.methods[m[0]].amount) : 0, exp = v + (m[0] === "efectivo_usd" ? num(sm.opening_usd) : m[0] === "efectivo_bs" ? num(sm.opening_bs) : 0);
@@ -37,10 +39,17 @@ function openCash(keep) {
             return '<div class="pl"><span>' + new Date(p.at).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + " · " + esc(p.label || "") + (p.ref ? " · ref. " + esc(p.ref) : "") + " · " + esc(p.by || "") + '</span><b class="n">' + (m[2] === "REF" ? "$ " : "Bs ") + nf2.format(num(p.amount)) + "</b></div>";
           }).join("") + "</td></tr>";
       }).join("");
-      var outs = (sm.outs || []).length ? '<p class="muted" style="margin:6px 0">Salidas: ' + sm.outs.map(function (o) { return esc(o.reason) + " " + (o.method === "efectivo_usd" ? "$ " : "Bs ") + nf2.format(num(o.amount)) + " (" + esc(o.by || "") + ")"; }).join(" · ") + " — ya restadas del esperado.</p>" : "";
+      // Salidas (ya restadas del esperado): cada una se puede anular con motivo (K8); la anulada queda tachada con quién y por qué
+      var outs = (sm.outs || []).length ? '<div><p class="muted" style="margin:6px 0 2px">Salidas (ya restadas del esperado):</p>' + sm.outs.map(function (o) {
+          var t = esc(o.reason) + " · " + monto(o.method, num(o.amount)) + " · " + esc(o.by || "");
+          return '<div class="row between" style="gap:8px;flex-wrap:nowrap;margin:2px 0"><span class="muted">' + (o.anulada ? "<s>" + t + "</s> · anulada por " + esc(o.anulada.por || "") + ": " + esc(o.anulada.motivo || "") : t) + "</span>" +
+            (!o.anulada && U.charge ? '<button type="button" data-anular="' + o.id + '" style="min-height:34px;padding:2px 12px;font-size:13px;flex:none">Anular</button>' : "") + "</div>";
+        }).join("") + "</div>" : "";
       // Pestaña 1: Resumen del turno
-      var res = '<div class="card"><div class="row between"><b>Caja abierta</b><span class="muted">desde ' + new Date(sm.opened_at).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + " por " + esc(sm.opened_by || "") + "</span></div>" +
+      var res = '<div class="card"><div class="row between"><b>Caja abierta</b><span class="muted">desde ' + cajaDesde(sm.opened_at) + " por " + esc(sm.opened_by || "") + "</span></div>" +
         '<div class="tot"><span>Pedidos cobrados</span><b>' + sm.orders + '</b></div><div class="tot"><span>Ventas (con IVA)</span><b>' + ciego(ref(num(sm.sales))) + '</b></div><div class="tot"><span>Servicio</span><b>' + ciego(ref(num(sm.service))) + "</b></div>" +
+        // Cobros a clientes que no quisieron dar sus datos (K9)
+        (num(sm.sin_datos) ? '<div class="tot"><span>Cobros sin datos del cliente</span><b>' + num(sm.sin_datos) + "</b></div>" : "") +
         // Yummy le paga al restaurante después por pago móvil: se ve aparte y no se cuenta en la gaveta
         (sm.methods && sm.methods.yummy && num(sm.methods.yummy.amount) ? '<div class="tot"><span>Yummy (por cobrar, no va en la gaveta)</span><b>' + ref(num(sm.methods.yummy.amount)) + "</b></div>" : "") +
         (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de cerrar.</div>" : "") + '<div data-ciego="si">' + bsReminder() + "</div>" + outs +
@@ -57,7 +66,7 @@ function openCash(keep) {
       // Pestaña 2: Cerrar caja, por pasos (efectivo → bolívares en banco → divisas digitales → afuera → revisar)
       var steps = CSTEPS.filter(function (x) { return x.k !== 4 || OUTS.length; });
       var cie = '<div class="card cierre">' +
-        (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de cerrar.</div>" : "") +
+        (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de revisar y cerrar.</div>" : "") +
         '<div class="csteps" role="tablist">' + steps.map(function (x, i) { return '<button type="button" data-cstep="' + x.k + '"><b>' + (i + 1) + "</b><span>" + x.t + "</span></button>"; }).join("") + "</div>" +
         '<p class="muted cstephelp" id="cstepHelp"></p>' +
         '<table class="tbl arqueo"><thead><tr><th>Método</th><th class="r">Esperado</th><th>Contado</th></tr></thead><tbody>' + rows + "</tbody></table>" +
@@ -75,10 +84,13 @@ function openCash(keep) {
         '<button type="button" id="cashOutBtn">Salida de caja</button>' +
         (U.charge ? '<button type="button" id="buyBtn">Llegó mercancía</button>' : "") + '<button type="button" id="soldOut">Platos agotados</button><button type="button" id="invCount">Conteo de inventario</button>' +
         (U.charge ? '<button type="button" id="tabsBtn">Cuentas del personal</button><button type="button" id="uniBtn">Uniformes de hoy</button><button type="button" id="annBtn">Publicar aviso</button>' : "") + "</div></div>";
-      h = '<div class="ctabs" role="tablist"><button type="button" data-ctab="res">Resumen</button><button type="button" data-ctab="cierre">Cerrar caja</button><button type="button" data-ctab="tools">Herramientas</button></div>' +
+      // K4: caja de un turno anterior: se dice de qué día es y que hay que cerrarla con el conteo antes de cobrar lo de hoy
+      h = (sm.vieja ? '<div class="banner warn">⚠ Esta caja quedó abierta desde ' + esc(cajaDesde(sm.opened_at)) + " (" + esc(sm.opened_by || "") +
+          "). Ciérrala con el conteo de la gaveta antes de cobrar; después abre la caja de hoy con tu fondo.</div>" : "") +
+        '<div class="ctabs" role="tablist"><button type="button" data-ctab="res">Resumen</button><button type="button" data-ctab="cierre">Cerrar caja</button><button type="button" data-ctab="tools">Herramientas</button></div>' +
         '<div data-cpanel="res">' + h + res + '</div><div data-cpanel="cierre">' + cie + '</div><div data-cpanel="tools">' + tools + "</div>";
       $("cashBody").innerHTML = h;
-      cashRestore(keep);
+      cashRestore(keep || cierreGuardado(sm.id));
       cashTab(CASHTAB || "res"); cashStep(CSTEP || 1); cashDiff();
       if (!$("cashDlg").open) $("cashDlg").showModal();
       return;
@@ -107,8 +119,16 @@ function cashSteps() { return Array.prototype.map.call(document.querySelectorAll
 function cashStep(n) {
   var list = cashSteps(); if (!list.length) return;
   if (list.indexOf(n) < 0) n = list[0];
-  // «Revisar y enviar»: primero se guarda en la base el conteo del efectivo y recién entonces llega lo esperado
-  if (n === list[list.length - 1] && !BLIND.revealed) { cashReveal(n); return; }
+  // «Revisar y enviar»: primero se guarda en la base el conteo del efectivo y recién entonces llega lo esperado. Con pedidos
+  // abiertos no (auditoría del 30/11, K3; la base tampoco): el conteo ciego se gastaba y todo lo cobrado después salía en rojo.
+  if (n === list[list.length - 1] && !BLIND.revealed) {
+    if (CASH && num(CASH.open_orders)) {
+      notice((num(CASH.open_orders) === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + num(CASH.open_orders) + " pedidos abiertos: cóbralos o anúlalos") +
+        " antes de revisar el cierre. Al revisar se guarda el conteo del efectivo y ya no se puede volver a contar a ciegas.", "err");
+      return;
+    }
+    cashReveal(n); return;
+  }
   CSTEP = n;
   document.querySelectorAll("#cashBody [data-s]").forEach(function (el) { el.classList.toggle("offstep", n !== 5 ? Number(el.dataset.s) !== n : el.dataset.s === "4"); });
   document.querySelectorAll("#cashBody [data-cstep]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.cstep) === n); });
@@ -148,6 +168,12 @@ function cashKeep() {
   var k = {}; document.querySelectorAll("#cashBody .cnt, #cashBody .bcnt, #cashBody .icnt, #cashNotes").forEach(function (i) { if (i.value !== "") k[cashKeyOf(i)] = i.value; });
   return k;
 }
+// Lo escrito en el cierre también se guarda en la tablet (auditoría del 30/11, K6) y vuelve cada vez que se abre «Caja»: al
+// cobrar a un cliente, registrar una salida, escribir la tasa, recargar la página o tras el bloqueo por inactividad ya no se borra
+// lo contado. Se borra al cerrar la caja (y no sirve para otro turno).
+function cierreGuardar() { if (CASH) try { localStorage.setItem("pos-cierre", JSON.stringify({ s: CASH.id, k: cashKeep(), at: Date.now() })); } catch (e) {} }
+function cierreGuardado(sid) { try { var x = JSON.parse(localStorage.getItem("pos-cierre") || "null"); return x && x.s === sid ? x.k : null; } catch (e) { return null; } }
+function cierreBorrar() { try { localStorage.removeItem("pos-cierre"); } catch (e) {} }
 function cashRestore(k) {
   if (!k) return;
   document.querySelectorAll("#cashBody .cnt, #cashBody .bcnt, #cashBody .icnt, #cashNotes").forEach(function (i) { var key = cashKeyOf(i); if (key in k) i.value = k[key]; });
@@ -173,8 +199,14 @@ $("cashBody").addEventListener("click", function (e) {
   if (e.target.closest("#cstepBack")) { var l2 = cashSteps(); cashStep(l2[Math.max(0, l2.indexOf(CSTEP) - 1)]); $("cashDlg").scrollTop = 0; return; }
   var id = e.target.id;
   if (id === "setRate") {
-    ask({ title: "Tasa del euro BCV (Bs por 1 €)", help: "Escribe la tasa oficial de hoy.", value: ST.rate || "", type: "number" }).then(function (v) {
-      if (v === null) return; return rpc("pos_set_rate", { p_rate: num(v), p_source: "manual" }).then(function () { toast("Tasa guardada: " + num(v).toLocaleString("es-VE", { maximumFractionDigits: 4 }) + " Bs/€"); openCash(); });
+    // K7 (auditoría del 30/11): en la tasa el punto es siempre el decimal («289.561» es 289,561, no 289 mil) y el botón dice cómo
+    // se leyó antes de guardar. La base no acepta una que se aleje más de 20 % de la última del BCV.
+    ask({ title: "Tasa del euro BCV (Bs por 1 €)", help: "Escribe la tasa oficial de hoy. El punto o la coma es el decimal: 289.56 o 289,56.", value: ST.rate || "", type: "number",
+          leer: function (v) { var r = numTasa(v); return String(v).trim() === "" ? { ok: false } : r > 0 ? { ok: true, texto: "Guardar " + tasaTxt(r) } : { ok: false, texto: "Escríbela con un solo decimal" }; }
+    }).then(function (v) {
+      if (v === null) return; var r = numTasa(v);
+      if (!(r > 0)) { toast("Esa tasa no se entiende: escríbela con un solo separador decimal (ej.: 289,56)", true); return; }
+      return rpc("pos_set_rate", { p_rate: r, p_source: "manual" }).then(function () { toast("Tasa guardada: " + tasaTxt(r)); openCash(); });
     }).catch(fail);
   } else if (id === "openCash") {
     rpc("pos_cash_open", { p_usd: num($("fUsd").value), p_bs: num($("fBs").value) }).then(function () { toast("Caja abierta"); openCash(); }).catch(fail);
@@ -183,6 +215,7 @@ $("cashBody").addEventListener("click", function (e) {
   } else if (id === "tabsBtn") { openTabs();
   } else if (id === "buyBtn") { openPurchase();
   } else if (id === "cashOutBtn") { cashOut();
+  } else if (e.target.dataset.anular) { anularSalida(Number(e.target.dataset.anular));
   } else if (e.target.dataset.bills) { var br = document.querySelector("#cashBody [data-billrow]"); if (br) { br.classList.toggle("hidden"); var f = br.querySelector(".bcnt"); if (f && !br.classList.contains("hidden")) f.focus(); }
   } else if (e.target.dataset.see) { var lt = document.querySelector('#cashBody [data-list="' + e.target.dataset.see + '"]'); if (lt) lt.classList.toggle("hidden");
   } else if (id === "soldOut") { openSoldOut();
@@ -193,10 +226,14 @@ $("cashBody").addEventListener("click", function (e) {
     if (missing && !confirm("Faltan " + missing + " productos de afuera por contar. ¿Seguir sin contarlos?")) return;
     var td = cashDiff();
     if (td.uncounted && !confirm("No escribiste lo contado en " + td.uncounted + " métodos que tienen dinero esperado. ¿Seguir así?")) return;
-    if (Math.abs(td.total) > 5 && $("cashNotes").value.trim().length < 5) {
+    // K5 (auditoría del 30/11): la nota se pide también si un solo método no cuadra por más de Ref 5 aunque la suma dé cero (un
+    // faltante en efectivo tapado con bolívares de más en pago móvil)
+    if ((Math.abs(td.total) > 5 || td.malos.length) && $("cashNotes").value.trim().length < 5) {
       // Antes era un aviso de 2 segundos y parecía que el botón no hacía nada: ahora queda escrito junto al botón
       var ce = $("closeErr");
-      ce.innerHTML = "<b>Falta la nota para cerrar.</b> La caja no cuadra por " + esc(ref(Math.abs(td.total))) + " (" + (td.total > 0 ? "sobra" : "falta") + "). Escribe en «Notas del cierre» qué pasó (ej.: vuelto dado por pago móvil, propina, error al cobrar) y vuelve a tocar el botón.";
+      ce.innerHTML = "<b>Falta la nota para cerrar.</b> " + (Math.abs(td.total) > 5 ? "La caja no cuadra por " + esc(ref(Math.abs(td.total))) + " (" + (td.total > 0 ? "sobra" : "falta") + ")."
+          : "Aunque la diferencia total da " + esc(ref(Math.abs(td.total))) + ", no cuadra " + esc(td.malos.map(function (x) { return x.txt; }).join(" ni ")) + ".") +
+        " Escribe en «Notas del cierre» qué pasó (ej.: vuelto dado por pago móvil, propina, error al cobrar) y vuelve a tocar el botón.";
       ce.classList.remove("hidden"); $("cashNotes").classList.add("need");
       $("cashNotes").scrollIntoView({ block: "center" }); $("cashNotes").focus(); return;
     }
@@ -279,7 +316,7 @@ var CASH = null, EXPECTED = {};
 // Un monto con su moneda según el método («Bs 15.000,00» o «$ 20,00»)
 function monto(method, n) { var m = minfo(method); return m && m[2] === "BS" ? bs(n) : "$ " + nf2.format(n || 0); }
 function cashDiff() {
-  var rate = ST && ST.rate, total = 0, uncounted = 0;
+  var rate = ST && ST.rate, total = 0, uncounted = 0, malos = [];
   METHODS.forEach(function (m) {
     var inp = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]'), cell = document.querySelector('#cashBody [data-diff="' + m[0] + '"]');
     if (!inp || !cell) return;
@@ -289,15 +326,18 @@ function cashDiff() {
     if (raw === "") { cell.innerHTML = ""; if (Math.abs(exp) > 0.009) uncounted++; return; }
     var c = num(raw), d = Math.round((c - exp) * 100) / 100, dRef = isBs ? (rate ? d / rate : 0) : d;
     total += dRef;
+    if (Math.abs(dRef) > 5) malos.push({ m: m[0], txt: m[1] + " (" + (d > 0 ? "sobra " : "falta ") + (isBs ? "Bs " : "$ ") + nf2.format(Math.abs(d)) + ")" });
     var neg = exp < -0.009 ? '<div class="cwarn">⚠ El esperado es negativo: se registraron vueltos en efectivo ' + (isBs ? "en bolívares" : "en dólares") + ' que no salieron de esta gaveta. Si los diste por pago móvil o en otra moneda, explícalo en las notas.</div>' : "";
     var warn = neg + (isBs && exp > 1000 && c > 0 && c < exp / 50 ? '<div class="cwarn">⚠ ¿Lo escribiste en dólares? Este método se cuenta en <b>bolívares</b> (≈ Bs ' + nf2.format(rate ? c * rate : 0) + ").</div>" : "");
     cell.innerHTML = (Math.abs(d) < 0.01 ? '<span class="ok">✓ cuadra</span>' : '<span class="' + (d > 0 ? "plus" : "minus") + '">' + (d > 0 ? "sobra " : "falta ") + (isBs ? "Bs " : "$ ") + nf2.format(Math.abs(d)) +
       (isBs && rate ? " (≈ Ref " + nf2.format(Math.abs(dRef)) + ")" : "") + "</span>") + warn;
   });
   var box = $("cashTotalDiff");
+  // Con un método que no cuadra, la suma en cero no sale en verde (K5)
   if (box) box.innerHTML = !BLIND.revealed ? '<span>Diferencia total</span><span class="muted" style="font-size:16px">se ve al revisar</span>'
-    : '<span>Diferencia total</span><span class="' + (Math.abs(total) < 0.5 ? "ok" : total > 0 ? "plus" : "minus") + '">' + (Math.abs(total) < 0.005 ? "Ref 0,00 ✓" : (total > 0 ? "+" : "−") + ref(Math.abs(total))) + "</span>";
-  return { total: Math.round(total * 100) / 100, uncounted: uncounted };
+    : '<span>Diferencia total</span><span class="' + (malos.length ? "minus" : Math.abs(total) < 0.5 ? "ok" : total > 0 ? "plus" : "minus") + '">' +
+      (Math.abs(total) < 0.005 ? "Ref 0,00" + (malos.length ? " · no cuadra por método" : " ✓") : (total > 0 ? "+" : "−") + ref(Math.abs(total))) + "</span>";
+  return { total: Math.round(total * 100) / 100, uncounted: uncounted, malos: malos };
 }
 // Arqueo por billetes: cuántos de cada uno → total del efectivo $ (y el detalle queda en el cierre)
 var BILLS = [100, 50, 20, 10, 5, 1, 0];
@@ -314,19 +354,24 @@ $("cashBody").addEventListener("input", function (e) {
     return;
   }
   if (e.target.id === "cashNotes" && e.target.value.trim().length >= 5) { e.target.classList.remove("need"); var ce = $("closeErr"); if (ce) ce.classList.add("hidden"); }
-  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); return; }
+  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); cashDoneMarks(); cierreGuardar(); return; }
   if (e.target.classList.contains("cnt")) cashDiff();
   if (e.target.classList.contains("cnt") || e.target.classList.contains("icnt") || e.target.classList.contains("bcnt")) cashDoneMarks();
+  if (e.target.id === "cashNotes" || /\b(cnt|icnt|bcnt)\b/.test(e.target.className)) cierreGuardar();
 });
+// Salida de caja (auditoría del 30/11, K8): la moneda se elige con dos botones ($ / Bs) y no escrita a mano («bolos» se tomaba
+// como dólares), y antes de guardar se pregunta «¿Registrar salida de Bs 500,00 por …?». Una salida mal hecha se anula con motivo.
 function cashOut() {
   ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compra, adelanto). Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
     if (a === null || !(num(a) > 0)) return;
-    ask({ title: "¿Moneda?", help: "Monto: " + nf2.format(num(a)) + ". Escribe $ si salió en dólares o Bs si salió en bolívares.", value: "$" }).then(function (cur2) {
-      if (cur2 === null) return; var method = /bs/i.test(cur2) ? "efectivo_bs" : "efectivo_usd";
-      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo, adelanto a Héctor.", value: "" }).then(function (why) {
+    ask({ title: "¿En qué moneda salió?", help: "Monto: " + nf2.format(num(a)) + ". Toca si salió en dólares o en bolívares.",
+          botones: [["efectivo_usd", "$ " + nf2.format(num(a)) + " (dólares)"], ["efectivo_bs", "Bs " + nf2.format(num(a)) + " (bolívares)"]] }).then(function (method) {
+      if (method === null) return;
+      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo, adelanto a Mei.", value: "" }).then(function (why) {
         if (why === null) return;
         askPhoto("Foto de la factura o recibo").then(function (ph) {
           if (ph === null) return; // canceló
+          if (!confirm("¿Registrar salida de " + monto(method, num(a)) + " por " + why.trim() + "?")) return;
           uploadFactura(ph).then(function (path) {
             if (path === null) return;
             var args = { p_method: method, p_amount: num(a), p_reason: why }; if (path) args.p_photo = path;
@@ -337,6 +382,36 @@ function cashOut() {
     });
   });
 }
+// Anular una salida del turno con motivo: deja de restarse de lo esperado y queda en el registro y en el correo del cierre
+function anularSalida(id) {
+  var o = ((CASH && CASH.outs) || []).find(function (x) { return x.id === id; }); if (!o) return;
+  var cual = monto(o.method, num(o.amount)) + " por " + o.reason;
+  ask({ title: "Anular la salida", help: "Salida de " + cual + " (" + (o.by || "") + "). Deja de restarse de lo esperado; queda en el registro y en el cierre con el motivo.",
+        chips: ["Se registró dos veces", "Era en otra moneda", "El monto estaba mal"], value: "", required: 3, max: 120 }).then(function (why) {
+    if (why === null || !confirm("¿Anular la salida de " + cual + "?")) return;
+    rpc("pos_cash_out_void", { p_payment: id, p_reason: why }).then(function () { toast("Salida anulada: " + monto(o.method, num(o.amount))); openCash(); }).catch(fail);
+  });
+}
+// ---- Caja de un turno anterior (auditoría del 30/11, K4)
+// Día del turno: como pos_dia_turno en la base (hora de Caracas; antes de las 6 a. m. cuenta el día anterior)
+function diaTurno(ts) { return new Date(new Date(ts).getTime() - 10 * 3600e3).toISOString().slice(0, 10); }
+function fechaCorta(ts) { var d = new Date(new Date(ts).getTime() - 4 * 3600e3).toISOString(); return d.slice(8, 10) + "/" + d.slice(5, 7); }
+// La hora si se abrió hoy; si es de otro día, también el día («el sáb 28/11, 06:02 p. m.»). En hora de Caracas.
+function cajaDesde(ts) {
+  var t = new Date(ts), h = t.toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", timeZone: "America/Caracas" });
+  if (new Date(t.getTime() - 4 * 3600e3).toISOString().slice(0, 10) === today()) return h;
+  return "el " + t.toLocaleDateString("es-VE", { weekday: "short", timeZone: "America/Caracas" }).replace(/\.$/, "") + " " + fechaCorta(ts) + ", " + h;
+}
+// Al entrar alguien que cobra con la caja de un turno anterior abierta, primero se le pide cerrarla con el conteo (se abre «Caja»
+// en «Cerrar caja»). sinAviso: el que llama dice él mismo por qué (al intentar cobrar).
+function cajaVieja(sinAviso) {
+  return refreshState().then(function () {
+    if (!U || !U.charge || !ST.session || !ST.session.vieja) return;
+    return openCash(null, "cierre").then(function () {
+      if (!sinAviso) toast("La caja quedó abierta desde " + cajaDesde(ST.session.opened_at) + ": ciérrala con el conteo antes de cobrar", true);
+    });
+  }).catch(function () { /* sin conexión: la base igual no deja cobrar lo de hoy en esa caja */ });
+}
 
 // Cierre: primero se revisa el reporte completo; al confirmar se cierra y se envía al correo (sin papel)
 var closing = null;
@@ -345,6 +420,7 @@ $("repBack").addEventListener("click", repBack); $("repBack2").addEventListener(
 $("repSend").addEventListener("click", function () {
   if (!closing) return; $("repSend").disabled = true;
   rpc("pos_cash_close", { p_counted: closing.counted, p_notes: closing.notes }).then(function () {
+    cierreBorrar();
     $("repDlg").close(); $("cashDlg").close();
     toast(closing.recipients ? "Caja cerrada. El cierre llegará al correo: " + closing.recipients : "Caja cerrada. Cierre enviado a la impresora.");
     refreshState();
@@ -468,6 +544,8 @@ $("listClose").addEventListener("click", function () { $("listDlg").close(); });
 
 // ---------------------------------------------------------------- Diálogo de texto
 var askResolve = null, askCfg = null;
+// cfg.leer(texto) → {ok, texto}: el botón «Aceptar» dice cómo se leyó lo escrito (y se apaga si no se entiende).
+// cfg.botones [[valor, texto], …]: en vez de escribir, se toca uno (responde su valor).
 function ask(cfg) {
   askCfg = cfg; $("askTitle").textContent = cfg.title; $("askHelp").textContent = cfg.help || ""; $("askErr").textContent = "";
   // Un número que ya venía (la tasa, el descuento) se pone con coma decimal: así num() lo lee igual («254,123» y no 254.123 = miles)
@@ -475,11 +553,21 @@ function ask(cfg) {
   if (cfg.max) i.setAttribute("maxlength", cfg.max); else i.removeAttribute("maxlength");
   // Con notas rápidas no se abre el teclado: se toca una nota (o el campo, para escribir otra)
   var chips = cfg.chips || []; noteChips($("askChips"), chips, i);
-  $("askDlg").showModal(); if (!chips.length) setTimeout(function () { i.focus(); i.select(); }, 50);
+  var btns = cfg.botones || [];
+  $("askBtns").innerHTML = btns.map(function (b) { return '<button type="button" class="primary" data-askv="' + esc(b[0]) + '">' + esc(b[1]) + "</button>"; }).join("");
+  show("askBtns", btns.length > 0); show("askOk", !btns.length); i.classList.toggle("hidden", btns.length > 0);
+  $("askOk").textContent = "Aceptar"; $("askOk").disabled = false;
+  if (cfg.leer) {
+    var antes = i.oninput, leer = function () { var r = cfg.leer(i.value) || {}; $("askOk").textContent = r.texto || "Aceptar"; $("askOk").disabled = !r.ok; };
+    i.oninput = function (e) { if (antes) antes.call(this, e); leer(); }; leer();
+  }
+  $("askDlg").showModal(); if (!chips.length && !btns.length) setTimeout(function () { i.focus(); i.select(); }, 50);
   return new Promise(function (res) { askResolve = res; });
 }
+$("askBtns").addEventListener("click", function (e) { var b = e.target.closest("[data-askv]"); if (b) askDone(b.dataset.askv); });
 function askDone(v) { var r = askResolve; askResolve = null; $("askDlg").close(); if (r) r(v); }
 $("askOk").addEventListener("click", function () {
+  if ($("askOk").disabled || $("askOk").classList.contains("hidden")) return;
   var v = $("askInput").value.trim();
   if (askCfg.required && v.length < askCfg.required) { $("askErr").textContent = "Escribe al menos " + askCfg.required + " letras."; return; }
   askDone(v);

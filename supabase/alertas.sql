@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Alertas al correo del dueño (Ichiraku)
 --  · Cierre de caja que no cuadra por más de lo indicado en Gestión → Dinero → Ventas (Ajustes); Ref 5 si no se cambia
---    (igual que la regla del cierre: si pasa de Ref 5, se explica en la nota).
+--    (igual que la regla del cierre: si pasa de Ref 5, se explica en la nota). En total o en un solo método.
 --  · Platos anulados después de ir a cocina: uno caro (Ref 20 o más) o el tercero del día.
 --  · Descuentos grandes: Ref 15 o más, o más del 25 % de la cuenta.
 --  · La laptop de caja sin conectarse 15 minutos con la caja abierta.
@@ -44,25 +44,30 @@ language sql stable set search_path = public as $$ select to_char(t at time zone
 create or replace function public.pos_dinero(x numeric) returns text
 language sql immutable set search_path = public as $$ select translate(to_char(coalesce(x, 0), 'FM999G999G990D00'), ',.', '.,') $$;
 
--- 1) Cierre que no cuadra
+-- 1) Cierre que no cuadra: en total, o en un solo método (auditoría del 30/11, K5: faltaban $50 en la gaveta y se anotaban Bs que
+--    valían Ref 50 de más en pago móvil; la suma daba Ref 0 y no avisaba)
 create or replace function public.alerta_cierre() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare rt numeric; dif numeric; lim numeric; det text;
+declare rt numeric; dif numeric; lim numeric; det text; uno text;
 begin
   if new.status <> 'cerrada' or old.status = 'cerrada' or new.counted is null then return null; end if;
   select coalesce((select eur from public.pos_rates where rate_date <= (new.closed_at at time zone 'America/Caracas')::date order by rate_date desc limit 1), public.pos_rate()) into rt;
-  select coalesce(round(sum(((new.counted ->> k)::numeric - coalesce((new.expected ->> k)::numeric, 0))
-                            / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then nullif(rt, 0) else 1 end), 2), 0),
-         string_agg(public.pos_metodo_nombre(k) || ': ' || case when (new.counted ->> k)::numeric >= coalesce((new.expected ->> k)::numeric, 0) then 'sobra ' else 'falta ' end ||
-                    case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then 'Bs ' else '$ ' end ||
-                    public.pos_dinero(abs((new.counted ->> k)::numeric - coalesce((new.expected ->> k)::numeric, 0))), ' · ')
-           filter (where abs((new.counted ->> k)::numeric - coalesce((new.expected ->> k)::numeric, 0)) >= 0.01)
-    into dif, det
-  from jsonb_object_keys(new.counted) k where k not like '\_%' and jsonb_typeof(new.counted -> k) = 'number';
-  select alert_cash_diff into lim from public.gestion_settings limit 1;
-  if abs(dif) <= coalesce(lim, 5) then return null; end if;
+  select coalesce(alert_cash_diff, 5) into lim from public.gestion_settings limit 1;
+  lim := coalesce(lim, 5);
+  select coalesce(round(sum(d.ref), 2), 0),
+         string_agg(public.pos_metodo_nombre(d.k) || ': ' || case when d.dif >= 0 then 'sobra ' else 'falta ' end ||
+                    case when d.bs then 'Bs ' else '$ ' end || public.pos_dinero(abs(d.dif)), ' · ') filter (where abs(d.dif) >= 0.01),
+         string_agg(public.pos_metodo_nombre(d.k), ', ') filter (where abs(d.ref) > lim)
+    into dif, det, uno
+  from (select k, k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') bs,
+               (new.counted ->> k)::numeric - coalesce((new.expected ->> k)::numeric, 0) dif,
+               ((new.counted ->> k)::numeric - coalesce((new.expected ->> k)::numeric, 0))
+                 / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then nullif(rt, 0) else 1 end ref
+        from jsonb_object_keys(new.counted) k where k not like '\_%' and jsonb_typeof(new.counted -> k) = 'number') d;
+  if abs(dif) <= lim and uno is null then return null; end if;
   perform public.pos_alerta('cierre-' || new.id,
-    'El cierre de caja no cuadra: ' || case when dif > 0 then 'sobran' else 'faltan' end || ' Ref ' || public.pos_dinero(abs(dif)),
+    case when abs(dif) > lim then 'El cierre de caja no cuadra: ' || case when dif > 0 then 'sobran' else 'faltan' end || ' Ref ' || public.pos_dinero(abs(dif))
+         else 'El cierre de caja no cuadra en ' || uno || ' (la suma da Ref ' || public.pos_dinero(dif) || ')' end,
     array['Cerró: ' || coalesce(public.pos_emp_name(new.closed_by), '—') || ' · ' || public.pos_hora(new.closed_at),
           'Diferencia por método: ' || coalesce(det, '—'),
           'Nota del cierre: ' || coalesce(nullif(trim(new.notes), ''), '(sin nota)')]);

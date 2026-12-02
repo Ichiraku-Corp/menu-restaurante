@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BjJt7SKwjtFmXh60WMpTeC8rXgFyAXf5kVb62r//TZA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zXnfYX0HY2Qy3thJITpwYVQcwJ9ttd8CFOSMQy+9Ugs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -1350,7 +1350,15 @@
     // Cada estado en pocas palabras; el detalle (quién, por qué, la nota) va debajo, más chico
     var row = function (ok, title, txt, extra) { return '<div class="estado ' + (ok === true ? "ok" : ok === false ? "bad" : "") + '"><i></i><div><b>' + esc(title) + "</b><span>" + txt + "</span>" + (extra ? "<em>" + extra + "</em>" : "") + "</div></div>"; };
     $("iniEstado").innerHTML =
-      row(true, "Caja", d.caja ? "Abierta desde las " + new Date(d.caja.abierta_desde).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) : "Cerrada", d.caja && d.caja.por ? "por " + esc(d.caja.por) : "") +
+      // Auditoría del 30/11 (K4): una caja abierta de otro día dice de qué día; si es de un turno anterior (otro día de turno —antes de
+      // las 6 a. m. cuenta el anterior— y hace más de 6 horas, como en la base) sale en rojo: hay que cerrarla con el conteo
+      (function (c) {
+        var t = c && new Date(c.abierta_desde), dia = function (ms, h) { return new Date(ms - h * 3600e3).toISOString().slice(0, 10); };
+        var hora = c ? t.toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", timeZone: "America/Caracas" }) : "";
+        var otroDia = c && dia(t.getTime(), 4) !== String(d.hoy), vieja = c && dia(t.getTime(), 10) < dia(Date.now(), 10) && Date.now() - t.getTime() > 6 * 3600e3;
+        return row(!vieja, "Caja", !c ? "Cerrada" : otroDia ? "Abierta desde el " + t.toLocaleDateString("es-VE", { timeZone: "America/Caracas", weekday: "short", day: "2-digit", month: "2-digit" }) + ", " + hora : "Abierta desde las " + hora,
+          (c && c.por ? "por " + esc(c.por) : "") + (vieja ? " · es de un turno anterior: hay que cerrarla con el conteo" : ""));
+      })(d.caja) +
       row(lapAge !== null && lapAge < 2, "Laptop de caja", lapAge === null ? "Sin datos todavía" : lapAge < 2 ? "Conectada" : "Sin conexión hace " + (lapAge < 120 ? Math.round(lapAge) + " min" : Math.round(lapAge / 60) + " h"),
         lapAge !== null && lapAge >= 2 ? "no salen comandas ni correos" : "") +
       row(!num(d.impresion_atrasada), "Impresión", num(d.impresion_atrasada) ? num(d.impresion_atrasada) + " tickets esperando" : "Al día") +
