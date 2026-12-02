@@ -10,7 +10,8 @@ var JGO = {
   vista: "menu",      // menu · slot · rul · bj
   ocupado: false,     // hay una jugada en curso (esperando al servidor o animando): no se puede empezar otra
   st: { fichas: null, puntos: null, ganado_hoy: 0, tope_dia: 3, activo: true },
-  bjMostrado: null    // blackjack: la última respuesta que ya terminó de verse en la mesa (los botones y el id van según esta)
+  bjMostrado: null,   // blackjack: la última respuesta que ya terminó de verse en la mesa (los botones y el id van según esta)
+  bjPend: null        // blackjack: la jugada que espera a la base ({soltada: true} si se soltó al cerrar la ventana)
 };
 var JGO_VISTAS = { menu: "jgoMenu", slot: "jgoSlot", rul: "jgoRul", bj: "jgoBj" };
 var JGO_EMO = { shibu: "🐶", ramen: "🍜", sushi: "🍣", taiyaki: "🐟", dango: "🍡", estrella: "⭐" };
@@ -180,7 +181,43 @@ function jgoDice(txt, tipo) {
 }
 // Cuando el servidor no deja jugar. «No tienes fichas…» y «Ya ganaste el tope de hoy…» van debajo del juego tal como
 // los dice el servidor, y Shibu lo comenta con su frase; los demás errores los dice el globito. Todo sigue usable.
-function jgoSinRed(e) { return /Failed to fetch|NetworkError|Load failed|network|ERR_/i.test(errMsg(e)); }
+function jgoSinRed(e) { return !!(e && e.sinRespuesta) || /Failed to fetch|NetworkError|Load failed|network|ERR_/i.test(errMsg(e)); }
+// Si la base no contesta una jugada a tiempo (internet colgado), el juego se suelta con el mismo tope de la máquina de
+// premios (VM_ESPERA_MS en pos-tienda.js: 20 s) y se le pregunta a la base si la ficha se gastó; lo que conteste tarde ya
+// no se pinta. Al cerrar la ventana también se suelta la jugada que esperaba (auditoría 30/11, E12).
+var JGO_ESPERA_MS = 20000;
+function jgoEspera(p) {
+  var t;
+  return Promise.race([p, new Promise(function (_, no) { t = setTimeout(function () { no({ sinRespuesta: true }); }, JGO_ESPERA_MS); })])
+    .then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+}
+// ¿La jugada llegó a la base? Se ve en las fichas (cada jugada gasta una al empezar). «tipo»: "jugada" (tragamonedas o
+// ruleta), "mano" (repartir en el blackjack) o "accion" («Pedir» o «Plantarse», que no gastan ficha); «antes»: las fichas
+// que tenía al jugar. Los contadores quedan al día con lo que diga la base.
+function jgoRevisa(tipo, antes, resId) {
+  var quien = U && U.id, m0 = tipo === "accion" ? "Sin respuesta del sistema: reviso cómo quedó tu mano…" : "Sin respuesta del sistema: reviso si se gastó tu ficha…";
+  function di(m, cls) { if (resId) jgoRes(resId, m, "aviso"); jgoDice(m, cls || "info"); }
+  di(m0);
+  jgoEspera(Promise.resolve().then(function () { return rpc("jgo_estado"); })).then(function (r) {
+    if (!U || U.id !== quien || JGO.emp !== quien) return;
+    jgoTomar(r, true);
+    if (tipo === "accion") { di("Tu mano sigue donde quedó: toca otra vez «Pedir» o «Plantarse»."); return; }
+    if (antes == null || !r || r.fichas == null) { di("Mira tus fichas arriba antes de volver a jugar."); return; }   // (no se sabía cuántas tenía)
+    di(num(r.fichas) < antes ? "Sí se gastó la ficha: la jugada llegó. Mira tus puntos arriba." + (tipo === "mano" ? " Si tu mano quedó abierta, «Repartir» te la muestra." : "")
+                             : "No se gastó la ficha: puedes volver a jugar.");
+  }, function () {
+    if (!U || U.id !== quien) return;
+    di("Sin conexión: revisa tus fichas antes de volver a jugar.", "error");
+  });
+}
+// La jugada que esperaba a la base se suelta (al cerrar la ventana): lo que conteste tarde ya no se pinta y, al volver a
+// abrir, jgo_estado pone las fichas y los puntos al día
+function jgoSuelta() {
+  var hubo = !!(JGO_SLOT || JGO_RJ || JGO.bjPend);
+  JGO_SLOT = null; JGO_RJ = null;
+  if (JGO.bjPend) { JGO.bjPend.soltada = true; JGO.bjPend = null; }
+  if (hubo) jgoOcupado(null);
+}
 var JGO_RES = { slot: "jgoSlotRes", rul: "jgoRulRes", bj: "jgoBjRes" };
 function jgoError(e, delEstado) {
   var m = errMsg(e);
@@ -238,6 +275,7 @@ function jgoReiniciar() {
   JGO.st = { fichas: null, puntos: null, ganado_hoy: 0, tope_dia: 3, activo: true };
   JGO.ocupado = false; JGO.bjMostrado = null;
   JGO_SLOT = null; JGO_RJ = null;
+  if (JGO.bjPend) { JGO.bjPend.soltada = true; JGO.bjPend = null; }
   jgoRes("jgoSlotRes", ""); jgoRes("jgoRulRes", ""); jgoRes("jgoBjRes", "Toca «Repartir» para empezar", "pista");
   JGO_CAR.forEach(function (c) { c.el.classList.remove("gana"); });
   jgoHub(null);
@@ -298,13 +336,14 @@ function jgoCarPara(c, golpe) {
 function jgoSlotJugar() {
   if (JGO.ocupado || !JGO.st.activo) return;
   jgoAcabarYa();
-  var jug = { res: null, sims: null, girando: false, cortado: false, visto: false };
+  var jug = { res: null, sims: null, girando: false, cortado: false, visto: false, fichas: JGO.st.fichas };
   JGO_SLOT = jug; jgoOcupado("slot");
   jgoRes("jgoSlotRes", "");
   JGO_CAR.forEach(function (c) { c.el.classList.remove("gana", "late"); });
   jgoDice(jgoFrase("juego_suerte", "Girando…"));
   if (jgoAnima("slot") && jgoGiraYa()) jgoSlotGira(jug);
-  rpc("jgo_tragamonedas").then(function (r) {
+  jgoEspera(rpc("jgo_tragamonedas")).then(function (r) {
+    if (JGO_SLOT !== jug) return;   // se soltó al cerrar la ventana: lo que llega tarde no se pinta
     var sims = (r && Array.isArray(r.carretes) ? r.carretes : []).map(function (s) { return String(s).toLowerCase(); });
     if (sims.length !== 3 || sims.some(function (s) { return !JGO_EMO[s]; })) throw new Error("El servidor no devolvió los carretes. Avisa al encargado.");
     jug.res = r; jug.sims = sims; jgoTomar(r, false);
@@ -312,8 +351,10 @@ function jgoSlotJugar() {
     if (jug.girando) jgoSlotFrena(jug, sims);
     else { jgoSlotPon(sims); jgoSlotFin(jug); }
   }).catch(function (e) {
+    if (JGO_SLOT !== jug) return;
     if (jug.girando && !JGO_CAR[0].plan) jgoSlotFrena(jug, null);   // paran sin premio
-    jgoSlotListo(jug); jgoError(e);
+    jgoSlotListo(jug);
+    if (e && e.sinRespuesta) jgoRevisa("jugada", jug.fichas, "jgoSlotRes"); else jgoError(e);
   });
 }
 function jgoSlotGira(jug) {
@@ -428,13 +469,14 @@ function jgoHub(m) {
 function jgoRulJugar() {
   if (JGO.ocupado || !JGO.st.activo) return;
   jgoAcabarYa();
-  var jug = { res: null, k: null, girando: false, cortado: false, visto: false, plan: null, t0: 0, w0: 0 };
+  var jug = { res: null, k: null, girando: false, cortado: false, visto: false, plan: null, t0: 0, w0: 0, fichas: JGO.st.fichas };
   JGO_RJ = jug; jgoOcupado("rul");
   jgoRes("jgoRulRes", ""); jgoHub(null);
   jgoDice(jgoFrase("juego_suerte", "Girando…"));
   jgoALaVista($("jgoRuedaBox"));
   if (jgoAnima("rul") && jgoGiraYa()) jgoRulGira(jug);
-  rpc("jgo_ruleta").then(function (r) {
+  jgoEspera(rpc("jgo_ruleta")).then(function (r) {
+    if (JGO_RJ !== jug) return;   // se soltó al cerrar la ventana
     var k = r ? parseInt(r.casilla, 10) : NaN;
     if (!(k >= 0 && k < JGO_CASILLAS.length)) throw new Error("El servidor no devolvió la casilla. Avisa al encargado.");
     jug.res = r; jug.k = k; jgoTomar(r, false);
@@ -442,8 +484,10 @@ function jgoRulJugar() {
     if (jug.girando) jgoRulFrena(jug, k);
     else { jgoRulPon(k); jgoRulFin(jug); }
   }).catch(function (e) {
+    if (JGO_RJ !== jug) return;
     if (jug.girando && !jug.plan) jgoRulFrena(jug, null);   // frena donde caiga, sin premio
-    jgoRulListo(jug); jgoError(e);
+    jgoRulListo(jug);
+    if (e && e.sinRespuesta) jgoRevisa("jugada", jug.fichas, "jgoRulRes"); else jgoError(e);
   });
 }
 // En el teléfono la rueda puede quedar fuera de la vista: al girar, la ventana sube hasta ella
@@ -506,10 +550,16 @@ var JGO_PALO = { "♠": "picas", "♥": "corazones", "♦": "diamantes", "♣": 
 function jgoBjEmpezar() {
   if (JGO.ocupado || !JGO.st.activo) return;
   jgoAcabarYa(); jgoOcupado("bj");
+  var pend = JGO.bjPend = { fichas: JGO.st.fichas };
   jgoDice(jgoFrase("juego_suerte", "Barajando…"));
-  rpc("jgo_bj_empezar").then(function (r) {
-    jgoBjValida(r); jgoBjMostrar(r, true);   // los contadores, al terminar de repartir (jgoBjFin)
-  }).catch(function (e) { jgoOcupado(null); jgoError(e); });
+  jgoEspera(rpc("jgo_bj_empezar")).then(function (r) {
+    if (pend.soltada) return;   // se soltó al cerrar la ventana
+    jgoBjValida(r); JGO.bjPend = null; jgoBjMostrar(r, true);   // los contadores, al terminar de repartir (jgoBjFin)
+  }).catch(function (e) {
+    if (pend.soltada) return;
+    JGO.bjPend = null; jgoOcupado(null);
+    if (e && e.sinRespuesta) jgoRevisa("mano", pend.fichas, "jgoBjRes"); else jgoError(e);
+  });
 }
 // La tablet dice cuántas cartas ve en su mano (p_cartas): si un «Pedir» llegó pero su respuesta se perdió y se vuelve a
 // tocar, la base no reparte otra vez y devuelve la mano como está, y aquí se pone al día (auditoría 25/11, s8)
@@ -517,13 +567,16 @@ function jgoBjAccion(acc) {
   var bj = JGO.bjMostrado;
   if (JGO.ocupado || !bj || bj.estado !== "jugando") return;
   jgoAcabarYa(); jgoOcupado("bj");
-  rpc("jgo_bj_accion", { p_id: bj.id, p_accion: acc, p_cartas: (bj.jugador || []).length }).then(function (r) {
-    jgoBjValida(r); jgoBjMostrar(r, false);
+  var pend = JGO.bjPend = {};
+  jgoEspera(rpc("jgo_bj_accion", { p_id: bj.id, p_accion: acc, p_cartas: (bj.jugador || []).length })).then(function (r) {
+    if (pend.soltada) return;
+    jgoBjValida(r); JGO.bjPend = null; jgoBjMostrar(r, false);
   }).catch(function (e) {
-    jgoOcupado(null);
-    // Sin conexión la mano sigue (se puede volver a intentar); si el servidor la rechazó, se reparte otra
+    if (pend.soltada) return;
+    JGO.bjPend = null; jgoOcupado(null);
+    // Sin conexión (o sin respuesta) la mano sigue (se puede volver a intentar); si el servidor la rechazó, se reparte otra
     if (!jgoSinRed(e)) { JGO.bjMostrado = null; jgoBotones(); }
-    jgoError(e);
+    if (e && e.sinRespuesta) jgoRevisa("accion", null, "jgoBjRes"); else jgoError(e);
   });
 }
 function jgoBjValida(r) { if (!r || !Array.isArray(r.jugador) || !Array.isArray(r.crupier) || !r.estado) throw new Error("El servidor no devolvió la mano. Avisa al encargado."); }
@@ -618,7 +671,8 @@ document.querySelectorAll("#jgoDlg [data-volver]").forEach(function (b) {
   b.addEventListener("click", function () { jgoVista("menu"); });
 });
 $("jgoCerrar").addEventListener("click", function () { $("jgoDlg").close(); });
-$("jgoDlg").addEventListener("close", function () { jgoAcabarYa(); jgoSinEfectos(); });   // lo que giraba queda en su resultado
+// Lo que giraba queda en su resultado; la jugada que todavía esperaba a la base se suelta (E12)
+$("jgoDlg").addEventListener("close", function () { jgoAcabarYa(); jgoSinEfectos(); jgoSuelta(); });
 ["animationend", "animationcancel"].forEach(function (ev) {
   $("jgoDlg").addEventListener(ev, function (e) {
     var t = e.target; if (!t.classList) return;
