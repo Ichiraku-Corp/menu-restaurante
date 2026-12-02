@@ -148,6 +148,36 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await S(() => { window.__S.rate = 52.5; return refreshState(); });
       await alMapa();
     });
+
+    // ---------------------------------------------------------------- K12: partes iguales entre abonos
+    await paso("K12", async () => {
+      await pedido("K12 entre tres", 6);   // Ref 30
+      await cobrar();
+      await p.click("#paySplit"); await p.waitForSelector("#askDlg[open]"); await p.fill("#askInput", "3"); await p.click("#askOk"); await espera(200);
+      ok((await txt("#paySplit")) === "Parte 1 de 3 · Ref 10,00", "K12: dice qué parte se cobra («Parte 1 de 3 · Ref 10,00»)");
+      await p.click('#payMethods [data-m="efectivo_usd"]'); await espera(150);
+      ok((await p.locator("#payLines .amt").last().inputValue()) === "10.00" && /parte 1 de 3/.test(await txt("#payPartial")), "K12: el pago pone Ref 10 y el botón dice «Cobrar solo Ref 10,00 (parte 1 de 3)»");
+      await p.click("#payPartial"); await espera(700);
+      await cobrar();
+      ok((await txt("#paySplit")) === "Parte 2 de 3 · Ref 10,00", "K12: al volver a abrir el cobro, la división sigue: «Parte 2 de 3» (antes se borraba)");
+      await p.click('#payMethods [data-m="efectivo_usd"]'); await espera(150);
+      ok((await p.locator("#payLines .amt").last().inputValue()) === "10.00", "K12: la segunda parte también es Ref 10 (antes Ref 6,67)");
+      await p.click("#payPartial"); await espera(700);
+      await cobrar();
+      ok((await txt("#paySplit")) === "Parte 3 de 3 · Ref 10,00", "K12: la tercera");
+      await p.click('#payMethods [data-m="efectivo_usd"]'); await espera(150); await p.click("#payOk"); await espera(700);
+      ok(await S(() => !document.getElementById("payDlg").open) && await vis("#tablesView"), "K12: con la tercera parte se cierra la cuenta");
+      // Si ya pagó alguien antes de dividir, se pregunta por las personas que faltan
+      await pedido("K12 faltan", 6);
+      await cobrar(); await p.click('#payMethods [data-m="efectivo_usd"]'); await espera(150);
+      await p.locator("#payLines .amt").last().fill("12"); await p.locator("#payLines .amt").last().dispatchEvent("input");
+      await p.click("#payPartial"); await espera(700); await cobrar();
+      await p.click("#paySplit"); await p.waitForSelector("#askDlg[open]");
+      ok(/¿Cuántas personas faltan por pagar\? Se divide lo que falta \(Ref 18,00\)/.test(await txt("#askHelp")), "K12: si ya pagó alguien, pregunta cuántas personas faltan por pagar");
+      await p.fill("#askInput", "2"); await p.click("#askOk"); await espera(200);
+      ok((await txt("#paySplit")) === "Parte 1 de 2 · Ref 9,00", "K12: y divide lo que falta (Ref 9 cada una)");
+      await cerrarTodo(); await limpiar();
+    });
   } catch (e) {
     fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]);
   }

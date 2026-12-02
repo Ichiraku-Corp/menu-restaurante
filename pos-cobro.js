@@ -36,7 +36,7 @@ function abrirCobro(modo, motivo) {
     show("payPersonsBox", !!sn && !off); show("paySplit", !sn && !off); show("payByPerson", !off);
     var t = cur.data.totals;
     $("payTitle").textContent = "Cobrar · " + cur.data.label;
-    var dueNow = num(t.total) - num(t.paid); splitEq = 0;
+    var dueNow = num(t.total) - num(t.paid);
     $("payTotal").textContent = ref(dueNow) + (num(t.paid) ? " · ya abonó " + ref(num(t.paid)) + " de " + ref(num(t.total)) : "");
     $("payRateTxt").textContent = ST.rate ? "Tasa € BCV " + nf2.format(ST.rate) : "Sin tasa: solo divisas";
     $("payTotalBs").textContent = ST.rate ? bs(Math.round(dueNow * ST.rate * 100) / 100) : "";
@@ -60,7 +60,22 @@ function abrirCobro(modo, motivo) {
   }).catch(fail);
 }
 function payRef(p) { var m = minfo(p.method); return m[2] === "REF" ? num(p.amount) : (ST.rate ? num(p.amount) / ST.rate : 0); }
-var splitEq = 0;
+// «Partes iguales» se recuerda por cuenta entre abonos (auditoría del 30/11, K12): en cuántas partes y cuánto ya estaba pagado al
+// dividir. Cada parte es lo que faltaba al dividir entre las partes (antes se volvía a dividir lo que falta: Ref 30 entre 3 daba
+// Ref 10 y, tras un abono, Ref 6,67). La ventana dice qué parte se está cobrando.
+var PARTES = (function () { try { return JSON.parse(localStorage.getItem("pos-partes") || "{}") || {}; } catch (e) { return {}; } })();
+function partesGuardar() {
+  var hace = Date.now() - 2 * 864e5; Object.keys(PARTES).forEach(function (k) { if (!(PARTES[k].at > hace)) delete PARTES[k]; });
+  try { localStorage.setItem("pos-partes", JSON.stringify(PARTES)); } catch (e) {}
+}
+function parteInfo() {
+  var x = cur.data && !payPerson && PARTES[cur.order]; if (!x || !(x.n > 1)) return null;
+  var t = cur.data.totals, parte = Math.ceil((num(t.total) - num(x.desde)) / x.n * 100) / 100;
+  if (!(parte > 0)) return null;
+  var hechas = Math.max(0, Math.min(x.n, Math.floor((num(t.paid) - num(x.desde) + 0.02) / parte)));
+  return { n: x.n, parte: parte, k: Math.min(x.n, hechas + 1) };
+}
+function drawParte() { var pi = parteInfo(); $("paySplit").textContent = pi ? "Parte " + pi.k + " de " + pi.n + " · " + ref(pi.parte) : "Partes iguales"; }
 function personDue(p) { var r = (cur.data.split_totals || []).find(function (x) { return x.person === p; }); return r ? Math.max(0, Math.round((num(r.total) - num(r.paid)) * 100) / 100) : 0; }
 function drawPayPersons() {
   var rows = splitN(cur.data) ? (cur.data.split_totals || []).filter(function (r) { return r.person > 0; }) : [];
@@ -73,6 +88,7 @@ function drawPayPersons() {
   $("payTotal").textContent = ref(due0) + (payPerson ? " · " + pname(payPerson) : num(t.paid) ? " · ya abonó " + ref(num(t.paid)) + " de " + ref(num(t.total)) : "");
   $("payTotalBs").textContent = ST.rate ? bs(Math.round(due0 * ST.rate * 100) / 100) : "";
   $("payOk").textContent = payPerson ? "Cobrar a " + pname(payPerson) : "Confirmar cobro";
+  drawParte();
 }
 $("payPersons").addEventListener("click", function (e) {
   var b = e.target.closest("[data-pp]"); if (!b || b.disabled) return;
@@ -87,9 +103,9 @@ $("payMethods").addEventListener("click", function (e) {
   var t = e.target.closest("[data-tip]");
   if (t) { pays.push({ method: "efectivo_usd", amount: "", reference: "", tip: true }); drawPays(); var ins = document.querySelectorAll("#payLines .amt"); if (ins.length) ins[ins.length - 1].focus(); payReveal(); return; }
   var b = e.target.closest("[data-m]"); if (!b || b.disabled) return;
-  var m = minfo(b.dataset.m), s = paySums(), rest = Math.max(0, s.rest);
-  if (splitEq > 1) rest = Math.min(rest, Math.ceil(s.total / splitEq * 100) / 100);
-  pays.push({ method: m[0], amount: splitEq > 1 ? (m[2] === "REF" ? rest.toFixed(2) : (Math.round(rest * ST.rate * 100) / 100).toFixed(2)) : suggest(m[0]), reference: "" });
+  var m = minfo(b.dataset.m), s = paySums(), rest = Math.max(0, s.rest), pi = parteInfo();
+  if (pi) rest = Math.min(rest, pi.parte);
+  pays.push({ method: m[0], amount: pi ? (m[2] === "REF" ? rest.toFixed(2) : (Math.round(rest * ST.rate * 100) / 100).toFixed(2)) : suggest(m[0]), reference: "" });
   drawPays();
   // Si este pago cubre todo (lo más común: «todo con punto»), no se abre el teclado: queda listo para «Confirmar cobro».
   // Si es una parte (o ya había otro pago), se pone el cursor en el monto para escribirlo.
@@ -191,16 +207,23 @@ function updatePaySums() {
   $("payOk").disabled = (!pays.length && !cero) || s.rest > 0.02 || needChg;
   if (!payPerson) $("payOk").textContent = cero ? "Cerrar cuenta (Ref 0)" : "Confirmar cobro";
   show("payPartial", pays.length > 0 && s.rest > 0.02 && s.paid > 0 && !payPerson && !(typeof SR !== "undefined" && SR.on));
-  $("payPartial").textContent = "Cobrar solo " + ref(s.paid) + " (abono)";
+  var pi = parteInfo();
+  $("payPartial").textContent = "Cobrar solo " + ref(s.paid) + (pi ? " (parte " + pi.k + " de " + pi.n + ")" : " (abono)");
   var foot = $("payDlg").querySelector(".payfoot");
   if (foot && $("payDlg").open && foot.offsetHeight > payFootH + 4) {
     var a = document.activeElement; payReveal(a && a.closest ? a.closest("#payLines .pay") : null);
   } else if (foot) payFootH = foot.offsetHeight;
 }
 $("paySplit").addEventListener("click", function () {
-  ask({ title: "Dividir la cuenta", help: "¿Entre cuántas personas? Cada método que toques pondrá la parte de una persona.", value: "2", type: "number" }).then(function (v) {
-    if (v === null) return; splitEq = Math.max(1, Math.round(num(v)));
-    toast(splitEq > 1 ? "Cada parte: " + ref(Math.ceil(paySums().total / splitEq * 100) / 100) : "Sin dividir");
+  var id = cur.order, x = PARTES[id], t = cur.data.totals, pagado = num(t.paid), falta = num(t.total) - pagado;
+  // Si ya pagó alguien desde que se dividió (o antes de dividir), se pregunta por las personas que faltan
+  var desde = x && pagado - num(x.desde) < 0.01 ? num(x.desde) : pagado;
+  ask({ title: "Dividir la cuenta", help: desde > 0.009 ? "Ya pagaron " + ref(desde) + ". ¿Cuántas personas faltan por pagar? Se divide lo que falta (" + ref(falta) + ")."
+          : "¿Entre cuántas personas? Cada método que toques pondrá la parte de una persona.", value: String(x && desde === num(x.desde) ? x.n : 2), type: "number" }).then(function (v) {
+    if (v === null) return; var n = Math.max(1, Math.round(num(v)));
+    if (n > 1) PARTES[id] = { n: n, desde: desde, at: Date.now() }; else delete PARTES[id];
+    partesGuardar(); drawParte(); updatePaySums();
+    var pi = parteInfo(); toast(pi ? "Cada parte: " + ref(pi.parte) : "Sin dividir");
   });
 });
 $("payPartial").addEventListener("click", function () { doPay(true); });
@@ -312,6 +335,7 @@ function doPay(partial) {
   rpc("pos_pay", args).then(function (r) {
     opListo("cobro");
     if (r && r.repetido) toast("Ese cobro ya estaba anotado (se había perdido la respuesta): no se cobró dos veces");
+    if (r && r.closed !== false) { delete PARTES[ordenId]; partesGuardar(); }
     $("payDlg").close();
     try { if (typeof shibuPronto === "function") shibuPronto(); } catch (e) { console.error(e); }   // al cobrar avanzan las misiones de la caja
     if (r && r.closed === false) {
