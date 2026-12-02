@@ -1120,7 +1120,10 @@ create or replace function public.pos_bill_text(p_order bigint, p_title text) re
 language sql stable security definer set search_path = public as $$
   with t as (select * from public.pos_totals(p_order)), o as (select * from public.pos_orders where id = p_order),
        r as (select coalesce(o.rate, public.pos_rate()) as rate from o)
-  select E'~^ICHIRAKU RAMEN\n~' || p_title || E'\n' || public.pos_order_label(p_order) || '   ' || public.pos_now_txt() || E'\n=\n' ||
+  select E'~^ICHIRAKU RAMEN\n~' || p_title || E'\n' ||
+    -- Para llevar y delivery: el número que el cliente busca en la pantalla de pedidos listos, en grande (auditoría 30/11, S10)
+    case when o.kind in ('llevar', 'delivery') and o.day_number is not null then '~^ORDEN #' || o.day_number || E'\n' else '' end ||
+    public.pos_order_label(p_order) || '   ' || public.pos_now_txt() || E'\n=\n' ||
     case when coalesce((o.split ->> 'n')::int, 0) < 2 then
     coalesce((select string_agg(public.pos_line(trim_scale(g.q)::text || ' ' || g.name ||
                 case when g.variant <> '' then ' ' || g.variant else '' end, public.pos_money(g.amt)) ||

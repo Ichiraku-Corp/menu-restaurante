@@ -207,7 +207,7 @@ function srOrderInfo(id) {
   if (!o) return SR.pinfo[id] || null;
   return { id: o.id, kind: o.kind, table_id: o.table_id, label: o.kind === "mesa" && tableById(o.table_id) ? srTableLabel(tableById(o.table_id)) : o.label,
            opened_at: o.opened_at, opened_by: o.opened_by, phone: o.phone || "", address: o.address || "", delivery_fee: num(o.delivery_fee), channel: o.channel || "",
-           existing: id > 0 };
+           day_number: o.day_number || null, existing: id > 0 };
 }
 function srSentItems(id) { return srItemsOf(srKeyOf(id)); }
 // El vuelto, igual que lo calcula el servidor (pos_give_change / pos_change_to_tip)
@@ -315,7 +315,7 @@ var SRH = {
     }
     return { id: info.id, kind: info.kind, table_id: info.table_id, label: info.label + (info.existing ? " (sin internet)" : ""), status: "abierta", items: items,
              phone: info.phone || "", address: info.address || "", opened_by: info.opened_by || "", opened_at: info.opened_at, service_pct: pct, payments: [], split: null,
-             totals: tt, prev: prev, offline: true };
+             day_number: info.day_number || null, totals: tt, prev: prev, offline: true };
   },
   // Cobrar sin internet: la cuenta completa; la laptop imprime el recibo y lo sube al volver la conexión
   pos_pay: function (a) {
@@ -330,9 +330,10 @@ var SRH = {
     paid = Math.round(paid * 100) / 100;
     if (paid < due - 0.02) throw new Error("Falta por cobrar " + ref(due - paid));
     var over = Math.round((paid - due) * 100) / 100, cc = a.p_change_currency || "REF", ch = over > 0.02 ? srChange(over, cc, rate) : null;
-    var key = id > 0 ? { id: id } : { tmp: srTmpOf(id) };
+    var key = id > 0 ? { id: id } : { tmp: srTmpOf(id) }, inf = srOrderInfo(id) || {};
     var body = { uuid: "sp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), device: devName(), emp: U.id, emp_name: U.name, pin: U.pin,
-                 order: Object.assign({ label: d.label.replace(/ \(sin internet\)$/, "") }, key),
+                 // el tipo y el número del día: el recibo de para llevar y delivery dice «ORDEN #12» (auditoría 30/11, S10)
+                 order: Object.assign({ label: d.label.replace(/ \(sin internet\)$/, ""), kind: inf.kind || "", n: inf.day_number || null }, key),
                  lines: lines.map(function (p) { return { method: p.method, amount: num(p.amount), reference: p.reference || "", tip: !!p.tip }; }),
                  change_currency: ch ? cc : "", change: ch ? Object.assign({ text: chgTxt(ch) }, ch) : null, total: due, service: num(d.totals.service), rate: rate || null, prev: d.prev,
                  sello: a.p_sello === true,

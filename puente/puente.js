@@ -1020,9 +1020,11 @@ function srCambio(c) {
   for (const k of ["amount", "usd", "bs"]) if (Number(c[k]) >= 0 && Number(c[k]) < 1e9) out[k] = Math.round(Number(c[k]) * 100) / 100;
   return out;
 }
-// Recibo del cobro hecho sin internet (como el del sistema, marcado «SIN INTERNET»)
+// Recibo del cobro hecho sin internet (como el del sistema, marcado «SIN INTERNET»). Para llevar y delivery, el número del
+// día en grande, el que el cliente busca en la pantalla de pedidos listos (auditoría 30/11, S10)
 function srRecibo(e) {
-  const out = ["@logo", "^RECIBO SIN INTERNET", "~No es factura fiscal", e.order.label + "   " + srHora(e.at), "="];  // con el shiba, como el recibo normal
+  const out = ["@logo", "^RECIBO SIN INTERNET", "~No es factura fiscal"].concat(srNumero(e.order) ? ["~^ORDEN #" + srNumero(e.order)] : [],
+    [e.order.label + "   " + srHora(e.at), "="]);  // con el shiba, como el recibo normal
   if (e.prev && Number(e.prev.total) > 0) out.push(srLine("Consumo anterior (con internet)", srMoney(e.prev.total)));
   for (const i of e.items || []) out.push(srLine(i.qty + " " + i.name + (i.variant ? " " + i.variant : ""), srMoney(i.qty * i.unit_price)));
   out.push("=");
@@ -1040,6 +1042,7 @@ function srRecibo(e) {
   out.push("", "Cobro: " + (e.emp_name || "") + "   (se sube al volver el internet)");
   return out.join("\n");
 }
+function srNumero(o) { return o && (o.kind === "llevar" || o.kind === "delivery") && Number.isInteger(o.n) && o.n > 0 ? o.n : 0; }
 // Comandas con el mismo formato que las del sistema (pos_send), marcadas «SIN INTERNET»
 function srComandas(e) {
   const lines = e.items.map((i) => "^" + i.qty + " " + i.name + (i.variant ? " " + i.variant : "") + (i.option ? "\n  " + i.option : "") + (i.notes ? "\n  >> " + i.notes : "")).join("\n");
@@ -1094,7 +1097,8 @@ async function srApi(req, res, rel) {
     if (all.some((x) => x.type === "pago" && key(x.order) === key(b.order) && !srDoneSet().has(x.uuid))) return srJson(res, 409, { ok: false, error: "Esta cuenta ya se cobró sin internet" });
     const e = {
       type: "pago", uuid: b.uuid, at: new Date().toISOString(), device: srTxt(b.device, 30), emp: b.emp, emp_name: srTxt(b.emp_name, 40), pin: String(b.pin),
-      order: { id: Number.isInteger(b.order.id) ? b.order.id : null, tmp: b.order.tmp ? String(b.order.tmp) : "", label: srTxt(b.order.label, 40) || "Sin internet" },
+      order: { id: Number.isInteger(b.order.id) ? b.order.id : null, tmp: b.order.tmp ? String(b.order.tmp) : "", label: srTxt(b.order.label, 40) || "Sin internet",
+               kind: ["mesa", "llevar", "delivery"].includes(b.order.kind) ? b.order.kind : "", n: Number.isInteger(b.order.n) && b.order.n > 0 && b.order.n < 1e6 ? b.order.n : null },
       lines: b.lines.map((l) => ({ method: l.method, amount: Math.round(Number(l.amount) * 100) / 100, reference: srTxt(l.reference, 40), tip: !!l.tip })),
       change_currency: b.change_currency || "REF", change: b.change && typeof b.change === "object" ? srCambio(b.change) : null,
       sello: b.sello === true,
