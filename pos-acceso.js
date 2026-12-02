@@ -131,6 +131,7 @@ function entrar(emp, pin, r) {
   touch(); keepAwake(); syncFull(); goTables(); showAnnouncements({ id: U.id, pin: U.pin }); loadTopDishes(); loadNotas(); loadPromos(); loadMeta(); waStart();
   try { if (typeof shibuEntrar === "function") shibuEntrar(); } catch (e) { console.error(e); }
   if (typeof srPasarPendientes === "function") srPasarPendientes();   // lo anotado sin internet que quedó sin pasar a su cuenta
+  if (U.charge && typeof cajaVieja === "function") cajaVieja();   // caja de un turno anterior: primero se cierra (pos-caja.js)
 }
 // «Salir» y el bloqueo por inactividad: lo anotado sin enviar no se pierde, queda en la mesa como «sin enviar» (como cuando
 // otra persona toma la mesa)

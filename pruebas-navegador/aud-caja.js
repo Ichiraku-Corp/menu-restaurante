@@ -109,6 +109,66 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await alMapa();
     });
 
+    // ---------------------------------------------------------------- K3: «Revisar» con pedidos abiertos
+    await paso("K3", async () => {
+      await pedido("K3 abierta", 1);
+      await alMapa();
+      await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
+      await p.fill('#cashBody .cnt[data-m="efectivo_usd"]', "10"); await p.locator('#cashBody .cnt[data-m="efectivo_usd"]').dispatchEvent("input");
+      dlgs.length = 0;
+      await p.click('#cashBody [data-cstep="5"]'); await espera(400);
+      ok(await S(() => !window.__blindArgs && !BLIND.revealed) && !dlgs.length && /Hay 1 pedido abierto: cóbralo o anúlalo antes de revisar el cierre/.test(await S(() => (document.getElementById("notice") || {}).textContent || "")),
+        "K3: con un pedido abierto no deja «Revisar y enviar» (ni pregunta ni gasta el conteo ciego)");
+      await S(() => { const n = document.getElementById("notice"); if (n) n.classList.remove("show"); });
+      ok(!(await vis('#cashBody tr[data-row="efectivo_usd"] .ev')), "K3: lo esperado sigue sin verse");
+      await limpiar(); await cerrarTodo();
+    });
+
+    // ---------------------------------------------------------------- K4: caja de un turno anterior
+    await paso("K4", async () => {
+      await alMapa(); await S((t) => { window.__S.session = { id: 50, opened_at: t, opened_by: "Mei", vieja: true }; }, hace2);
+      await S(() => lock()); await entrar();
+      const ddmm = await S((t) => { const d = new Date(new Date(t).getTime() - 4 * 3600e3).toISOString(); return d.slice(8, 10) + "/" + d.slice(5, 7); }, hace2);
+      const hora = (await S((t) => new Date(t).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", timeZone: "America/Caracas" }), hace2)).replace(/[.]/g, "\\.");
+      ok(await vis("#cashDlg") && await vis('#cashBody [data-ctab="cierre"].on'), "K4: al entrar quien cobra con la caja de hace dos días abierta, «Caja» se abre en «Cerrar caja»");
+      const ban = await txt("#cashBody .banner.warn");
+      ok(new RegExp("Esta caja quedó abierta desde el \\S+ " + ddmm + ", " + hora + " \\(Mei\\)").test(ban) && /Ciérrala con el conteo/.test(ban),
+        "K4: arriba dice desde qué día está abierta y que hay que cerrarla con el conteo (" + ban.slice(0, 80) + ")");
+      await p.click('#cashBody [data-ctab="res"]');
+      ok(new RegExp("desde el \\S+ " + ddmm + ", " + hora + " por Mei").test(await txt('#cashBody [data-cpanel="res"]')), "K4: el resumen dice la fecha, no solo la hora");
+      await cerrarTodo();
+      // Un pedido de hoy no se cobra en esa caja
+      await pedido("K4 hoy", 2);
+      await p.click("#pay"); await espera(600);
+      ok(!(await vis("#payDlg")) && /es del turno del \d\d\/\d\d: ciérrala con el conteo/.test(await S(() => (document.getElementById("notice") || {}).textContent || "")),
+        "K4: lo de hoy no se cobra dentro del turno de ayer: avisa que primero hay que cerrarla");
+      await S(() => { const n = document.getElementById("notice"); if (n) n.classList.remove("show"); });
+      // Cerrada esa caja (en la base), se abre la de hoy
+      await limpiar(); await turnoHoy(); await alMapa(); await S(() => refreshState());
+    });
+
+    // ---------------------------------------------------------------- K4 en Gestión: «Inicio» dice de qué día es la caja abierta
+    await paso("K4 Gestión", async () => {
+      const g = await b.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: "America/Caracas", locale: "es-VE" });
+      const pg = await g.newPage(); const errG = []; pg.on("pageerror", (e) => errG.push(e.message)); pg.on("dialog", (d) => d.accept().catch(() => {}));
+      const inicio = (desde) => "window.__RPC = { gestion_inicio: function () { return { hoy: new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10), ventas: 120, pedidos: 9," +
+        " ventas_semana_pasada: 100, pedidos_semana_pasada: 8, abiertas: 1, abiertas_monto: 10, caja: { abierta_desde: " + desde + ", por: 'Mei' }, ultimo_cierre: null," +
+        " laptop: new Date().toISOString(), impresion_atrasada: 0, poco_afuera: [], precios_por_aprobar: 0, pagos_por_comprobar: 0, top_hoy: [] }; } };";
+      await pg.addInitScript(inicio(JSON.stringify(hace2)));
+      await pg.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript", body: "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(ROOT, "pruebas-navegador/gestion-falso.js"), "utf8") }));
+      await pg.route("**/vendor/sentry-*/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+      await pg.goto(URL.replace("pos.html", "gestion.html")); await pg.waitForSelector("#app:not(.hidden)", { timeout: 10000 }); await pg.waitForTimeout(800);
+      const fila = pg.locator("#iniEstado .estado", { hasText: "Caja" }).first();
+      const ft = (await fila.textContent()) || "";
+      ok(/Abierta desde el \S+ \d\d\/\d\d, /.test(ft) && /turno anterior: hay que cerrarla con el conteo/.test(ft) && await fila.evaluate((e) => e.classList.contains("bad")),
+        "K4: en Gestión, la caja de hace dos días dice de qué día es y sale en rojo (" + ft.replace(/\s+/g, " ").slice(0, 90) + ")");
+      await pg.addInitScript(inicio("new Date(Date.now() - 3 * 3600e3).toISOString()")); await pg.reload(); await pg.waitForSelector("#app:not(.hidden)"); await pg.waitForTimeout(800);
+      const f2 = (await pg.locator("#iniEstado .estado", { hasText: "Caja" }).first().textContent()) || "";
+      ok(/Abierta desde (las|el)/.test(f2) && !/turno anterior/.test(f2), "K4: la de hoy sigue normal (" + f2.replace(/\s+/g, " ").slice(0, 60) + ")");
+      ok(!errG.length, "K4: Gestión sin errores de JavaScript" + (errG.length ? ": " + errG.join(" | ") : ""));
+      await g.close();
+    });
+
     // ---------------------------------------------------------------- K9: el cliente no quiere dar sus datos
     await paso("K9", async () => {
       const id9 = await pedido("K9", 1, true);

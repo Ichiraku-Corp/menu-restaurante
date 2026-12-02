@@ -108,6 +108,8 @@ rollback;
 begin;
 select (select id from public.employees where name = 'Cajera Prueba') caja, (select id from public.employees where name = 'Mesera Prueba') mesera \gset
 update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+-- Las que dejaron abiertas otras pruebas: con pedidos abiertos no se puede «Revisar» el cierre (auditoría del 30/11, K3)
+update public.pos_orders set status = 'anulada' where status = 'abierta';
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
 select public.pos_cash_open(:caja, '1111', 20, 0) as ses \gset
@@ -136,7 +138,6 @@ select prueba.ok((select (blind_count ->> 'efectivo_usd')::numeric = :t + 15 and
                   from public.pos_sessions where id = :ses),
   'el primer conteo queda guardado en la base con quién lo hizo, y no se cambia si se vuelve a «Revisar»');
 select prueba.ok(exists (select 1 from public.pos_log where action = 'conteo_ciego' and employee_id = :caja), 'queda en el registro');
-update public.pos_orders set status = 'anulada' where status = 'abierta';   -- las que dejaron abiertas otras pruebas
 set role authenticated;
 select public.pos_cash_close(:caja, '1111', format('{"efectivo_usd": %s}', :t + 20)::jsonb, 'Recontado') ->> 'id' as cerrada \gset
 reset role;

@@ -130,6 +130,7 @@
     // Libro de la tablet: lo que le dejó a la laptop sin internet (29/11)
     pos_offline_report:function(a){ window.__libro=(window.__libro||[]).concat(a.p_items||[]); window.__libroDev=a.p_device; return (a.p_items||[]).length; },
     pos_cash_blind:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar'}; if(!S.session) throw {message:'La caja no está abierta'};
+      var ab=R.pos_cash_summary().open_orders; if(ab) throw {message:'Hay '+ab+' pedido'+(ab===1?'':'s')+' abierto'+(ab===1?'':'s')+': cóbralo o anúlalo antes de revisar el cierre'};
       window.__blindArgs=a; if(!S.session.blind) S.session.blind={count:a.p_counted,at:new Date().toISOString()}; return R.pos_cash_summary(); },
     pos_canje:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar'}; var tipo=null,n=0,valor=0;
       function tipoDe(i){ var d=menu.dishes.find(function(x){return x.id===i.dish_id}), c=d&&menu.categories.find(function(x){return x.id===d.category_id}), cat=c?c.name.toLowerCase():'';

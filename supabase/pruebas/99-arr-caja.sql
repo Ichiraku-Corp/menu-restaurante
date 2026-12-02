@@ -69,14 +69,15 @@ select prueba.ok((select verified_how = 'auto' and incoming_id = (select id from
 -- ---------------------------------------------------------------- u5: el mismo abono o la misma mercancía, dos veces
 insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by) values (:mesera, 'consumo', 40, 'prueba arreglos de caja', 'prueba');
 select public.pos_tab_balance(:mesera) as deuda0 \gset
+-- El efectivo esperado se lee aquí directo (como el dueño): con pedidos abiertos de otras pruebas no se puede «Revisar» el cierre
+-- (auditoría del 30/11, K3), y antes de revisarlo la tablet no lo recibe (cierre ciego)
+select coalesce((public.pos_cash_summary_core((select id from public.pos_sessions where status = 'abierta')) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as ef0 \gset
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
--- (con el cierre ciego, el efectivo esperado llega después de guardar el primer conteo: pos_cash_blind)
-select coalesce((public.pos_cash_blind(:caja, '1111', '{}'::jsonb) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as ef0 \gset
 select public.pos_tab_pay(:caja, '1111', :mesera, '[{"method": "efectivo_usd", "amount": 20}]', 'Caja', 'arrcaja-abono-1') as ab1 \gset
 select public.pos_tab_pay(:caja, '1111', :mesera, '[{"method": "efectivo_usd", "amount": 20}]', 'Caja', 'arrcaja-abono-1') as ab2 \gset
-select coalesce((public.pos_cash_summary() -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as ef1 \gset
 reset role;
+select coalesce((public.pos_cash_summary_core((select id from public.pos_sessions where status = 'abierta')) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as ef1 \gset
 select prueba.ok((:'ab2'::jsonb ->> 'repetido')::boolean and (:'ab2'::jsonb ->> 'paid')::numeric = 20 and public.pos_tab_balance(:mesera) = :deuda0 - 20
                  and :ef1 = :ef0 + 20 and (:'ab2'::jsonb ->> 'balance')::numeric = :deuda0 - 20,
   'el mismo abono que llega dos veces (doble toque) se anota una vez: la deuda baja Ref 20 y la caja espera $20, no $40');

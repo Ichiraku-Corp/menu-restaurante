@@ -27,6 +27,13 @@ function abrirCobro(modo, motivo) {
   var yummy = modo === "yummy";
   refreshState().then(function () {
     if (!ST.session) { toast("La caja está cerrada: ábrela en «Caja»", true); return; }
+    // K4 (auditoría del 30/11): con la caja de un turno anterior abierta, lo de hoy no se cobra ahí (la base tampoco lo deja):
+    // primero se cierra con el conteo y se abre la de hoy. Lo que quedó abierto de ese turno sí se cobra, para poder cerrarlo.
+    if (ST.session.vieja && !(typeof SR !== "undefined" && SR.on) && diaTurno(cur.data.opened_at) > diaTurno(ST.session.opened_at)) {
+      var aviso = "La caja abierta es del turno del " + fechaCorta(ST.session.opened_at) + ": ciérrala con el conteo en «Caja» y abre la de hoy antes de cobrar";
+      (U && U.charge ? cajaVieja(true) : Promise.resolve()).then(function () { toast(aviso, true); });   // el aviso, dentro de «Caja»
+      return;
+    }
     pays = []; changeCur = null; $("payErr").textContent = "";
     var sn = splitN(cur.data), rows = sn ? (cur.data.split_totals || []) : [];
     payPerson = 0;

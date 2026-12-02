@@ -14,16 +14,27 @@ function table(head, rows, right) {
   const tr = rows.map((r) => "<tr>" + r.map((c, i) => `<td style="text-align:${right.includes(i) ? "right" : "left"};padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top">${c}</td>`).join("") + "</tr>").join("");
   return `<table style="border-collapse:collapse;width:100%;font-size:14px;margin:6px 0 18px">${th ? "<thead><tr>" + th + "</tr></thead>" : ""}<tbody>${tr || `<tr><td style="padding:6px 8px;color:#777">Ninguno</td></tr>`}</tbody></table>`;
 }
-// Cierre ciego (29/11): el efectivo que se contó antes de ver lo esperado (queda guardado en la base) y si cambió después
+// Cierre ciego (29/11): el efectivo que se contó antes de ver lo esperado (queda guardado en la base) y si cambió después.
+// Desde la auditoría del 30/11 (K3) también queda lo esperado en ese momento (blind_expected): si después se cobró o salió efectivo,
+// el conteo final es otro sin que nadie corrigiera nada. Entonces se comparan las diferencias (contado menos esperado), no los conteos.
 function blindHtml(s, cnt) {
-  const b = s.blind_count;
+  const b = s.blind_count, be = s.blind_expected, exp = s.expected || {};
   if (!s.blind_at || !b) return "";
-  const v = (x) => (x === null || x === undefined || x === "" ? null : Number(x));
-  const show = (k, cur) => (v(b[k]) === null ? "sin contar" : cur + fm(b[k]));
-  const changed = ["efectivo_usd", "efectivo_bs"].some((k) => (v(b[k]) === null ? v(cnt[k]) !== null : v(cnt[k]) === null || Math.abs(v(cnt[k]) - v(b[k])) >= 0.01));
+  const v = (x) => (x === null || x === undefined || x === "" ? null : Number(x)), n0 = (x) => Number(x || 0);
+  const ks = ["efectivo_usd", "efectivo_bs"];
+  const movK = (k) => !!be && Math.abs(n0(exp[k]) - n0(be[k])) >= 0.01, movio = ks.some(movK);   // hubo cobros, vueltos o salidas en efectivo después
+  const show = (k, cur) => cur + (v(b[k]) === null ? "sin contar" : fm(b[k]) + (movK(k) ? ` (esperado entonces ${cur}${fm(be[k])})` : ""));
+  const changed = ks.some((k) => {
+    if (v(b[k]) === null) return v(cnt[k]) !== null;
+    if (v(cnt[k]) === null) return true;
+    if (!be) return Math.abs(v(cnt[k]) - v(b[k])) >= 0.01;   // cierres de antes del 30/11: se comparan los conteos
+    return Math.abs((v(cnt[k]) - n0(exp[k])) - (v(b[k]) - n0(be[k]))) >= 0.01;
+  });
   return `<p style="margin:-10px 0 16px;color:#555">Efectivo contado antes de ver lo esperado (${hh(s.blind_at)}${s.blind_by ? ", " + he(s.blind_by) : ""}): ` +
-    `$ ${show("efectivo_usd", "")} · Bs ${show("efectivo_bs", "")}` +
-    (changed ? ` · <b style="color:#b3261e">cambió después de ver lo esperado</b>` : ` · <span style="color:#2f7d4f">igual al conteo final</span>`) + "</p>";
+    `${show("efectivo_usd", "$ ")} · ${show("efectivo_bs", "Bs ")}` +
+    (changed ? ` · <b style="color:#b3261e">cambió después de ver lo esperado</b>`
+      : movio ? ` · <span style="color:#2f7d4f">después hubo movimientos de efectivo y la diferencia no cambió</span>`
+      : ` · <span style="color:#2f7d4f">igual al conteo final</span>`) + "</p>";
 }
 // Lo hecho sin internet (29/11): lo que subió la laptop y lo que las tablets le dejaron y ella todavía no subió
 function sinredHtml(x, H) {

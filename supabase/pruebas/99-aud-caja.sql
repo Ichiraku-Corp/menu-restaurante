@@ -83,6 +83,84 @@ reset role;
 select prueba.ok(:'c3'::boolean and (select count(*) from public.pos_payments where order_id = :o) = 2, 'K2: la segunda persona (otra operación) sí paga y se cierra');
 rollback;
 
+-- ==== K3 · «Revisar» no se gasta con pedidos abiertos, y el primer conteo guarda lo esperado en ese momento
+begin;
+update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
+update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:caja, '1111', 20, 0) as ses \gset
+select public.pos_open(:mesera, '2222', null, 'K3 abierta') as o \gset
+select public.pos_add(:mesera, '2222', :o, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
+select public.pos_send(:mesera, '2222', :o) \g /dev/null
+select (public.pos_order(:o) -> 'totals' ->> 'total')::numeric as t \gset
+select prueba.falla(format('select public.pos_cash_blind(%s, %L, %L)', :caja, '1111', '{"efectivo_usd": 0}'), '1 pedido abierto',
+  'K3: con un pedido abierto no se guarda el conteo ciego («Revisar y enviar»)');
+select prueba.falla(format('select public.pos_cash_preview(%s, %L, %L)', :caja, '1111', '{}'), '1 pedido abierto', 'K3: ni la vista previa del cierre');
+reset role;
+select prueba.ok((select blind_at is null from public.pos_sessions where id = :ses), 'K3: el conteo ciego sigue sin gastar: el efectivo esperado no se ve');
+set role authenticated;
+select public.pos_pay(:caja, '1111', :o, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t, 'device', 'Caja')), 'REF') \g /dev/null
+select public.pos_cash_blind(:caja, '1111', format('{"efectivo_usd": %s}', :t + 20)::jsonb) \g /dev/null
+reset role;
+select prueba.ok((select (blind_expected ->> 'efectivo_usd')::numeric = :t + 20 and (blind_expected ->> 'efectivo_bs')::numeric = 0 from public.pos_sessions where id = :ses),
+  'K3: junto al primer conteo queda lo esperado en ese momento ($ ' || (:t + 20) || ': fondo de $20 + lo cobrado)');
+-- Después de «Revisar» llega otro cliente y paga en efectivo: el conteo final es otro, pero la diferencia no cambió
+set role authenticated;
+select public.pos_open(:mesera, '2222', null, 'K3 después') as o2 \gset
+select public.pos_add(:mesera, '2222', :o2, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
+select public.pos_send(:mesera, '2222', :o2) \g /dev/null
+select public.pos_pay(:caja, '1111', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t, 'device', 'Caja')), 'REF') \g /dev/null
+select public.pos_cash_close(:caja, '1111', format('{"efectivo_usd": %s}', 2 * :t + 20)::jsonb, '') \g /dev/null
+reset role;
+select data -> 'session' as s from public.pos_reports where session_id = :ses and data ->> 'kind' is null order by id desc limit 1 \gset
+select prueba.ok((:'s'::jsonb -> 'blind_expected' ->> 'efectivo_usd')::numeric = :t + 20 and (:'s'::jsonb -> 'blind_count' ->> 'efectivo_usd')::numeric = :t + 20
+                 and (:'s'::jsonb -> 'expected' ->> 'efectivo_usd')::numeric = 2 * :t + 20 and (:'s'::jsonb -> 'counted' ->> 'efectivo_usd')::numeric = 2 * :t + 20,
+  'K3: el correo trae lo esperado al primer conteo y al cierre, para comparar las diferencias y no los conteos');
+rollback;
+
+-- ==== K4 · una caja que quedó abierta de un turno anterior
+begin;
+update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
+update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+-- Mei abrió hace dos días a las 18:02 y no se cerró; una mesa de esa noche quedó abierta
+insert into public.pos_sessions (opened_by, opened_at, opening_usd) values (:caja, (:'hoy'::date - 2 + time '18:02') at time zone 'America/Caracas', 30) returning id as sv \gset
+insert into public.pos_orders (kind, label, opened_by, opened_at, service_pct) values ('llevar', 'K4 de esa noche', :mesera, (:'hoy'::date - 2 + time '21:00') at time zone 'America/Caracas', 0)
+  returning id as oa \gset
+insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by, sent_at)
+  select :oa, id, name, 1, 10, 'enviado', :mesera, now() - interval '40 hours' from public.dishes where id = :plato;
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_open(:mesera, '2222', null, 'K4 de hoy') as oh \gset
+select public.pos_add(:mesera, '2222', :oh, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
+select public.pos_send(:mesera, '2222', :oh) \g /dev/null
+select (public.pos_order(:oh) -> 'totals' ->> 'total')::numeric as th \gset
+select public.pos_state() -> 'session' as st \gset
+select prueba.ok((:'st'::jsonb ->> 'vieja')::boolean, 'K4: la tablet sabe que la caja abierta es de un turno anterior');
+select prueba.ok((public.pos_cash_summary() ->> 'vieja')::boolean, 'K4: y el arqueo también lo dice');
+select prueba.falla(format('select public.pos_pay(%s, %L, %s, %L)', :caja, '1111', :oh, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :th, 'device', 'Caja'))),
+  'ciérrala con el conteo', 'K4: lo de hoy no se cobra dentro del turno de hace dos días');
+select prueba.falla(format('select public.pos_tab_pay(%s, %L, %s, %L)', :caja, '1111', :mesera, '[{"method": "efectivo_usd", "amount": 5}]'),
+  'ciérrala con el conteo', 'K4: tampoco los abonos del personal');
+select prueba.falla(format('select public.pos_cash_open(%s, %L, 0, 0)', :caja, '1111'), 'del ' || to_char(:'hoy'::date - 2, 'DD/MM'),
+  'K4: «Abrir caja» dice de qué día es la caja que sigue abierta');
+-- La mesa de esa noche sí se cobra (para poder cerrar), y el cierre no lo traban los pedidos de hoy
+select public.pos_pay(:caja, '1111', :oa, '[{"method": "efectivo_usd", "amount": 10, "device": "Caja"}]', 'REF') ->> 'closed' as ca \gset
+select public.pos_cash_close(:caja, '1111', '{"efectivo_usd": 40}'::jsonb, 'Cierre del turno anterior') ->> 'status' as cerr \gset
+select public.pos_cash_open(:caja, '1111', 20, 0) as nueva \gset
+select public.pos_pay(:caja, '1111', :oh, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :th, 'device', 'Caja'))) ->> 'closed' as ch \gset
+reset role;
+select prueba.ok(:'ca'::boolean and :'cerr' = 'cerrada' and :'ch'::boolean
+                 and (select session_id from public.pos_orders where id = :oa) = :sv and (select session_id from public.pos_orders where id = :oh) = :nueva
+                 and (select status from public.pos_orders where id = :oh) = 'cobrada',
+  'K4: se cobra lo de esa noche, se cierra ese turno con su conteo (los pedidos de hoy no lo traban) y lo de hoy se cobra en la caja de hoy');
+select prueba.ok(not (public.pos_cash_summary_core(:nueva) ->> 'vieja')::boolean, 'K4: la caja de hoy no es vieja');
+-- Un turno que cierra pasada la medianoche no es «de otro día»
+select prueba.ok(public.pos_dia_turno('2026-11-30 00:30-04') = '2026-11-29' and public.pos_dia_turno('2026-11-29 18:02-04') = '2026-11-29'
+                 and public.pos_dia_turno('2026-11-30 11:00-04') = '2026-11-30' and not public.pos_caja_vieja(now() - interval '3 hours'),
+  'K4: el turno que abrió a las 18:02 y cierra a las 00:30 es del mismo día; al día siguiente a las 11:00 ya es otro');
+rollback;
+
 -- ==== K9 · cobrar a un cliente que no quiere dar sus datos, con motivo, contado en el cierre
 begin;
 update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
