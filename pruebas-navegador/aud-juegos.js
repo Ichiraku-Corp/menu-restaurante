@@ -3,6 +3,7 @@
 //  E3  la máquina y el carnet avisan que los regalos de su nivel piden 30 días trabajados (y cuántos lleva)
 //  E11 los niveles de estrellas (3, 8, 15, 30 y 50) y el sorteo de cartas de su nivel o del siguiente
 //  E4  Gestión › Clientes lista aparte los clientes nuevos con el mismo teléfono creados el mismo día (no se unen)
+//  E5  «Vende más que ayer» sin ventas de antes para comparar: «Hoy no cuenta», sin barra
 // Uso: node pruebas-navegador/aud-juegos.js
 //   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
 //   <ID>-antes.png con lo que esa copia muestra (lo que mandaba la base de antes), sin revisar nada.
@@ -99,6 +100,23 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
     ok(/Regalo de Leyenda: un llavero o una pulsera/.test(await texto(p,"#perfilLado .carnet-regalo")),"E3: al cumplir los 30 días trabajados, el carnet muestra el regalo de Leyenda");
   }
   ok(err.length===0,"E3: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
+// ---------------------------------------------------------------- E5: «Vende más que ayer» sin ventas de antes para comparar
+{
+  const mis=[MIS_MESERA[0],
+    {nivel:2,slot:2,texto:"Vende más que tu promedio de la semana pasada",puntos:2,tipo:"vs_semana",actual:8,meta:ANTES?0.01:null,hecha:ANTES},
+    {nivel:3,slot:3,texto:"Vende más que ayer",puntos:3,tipo:"vs_ayer",actual:8,meta:ANTES?0.01:null,hecha:ANTES},MIS_MESERA[3]];
+  const {ctx,p,err}=await tablet(b,{nombre:"Mei",misiones:mis});
+  await perfil(p,"hoy");await p.waitForTimeout(500);
+  await foto(p,"E5");
+  const cards=await p.$$eval("#perfilBody .mis-card",l=>l.map(c=>({t:c.querySelector(".mis-texto").textContent,a:c.querySelector(".mis-avance").textContent,
+    w:c.querySelector(".mis-barra i").style.width,hecha:c.classList.contains("hecha")})));
+  const vs=cards.filter(c=>/Vende más que/.test(c.t));
+  ok(vs.length===2&&vs.every(c=>c.a==="Hoy no cuenta: no hay ventas tuyas de antes para comparar"&&c.w==="0%"&&!c.hecha),
+    "E5: sin ventas suyas de antes, «Vende más que ayer» y «…tu promedio» dicen «Hoy no cuenta: no hay ventas tuyas de antes para comparar», con la barra vacía ("+vs.map(c=>c.a+" "+c.w).join(" / ")+")");
+  ok(/Llevas 1 de 4 misiones|Llevas 0 de 4 misiones/.test(await texto(p,"#perfilBody .hub-cab")),"E5: (las demás misiones siguen igual)");
+  ok(err.length===0,"E5: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
 }
 // ---------------------------------------------------------------- E11: niveles 3, 8, 15, 30 y 50 y el sorteo de su nivel o el siguiente

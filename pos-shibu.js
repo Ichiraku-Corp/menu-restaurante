@@ -212,9 +212,12 @@ function shibuVuela(r0, pts, fichas) {
 function shibuNiv(x) { return x.extra ? 0 : x.nivel; }
 // Cada misión se reconoce por su lugar: las del día van de 0 a 3; las propias de los pergaminos, de 11 en adelante
 function shibuClave(x) { return x.slot != null ? x.slot : shibuNiv(x); }
+// «Vende más que ayer» y «…que tu promedio» sin ventas suyas de antes para comparar: la base manda la meta vacía y ese día
+// no se pueden cumplir (auditoría 30/11, E5)
+function shibuSinMeta(x) { return !x.hecha && !x.al_cierre && x.meta === null; }
 function shibuPct(x) {
   if (x.hecha) return 100;
-  if (x.al_cierre) return 0;
+  if (x.al_cierre || shibuSinMeta(x)) return 0;
   var a = Number(x.actual) || 0, m = Number(x.meta) || 1;
   return Math.max(0, Math.min(100, Math.round(a / m * 100)));
 }
@@ -283,6 +286,7 @@ function shibuAvisoCom(box, c) {
 function shibuAvance(x) {
   if (x.hecha) return "✓ Cumplida";
   if (x.al_cierre) return "Se sabe al cerrar la caja";
+  if (shibuSinMeta(x)) return "Hoy no cuenta: no hay ventas tuyas de antes para comparar";
   var a = Number(x.actual) || 0, m = Number(x.meta) || 0;
   if (MIS_PLATA.indexOf(x.tipo) >= 0) {
     if (x.tipo === "vs_ayer" || x.tipo === "vs_semana" || x.tipo === "top_ventas") return "Llevas " + ref(a) + " · hay que pasar " + ref(Math.max(m - 0.01, 0));

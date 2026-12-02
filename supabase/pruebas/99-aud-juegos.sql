@@ -4,6 +4,7 @@
 --   E11 niveles de estrellas a las 3, 8, 15, 30 y 50 y el sorteo de cartas de su nivel o del siguiente
 --   E4  la #61 es de las meseras, cada cliente nuevo cuenta para quien abrió la mesa (la caja, con la #98) y Gestión lista
 --       aparte los clientes nuevos con el mismo teléfono
+--   E5  «Vende más que ayer» y «…que tu promedio» sin ventas en la semana anterior
 --   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -161,6 +162,37 @@ select prueba.ok((select count(*) from jsonb_array_elements(:'mt'::jsonb) g wher
 set role authenticated;
 select prueba.falla('select public.gestion_clientes_mismo_telefono()', 'Sin permiso', 'E4: la tablet no ve esa lista');
 reset role;
+
+-- ---------------------------------------------------------------- E5) «Vende más que ayer» sin ventas en la semana anterior
+-- Más adelante: Sol vendió Ref 40 hace 10 días y Ref 60 hace 20 (nada en los 7 días anteriores); Rin vendió Ref 30 ayer;
+-- Luz no vendió nada en los últimos 28 días. Las tres venden Ref 8 ese día.
+select (:'hoy'::date + 200) as f5 \gset
+select pg_temp.pedido(:sol, pg_temp.a_las(:'f5'::date - 10, 13), array['Teuchi'], 40), pg_temp.pedido(:sol, pg_temp.a_las(:'f5'::date - 20, 13), array['Teuchi'], 60),
+       pg_temp.pedido(:rin, pg_temp.a_las(:'f5'::date - 1, 13), array['Teuchi'], 30), pg_temp.pedido(:luz, pg_temp.a_las(:'f5'::date - 40, 13), array['Teuchi'], 50) \gset x_
+select count(pg_temp.pedido(e, pg_temp.a_las(:'f5', 13), array['Teuchi'], 8)) from unnest(array[:sol, :rin, :luz]::bigint[]) e \gset x_
+select prueba.ok(public.mis_medir(:sol, :'f5', 'vs_ayer', '{}') = '{"actual": 8, "meta": 50.01}'::jsonb
+  and public.mis_medir(:sol, :'f5', 'vs_semana', '{}') = '{"actual": 8, "meta": 50.01}'::jsonb,
+  'E5: sin ventas en los 7 días anteriores, «Vende más que ayer» y «Vende más que tu promedio» comparan con su promedio de los últimos 28 días (Ref 50; antes la meta era Ref 0,01): meta '
+  || (public.mis_medir(:sol, :'f5', 'vs_ayer', '{}') ->> 'meta'));
+select prueba.ok(public.mis_medir(:rin, :'f5', 'vs_ayer', '{}') = '{"actual": 8, "meta": 30.01}'::jsonb,
+  'E5: con ventas en la semana, sigue comparando con el último día en que vendió (Ref 30)');
+select prueba.ok(public.mis_medir(:luz, :'f5', 'vs_ayer', '{}') = '{"actual": 8, "meta": null}'::jsonb
+  and public.mis_medir(:luz, :'f5', 'vs_semana', '{}') = '{"actual": 8, "meta": null}'::jsonb,
+  'E5: sin ventas en los últimos 28 días no hay con qué comparar: ese día no se pueden cumplir (sin meta)');
+-- Las misiones del día son del grupo: hoy le tocan a Zoe, que nunca vendió y hoy vende Ref 8
+delete from public.mis_dia where fecha = :'hoy' and grupo = 'meseras';
+insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos) values
+  (:'hoy', 'meseras', 1, 'Vende $5000 en el turno', 'ventas', '{"monto": 5000}', 1),
+  (:'hoy', 'meseras', 2, 'Vende más que tu promedio de la semana pasada', 'vs_semana', '{}', 2),
+  (:'hoy', 'meseras', 3, 'Vende más que ayer', 'vs_ayer', '{}', 3);
+select pg_temp.pedido(:zoe, pg_temp.a_las(:'hoy', 0.2), array['Teuchi'], 8) \gset x_
+set role authenticated;
+select public.mis_estado(:zoe, '6107') as ez \gset
+reset role;
+select prueba.ok(not exists (select 1 from public.mis_logros where employee_id = :zoe and fecha = :'hoy')
+  and (select bool_and(m ->> 'meta' is null and (m ->> 'actual')::numeric = 8 and not (m ->> 'hecha')::boolean)
+       from jsonb_array_elements(:'ez'::jsonb -> 'misiones') m where m ->> 'tipo' in ('vs_ayer', 'vs_semana')),
+  'E5: Zoe (sin ventas antes) no gana las 2 misiones por vender Ref 8 y su tablet las ve sin meta (antes ganaba 5 puntos)');
 
 -- ---------------------------------------------------------------- supabase/datos-aud-juegos.sql: una sola vez en producción
 -- Una base con lo de antes (como estaba en producción lo que cambia cada arreglo)

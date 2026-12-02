@@ -433,13 +433,22 @@ begin
     select coalesce((select c.monto from public.mis_comandas(p_emp, p_fecha) c order by c.cerrada limit 1), 0) into a; m := v_monto;
   when 'platos_comanda' then
     select count(*) into a from public.mis_comandas(p_emp, p_fecha) c where c.platos >= coalesce((p_params ->> 'platos')::numeric, 1);
-  when 'vs_ayer' then
-    -- el último día anterior en que vendió algo (máximo una semana atrás)
-    select z.v into previo from (select g, public.mis_venta_dia(p_emp, p_fecha - g) v from generate_series(1, 7) g) z where z.v > 0 order by z.g limit 1;
-    a := public.mis_venta_dia(p_emp, p_fecha); m := coalesce(previo, 0) + 0.01;
-  when 'vs_semana' then
-    select avg(v) into previo from (select public.mis_venta_dia(p_emp, p_fecha - g) v from generate_series(1, 7) g) z where v > 0;
-    a := public.mis_venta_dia(p_emp, p_fecha); m := round(coalesce(previo, 0), 2) + 0.01;
+  when 'vs_ayer', 'vs_semana' then
+    -- «ayer»: el último día anterior en que vendió algo (máximo una semana atrás); «la semana»: el promedio de los días que
+    -- vendió en los 7 anteriores. Si en esos 7 días no vendió nada (nueva o volviendo de días libres), se compara con su
+    -- promedio de los días que vendió en los últimos 28; si tampoco vendió, no hay con qué comparar y ese día no se puede
+    -- cumplir: la meta queda vacía, «sin avance» (antes la meta era Ref 0,01 y se regalaba; auditoría 30/11, E5).
+    -- Las misiones son del grupo y del día, así que esto se resuelve aquí, en la medición.
+    if p_tipo = 'vs_ayer' then
+      select z.v into previo from (select g, public.mis_venta_dia(p_emp, p_fecha - g) v from generate_series(1, 7) g) z where z.v > 0 order by z.g limit 1;
+    else
+      select avg(v) into previo from (select public.mis_venta_dia(p_emp, p_fecha - g) v from generate_series(1, 7) g) z where v > 0;
+    end if;
+    if previo is null then
+      select avg(z.v) into previo from (select r.fecha, sum(r.monto) v from public.mis_items_rango(p_emp, p_fecha - 28, p_fecha - 1) r group by r.fecha) z
+      where z.v > 0;
+    end if;
+    a := public.mis_venta_dia(p_emp, p_fecha); m := round(previo, 2) + 0.01;
   when 'top_ventas' then
     a := public.mis_venta_dia(p_emp, p_fecha);
     select coalesce(max(public.mis_venta_dia(e.id, p_fecha)), 0) into m from public.employees e where public.mis_juega(e.id) and e.id <> p_emp;
