@@ -5,6 +5,7 @@
 --   E4  la #61 es de las meseras, cada cliente nuevo cuenta para quien abrió la mesa (la caja, con la #98) y Gestión lista
 --       aparte los clientes nuevos con el mismo teléfono
 --   E5  «Vende más que ayer» y «…que tu promedio» sin ventas en la semana anterior
+--   E6  el Top maid sin las misiones de cartas · E7 empates en el Top maid
 --   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -193,6 +194,39 @@ select prueba.ok(not exists (select 1 from public.mis_logros where employee_id =
   and (select bool_and(m ->> 'meta' is null and (m ->> 'actual')::numeric = 8 and not (m ->> 'hecha')::boolean)
        from jsonb_array_elements(:'ez'::jsonb -> 'misiones') m where m ->> 'tipo' in ('vs_ayer', 'vs_semana')),
   'E5: Zoe (sin ventas antes) no gana las 2 misiones por vender Ref 8 y su tablet las ve sin meta (antes ganaba 5 puntos)');
+
+-- ---------------------------------------------------------------- E6) El Top maid cuenta solo las misiones del día
+-- Un mes más adelante: Rin cumplió sus 3 misiones del día (1 + 2 + 3) y la extra (1), y 3 de cartas (Libreta 1, Cuaderno 3,
+-- Galleta 5: lugares 11, 13 y 15); Zoe, 8 puntos de misiones del día
+select date_trunc('month', :'hoy'::date + 70)::date as m6 \gset
+insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos, visto) values
+  (:rin, :'m6', 1, 'x', 1, true), (:rin, :'m6', 2, 'x', 2, true), (:rin, :'m6', 3, 'x', 3, true), (:rin, :'m6', 0, 'x', 1, true),
+  (:rin, :'m6', 11, 'x', 1, true), (:rin, :'m6', 13, 'x', 3, true), (:rin, :'m6', 15, 'x', 5, true),
+  (:zoe, :'m6', 1, 'x', 2, true), (:zoe, :'m6'::date + 1, 3, 'x', 3, true), (:zoe, :'m6'::date + 2, 3, 'x', 3, true);
+select prueba.ok((select string_agg(nombre || ':' || puntos || ':' || puesto, ',' order by puesto) from public.mis_ranking_filas(:'m6')) = 'Zoe:8:1,Rin:7:2',
+  'E6: el Top maid cuenta solo las misiones del día y la extra (Rin 7), no las que se compran con cartas (antes Rin 16 y primera): '
+  || (select string_agg(nombre || ':' || puntos, ',' order by puesto) from public.mis_ranking_filas(:'m6')));
+
+-- ---------------------------------------------------------------- E7) Empates en el Top maid
+-- Otro mes: Mei 10, Nami 6, Luz 6, Sol 3 y Rin 1. Con empate en el 2.º puesto, la siguiente queda 3.ª y cobra su premio
+select date_trunc('month', :'hoy'::date + 130)::date as m7, (date_trunc('month', :'hoy'::date + 130) + interval '1 month')::date as d7 \gset
+insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos, visto) values
+  (:mei, :'m7', 1, 'x', 10, true), (:nami, :'m7', 1, 'x', 6, true), (:luz, :'m7', 1, 'x', 6, true), (:sol, :'m7', 1, 'x', 3, true), (:rin, :'m7', 1, 'x', 1, true);
+select prueba.ok((select string_agg(nombre || ':' || puesto, ',' order by puesto, nombre) from public.mis_ranking_filas(:'m7')) = 'Mei:1,Luz:2,Nami:2,Sol:3,Rin:4',
+  'E7: con empate las dos comparten el 2.º puesto y la siguiente queda 3.ª (antes 4.ª): '
+  || (select string_agg(nombre || ':' || puesto, ',' order by puesto, nombre) from public.mis_ranking_filas(:'m7')));
+-- El reparto al empezar el mes siguiente (sin cajas abiertas de ese mes)
+delete from public.pos_kv where key = 'top_maid';
+delete from public.mis_pendientes;
+set local session_replication_role = replica;
+update public.pos_sessions set status = 'cerrada', closed_by = :kai, closed_at = now() where status = 'abierta';
+set local session_replication_role = origin;
+select public.mis_top_revisar(:'d7');
+select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',' order by puesto, nombre) from public.mis_top_premios where mes = :'m7')
+                 = 'Mei:1:10,Luz:2:6,Nami:2:6,Sol:3:3'
+  and (select sum(delta) from public.mis_puntos where motivo = 'top_maid' and employee_id = :sol) = 3,
+  'E7: el reparto da +10 a la 1.ª, +6 a cada una de las empatadas en el 2.º y +3 a la siguiente (antes la 3.ª no cobraba)');
+insert into public.pos_sessions (opened_by) values (:kai);   -- la caja de hoy, para lo que sigue
 
 -- ---------------------------------------------------------------- supabase/datos-aud-juegos.sql: una sola vez en producción
 -- Una base con lo de antes (como estaba en producción lo que cambia cada arreglo)

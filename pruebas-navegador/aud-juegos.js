@@ -4,6 +4,8 @@
 //  E11 los niveles de estrellas (3, 8, 15, 30 y 50) y el sorteo de cartas de su nivel o del siguiente
 //  E4  Gestión › Clientes lista aparte los clientes nuevos con el mismo teléfono creados el mismo día (no se unen)
 //  E5  «Vende más que ayer» sin ventas de antes para comparar: «Hoy no cuenta», sin barra
+//  E6  el Top maid dice que cuentan las misiones del día (no las extra de las cartas)
+//  E7  con empate, las empatadas van juntas en su escalón con «2.ª (empate)» y la siguiente queda 3.ª
 // Uso: node pruebas-navegador/aud-juegos.js
 //   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
 //   <ID>-antes.png con lo que esa copia muestra (lo que mandaba la base de antes), sin revisar nada.
@@ -70,6 +72,31 @@ const carta=async(p,id)=>{
 
 (async()=>{await new Promise(r=>srv.listen(PORT,r));const b=await chromium.launch();
 try{
+// ---------------------------------------------------------------- E7 y E6: el Top maid con empate en el 2.º puesto
+{
+  const rk=[{puesto:1,nombre:"Nami",puntos:34,yo:false,estrellas:12},{puesto:2,nombre:"Mei",puntos:20,yo:true,estrellas:7},
+            {puesto:2,nombre:"Luz",puntos:20,yo:false,estrellas:3},{puesto:ANTES?4:3,nombre:"Sol",puntos:9,yo:false,estrellas:1},
+            {puesto:ANTES?5:4,nombre:"Rin",puntos:4,yo:false,estrellas:0}];
+  const {ctx,p,err}=await tablet(b,{nombre:"Mei",ranking:rk,estrellas:est(7,3,1)});
+  await perfil(p,"top");
+  await foto(p,"E7");
+  const nums=await p.$$eval("#perfilBody svg.olimpo .ol-num",l=>l.map(x=>x.textContent));
+  const noms=await p.$$eval("#perfilBody svg.olimpo .ol-nombre",l=>l.map(x=>x.textContent));
+  const pts=await p.$$eval("#perfilBody svg.olimpo .ol-pts",l=>l.map(x=>x.textContent));
+  ok(nums.join("|")==="2.ª (EMPATE)|III|I"&&noms.join("|")==="MEI · LUZ|SOL|NAMI"&&pts.join("|")==="20 PTS CADA UNA|9 PTS · ⭐1|34 PTS · ⭐12",
+    "E7: las empatadas en el 2.º van juntas en su escalón con «2.ª (EMPATE)» y Sol queda en el escalón de bronce ("+nums.join(", ")+" / "+noms.join(", ")+" / "+pts.join(", ")+")");
+  ok(/4\.º\s*Rin\s*4 pts/.test(await texto(p,"#perfilBody .olimpo-resto"))&&!/Sol/.test(await texto(p,"#perfilBody .olimpo-resto"))&&await p.locator("#perfilBody svg.olimpo .ol-tu").count()===1,
+    "E7: en las tablillas sigue Rin, 4.ª (y «TÚ» sobre el escalón de las empatadas)");
+  const aria=await p.getAttribute("#perfilBody svg.olimpo","aria-label");
+  ok(/2\.ª \(empate\) Mei y Luz con 20 puntos/.test(aria)&&/3\.ª Sol con 9 puntos/.test(aria),"E7: el lector de pantalla dice «2.ª (empate) Mei y Luz» y «3.ª Sol» ("+aria+")");
+  const nota=await texto(p,"#perfilBody .olimpo-caja > .olimpo-nota:last-child");
+  ok(/si empatan, cada una cobra el premio de su puesto/.test(nota)&&/misiones del día \(no los de los juegos ni los de las misiones extra de las cartas\)/.test(nota),
+    "E6/E7: la nota dice que con empate cada una cobra su premio y que cuentan las misiones del día, no las extra de las cartas");
+  await p.evaluate(()=>{const n=document.querySelector("#perfilBody .olimpo-caja > .olimpo-nota:last-child");n.scrollIntoView({block:"end"});});await p.waitForTimeout(200);
+  await foto(p,"E6");
+  ok(err.length===0,"E7: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
+  await ctx.close();
+}
 // ---------------------------------------------------------------- E3: los regalos de los niveles altos piden 30 días trabajados
 // Lo que mandaba la base de antes: 104 estrellas fabricadas con el QR, nivel 5 y su premio gratis y premio extra; ahora,
 // con el tope de 2 por día, 52 estrellas (nivel 5 con los niveles nuevos) pero 12 días trabajados

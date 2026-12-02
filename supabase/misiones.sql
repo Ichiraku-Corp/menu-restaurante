@@ -851,15 +851,19 @@ begin
   return true;
 end $$;
 
--- Top maid del mes (pedido de Edgar, 24/11): las meseras que juegan, ordenadas por los puntos que ganaron con misiones
--- en el mes (por el día de la misión). No cuentan los juegos (son suerte) ni se resta lo que gastaron en la tienda.
--- Las cajeras no entran. Con empate, el mismo puesto.
+-- Top maid del mes (pedido de Edgar, 24/11): las meseras que juegan, ordenadas por los puntos que ganaron con las misiones
+-- del día en el mes (por el día de la misión; la que cambió con la Comandera o eligió con la Carta del menú va en el lugar
+-- de la del día). No cuentan las misiones extra que se compran con cartas (lugares 11 a 15 en mis_logros; auditoría
+-- 30/11, E6), los juegos (son suerte) ni se resta lo que gastaron en la tienda. Las cajeras no entran.
+-- Con empate, el mismo puesto, y la siguiente queda en el puesto siguiente (1, 2, 2, 3) y cobra su premio (auditoría
+-- 30/11, E7: con rank() quedaba 4.ª y no cobraba el de la 3.ª).
 create or replace function public.mis_ranking_filas(p_fecha date)
 returns table (employee_id bigint, nombre text, puntos int, puesto int)
 language sql stable security definer set search_path = public as $$
-  select e.id, public.pos_emp_name(e.id), sum(l.puntos)::int, (rank() over (order by sum(l.puntos) desc))::int
+  select e.id, public.pos_emp_name(e.id), sum(l.puntos)::int, (dense_rank() over (order by sum(l.puntos) desc))::int
   from public.mis_logros l join public.employees e on e.id = l.employee_id
   where l.fecha >= date_trunc('month', p_fecha)::date and l.fecha < (date_trunc('month', p_fecha) + interval '1 month')::date
+    and l.nivel <= 3
     and public.mis_juega(e.id) and public.mis_grupo(e.id) = 'meseras'
   group by e.id
   having sum(l.puntos) > 0
@@ -880,7 +884,8 @@ $$;
 
 -- Premio del Top maid (Edgar, 24/11): al empezar un mes, las 3 primeras del mes anterior ganan puntos extra para la tienda
 -- (+10, +6 y +3; se cambian en pos_kv 'misiones' → premios_top). Se reparte una sola vez, la primera vez que una tablet
--- revisa las misiones en el mes nuevo. Con empate, cada una gana el premio de su puesto. Queda como historia del Top maid.
+-- revisa las misiones en el mes nuevo. Con empate, cada una gana el premio de su puesto y la siguiente, el del puesto
+-- siguiente (mis_ranking_filas: 1, 2, 2, 3). Queda como historia del Top maid.
 create table if not exists public.mis_top_premios (
   id          bigserial primary key,
   mes         date not null,
