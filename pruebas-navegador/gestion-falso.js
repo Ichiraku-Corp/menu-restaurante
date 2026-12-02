@@ -49,7 +49,7 @@
   // Tablas «vivas»: lo que se inserta o borra queda (para recorrer la nómina como en la base real)
   var LIVE = { payroll_adjustments: 1, payroll_payments: 1, kitchen_stations: 1 }, nextId = 100;
   function builder(t) {
-    var rows = (G.tables[t] || []).slice(), b = {}, filt = [], del = false;
+    var rows = (G.tables[t] || []).slice(), b = {}, filt = [], del = false, borra = false;
     ["select", "order", "neq", "gte", "lte", "lt", "gt", "in", "limit", "is", "not", "or", "single", "maybeSingle"].forEach(function (m) { b[m] = function () { return b; }; });
     b.eq = function (k, v) { filt.push([k, v]); return b; };
     b.range = function (a, z) { rows = rows.slice(a, z + 1); return b; };
@@ -57,8 +57,11 @@
       G.calls.push({ table: t, op: m, value: v });
       if (LIVE[t] && m === "insert") [].concat(v).forEach(function (r) { G.tables[t].push(Object.assign({ id: ++nextId, created_at: new Date().toISOString() }, r)); });
       if (LIVE[t] && m === "delete") del = true;
+      if (m === "delete") borra = true;
       rows = []; return b; }; });
     b.then = function (ok, ko) {
+      // window.__REFUSE = { tabla: "mensaje" }: la base no deja borrar (p. ej. un empleado con historial)
+      if (borra && window.__REFUSE && window.__REFUSE[t]) { del = borra = false; return Promise.resolve({ data: null, error: { message: window.__REFUSE[t] } }).then(ok, ko); }
       if (del) { del = false; G.tables[t] = G.tables[t].filter(function (r) { return !filt.every(function (f) { return String(r[f[0]]) === String(f[1]); }); }); }
       var ms = window.__DELAY && window.__DELAY[t];
       if (ms) return new Promise(function (r) { setTimeout(r, ms); }).then(function () { return res(rows); }).then(ok, ko);

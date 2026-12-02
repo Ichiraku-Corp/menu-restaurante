@@ -397,6 +397,54 @@ drop trigger if exists pos_delivery_customer on public.pos_orders;
 create trigger pos_delivery_customer before insert or update of phone, address on public.pos_orders
   for each row execute function public.pos_delivery_customer();
 
+-- ---------------------------------------------------------------- Borrar fichas y platos sin perder historia (auditoría del 30/11)
+-- Una ficha con cuenta, marcas, faltas, pagos o liquidaciones no se elimina (con ella se borraba lo que debía y su historial):
+-- se desactiva con su fecha de salida (G10). Una ficha creada por error, sin nada de eso, sí se elimina.
+create or replace function public.emp_no_borrar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare q text[] := '{}'; n bigint; saldo numeric;
+begin
+  select count(*), coalesce(sum(amount_ref), 0) into n, saldo from public.pos_tab_moves where employee_id = old.id;
+  if n > 0 then
+    q := q || ('movimientos en su cuenta (' || case when saldo > 0.004 then 'debe Ref ' || public.pos_money(saldo)
+                                                     when saldo < -0.004 then 'a favor Ref ' || public.pos_money(-saldo) else 'saldo en cero' end || ')');
+  end if;
+  select count(*) into n from public.attendance_events where employee_id = old.id;
+  if n > 0 then q := q || ('marcas de asistencia (' || n || ')'); end if;
+  if to_regclass('public.payroll_adjustments') is not null then
+    select count(*) into n from public.payroll_adjustments where employee_id = old.id;
+    if n > 0 then q := q || ('faltas, extras o bonos en la nómina (' || n || ')'); end if;
+    select count(*) into n from public.payroll_payments where employee_id = old.id;
+    if n > 0 then q := q || ('quincenas pagadas (' || n || ')'); end if;
+  end if;
+  select count(*) into n from public.svc_lines where employee_id = old.id;
+  if n > 0 then q := q || ('liquidaciones del servicio (' || n || ')'); end if;
+  if cardinality(q) > 0 then
+    raise exception 'No se puede eliminar a %: tiene %. Quita «Activo» y pon su fecha de salida: así se guarda su historial.', old.name, array_to_string(q, ', ');
+  end if;
+  return old;
+end $$;
+drop trigger if exists emp_no_borrar on public.employees;
+create trigger emp_no_borrar before delete on public.employees for each row execute function public.emp_no_borrar();
+
+-- Un plato con receta o ventas no se elimina (G15): con él se borraba su receta y las ventas de los meses pasados perdían su
+-- costo (la ganancia de entonces salía mejor de lo que fue). Se marca «Agotado». Uno sin receta ni ventas sí se elimina.
+create or replace function public.plato_no_borrar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare q text[] := '{}';
+begin
+  if exists (select 1 from public.recipe_items where dish_id = old.id) then q := q || 'receta'::text; end if;
+  if exists (select 1 from public.sales_items where dish_id = old.id) or exists (select 1 from public.pos_items where dish_id = old.id)
+     or exists (select 1 from public.historic_product_sales where dish_id = old.id) then q := q || 'ventas'::text; end if;
+  if cardinality(q) > 0 then
+    raise exception '«%» tiene %: si se elimina, sus ventas pasadas pierden el costo. Márcalo «Agotado» para que no se venda.', old.name, array_to_string(q, ' y ');
+  end if;
+  return old;
+end $$;
+drop trigger if exists plato_no_borrar on public.dishes;
+create trigger plato_no_borrar before delete on public.dishes for each row execute function public.plato_no_borrar();
+revoke execute on function public.emp_no_borrar(), public.plato_no_borrar() from anon, public, authenticated;
+
 do $$
 declare f text;
 begin

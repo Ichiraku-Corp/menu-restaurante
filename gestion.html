@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Ip5swFC44NuxCVCk43n9gm4t13JGgfc3zhrs7rLJBP0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-WPv7xrkwwObF7nVB275+RqnODPn9JO6pEEZTEFbWNxQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -1838,7 +1838,7 @@
       .catch(function (er) { if (form !== cfg) return fail(er); dlgBusy(false); $("dlgErr").textContent = er.message || String(er); });
   });
   $("dlgDelete").addEventListener("click", function () {
-    if ($("dlgDelete").disabled || !confirm("¿Eliminar definitivamente?")) return;
+    if ($("dlgDelete").disabled || !confirm(form.confirmDelete || "¿Eliminar definitivamente?")) return;
     var cfg = form;
     dlgBusy(true);
     form.onDelete().then(function () { if (form !== cfg) return refresh(); dlgBusy(false); $("dlg").close(); toast("Eliminado"); return refresh(); }).catch(function (er) {
@@ -3220,12 +3220,23 @@
       $("plDlg").close(); toast("Guardado: " + row.name); return refresh();
     }).catch(fail).then(function () { $("plSave").disabled = false; });
   });
+  // Un plato con receta o ventas no se elimina: se marca «Agotado» (si no, su receta desaparece y las ventas pasadas pierden
+  // su costo; auditoría del 30/11, G15). La base lo frena igual si tiene ventas que aquí no se ven.
   $("plDelete").addEventListener("click", function () {
-    var d = PL.editing; if (!d || !confirm("¿Eliminar «" + d.name + "» de la carta?")) return;
+    var d = PL.editing; if (!d) return;
+    var agotar = function () { return q(sb.from("dishes").update({ available: false }).eq("id", d.id)).then(function () { $("plDlg").close(); toast(d.name + ": agotado"); return refresh(); }); };
+    if (S.items.some(function (l) { return l.dish_id === d.id; })) {
+      if (confirm("«" + d.name + "» tiene receta: si se elimina, sus ventas pasadas pierden el costo y la ganancia de esos meses sale mejor de lo que fue. ¿Lo marco «Agotado» en vez de eliminarlo?")) agotar().catch(fail);
+      return;
+    }
+    if (!confirm("¿Eliminar «" + d.name + "» de la carta? Si ya se vendió, mejor márcalo «Agotado».")) return;
     q(sb.from("dishes").delete().eq("id", d.id)).then(function () {
       var p = plStoragePath(d.photo_url); if (p) sb.storage.from(BUCKET).remove([p]);
       $("plDlg").close(); toast("Eliminado: " + d.name); return refresh();
-    }).catch(fail);
+    }).catch(function (er) {
+      if (/Agotado/.test(er && er.message || "") && confirm(er.message + " ¿Lo marco «Agotado»?")) return agotar().catch(fail);
+      fail(er);
+    });
   });
   // Botones rápidos de etiquetas: añaden o quitan la etiqueta del campo de texto
   function plTagList() { return $("plTags").value.split(",").map(function (t) { return t.trim(); }).filter(Boolean); }

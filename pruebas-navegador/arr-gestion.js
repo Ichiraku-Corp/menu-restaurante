@@ -214,6 +214,39 @@ async function caso(browser, extra, hora, fn) {
         ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
       });
     }
+
+    // ================================================================ Auditoría del 30/11 (G1–G15). Hoy: martes 1/12, día de pago
+    const PAGO = "2026-12-01T10:00:00-04:00";
+    const quincena = (page, ym, half) => page.evaluate(([ym, half]) => {
+      const m = document.getElementById("nomMonth"), h = document.getElementById("nomHalf");
+      m.value = ym; m.dispatchEvent(new Event("change")); h.value = half; h.dispatchEvent(new Event("change"));
+    }, [ym, half]);
+    const quiero = (id) => !process.env.CASOS || process.env.CASOS.split(",").includes(id);
+    const emp = (o) => Object.assign({ area_id: null, monthly_extra: 0, active: true, job_title: "Mesonera" }, o);
+
+    // ---- G10 y G15: eliminar a un empleado o un plato con historia
+    if (quiero("G10")) {
+      const extra = "window.__REFUSE = { employees: 'No se puede eliminar a Kai: tiene movimientos en su cuenta (debe Ref 30,00). Quita «Activo» y pon su fecha de salida.' };" +
+        "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 111, name: "Kai", job_title: "Mesonero", pay_quincena: 150 })]) + "; };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        const dlgs = []; page.removeAllListeners("dialog"); page.on("dialog", (d) => { dlgs.push(d.message()); d.accept().catch(() => {}); });
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await page.waitForTimeout(500);
+        await page.locator("#empList tr", { hasText: "Kai" }).first().locator("td").nth(1).click(); await page.waitForSelector("#dlg[open]");
+        await page.click("#dlgDelete"); await page.waitForTimeout(500);
+        ok(/fecha de salida/.test(dlgs.join(" ")) && /No se puede eliminar a Kai/.test(await page.textContent("#dlgErr")),
+          "G10: antes de eliminar dice que solo se puede sin historial y, si la base lo frena, muestra por qué (" + dlgs.join(" | ").slice(0, 120) + ")");
+        // Un plato con receta: ofrece «Agotado» en vez de borrarlo
+        await page.click("#dlgCancel"); dlgs.length = 0;
+        await page.click('#secs [data-sec="carta"]'); await tab(page, "platos"); await page.waitForTimeout(400);
+        await page.locator("#plList .dish-row", { hasText: "Gyozas" }).first().locator("button.edit").click(); await page.waitForSelector("#plDlg[open]");
+        await page.click("#plDelete"); await page.waitForTimeout(500);
+        const del = await llamadas(page, 'function (c) { return c.table === "dishes" && c.op === "delete"; }');
+        const agot = await llamadas(page, 'function (c) { return c.table === "dishes" && c.op === "update" && c.value.available === false; }');
+        ok(/Agotado/.test(dlgs.join(" ")) && del.length === 0 && agot.length === 1, "G15: un plato con receta no se elimina: se marca «Agotado» (" + dlgs.join(" | ").slice(0, 120) + ")");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
   } catch (e) {
     fallos++; console.log("FALLÓ: " + (e && e.stack || e));
   } finally {
