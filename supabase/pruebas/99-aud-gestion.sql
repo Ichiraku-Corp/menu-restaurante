@@ -302,4 +302,50 @@ delete from public.dishes where id = :nada;
 select prueba.ok(not exists (select 1 from public.dishes where id = :nada), 'un plato sin receta ni ventas sí se elimina');
 rollback;
 
+-- ================================================================ datos-aud-gestion.sql: fechas de salida, descuentos que nunca se aplicaron y daños del borrador
+begin;
+delete from public.pos_kv where key = 'aud_gestion';
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+-- Dos personas que se desactivaron hoy sin cobrar la quincena: Kai marcó asistencia hasta hace 5 días; Zoe no usa la tablet
+insert into public.employees (name, job_title, pay_quincena) values ('Kai', 'Mesonero', 150) returning id as kai \gset
+insert into public.employees (name, job_title, pay_quincena) values ('Zoe', 'Mesonera', 150) returning id as zoe \gset
+insert into public.attendance_events (employee_id, event_time, kind, source)
+  values (:kai, ((:'hoy'::date - 6) + time '12:00') at time zone 'America/Caracas', 'in', 'prueba'),
+         (:kai, ((:'hoy'::date - 5) + time '12:00') at time zone 'America/Caracas', 'in', 'prueba');
+update public.employees set active = false where id in (:kai, :zoe);
+-- Un descuento que llegó después de pagar la quincena (antes solo salía «cambió») y uno de alguien sin quincena
+insert into public.employees (name, job_title, pay_quincena) values ('Mei', 'Maid', 150) returning id as mei \gset
+select public.gestion_nomina_pagar(:mei, :'qhoy', 150) \g /dev/null
+-- (así quedaban antes: sin quincena elegida; se anotan como ajuste y se pasan a «A la quincena» para no pasar por la regla nueva)
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by) values (:mei, 'consumo', 10, 'Almuerzo', 'prueba'), (:mei, 'ajuste', -10, 'Pasa a la quincena', 'prueba');
+update public.pos_tab_moves set kind = 'descuento_nomina', period = null, created_at = now() + interval '1 second' where employee_id = :mei and kind = 'ajuste';
+insert into public.employees (name, job_title, pay_quincena, active) values ('Rin', 'Cocinero', 150, false) returning id as rin \gset
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by) values (:rin, 'consumo', 12, 'Almuerzo', 'prueba'), (:rin, 'ajuste', -12, 'Pasa a la quincena', 'prueba');
+update public.pos_tab_moves set kind = 'descuento_nomina', period = null where employee_id = :rin and kind = 'ajuste';
+-- Una quincena pagada en Ref 0 con descuentos de más (antes se perdían)
+insert into public.employees (name, job_title, pay_quincena) values ('Sol', 'Mesonera', 100) returning id as sol \gset
+insert into public.payroll_adjustments (employee_id, period, kind, amount_ref, reason) values (:sol, '2026-11-01', 'descuento', 130, 'Adelanto grande');
+insert into public.payroll_payments (employee_id, period, amount_ref) values (:sol, '2026-11-01', 0);
+-- Daños escritos en el borrador de la liquidación (ahora van a la cuenta)
+insert into public.employees (name, job_title, pay_quincena) values ('Nami', 'Mesonera', 150) returning id as nami \gset
+delete from public.svc_months where month = '2025-07-01';
+insert into public.svc_months (month) values ('2025-07-01');
+insert into public.svc_lines (month, kind, employee_id, label, pct, damages) values ('2025-07-01', 'persona', :nami, 'Nami', 5, 12);
+\ir ../datos-aud-gestion.sql
+select prueba.ok((select end_date from public.employees where id = :kai) = :'hoy'::date - 5 and (select end_date from public.employees where id = :zoe) = :'hoy'::date - 1,
+  'G2: a quien ya estaba inactivo se le pone de salida su última marca (Kai) o el día antes de desactivarlo (Zoe)');
+select prueba.ok(exists (select 1 from jsonb_array_elements(public.gestion_nomina(:'hoy'::date - 1) -> 'filas') f where (f ->> 'employee_id')::bigint = :zoe and (f ->> 'trabaja')::boolean),
+  'G2: y siguen en la quincena en que se fueron, con su «Pagar»');
+select prueba.ok((select voided_at is not null from public.pos_tab_moves where employee_id = :mei and kind = 'descuento_nomina') and public.pos_tab_balance(:mei) = 10
+             and (select voided_at is not null from public.pos_tab_moves where employee_id = :rin and kind = 'descuento_nomina') and public.pos_tab_balance(:rin) = 12,
+  'G3: los descuentos que nunca se aplicaron (llegaron con la quincena pagada o sin quincena) vuelven a la cuenta como deuda');
+select prueba.ok(public.pos_tab_balance(:sol) = 30, 'G3: lo que no alcanzó en una quincena ya pagada (Ref 30) vuelve a su cuenta');
+select prueba.ok(public.pos_tab_balance(:nami) = 12 and (select damages from public.svc_lines where month = '2025-07-01' and employee_id = :nami) = 0,
+  'G14: los daños escritos en el borrador del servicio pasan a la cuenta del empleado');
+select pos_tab_balance(:sol) + pos_tab_balance(:nami) + pos_tab_balance(:mei) as antes \gset
+\ir ../datos-aud-gestion.sql
+select prueba.ok(public.pos_tab_balance(:sol) + public.pos_tab_balance(:nami) + public.pos_tab_balance(:mei) = :antes, 'correrlo otra vez no cambia nada');
+rollback;
+select set_config('request.jwt.claims', '', false) \g /dev/null
+
 \echo 'TODAS LAS PRUEBAS DE LA AUDITORÍA DE GESTIÓN PASARON'
