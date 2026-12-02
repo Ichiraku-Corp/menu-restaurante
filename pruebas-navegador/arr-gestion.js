@@ -307,6 +307,30 @@ async function caso(browser, extra, hora, fn) {
       });
     }
 
+    // ---- G5, G7 y G8: el mes en curso no se liquida; «+ Persona»; quien se fue queda marcado
+    if (quiero("G5")) {
+      const lineas = (st) => [{ id: 1, kind: "gasto", label: "Alcaldía", pct: 20 }, { id: 2, kind: "persona", employee_id: 81, label: "Kai", alias: "Kai", active: false, salio: "2026-11-25", pct: 10, debt_now: 0 },
+                              { id: 3, kind: "persona", employee_id: 82, label: "Nami", alias: "Nami", active: true, pct: 10, debt_now: 0 }];
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 81, name: "Kai", pay_quincena: 150, active: false, end_date: "2026-11-25" }),
+        emp({ id: 82, name: "Nami", pay_quincena: 150 }), emp({ id: 83, name: "Sol", pay_quincena: 150, start_date: "2026-11-28" })]) + "; };" +
+        "window.__RPC = { svc_month: function (a) { return { month: a.p_month, info: { status: 'borrador', rate: 100, max_from_bonus: 40 }, service_pos: 500, tips_pos: 0, service_hist: 0," +
+        " lines: " + JSON.stringify(lineas()) + ", employees: [{ id: 81, name: 'Kai', active: false }, { id: 82, name: 'Nami', active: true }, { id: 83, name: 'Sol', active: true }] }; } };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "servicio"); await page.waitForTimeout(400);
+        await page.evaluate(() => { const m = document.getElementById("svcMonth"); m.value = "2026-12"; m.dispatchEvent(new Event("change")); }); await page.waitForTimeout(500);
+        ok(!(await page.isVisible("#svcClose")) && /cuando termine el mes/.test(await page.textContent("#svcActions")), "G5: diciembre (en curso) no se puede liquidar: dice que se liquida cuando termine");
+        await page.evaluate(() => { const m = document.getElementById("svcMonth"); m.value = "2026-11"; m.dispatchEvent(new Event("change")); }); await page.waitForTimeout(500);
+        ok(await page.isVisible("#svcClose"), "noviembre (ya terminó) sí se liquida");
+        const kai = await page.locator("#svcPersonas tr", { hasText: "Kai" }).first().textContent();
+        ok(/salió el 25\/11/.test(kai), "G8: quien se fue después de abrir el mes queda marcado (salió el 25/11)");
+        ok(await page.isVisible("#svcAddPersona"), "G8: hay «+ Persona»");
+        await page.click("#svcAddPersona"); await page.waitForSelector("#dlg[open]");
+        await page.selectOption("#f_employee_id", "83"); await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(300);
+        ok(/Sol/.test(await page.textContent("#svcPersonas")), "G8: «+ Persona» agrega a quien faltaba (Sol) con 0 %");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
     // ---- G6 y G14: en Cuentas se anula un movimiento con su motivo, el ajuste resta y daños y adelantos van ahí
     if (quiero("G6")) {
       const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 91, name: "Luz", pay_quincena: 150 })]) +
@@ -421,6 +445,23 @@ async function caso(browser, extra, hora, fn) {
       });
     }
 
+    // ---- G13: los porcentajes del servicio sin guardar no se pierden al guardar o recargar otra cosa
+    if (quiero("G13")) {
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 121, name: "Nami", pay_quincena: 150 })]) + "; };" +
+        "window.__RPC = { svc_month: function (a) { return { month: a.p_month, info: { status: 'borrador', rate: 100, max_from_bonus: 40 }, service_pos: 500, tips_pos: 0, service_hist: 0," +
+        " lines: [{ id: 1, kind: 'gasto', label: 'Alcaldía', pct: 20 }, { id: 2, kind: 'persona', employee_id: 121, label: 'Nami', alias: 'Nami', active: true, pct: 10, debt_now: 0 }], employees: [] }; } };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "servicio"); await page.waitForTimeout(500);
+        const pct = page.locator('#svcPersonas tr', { hasText: "Nami" }).first().locator("input.pct");
+        await pct.fill("15"); await pct.dispatchEvent("input"); await page.waitForTimeout(200);
+        ok(/Cambios sin guardar/.test(await page.textContent("#svcActions")), "G13: dice «Cambios sin guardar»");
+        await tab(page, "asistencia"); await page.evaluate(() => { const h = document.getElementById("attHalf"); h.value = h.value === "1" ? "2" : "1"; h.dispatchEvent(new Event("change")); });
+        await page.waitForTimeout(600); await tab(page, "servicio"); await page.waitForTimeout(300);
+        ok(await page.locator('#svcPersonas tr', { hasText: "Nami" }).first().locator("input.pct").inputValue() === "15", "G13: cambiar el mes de Asistencia no borra el 15 % escrito (antes volvía a 10 %)");
+        ok(!(await page.$("#svcPersonas input.dmg")) && /A la quincena/.test(await page.textContent("#svcPersonas thead")), "G14: en el servicio ya no se anotan daños y la columna se llama «A la quincena»");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
   } catch (e) {
     fallos++; console.log("FALLÓ: " + (e && e.stack || e));
   } finally {

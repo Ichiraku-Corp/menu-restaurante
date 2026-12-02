@@ -131,10 +131,26 @@ begin
     from allm a left join ord on ord.m = a.m left join tip on tip.m = a.m left join hist on hist.m = a.m left join public.svc_months sm on sm.month = a.m);
 end $$;
 
--- Todo lo que hace falta para la liquidación de un mes (crea el borrador si no existe)
+-- Servicio y propinas de un mes (sin crear nada)
+create or replace function public.svc_totales(p_month date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with b as (select date_trunc('month', p_month)::date m, (date_trunc('month', p_month) + interval '1 month - 1 day')::date m_end)
+  select jsonb_build_object(
+    'service_pos', (select coalesce(sum(t.service), 0) from b, public.pos_orders o, public.pos_totals(o.id) t
+                    where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date between b.m and b.m_end),
+    'tips_pos', (select coalesce(sum(amount_ref), 0) from b, public.pos_payments where is_tip and (created_at at time zone 'America/Caracas')::date between b.m and b.m_end),
+    'service_hist', (select coalesce(sum(ds.service_amount), 0) from b, public.daily_sales ds where ds.source <> 'pos' and ds.sale_date between b.m and b.m_end
+                       and not exists (select 1 from public.pos_orders o where o.status = 'cobrada'
+                                       and o.closed_at >= (ds.sale_date::timestamp at time zone 'America/Caracas')
+                                       and o.closed_at < ((ds.sale_date + 1)::timestamp at time zone 'America/Caracas'))))
+  from b
+$$;
+
+-- Todo lo que hace falta para la liquidación de un mes (crea el borrador si no existe). Mientras es borrador, quien trabajó
+-- en el mes y no estaba aparece con 0 % (G8); quien ya no trabaja aquí queda marcado con su fecha de salida.
 create or replace function public.svc_month(p_month date) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare m date := date_trunc('month', p_month)::date; last date; m_end date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
+declare m date := date_trunc('month', p_month)::date; last date; m_end date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date; tot jsonb;
 begin
   if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
   if not exists (select 1 from public.svc_months where month = m) then
@@ -150,25 +166,24 @@ begin
         (m, 'gasto', 'Alcaldía e impuestos', 20, 1), (m, 'gasto', 'Transporte', 5, 2), (m, 'gasto', 'Bolsas de comida', 10, 3),
         (m, 'gasto', 'Almuerzo', 20, 4), (m, 'gasto', 'Alquiler', 22, 5);
     end if;
-    -- toda persona activa aparece (con 0 % si es nueva). Quien ya no trabaja aquí no entra aunque deba: su deuda queda
-    -- en su cuenta para cobrársela (si entrara, la liquidación la pasaría a una nómina que ya no va a cobrar).
+  end if;
+  -- toda persona activa que trabajó en el mes aparece (con 0 % si es nueva), también si entró después de abrir el borrador.
+  -- Quien ya no trabaja aquí no entra aunque deba: su deuda queda en su cuenta (se puede agregar con «+ Persona»).
+  if (select status from public.svc_months where month = m) = 'borrador' then
     insert into public.svc_lines (month, kind, employee_id, label, pct, position)
     select m, 'persona', e.id, e.name, 0, 100 + e.id from public.employees e
-    where e.active and coalesce(e.job_title, '') not ilike 'soci%' and not exists (select 1 from public.svc_lines l where l.month = m and l.employee_id = e.id);
+    where e.active and coalesce(e.job_title, '') not ilike 'soci%' and (e.start_date is null or e.start_date <= m_end)
+      and not exists (select 1 from public.svc_lines l where l.month = m and l.employee_id = e.id);
   end if;
+  tot := public.svc_totales(m);
   return jsonb_build_object(
     'month', m,
     'info', (select to_jsonb(x) from public.svc_months x where x.month = m),
-    'service_pos', (select coalesce(sum(t.service), 0) from public.pos_orders o, public.pos_totals(o.id) t
-                    where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date between m and m_end),
-    'tips_pos', (select coalesce(sum(amount_ref), 0) from public.pos_payments where is_tip and (created_at at time zone 'America/Caracas')::date between m and m_end),
-    'service_hist', (select coalesce(sum(ds.service_amount), 0) from public.daily_sales ds where ds.source <> 'pos' and ds.sale_date between m and m_end
-                       and not exists (select 1 from public.pos_orders o where o.status = 'cobrada'
-                                       and o.closed_at >= (ds.sale_date::timestamp at time zone 'America/Caracas')
-                                       and o.closed_at < ((ds.sale_date + 1)::timestamp at time zone 'America/Caracas'))),
+    'service_pos', tot -> 'service_pos', 'tips_pos', tot -> 'tips_pos', 'service_hist', tot -> 'service_hist',
     'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'kind', l.kind, 'employee_id', l.employee_id,
                 'label', coalesce(e.name, l.label), 'alias', case when e.id is not null then public.pos_emp_name(e.id) end,
-                'job', e.job_title, 'active', e.active, 'pct', l.pct, 'damages', l.damages, 'note', l.note,
+                'job', e.job_title, 'active', e.active, 'salio', e.end_date, 'entro', case when e.start_date between m and m_end then e.start_date end,
+                'pct', l.pct, 'damages', l.damages, 'note', l.note,
                 'bonus_ref', l.bonus_ref, 'tip_ref', l.tip_ref, 'debt_ref', l.debt_ref, 'from_bonus', l.from_bonus, 'to_payroll', l.to_payroll, 'pay_ref', l.pay_ref,
                 'debt_now', case when e.id is not null then public.pos_tab_balance(e.id) end,
                 'sales', (select (r ->> 'sales')::numeric from jsonb_array_elements(public.pos_ranking(m, m_end)) r where (r ->> 'id')::bigint = e.id),
@@ -176,7 +191,9 @@ begin
                          where a.employee_id = e.id and (a.event_time at time zone 'America/Caracas')::date between m and m_end)
               ) order by l.kind, l.position, coalesce(e.name, l.label)), '[]'::jsonb)
               from public.svc_lines l left join public.employees e on e.id = l.employee_id where l.month = m),
-    'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name), '[]'::jsonb) from public.employees where active));
+    -- todo el personal (para «+ Persona»), primero los activos
+    'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'salio', end_date) order by not active, name), '[]'::jsonb)
+                  from public.employees));
 end $$;
 
 -- Guardar el borrador: datos del mes + líneas (reemplaza las líneas)
@@ -198,7 +215,8 @@ begin
   where x.kind in ('gasto', 'persona');
 end $$;
 
--- Liquidar: calcula bonos, propinas y descuentos; registra los descuentos en las cuentas del personal.
+-- Liquidar: calcula bonos, propinas y descuentos; registra los descuentos en las cuentas del personal. Solo un mes que ya
+-- terminó (G5): el servicio de lo que queda del mes quedaría fuera para siempre.
 create or replace function public.svc_month_close(p_month date) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare m date := date_trunc('month', p_month)::date; mi record; svc numeric; tips numeric; n int; l record; tot jsonb; q date;
@@ -209,9 +227,13 @@ begin
   select * into mi from public.svc_months where month = m for update;
   if mi.month is null then raise exception 'Primero abre el mes'; end if;
   if mi.status = 'liquidado' then raise exception 'Ese mes ya está liquidado'; end if;
+  if (m + interval '1 month')::date > hoy then
+    raise exception 'Ese mes todavía no termina: se liquida desde el %', to_char((m + interval '1 month')::date, 'DD/MM');
+  end if;
   if (select sum(pct) from public.svc_lines where month = m) > 100.0001 then raise exception 'Los porcentajes suman más de 100 %%'; end if;
-  svc := coalesce(mi.service_manual, (select (x ->> 'service_pos')::numeric + (x ->> 'service_hist')::numeric from (select public.svc_month(m) x) z), 0);
-  tips := coalesce(mi.tips_manual, (public.svc_month(m) ->> 'tips_pos')::numeric, 0);
+  tot := public.svc_totales(m);
+  svc := coalesce(mi.service_manual, (tot ->> 'service_pos')::numeric + (tot ->> 'service_hist')::numeric, 0);
+  tips := coalesce(mi.tips_manual, (tot ->> 'tips_pos')::numeric, 0);
   select count(*) into n from public.svc_lines where month = m and kind = 'persona' and pct > 0;
   for l in select * from public.svc_lines where month = m loop
     bonus := round(svc * l.pct / 100, 2);
@@ -241,12 +263,24 @@ begin
   return public.svc_month(m);
 end $$;
 
--- Reabrir una liquidación (deshace los descuentos registrados en las cuentas)
+-- Reabrir una liquidación (deshace los descuentos registrados en las cuentas). No si lo que pasó a la quincena ya se
+-- descontó en una quincena pagada (G7): al liquidar otra vez se cobraría dos veces.
 create or replace function public.svc_month_reopen(p_month date) returns void
 language plpgsql security definer set search_path = public as $$
-declare m date := date_trunc('month', p_month)::date;
+declare m date := date_trunc('month', p_month)::date; bloq text;
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  select string_agg(distinct coalesce(public.pos_emp_name(t.employee_id), e.name) || ' (' || to_char(t.q, 'DD/MM') || ')', ', ') into bloq
+  from (select mv.employee_id, coalesce(mv.period, date_trunc('month', mv.created_at at time zone 'America/Caracas')::date
+               + case when extract(day from mv.created_at at time zone 'America/Caracas') >= 16 then 15 else 0 end) q
+        from public.pos_tab_moves mv where mv.month = m and mv.kind = 'descuento_nomina' and mv.voided_at is null) t
+  join public.employees e on e.id = t.employee_id
+  where exists (select 1 from public.payroll_payments p where p.employee_id = t.employee_id and p.period = t.q);
+  if bloq is not null then
+    raise exception 'No se puede reabrir: lo que pasó a la quincena ya se descontó en la quincena pagada de %. Si hay que corregir, hazlo con un ajuste en su cuenta.', bloq;
+  end if;
+  delete from public.pos_tab_moves where kind = 'anulacion' and voids_id in
+    (select id from public.pos_tab_moves where month = m and kind in ('descuento_bono', 'descuento_nomina', 'ajuste'));
   delete from public.pos_tab_moves where month = m and kind in ('descuento_bono', 'descuento_nomina', 'ajuste');
   update public.svc_lines set bonus_ref = null, tip_ref = null, debt_ref = null, from_bonus = null, to_payroll = null, pay_ref = null where month = m;
   update public.svc_months set status = 'borrador', closed_at = null, closed_by = '' where month = m;
@@ -349,7 +383,7 @@ begin
     execute format('grant execute on function public.%s to authenticated, service_role', f);
   end loop;
   -- Ayudantes internos
-  foreach f in array array['svc_parte_personal(date)', 'svc_tab_anulable(bigint)'] loop
+  foreach f in array array['svc_totales(date)', 'svc_parte_personal(date)', 'svc_tab_anulable(bigint)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
   end loop;
 end $$;

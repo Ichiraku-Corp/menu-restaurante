@@ -150,6 +150,17 @@ select prueba.falla(format('insert into public.payroll_adjustments (employee_id,
 select prueba.falla(format('delete from public.payroll_adjustments where employee_id = %s and kind = %L', :mei, 'extra'), 'ya está pagada', 'ni se borra');
 rollback;
 
+-- ================================================================ G5: no se liquida un mes que no terminó
+begin;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+delete from public.svc_months where month in (:'mes_hoy', :'mes_ant');
+select public.svc_month(:'mes_hoy') \g /dev/null
+select prueba.falla(format('select public.svc_month_close(%L)', :'mes_hoy'), 'todavía no termina', 'G5: el mes en curso no se puede liquidar (el servicio de la tarde quedaría fuera)');
+select prueba.ok((select status from public.svc_months where month = :'mes_hoy') = 'borrador', 'y queda en borrador');
+select public.svc_month(:'mes_ant') \g /dev/null
+select prueba.ok((public.svc_month_close(:'mes_ant') -> 'info' ->> 'status') = 'liquidado', 'el mes que ya terminó sí se liquida');
+rollback;
+
 -- ================================================================ G6: un movimiento mal anotado se anula con su motivo
 begin;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
@@ -175,6 +186,42 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
 select prueba.falla(format('select public.svc_tab_anular(%s, %L)', :bueno, 'x'), 'Sin permiso', 'una tablet no anula movimientos');
 reset role;
+rollback;
+
+-- ================================================================ G7: no se reabre una liquidación cuyo descuento ya se pagó en una quincena
+begin;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+delete from public.svc_months where month = :'mes_ant';
+insert into public.employees (name, job_title, pay_quincena) values ('Mei', 'Maid', 150) returning id as mei \gset
+select public.svc_tab_move(:mei, 'consumo', 70, 'Cuenta del mes') \g /dev/null
+select public.svc_month(:'mes_ant') \g /dev/null
+select public.svc_month_save(:'mes_ant', jsonb_build_object('service_manual', '1000', 'lines', jsonb_build_array(jsonb_build_object('kind', 'persona', 'employee_id', :mei, 'pct', 10)))) \g /dev/null
+select public.svc_month_close(:'mes_ant') \g /dev/null
+select period as qd, note from public.pos_tab_moves where employee_id = :mei and kind = 'descuento_nomina' \gset
+select prueba.ok(:'note' like 'A la quincena%', 'G14: lo que pasa a la quincena se llama igual en todas partes: «' || :'note' || '»');
+select public.gestion_nomina_pagar(:mei, :'qd', 120) \g /dev/null
+select prueba.falla(format('select public.svc_month_reopen(%L)', :'mes_ant'), 'ya se descontó', 'G7: no se reabre si lo que pasó a la quincena ya se descontó en una pagada (se cobraría dos veces)');
+select prueba.ok((select status from public.svc_months where month = :'mes_ant') = 'liquidado' and public.pos_tab_balance(:mei) = 0, 'la liquidación y la cuenta quedan como estaban');
+delete from public.payroll_payments where employee_id = :mei and period = :'qd';
+select public.svc_month_reopen(:'mes_ant') \g /dev/null
+select prueba.ok(public.pos_tab_balance(:mei) = 70, 'sin la quincena pagada sí se reabre y la cuenta vuelve a Ref 70');
+rollback;
+
+-- ================================================================ G8: quien entra o sale después de abrir el borrador
+begin;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+delete from public.svc_months where month = :'mes_ant';
+insert into public.employees (name, job_title, pay_quincena) values ('Kai', 'Mesonero', 150) returning id as kai \gset
+select public.svc_month(:'mes_ant') \g /dev/null
+insert into public.employees (name, job_title, pay_quincena, start_date) values ('Nami', 'Mesonera', 150, :'mes_ant'::date + 20) returning id as nami \gset
+update public.employees set active = false, end_date = :'mes_ant'::date + 25 where id = :kai;
+select public.svc_month(:'mes_ant') as m \gset
+select prueba.ok(exists (select 1 from jsonb_array_elements(:'m'::jsonb -> 'lines') l where (l ->> 'employee_id')::bigint = :nami and (l ->> 'pct')::numeric = 0),
+  'G8: quien entró después de abrir el mes aparece con 0 % al volver a abrirlo');
+select prueba.ok(exists (select 1 from jsonb_array_elements(:'m'::jsonb -> 'lines') l where (l ->> 'employee_id')::bigint = :kai and not (l ->> 'active')::boolean
+                         and (l ->> 'salio')::date = :'mes_ant'::date + 25), 'G8: quien se fue después queda marcado (inactivo, con su fecha de salida)');
+select prueba.ok(exists (select 1 from jsonb_array_elements(:'m'::jsonb -> 'employees') x where (x ->> 'id')::bigint = :kai),
+  'G8: para «+ Persona» se puede elegir a cualquiera del personal');
 rollback;
 
 -- ================================================================ G10: no se elimina a quien tiene cuenta, marcas o liquidaciones

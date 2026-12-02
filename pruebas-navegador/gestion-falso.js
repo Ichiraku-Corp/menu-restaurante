@@ -117,8 +117,9 @@
         .concat(a.p_lines.map(function (l, k) { return { id: 300 + k + G.tables.recipe_items.length, dish_id: a.p_dish, variant: a.p_variant || "", ingredient_id: l.ingredient_id, qty: l.qty, unit: l.unit, position: k }; }));
       return a.p_lines.length;
     },
-    svc_monthly: function () { return []; }, svc_tabs: function () { return []; },
-    svc_month: function (a) { return { month: a.p_month, info: { status: "borrador", rate: 100, max_from_bonus: 40 }, service_pos: 0, tips_pos: 0, service_hist: 0, lines: [], employees: [] }; },
+    svc_monthly: function () { return []; },
+    svc_month: function (a) { return { month: a.p_month, info: { status: "borrador", rate: 100, max_from_bonus: 40 }, service_pos: 0, tips_pos: 0, service_hist: 0, lines: [],
+      employees: G.tables.employees.map(function (e) { return { id: e.id, name: e.name, active: e.active, salio: e.end_date || null }; }) }; },
     perf_month: function () { return { no_data: true, people: [], rules: {} }; },
     announcements_admin: function () { return []; },
     gestion_opiniones: function (a) { G.calls.push({ rpc: "gestion_opiniones", args: a });

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-OZ4Cqz17OZ5hqRAvrZGKKjjqb0/W/WgASSTGyBPbRCY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b/nd/uS9tYEHoQftXg+aeBbAg/5ZPYp+A6NvdDilKvM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -596,7 +596,7 @@
       <div class="card hidden" id="svcSetup"><p class="muted" style="margin:0">Para usar esta sección hay que ejecutar <code>supabase/servicio.sql</code>.</p></div>
       <div class="card">
         <h2>Servicio cobrado por mes</h2>
-        <p class="muted">El 10 % de servicio de cada mes: hasta el 7/11 sale del histórico de Syth y desde el 8/11 del sistema de ventas. Toca un mes para liquidarlo.</p>
+        <p class="muted">El 10 % de servicio de cada mes: hasta el 7/11 sale del histórico de Syth y desde el 8/11 del sistema de ventas. Toca un mes para liquidarlo (se liquida cuando ya terminó).</p>
         <div class="scroll" id="svcMonths"></div>
       </div>
       <div class="card" id="svcLiq">
@@ -611,6 +611,7 @@
         <h3>Bonos del personal</h3>
         <div id="perfRules" class="perfrules"></div>
         <div class="scroll" id="svcPersonas"></div>
+        <p><button id="svcAddPersona" type="button">+ Persona</button></p>
         <p class="muted" style="font-size:13px">Rendimiento: <b>ventas</b> del mes en el sistema de ventas · <b>días</b> con marca en el equipo de asistencia · velocidad de cocina: próximamente con los cronómetros.</p>
         <p id="svcErr" class="muted" style="color:var(--danger)"></p>
         <div class="row between" id="svcActions"></div>
@@ -1398,6 +1399,8 @@
     return Promise.all([q(sb.rpc("svc_monthly")), q(sb.rpc("svc_tabs"))]).then(function (r) {
       $("svcSetup").classList.add("hidden"); SV.months = r[0] || []; SV.tabs = r[1] || [];
       drawSvcMonths(); drawSvcTabs(); renderResumen(); drawSalesKpis();   // la parte del personal sale de la liquidación de cada mes (G12)
+      // con cambios sin guardar, la liquidación abierta no se recarga: se perderían los % escritos (G13)
+      if (SV.dirty && SV.data && String(SV.data.month).slice(0, 7) === $("svcMonth").value) return;
       return openSvcMonth($("svcMonth").value);
     }).catch(function (e) { if (/svc_|function/.test(e && e.message || "")) $("svcSetup").classList.remove("hidden"); else fail(e); });
   }
@@ -1411,13 +1414,20 @@
           (x.status === "liquidado" ? '<span class="pill" style="color:var(--ok)">Liquidado ✓</span>' : x.status === "borrador" ? "Borrador" : '<span class="muted">—</span>') + "</td></tr>";
       }).join("") + "</tbody></table>" + (SV.months.length > 13 && !SV.all ? '<p><button id="svcAll">Ver los ' + SV.months.length + " meses</button></p>" : "");
   }
+  // Cambiar de mes con cambios sin guardar: pregunta antes de descartarlos (G13)
+  function svcCambiarMes(ym) {
+    if (SV.dirty && SV.data && String(SV.data.month).slice(0, 7) !== ym && !confirm("Tienes cambios sin guardar en la liquidación de " + svLabel(String(SV.data.month)) + ". ¿Descartarlos?")) {
+      $("svcMonth").value = String(SV.data.month).slice(0, 7); return false;
+    }
+    $("svcMonth").value = ym; SV.dirty = false; openSvcMonth(ym); return true;
+  }
   $("svcMonths").addEventListener("click", function (e) {
-    if (e.target.id === "svcAll") { SV.all = true; drawSvcMonths(); return; } var tr = e.target.closest("[data-svm]"); if (!tr) return; $("svcMonth").value = tr.dataset.svm; openSvcMonth(tr.dataset.svm); $("svcLiq").scrollIntoView({ behavior: "smooth" }); });
-  $("svcMonth").addEventListener("change", function () { openSvcMonth(this.value); });
+    if (e.target.id === "svcAll") { SV.all = true; drawSvcMonths(); return; } var tr = e.target.closest("[data-svm]"); if (!tr) return; if (svcCambiarMes(tr.dataset.svm)) $("svcLiq").scrollIntoView({ behavior: "smooth" }); });
+  $("svcMonth").addEventListener("change", function () { svcCambiarMes(this.value); });
   function openSvcMonth(ym) {
     if (!ym) return Promise.resolve();
     return Promise.all([q(sb.rpc("svc_month", { p_month: ym + "-01" })), q(sb.rpc("perf_month", { p_month: ym + "-01" })).catch(function () { return null; })])
-      .then(function (r) { SV.data = r[0]; SV.raw = {}; SV.perf = {}; SV.perfInfo = r[1];
+      .then(function (r) { SV.data = r[0]; SV.raw = {}; SV.dirty = false; SV.perf = {}; SV.perfInfo = r[1];
         ((r[1] && r[1].people) || []).forEach(function (p) { SV.perf[p.employee_id] = p; }); drawSvcLiq(); }).catch(fail);
   }
   function svcCalc() {
@@ -1458,9 +1468,11 @@
   $("perfRules").addEventListener("click", function (e) {
     if (e.target.id === "perfSave") {
       var rules = {}; document.querySelectorAll("#perfRules [data-rule]").forEach(function (i) { if (i.value.trim() !== "") rules[i.dataset.rule] = Math.max(0, Math.round(num(i.value))); });
-      q(sb.rpc("perf_rules_save", { p_rules: rules, p_break_minutes: Math.round(num($("brkMin").value)) || null })).then(function () { toast("Reglas guardadas"); return openSvcMonth($("svcMonth").value); }).catch(fail);
+      q(sb.rpc("perf_rules_save", { p_rules: rules, p_break_minutes: Math.round(num($("brkMin").value)) || null })).then(function () {
+        toast("Reglas guardadas"); return q(sb.rpc("perf_month", { p_month: String(SV.data.month).slice(0, 10) }));
+      }).then(function (pm) { svcReadForm(); SV.raw = {}; SV.perfInfo = pm; SV.perf = {}; ((pm && pm.people) || []).forEach(function (x) { SV.perf[x.employee_id] = x; }); drawSvcLiq(); }).catch(fail);
     } else if (e.target.id === "perfZero") {
-      svcReadForm(); SV.raw = {};
+      svcReadForm(); SV.raw = {}; SV.dirty = true;
       SV.data.lines.forEach(function (l) { var p = l.employee_id && SV.perf[l.employee_id]; if (p && !p.ok) l.pct = 0; });
       drawSvcLiq(); toast("Listo: revisa y reparte lo que qued\u00f3 sin asignar");
     }
@@ -1493,23 +1505,28 @@
         '></td><td class="n">' + money(l.c.bonus) + '</td><td class="n">' + bsOf(l.c.bonus, k.rate) + "</td><td>" + (k.closed ? "" : '<button class="danger delg" title="Quitar">✕</button>') + "</td></tr>"; }).join("") +
       '<tr class="total"><td>Total gastos</td><td class="n">' + nf2.format(g.reduce(function (a, l) { return a + num(l.pct); }, 0)) + ' %</td><td class="n">' + money(g.reduce(function (a, l) { return a + l.c.bonus; }, 0)) + "</td><td></td><td></td></tr></tbody></table>";
     var tot = { bonus: 0, tip: 0, fb: 0, tp: 0, pay: 0 };
-    $("svcPersonas").innerHTML = '<table class="tbl"><thead><tr><th>Persona</th><th class="n">Ventas</th><th class="n">Días</th><th>Rendimiento</th><th class="n">%</th><th class="n">Bono</th><th class="n">Propina</th><th class="n">Deuda + daños</th><th class="n">Del bono</th><th class="n">A nómina</th><th class="n">A pagar</th><th class="n">En Bs</th></tr></thead><tbody>' +
+    $("svcPersonas").innerHTML = '<table class="tbl"><thead><tr><th>Persona</th><th class="n">Ventas</th><th class="n">Días</th><th>Rendimiento</th><th class="n">%</th><th class="n">Bono</th><th class="n">Propina</th><th class="n">Debe (su cuenta)</th><th class="n">Del bono</th><th class="n">A la quincena</th><th class="n">A pagar</th><th class="n">En Bs</th></tr></thead><tbody>' +
       pe.map(function (l) {
         ["bonus", "tip", "fb", "tp", "pay"].forEach(function (x) { tot[x] += l.c[x]; });
-        return '<tr data-line="' + d.lines.indexOf(l) + '"' + (l.active === false ? ' class="off"' : "") + '><td><b>' + esc(l.alias || l.label) + '</b><div class="muted" style="font-size:12px">' + esc(l.label) + (l.job ? " · " + esc(l.job) : "") + "</div></td>" +
+        return '<tr data-line="' + d.lines.indexOf(l) + '"' + (l.active === false ? ' class="off"' : "") + '><td><b>' + esc(l.alias || l.label) + '</b><div class="muted" style="font-size:12px">' + esc(l.label) + (l.job ? " · " + esc(l.job) : "") + "</div>" +
+          (l.active === false ? '<span class="pill warn">ya no trabaja aquí' + (l.salio ? " · salió el " + ddmm(l.salio) : "") + "</span>" : l.entro ? '<span class="pill">entró el ' + ddmm(l.entro) + "</span>" : "") + "</td>" +
           '<td class="n">' + (l.sales != null ? money(l.sales) : '<span class="muted">—</span>') + '</td><td class="n">' + (num(l.days) || '<span class="muted">—</span>') + "</td>" + perfCell(l) +
           '<td class="n"><input class="pct n" inputmode="decimal" style="width:70px" value="' + esc(rv("p" + d.lines.indexOf(l), num(l.pct))) + '"' + dis + "></td>" +
           '<td class="n">' + money(l.c.bonus) + '</td><td class="n">' + money(l.c.tip) + '</td>' +
-          '<td class="n">' + money(l.c.debt) + '<div><input class="dmg n" inputmode="decimal" placeholder="daños" title="Daños del mes" style="width:70px;margin-top:4px" value="' + esc(rv("d" + d.lines.indexOf(l), num(l.damages) ? num(l.damages) : "")) + '"' + dis + "></div></td>" +
+          '<td class="n">' + money(l.c.debt) + (num(l.damages) ? '<div class="muted" style="font-size:12px">con ' + money(l.damages) + " de daños</div>" : "") + "</td>" +
           '<td class="n">' + (l.c.fb ? "−" + money(l.c.fb) : "—") + '</td><td class="n" style="color:' + (l.c.tp ? "var(--danger)" : "inherit") + '">' + (l.c.tp ? money(l.c.tp) : l.c.debt - l.c.fb > 0.004 ? '<span class="muted">queda ' + money(l.c.debt - l.c.fb) + "</span>" : "—") + "</td>" +
           '<td class="n"><b>' + money(l.c.pay) + '</b></td><td class="n">' + bsOf(l.c.pay, k.rate) + "</td></tr>";
       }).join("") +
       '<tr class="total"><td>Total personal</td><td></td><td></td><td></td><td class="n">' + nf2.format(pe.reduce(function (a, l) { return a + num(l.pct); }, 0)) + ' %</td><td class="n">' + money(tot.bonus) + '</td><td class="n">' + money(tot.tip) +
       '</td><td></td><td class="n">−' + money(tot.fb) + '</td><td class="n">' + money(tot.tp) + '</td><td class="n"><b>' + money(tot.pay) + '</b></td><td class="n">' + bsOf(tot.pay, k.rate) + "</td></tr></tbody></table>";
-    $("svcAddGasto").hidden = k.closed; drawPerfRules(k.closed);
+    $("svcAddGasto").hidden = k.closed; $("svcAddPersona").hidden = k.closed; drawPerfRules(k.closed);
+    // un mes se liquida cuando ya terminó (G5); lo escrito y sin guardar se avisa (G13)
+    var ym = String(d.month).slice(0, 7), enCurso = ym >= ymNow(), fin = masDias(monthBounds(ym).to, 1);
     $("svcActions").innerHTML = k.closed
       ? '<span class="muted">Liquidado el ' + new Date(i.closed_at).toLocaleString("es-VE") + " por " + esc(i.closed_by) + '</span><span class="row"><button id="svcPrint">Imprimir</button><button class="danger" id="svcReopen">Reabrir' + (k.ded ? " (deshace los descuentos)" : "") + "</button></span>"
-      : '<button id="svcSave">Guardar borrador</button><span class="row"><button id="svcPrint">Imprimir</button><button class="primary" id="svcClose">' + (k.ded ? "Liquidar y descontar deudas" : "Liquidar sin descontar deudas") + "</button></span>";
+      : '<span class="row"><button id="svcSave">Guardar borrador</button>' + (SV.dirty ? '<span style="color:var(--warn);font-weight:700">Cambios sin guardar</span>' : "") + "</span>" +
+        '<span class="row"><button id="svcPrint">Imprimir</button>' + (enCurso ? '<span class="muted">Se liquida cuando termine el mes (desde el ' + ddmm(fin) + ")</span>"
+          : '<button class="primary" id="svcClose">' + (k.ded ? "Liquidar y descontar deudas" : "Liquidar sin descontar deudas") + "</button>") + "</span>";
   }
   function svcReadForm() {
     var d = SV.data, i = d.info || (d.info = {});
@@ -1529,11 +1546,11 @@
     var el = key && document.querySelector(key);
     if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (e) { /* nada */ } }
   }
-  $("svcLiq").addEventListener("input", function (e) { if (e.target.matches("input:not([type=month])") && !e.target.closest("#perfRules")) { svcReadForm(); svcRedraw(); } });
+  $("svcLiq").addEventListener("input", function (e) { if (e.target.matches("input:not([type=month])") && !e.target.closest("#perfRules")) { SV.dirty = true; svcReadForm(); svcRedraw(); } });
   $("svcLiq").addEventListener("click", function (e) {
     var id = e.target.id, d = SV.data;
     if (id === "svcFill" || id === "svcZero") {
-      svcReadForm(); SV.raw = {};
+      svcReadForm(); SV.raw = {}; SV.dirty = true;
       var people = d.lines.filter(function (l) { return l.kind === "persona" && l.active !== false; });
       if (id === "svcZero") d.lines.forEach(function (l) { if (l.kind === "persona") l.pct = 0; });
       else if (people.length) {
@@ -1542,8 +1559,23 @@
       }
       drawSvcLiq(); return;
     }
-    if (e.target.classList.contains("delg")) { svcReadForm(); SV.raw = {}; d.lines.splice(Number(e.target.closest("[data-line]").dataset.line), 1); drawSvcLiq(); return; }
-    if (id === "svcAddGasto") { svcReadForm(); SV.raw = {}; d.lines.push({ kind: "gasto", label: "Nuevo gasto", pct: 0 }); drawSvcLiq(); return; }
+    if (e.target.classList.contains("delg")) { svcReadForm(); SV.raw = {}; SV.dirty = true; d.lines.splice(Number(e.target.closest("[data-line]").dataset.line), 1); drawSvcLiq(); return; }
+    if (id === "svcAddGasto") { svcReadForm(); SV.raw = {}; SV.dirty = true; d.lines.push({ kind: "gasto", label: "Nuevo gasto", pct: 0 }); drawSvcLiq(); return; }
+    // «+ Persona»: quien no está en la liquidación (entró después de abrirla, o ya no trabaja aquí) entra con 0 % (G8)
+    if (id === "svcAddPersona") {
+      svcReadForm(); SV.raw = {};
+      var ya = d.lines.map(function (l) { return l.employee_id; }), libres = (d.employees || []).filter(function (x) { return ya.indexOf(x.id) < 0; });
+      if (!libres.length) { toast("Todo el personal ya está en la liquidación"); return; }
+      openForm({ title: "+ Persona en la liquidación de " + svLabel(String(d.month)), values: { employee_id: libres[0].id }, noRefresh: true,
+        fields: [{ k: "employee_id", label: "Persona", type: "select", full: true, options: libres.map(function (x) { return [x.id, x.name + (x.active === false ? " (ya no trabaja aquí)" : "")]; }) }],
+        extra: '<p class="muted">Entra con 0 %: ponle su porcentaje y guarda el borrador.</p>',
+        onSave: function (v) {
+          var x = libres.find(function (y) { return y.id === Number(v.employee_id); }), t = (SV.tabs || []).find(function (y) { return y.id === x.id; });
+          d.lines.push({ kind: "persona", employee_id: x.id, label: x.name, alias: x.name, active: x.active !== false, salio: x.salio || null, pct: 0, damages: 0, debt_now: t ? num(t.balance) : 0 });
+          SV.dirty = true; drawSvcLiq(); return Promise.resolve();
+        } });
+      return;
+    }
     if (id === "svcPrint") { window.print(); return; }
     if (id === "svcSave" || id === "svcClose") {
       svcReadForm(); $("svcErr").textContent = "";
@@ -1556,10 +1588,10 @@
         if (!confirm("¿Liquidar " + svLabel(String(d.month)) + "? " + (k.ded ? "Se descontarán las deudas de las cuentas del personal (hasta Ref " + nf2.format(k.cap) + " del bono; " + (k.rtp ? "el resto pasa a la quincena)." : "lo que no alcance queda pendiente en la cuenta).") : "Se paga el bono completo y las deudas quedan pendientes en las cuentas."))) return;
         p = p.then(function () { return q(sb.rpc("svc_month_close", { p_month: String(d.month) })); });
       }
-      p.then(function () { toast(id === "svcClose" ? "Mes liquidado" : "Borrador guardado"); return loadServicio(); }).catch(function (e2) { $("svcErr").textContent = e2.message || String(e2); });
+      p.then(function () { SV.dirty = false; toast(id === "svcClose" ? "Mes liquidado" : "Borrador guardado"); return loadServicio(); }).catch(function (e2) { $("svcErr").textContent = e2.message || String(e2); });
     }
     if (id === "svcReopen") {
-      if (!confirm("¿Reabrir? Se deshacen los descuentos que se registraron en las cuentas.")) return;
+      if (!confirm("¿Reabrir? Se deshacen los descuentos que se registraron en las cuentas. Si lo que pasó «A la quincena» ya se descontó en una quincena pagada, no se puede (se cobraría dos veces).")) return;
       q(sb.rpc("svc_month_reopen", { p_month: String(d.month) })).then(function () { toast("Reabierto"); return loadServicio(); }).catch(fail);
     }
   });
@@ -1943,7 +1975,7 @@
     if (err) { $("dlgErr").textContent = err; return; }
     dlgBusy(true);
     // si mientras guardaba se cerró y se abrió otro formulario, no se toca el nuevo
-    form.onSave(v).then(function () { if (form !== cfg) return refresh(); dlgBusy(false); $("dlg").close(); toast("Guardado"); return refresh(); })
+    form.onSave(v).then(function () { if (form !== cfg) return cfg.noRefresh ? null : refresh(); dlgBusy(false); $("dlg").close(); toast("Guardado"); return cfg.noRefresh ? null : refresh(); })
       .catch(function (er) { if (form !== cfg) return fail(er); dlgBusy(false); $("dlgErr").textContent = er.message || String(er); });
   });
   $("dlgDelete").addEventListener("click", function () {
