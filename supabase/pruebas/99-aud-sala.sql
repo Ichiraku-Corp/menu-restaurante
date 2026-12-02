@@ -57,5 +57,22 @@ select public.pos_precuenta(:mesera, '2222', :om10) \g /dev/null
 reset role;
 select prueba.ok((select body from public.pos_print_jobs where printer in ('caja', 'edo') and body like '%PRECUENTA%' || public.pos_order_label(:om10) || '%'
                   order by id desc limit 1) not like '%ORDEN #%', 'S10: la precuenta de una mesa sigue sin el número');
+-- ---------------------------------------------------------------- S14: anular una cuenta con platos sin enviar pide el motivo
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_open(:mesera, '2222', null, 'Rin') as o14 \gset
+select public.pos_add(:mesera, '2222', :o14, jsonb_build_array(jsonb_build_object('dish_id', :gy, 'qty', 3))) \g /dev/null
+select prueba.falla(format('select public.pos_cancel(%s, %L, %s, %L)', :caja, '1111', :o14, ''), 'motivo',
+  'S14: anular una cuenta con platos guardados «sin enviar» pide el motivo (antes se anulaba sin motivo)');
+select public.pos_cancel(:caja, '1111', :o14, 'Se fue sin pedir') \g /dev/null
+-- Una mesa abierta por error, sin ningún plato, se sigue borrando sin motivo
+select public.pos_open(:mesera, '2222', null, 'Vacía') as o14b \gset
+select public.pos_cancel(:caja, '1111', :o14b, '') \g /dev/null
+reset role;
+select prueba.ok((select status = 'anulada' and void_reason = 'Se fue sin pedir' from public.pos_orders where id = :o14)
+  and exists (select 1 from public.pos_log where order_id = :o14 and action = 'anular_pedido' and detail ->> 'motivo' = 'Se fue sin pedir'
+              and (detail ->> 'platos_sin_enviar')::int = 1),
+  'S14: queda anulada con su motivo en el cierre, y dice cuántos platos sin enviar tenía');
+select prueba.ok(not exists (select 1 from public.pos_orders where id = :o14b), 'S14: una cuenta vacía se sigue borrando sin pedir motivo');
 rollback;
 \echo 'TODAS LAS PRUEBAS DE LOS ARREGLOS DE SALA DEL 30/11 PASARON'

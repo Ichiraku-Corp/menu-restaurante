@@ -28,6 +28,24 @@ function cartItems() {
 }
 // Líneas sin enviar (cada extra cuenta como línea, igual que en el servidor)
 function cartLines() { return cur.cart.reduce(function (s2, c) { return s2 + 1 + (c.extras || []).length; }, 0); }
+// Platos y extras por separado (auditoría 30/11, S15): un ramen con huevo y pollo es «1 plato + 2 extras», no «3 platos»
+function platosTxt(p, x) {
+  p = num(p); x = num(x);
+  var a = p ? p + (p === 1 ? " plato" : " platos") : "", b = x ? x + (x === 1 ? " extra" : " extras") : "";
+  return a && b ? a + " + " + b : a || b;
+}
+// Lo anotado en la pantalla (cada extra es su línea, como en el servidor)
+function carritoCuenta(cart) {
+  var p = 0, x = 0;
+  (cart || cur.cart).forEach(function (c) { if (c.para) x++; else p++; x += (c.extras || []).length; });
+  return { p: p, x: x, n: p + x };
+}
+// Lo que falta enviar a cocina: lo anotado en la pantalla y lo guardado «sin enviar» en la cuenta
+function sinEnviar() {
+  var c = carritoCuenta(), p = c.p, x = c.x;
+  ((cur.data && cur.data.items) || []).forEach(function (i) { if (i.status === "pendiente") { if (i.extra_de) x++; else p++; } });
+  return { p: p, x: x, n: p + x };
+}
 function quitarCarrito(c) { cur.cart = cur.cart.filter(function (e) { return e !== c && !(e.para && e.para.cart === c); }); }
 var attLost = null;
 function attBeat() {
@@ -466,11 +484,21 @@ $("discount").addEventListener("click", function () {
   }).catch(fail);
 });
 $("cancel").addEventListener("click", function () {
-  var sent = cur.data.items.some(function (i) { return i.status === "enviado"; }), dev = devolucionTxt(cur.data);
+  var sent = cur.data.items.some(function (i) { return i.status === "enviado"; }), dev = devolucionTxt(cur.data), id = cur.order;
+  // Platos que todavía no salieron a cocina (guardados «sin enviar» o recién anotados): no es un pedido vacío, y se pide el
+  // motivo (auditoría 30/11, S14: antes preguntaba «¿Anular este pedido vacío?» y se anulaba sin motivo)
+  var se = sinEnviar(), sinEnv = se.n ? platosTxt(se.p, se.x) : "";
   (dev ? ask({ title: "Anular el pedido y devolver lo pagado", help: "Ya pagó " + dev + ". Al anular queda registrada la devolución por el mismo medio: entrégale ese dinero al cliente. Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
-    : sent ? ask({ title: "Anular todo el pedido", help: "Hay platos en cocina. Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
+    : sent ? ask({ title: "Anular todo el pedido", help: "Hay platos en cocina" + (sinEnv ? " y " + sinEnv + " sin enviar" : "") + ". Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
+      : sinEnv ? ask({ title: "Anular el pedido", help: "Tiene " + sinEnv + " sin enviar: ¿anular? Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
         : Promise.resolve(confirm("¿Anular este pedido vacío?") ? "" : null))
-    .then(function (r) { if (r === null) return; return rpc("pos_cancel", { p_order: cur.order, p_reason: r }).then(function () { toast(dev ? "Pedido anulado · devolución registrada: " + dev : "Pedido anulado"); goTables(); }); }).catch(fail);
+    .then(function (r) {
+      if (r === null) return;
+      return rpc("pos_cancel", { p_order: id, p_reason: r }).then(function () {
+        if (cur.order === id) cur.cart = [];   // lo anotado se va con el pedido anulado
+        toast(dev ? "Pedido anulado · devolución registrada: " + dev : "Pedido anulado"); goTables();
+      });
+    }).catch(fail);
 });
 
 // Mover mesa
@@ -677,10 +705,15 @@ function delivChan() { var y = $("dChan").value === "yummy"; $("dFeeBox").classL
 $("dChan").addEventListener("change", delivChan);
 $("dCancel").addEventListener("click", function () { $("delivDlg").close(); });
 $("dOk").addEventListener("click", function () {
+  var b = this; if (b.disabled) return;
   var a = { p_name: $("dName").value.trim(), p_phone: $("dPhone").value.trim(), p_address: $("dAddr").value.trim(), p_fee: num($("dFee").value), p_channel: $("dChan").value };
   if (a.p_name.length < 2) { $("dErr").textContent = "Escribe el nombre del cliente."; return; }
+  // Apagado hasta que responda el servidor, como «Enviar a cocina»: con el wifi lento, un segundo toque creaba otro delivery
+  // igual con otro número del día (auditoría 30/11, S12)
+  b.disabled = true;
   (delivEdit ? rpc("pos_set_delivery", Object.assign({ p_order: delivEdit.id }, a)).then(function () { return delivEdit.id; }) : rpc("pos_open_delivery", a))
-    .then(function (id) { $("delivDlg").close(); return openOrder(id); }).catch(function (e) { $("dErr").textContent = errMsg(e); });
+    .then(function (id) { $("delivDlg").close(); return openOrder(id); }).catch(function (e) { $("dErr").textContent = errMsg(e); })
+    .then(function () { b.disabled = false; });
 });
 
 // ---------------------------------------------------------------- Cuenta dividida por persona (colores)

@@ -1471,7 +1471,7 @@ end $$;
 -- la caja): se anula y queda registrada la devolución de lo pagado, por el mismo medio y con el motivo.
 create or replace function public.pos_cancel(p_emp bigint, p_pin text, p_order bigint, p_reason text default '')
 returns void language plpgsql security definer set search_path = public as $$
-declare o record; sent int; sess bigint; r record; why text := trim(coalesce(p_reason, '')); dev jsonb := '[]'::jsonb;
+declare o record; sent int; pend int; sess bigint; r record; why text := trim(coalesce(p_reason, '')); dev jsonb := '[]'::jsonb;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   -- Bloqueado mientras se anula: si lo están cobrando en ese momento, se espera y se vuelve a mirar
@@ -1506,7 +1506,10 @@ begin
     delete from public.pos_orders where id = p_order; return;
   end if;
   select count(*) into sent from public.pos_items where order_id = p_order and status = 'enviado';
-  if sent > 0 and length(why) < 3 then raise exception 'Escribe el motivo de la anulación'; end if;
+  -- Con platos guardados «sin enviar» también es un pedido de verdad: se pide el motivo (auditoría 30/11, S14; antes se
+  -- anulaba como «pedido vacío», sin motivo)
+  select count(*) into pend from public.pos_items where order_id = p_order and status = 'pendiente';
+  if (sent > 0 or pend > 0) and length(why) < 3 then raise exception 'Escribe el motivo de la anulación'; end if;
   if sent > 0 then
     -- En la comanda, el nombre del pedido y el motivo van en una sola línea (la laptop no los lee como órdenes de impresión)
     perform public.pos_print('cocina', '^ANULAR PEDIDO' || E'\n' || regexp_replace(public.pos_order_label(p_order), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n' ||
@@ -1521,7 +1524,7 @@ begin
   where id = p_order and status = 'abierta';
   if not found then raise exception 'El pedido ya está cerrado'; end if;
   insert into public.pos_log (employee_id, action, order_id, detail)
-  values (p_emp, 'anular_pedido', p_order, jsonb_build_object('motivo', why, 'platos_enviados', sent)
+  values (p_emp, 'anular_pedido', p_order, jsonb_build_object('motivo', why, 'platos_enviados', sent, 'platos_sin_enviar', pend)
           || case when jsonb_array_length(dev) > 0 then jsonb_build_object('devolucion', dev) else '{}'::jsonb end);
 end $$;
 
