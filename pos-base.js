@@ -17,6 +17,13 @@ function num(v) {
   else if (/^[-+]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   var n = parseFloat(s); return isFinite(n) ? n : 0;
 }
+// La tasa del euro (auditoría del 30/11, K7): ahí el punto y la coma son siempre el decimal («289.561» es 289,561 y no 289 mil,
+// como en num()). Con más de un separador no se adivina: da NaN y se pide escribirla otra vez.
+function numTasa(v) {
+  var s = String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
+}
+function tasaTxt(n) { return n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + " Bs por cada €"; }
 // Un id por operación (abono, mercancía): si la misma llega dos veces a la base (doble toque, o reintento después de perder
 // la respuesta) se anota una sola vez. Se renueva cuando cambia lo que se manda y después de que salió bien (opListo).
 var OPS = {};

@@ -724,6 +724,8 @@ begin
   select jsonb_build_object(
     'rate', public.pos_rate(),
     'rate_date', (select max(rate_date) from public.pos_rates where rate_date <= (now() at time zone 'America/Caracas')::date),
+    -- K11: true solo si falta la tasa de un día hábil (el fin de semana y los feriados vale la del último día hábil)
+    'rate_vieja', public.pos_rate_vieja(),
     'service_pct', coalesce((select service_pct from public.gestion_settings limit 1), 10),
     -- vieja (K4): la caja abierta es de un turno anterior; quien cobra tiene que cerrarla con el conteo antes de cobrar lo de hoy
     'session', (select jsonb_build_object('id', s.id, 'opened_at', s.opened_at, 'opened_by', public.pos_emp_name(s.opened_by),
@@ -1629,11 +1631,21 @@ end $$;
 drop function if exists public.pos_set_rate(numeric, text, bigint, text);
 create or replace function public.pos_set_rate(p_rate numeric, p_source text default 'bcv', p_emp bigint default null, p_pin text default null, p_date date default null)
 returns void language plpgsql security definer set search_path = public as $$
-declare d date := (now() at time zone 'America/Caracas')::date;
+declare d date := (now() at time zone 'America/Caracas')::date; bcv numeric; mano boolean := coalesce(public.staff_role(), '') <> 'impresora';
 begin
-  if coalesce(public.staff_role(), '') <> 'impresora' then perform public.pos_auth_charge(p_emp, p_pin);
+  if mano then perform public.pos_auth_charge(p_emp, p_pin);
   elsif p_date is not null and p_date between d - 7 and d + 7 then d := p_date; end if;
   if coalesce(p_rate, 0) <= 0 or not public.pos_num_ok(p_rate) then raise exception 'Tasa no válida'; end if;
+  -- K7 (auditoría del 30/11): la tasa escrita a mano no se aleja más de 20 % de la última del BCV (la que trae la laptop, de
+  -- los últimos 30 días). Antes «289.561» se guardaba como 289 mil y todo lo de bolívares, también la carta, salía mil veces
+  -- más caro. La del BCV que trae la laptop entra siempre (puede saltar de verdad).
+  if mano then
+    select eur into bcv from public.pos_rates where source like 'bcv%' and rate_date <= d and rate_date > d - 30 order by rate_date desc limit 1;
+    if bcv is not null and abs(p_rate - bcv) > bcv * 0.2 then
+      raise exception 'La tasa % Bs por € se aleja más de 20 %% de la última del BCV (%): revisa cómo la escribiste',
+        replace(trim_scale(round(p_rate, 4))::text, '.', ','), replace(trim_scale(bcv)::text, '.', ',');
+    end if;
+  end if;
   insert into public.pos_rates (rate_date, eur, source, updated_at)
   values (d, round(p_rate, 4), coalesce(p_source, 'manual'), now())
   on conflict (rate_date) do update set eur = excluded.eur, source = excluded.source, updated_at = now();

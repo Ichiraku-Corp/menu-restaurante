@@ -184,6 +184,25 @@ select prueba.ok(exists (select 1 from public.pos_reports where data ->> 'kind' 
   'K5: le llega la alerta al dueño aunque la suma dé cero: falta efectivo y sobra pago móvil');
 rollback;
 
+-- ==== K7 · una tasa escrita a mano que se aleja más de 20 % de la del BCV no entra
+begin;
+delete from public.pos_rates where source like 'bcv%' or rate_date >= :'hoy'::date - 1;
+insert into public.pos_rates (rate_date, eur, source) values (:'hoy'::date - 1, 288.9, 'bcv'), (:'hoy', 289.56, 'bcv');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select prueba.falla(format('select public.pos_set_rate(289561, %L, %s, %L)', 'manual', :caja, '1111'), '20 %',
+  'K7: «289.561» leído como 289 mil no se guarda (antes quedaba la carta y los cobros mil veces más caros)');
+select prueba.falla(format('select public.pos_set_rate(200, %L, %s, %L)', 'manual', :caja, '1111'), '20 %', 'K7: ni una que se aleje más de 20 % hacia abajo');
+select public.pos_set_rate(289.561, 'manual', :caja, '1111') \g /dev/null
+select prueba.falla(format('select public.pos_set_rate(28.9561, %L, %s, %L)', 'manual', :caja, '1111'), '20 %',
+  'K7: con la de hoy ya corregida a mano, se sigue comparando con la última del BCV');
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false) \g /dev/null
+select public.pos_set_rate(400, 'bcv', null, null, :'hoy'::date + 1) \g /dev/null
+reset role;
+select prueba.ok((select eur from public.pos_rates where rate_date = :'hoy') = 289.561 and (select eur from public.pos_rates where rate_date = :'hoy'::date + 1) = 400,
+  'K7: la escrita bien entra con sus decimales, y la del BCV que trae la laptop entra aunque salte mucho');
+rollback;
+
 -- ==== K9 · cobrar a un cliente que no quiere dar sus datos, con motivo, contado en el cierre
 begin;
 update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
@@ -243,6 +262,25 @@ select public.pos_pay(p_emp => :caja, p_pin => '1111', p_order => :o, p_payments
                       p_total => :t2, p_rate => 100) ->> 'closed' as c \gset
 reset role;
 select prueba.ok(:'c'::boolean, 'K10: si se paga en dólares la tasa no cambia nada y se cobra');
+rollback;
+
+-- ==== K11 · la tasa del viernes vale el fin de semana y los feriados
+begin;
+delete from public.pos_rates;
+-- El BCV publicó el jueves 26/11 la del viernes 27 y el viernes en la tarde la del lunes 30
+insert into public.pos_rates (rate_date, eur, source) values ('2026-11-26', 287, 'bcv'), ('2026-11-27', 288, 'bcv'), ('2026-11-30', 289, 'bcv');
+select prueba.ok(not public.pos_rate_vieja('2026-11-28') and not public.pos_rate_vieja('2026-11-29') and not public.pos_rate_vieja('2026-11-30'),
+  'K11: el sábado y el domingo vale la del viernes (y el lunes la suya): no dice «es de otro día»');
+delete from public.pos_rates where rate_date = '2026-11-30';
+select prueba.ok(not public.pos_rate_vieja('2026-11-29') and public.pos_rate_vieja('2026-11-30'),
+  'K11: si el lunes (día hábil) no tiene la suya, sí avisa');
+-- Lunes 30 feriado: el viernes el BCV publicó la del martes 1/12
+insert into public.pos_rates (rate_date, eur, source) values ('2026-12-01', 290, 'bcv');
+select prueba.ok(not public.pos_rate_vieja('2026-11-30'), 'K11: un feriado (el BCV saltó al martes) usa la del último día hábil sin avisar');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select prueba.ok(public.pos_state() ? 'rate_vieja', 'K11: la tablet recibe si la tasa está vieja');
+reset role;
 rollback;
 
 \echo 'TODAS LAS PRUEBAS DE LA AUDITORÍA DE CAJA PASARON'

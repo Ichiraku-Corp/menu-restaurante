@@ -213,6 +213,29 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await cerrarTodo();
     });
 
+    // ---------------------------------------------------------------- K7: «Escribir tasa»
+    await paso("K7", async () => {
+      await S(() => { window.__S.bcv = 289.56; window.__S.rate = 289.56; return refreshState(); });
+      await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="res"]');
+      await p.click("#setRate"); await p.waitForSelector("#askDlg[open]");
+      await p.fill("#askInput", "289.561"); await p.locator("#askInput").dispatchEvent("input");
+      ok((await txt("#askOk")) === "Guardar 289,561 Bs por cada €" && !(await p.isDisabled("#askOk")), "K7: antes de guardar dice cómo se leyó: «Guardar 289,561 Bs por cada €» (el punto es decimal)");
+      await p.fill("#askInput", "1.289,5"); await p.locator("#askInput").dispatchEvent("input");
+      ok(await p.isDisabled("#askOk"), "K7: con dos separadores no adivina: no deja guardar");
+      await p.fill("#askInput", "289.561"); await p.locator("#askInput").dispatchEvent("input");
+      await p.click("#askOk"); await espera(500);
+      ok(await S(() => window.__rateArgs && window.__rateArgs.p_rate === 289.561), "K7: se guarda 289,561 (antes 289.561 = 289 mil)");
+      ok(/Tasa guardada: 289,561 Bs por cada €/.test(await txt("#toast")), "K7: el aviso dice la tasa como se guardó (" + (await txt("#toast")) + ")");
+      await p.click("#setRate"); await p.waitForSelector("#askDlg[open]");
+      await p.fill("#askInput", "289561"); await p.locator("#askInput").dispatchEvent("input");
+      ok((await txt("#askOk")) === "Guardar 289.561,00 Bs por cada €", "K7: un número mil veces más grande se ve como tal antes de guardar");
+      await p.click("#askOk"); await espera(500);
+      ok(/20 %/.test(await S(() => (document.getElementById("notice") || {}).textContent || "")) && await S(() => window.__S.rate === 289.561),
+        "K7: y si igual se guarda, la base lo rechaza (más de 20 % de la del BCV)");
+      await S(() => { const n = document.getElementById("notice"); if (n) n.classList.remove("show"); window.__S.rate = 52.5; delete window.__S.bcv; return refreshState(); });
+      await cerrarTodo();
+    });
+
     // ---------------------------------------------------------------- K9: el cliente no quiere dar sus datos
     await paso("K9", async () => {
       const id9 = await pedido("K9", 1, true);
@@ -251,6 +274,17 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       ok(await S(() => window.__lastPay && window.__lastPay.payments[0].amount === 1100), "K10: con la cuenta y la tasa al día se cobra (Bs 1.100 = Ref 20 a 55)");
       await S(() => { window.__S.rate = 52.5; return refreshState(); });
       await alMapa();
+    });
+
+    // ---------------------------------------------------------------- K11: la tasa del viernes vale el fin de semana
+    await paso("K11", async () => {
+      await S(() => { window.__S.rate_date = new Date(Date.now() - 4 * 3600e3 - 864e5).toISOString().slice(0, 10); window.__S.rate_vieja = false; return refreshState(); });
+      await p.click("#btnCaja"); await espera(400);
+      ok(!/es de otro día/.test(await txt("#cashBody")) && !/\(de /.test(await txt("#rate")), "K11: con la tasa del último día hábil no dice «es de otro día» ni pone la fecha arriba (" + (await txt("#rate")) + ")");
+      await S(() => { window.__S.rate_vieja = true; return refreshState(); }); await S(() => openCash()); await espera(300);
+      ok(/es de otro día/.test(await txt("#cashBody")) && /\(de \d\d\/\d\d\)/.test(await txt("#rate")), "K11: si falta la de un día hábil, sí lo dice");
+      await S(() => { delete window.__S.rate_date; window.__S.rate_vieja = false; return refreshState(); });
+      await cerrarTodo();
     });
 
     // ---------------------------------------------------------------- K12: partes iguales entre abonos

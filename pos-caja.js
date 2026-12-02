@@ -9,7 +9,7 @@ function openCash(keep, tab) {
   return refreshState().then(function () { return Promise.all([q(sb.rpc("pos_cash_summary")), q(sb.rpc("pos_outside")).catch(function () { return []; })]); }).then(function (rr) {
     var sm = rr[0]; OUTS = rr[1] || [];
     var h = '<div class="card" style="margin:10px 0"><div class="row between"><div><b>Tasa euro BCV de hoy</b><div class="muted">' +
-      (ST.rate ? nf2.format(ST.rate) + " Bs/€" + (ST.rate_date !== today() ? " (es de otro día)" : "") : "Sin tasa") +
+      (ST.rate ? nf2.format(ST.rate) + " Bs/€" + (ST.rate_vieja ? " (es de otro día)" : "") : "Sin tasa") +
       '</div></div>' + (U.charge ? '<button type="button" id="setRate">Escribir tasa</button>' : "") + '</div><p class="muted" style="margin-bottom:0">Se actualiza sola desde el BCV a través de la laptop de caja; aquí puedes corregirla.</p></div>';
     if (!U.charge) {
       h += '<div class="card"><p class="muted" style="margin:0">Abrir, cerrar y cobrar lo hace una cajera autorizada.</p></div>';
@@ -194,8 +194,14 @@ $("cashBody").addEventListener("click", function (e) {
   if (e.target.closest("#cstepBack")) { var l2 = cashSteps(); cashStep(l2[Math.max(0, l2.indexOf(CSTEP) - 1)]); $("cashDlg").scrollTop = 0; return; }
   var id = e.target.id;
   if (id === "setRate") {
-    ask({ title: "Tasa del euro BCV (Bs por 1 €)", help: "Escribe la tasa oficial de hoy.", value: ST.rate || "", type: "number" }).then(function (v) {
-      if (v === null) return; return rpc("pos_set_rate", { p_rate: num(v), p_source: "manual" }).then(function () { toast("Tasa guardada: " + num(v).toLocaleString("es-VE", { maximumFractionDigits: 4 }) + " Bs/€"); openCash(); });
+    // K7 (auditoría del 30/11): en la tasa el punto es siempre el decimal («289.561» es 289,561, no 289 mil) y el botón dice cómo
+    // se leyó antes de guardar. La base no acepta una que se aleje más de 20 % de la última del BCV.
+    ask({ title: "Tasa del euro BCV (Bs por 1 €)", help: "Escribe la tasa oficial de hoy. El punto o la coma es el decimal: 289.56 o 289,56.", value: ST.rate || "", type: "number",
+          leer: function (v) { var r = numTasa(v); return String(v).trim() === "" ? { ok: false } : r > 0 ? { ok: true, texto: "Guardar " + tasaTxt(r) } : { ok: false, texto: "Escríbela con un solo decimal" }; }
+    }).then(function (v) {
+      if (v === null) return; var r = numTasa(v);
+      if (!(r > 0)) { toast("Esa tasa no se entiende: escríbela con un solo separador decimal (ej.: 289,56)", true); return; }
+      return rpc("pos_set_rate", { p_rate: r, p_source: "manual" }).then(function () { toast("Tasa guardada: " + tasaTxt(r)); openCash(); });
     }).catch(fail);
   } else if (id === "openCash") {
     rpc("pos_cash_open", { p_usd: num($("fUsd").value), p_bs: num($("fBs").value) }).then(function () { toast("Caja abierta"); openCash(); }).catch(fail);
@@ -528,6 +534,8 @@ $("listClose").addEventListener("click", function () { $("listDlg").close(); });
 
 // ---------------------------------------------------------------- Diálogo de texto
 var askResolve = null, askCfg = null;
+// cfg.leer(texto) → {ok, texto}: el botón «Aceptar» dice cómo se leyó lo escrito (y se apaga si no se entiende).
+// cfg.botones [[valor, texto], …]: en vez de escribir, se toca uno (responde su valor).
 function ask(cfg) {
   askCfg = cfg; $("askTitle").textContent = cfg.title; $("askHelp").textContent = cfg.help || ""; $("askErr").textContent = "";
   // Un número que ya venía (la tasa, el descuento) se pone con coma decimal: así num() lo lee igual («254,123» y no 254.123 = miles)
@@ -535,11 +543,21 @@ function ask(cfg) {
   if (cfg.max) i.setAttribute("maxlength", cfg.max); else i.removeAttribute("maxlength");
   // Con notas rápidas no se abre el teclado: se toca una nota (o el campo, para escribir otra)
   var chips = cfg.chips || []; noteChips($("askChips"), chips, i);
-  $("askDlg").showModal(); if (!chips.length) setTimeout(function () { i.focus(); i.select(); }, 50);
+  var btns = cfg.botones || [];
+  $("askBtns").innerHTML = btns.map(function (b) { return '<button type="button" class="primary" data-askv="' + esc(b[0]) + '">' + esc(b[1]) + "</button>"; }).join("");
+  show("askBtns", btns.length > 0); show("askOk", !btns.length); i.classList.toggle("hidden", btns.length > 0);
+  $("askOk").textContent = "Aceptar"; $("askOk").disabled = false;
+  if (cfg.leer) {
+    var antes = i.oninput, leer = function () { var r = cfg.leer(i.value) || {}; $("askOk").textContent = r.texto || "Aceptar"; $("askOk").disabled = !r.ok; };
+    i.oninput = function (e) { if (antes) antes.call(this, e); leer(); }; leer();
+  }
+  $("askDlg").showModal(); if (!chips.length && !btns.length) setTimeout(function () { i.focus(); i.select(); }, 50);
   return new Promise(function (res) { askResolve = res; });
 }
+$("askBtns").addEventListener("click", function (e) { var b = e.target.closest("[data-askv]"); if (b) askDone(b.dataset.askv); });
 function askDone(v) { var r = askResolve; askResolve = null; $("askDlg").close(); if (r) r(v); }
 $("askOk").addEventListener("click", function () {
+  if ($("askOk").disabled || $("askOk").classList.contains("hidden")) return;
   var v = $("askInput").value.trim();
   if (askCfg.required && v.length < askCfg.required) { $("askErr").textContent = "Escribe al menos " + askCfg.required + " letras."; return; }
   askDone(v);
