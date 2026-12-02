@@ -32,7 +32,7 @@ button { font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; 
 .ghost { background:transparent; color:var(--text); border:2px solid var(--line); border-radius:999px; padding:6px 14px; font-weight:800; font-size:16px; }
 .ghost.on { border-color:var(--oro); color:var(--oro); }
 /* La pantalla ocupa justo la TV: la cabecera, las dos columnas y el pie */
-#app { height:100%; display:flex; flex-direction:column; }
+#app { height:100%; display:flex; flex-direction:column; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }   /* el toque largo no selecciona texto */
 header { flex:none; position:relative; display:flex; align-items:center; gap:14px; padding:10px 20px 12px; background:var(--head); }
 header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(118deg, var(--dango) 0 33%, var(--imo) 33% 66%, var(--miso) 66%); }
 .logo { display:block; height:clamp(46px, 7vh, 84px); width:auto; flex:none; }

@@ -32,6 +32,17 @@ const FALLA_ENTRAR = ";(function () { var cc = window.supabase.createClient; win
   " if (window.__SIN_SESION) { c.auth.onAuthStateChange = function (cb) { setTimeout(function () { cb('INITIAL_SESSION', null); }, 0); return { data: { subscription: { unsubscribe: function () {} } } }; };" +
   " c.auth.getSession = function () { return Promise.resolve({ data: { session: null }, error: null }); }; }" +
   " return c; }; })();";
+// D8: AudioContext falso. Empieza «suspended» (el navegador pide un toque para sonar) o «running», según sessionStorage.
+// Como el navegador, solo arranca con resume() durante un toque del usuario; sin toque, la promesa queda esperando.
+function audioFalso() {
+  window.__notas = 0;
+  class A { constructor() { this.state = sessionStorage.getItem("audio-inicio") || "suspended"; this.currentTime = 0; this.destination = {}; this.onstatechange = null; }
+    resume() { if (this.state === "running") return Promise.resolve(); if (!navigator.userActivation.isActive) return new Promise(() => {});
+      this.state = "running"; const f = this.onstatechange; setTimeout(() => { if (f) f.call(this, new Event("statechange")); }, 0); return Promise.resolve(); }
+    createOscillator() { return { frequency: {}, connect() {}, start() { window.__notas++; }, stop() {} }; }
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } }
+  window.AudioContext = A; window.webkitAudioContext = A;
+}
 
 // Mesas de Feria con estados variados: comiendo, pidió la cuenta (hace 7 min), platos listos, sin enviar, más de 1 hora y
 // alguien tomando el pedido (Rin)
@@ -340,6 +351,52 @@ function sembrarMesas() {
         }
         await x.context().close();
       }
+    });
+
+    // D8 · Pantalla de pedidos listos (de cara al cliente): un minuto después de activar el sonido, «🔔 Sonido activo» y «⛶»
+    // se esconden (un cliente ya no puede apagar el aviso) y vuelven con un toque largo. El «apagado» no se guarda: al
+    // recargar el sonido vuelve y, si el navegador pide un toque para sonar, la pantalla pide activarlo otra vez.
+    await paso("D8", async () => {
+      const l = await nueva(962, 601);
+      await l.addInitScript(audioFalso);
+      await l.clock.install();
+      await l.goto("http://localhost:8941/listos.html");
+      // (con Enter y sin tocar la pantalla: en la pantalla real la sesión queda guardada y al recargar nadie toca nada)
+      const entrar = async () => { await l.waitForSelector("#email", { state: "visible" }); await l.fill("#email", "sala@ejemplo.test"); await l.fill("#password", "x"); await l.press("#password", "Enter");
+        await l.waitForSelector("#app:not(.hidden)"); await l.waitForTimeout(300); };
+      const ver = async () => ({ sonido: await l.isVisible("#sound"), full: await l.isVisible("#full"), dice: (await l.textContent("#sound")).trim() });
+      const toque = async (ms) => { await l.mouse.move(300, 420); await l.mouse.down(); await l.waitForTimeout(ms); await l.mouse.up(); await l.waitForTimeout(150); };
+      await entrar();
+      let v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Activar sonido", "D8: al entrar pide activar el sonido (" + JSON.stringify(v) + ")");
+      await l.click("#sound"); await l.waitForTimeout(150);
+      await l.clock.fastForward(59000); v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Sonido activo", "D8: con el sonido activo, los botones siguen a la vista casi un minuto (" + JSON.stringify(v) + ")");
+      await l.clock.fastForward(2000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: al minuto de activar el sonido, «Sonido activo» y «⛶» se esconden (" + JSON.stringify(v) + ")");
+      await toque(100); v = await ver();
+      ok(!v.sonido && !v.full, "D8: un toque corto (un cliente) no los muestra");
+      await toque(1000); v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Sonido activo", "D8: con un toque largo vuelven (" + JSON.stringify(v) + ")");
+      await l.clock.fastForward(61000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: y al minuto se esconden otra vez");
+      await toque(1000); await l.click("#sound"); await l.waitForTimeout(150);
+      await l.clock.fastForward(61000); v = await ver();
+      const guardado = await l.evaluate(() => localStorage.getItem("listos-sonido"));
+      ok(v.sonido && v.full && v.dice === "🔔 Activar sonido" && guardado === "1", "D8: apagado, los botones quedan a la vista pidiendo activarlo y el «apagado» no se guarda (" + JSON.stringify(v) + ", guardado: " + guardado + ")");
+      // Al recargar (por ejemplo, con una versión nueva) el sonido vuelve. Si el navegador pide un toque para sonar, lo pide
+      await l.reload(); await entrar(); v = await ver();
+      ok(v.sonido && v.full && v.dice === "🔔 Activar sonido", "D8: al recargar, si el navegador pide un toque, la pantalla pide activar el sonido otra vez (" + JSON.stringify(v) + ")");
+      await l.mouse.click(300, 420); await l.waitForTimeout(200); v = await ver();
+      ok(v.dice === "🔔 Sonido activo", "D8: con un toque en cualquier parte el sonido queda activo (" + v.dice + ")");
+      await l.clock.fastForward(61000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: y al minuto los botones se esconden");
+      await l.evaluate(() => sessionStorage.setItem("audio-inicio", "running"));
+      await l.reload(); await entrar(); v = await ver();
+      ok(v.dice === "🔔 Sonido activo", "D8: si el navegador deja sonar sin tocar (recarga sola con la versión nueva), el sonido sigue activo (" + v.dice + ")");
+      await l.clock.fastForward(61000); v = await ver();
+      ok(!v.sonido && !v.full, "D8: y los botones se esconden al minuto");
+      await l.context().close();
     });
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.slice(0, 3).join(" | ") : ""));
