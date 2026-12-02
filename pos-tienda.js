@@ -62,7 +62,7 @@ function vmPuntos() { return (SHIBU.est && SHIBU.est.puntos) || 0; }
 function vmRegalo() { return !!(SHIBU.est && SHIBU.est.regalo); }
 // En qué nivel de estrellas se abre: el comodín dice el suyo; la premium y la ventana extra, el de su mejora
 function vmNivelAbre(t) {
-  var e = SHIBU.est || {}, niv = (e.estrellas && e.estrellas.niveles) || [5, 15, 30, 60, 100];
+  var e = SHIBU.est || {}, niv = (e.estrellas && e.estrellas.niveles) || [3, 8, 15, 30, 50];
   var n = vmCom() ? t.nivel : t.abre || e.premium_nivel || 2;
   return { n: n, estrellas: niv[n - 1] };
 }
@@ -77,7 +77,7 @@ function vmBloqueoLcd(t) {
            activo: "YA LA TIENES ACTIVA", activos: "YA TIENES " + (r.activos || 2) + " CARTAS ACTIVAS · ESPERA A QUE SE ACABE UNA",
            bandera: "HOY YA HAY FOTO DE EQUIPO", insignias: "YA TIENES LAS 3 INSIGNIAS", sin_misiones: "NO TE QUEDAN MISIONES POR CAMBIAR HOY",
            comprado: "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
-           tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA LLEGÓ A LA META DE HOY · VUELVE MAÑANA" }[t.bloqueo] || "";
+           tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA PASÓ LA META DE HOY POR 10 % · VUELVE MAÑANA" }[t.bloqueo] || "";
 }
 function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};
@@ -101,6 +101,8 @@ function vmComDura(t) {
   return t.dias ? "Dura " + t.dias + (t.dias === 1 ? " día." : " días.") : "";
 }
 function vmFirma() { return JSON.stringify([VM.modo, vmItems(), vmPuntos(), ((SHIBU.est && SHIBU.est.canjes) || []).length, vmRegalo(), vmComInfo().activos]); }
+// Las cartas que multiplican se juntan, pero una misión nunca vale más de ×3 (Edgar, 1/12; auditoría 30/11, E10)
+var VM_TOPE = "Juntas, una misión vale como máximo ×3.";
 // Lo primero que dice la pantalla: si la máquina se recarga, si ya pidió lo del día o si tiene un premio gratis
 function vmMensajeInicial() {
   var it = vmItems(), e = SHIBU.est || {};
@@ -108,7 +110,7 @@ function vmMensajeInicial() {
     var c = vmComInfo(), r = c.reglas || {};
     vmMensaje("ELIGE UNA CARTA");
     vmGlobo((c.vitrina > 0 ? "Hoy te salieron estas " + (c.catalogo || []).length + " cartas; mañana salen otras. " : "Las cartas mejoran tu día: más puntos, misiones extra y ayudas. ") +
-      "Puedes tener " + (r.activos || 2) + " activas y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + ").");
+      "Puedes tener " + (r.activos || 2) + " activas y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE);
     return;
   }
   if (it.length && it.every(function (x) { return x.bloqueo === "recarga"; })) {
@@ -118,6 +120,14 @@ function vmMensajeInicial() {
     vmMensaje("YA PEDISTE TUS " + e.canjes_dia + " PREMIOS DE HOY", "falta"); vmGlobo("Por hoy ya está. Mañana la máquina te espera."); return;
   }
   if (vmRegalo()) { vmMensaje("🎁 TIENES 1 PREMIO GRATIS", "ok"); vmGlobo("¡Llegaste al nivel 4 de estrellas! Elige el premio que quieras: este va por la casa."); return; }
+  // Con el nivel pero sin los días trabajados que piden el premio gratis y el premio extra del día (auditoría 30/11, E3):
+  // la pantalla lo dice (en la Fire el globo de Shibu no se ve)
+  var dias = typeof shibuDiasRegalo === "function" ? shibuDiasRegalo(e, ["gratis", "canje"]) : null;
+  if (dias) {
+    vmMensaje("🎁 PREMIO GRATIS Y PREMIO EXTRA: CON " + dias.pide + " DÍAS TRABAJADOS · LLEVAS " + dias.lleva);
+    vmGlobo("Tu premio gratis y el premio extra del día se abren con " + dias.pide + " días trabajados: llevas " + dias.lleva + ".");
+    return;
+  }
   vmMensaje("ELIGE UN PREMIO"); vmGlobo("");
 }
 
@@ -308,7 +318,7 @@ function vmInfoPinta() {
     var c = vmComInfo(), r = c.reglas || {};
     box.className = "vm-info vacio" + cls;
     box.innerHTML = "<p><b>" + (com ? "Toca una carta para ver qué hace." : "Toca un premio para ver qué es y cuánto cuesta.") + "</b></p>" +
-      (com ? '<p class="vi-cuando">Puedes tener ' + (r.activos || 2) + " activas a la vez y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + ").</p>" :
+      (com ? '<p class="vi-cuando">Puedes tener ' + (r.activos || 2) + " activas a la vez y comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE + "</p>" :
         '<p class="vi-cuando">Después mantén presionado el botón rosado hasta que se llene el anillo.</p>') + avisoHtml;
     return;
   }

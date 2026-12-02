@@ -133,6 +133,10 @@
       return G.unidos ? [] : [{ por: "cedula", clientes: [{ id: 21, name: "Ana Pérez", doc_id: "V12345678", phone: "04141234567", email: "", desde: "2026-11-24", origen: "pos", pedidos: 3 },
                                                          { id: 22, name: "Ana P.", doc_id: "12.345.678", phone: "", email: "", desde: "2026-11-24", origen: "pos", pedidos: 1 }] }]; },
     gestion_unir_clientes: function (a) { G.calls.push({ rpc: "gestion_unir_clientes", args: a }); G.unidos = true; return { id: a.p_queda, pedidos: 1 }; },
+    // Clientes nuevos con el mismo teléfono creados el mismo día (solo para revisar; auditoría 30/11, E4)
+    gestion_clientes_mismo_telefono: function () { G.calls.push({ rpc: "gestion_clientes_mismo_telefono" });
+      return [{ dia: "2026-11-28", clientes: [{ id: 31, name: "Rin Díaz", doc_id: "V20111222", phone: "04145556107", hora: "19:42", atendio: "Mei" },
+                                              { id: 32, name: "Zoe Díaz", doc_id: null, phone: "0414-555.61.07", hora: "19:58", atendio: "Mei" }] }]; },
     gestion_promo_guardar: function (a) { G.calls.push({ rpc: "gestion_promo_guardar", args: a }); return 2; },
     gestion_promo_borrar: function (a) { G.calls.push({ rpc: "gestion_promo_borrar", args: a }); },
     gestion_facturas: function (a) { G.calls.push({ rpc: "gestion_facturas", args: a }); var t = new Date().toISOString();

@@ -326,6 +326,31 @@ begin
   return r;
 end $$;
 
+-- Clientes nuevos con el mismo teléfono creados el mismo día (últimos p_dias días), solo para revisar (Edgar, 1/12;
+-- auditoría 30/11, E4): la misión de registrar clientes nuevos puede empujar a inventarlos o repetirlos. No son repetidos
+-- (eso es solo la misma cédula) ni se unen. De cada uno, quién abrió su mesa (para quién contó en la misión).
+create or replace function public.gestion_clientes_mismo_telefono(p_dias int default 30) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare d int := greatest(1, least(coalesce(p_dias, 30), 366)); r jsonb;
+begin
+  if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  with c as (
+    select c.id, c.name, c.doc_id, c.phone, c.created_at, (c.created_at at time zone 'America/Caracas')::date dia, public.phone_key(c.phone) tk
+    from public.customers c
+    where c.created_at >= (((now() at time zone 'America/Caracas')::date - d + 1)::timestamp at time zone 'America/Caracas')
+  ), g as (
+    select dia, tk from c where tk is not null group by dia, tk having count(*) > 1
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('dia', g.dia, 'clientes', (
+      select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'doc_id', c.doc_id, 'phone', c.phone,
+               'hora', to_char(c.created_at at time zone 'America/Caracas', 'HH24:MI'),
+               'atendio', (select public.pos_emp_name(o.opened_by) from public.pos_orders o
+                           where o.customer_id = c.id and o.status = 'cobrada' order by o.closed_at limit 1)) order by c.created_at, c.id)
+      from c where c.dia = g.dia and c.tk = g.tk))
+    order by g.dia desc, g.tk), '[]'::jsonb) into r from g;
+  return r;
+end $$;
+
 -- Une dos clientes: los pedidos y conversaciones de «sale» pasan a «queda», que completa lo que le falte; «sale» se borra.
 create or replace function public.gestion_unir_clientes(p_queda bigint, p_sale bigint) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -450,7 +475,7 @@ declare f text;
 begin
   foreach f in array array['import_data(text, jsonb, boolean)', 'menu_sales(date, date)', 'pos_customer_by_phone(bigint, text, text)',
                            'pos_customer_search(bigint, text, text)', 'pos_customer_ficha(bigint, text, bigint)',
-                           'gestion_clientes_repetidos()', 'gestion_unir_clientes(bigint, bigint)'] loop
+                           'gestion_clientes_repetidos()', 'gestion_unir_clientes(bigint, bigint)', 'gestion_clientes_mismo_telefono(integer)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

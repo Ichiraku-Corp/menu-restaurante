@@ -17,6 +17,10 @@
 -- 1/12 (Edgar, auditoría E2): metas recalibradas con los datos reales del 14 al 30/11 (fácil ~60 %, media ~35 %, difícil
 -- ~20 %); la #43 ya no sale forzada; apagadas la #15, #40, #44, #48, #54 y #55. En producción lo hace
 -- supabase/datos-aud-misiones.sql (una sola vez).
+-- 1/12 (Edgar, auditoría del 30/11; en producción lo hace supabase/datos-aud-juegos.sql, una sola vez):
+--   · la #61 es solo de las meseras (cada cliente nuevo cuenta para quien abrió la mesa; la caja sigue con la #98).
+--   · las de cobrar de la cajera piden 25 (#108), 35 (#110) y 45 cuentas (#112); la #99 (delivery propio) queda apagada.
+--   · la #86 pide pasar la meta del día por 10 %.
 -- ============================================================================
 do $$
 begin
@@ -63,13 +67,17 @@ begin
     (76, 'En 16 mesas, manda la comanda a cocina antes de 5 minutos', 2, 'todos', 'rapidas', '{"n": 16, "minutos": 5}'),
     (77, 'En 18 mesas, manda la comanda antes de 5 minutos', 3, 'fuertes', 'rapidas', '{"n": 18, "minutos": 5}'),
     (83, 'Mesa express: de abrir a cobrar en menos de 30 minutos, 3 veces', 1, 'normales', 'express', '{"n": 3, "minutos": 30}'),
-    (86, 'Equipo: el local llega a la meta del día', 1, 'todos', 'equipo_meta', '{"pct": 100}'),
+    (86, 'Equipo: el local pasa la meta del día por 10 %', 1, 'todos', 'equipo_meta', '{"pct": 110}'),
     (87, 'Equipo: el local pasa la meta del día por 20 %', 2, 'todos', 'equipo_meta', '{"pct": 120}'),
     (89, 'Equipo: entre todas venden 18 postres', 3, 'fuertes', 'equipo_unidades', '{"n": 18, "cat": "Postres"}'),
     (91, 'Racha: 3 días seguidos cumpliendo la misión fácil', 2, 'todos', 'racha', '{"dias": 3, "nivel": 1}'),
     (92, 'Racha: 5 días seguidos con al menos una misión', 3, 'todos', 'racha', '{"dias": 5}'),
     (94, 'Vende más que ayer', 3, 'todos', 'vs_ayer', '{}'),
-    (97, 'Cierre de caja con diferencia menor a Ref 1', 2, 'todos', 'cierre_cuadrado', '{"monto": 1}')
+    (97, 'Cierre de caja con diferencia menor a Ref 1', 2, 'todos', 'cierre_cuadrado', '{"monto": 1}'),
+    -- las de cobrar de la cajera salían solas con 12, 20 y 30 cuentas (cobra de 17 a 51 por día; auditoría 30/11, E9)
+    (108, 'Cobra 25 cuentas en el turno', 1, 'todos', 'cobradas', '{"n": 25}'),
+    (110, 'Cobra 35 cuentas en el turno', 2, 'todos', 'cobradas', '{"n": 35}'),
+    (112, 'Cobra 45 cuentas en el turno', 3, 'fuertes', 'cobradas', '{"n": 45}')
   ) x(numero, texto, nivel, dias, tipo, params)
   where k.numero = x.numero;
 
@@ -78,11 +86,11 @@ begin
   values (101, 'Equipo: el local pasa la meta del día por 50 %', 3, 'todos', 'equipo_meta', '{"pct": 150}')
   on conflict (numero) do nothing;
 
-  -- 3) Para quién es: las de caja (cobrar, delivery, para llevar, cierre) para las cajeras; las de equipo, rachas, clientes
-  --    nuevos y la extra de la tienda para todas; las demás (lo que cada una anota) para las meseras
+  -- 3) Para quién es: las de caja (cobrar, delivery, para llevar, cierre) para las cajeras; las de equipo, rachas, la #62 y
+  --    la extra de la tienda para todas; las demás (lo que cada una anota, y la #61 de clientes nuevos) para las meseras
   update public.mis_catalogo set para = case
       when numero in (75, 96, 97, 98, 99, 100, 108, 109, 110, 111, 112, 113) then 'cajeras'
-      when numero in (58, 61, 62, 86, 87, 88, 89, 90, 91, 92, 93, 101) then 'todas'
+      when numero in (58, 62, 86, 87, 88, 89, 90, 91, 92, 93, 101) then 'todas'
       else 'meseras' end
   where numero is not null;
 
@@ -97,7 +105,7 @@ begin
       61, 63, 64, 65, 69, 72, 73, 75,
       76, 77, 83,
       86, 87, 88, 89, 91, 92, 94, 101,
-      97, 98, 99,
+      97, 98,
       108, 109, 110, 112) and public.mis_tipo_medible(tipo)), updated_at = now()
   where numero is not null;
 

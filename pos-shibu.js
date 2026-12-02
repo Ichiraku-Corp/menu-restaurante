@@ -212,9 +212,12 @@ function shibuVuela(r0, pts, fichas) {
 function shibuNiv(x) { return x.extra ? 0 : x.nivel; }
 // Cada misión se reconoce por su lugar: las del día van de 0 a 3; las propias de los pergaminos, de 11 en adelante
 function shibuClave(x) { return x.slot != null ? x.slot : shibuNiv(x); }
+// «Vende más que ayer» y «…que tu promedio» sin ventas suyas de antes para comparar: la base manda la meta vacía y ese día
+// no se pueden cumplir (auditoría 30/11, E5)
+function shibuSinMeta(x) { return !x.hecha && !x.al_cierre && x.meta === null; }
 function shibuPct(x) {
   if (x.hecha) return 100;
-  if (x.al_cierre) return 0;
+  if (x.al_cierre || shibuSinMeta(x)) return 0;
   var a = Number(x.actual) || 0, m = Number(x.meta) || 1;
   return Math.max(0, Math.min(100, Math.round(a / m * 100)));
 }
@@ -283,6 +286,7 @@ function shibuAvisoCom(box, c) {
 function shibuAvance(x) {
   if (x.hecha) return "✓ Cumplida";
   if (x.al_cierre) return "Se sabe al cerrar la caja";
+  if (shibuSinMeta(x)) return "Hoy no cuenta: no hay ventas tuyas de antes para comparar";
   var a = Number(x.actual) || 0, m = Number(x.meta) || 0;
   if (MIS_PLATA.indexOf(x.tipo) >= 0) {
     if (x.tipo === "vs_ayer" || x.tipo === "vs_semana" || x.tipo === "top_ventas") return "Llevas " + ref(a) + " · hay que pasar " + ref(Math.max(m - 0.01, 0));
@@ -367,7 +371,7 @@ function shibuComodinesHoy(e) {
   function fila(ic, nom, txt) { return '<li><span class="cm-ico" aria-hidden="true">' + esc(ic) + "</span><b>" + esc(nom) + "</b><small>" + esc(txt) + "</small></li>"; }
   (c.activos || []).forEach(function (x) { if (x.efecto !== "duelo") filas.push(fila(x.icono || "✨", x.nombre, shibuComCuando(x))); });
   if (c.bandera) filas.push(fila("📸", "Foto de equipo", (c.bandera.mia ? "La compraste tú" : "La compró " + (c.bandera.de || "una compañera")) +
-    (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local llega a la meta, +1 para todas")));
+    (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local pasa la meta por 10 %, +1 para todas")));
   // El Control de consola (el duelo): cuenta lo vendido desde el reto (auditoría 25/11, s5 y s9)
   (c.duelos || []).forEach(function (d) { filas.push(fila("🎮", "Control de consola",
     d.reta ? "Retaste a " + (d.con || "tu compañera") + ": si desde el reto vendes más que ella, ganas 4 puntos" : (d.con || "Una compañera") + " te retó hoy: ¡que gane la que más venda!")); });
@@ -548,7 +552,7 @@ function shibuHubLado() {
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
   var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, fch, info, HUB.tab, hayJuegos, es.total, es.mes, es.nivel, e.mejoras,
-                              (e.comodines || {}).insignias]);
+                              (e.comodines || {}).insignias, es.dias, es.dias_mejoras]);
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
   $("perfilLado").innerHTML =
@@ -574,24 +578,35 @@ function shibuHubLado() {
   var nav = document.querySelector("#perfilLado .hub-nav"), on = nav && nav.querySelector(".hub-tab.on");
   if (on && nav.scrollWidth > nav.clientWidth + 1) nav.scrollLeft = Math.max(0, on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2);
 }
-// Estrellas de los clientes (Edgar, 25/11): cada opinión de 4 o 5 suma 1 y las de 1 o 2 restan 1. Niveles a las 5, 15, 30,
-// 60 y 100; el carnet cambia de marco con el nivel (bronce, plata, oro y el de Leyenda, que brilla)
+// Estrellas de los clientes (Edgar, 25/11): cada opinión de 4 o 5 suma 1 (hasta 2 por día) y las de 1 o 2 restan 1. Niveles
+// a las 3, 8, 15, 30 y 50 (auditoría 30/11, E11); el carnet cambia de marco con el nivel (bronce, plata, oro y el de
+// Leyenda, que brilla)
 function shibuMarco(n) {
   var mj = (SHIBU.est && SHIBU.est.mejoras) || { bronce: 1, plata: 3, oro: 4, animado: 5 };
   function ok(k) { return mj[k] != null && n >= mj[k]; }
   return ok("animado") ? "leyenda" : ok("oro") ? "oro" : ok("plata") ? "plata" : ok("bronce") ? "bronce" : "base";
 }
+// Los regalos de los niveles altos (premio gratis, un premio más al día, llavero o pulsera y corona) piden además días
+// trabajados (Edgar, 1/12: 30; auditoría 30/11, E3). Si ya tiene el nivel de alguno de «claves» pero le faltan días:
+// cuántos piden y cuántos lleva (el carnet y la máquina se lo dicen); si no, null.
+function shibuDiasRegalo(e, claves) {
+  var mj = (e && e.mejoras) || {}, es = (e && e.estrellas) || {}, n = es.nivel || 0;
+  if (!es.dias_mejoras || (Number(es.dias) || 0) >= es.dias_mejoras) return null;
+  return claves.some(function (k) { return mj[k] != null && n >= mj[k]; }) ? { pide: Number(es.dias_mejoras), lleva: Number(es.dias) || 0 } : null;
+}
 // Las insignias que compró (comodín de nivel 4) y el regalo de Leyenda (mejora de nivel 5: un llavero o una pulsera)
 function shibuInsigniasHtml(e) {
   var l = ((e && e.comodines) || {}).insignias || [], mj = (e && e.mejoras) || {}, n = ((e && e.estrellas) || {}).nivel || 0, h = "";
+  var dias = shibuDiasRegalo(e, ["gratis", "canje", "llavero", "corona"]);
   if (l.length) h += '<div class="carnet-insignias" aria-label="Sus insignias">' + l.map(function (k) {
     return '<span title="Insignia ' + esc(k) + '">' + (INSIGNIA_IC[k] || "🏅") + "</span>";
   }).join("") + "</div>";
-  if (mj.llavero != null && n >= mj.llavero) h += '<p class="carnet-regalo">🎁 Regalo de Leyenda: un llavero o una pulsera de Ichiraku. Pídeselo al encargado.</p>';
+  if (dias) h += '<p class="carnet-regalo">🎁 Los regalos de tu nivel se abren con ' + dias.pide + " días trabajados: llevas " + dias.lleva + ".</p>";
+  else if (mj.llavero != null && n >= mj.llavero) h += '<p class="carnet-regalo">🎁 Regalo de Leyenda: un llavero o una pulsera de Ichiraku. Pídeselo al encargado.</p>';
   return h;
 }
 function shibuEstrellasCarnet(es) {
-  es = es || {}; var total = es.total || 0, mes = es.mes || 0, n = es.nivel || 0, niv = es.niveles || [5, 15, 30, 60, 100];
+  es = es || {}; var total = es.total || 0, mes = es.mes || 0, n = es.nivel || 0, niv = es.niveles || [3, 8, 15, 30, 50];
   var antes = n > 0 ? niv[n - 1] : 0, sig = es.siguiente, pct = sig ? Math.max(0, Math.min(100, Math.round((total - antes) / (sig - antes) * 100))) : 100;
   return '<div class="carnet-estrellas" aria-label="' + esc(shibuS(total, "estrella", "estrellas") + " de los clientes" + (n ? ", nivel " + n + " " + es.nombre : "")) + '">' +
     '<div class="ce-fila"><span class="ce-total"><i aria-hidden="true">⭐</i><b id="hubEst">' + total + "</b> " + (total === 1 ? "estrella" : "estrellas") + "</span>" +
@@ -645,9 +660,10 @@ function shibuHubHoy(e) {
       return '<div class="canje-row ' + esc(c.estado) + '"><span>' + esc(c.nombre) + " · " + (c.regalo ? "gratis" : c.puntos + " pts") + "</span><b>" + esc(est[c.estado] || c.estado) + "</b></div>";
     }).join("") + "</div>" : "");
 }
-// ---- Top maid: el podio olímpico del mes
+// ---- Top maid: el podio olímpico del mes. La cajera ve una línea fija: ella no entra (auditoría 30/11, E15)
 function shibuHubTop(e) {
   return shibuHubCab("Top maid", "Las maids con más puntos de misiones en " + esc(shibuMes(e.fecha)) + ".") +
+    (e.grupo === "cajeras" ? '<p class="hub-nota top-cajera">Las cajeras no entran en el Top maid: tus puntos van a la máquina.</p>' : "") +
     (shibuOlimpo(e) || '<p class="muted">El Top maid sale cuando la base lo mande.</p>');
 }
 
@@ -842,19 +858,22 @@ function shibuColumna(cx, top, bot, k) {
 }
 // El podio completo (para Mi perfil)
 var SHIBU_PODIO = {
-  1: { x: 296, w: 128, top: 256, ped: [212, 50, 44], tai: 1.5, num: [318, 34], nom: [346, 15], pts: [367, 12] },
-  2: { x: 180, w: 116, top: 298, ped: [266, 40, 32], tai: 1.05, num: [350, 28], nom: [374, 13], pts: [392, 11] },
-  3: { x: 424, w: 116, top: 320, ped: [290, 40, 30], tai: 0.95, num: [360, 22], nom: [380, 12], pts: [396, 11] }
+  1: { x: 296, w: 128, top: 256, ped: [212, 50, 44], tai: 1.5, num: [318, 34], nom: [346, 15], pts: [367, 12], emp: 14 },
+  2: { x: 180, w: 116, top: 298, ped: [266, 40, 32], tai: 1.05, num: [350, 28], nom: [374, 13], pts: [392, 11], emp: 12 },
+  3: { x: 424, w: 116, top: 320, ped: [290, 40, 30], tai: 0.95, num: [360, 22], nom: [380, 12], pts: [396, 11], emp: 11 }
 };
 function shibuOlimpo(e) {
   var r = e.ranking;
   if (!r) return "";   // una base que todavía no manda el ranking
   var k = "o" + (++SHIBU_SVG), mes = shibuMes(e.fecha), t = SHIBU_TINTA, suelo = 404;
+  // Cada escalón con las de su puesto (el que manda la base: con empate, el mismo, y la siguiente en el puesto siguiente, como
+  // cobran). Las empatadas van juntas en su escalón con «2.ª (empate)» (auditoría 30/11, E7)
   var lugar = {};
-  r.slice(0, 3).forEach(function (x, i) { if (!lugar[i + 1]) lugar[i + 1] = x; });   // por orden de la lista (con empates, quedan juntas)
+  r.forEach(function (x) { var p = Number(x.puesto); if (p >= 1 && p <= 3) (lugar[p] = lugar[p] || []).push(x); });
   var premios = e.premios_top || [10, 6, 3];
   var s = '<svg class="olimpo" viewBox="0 0 720 440" role="img" aria-label="' + esc("Top maid de " + mes + ". " + [1, 2, 3].filter(function (p) { return lugar[p]; }).map(function (p) {
-    return p + ".ª " + lugar[p].nombre + " con " + lugar[p].puntos + " puntos";
+    var g = lugar[p];
+    return p + ".ª" + (g.length > 1 ? " (empate) " : " ") + g.map(function (x) { return x.nombre; }).join(" y ") + " con " + g[0].puntos + " puntos";
   }).join("; ")) + '">' + shibuDefs(k) +
     '<rect width="720" height="440" fill="url(#cielo' + k + ')"/>' + shibuRayos(360, 186, 230, k) +
     // Nubes del Olimpo
@@ -873,15 +892,20 @@ function shibuOlimpo(e) {
       '<line x1="460" y1="' + suelo + '" x2="472" y2="440"/><line x1="600" y1="' + suelo + '" x2="630" y2="440"/></g>';
   // El podio: un bloque por puesto, con greca, número romano, nombre y puntos
   [2, 3, 1].forEach(function (p) {
-    var b = SHIBU_PODIO[p], x = b.x, w = b.w, top = b.top, cx = x + w / 2, q = lugar[p];
+    var b = SHIBU_PODIO[p], x = b.x, w = b.w, top = b.top, cx = x + w / 2, g = lugar[p] || [], q = g[0], empate = g.length > 1;
+    // Con empate: «2.ª (EMPATE)» en lugar del número romano, los nombres juntos (cortos) y los puntos de cada una
+    var nom = !q ? "—" : !empate ? (q.corona ? "👑 " : "") + shibuCorto(q.nombre, 11).toUpperCase()
+      : g.slice(0, 2).map(function (y) { return (y.corona ? "👑" : "") + shibuCorto(y.nombre, g.length > 2 ? 5 : 7).toUpperCase(); }).join(" · ") +
+        (g.length > 2 ? " +" + (g.length - 2) : "");
     s += '<rect x="' + x + '" y="' + (top + 8) + '" width="' + w + '" height="' + (suelo - top - 8) + '" fill="url(#marmol' + k + ')" stroke="' + t + '" stroke-width="2.5"/>' +
       '<rect x="' + (x + 2) + '" y="' + (top + 9) + '" width="' + (w - 4) + '" height="11" fill="url(#greca' + k + ')"/>' +
       '<line x1="' + x + '" y1="' + (top + 20) + '" x2="' + (x + w) + '" y2="' + (top + 20) + '" stroke="' + t + '" stroke-width="1.5"/>' +
       '<rect x="' + (x - 6) + '" y="' + top + '" width="' + (w + 12) + '" height="9" rx="2" fill="url(#marmol' + k + ')" stroke="' + t + '" stroke-width="2.5"/>' +
-      '<text class="ol-num" x="' + cx + '" y="' + b.num[0] + '" text-anchor="middle" style="font-size:' + b.num[1] + 'px">' + SHIBU_ROMANO[p] + "</text>" +
-      '<text class="ol-nombre" x="' + cx + '" y="' + b.nom[0] + '" text-anchor="middle" style="font-size:' + b.nom[1] + 'px">' + esc(q ? (q.corona ? "👑 " : "") + shibuCorto(q.nombre, 11).toUpperCase() : "—") + "</text>" +
+      '<text class="ol-num' + (empate ? " empate" : "") + '" x="' + cx + '" y="' + b.num[0] + '" text-anchor="middle" style="font-size:' + (empate ? b.emp : b.num[1]) + 'px">' +
+        (empate ? p + ".ª (EMPATE)" : SHIBU_ROMANO[p]) + "</text>" +
+      '<text class="ol-nombre" x="' + cx + '" y="' + b.nom[0] + '" text-anchor="middle" style="font-size:' + (empate ? b.nom[1] - 1 : b.nom[1]) + 'px">' + esc(nom) + "</text>" +
       (q ? '<text class="ol-pts" x="' + cx + '" y="' + b.pts[0] + '" text-anchor="middle" style="font-size:' + b.pts[1] + 'px">' + q.puntos + " PTS" +
-        (q.estrellas != null ? " · ⭐" + q.estrellas : "") + "</text>" : "") +
+        (empate ? " CADA UNA" : q.estrellas != null ? " · ⭐" + q.estrellas : "") + "</text>" : "") +
       (p === 1 && premios[0] ? '<text class="ol-premio" x="' + cx + '" y="388" text-anchor="middle">+' + premios[0] + " AL CERRAR EL MES</text>" : "");
     // La estatua sobre su pedestal
     var pe = b.ped, metal = SHIBU_METAL[p], tw = 64 * b.tai, th = 40 * b.tai, ty = pe[0] - th + 5;
@@ -889,14 +913,14 @@ function shibuOlimpo(e) {
     s += shibuPedestal(cx, pe[0], pe[1], pe[2], k);
     if (q) {
       s += '<g class="ol-estatua e' + p + '">' + shibuTaiG(cx - tw / 2, ty, b.tai, metal, k, p === 1) + "</g>";
-      if (q.yo) s += '<g class="ol-tu"><rect x="' + (cx - 19) + '" y="' + (ty - 26) + '" width="38" height="18" rx="9" fill="#EA5BA6" stroke="' + t + '" stroke-width="2"/>' +
+      if (g.some(function (y) { return y.yo; })) s += '<g class="ol-tu"><rect x="' + (cx - 19) + '" y="' + (ty - 26) + '" width="38" height="18" rx="9" fill="#EA5BA6" stroke="' + t + '" stroke-width="2"/>' +
         '<text x="' + cx + '" y="' + (ty - 13) + '" text-anchor="middle">TÚ</text></g>';
     } else s += '<text class="ol-vacio" x="' + cx + '" y="' + (pe[0] - 8) + '" text-anchor="middle">?</text>';
   });
   if (lugar[1]) s += shibuDestellos([[290, 168, 9], [432, 160, 11], [300, 226, 7], [424, 232, 8], [360, 124, 7]]);
   s += "</svg>";
   // Del 4.º puesto en adelante, en tablillas de mármol
-  var resto = r.slice(3), h = '<section class="olimpo-caja" aria-label="Top maid de ' + esc(mes) + '"><h3 class="olimpo-tit">Top maid de ' + esc(mes) + "</h3>" + s;
+  var resto = r.filter(function (x) { return !(Number(x.puesto) >= 1 && Number(x.puesto) <= 3); }), h = '<section class="olimpo-caja" aria-label="Top maid de ' + esc(mes) + '"><h3 class="olimpo-tit">Top maid de ' + esc(mes) + "</h3>" + s;
   if (!r.length) h += '<p class="olimpo-nota">Todavía nadie suma puntos de misiones este mes: la primera se lleva el taiyaki de oro.</p>';
   if (resto.length) h += '<ol class="olimpo-resto">' + resto.map(function (x) {
     return '<li class="' + (x.yo ? "yo" : "") + '"><em>' + x.puesto + ".º</em><b>" + (x.corona ? "👑 " : "") + esc(x.nombre) + (x.yo ? " <small>(tú)</small>" : "") + "</b><span>" + x.puntos + " pts" +
@@ -906,7 +930,8 @@ function shibuOlimpo(e) {
   if (!yo && e.grupo === "meseras") h += '<p class="olimpo-nota">Tú todavía no sumas puntos de misiones este mes.</p>';
   if (e.campeona && e.campeona.nombre) h += '<p class="olimpo-campeona">Top maid de ' + esc(shibuMes(e.campeona.mes)) + ": <b>" + esc(e.campeona.nombre) + "</b></p>";
   h += '<p class="olimpo-nota">Al cerrar el mes, la 1.ª gana +' + premios[0] + ", la 2.ª +" + premios[1] + " y la 3.ª +" + premios[2] +
-    " puntos para la tienda. Cuentan los puntos de misiones del mes (no los de los juegos).</p>";
+    " puntos para la tienda; si empatan, cada una cobra el premio de su puesto. Cuentan los puntos de las misiones del día" +
+    " (no los de los juegos ni los de las misiones extra de las cartas).</p>";
   return h + "</section>";
 }
 // La estatua sola (para la celebración del premio del mes)

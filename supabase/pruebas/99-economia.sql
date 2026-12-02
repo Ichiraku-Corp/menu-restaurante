@@ -105,18 +105,19 @@ begin
   insert into public.opiniones (order_id, token, rating, answered_at, created_at) values (oid, 'prueba-' || oid, p_estrellas, p_cuando, p_cuando - interval '5 minutes');
   return oid;
 end $$;
-select pg_temp.opinion(array[:mei]::bigint[], 5), pg_temp.opinion(array[:mei]::bigint[], 4), pg_temp.opinion(array[:mei]::bigint[], 3),
-       pg_temp.opinion(array[:mei, :nami]::bigint[], 5) \gset x_
+-- (en días distintos: cada maid suma como máximo 2 estrellas por día, auditoría 30/11, E3, en 99-aud-juegos.sql)
+select pg_temp.opinion(array[:mei]::bigint[], 5, now() - interval '6 days'), pg_temp.opinion(array[:mei]::bigint[], 4, now() - interval '6 days'),
+       pg_temp.opinion(array[:mei]::bigint[], 3, now() - interval '5 days'), pg_temp.opinion(array[:mei, :nami]::bigint[], 5, now() - interval '5 days') \gset x_
 select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 3 and (public.mis_estrellas(:nami, :'hoy') ->> 'total')::int = 1,
   'cada opinión de 4 o 5 estrellas suma 1 a cada maid que atendió la mesa (las de 3 no cuentan)');
-select pg_temp.opinion(array[:mei]::bigint[], 2) \gset x_
+select pg_temp.opinion(array[:mei]::bigint[], 2, now() - interval '4 days') \gset x_
 select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 2, 'una opinión de 1 o 2 estrellas resta 1');
-select count(pg_temp.opinion(array[:mei]::bigint[], 5)) from generate_series(1, 3) \gset x_
+select count(pg_temp.opinion(array[:mei]::bigint[], 5, now() - interval '3 days' + g * interval '1 day' / 2)) from generate_series(1, 3) g \gset x_
 select public.mis_estrellas(:mei, :'hoy') as est \gset
-select prueba.ok((:'est'::jsonb ->> 'nivel')::int = 1 and :'est'::jsonb ->> 'nombre' = 'Debut' and (:'est'::jsonb ->> 'siguiente')::int = 15
-  and (:'est'::jsonb ->> 'falta')::int = 10 and :'est'::jsonb ->> 'siguiente_nombre' = 'Idol del local',
-  'con 5 estrellas llega al nivel 1 (Debut); el siguiente, Idol del local, es a las 15');
-select pg_temp.opinion(array[:mei]::bigint[], 1) \gset x_
+select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 5 and (:'est'::jsonb ->> 'nivel')::int = 1 and :'est'::jsonb ->> 'nombre' = 'Debut'
+  and (:'est'::jsonb ->> 'siguiente')::int = 8 and (:'est'::jsonb ->> 'falta')::int = 3 and :'est'::jsonb ->> 'siguiente_nombre' = 'Idol del local',
+  'con 5 estrellas está en el nivel 1 (Debut, desde las 3); el siguiente, Idol del local, es a las 8 (niveles 3, 8, 15, 30 y 50: auditoría 30/11, E11)');
+select pg_temp.opinion(array[:mei]::bigint[], 1, now() - interval '1 hour') \gset x_
 select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 4 and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 1,
   'si el total baja, el nivel ganado no se pierde');
 select pg_temp.opinion(array[:luz]::bigint[], 5, now() - interval '40 days'), pg_temp.opinion(array[:luz]::bigint[], 5) \gset x_
@@ -124,9 +125,10 @@ select prueba.ok((public.mis_estrellas(:luz, :'hoy') ->> 'total')::int = 2 and (
   '«este mes» cuenta solo las opiniones del mes; el total, todas');
 
 -- 8) La ventana premium se abre con el nivel 2 y el nivel 4 regala un premio, una sola vez
--- (para la prueba los niveles van de 1 en 1)
-update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where key = 'misiones';
-insert into public.pos_kv (key, value) select 'misiones', '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where not exists (select 1 from public.pos_kv where key = 'misiones');
+-- (para la prueba los niveles van de 1 en 1 y el premio gratis no pide días trabajados: los 30 días que pide se prueban en
+-- 99-aud-juegos.sql, E3)
+update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5], "mejoras_dias": 0}' where key = 'misiones';
+insert into public.pos_kv (key, value) select 'misiones', '{"estrellas_niveles": [1, 2, 3, 4, 5], "mejoras_dias": 0}' where not exists (select 1 from public.pos_kv where key = 'misiones');
 select item_id as premium from public.tienda_vitrina(:'hoy') where ventana = 'premium' \gset
 set role authenticated;
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :sol, '7105', :premium), 'se abre con el nivel 2 de estrellas', 'sin el nivel 2 la ventana premium no se abre');

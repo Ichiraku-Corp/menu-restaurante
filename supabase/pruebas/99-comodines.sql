@@ -99,11 +99,13 @@ reset role;
 select prueba.ok(public.mis_fichas_saldo(:mei) = :f0 + 3, 'la Bolsa de fichas no ocupa lugar: da 3 fichas al momento');
 select prueba.falla(format('select public.com_comprar(%s, %L, 19)', :mei, '8101'), 'ya compraste 3 cartas esta semana', 'el cuarto comodín de la semana no sale');
 
--- Desde aquí: todas con el nivel 5 de estrellas y reglas más amplias (las reglas por defecto ya se probaron)
-update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "comodines": {"activos": 10, "semana": 20, "suman": true, "uno_semana": [22, 23], "vitrina": 0, "duelo_hasta": 24}}'::jsonb
+-- Desde aquí: todas con el nivel 5 de estrellas y reglas más amplias (las reglas por defecto ya se probaron); los regalos
+-- de nivel 4 y 5 sin pedir días trabajados (los 30 días se prueban en 99-aud-juegos.sql, E3)
+update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "mejoras_dias": 0, "comodines": {"activos": 10, "semana": 20, "suman": true, "uno_semana": [22, 23], "vitrina": 0, "duelo_hasta": 24}}'::jsonb
 where key = 'misiones';
 
--- 4) Diadema (×2, 7 días) + Campanita (×3 a la próxima): se suman (×6) y la Campanita se gasta en una sola misión
+-- 4) Diadema (×2, 7 días) + Campanita (×3 a la próxima): se suman, pero una misión nunca pasa de ×3 (Edgar, 1/12;
+--    auditoría 30/11, E10: antes ×6), y la Campanita se gasta en una sola misión
 set role authenticated;
 select public.com_comprar(:nami, '8102', 1);
 select public.com_comprar(:nami, '8102', 3);
@@ -112,14 +114,14 @@ select pg_temp.pedido(:nami, pg_temp.a_las(:'hoy', 13), array['Teuchi', 'Teuchi'
 select public.mis_revisar(:nami, :'hoy');
 select pg_temp.pedido(:nami, pg_temp.a_las(:'hoy', 14), array['Dorayaki']);
 select public.mis_revisar(:nami, :'hoy');
-select prueba.ok((select extra from public.mis_logros where employee_id = :nami and fecha = :'hoy' and nivel = 2) = 10
+select prueba.ok((select extra from public.mis_logros where employee_id = :nami and fecha = :'hoy' and nivel = 2) = 4
   and (select extra from public.mis_logros where employee_id = :nami and fecha = :'hoy' and nivel = 1) = 1
   and (select usado from public.com_compras where employee_id = :nami and efecto = 'x3_proxima'),
-  'Diadema y Campanita se suman: la media de 2 puntos da 12 (×6); la siguiente, solo ×2; la Campanita se gastó');
+  'Diadema y Campanita juntas no pasan de ×3: la media de 2 puntos da 6 (antes 12, ×6); la siguiente, solo ×2; la Campanita se gastó');
 set role authenticated;
 select public.com_comprar(:nami, '8102', 2);
 reset role;
-select prueba.ok((public.com_efecto(:nami, :'hoy', 3) ->> 'mult')::int = 4, 'con Diadema y Taza, la difícil vale ×4 (se suman)');
+select prueba.ok((public.com_efecto(:nami, :'hoy', 3) ->> 'mult')::int = 3, 'con Diadema y Taza, la difícil vale ×3 (se suman, pero nunca más de ×3; antes ×4)');
 update public.pos_kv set value = jsonb_set(value, '{comodines,suman}', 'false') where key = 'misiones';
 select prueba.ok((public.com_efecto(:nami, :'hoy', 3) ->> 'mult')::int = 2, 'si Gestión dice que no se suman, vale el mayor (×2)');
 update public.pos_kv set value = jsonb_set(value, '{comodines,suman}', 'true') where key = 'misiones';
@@ -130,7 +132,7 @@ set role authenticated;
 select public.com_comprar(:sol, '8105', 4) as rdel \gset
 select public.com_comprar(:sol, '8105', 5) as raba \gset
 reset role;
-select prueba.ok((public.com_efecto(:sol, :'hoy', 3) ->> 'mult')::int = 2 * case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end
+select prueba.ok((public.com_efecto(:sol, :'hoy', 3) ->> 'mult')::int = least(3, 2 * case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end)
   and (public.com_efecto(:sol, :'hoy', 1) ->> 'mult')::int = case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end
   and (select extract(isodow from desde) in (6, 7) and extract(isodow from hasta) = 7 from public.com_compras where id = (:'raba'::jsonb ->> 'id')::bigint)
   and (public.com_efecto(:sol, (select desde from public.com_compras where id = (:'raba'::jsonb ->> 'id')::bigint), 1) ->> 'mult')::int = 2,
@@ -275,7 +277,7 @@ select prueba.ok(not exists (select 1 from public.mis_puntos where motivo = 'ban
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 10, "vendido": 500}'::jsonb $$;
 select public.mis_revisar(e, :'hoy') from unnest(array[:mei, :nami, :mei]::bigint[]) e;
 select prueba.ok((select count(*) from public.mis_puntos where motivo = 'bandera' and ref_id = (:'rban'::jsonb ->> 'id')::bigint and employee_id in (:mei, :nami)) = 2
-  and exists (select 1 from public.com_avisos where employee_id = :nami and texto like '%llegó a la meta%'),
+  and exists (select 1 from public.com_avisos where employee_id = :nami and texto like '%pasó la meta%'),
   'cuando el local pasa la meta, cada maid que trabajó gana +1 una sola vez (y le avisa)');
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": null}'::jsonb $$;
 select public.mis_saldo(:sol) as so0 \gset
@@ -362,34 +364,36 @@ select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 2
   'sin estrellas vuelve a 2 premios al día y la ventana extra queda cerrada');
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '8101', :extra), 'se abre con el nivel 2', 'la ventana extra no se compra sin el nivel 2');
 
--- 17) El sorteo de la máquina (Edgar, 25/11): cada maid ve cada día sus 3 comodines, sacados de todos (los de un nivel que no
--- tiene salen con candado); el que compra queda «Comprado» hasta el sorteo de mañana
+-- 17) El sorteo de la máquina (Edgar, 25/11): cada maid ve cada día sus 3 comodines, sacados de los de su nivel o del
+-- siguiente (Edgar, 1/12; auditoría 30/11, E11: antes de todos), y los del siguiente salen con candado; el que compra queda
+-- «Comprado» hasta el sorteo de mañana
 update public.pos_kv set value = jsonb_set(value, '{comodines,vitrina}', '3') where key = 'misiones';
 insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Rin Comodín', 'Maid', false, extensions.crypt('8106', extensions.gen_salt('bf')));
 select id as rin from public.employees where name = 'Rin Comodín' \gset
 insert into public.mis_puntos (employee_id, delta, motivo) values (:rin, 200, 'prueba');
-select prueba.ok(cardinality(public.com_sorteo(:rin, :'hoy')) = 3 and (select count(distinct x) from unnest(public.com_sorteo(:rin, :'hoy')) x) = 3
-  and public.com_sorteo(:rin, :'hoy') = public.com_sorteo(:rin, :'hoy')
-  and (select count(distinct public.com_sorteo(:rin, :'hoy'::date + d)) from generate_series(0, 6) d) >= 5
-  and (select count(distinct public.com_sorteo(e, :'hoy')) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e) >= 4,
+select prueba.ok(cardinality(public.com_sorteo(:rin, :'hoy', 0)) = 3 and (select count(distinct x) from unnest(public.com_sorteo(:rin, :'hoy', 0)) x) = 3
+  and public.com_sorteo(:rin, :'hoy', 0) = public.com_sorteo(:rin, :'hoy', 0)
+  and (select count(distinct public.com_sorteo(:rin, :'hoy'::date + d, 0)) from generate_series(0, 6) d) >= 5
+  and (select count(distinct public.com_sorteo(e, :'hoy', 0)) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e) >= 4,
   'cada maid tiene su sorteo de 3 comodines distintos, el mismo todo el día y otro al día siguiente');
-select prueba.ok((select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d)) x) = 25,
-  'el sorteo sale de todos los comodines de la máquina (en 90 días le salen los 25)');
+select prueba.ok((select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x) = 17
+  and (select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 4)) x) = 25,
+  'el sorteo sale de los comodines de su nivel o del siguiente (en 90 días, con nivel 0 le salen los 17 de nivel 0 y 1; con nivel 4, los 25)');
 set role authenticated;
 select public.mis_estado(:rin, '8106') as es \gset
 reset role;
 select prueba.ok(jsonb_array_length(:'es'::jsonb -> 'comodines' -> 'catalogo') = 3 and (:'es'::jsonb -> 'comodines' ->> 'vitrina')::int = 3
   and (select array_agg((k ->> 'id')::int order by (k ->> 'id')::int) from jsonb_array_elements(:'es'::jsonb -> 'comodines' -> 'catalogo') k)
-      = (select array_agg(x order by x) from unnest(public.com_sorteo(:rin, :'hoy')) x)
+      = (select array_agg(x order by x) from unnest(public.com_sorteo(:rin, :'hoy', 0)) x)
   and not exists (select 1 from jsonb_array_elements(:'es'::jsonb -> 'comodines' -> 'catalogo') k
                   where ((k ->> 'nivel')::int > 0) <> (k ->> 'bloqueo' is not distinct from 'nivel')),
   'la tablet ve solo sus 3 del día; los de un nivel que no tiene salen con candado');
 -- Con todos los niveles abiertos, compra uno de los suyos (el primero que no sea la Bandera ni la Ficha de cambio)
 update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0]}'::jsonb where key = 'misiones';
-select x as dentro from unnest(public.com_sorteo(:rin, :'hoy')) with ordinality u(x, o) join public.com_catalogo k on k.id = u.x
+select x as dentro from unnest(public.com_sorteo(:rin, :'hoy', 5)) with ordinality u(x, o) join public.com_catalogo k on k.id = u.x
 where k.efecto not in ('bandera', 'cambio') order by u.o limit 1 \gset
 select k.id as fuera from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)
-  and not (k.id = any (public.com_sorteo(:rin, :'hoy'))) order by k.id limit 1 \gset
+  and not (k.id = any (public.com_sorteo(:rin, :'hoy', 5))) order by k.id limit 1 \gset
 select prueba.falla(format('select public.com_comprar(%s, %L, %s)', :rin, '8106', :fuera), 'no te salió hoy', 'el que no le salió hoy no se compra');
 set role authenticated;
 select public.com_comprar(:rin, '8106', :dentro, jsonb_build_object('para', :mei, 'insignia', 'estrella'));
