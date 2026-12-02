@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-k6MiR81apAsGM1QZcPFWiI5lf6wD+k3e4y4dKO+5ZqI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EpXD76VpBY3EXALRhFbxY6GLrgOZkoyXHDHt77jHU0w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -570,7 +570,8 @@
     <section data-panel="cuentas" hidden>
       <div class="card">
         <h2>Cuentas del personal</h2>
-        <p class="muted">Consumos a cuenta (se cargan en caja con el método «A cuenta») y abonos. Tope por persona: Ref 100.</p>
+        <p class="muted">La cuenta de cada persona: consumos a cuenta (se cargan en caja con el método «A cuenta»), adelantos, daños y abonos. Es el único lugar para anotar adelantos y daños:
+          desde aquí se descuentan del bono del servicio o pasan «A la quincena». Un movimiento mal anotado se anula con su motivo en «Ver cuenta». Tope por persona: Ref 100.</p>
         <div class="scroll" id="svcTabs"></div>
       </div>
     </section>
@@ -601,7 +602,7 @@
       <div class="card" id="svcLiq">
         <div class="row between"><h2 style="margin:0" id="svcTitle">Liquidación</h2><input type="month" id="svcMonth" style="width:auto" aria-label="Mes a liquidar"></div>
         <p class="muted">Cada día 5: define el % de cada gasto y de cada persona según su rendimiento. Las propinas se reparten en partes iguales entre quienes tienen % &gt; 0.
-          Las deudas se descuentan del bono hasta <b id="svcCapTxt">Ref 40</b>; lo que pase va a la quincena. Si un mes no se descuentan, quedan pendientes en las cuentas para el siguiente pago.</p>
+          Lo que debe cada persona (su cuenta: consumos, adelantos y daños) se descuenta del bono hasta <b id="svcCapTxt">Ref 40</b>; lo que pase va «A la quincena». Si un mes no se descuenta, queda pendiente en las cuentas para el siguiente pago.</p>
         <div class="kpis" id="svcKpis"></div>
         <div id="svcBar"></div>
         <h3>Gastos que se pagan con el servicio</h3>
@@ -1558,23 +1559,77 @@
       q(sb.rpc("svc_month_reopen", { p_month: String(d.month) })).then(function () { toast("Reabierto"); return loadServicio(); }).catch(fail);
     }
   });
-  var SV_KIND = { saldo_inicial: "Saldo inicial", consumo: "Consumo", abono: "Abono", descuento_bono: "Descuento del bono", descuento_nomina: "A nómina", ajuste: "Ajuste" };
+  // Equipo › Cuentas: el único lugar para adelantos y daños (G14), con los mismos nombres en todas las pantallas; un
+  // movimiento mal anotado se anula con su motivo (G6) y «A la quincena» dice en qué quincena se descuenta (G3)
+  var SV_KIND = { saldo_inicial: "Saldo inicial", consumo: "Consumo", adelanto: "Adelanto", dano: "Daño", abono: "Abono", descuento_bono: "Descontado del bono",
+    descuento_nomina: "A la quincena", ajuste: "Ajuste", no_alcanzo: "No alcanzó la quincena", anulacion: "Anulación" };
   function drawSvcTabs() {
     $("svcTabs").innerHTML = '<table class="tbl"><thead><tr><th>Persona</th><th class="n">Saldo</th><th class="n">Tope</th><th>Últimos movimientos</th><th></th></tr></thead><tbody>' +
       SV.tabs.map(function (t) {
-        return '<tr' + (t.active ? "" : ' class="off"') + '><td><b>' + esc(t.alias) + '</b><div class="muted" style="font-size:12px">' + esc(t.name) + (t.active ? "" : " · inactivo") + '</div></td><td class="n"><b style="color:' + (num(t.balance) > num(t.limit) ? "var(--danger)" : "inherit") + '">' + money(t.balance) +
+        return '<tr' + (t.active ? "" : ' class="off"') + '><td><b>' + esc(t.alias) + '</b><div class="muted" style="font-size:12px">' + esc(t.name) + (t.active ? "" : " · inactivo" + (t.salio ? ", salió el " + ddmm(t.salio) : "")) + '</div></td><td class="n"><b style="color:' + (num(t.balance) > num(t.limit) ? "var(--danger)" : "inherit") + '">' + money(t.balance) +
           '</b></td><td class="n">' + money(t.limit) + '</td><td style="font-size:12px">' + (t.moves || []).slice(0, 4).map(function (m) {
-            return new Date(m.at).toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit" }) + " · " + SV_KIND[m.kind] + " " + (num(m.amount) > 0 ? "+" : "") + nf2.format(num(m.amount)) + (m.note ? " · " + esc(m.note) : "");
-          }).join("<br>") + '</td><td><button data-tabmove="' + t.id + '">+ Movimiento</button></td></tr>';
+            return new Date(m.at).toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit" }) + " · " + esc(SV_KIND[m.kind] || m.kind) + " " + (num(m.amount) > 0 ? "+" : "") + nf2.format(num(m.amount)) +
+              (m.voided_at ? " (anulado)" : "") + (m.note ? " · " + esc(m.note) : "");
+          }).join("<br>") + '</td><td><div class="row" style="flex-wrap:nowrap"><button data-tabmove="' + t.id + '">+ Movimiento</button><button data-tabver="' + t.id + '">Ver cuenta</button></div></td></tr>';
       }).join("") + "</tbody></table>";
   }
+  function tabMoveForm(t, kind) {
+    var e = S.employees.find(function (x) { return x.id === t.id; }) || {}, cur = q0(hoyCcs());
+    var pagada = function (d) { return (S.paidPer || []).some(function (p) { return p.employee_id === t.id && String(p.period).slice(0, 10) === d; }); };
+    var qs = [[cur, "la de hoy"], [q0(masDias(cur, -1)), "la que terminó, si todavía no se la pagaste"], [q0(masDias(q1(cur), 1)), "la próxima"]]
+      .filter(function (x) { return !pagada(x[0]) && trabaja(e, x[0], q1(x[0])); })
+      .map(function (x) { return [x[0], "Del " + Number(x[0].slice(8)) + " al " + ddmm(q1(x[0])) + " (" + x[1] + ")"]; });
+    openForm({ title: "Cuenta de " + t.alias + " · " + (num(t.balance) >= 0 ? "debe " + money(t.balance) : "a favor " + money(-num(t.balance))), values: { kind: kind || "abono", period: qs.length ? qs[0][0] : "" },
+      fields: [{ k: "kind", label: "Tipo", type: "select", options: [["abono", "Abono (pagó)"], ["adelanto", "Adelanto (se le dio dinero)"], ["dano", "Daño (rompió o perdió algo)"], ["consumo", "Consumo"],
+                 ["descuento_nomina", "A la quincena (se le descuenta al pagarle)"], ["saldo_inicial", "Saldo inicial / deuda vieja"], ["ajuste", "Ajuste (+ suma / − resta)"]] },
+               { k: "amount", label: "Monto (" + PFX + ")", type: "number", step: "0.01", neg: true, req: true },
+               { k: "period", label: "¿En qué quincena se le descuenta?", type: "select", full: true, hidden: true, options: qs.length ? qs : [["", "No tiene quincena por cobrar"]] },
+               { k: "note", label: "Nota", full: true }],
+      extra: '<p class="muted" id="tabHint"></p>',
+      onInput: function () {
+        var k = $("f_kind").value; $("f_period").parentNode.hidden = k !== "descuento_nomina";
+        $("tabHint").textContent = k === "descuento_nomina" ? "Pasa de su cuenta a la quincena: se le descuenta al pagarle (como máximo lo que debe)." : k === "ajuste" ? "Positivo suma a lo que debe; negativo (−) resta." :
+          k === "adelanto" || k === "dano" ? "Queda en su cuenta: se descuenta del bono del servicio (hasta el tope) o «A la quincena»." : "";
+      },
+      validate: function (v) {
+        if (!num(v.amount)) return "Escribe el monto.";
+        if (v.kind !== "ajuste" && v.amount < 0) return "Solo el ajuste puede ser negativo (resta).";
+        if (v.kind === "descuento_nomina" && !v.period) return t.alias + " no tiene quincena por cobrar: la deuda queda en su cuenta.";
+      },
+      onSave: function (v) { return q(sb.rpc("svc_tab_move", { p_emp: t.id, p_kind: v.kind, p_amount: num(v.amount), p_note: v.note || "", p_period: v.kind === "descuento_nomina" ? v.period : null })).then(loadServicio); } });
+  }
+  // La cuenta completa de una persona: cada movimiento, quién lo anotó y, si está mal, «Anular» con su motivo
+  var TAB_VER = null;
+  function tabVer(id) {
+    var t = SV.tabs.find(function (x) { return x.id === id; }); if (!t) return;
+    TAB_VER = id;
+    $("dlgTitle").textContent = "Cuenta de " + t.alias + " · " + (num(t.balance) >= 0 ? "debe " + money(t.balance) : "a favor " + money(-num(t.balance)));
+    $("dlgFields").innerHTML = (t.moves || []).length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Fecha</th><th>Movimiento</th><th class="n">Monto</th><th></th></tr></thead><tbody>' +
+      t.moves.map(function (m) {
+        return "<tr" + (m.voided_at ? ' class="anulado"' : "") + "><td>" + esc(new Date(m.at).toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit", year: "2-digit" })) + "</td><td><b>" + esc(SV_KIND[m.kind] || m.kind) + "</b>" +
+          (m.kind === "descuento_nomina" && m.period ? ' <span class="muted">quincena del ' + ddmm(m.period) + "</span>" : "") +
+          (m.note ? '<div class="muted">' + esc(m.note) + "</div>" : "") + (m.by ? '<div class="muted">' + esc(m.by) + "</div>" : "") +
+          (m.voided_at ? '<div class="muted" style="color:var(--danger)">Anulado: ' + esc(m.void_reason || "") + (m.voided_by ? " · " + esc(m.voided_by) : "") + "</div>" : "") +
+          '</td><td class="n"><span class="monto">' + (num(m.amount) > 0 ? "+" : "") + money(m.amount) + '</span></td><td class="n">' +
+          (m.puede_anular ? '<button type="button" class="small danger" data-anular="' + m.id + '">Anular</button>' : "") + "</td></tr>";
+      }).join("") + '</tbody></table></div><p class="muted">Anular deja el movimiento a la vista, tachado y con su motivo, y lo compensa en la cuenta. Queda en la auditoría.</p>'
+      : '<p class="muted">Sin movimientos.</p>';
+    form = { fields: [], onSave: function () { return Promise.resolve(); } };
+    show("dlgDelete", false); $("dlgFields").oninput = null; $("dlgErr").textContent = "";
+    $("dlgForm").querySelector('button[type="submit"]').hidden = true; $("dlgCancel").textContent = "Cerrar";
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  function anularMovimiento(id) {
+    var why = prompt("¿Por qué se anula este movimiento? (queda en la auditoría con tu nombre)");
+    if (why == null) return;
+    if (why.trim().length < 3) { toast("Escribe el motivo de la anulación"); return; }
+    q(sb.rpc("svc_tab_anular", { p_move: id, p_reason: why.trim() })).then(function () { toast("Anulado"); return loadServicio(); })
+      .then(function () { if (TAB_VER != null && $("dlg").open) tabVer(TAB_VER); }).catch(fail);
+  }
   $("svcTabs").addEventListener("click", function (e) {
+    var v = e.target.closest("[data-tabver]"); if (v) { tabVer(Number(v.dataset.tabver)); return; }
     var b = e.target.closest("[data-tabmove]"); if (!b) return; var t = SV.tabs.find(function (x) { return x.id === Number(b.dataset.tabmove); });
-    openForm({ title: "Cuenta de " + t.alias + " · saldo " + money(t.balance), values: { kind: "abono" },
-      fields: [{ k: "kind", label: "Tipo", type: "select", options: [["abono", "Abono (pagó)"], ["descuento_nomina", "Descontado en nómina"], ["consumo", "Consumo"], ["saldo_inicial", "Saldo inicial / deuda vieja"], ["ajuste", "Ajuste (+ suma / − resta)"]] },
-               { k: "amount", label: "Monto (" + PFX + ")", type: "number", step: "0.01", req: true }, { k: "note", label: "Nota", full: true }],
-      validate: function (v) { if (!num(v.amount)) return "Escribe el monto."; },
-      onSave: function (v) { return q(sb.rpc("svc_tab_move", { p_emp: t.id, p_kind: v.kind, p_amount: num(v.amount), p_note: v.note || "" })).then(loadServicio); } });
+    tabMoveForm(t);
   });
 
   // ---------------------------------------------------------------- Avisos al personal (con confirmación de lectura)
@@ -1841,7 +1896,8 @@
       if (f.type === "select") input = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(v == null ? "" : v) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>";
       else if (f.type === "check") return '<label class="row"' + full + '><input type="checkbox" id="' + id + '"' + (v ? " checked" : "") + "> " + esc(f.label) + "</label>";
       else if (f.type === "area") input = '<textarea id="' + id + '">' + esc(v || "") + "</textarea>";
-      else input = '<input id="' + id + '" type="' + (f.type || "text") + '"' + (f.step ? ' step="' + f.step + '" min="0" inputmode="decimal"' : "") + (f.req ? " required" : "") +
+      // neg: el número puede ser negativo (los ajustes que restan, auditoría del 30/11 G6): sin mínimo
+      else input = '<input id="' + id + '" type="' + (f.type || "text") + '"' + (f.step ? ' step="' + f.step + '"' + (f.neg ? "" : ' min="0" inputmode="decimal"') : "") + (f.req ? " required" : "") +
         (f.ph ? ' placeholder="' + esc(f.ph) + '"' : "") + ' value="' + esc(v == null ? "" : v) + '">';
       return "<div" + full + (f.hidden ? " hidden" : "") + '><label for="' + id + '">' + esc(f.label) + "</label>" + input + (f.hint ? '<div class="muted">' + esc(f.hint) + "</div>" : "") + "</div>";
     }).join("") + "</div>" + (cfg.extra || "");
@@ -3033,7 +3089,7 @@
         { k: "ingredient_id", label: "Insumo", type: "select", full: true, options: bought().map(function (i) { return [String(i.id), i.name + " (hay " + qtyTxt(i.stock_qty, i.buy_unit) + ")"]; }) },
         { k: "kind", label: "Tipo", type: "select", options: [["compra", "Compra (suma)"], ["merma", "Merma o pérdida (resta)"], ["conteo", "Conteo físico (fija la cantidad)"], ["ajuste", "Ajuste (+ o −)"]] },
         { k: "unit", label: "Unidad", type: "select", options: Object.keys(U).map(function (u) { return [u, UNIT_LABEL[u]]; }) },
-        { k: "qty", label: "Cantidad", type: "number", step: "0.001", req: true },
+        { k: "qty", label: "Cantidad", type: "number", step: "0.001", req: true, neg: true },   // el ajuste puede restar (G6)
         { k: "employee", label: "¿Quién lo reporta?", type: "select", options: [["", "—"]].concat(S.employees.filter(function (e) { return e.active; }).map(function (e) { return [String(e.id), e.name]; })) },
         { k: "reason", label: "Motivo o nota", full: true, ph: "Factura 123, se quemó, se venció…" }
       ],

@@ -150,6 +150,33 @@ select prueba.falla(format('insert into public.payroll_adjustments (employee_id,
 select prueba.falla(format('delete from public.payroll_adjustments where employee_id = %s and kind = %L', :mei, 'extra'), 'ya está pagada', 'ni se borra');
 rollback;
 
+-- ================================================================ G6: un movimiento mal anotado se anula con su motivo
+begin;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+insert into public.employees (name, job_title, pay_quincena) values ('Luz', 'Mesonera', 150) returning id as luz \gset
+select public.svc_tab_move(:luz, 'consumo', 60, 'Almuerzos') \g /dev/null
+select public.svc_tab_move(:luz, 'descuento_nomina', 50, 'Era 5') \g /dev/null
+select id as mal from public.pos_tab_moves where employee_id = :luz and kind = 'descuento_nomina' \gset
+select prueba.falla(format('select public.svc_tab_anular(%s, %L)', :mal, ' '), 'motivo', 'para anular hay que decir por qué');
+select public.svc_tab_anular(:mal, 'Se anotó Ref 50 en vez de Ref 5') \g /dev/null
+select prueba.ok(public.pos_tab_balance(:luz) = 60 and (select voided_at is not null and void_reason = 'Se anotó Ref 50 en vez de Ref 5' from public.pos_tab_moves where id = :mal),
+  'G6: «A la quincena» de Ref 50 mal anotado se anula y la cuenta vuelve a Ref 60');
+select prueba.ok(not exists (select 1 from jsonb_array_elements(public.gestion_nomina(:'qhoy') -> 'cuentas') c where (c ->> 'employee_id')::bigint = :luz),
+  'G6: y Nómina ya no le resta esos Ref 50');
+select prueba.ok((select count(*) from public.audit_log where tbl = 'pos_tab_moves' and row_id = :'mal' and action = 'cambio' and who = 'dueno@prueba.test') = 1,
+  'la anulación queda en la auditoría con quién la hizo');
+select prueba.falla(format('select public.svc_tab_anular(%s, %L)', :mal, 'otra vez'), 'ya está anulado', 'no se anula dos veces');
+select public.svc_tab_move(:luz, 'descuento_nomina', 5, 'El bueno') \g /dev/null
+select prueba.ok(public.svc_tab_move(:luz, 'ajuste', -5, 'Corrección') = 50, 'G6: un ajuste negativo resta (Ref 55 − 5 = Ref 50)');
+select id as bueno from public.pos_tab_moves where employee_id = :luz and kind = 'descuento_nomina' and voided_at is null \gset
+select public.gestion_nomina_pagar(:luz, :'qhoy', 145) \g /dev/null
+select prueba.falla(format('select public.svc_tab_anular(%s, %L)', :bueno, 'tarde'), 'ya se pagó', 'lo que ya se descontó en una quincena pagada no se anula');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+select prueba.falla(format('select public.svc_tab_anular(%s, %L)', :bueno, 'x'), 'Sin permiso', 'una tablet no anula movimientos');
+reset role;
+rollback;
+
 -- ================================================================ G10: no se elimina a quien tiene cuenta, marcas o liquidaciones
 begin;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
@@ -163,6 +190,18 @@ select prueba.ok(public.pos_tab_balance(:kai) = 30, 'y su deuda sigue ahí');
 select prueba.falla(format('delete from public.employees where id = %s', :zoe), 'marcas de asistencia', 'ni a quien tiene marcas de asistencia');
 delete from public.employees where id = :rin;
 select prueba.ok(not exists (select 1 from public.employees where id = :rin), 'una ficha sin historial (creada por error) sí se elimina');
+rollback;
+
+-- ================================================================ G14: daños y adelantos van a la cuenta del empleado
+begin;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+insert into public.employees (name, job_title, pay_quincena) values ('Sol', 'Mesonera', 150) returning id as sol \gset
+select public.svc_tab_move(:sol, 'adelanto', 20, 'Adelanto del 10/11') \g /dev/null
+select public.svc_tab_move(:sol, 'dano', 8, 'Plato roto') \g /dev/null
+select prueba.ok(public.pos_tab_balance(:sol) = 28 and (select count(*) from public.pos_tab_moves where employee_id = :sol and kind in ('adelanto', 'dano')) = 2,
+  'G14: el adelanto y el daño se anotan en la cuenta del empleado (Ref 28)');
+select prueba.ok((select count(*) from jsonb_array_elements(public.svc_tabs()) t, jsonb_array_elements(t -> 'moves') m where (t ->> 'id')::bigint = :sol and m ? 'id') = 2,
+  'Cuentas trae cada movimiento con su número (para anularlo)');
 rollback;
 
 -- ================================================================ G15: no se elimina un plato con receta o ventas

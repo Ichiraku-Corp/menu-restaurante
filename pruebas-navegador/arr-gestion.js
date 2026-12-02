@@ -307,6 +307,44 @@ async function caso(browser, extra, hora, fn) {
       });
     }
 
+    // ---- G6 y G14: en Cuentas se anula un movimiento con su motivo, el ajuste resta y daños y adelantos van ahí
+    if (quiero("G6")) {
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 91, name: "Luz", pay_quincena: 150 })]) +
+        "; G.tables.pos_tab_moves = [{ id: 1, employee_id: 91, kind: 'consumo', amount_ref: 60, note: 'Almuerzos', created_by: 'caja', created_at: '2026-11-28T18:00:00Z' }," +
+        " { id: 2, employee_id: 91, kind: 'descuento_nomina', amount_ref: -50, note: 'Era 5', period: '2026-12-01', created_by: 'dueno', created_at: '2026-12-01T13:00:00Z' }]; };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        page.removeAllListeners("dialog");
+        page.on("dialog", (d) => (d.type() === "prompt" ? d.accept("Se anotó Ref 50 en vez de Ref 5") : d.accept()).catch(() => {}));
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await page.waitForTimeout(500);
+        await page.locator("#empList tr", { hasText: "Luz" }).first().locator(".adjcol [data-adj]").click(); await page.waitForSelector("#dlg[open]");
+        ok(/Equipo › Cuentas/.test(await page.textContent("#dlgFields")) && !/Dinero › Servicio/.test(await page.textContent("#dlgFields")), "G6: Nómina dice que se cambia en Equipo › Cuentas (antes «Dinero › Servicio»)");
+        await page.click("#dlgCancel");
+        await page.click("#addAdj"); await page.waitForSelector("#dlg[open]");
+        const kinds = await page.$$eval("#f_kind option", (o) => o.map((x) => x.textContent).join(" | "));
+        ok(!/[Dd]escuento|[Aa]delanto/.test(kinds) && /su cuenta/.test(await page.textContent("#dlgFields")), "G14: Nómina ya no anota adelantos ni daños: manda a su cuenta (" + kinds + ")");
+        await page.click("#dlgCancel");
+        await tab(page, "cuentas"); await page.waitForTimeout(300);
+        await page.click('#svcTabs [data-tabver="91"]'); await page.waitForSelector("#dlg[open]");
+        await page.click('#dlgFields [data-anular="2"]'); await page.waitForTimeout(500);
+        const an = (await llamadas(page, 'function (c) { return c.rpc === "svc_tab_anular"; }')).map((c) => c.args);
+        ok(an.length === 1 && an[0].p_move === 2 && an[0].p_reason === "Se anotó Ref 50 en vez de Ref 5", "G6: «Anular» pide el motivo y anula el movimiento");
+        await page.click("#dlgCancel").catch(() => {});
+        await page.click('#svcTabs [data-tabmove="91"]'); await page.waitForSelector("#dlg[open]");
+        const tipos = await page.$$eval("#f_kind option", (o) => o.map((x) => x.textContent).join(" | "));
+        ok(/Adelanto/.test(tipos) && /Daño/.test(tipos) && /A la quincena/.test(tipos) && !/Descontado en nómina/.test(tipos), "G14: en la cuenta se anotan adelantos y daños, y «A la quincena» se llama igual que en Servicio y Nómina");
+        await page.selectOption("#f_kind", "ajuste"); await page.fill("#f_amount", "-5"); await page.fill("#f_note", "Corrección");
+        await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(500);
+        const mv = (await llamadas(page, 'function (c) { return c.rpc === "svc_tab_move"; }')).map((c) => c.args);
+        ok(mv.length === 1 && mv[0].p_kind === "ajuste" && mv[0].p_amount === -5, "G6: un ajuste de −5 se guarda (antes el navegador no dejaba: mínimo 0)");
+        // Inventario: el ajuste también puede restar
+        await page.click('#secs [data-sec="cocina"]'); await tab(page, "inventario"); await page.waitForTimeout(300);
+        await page.click("#addMov"); await page.waitForSelector("#dlg[open]"); await page.selectOption("#f_kind", "ajuste"); await page.fill("#f_qty", "-2");
+        await page.click('#dlgForm button[type="submit"]'); await page.waitForTimeout(400);
+        ok((await llamadas(page, 'function (c) { return c.rpc === "register_movement"; }')).some((c) => c.args.p_kind === "ajuste" && c.args.p_qty === -2), "G6: en Inventario el «Ajuste (+ o −)» acepta −2");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
     // ---- G9: el sueldo nuevo pide desde qué quincena; un gasto fijo nuevo no cambia los meses de antes
     if (quiero("G9")) {
       const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 101, name: "Rin", job_title: "Cocinero", pay_quincena: 150 })]) +

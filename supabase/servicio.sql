@@ -254,10 +254,12 @@ create or replace function public.svc_tabs() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
-  return (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'alias', public.pos_emp_name(e.id), 'active', e.active,
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'alias', public.pos_emp_name(e.id), 'active', e.active, 'salio', e.end_date,
             'limit', e.tab_limit, 'balance', public.pos_tab_balance(e.id),
-            'moves', (select coalesce(jsonb_agg(jsonb_build_object('at', m.created_at, 'kind', m.kind, 'amount', m.amount_ref, 'note', m.note, 'by', m.created_by)
-                       order by m.created_at desc), '[]'::jsonb) from (select * from public.pos_tab_moves where employee_id = e.id order by created_at desc limit 40) m))
+            'moves', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'at', m.created_at, 'kind', m.kind, 'amount', m.amount_ref, 'note', m.note, 'by', m.created_by,
+                         'period', m.period, 'month', m.month, 'voided_at', m.voided_at, 'void_reason', m.void_reason, 'voided_by', m.voided_by, 'voids_id', m.voids_id,
+                         'puede_anular', public.svc_tab_anulable(m.id) is null)
+                       order by m.created_at desc, m.id desc), '[]'::jsonb) from (select * from public.pos_tab_moves where employee_id = e.id order by created_at desc, id desc limit 40) m))
           order by public.pos_tab_balance(e.id) desc, e.name), '[]'::jsonb)
           from public.employees e where e.active or public.pos_tab_balance(e.id) <> 0);  -- quien ya no trabaja aquí solo aparece mientras deba algo
 end $$;
@@ -283,12 +285,51 @@ begin
   return public.pos_tab_balance(p_emp);
 end $$;
 
+-- ¿Por qué no se puede anular este movimiento? (null: sí se puede)
+create or replace function public.svc_tab_anulable(p_move bigint) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare m public.pos_tab_moves;
+begin
+  select * into m from public.pos_tab_moves where id = p_move;
+  if m.id is null then return 'Ese movimiento ya no está'; end if;
+  if m.voided_at is not null then return 'Ese movimiento ya está anulado'; end if;
+  if m.kind = 'anulacion' then return 'Una anulación no se anula: anota el movimiento otra vez'; end if;
+  if m.kind = 'no_alcanzo' then return 'Esto lo anotó la nómina al pagar: se deshace quitando «Pagado» de esa quincena'; end if;
+  if m.month is not null then return 'Es de la liquidación del servicio de ' || to_char(m.month, 'MM/YYYY') || ': se deshace reabriéndola'; end if;
+  if m.kind = 'descuento_nomina' and exists (select 1 from public.payroll_payments p where p.employee_id = m.employee_id
+       and p.period = coalesce(m.period, public.nom_q0((m.created_at at time zone 'America/Caracas')::date))) then
+    return 'Ya se pagó la quincena en que se descontó: corrige con un ajuste en su cuenta';
+  end if;
+  return null;
+end $$;
+
+-- Anular un movimiento mal anotado (G6): queda marcado con su motivo y otro movimiento lo compensa; si era «A la quincena»,
+-- Nómina deja de restarlo. Todo queda en la auditoría.
+create or replace function public.svc_tab_anular(p_move bigint, p_reason text) returns numeric
+language plpgsql security definer set search_path = public as $$
+declare m public.pos_tab_moves; why text := left(trim(coalesce(p_reason, '')), 160); no text; who text := coalesce(auth.jwt() ->> 'email', 'administración');
+begin
+  if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  if length(why) < 3 then raise exception 'Escribe el motivo de la anulación'; end if;
+  select * into m from public.pos_tab_moves where id = p_move for update;
+  no := public.svc_tab_anulable(p_move);
+  if no is not null then raise exception '%', no; end if;
+  update public.pos_tab_moves set voided_at = now(), voided_by = who, void_reason = why where id = p_move;
+  insert into public.pos_tab_moves (employee_id, kind, amount_ref, voids_id, note, created_by)
+  values (m.employee_id, 'anulacion', -m.amount_ref, m.id, 'Anula: ' || why, who);
+  return public.pos_tab_balance(m.employee_id);
+end $$;
+
 do $$
 declare f text;
 begin
   foreach f in array array['svc_monthly()', 'svc_month(date)', 'svc_month_save(date, jsonb)', 'svc_month_close(date)', 'svc_month_reopen(date)',
-                           'svc_tabs()', 'svc_tab_move(bigint, text, numeric, text, date)'] loop
+                           'svc_tabs()', 'svc_tab_move(bigint, text, numeric, text, date)', 'svc_tab_anular(bigint, text)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);
+  end loop;
+  -- Ayudantes internos
+  foreach f in array array['svc_tab_anulable(bigint)'] loop
+    execute format('revoke execute on function public.%s from anon, public, authenticated', f);
   end loop;
 end $$;

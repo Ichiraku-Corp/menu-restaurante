@@ -169,6 +169,27 @@
       if (f.no_alcanza > 0) G.tables.pos_tab_moves.push({ id: ++nextId, employee_id: e.id, kind: "no_alcanzo", amount_ref: f.no_alcanza, period: d, note: "No alcanzó", created_by: "dueno", created_at: new Date().toISOString() });
       return f;
     },
+    svc_tabs: function () {
+      return G.tables.employees.filter(function (e) { return e.active || saldo(e.id) !== 0; }).map(function (e) {
+        return { id: e.id, name: e.name, alias: String(e.name).split(" ")[0], active: e.active, salio: e.end_date || null, limit: 100, balance: saldo(e.id),
+          moves: G.tables.pos_tab_moves.filter(function (m) { return m.employee_id === e.id; }).slice().reverse().map(function (m) {
+            return { id: m.id, at: m.created_at, kind: m.kind, amount: m.amount_ref, note: m.note, by: m.created_by || "", period: m.period || null, voided_at: m.voided_at || null,
+              void_reason: m.void_reason || null, puede_anular: !m.voided_at && !m.month && ["anulacion", "no_alcanzo", "descuento_bono"].indexOf(m.kind) < 0 }; }) };
+      });
+    },
+    svc_tab_move: function (a) {
+      G.calls.push({ rpc: "svc_tab_move", args: a });
+      var amt = a.p_kind === "abono" || a.p_kind === "descuento_nomina" ? -Math.abs(a.p_amount) : a.p_kind === "ajuste" ? a.p_amount : Math.abs(a.p_amount);
+      G.tables.pos_tab_moves.push({ id: ++nextId, employee_id: a.p_emp, kind: a.p_kind, amount_ref: amt, period: a.p_period || null, note: a.p_note, created_by: "dueno", created_at: new Date().toISOString() });
+      return saldo(a.p_emp);
+    },
+    svc_tab_anular: function (a) {
+      G.calls.push({ rpc: "svc_tab_anular", args: a });
+      var m = G.tables.pos_tab_moves.find(function (x) { return x.id === a.p_move; });
+      m.voided_at = new Date().toISOString(); m.void_reason = a.p_reason;
+      G.tables.pos_tab_moves.push({ id: ++nextId, employee_id: m.employee_id, kind: "anulacion", amount_ref: -m.amount_ref, voids_id: m.id, note: "Anula: " + a.p_reason, created_by: "dueno", created_at: m.voided_at });
+      return saldo(m.employee_id);
+    },
     gestion_contador: function (a) {
       G.calls.push({ rpc: "gestion_contador", args: a }); var m = String(a.p_mes), d = function (n) { return m.slice(0, 8) + n; };
       return { mes: m, hasta: d("30"), iva_pct: 16,
