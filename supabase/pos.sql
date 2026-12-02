@@ -1288,6 +1288,7 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare o record; t record; sess bigint; rt numeric; p record; cur text; ref numeric; paid numeric := 0; over numeric; chg jsonb := null; due numeric; who int; pover numeric := 0; inc record; pid bigint; tips numeric := 0;
   lm text; lc text;  -- método y moneda del último pago (para el vuelto que queda de propina)
   ya int; devname text; dev text; seen boolean; src text;
+  sopen timestamptz; cy numeric; py int; lim numeric;
 begin
   select * into o from public.pos_orders where id = p_order for update;
   if o.id is null or o.status <> 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
@@ -1309,6 +1310,22 @@ begin
   if sess is null then raise exception 'La caja está cerrada: ábrela antes de cobrar'; end if;
   select * into t from public.pos_totals(p_order);
   due := round(t.total - t.paid, 2);
+  -- K1 (auditoría del 30/11): «A cuenta» y Yummy no dan vuelto. Juntos no pasan de lo que falta por cobrar (de esa persona, en una
+  -- cuenta dividida): el vuelto solo sale de lo pagado en efectivo, tarjeta o divisas. Antes, «A cuenta» por Ref 30 en una cuenta de
+  -- Ref 10 sacaba $20 de la gaveta como vuelto.
+  select coalesce(sum(round(x.amount, 2)), 0), max(x.person) into cy, py
+  from jsonb_to_recordset(case when jsonb_typeof(p_payments) = 'array' then p_payments else '[]'::jsonb end) as x(method text, amount numeric, person int, tip boolean)
+  where x.method in ('cuenta', 'yummy') and not coalesce(x.tip, false) and x.amount is not null and round(x.amount, 2) > 0;
+  if cy > 0 then
+    lim := due;
+    if coalesce((o.split ->> 'n')::int, 0) >= 2 and py between 1 and (o.split ->> 'n')::int then
+      select round(x.total - x.paid, 2) into lim from public.pos_split(p_order) x where x.person = py;
+    end if;
+    if cy > greatest(coalesce(lim, 0), 0) + 0.009 then
+      raise exception '«A cuenta» y Yummy no pueden pasar de lo que falta por cobrar (Ref %): el vuelto solo sale de efectivo, tarjeta o divisas',
+        public.pos_money(greatest(coalesce(lim, 0), 0));
+    end if;
+  end if;
   rt := public.pos_rate();
   -- Un cobro hecho sin internet vale a la tasa del día en que se cobró, no a la del día en que se sube
   if coalesce(p_offline, false) and p_at is not null then

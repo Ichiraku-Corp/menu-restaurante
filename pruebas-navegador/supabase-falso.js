@@ -107,7 +107,17 @@
     pos_count:function(a){ auth(a); window.__count=a.p_counts; return a.p_counts.length; },
     pos_move:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.table_id=a.p_table; },
     pos_cancel:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.status='anulada'; },
-    pos_pay:function(a){ auth(a); if(!S.session) throw {message:'La caja está cerrada'}; var o=S.orders.find(function(x){return x.id===a.p_order}); var t=tot(o).total, paid=0;
+    pos_pay:function(a){ auth(a); if(!S.session) throw {message:'La caja está cerrada'};
+      if(a.p_op&&(S.ops=S.ops||{})[a.p_op]) return Object.assign({},S.ops[a.p_op],{repetido:true});
+      var o0=S.orders.find(function(x){return x.id===a.p_order}), due0=Math.round((tot(o0).total-(o0.paid||0))*100)/100;
+      if(a.p_total!=null&&Math.abs(due0-a.p_total)>0.009) throw {message:'La cuenta cambió: revísala (ahora falta Ref '+due0.toFixed(2).replace('.',',')+')'};
+      if(a.p_rate!=null&&a.p_rate!==S.rate&&a.p_payments.some(function(p){return ['efectivo_bs','pago_movil','punto_debito','punto_credito'].indexOf(p.method)>=0;})) throw {message:'La cuenta cambió: revísala (la tasa ahora es '+S.rate+' Bs por €)'};
+      var cy=a.p_payments.reduce(function(s2,p){return s2+(!p.tip&&(p.method==='cuenta'||p.method==='yummy')?p.amount:0);},0);
+      if(cy>due0+0.009) throw {message:'«A cuenta» y Yummy no pueden pasar de lo que falta por cobrar'};
+      if(a.p_sin_datos){ if(String(a.p_sin_datos).trim().length<3) throw {message:'Escribe el motivo por el que el cliente no da sus datos'}; o0.sin_datos=a.p_sin_datos; }
+      window.__payArgs=(window.__payArgs||[]).concat([a]);
+      var r0=R.pos_pay_(a); if(a.p_op) S.ops[a.p_op]=r0; return r0; },
+    pos_pay_:function(a){ var o=S.orders.find(function(x){return x.id===a.p_order}); var t=tot(o).total, paid=0;
       if(a.p_sello!==undefined&&a.p_sello!==null) o.sello=a.p_sello; window.__sello=a.p_sello;
       a.p_payments.forEach(function(p){ var r=['efectivo_usd','zelle','binance','paypal','cuenta','yummy'].indexOf(p.method)>=0?p.amount:p.amount/S.rate; if(!p.tip) paid+=Math.round(r*100)/100; S.payments.push(Object.assign({order_id:o.id,amount_ref:Math.round(r*100)/100},p)); if(p.device!=='Caja') S.alerts.push({order_id:o.id,label:'Feria 3',by:'Cajera',device:p.device,amount_ref:Math.round(r*100)/100,at:new Date().toISOString()}); });
       var due=t-(o.paid||0); if(paid<due-0.02){ if(!a.p_partial) throw {message:'Falta por cobrar'}; o.paid=(o.paid||0)+paid; return {total:t,paid:paid,rest:due-paid,closed:false}; } o.paid=(o.paid||0)+paid; o.status='cobrada'; t=due; var over=Math.round((paid-t)*100)/100; window.__lastPay={total:t,paid:paid,payments:a.p_payments,change:a.p_change_currency};

@@ -195,10 +195,11 @@ $("payPartial").addEventListener("click", function () { doPay(true); });
 $("payLines").addEventListener("input", function (e) {
   var row = e.target.closest("[data-i]"); if (!row) return; var p = pays[Number(row.dataset.i)];
   if (p.incoming_id && (e.target.classList.contains("amt") || e.target.classList.contains("eq"))) return;   // monto fijo: el que llegó
-  if (e.target.classList.contains("amt")) { p.amount = e.target.value; p.billed = true; row.querySelector(".eq").value = eqOf(p); }
+  if (e.target.classList.contains("amt")) { p.amount = e.target.value; p.billed = true; topeSinVuelto(p, row); row.querySelector(".eq").value = eqOf(p); }
   else if (e.target.classList.contains("eq")) {
     var v = e.target.value.trim();
     p.amount = v === "" || !ST.rate ? "" : (isRefMethod(p.method) ? num(v) / ST.rate : num(v) * ST.rate).toFixed(2);
+    if (topeSinVuelto(p, row)) e.target.value = eqOf(p);
     row.querySelector(".amt").value = p.amount;
   }
   else if (e.target.classList.contains("refin")) p.reference = e.target.value;
@@ -206,6 +207,20 @@ $("payLines").addEventListener("input", function (e) {
   else if (e.target.classList.contains("tipm")) { p.method = e.target.value; drawPays(); return; }
   updatePaySums();
 });
+// «A cuenta» y Yummy no dan vuelto (auditoría del 30/11, K1): juntos no pasan de lo que falta por cobrar (de esa persona, si se
+// cobra por persona). Si se escribe más, el monto queda en lo que falta; la base tampoco lo acepta. El vuelto solo sale de lo
+// pagado en efectivo, tarjeta o divisas.
+function sinVuelto(p) { return !p.tip && (p.method === "cuenta" || p.method === "yummy"); }
+function topeSinVuelto(p, row) {
+  if (!sinVuelto(p)) return false;
+  var otros = pays.reduce(function (s, x) { return s + (x !== p && sinVuelto(x) ? num(x.amount) : 0); }, 0);
+  var tope = Math.max(0, Math.round((paySums().total - otros) * 100) / 100);
+  if (num(p.amount) <= tope + 0.009) return false;
+  p.amount = tope.toFixed(2); if (row) row.querySelector(".amt").value = p.amount;
+  $("payErr").style.color = "var(--danger)";
+  $("payErr").textContent = "A cuenta y Yummy no dan vuelto: como mucho " + ref(tope) + " (lo que falta por cobrar).";
+  return true;
+}
 // ---- Verificación: elegir el pago que de verdad llegó a Binance / PayPal (lo lee la laptop de caja)
 var VERIFY = { binance: "Binance", paypal: "PayPal" }, incFor = null, incRows = [];
 function ago(ts) { var m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000)); return m < 1 ? "ahora" : m < 60 ? "hace " + m + " min" : "hace " + Math.floor(m / 60) + " h " + (m % 60) + " min"; }
@@ -271,6 +286,9 @@ function doPay(partial) {
     $("payErr").textContent = "Faltan los datos del cliente: sin ellos solo se puede cobrar con Yummy o cargar a la cuenta de un empleado."; paying = false; updatePaySums(); return;
   }
   if (list.some(function (p) { return p.method === "cuenta" && !p.tab_employee_id; })) { $("payErr").textContent = "Elige a qué empleado se carga la cuenta."; paying = false; updatePaySums(); return; }
+  if (list.reduce(function (a, p) { return a + (sinVuelto(p) ? num(p.amount) : 0); }, 0) > paySums().total + 0.009) {
+    $("payErr").textContent = "A cuenta y Yummy no dan vuelto: no pueden pasar de lo que falta por cobrar (" + ref(paySums().total) + ")."; paying = false; updatePaySums(); return;
+  }
   if (payPerson) { var restAll = num(cur.data.totals.total) - num(cur.data.totals.paid) - list.reduce(function (a, p) { return a + (p.tip ? 0 : payRef(p)); }, 0); partial = restAll > 0.02; }
   rpc("pos_pay", { p_order: cur.order, p_payments: list, p_change_currency: changeCur, p_partial: partial, p_sello: $("selloChk").checked }).then(function (r) {
     $("payDlg").close();
