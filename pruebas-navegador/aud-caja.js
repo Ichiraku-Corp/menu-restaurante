@@ -169,6 +169,50 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await g.close();
     });
 
+    // ---------------------------------------------------------------- K5: un faltante en efectivo tapado con un sobrante en pago móvil
+    await paso("K5", async () => {
+      await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
+      await p.click('#cashBody [data-cstep="5"]'); await espera(600);   // «¿Terminaste de contar?» se acepta solo
+      ok(await S(() => BLIND.revealed), "K5: (sin pedidos abiertos, «Revisar» sí guarda el conteo y muestra lo esperado)");
+      // Esperado: efectivo $ 20 (fondo) y pago móvil Bs 253.550,56. Faltan $50 y sobran Bs 2.625 (Ref 50 a 52,50): la suma da 0
+      await p.click('#cashBody [data-bills="1"]').catch(() => {});
+      await S(() => { document.querySelectorAll("#cashBody .bcnt").forEach((i) => { i.value = ""; }); const u = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); u.value = "-30"; u.dispatchEvent(new Event("input", { bubbles: true }));
+        const pm = document.querySelector('#cashBody .cnt[data-m="pago_movil"]'); pm.value = "256175,56"; pm.dispatchEvent(new Event("input", { bubbles: true })); });
+      const pie = await txt("#cashTotalDiff");
+      ok(/Ref 0,00 · no cuadra por método/.test(pie) && !/✓/.test(pie), "K5: la diferencia total ya no sale «Ref 0,00 ✓» en verde (" + pie.replace(/\s+/g, " ") + ")");
+      await p.fill("#cashNotes", ""); await p.click("#doClose"); await espera(400);
+      const ce = await txt("#closeErr");
+      ok(await vis("#closeErr") && /Falta la nota para cerrar/.test(ce) && /Efectivo \$ \(falta \$ 50,00\)/.test(ce) && /Pago móvil \(sobra Bs 2\.625,00\)/.test(ce) && !(await vis("#repDlg")),
+        "K5: aunque la suma dé cero, pide la nota y dice qué métodos no cuadran (" + ce.slice(0, 120) + ")");
+      await cerrarTodo();
+    });
+
+    // ---------------------------------------------------------------- K6: lo escrito en el cierre no se borra
+    await paso("K6", async () => {
+      await turnoHoy(52);   // una caja nueva: K5 ya reveló el conteo de la anterior
+      await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
+      await p.click('#cashBody [data-bills="1"]');
+      await p.fill('#cashBody .bcnt[data-den="20"]', "3"); await p.locator('#cashBody .bcnt[data-den="20"]').dispatchEvent("input");
+      await p.click("#cstepNext");
+      await p.fill('#cashBody .cnt[data-m="pago_movil"]', "253.550,56"); await p.locator('#cashBody .cnt[data-m="pago_movil"]').dispatchEvent("input");
+      await cerrarTodo();
+      // Llega un cliente, se registra una salida, se escribe la tasa: al volver, todo sigue
+      await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
+      const v1 = await S(() => ({ u: document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]').value, b: document.querySelector('#cashBody .bcnt[data-den="20"]').value, pm: document.querySelector('#cashBody .cnt[data-m="pago_movil"]').value }));
+      ok(v1.u === "60.00" && v1.b === "3" && v1.pm === "253.550,56", "K6: al cerrar y volver a abrir «Caja», lo contado sigue (" + JSON.stringify(v1) + ")");
+      await S(() => openCash()); await espera(300);
+      // Bloqueo por inactividad y página recargada
+      await S(() => salir(true)); await espera(300);
+      await p.reload(); await p.waitForSelector("#pin:not(.hidden), #device:not(.hidden)");
+      if (await vis("#device")) { await p.fill("#devEmail", "a@b.c"); await p.fill("#devPass", "x"); await p.click("#device button"); }
+      await turnoHoy(52); await entrar(); await cerrarTodo();
+      await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
+      const v2 = await S(() => ({ u: document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]').value, pm: document.querySelector('#cashBody .cnt[data-m="pago_movil"]').value,
+        billetes: !document.querySelector("#cashBody [data-billrow]").classList.contains("hidden") }));
+      ok(v2.u === "60.00" && v2.pm === "253.550,56" && v2.billetes, "K6: tras el bloqueo y con la página recargada, lo contado sigue ahí (" + JSON.stringify(v2) + ")");
+      await cerrarTodo();
+    });
+
     // ---------------------------------------------------------------- K9: el cliente no quiere dar sus datos
     await paso("K9", async () => {
       const id9 = await pedido("K9", 1, true);

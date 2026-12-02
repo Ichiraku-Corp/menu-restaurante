@@ -85,7 +85,7 @@ function openCash(keep, tab) {
         '<div class="ctabs" role="tablist"><button type="button" data-ctab="res">Resumen</button><button type="button" data-ctab="cierre">Cerrar caja</button><button type="button" data-ctab="tools">Herramientas</button></div>' +
         '<div data-cpanel="res">' + h + res + '</div><div data-cpanel="cierre">' + cie + '</div><div data-cpanel="tools">' + tools + "</div>";
       $("cashBody").innerHTML = h;
-      cashRestore(keep);
+      cashRestore(keep || cierreGuardado(sm.id));
       cashTab(CASHTAB || "res"); cashStep(CSTEP || 1); cashDiff();
       if (!$("cashDlg").open) $("cashDlg").showModal();
       return;
@@ -163,6 +163,12 @@ function cashKeep() {
   var k = {}; document.querySelectorAll("#cashBody .cnt, #cashBody .bcnt, #cashBody .icnt, #cashNotes").forEach(function (i) { if (i.value !== "") k[cashKeyOf(i)] = i.value; });
   return k;
 }
+// Lo escrito en el cierre también se guarda en la tablet (auditoría del 30/11, K6) y vuelve cada vez que se abre «Caja»: al
+// cobrar a un cliente, registrar una salida, escribir la tasa, recargar la página o tras el bloqueo por inactividad ya no se borra
+// lo contado. Se borra al cerrar la caja (y no sirve para otro turno).
+function cierreGuardar() { if (CASH) try { localStorage.setItem("pos-cierre", JSON.stringify({ s: CASH.id, k: cashKeep(), at: Date.now() })); } catch (e) {} }
+function cierreGuardado(sid) { try { var x = JSON.parse(localStorage.getItem("pos-cierre") || "null"); return x && x.s === sid ? x.k : null; } catch (e) { return null; } }
+function cierreBorrar() { try { localStorage.removeItem("pos-cierre"); } catch (e) {} }
 function cashRestore(k) {
   if (!k) return;
   document.querySelectorAll("#cashBody .cnt, #cashBody .bcnt, #cashBody .icnt, #cashNotes").forEach(function (i) { var key = cashKeyOf(i); if (key in k) i.value = k[key]; });
@@ -208,10 +214,14 @@ $("cashBody").addEventListener("click", function (e) {
     if (missing && !confirm("Faltan " + missing + " productos de afuera por contar. ¿Seguir sin contarlos?")) return;
     var td = cashDiff();
     if (td.uncounted && !confirm("No escribiste lo contado en " + td.uncounted + " métodos que tienen dinero esperado. ¿Seguir así?")) return;
-    if (Math.abs(td.total) > 5 && $("cashNotes").value.trim().length < 5) {
+    // K5 (auditoría del 30/11): la nota se pide también si un solo método no cuadra por más de Ref 5 aunque la suma dé cero (un
+    // faltante en efectivo tapado con bolívares de más en pago móvil)
+    if ((Math.abs(td.total) > 5 || td.malos.length) && $("cashNotes").value.trim().length < 5) {
       // Antes era un aviso de 2 segundos y parecía que el botón no hacía nada: ahora queda escrito junto al botón
       var ce = $("closeErr");
-      ce.innerHTML = "<b>Falta la nota para cerrar.</b> La caja no cuadra por " + esc(ref(Math.abs(td.total))) + " (" + (td.total > 0 ? "sobra" : "falta") + "). Escribe en «Notas del cierre» qué pasó (ej.: vuelto dado por pago móvil, propina, error al cobrar) y vuelve a tocar el botón.";
+      ce.innerHTML = "<b>Falta la nota para cerrar.</b> " + (Math.abs(td.total) > 5 ? "La caja no cuadra por " + esc(ref(Math.abs(td.total))) + " (" + (td.total > 0 ? "sobra" : "falta") + ")."
+          : "Aunque la diferencia total da " + esc(ref(Math.abs(td.total))) + ", no cuadra " + esc(td.malos.map(function (x) { return x.txt; }).join(" ni ")) + ".") +
+        " Escribe en «Notas del cierre» qué pasó (ej.: vuelto dado por pago móvil, propina, error al cobrar) y vuelve a tocar el botón.";
       ce.classList.remove("hidden"); $("cashNotes").classList.add("need");
       $("cashNotes").scrollIntoView({ block: "center" }); $("cashNotes").focus(); return;
     }
@@ -294,7 +304,7 @@ var CASH = null, EXPECTED = {};
 // Un monto con su moneda según el método («Bs 15.000,00» o «$ 20,00»)
 function monto(method, n) { var m = minfo(method); return m && m[2] === "BS" ? bs(n) : "$ " + nf2.format(n || 0); }
 function cashDiff() {
-  var rate = ST && ST.rate, total = 0, uncounted = 0;
+  var rate = ST && ST.rate, total = 0, uncounted = 0, malos = [];
   METHODS.forEach(function (m) {
     var inp = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]'), cell = document.querySelector('#cashBody [data-diff="' + m[0] + '"]');
     if (!inp || !cell) return;
@@ -304,15 +314,18 @@ function cashDiff() {
     if (raw === "") { cell.innerHTML = ""; if (Math.abs(exp) > 0.009) uncounted++; return; }
     var c = num(raw), d = Math.round((c - exp) * 100) / 100, dRef = isBs ? (rate ? d / rate : 0) : d;
     total += dRef;
+    if (Math.abs(dRef) > 5) malos.push({ m: m[0], txt: m[1] + " (" + (d > 0 ? "sobra " : "falta ") + (isBs ? "Bs " : "$ ") + nf2.format(Math.abs(d)) + ")" });
     var neg = exp < -0.009 ? '<div class="cwarn">⚠ El esperado es negativo: se registraron vueltos en efectivo ' + (isBs ? "en bolívares" : "en dólares") + ' que no salieron de esta gaveta. Si los diste por pago móvil o en otra moneda, explícalo en las notas.</div>' : "";
     var warn = neg + (isBs && exp > 1000 && c > 0 && c < exp / 50 ? '<div class="cwarn">⚠ ¿Lo escribiste en dólares? Este método se cuenta en <b>bolívares</b> (≈ Bs ' + nf2.format(rate ? c * rate : 0) + ").</div>" : "");
     cell.innerHTML = (Math.abs(d) < 0.01 ? '<span class="ok">✓ cuadra</span>' : '<span class="' + (d > 0 ? "plus" : "minus") + '">' + (d > 0 ? "sobra " : "falta ") + (isBs ? "Bs " : "$ ") + nf2.format(Math.abs(d)) +
       (isBs && rate ? " (≈ Ref " + nf2.format(Math.abs(dRef)) + ")" : "") + "</span>") + warn;
   });
   var box = $("cashTotalDiff");
+  // Con un método que no cuadra, la suma en cero no sale en verde (K5)
   if (box) box.innerHTML = !BLIND.revealed ? '<span>Diferencia total</span><span class="muted" style="font-size:16px">se ve al revisar</span>'
-    : '<span>Diferencia total</span><span class="' + (Math.abs(total) < 0.5 ? "ok" : total > 0 ? "plus" : "minus") + '">' + (Math.abs(total) < 0.005 ? "Ref 0,00 ✓" : (total > 0 ? "+" : "−") + ref(Math.abs(total))) + "</span>";
-  return { total: Math.round(total * 100) / 100, uncounted: uncounted };
+    : '<span>Diferencia total</span><span class="' + (malos.length ? "minus" : Math.abs(total) < 0.5 ? "ok" : total > 0 ? "plus" : "minus") + '">' +
+      (Math.abs(total) < 0.005 ? "Ref 0,00" + (malos.length ? " · no cuadra por método" : " ✓") : (total > 0 ? "+" : "−") + ref(Math.abs(total))) + "</span>";
+  return { total: Math.round(total * 100) / 100, uncounted: uncounted, malos: malos };
 }
 // Arqueo por billetes: cuántos de cada uno → total del efectivo $ (y el detalle queda en el cierre)
 var BILLS = [100, 50, 20, 10, 5, 1, 0];
@@ -329,9 +342,10 @@ $("cashBody").addEventListener("input", function (e) {
     return;
   }
   if (e.target.id === "cashNotes" && e.target.value.trim().length >= 5) { e.target.classList.remove("need"); var ce = $("closeErr"); if (ce) ce.classList.add("hidden"); }
-  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); return; }
+  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); cashDoneMarks(); cierreGuardar(); return; }
   if (e.target.classList.contains("cnt")) cashDiff();
   if (e.target.classList.contains("cnt") || e.target.classList.contains("icnt") || e.target.classList.contains("bcnt")) cashDoneMarks();
+  if (e.target.id === "cashNotes" || /\b(cnt|icnt|bcnt)\b/.test(e.target.className)) cierreGuardar();
 });
 function cashOut() {
   ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compra, adelanto). Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
@@ -390,6 +404,7 @@ $("repBack").addEventListener("click", repBack); $("repBack2").addEventListener(
 $("repSend").addEventListener("click", function () {
   if (!closing) return; $("repSend").disabled = true;
   rpc("pos_cash_close", { p_counted: closing.counted, p_notes: closing.notes }).then(function () {
+    cierreBorrar();
     $("repDlg").close(); $("cashDlg").close();
     toast(closing.recipients ? "Caja cerrada. El cierre llegará al correo: " + closing.recipients : "Caja cerrada. Cierre enviado a la impresora.");
     refreshState();

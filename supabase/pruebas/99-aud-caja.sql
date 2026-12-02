@@ -161,6 +161,29 @@ select prueba.ok(public.pos_dia_turno('2026-11-30 00:30-04') = '2026-11-29' and 
   'K4: el turno que abrió a las 18:02 y cierra a las 00:30 es del mismo día; al día siguiente a las 11:00 ya es otro');
 rollback;
 
+-- ==== K5 · un faltante en efectivo no se tapa con un sobrante en otro método
+begin;
+update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
+update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+insert into public.pos_rates (rate_date, eur, source) values (:'hoy', 100, 'prueba') on conflict (rate_date) do update set eur = 100, source = 'prueba';
+update public.gestion_settings set alert_emails = 'alertas@prueba.test', alert_cash_diff = 5;
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:caja, '1111', 60, 0) as ses \gset
+select public.pos_open(:mesera, '2222', null, 'K5 efectivo') as o \gset
+select public.pos_add(:mesera, '2222', :o, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
+select public.pos_send(:mesera, '2222', :o) \g /dev/null
+select (public.pos_order(:o) -> 'totals' ->> 'total')::numeric as t \gset
+select public.pos_pay(:caja, '1111', :o, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t, 'device', 'Caja'))) \g /dev/null
+-- Faltan $50 en la gaveta y en pago móvil se anotan Bs 5.000 (Ref 50) de más: la suma da Ref 0
+select public.pos_cash_close(:caja, '1111', format('{"efectivo_usd": %s, "pago_movil": 5000}', 10 + :t)::jsonb, '') \g /dev/null
+reset role;
+select prueba.ok(exists (select 1 from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' = 'cierre-' || :ses
+                         and data ->> 'titulo' like '%Efectivo $%' and data -> 'lineas' ->> 1 like '%Efectivo $: falta $ 50,00%'
+                         and data -> 'lineas' ->> 1 like '%Pago móvil: sobra Bs 5.000,00%'),
+  'K5: le llega la alerta al dueño aunque la suma dé cero: falta efectivo y sobra pago móvil');
+rollback;
+
 -- ==== K9 · cobrar a un cliente que no quiere dar sus datos, con motivo, contado en el cierre
 begin;
 update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
