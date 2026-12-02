@@ -19,6 +19,11 @@ function cartItems() {
     if (c.para && c.para.cart) return;   // van detrás de su plato
     var it = { dish_id: c.dish.id, variant: c.variant, option: c.option, notes: c.notes, qty: c.qty };
     if (c.para && c.para.item) it.extra_de_item = c.para.item;
+    // Sin internet (auditoría 30/11, S6): un plato anotado o enviado sin internet se identifica en la tablet (lid) o por su
+    // comanda en la laptop (envío y posición); «para» es lo que imprime la comanda de la laptop
+    if (c.para && c.para.lid) it.extra_de_lid = c.para.lid;
+    if (c.para && c.para.envio) { it.extra_de_envio = c.para.envio; it.extra_de_pos = c.para.pos; }
+    if (c.para && !c.para.cart && attOff()) it.para = c.para.label;
     out.push(it);
     var ix = out.length - 1;
     (c.extras || []).forEach(function (x) { out.push({ dish_id: x.id, variant: "", option: "", notes: "", qty: c.qty, extra_de: ix }); });
@@ -26,9 +31,51 @@ function cartItems() {
   });
   return out;
 }
-// Líneas sin enviar (cada extra cuenta como línea, igual que en el servidor)
-function cartLines() { return cur.cart.reduce(function (s2, c) { return s2 + 1 + (c.extras || []).length; }, 0); }
+// Platos y extras por separado (auditoría 30/11, S15): un ramen con huevo y pollo es «1 plato + 2 extras», no «3 platos»
+function platosTxt(p, x) {
+  p = num(p); x = num(x);
+  var a = p ? p + (p === 1 ? " plato" : " platos") : "", b = x ? x + (x === 1 ? " extra" : " extras") : "";
+  return a && b ? a + " + " + b : a || b;
+}
+// Lo anotado en la pantalla (cada extra es su línea, como en el servidor)
+function carritoCuenta(cart) {
+  var p = 0, x = 0;
+  (cart || cur.cart).forEach(function (c) { if (c.para) x++; else p++; x += (c.extras || []).length; });
+  return { p: p, x: x, n: p + x };
+}
+// Lo que falta enviar a cocina: lo anotado en la pantalla y lo guardado «sin enviar» en la cuenta
+function sinEnviar() {
+  var c = carritoCuenta(), p = c.p, x = c.x;
+  ((cur.data && cur.data.items) || []).forEach(function (i) { if (i.status === "pendiente") { if (i.extra_de) x++; else p++; } });
+  return { p: p, x: x, n: p + x };
+}
 function quitarCarrito(c) { cur.cart = cur.cart.filter(function (e) { return e !== c && !(e.para && e.para.cart === c); }); }
+// Lo anotado sin enviar no se pierde al dejar la cuenta («Mesas», el aviso de «Listo en cocina»): queda guardado en la mesa
+// como «sin enviar», igual que al «Salir» (auditoría 30/11, S2: «Mesas» lo descartaba). Sin conexión queda en esta tablet y
+// pasa a la mesa cuando vuelva. Si no se pudo guardar, vuelve a la pantalla. Devuelve si se guardó.
+function guardarCarrito() {
+  if (!U || !cur.order || !cur.cart.length) return Promise.resolve(true);
+  // Si está saliendo a cocina, se espera a que termine (lo que salió ya no se guarda otra vez)
+  if (sending) return new Promise(function (res) { var t = setInterval(function () { if (!sending) { clearInterval(t); res(guardarCarrito()); } }, 150); });
+  var id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), cc = carritoCuenta(), cuanto = platosTxt(cc.p, cc.x);
+  // Un envío a cocina que se cortó antes (mismo pedido y mismos platos) se reintenta con su número; si no, este guardado no es un envío
+  var previo = typeof SR !== "undefined" && SR.dudoso && SR.dudoso.order === id && SR.dudoso.items === srItemsKey(items) && SR.dudoso.envia;
+  cur.cart = [];
+  return rpc("pos_add", { p_order: id, p_items: items }).then(function () {
+    notice("Lo que estaba anotado en " + lugar + " (" + cuanto + ") quedó guardado en la mesa como «sin enviar».", "ok");
+    return true;
+  }, function (e) {
+    if (typeof SRH !== "undefined" && (errMsg(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errMsg(e)))) {
+      if (!previo) SR.dudoso = null;   // se guarda «sin enviar»: no sale por la laptop como comanda
+      SRH.pos_add({ p_order: id, p_items: items });
+      notice("Sin conexión: lo que estaba anotado en " + lugar + " quedó guardado en esta tablet y pasa a la mesa cuando vuelva.", "ok");
+      return true;
+    }
+    if (cur.order === id) { cur.cart = cart.concat(cur.cart); drawTicket(); }
+    notice("No se pudo guardar lo anotado en " + lugar + " (" + cuanto + "): " + errMsg(e) + ". Sigue en tu pantalla: revísalo y envíalo.", "err");
+    return false;
+  });
+}
 var attLost = null;
 function attBeat() {
   if (!U || !cur.order || document.hidden || attOff()) return;
@@ -38,7 +85,7 @@ function attBeat() {
 }
 function attClose() {
   if (!attLost || !cur.order) { attLost = null; return; }
-  if (anyDialogOpen()) return;  // en medio de un cobro o una anulación: se cierra al terminar
+  if (anyDialogOpen() || sending) return;  // en medio de un cobro, una anulación o un envío a cocina: se cierra al terminar
   var r = attLost, id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), n = items.reduce(function (s2, i) { return s2 + num(i.qty); }, 0);
   // Ya se avisó que no se pudo guardar: mientras lo anotado siga en la pantalla no se reintenta solo (al enviarlo, se cierra)
   if (attFalla && attFalla.id === id && attFalla.por === r.por && cur.cart.length) { attLost = null; return; }
@@ -92,9 +139,17 @@ function loadOrder() {
 }
 setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen()) loadOrder(); }, 6000);
 $("back").addEventListener("click", function () {
-  if (cur.cart.length && !confirm("Hay " + cur.cart.length + " platos sin enviar a cocina. ¿Salir y descartarlos?")) return;
+  var b = this;
+  // Con platos anotados sin enviar: quedan guardados en la mesa como «sin enviar», como al «Salir» (auditoría 30/11, S2;
+  // antes «Mesas» preguntaba y los descartaba). Si no se pudieron guardar, sigue en la cuenta para no perderlos.
+  if (cur.cart.length) {
+    if (b.disabled) return;
+    b.disabled = true;
+    guardarCarrito().then(function (ok) { b.disabled = false; if (ok) goTables(); });
+    return;
+  }
   // mesa abierta por error: se borra sola al salir si no tiene platos
-  if (cur.data && !cur.data.items.length && !cur.cart.length) rpc("pos_drop_empty", { p_order: cur.order }).then(refreshState).catch(function () {});
+  if (cur.data && !cur.data.items.length) rpc("pos_drop_empty", { p_order: cur.order }).then(refreshState).catch(function () {});
   goTables();
 });
 $("toggleMenu").addEventListener("click", function () {
@@ -196,15 +251,17 @@ function platosParaExtra() {
   var L = [];
   cur.cart.forEach(function (c) { if (!c.para && takesExtras(c.dish)) L.push({ cart: c, label: fmtQ(c.qty) + " " + c.dish.name + (c.variant ? " " + c.variant : ""), estado: "nuevo, sin enviar" }); });
   ((cur.data && cur.data.items) || []).forEach(function (i) {
-    if (i.status === "anulado" || i.extra_de || !(i.id > 0)) return;
+    // Sin internet también (S6): lo enviado o anotado sin internet tiene su referencia (lid, o envío y posición)
+    if (i.status === "anulado" || i.extra_de || i.synthetic || !(i.id > 0 || i.lid || i.envio)) return;
     var d = (MENU.dishes || []).find(function (x) { return x.id === i.dish_id; });
     if (d && takesExtras(d)) L.push({ item: i, label: fmtQ(i.qty) + " " + i.name + (i.variant ? " " + i.variant : ""), estado: i.status === "pendiente" ? "sin enviar" : "ya en cocina" });
   });
   return L;
 }
 var PARA = null;
+// Sin internet también pregunta para cuál plato es: antes iba suelto y la comanda de la laptop no decía de qué plato era (S6)
 function pedirExtra(x) {
-  var L = attOff() ? [] : platosParaExtra();   // sin internet va suelto
+  var L = platosParaExtra();
   if (!L.length) return addToCart({ dish: x, variant: "", option: "", qty: 1, notes: "" });
   if (L.length === 1) return ponerExtra(x, L[0]);
   PARA = { x: x, L: L };
@@ -213,9 +270,12 @@ function pedirExtra(x) {
   $("paraDlg").showModal();
 }
 function ponerExtra(x, p) {
-  var same = cur.cart.find(function (e) { return e.para && e.dish.id === x.id && (p.cart ? e.para.cart === p.cart : e.para.item === p.item.id); });
+  // A qué plato va: uno nuevo de la pantalla, uno de la cuenta (id) o, sin internet, uno anotado (lid) o enviado (envío y posición)
+  var ref = p.cart ? { cart: p.cart } : p.item.id > 0 ? { item: p.item.id } : p.item.lid ? { lid: p.item.lid } : { envio: p.item.envio, pos: p.item.pos };
+  var mismo = function (a) { return a && (ref.cart ? a.cart === ref.cart : ref.item ? a.item === ref.item : ref.lid ? a.lid === ref.lid : a.envio === ref.envio && a.pos === ref.pos); };
+  var same = cur.cart.find(function (e) { return e.para && e.dish.id === x.id && mismo(e.para); });
   if (same) same.qty += 1;
-  else cur.cart.push({ dish: x, variant: "", option: "", qty: 1, notes: "", extras: [], para: p.cart ? { cart: p.cart, label: p.label } : { item: p.item.id, label: p.label } });
+  else cur.cart.push({ dish: x, variant: "", option: "", qty: 1, notes: "", extras: [], para: Object.assign({ label: p.label }, ref) });
   toast("+ " + x.name + " para " + p.label);
   try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
   drawTicket();
@@ -305,9 +365,9 @@ function drawTicket() {
   $("btnClient").innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>' +
     (d.client ? esc(d.client.name) : "Cliente") + "</span>";
   $("btnClient").classList.toggle("has", !!d.client);
-  var so = ST && ST.orders.find(function (x) { return x.id === d.id; }), rd = so ? so.ready || 0 : 0;
-  // Para llevar se «entrega» (y sale de la pantalla de pedidos listos); en mesa se «sirve»
-  show("served", rd > 0); $("servedTxt").textContent = rd + (rd === 1 ? " plato listo en cocina" : " platos listos en cocina") + (d.kind === "llevar" ? " · Ya lo entregué" : " · Ya lo serví");
+  var so = ST && ST.orders.find(function (x) { return x.id === d.id; }), rd = so ? num(so.ready) : 0, rx = so ? num(so.ready_x) : 0;
+  // Para llevar se «entrega» (y sale de la pantalla de pedidos listos); en mesa se «sirve». Los extras van aparte (S15)
+  show("served", rd + rx > 0); $("servedTxt").textContent = platosTxt(rd, rx) + (rd + rx === 1 ? " listo" : " listos") + " en cocina" + (d.kind === "llevar" ? " · Ya lo entregué" : " · Ya lo serví");
   $("orderMeta").innerHTML = d.kind === "mesa" ? "Servicio " + num(d.service_pct) + " %" : d.kind === "delivery"
     ? 'Delivery · ' + esc(d.phone || "sin teléfono") + ' <button type="button" id="editDeliv" style="min-height:32px;padding:4px 10px;font-size:13px">Editar datos</button><div class="muted" style="font-weight:400">' + esc(d.address || "Sin dirección") + "</div>"
     : "Para llevar (sin servicio)";
@@ -329,8 +389,9 @@ function drawTicket() {
     (kids[i.id] || []).forEach(function (k) { h += itemLine(k, true); });
   });
   function cartLine(c, ix, sub) {
-    return '<div class="line new' + (sub ? " sub" : "") + '" data-cart="' + ix + '"><span class="qty"><button type="button" data-dec aria-label="Uno menos">−</button><b>' + c.qty + '</b><button type="button" data-inc aria-label="Uno más">+</button></span><span class="t"><span>' + (sub || (c.para && c.para.item) ? "+ " + (emojiOf(c.dish) ? emojiOf(c.dish) + " " : "") : "") + esc(c.dish.name) + (c.variant ? " " + esc(c.variant) : "") + "</span>" +
-      (c.para && c.para.item ? '<small class="para">para ' + esc(c.para.label) + "</small>" : "") +
+    var aparte = c.para && !c.para.cart;   // extra de un plato que ya está en la cuenta
+    return '<div class="line new' + (sub ? " sub" : "") + '" data-cart="' + ix + '"><span class="qty"><button type="button" data-dec aria-label="Uno menos">−</button><b>' + c.qty + '</b><button type="button" data-inc aria-label="Uno más">+</button></span><span class="t"><span>' + (sub || aparte ? "+ " + (emojiOf(c.dish) ? emojiOf(c.dish) + " " : "") : "") + esc(c.dish.name) + (c.variant ? " " + esc(c.variant) : "") + "</span>" +
+      (aparte ? '<small class="para">para ' + esc(c.para.label) + "</small>" : "") +
       (c.option ? "<small>" + esc(c.option) + "</small>" : "") + (c.notes ? "<small>» " + esc(c.notes) + "</small>" : "") + (promoOf(c.dish) ? '<small class="promo">' + esc(promoTxt(promoOf(c.dish))) + "</small>" : "") + '<small>nuevo · toca para ' + (c.notes ? "cambiar la nota" : "poner nota") + '</small></span><span class="p">' +
       ref(c.qty * priceOf(c.dish, c.variant)) + "</span></div>";
   }
@@ -360,10 +421,13 @@ function drawTicket() {
       var okp = x.person > 0 && num(x.paid) >= num(x.total) - 0.02 && num(x.total) > 0;
       return '<span style="--pc:' + pcol(x.person) + '"><i class="pdot' + (x.person ? "" : " none") + '"></i>' + (x.person ? "P" + x.person : "Sin asignar") + " " + ref(x.total) + (okp ? " ✓" : "") + "</span>";
     }).join("") + "</div>" : "") +
-    (d.precuenta_at ? '<div class="muted">Precuenta impresa a las ' + new Date(d.precuenta_at).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + "</div>" : "");
-  var pending = cartLines() + d.items.filter(function (i) { return i.status === "pendiente"; }).length;
-  label("send", "send", pending ? "Enviar a cocina (" + pending + ")" : "Enviar a cocina");
-  $("send").disabled = !pending;
+    (d.precuenta_at ? '<div class="muted">Precuenta impresa a las ' + hhmm(d.precuenta_at) + "</div>"
+      // Pidieron más después de la precuenta: la que tiene el cliente ya no cuadra (auditoría 30/11, S8)
+      : d.precuenta_vieja ? '<div class="muted vieja" style="color:var(--warn);font-weight:700">La precuenta de las ' + hhmm(d.precuenta_vieja) +
+        " ya no vale: pidieron más después. Imprime otra.</div>" : "");
+  var se = sinEnviar(), pending = se.n;
+  label("send", "send", pending ? "Enviar a cocina (" + platosTxt(se.p, se.x) + ")" : "Enviar a cocina");
+  $("send").disabled = !pending || sending;   // mientras sale a cocina no se vuelve a tocar
   var hasItems = d.items.some(function (i) { return i.status !== "anulado"; });
   $("pay").disabled = !hasItems || pending > 0; $("precuenta").disabled = !hasItems || pending > 0;
   // Solo quien tiene permiso cobra, descuenta y anula (el servidor también lo exige)
@@ -378,6 +442,7 @@ function drawTicket() {
   syncOrderBar();
 }
 function fmtQ(n) { n = num(n); return n % 1 ? nf2.format(n) : String(n); }
+function hhmm(t) { return new Date(t).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }); }
 
 $("lines").addEventListener("click", function (e) {
   var c = e.target.closest("[data-cart]");
@@ -403,11 +468,53 @@ $("lines").addEventListener("click", function (e) {
   }
   var l = e.target.closest("[data-item]"); if (!l || l.classList.contains("void")) return;
   var it = cur.data.items.find(function (i) { return i.id === Number(l.dataset.item); });
-  if (it.status === "pendiente") { rpc("pos_void", { p_item: it.id, p_reason: "" }).then(loadOrder).catch(fail); return; }   // sus extras sin enviar se van con él
+  if (!it || it.synthetic) return;
+  if (it.status === "pendiente") { pendEditar(it); return; }   // sus opciones, sin borrarlo (S1)
   var nk = cur.data.items.filter(function (x) { return x.extra_de === it.id && x.status !== "anulado"; }).length;
   ask({ title: "Anular " + fmtQ(it.qty) + " " + it.name + (it.variant ? " " + it.variant : "") + (nk ? (nk === 1 ? " y su extra" : " y sus " + nk + " extras") : ""),
         help: "Ya está en cocina. " + (nk ? (nk === 1 ? "Su extra también se anula. " : "Sus extras también se anulan. ") : "") + "Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
     .then(function (r) { if (r === null) return; return rpc("pos_void", { p_item: it.id, p_reason: r }).then(function () { toast("Anulado y avisado a cocina"); return loadOrder(); }); }).catch(fail);
+});
+
+// Un plato «sin enviar» de la cuenta (guardado al salir, al tomar la mesa otra persona o al volver el internet): tocarlo abre
+// sus opciones, como una línea nueva (cantidad y nota), y «Quitar» va aparte y pregunta antes (auditoría 30/11, S1: antes se
+// borraba al instante, sin ventana ni mensaje, y nunca llegaba a cocina).
+var PEND = null;
+function pendNombre(it) { return fmtQ(it.qty) + " " + it.name + (it.variant ? " " + it.variant : ""); }
+function pendExtras(it) { return cur.data.items.filter(function (x) { return x.extra_de === it.id && x.status === "pendiente"; }).length; }
+function pendEditar(it) {
+  PEND = { it: it, qty: num(it.qty) };
+  var nk = pendExtras(it);
+  $("pendTitle").textContent = pendNombre(it);
+  $("pendHelp").textContent = "Sin enviar: todavía no salió a cocina." + (nk ? (nk === 1 ? " Lleva un extra." : " Lleva " + nk + " extras.") : "") +
+    " Cambia la cantidad o la nota y toca «Guardar»; para enviarlo, «Enviar a cocina».";
+  $("pendQty").textContent = fmtQ(PEND.qty); $("pendNote").value = it.notes || ""; $("pendErr").textContent = "";
+  noteChips($("pendNotes"), notasDe(it.dish_id), $("pendNote"));
+  $("pendOk").disabled = false; $("pendDel").disabled = false;
+  $("pendDlg").showModal();
+}
+function pendCerrar() { PEND = null; if ($("pendDlg").open) $("pendDlg").close(); }
+$("pendMinus").addEventListener("click", function () { if (PEND && PEND.qty > 1) { PEND.qty = Math.max(1, PEND.qty - 1); $("pendQty").textContent = fmtQ(PEND.qty); } });
+$("pendPlus").addEventListener("click", function () { if (PEND && PEND.qty < 50) { PEND.qty = Math.min(50, PEND.qty + 1); $("pendQty").textContent = fmtQ(PEND.qty); } });
+$("pendCancel").addEventListener("click", pendCerrar);
+$("pendDlg").addEventListener("cancel", function () { PEND = null; });
+$("pendOk").addEventListener("click", function () {
+  var p = PEND, b = this; if (!p || b.disabled) return;
+  var notes = $("pendNote").value.trim().slice(0, 120);   // 120 letras, como en la base
+  if (p.qty === num(p.it.qty) && notes === (p.it.notes || "")) { pendCerrar(); return; }
+  b.disabled = true;
+  rpc("pos_item_edit", { p_item: p.it.id, p_qty: p.qty, p_notes: notes }).then(function () {
+    pendCerrar(); toast("Cambiado: " + fmtQ(p.qty) + " " + p.it.name + (p.it.variant ? " " + p.it.variant : "") + " (sin enviar)"); return loadOrder();
+  }).catch(function (e) { $("pendErr").textContent = errMsg(e); }).then(function () { b.disabled = false; });
+});
+$("pendDel").addEventListener("click", function () {
+  var p = PEND, b = this; if (!p || b.disabled) return;
+  var nk = pendExtras(p.it);
+  if (!confirm("¿Quitar " + pendNombre(p.it) + (nk ? (nk === 1 ? " y su extra" : " y sus " + nk + " extras") : "") + " de la cuenta?\n\nTodavía no salió a cocina.")) return;
+  b.disabled = true;
+  rpc("pos_void", { p_item: p.it.id, p_reason: "" }).then(function () {   // sus extras sin enviar se van con él
+    pendCerrar(); toast("Quitado: " + pendNombre(p.it)); return loadOrder();
+  }).catch(function (e) { $("pendErr").textContent = errMsg(e); }).then(function () { b.disabled = false; });
 });
 
 var sending = false;
@@ -421,25 +528,45 @@ function postreAviso(items) {
   var comanda = items.concat(ya.filter(function (i) { return i.status === "pendiente"; }));
   return comanda.some(function (i) { return /ramen/.test(catDe(i.dish_id)); }) && !items.concat(ya).some(function (i) { return /postre|dulce/.test(catDe(i.dish_id)); });
 }
+// Anotar y enviar en un solo paso (pos_enviar). Lo anotado sigue en la pantalla hasta que sale a cocina: si el internet se
+// corta en medio, no queda escondido en la base como «sin enviar» y, al volver a tocar, sale por la laptop con el mismo
+// número de envío (al subirlo no se repite) (auditoría 30/11, S3).
 $("send").addEventListener("click", function () {
-  if (sending) return; sending = true; $("send").disabled = true;
-  var items = cartItems(), postre = postreAviso(items);
-  (items.length ? rpc("pos_add", { p_order: cur.order, p_items: items }) : Promise.resolve())
-    .then(function () { cur.cart = []; return rpc("pos_send", { p_order: cur.order }); })
-    .then(function (n) {
-      if (n) campanita();
-      toast(n ? "Enviado a cocina (" + n + ")" + (postre ? " · ¿Le ofreciste postre? 🍮" : "") : "Nada que enviar");
-      try { if (n && typeof shibuPronto === "function") shibuPronto(); } catch (e) { console.error(e); }   // las misiones avanzan: Shibu avisa enseguida
-      return loadOrder();
+  if (sending || !cur.order) return;
+  var id = cur.order, items = cartItems(), postre = postreAviso(items);
+  var enviados = cur.cart.map(function (c) { return { c: c, qty: c.qty }; });
+  if (!items.length && !sinEnviar().n) return;
+  sending = true; $("send").disabled = true;
+  // Lo enviado sale de la pantalla (lo que se anotó mientras tanto se queda)
+  var quitarEnviados = function () {
+    if (cur.order !== id) return;
+    enviados.forEach(function (x) { x.c.qty -= x.qty; });
+    cur.cart = cur.cart.filter(function (c) { return c.qty > 0 || !enviados.some(function (x) { return x.c === c; }); });
+  };
+  rpc("pos_enviar", { p_order: id, p_items: items })
+    .then(function (r) {
+      r = r || {};
+      quitarEnviados();   // ya salió: recién ahora se quita de la pantalla
+      var n = num(r.n), que = platosTxt(r.platos, r.extras);
+      if (n && !r.ya) campanita();
+      toast(r.ya ? "Ya estaba en cocina (" + que + ")" : n ? "Enviado a cocina: " + que + (postre ? " · ¿Le ofreciste postre? 🍮" : "") : "Nada que enviar");
+      try { if (n && !r.ya && typeof shibuPronto === "function") shibuPronto(); } catch (e) { console.error(e); }   // las misiones avanzan: Shibu avisa enseguida
+      return cur.order === id ? loadOrder() : null;
     })
-    .catch(fail).then(function () { sending = false; drawTicket(); });
+    .catch(function (e) {
+      // Sin internet la laptop no respondió, pero lo anotado ya quedó en esta tablet: sale en la cuenta «sin enviar» (no se repite)
+      if (e && e.anotado) { quitarEnviados(); if (cur.order === id) loadOrder(); }
+      fail(e);
+    }).then(function () { sending = false; if (cur.order && cur.data) drawTicket(); });
 });
 // Precuenta: una a la vez, y si ya salió hace menos de 5 minutos se pregunta antes de imprimir otra
 // (en caja se juntaban 2 o 3 iguales de la misma mesa). Vale la más reciente: la de esta cuenta o la del mapa (otra tablet).
 var billBusy = false, BILL_AGAIN_S = 300;
 function billLastAt() {
   var so = ST && ST.orders.find(function (x) { return x.id === cur.order; });
-  return [cur.data && cur.data.precuenta_at, so && so.precuenta_at].reduce(function (m, t) { return t ? Math.max(m, new Date(t).getTime()) : m; }, 0);
+  // Una precuenta que quedó vieja (pidieron más después) no frena la nueva: el total cambió (auditoría 30/11, S8)
+  var vieja = cur.data && cur.data.precuenta_vieja ? new Date(cur.data.precuenta_vieja).getTime() : 0;
+  return [cur.data && cur.data.precuenta_at, so && so.precuenta_at].reduce(function (m, t) { var v = t ? new Date(t).getTime() : 0; return v > vieja ? Math.max(m, v) : m; }, 0);
 }
 function billAgo(secs) {
   if (secs < 60) { var s = Math.max(1, Math.round(secs)); return s + (s === 1 ? " segundo" : " segundos"); }
@@ -466,11 +593,21 @@ $("discount").addEventListener("click", function () {
   }).catch(fail);
 });
 $("cancel").addEventListener("click", function () {
-  var sent = cur.data.items.some(function (i) { return i.status === "enviado"; }), dev = devolucionTxt(cur.data);
+  var sent = cur.data.items.some(function (i) { return i.status === "enviado"; }), dev = devolucionTxt(cur.data), id = cur.order;
+  // Platos que todavía no salieron a cocina (guardados «sin enviar» o recién anotados): no es un pedido vacío, y se pide el
+  // motivo (auditoría 30/11, S14: antes preguntaba «¿Anular este pedido vacío?» y se anulaba sin motivo)
+  var se = sinEnviar(), sinEnv = se.n ? platosTxt(se.p, se.x) : "";
   (dev ? ask({ title: "Anular el pedido y devolver lo pagado", help: "Ya pagó " + dev + ". Al anular queda registrada la devolución por el mismo medio: entrégale ese dinero al cliente. Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
-    : sent ? ask({ title: "Anular todo el pedido", help: "Hay platos en cocina. Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
+    : sent ? ask({ title: "Anular todo el pedido", help: "Hay platos en cocina" + (sinEnv ? " y " + sinEnv + " sin enviar" : "") + ". Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
+      : sinEnv ? ask({ title: "Anular el pedido", help: "Tiene " + sinEnv + " sin enviar: ¿anular? Escribe el motivo: quedará en el cierre de caja.", value: "", required: 3 })
         : Promise.resolve(confirm("¿Anular este pedido vacío?") ? "" : null))
-    .then(function (r) { if (r === null) return; return rpc("pos_cancel", { p_order: cur.order, p_reason: r }).then(function () { toast(dev ? "Pedido anulado · devolución registrada: " + dev : "Pedido anulado"); goTables(); }); }).catch(fail);
+    .then(function (r) {
+      if (r === null) return;
+      return rpc("pos_cancel", { p_order: id, p_reason: r }).then(function () {
+        if (cur.order === id) cur.cart = [];   // lo anotado se va con el pedido anulado
+        toast(dev ? "Pedido anulado · devolución registrada: " + dev : "Pedido anulado"); goTables();
+      });
+    }).catch(fail);
 });
 
 // Mover mesa
@@ -677,10 +814,15 @@ function delivChan() { var y = $("dChan").value === "yummy"; $("dFeeBox").classL
 $("dChan").addEventListener("change", delivChan);
 $("dCancel").addEventListener("click", function () { $("delivDlg").close(); });
 $("dOk").addEventListener("click", function () {
+  var b = this; if (b.disabled) return;
   var a = { p_name: $("dName").value.trim(), p_phone: $("dPhone").value.trim(), p_address: $("dAddr").value.trim(), p_fee: num($("dFee").value), p_channel: $("dChan").value };
   if (a.p_name.length < 2) { $("dErr").textContent = "Escribe el nombre del cliente."; return; }
+  // Apagado hasta que responda el servidor, como «Enviar a cocina»: con el wifi lento, un segundo toque creaba otro delivery
+  // igual con otro número del día (auditoría 30/11, S12)
+  b.disabled = true;
   (delivEdit ? rpc("pos_set_delivery", Object.assign({ p_order: delivEdit.id }, a)).then(function () { return delivEdit.id; }) : rpc("pos_open_delivery", a))
-    .then(function (id) { $("delivDlg").close(); return openOrder(id); }).catch(function (e) { $("dErr").textContent = errMsg(e); });
+    .then(function (id) { $("delivDlg").close(); return openOrder(id); }).catch(function (e) { $("dErr").textContent = errMsg(e); })
+    .then(function () { b.disabled = false; });
 });
 
 // ---------------------------------------------------------------- Cuenta dividida por persona (colores)

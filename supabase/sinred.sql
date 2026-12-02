@@ -23,6 +23,9 @@ create table if not exists public.pos_offline_entries (
 );
 create index if not exists pos_offline_entries_tmp on public.pos_offline_entries (tmp_ref) where tmp_ref <> '';
 alter table public.pos_offline_entries add column if not exists kind text not null default 'comanda' check (kind in ('comanda', 'pago'));
+-- Los platos de cada comanda subida, en el orden en que venían: un extra de una comanda posterior apunta a su plato por
+-- (comanda, posición) (auditoría 30/11, S6)
+alter table public.pos_offline_entries add column if not exists ids bigint[];
 alter table public.pos_offline_entries enable row level security;
 revoke all on public.pos_offline_entries from anon, authenticated;
 
@@ -45,14 +48,17 @@ begin
 end $$;
 
 -- Sube un envío a cocina hecho sin internet. Idempotente: el mismo uuid no se carga dos veces.
--- p_entry: {uuid, at, device, emp, pin, order: {id | tmp, kind, table_id, label, phone, address, delivery_fee, channel}, items: [{dish_id, variant, option, notes, qty}]}
+-- p_entry: {uuid, at, device, emp, pin, order: {id | tmp, kind, table_id, label, phone, address, delivery_fee, channel},
+--          items: [{dish_id, variant, option, notes, qty, item_id?, extra_de?, extra_de_item?, extra_de_envio?, extra_de_pos?}]}
 -- El uuid es el número del envío: si la tablet ya lo había anotado con internet (pos_add con ese «envio» y la respuesta se
 -- perdió), esos platos no se anotan otra vez. Lo subido ya se cocinó con la comanda de papel: entra listo y servido.
+-- item_id: un plato que estaba guardado «sin enviar» en la cuenta y salió por la laptop (no se anota otra vez).
+-- extra_de / extra_de_item / extra_de_envio + extra_de_pos: el plato del que cuelga un extra (como con internet).
 create or replace function public.pos_offline_sync(p_entry jsonb) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare e jsonb := p_entry; o jsonb := p_entry -> 'order'; uid text := p_entry ->> 'uuid'; tmp text := coalesce(p_entry -> 'order' ->> 'tmp', '');
   oid bigint; iid bigint; emp bigint; pin_ok boolean; at timestamptz; it record; d record; price numeric; n int := 0; svc numeric; note text := ''; done record;
-  pid bigint; pname text; ppct numeric; dia date;
+  pid bigint; pname text; ppct numeric; dia date; ids bigint[] := '{}'; prev record; par bigint; cub bigint[]; jo record;
 begin
   if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
   select * into done from public.pos_offline_entries where uuid = uid;
@@ -107,31 +113,83 @@ begin
     end loop;
     update public.pos_items set status = 'enviado', sent_at = at, ready_at = at, served_at = at where order_id = oid and envio = uid and status = 'pendiente';
     note := trim(both ' ·' from note || ' · ya había llegado con internet (no se repitió)');
+    select array_agg(id order by id) into ids from public.pos_items where order_id = oid and envio = uid;
   else
   -- 2) Los platos ya salieron en cocina: entran como enviados, con el precio de la carta y la promoción que valía a esa hora (como con internet).
   --    Ya se cocinaron con la comanda de papel: entran listos y servidos (no salen pendientes en cocina ni en la pantalla de pedidos listos)
-  for it in select * from jsonb_to_recordset(coalesce(e -> 'items', '[]'::jsonb)) as x(dish_id bigint, variant text, option text, notes text, qty numeric) loop
+  for it in select * from jsonb_to_recordset(coalesce(e -> 'items', '[]'::jsonb))
+            as x(dish_id bigint, variant text, option text, notes text, qty numeric, item_id bigint, extra_de int, extra_de_item bigint, extra_de_envio text, extra_de_pos int) loop
+    -- 2b) Un plato que estaba guardado «sin enviar» en la cuenta: sin internet la tablet lo mostró y salió por la laptop. Queda
+    --     enviado (no se anota ni se cobra otra vez). Si mientras tanto ya había salido con internet, no se repite
+    --     (auditoría 30/11, S3). Si ya no está en la cuenta, se anota como nuevo: salió en la comanda de la laptop.
+    if it.item_id is not null then
+      select * into prev from public.pos_items where id = it.item_id and order_id = oid;
+      if prev.id is not null then
+        if prev.status = 'pendiente' then
+          update public.pos_items set status = 'enviado', sent_at = at, ready_at = at, served_at = at where id = prev.id;
+          perform public.inv_consume_item(prev.id, -1);
+          n := n + 1;
+        elsif position(case when prev.status = 'anulado' then 'se había anulado' else 'ya había salido con internet' end in note) = 0 then
+          note := trim(both ' ·' from note || ' · ' || prev.name || case when prev.status = 'anulado' then ' se había anulado' else ' ya había salido con internet' end || ' (no se repitió)');
+        end if;
+        ids := ids || prev.id;
+        continue;
+      end if;
+    end if;
     select * into d from public.dishes where id = it.dish_id;
-    if d.id is null or coalesce(it.qty, 0) <= 0 or it.qty > 99 then continue; end if;
+    if d.id is null or coalesce(it.qty, 0) <= 0 or it.qty > 99 then ids := ids || null::bigint; continue; end if;
     price := d.price;
     if jsonb_typeof(d.variants) = 'array' and jsonb_array_length(d.variants) > 0 then
       select (v ->> 'price')::numeric into price from jsonb_array_elements(d.variants) v where v ->> 'label' = coalesce(it.variant, '');
       price := coalesce(price, d.price);
     end if;
+    -- Un extra va colgado de su plato, como con internet (auditoría 30/11, S6): de uno de esta misma comanda (extra_de), de uno
+    -- que ya estaba en la cuenta (extra_de_item) o de uno de una comanda anterior hecha sin internet (extra_de_envio y su
+    -- posición). Tiene que ser un plato de esta cuenta, no anulado y que no sea otro extra; si no cuadra, queda suelto.
+    par := null;
+    if exists (select 1 from public.categories c where c.id = d.category_id and c.es_extra) then
+      if it.extra_de is not null then
+        if it.extra_de >= 0 and it.extra_de < coalesce(array_length(ids, 1), 0) then par := ids[it.extra_de + 1]; end if;
+      elsif it.extra_de_item is not null then par := it.extra_de_item;
+      elsif it.extra_de_envio is not null and it.extra_de_pos >= 0 then
+        select x.ids[it.extra_de_pos + 1] into par from public.pos_offline_entries x where x.uuid = it.extra_de_envio;
+      end if;
+      if par is not null and not exists (
+          select 1 from public.pos_items x left join public.dishes dd on dd.id = x.dish_id left join public.categories cc on cc.id = dd.category_id
+          where x.id = par and x.order_id = oid and x.status <> 'anulado' and x.extra_de is null and not coalesce(cc.es_extra, false)) then
+        par := null;
+      end if;
+    end if;
     pid := null; select x.id, x.name, x.percent into pid, pname, ppct from public.promo_de(d.id, at) x;
     insert into public.pos_items (order_id, dish_id, name, variant, option, notes, qty, unit_price, created_by, created_at, status, sent_at, promo, list_price,
-                                  ready_at, served_at, envio)
+                                  ready_at, served_at, envio, extra_de)
     values (oid, d.id, d.name, coalesce(it.variant, ''), left(coalesce(it.option, ''), 40), left(coalesce(trim(it.notes), ''), 120), it.qty,
             case when pid is null then price else round(price * (1 - ppct / 100), 2) end, emp, at, 'enviado', at,
-            case when pid is null then '' else pname || ' -' || replace(trim_scale(ppct)::text, '.', ',') || ' %' end, price, at, at, uid)
+            case when pid is null then '' else pname || ' -' || replace(trim_scale(ppct)::text, '.', ',') || ' %' end, price, at, at, uid, par)
     returning id into iid;
     perform public.inv_consume_item(iid, -1);
+    ids := ids || iid;
     n := n + 1;
   end loop;
   end if;
 
-  insert into public.pos_offline_entries (uuid, tmp_ref, order_id, employee_id, device, sent_at, payload, note)
-  values (uid, tmp, oid, emp, left(coalesce(e ->> 'device', ''), 30), at, e - 'pin', note);
+  -- 3) Lo que ya había salido con internet (la respuesta se perdió y la tablet lo volvió a mandar por la laptop) y cuya comanda
+  --    seguía en la cola sin imprimir (se cortó todo, también la laptop): cocina ya lo tiene en la comanda de la laptop. La de
+  --    la cola ya no se imprime (salía repetida al volver el internet) y sus platos quedan listos y servidos, como lo demás que
+  --    salió por la laptop (auditoría 30/11, S3). Si esa comanda ya se había impreso, no se toca nada.
+  cub := ids || coalesce((select array_agg(x.item_id) from jsonb_to_recordset(coalesce(e -> 'items', '[]'::jsonb)) as x(item_id bigint)
+                          where x.item_id is not null), '{}'::bigint[]);
+  for jo in update public.pos_print_jobs j set status = 'impreso', attempts = j.attempts + 1, error = 'No se imprimió: ya había salido por la laptop sin internet'
+            where j.status <> 'impreso' and j.items is not null and cardinality(j.items) > 0 and j.items <@ cub returning j.items loop
+    update public.pos_items set ready_at = coalesce(ready_at, at), served_at = coalesce(served_at, at) where id = any(jo.items) and order_id = oid and status = 'enviado';
+  end loop;
+
+  -- Pidieron más después de la precuenta: queda vieja y la mesa deja de estar en «pidió la cuenta» (como con internet, S8)
+  if n > 0 then
+    update public.pos_orders set precuenta_vieja = precuenta_at, precuenta_at = null where id = oid and precuenta_at is not null and precuenta_at < at;
+  end if;
+  insert into public.pos_offline_entries (uuid, tmp_ref, order_id, employee_id, device, sent_at, payload, note, ids)
+  values (uid, tmp, oid, emp, left(coalesce(e ->> 'device', ''), 30), at, e - 'pin', note, ids);
   insert into public.pos_log (employee_id, action, order_id, detail)
   values (emp, 'enviar_sin_internet', oid, jsonb_build_object('platos', n, 'nota', note, 'equipo', e ->> 'device'));
   return jsonb_build_object('order_id', oid, 'platos', n, 'nota', note);

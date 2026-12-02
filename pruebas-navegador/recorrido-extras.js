@@ -145,7 +145,8 @@ const falso = () => "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__
     const kak = it.find((i) => i.name === "Kakashi");
     ok(kak && it.some((i) => i.name === "Extra pollo" && i.extra_de === kak.id), "al enviar, el pollo queda colgado del Kakashi");
 
-    // 4) La cocina ve los extras dentro de su plato
+    // 4) La cocina ve los extras dentro de su plato; el huevo que se pidió después sale en su propia tarjeta «+ AGREGADO», con su
+    //    hora, y dice para cuál plato es (auditoría 30/11, S4: antes se sumaba a la comanda vieja)
     const estado = await p.evaluate(() => JSON.stringify(window.__S));
     const cocina = await ctx.newPage(); cocina.on("pageerror", (e) => errores.push(e.message));
     await cocina.addInitScript((st) => { window.__INIT = st; }, estado);
@@ -154,11 +155,13 @@ const falso = () => "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__
     await cocina.fill("#email", "t@e.test"); await cocina.fill("#password", "x"); await cocina.click("#login button");
     await cocina.waitForSelector(".card", { timeout: 5000 });
     const botones = await cocina.$$eval(".card .item", (l) => l.map((x) => x.textContent));
-    const bTeu = botones.find((t) => /Teuchi/.test(t)) || "", bKak = botones.find((t) => /Kakashi/.test(t)) || "";
-    ok(botones.length === 2 && /\+ Extra pollo/.test(bTeu) && /\+ Extra huevo/.test(bTeu) && /\+ Extra pollo/.test(bKak), "en cocina cada ramen trae sus extras adentro (2 botones, no 6)");
-    await cocina.click('.card .item:has-text("Teuchi")'); await cocina.waitForTimeout(300);
+    const bTeu = botones.find((t) => /Teuchi/.test(t) && !/para/.test(t)) || "", bKak = botones.find((t) => /Kakashi/.test(t)) || "";
+    const huevo = await cocina.$$eval(".card.agregado", (l) => l.map((x) => x.textContent)).then((l) => l.find((t) => /Extra huevo/.test(t)) || "");
+    ok(botones.length === 3 && /\+ Extra pollo/.test(bTeu) && /\+ Extra huevo/.test(bTeu) && /\+ Extra pollo/.test(bKak) && /\+ AGREGADO/.test(huevo) && /para 1 Teuchi Gr/.test(huevo),
+      "en cocina cada ramen trae sus extras adentro y el huevo de después va en su tarjeta «+ AGREGADO», para el Teuchi (3 botones, no 6)");
+    await cocina.click('.card:not(.agregado) .item:has-text("Teuchi")'); await cocina.waitForTimeout(300);
     const listos = await cocina.evaluate(() => window.__S.items.filter((i) => i.ready_at).map((i) => i.name));
-    ok(listos.length === 4 && listos.filter((n) => /Extra/.test(n)).length === 3, "al tocar el ramen listo, sus tres extras quedan listos con él");
+    ok(listos.length === 3 && listos.filter((n) => /Extra/.test(n)).length === 2, "al tocar el ramen listo, los dos extras que salieron con él quedan listos (el huevo de después, en su tarjeta)");
     await cocina.close();
 
     // 5) Anular el Teuchi se lleva sus extras

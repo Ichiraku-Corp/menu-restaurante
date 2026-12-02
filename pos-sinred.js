@@ -6,16 +6,17 @@
 // Todas las tablets ven lo de las demás leyendo la lista de la laptop. Sin internet se cobra la cuenta completa
 // (sin abonos, partes ni cargos a cuenta de empleado); descontar y anular esperan al internet.
 "use strict";
-var SR = { on: false, token: "", url: "", tmp: {}, pend: {}, tanda: {}, pinfo: {}, dudoso: null, sent: {}, mine: [], remote: [], paid: {}, checking: false, lastTry: 0, syncing: 0 };
+var SR = { on: false, token: "", url: "", tmp: {}, pend: {}, tanda: {}, pinfo: {}, lidEnvio: {}, dudoso: null, sent: {}, mine: [], remote: [], paid: {}, checking: false, lastTry: 0, syncing: 0 };
 var SR_LOCAL = location.port === "8080" || /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 function srGet(k) { try { return JSON.parse(localStorage.getItem("sr-" + k) || "null"); } catch (e) { return null; } }
 function srSet(k, v) { try { localStorage.setItem("sr-" + k, JSON.stringify(v)); } catch (e) { /* sin espacio: se sigue sin copia */ } }
 SR.token = srGet("token") || ""; SR.url = srGet("url") || "";
 // pend: lo anotado sin internet que todavía no llegó a la laptop (también se guarda: no se pierde si se recarga la página);
-// tanda: la parte de pend que ya se intentó mandar, con su número de envío; pinfo: los datos de la cuenta de cada pend
+// tanda: la parte de pend que ya se intentó mandar, con su número de envío; pinfo: los datos de la cuenta de cada pend;
+// lidEnvio: en qué comanda (número y posición) salió cada plato anotado sin internet (un extra de después apunta a él, S6)
 (function () { var s = srGet("orders"); if (s) { SR.tmp = s.tmp || {}; SR.sent = s.sent || {}; SR.mine = s.mine || []; SR.paid = s.paid || {};
-  SR.pend = s.pend || {}; SR.tanda = s.tanda || {}; SR.pinfo = s.pinfo || {}; } })();
-function srSaveOrders() { srSet("orders", { tmp: SR.tmp, sent: SR.sent, mine: SR.mine, paid: SR.paid, pend: SR.pend, tanda: SR.tanda, pinfo: SR.pinfo }); }
+  SR.pend = s.pend || {}; SR.tanda = s.tanda || {}; SR.pinfo = s.pinfo || {}; SR.lidEnvio = s.lidEnvio || {}; } })();
+function srSaveOrders() { srSet("orders", { tmp: SR.tmp, sent: SR.sent, mine: SR.mine, paid: SR.paid, pend: SR.pend, tanda: SR.tanda, pinfo: SR.pinfo, lidEnvio: SR.lidEnvio }); }
 // Libro de lo que esta tablet le dejó a la laptop sin internet (dueño, 29/11): cada comanda y cada cobro, con su número. Al volver
 // el internet se entrega a la base, que lo compara con lo que sube la laptop y avisa al dueño si algo no llegó (antes, borrar una
 // línea del archivo de la laptop no dejaba rastro). Se borra de aquí solo cuando la base confirma que lo recibió.
@@ -104,7 +105,7 @@ setInterval(function () {
     // Lo anotado sin enviar en una cuenta hecha sin internet que estaba abierta en pantalla tampoco se pierde
     if (was && cur.order && cur.order < 0 && cur.cart.length) { SRH.pos_add({ p_order: cur.order, p_items: cartItems() }); cur.cart = []; }
     // Lo que tiene la laptop lo sube ella; lo anotado que no le llegó (pend) no se borra: pasa a su cuenta (srPasarPendientes)
-    SR.tmp = {}; SR.sent = {}; SR.mine = []; SR.paid = {}; srSaveOrders();
+    SR.tmp = {}; SR.sent = {}; SR.mine = []; SR.paid = {}; SR.lidEnvio = {}; srSaveOrders();
     if (was) {
       toast("Volvió el internet. Lo hecho sin internet se sube en unos segundos.");
       if (cur.order && cur.order < 0) goTables();
@@ -143,6 +144,8 @@ function srPasarUno(k) {
   var paso = t && t.n > 0 ? srBridge("/api/sinred/enviar", { method: "POST", body: JSON.stringify(srCuerpo(k, t, info)) }).then(function () { srTandaHecha(k, t, null); return true; })
     : Promise.resolve(false);
   return paso.then(function (mando) {
+    // Lo que ya estaba «sin enviar» en la cuenta (item_id) sigue allí: no se anota otra vez (S3)
+    if (SR.pend[k]) SR.pend[k] = SR.pend[k].filter(function (i) { return !i.item_id; });
     var rest = SR.pend[k] || [], n = rest.reduce(function (a, i) { return a + num(i.qty); }, 0);
     if (!rest.length) { delete SR.pinfo[k]; return mando ? "La comanda de " + lugar + " que no tuvo respuesta de la laptop ya está en cocina." : ""; }
     if (SR.on || !U) return "";
@@ -153,7 +156,11 @@ function srPasarUno(k) {
       : rpc("pos_open", { p_table: null, p_label: srNombre(info.label) });
     return cuenta.then(function (oid) {
       if (id < 0 && SR.pinfo[k]) { SR.pinfo[k].oid = oid; srSaveOrders(); }
-      return rpc("pos_add", { p_order: oid, p_items: rest.map(function (i) { return { dish_id: i.dish_id, variant: i.variant || "", option: i.option || "", notes: i.notes || "", qty: num(i.qty) }; }) });
+      var lids = rest.map(function (i) { return i.lid; });
+      return rpc("pos_add", { p_order: oid, p_items: rest.map(function (i, j) {
+        var w = { dish_id: i.dish_id, variant: i.variant || "", option: i.option || "", notes: i.notes || "", qty: num(i.qty) }, ix = i.de_lid ? lids.indexOf(i.de_lid) : -1;
+        if (ix >= 0 && ix < j) w.extra_de = ix;   // el extra con su plato (S6)
+        return w; }) });
     }).then(function () {
       delete SR.pend[k]; delete SR.tanda[k]; delete SR.pinfo[k];
       return "Lo anotado sin internet en " + lugar + " (" + fmtQ(n) + (n === 1 ? " plato" : " platos") + ") que no llegó a la laptop quedó en la cuenta como «sin enviar»: revísalo y envíalo.";
@@ -195,10 +202,16 @@ function srEntriesAll() { var seen = {}, all = SR.remote.concat(SR.mine); return
 function srPaidKeys() { var k = {}; srEntriesAll().forEach(function (e) { if (e.type === "pago") k[srKey(e.order)] = true; }); Object.keys(SR.paid).forEach(function (x) { k[x] = true; }); return k; }
 function srItemsOf(key) {
   var out = [];
-  srEntriesAll().forEach(function (e) { if (e.type !== "pago" && srKey(e.order) === key) (e.items || []).forEach(function (i) {
-    out.push({ dish_id: i.dish_id, name: i.name, variant: i.variant || "", option: i.option || "", notes: i.notes || "", qty: num(i.qty), unit_price: num(i.unit_price) }); }); });
+  srEntriesAll().forEach(function (e) { if (e.type !== "pago" && srKey(e.order) === key) (e.items || []).forEach(function (i, k) {
+    var o = { dish_id: i.dish_id, name: i.name, variant: i.variant || "", option: i.option || "", notes: i.notes || "", qty: num(i.qty), unit_price: num(i.unit_price),
+              envio: e.uuid, pos: k };
+    ["item_id", "extra_de_item", "extra_de_envio", "extra_de_pos", "para"].forEach(function (f) { if (i[f] != null && i[f] !== "") o[f] = i[f]; });
+    if (i.extra_de != null) o.de_ix = i.extra_de;   // su plato es el de esa posición en la misma comanda
+    out.push(o); }); });
   return out;
 }
+// Lo que se suma a la cuenta: lo que ya estaba «sin enviar» en la cuenta (item_id) ya está en su total
+function srNuevos(list) { return (list || []).filter(function (i) { return !i.item_id; }); }
 function srOrderInfo(id) {
   if (SR.tmp[id]) return SR.tmp[id];
   var o = ST && ST.orders.find(function (x) { return x.id === id; });
@@ -207,7 +220,7 @@ function srOrderInfo(id) {
   if (!o) return SR.pinfo[id] || null;
   return { id: o.id, kind: o.kind, table_id: o.table_id, label: o.kind === "mesa" && tableById(o.table_id) ? srTableLabel(tableById(o.table_id)) : o.label,
            opened_at: o.opened_at, opened_by: o.opened_by, phone: o.phone || "", address: o.address || "", delivery_fee: num(o.delivery_fee), channel: o.channel || "",
-           existing: id > 0 };
+           day_number: o.day_number || null, existing: id > 0 };
 }
 function srSentItems(id) { return srItemsOf(srKeyOf(id)); }
 // El vuelto, igual que lo calcula el servidor (pos_give_change / pos_change_to_tip)
@@ -227,7 +240,9 @@ var SRH = {
       s.orders = (s.orders || []).filter(function (o) { return o.id > 0 && !paid["id:" + o.id]; });
       s.orders.forEach(function (o) {
         var its = srItemsOf("id:" + o.id); if (!its.length) return;
-        o.total = Math.round((num(o.total) + srSum(its) * (100 + (o.kind === "mesa" ? pct : 0)) / 100) * 100) / 100; o.items = num(o.items) + its.length;
+        var nuevos = srNuevos(its);
+        o.total = Math.round((num(o.total) + srSum(nuevos) * (100 + (o.kind === "mesa" ? pct : 0)) / 100) * 100) / 100; o.items = num(o.items) + nuevos.length;
+        o.pending = Math.max(0, num(o.pending) - (its.length - nuevos.length));   // lo «sin enviar» que ya salió por la laptop
       });
       srEntriesAll().forEach(function (e) {
         if (e.type === "pago" || !e.order || !e.order.tmp || paid["tmp:" + e.order.tmp] || tmps[e.order.tmp]) return;
@@ -290,32 +305,39 @@ var SRH = {
   pos_order: function (a) {
     srTandasLlegaron();
     var id = a.p_order, info = srOrderInfo(id); if (!info) throw new Error("Pedido no encontrado");
-    var cached = id > 0 ? (srGet("ords") || {})[id] : null, so = id > 0 && ST ? ST.orders.find(function (x) { return x.id === id; }) : null;
-    var off = srSentItems(id).map(function (i, k) { return Object.assign({ id: -1 - k, status: "enviado", offline: true }, i); });
-    // La copia de la cuenta es de cuando se abrió en esta tablet; la lista de cuentas se refresca cada 5 s. Si la lista es más
-    // nueva y no cuadra (otra tablet le agregó platos, un abono o un descuento), se cobra con el total de la lista, no con la copia
-    if (cached && so && cached.totals && num((srGet("st") || {})._saved) >= num(cached._saved)) {
-      var lt = num(so.total) - srSum(off) * (100 + (info.kind === "mesa" ? srSvcPct() : 0)) / 100;
-      if (Math.abs(lt - num(cached.totals.total)) > 0.05 || Math.abs(num(so.paid) - num(cached.totals.paid)) > 0.05) cached = null;
-    }
-    var base = cached ? (cached.items || []).filter(function (i) { return i.status !== "pendiente"; }) : [];
-    var pend = (SR.pend[id] || []).map(function (i, k) { return Object.assign({ id: -100 - k, status: "pendiente" }, i); });
+    var cached = srCopia(id), so = id > 0 && ST ? ST.orders.find(function (x) { return x.id === id; }) : null;
+    var sent = srSentItems(id), pl = SR.pend[id] || [], offNuevos = srNuevos(sent), pendNuevos = srNuevos(pl);
+    // Lo que estaba guardado «sin enviar» en la cuenta también se ve sin internet, y se manda por la laptop (auditoría 30/11,
+    // S3; antes quedaba escondido): si ya salió por la laptop o va en lo pendiente de esta tablet, se ve allí
+    var fuera = {}; sent.concat(pl).forEach(function (i) { if (i.item_id) fuera[i.item_id] = true; });
+    var base = cached ? (cached.items || []).filter(function (i) { return !(i.status === "pendiente" && fuera[i.id]); }) : [];
+    // Cada extra debajo de su plato, también sin internet (S6): ids de la pantalla de lo enviado y lo anotado sin internet
+    var porEnvio = {}, porItem = {}, porLid = {};
+    sent.forEach(function (i, k) { porEnvio[i.envio + ":" + i.pos] = -1 - k; if (i.item_id) porItem[i.item_id] = -1 - k; });
+    pl.forEach(function (i, k) { if (i.lid) porLid[i.lid] = -100 - k; if (i.item_id) porItem[i.item_id] = -100 - k; });
+    var padre = function (i) {
+      var x = i.de_ix != null && i.envio ? porEnvio[i.envio + ":" + i.de_ix] : i.de_lid ? porLid[i.de_lid] : i.extra_de_envio ? porEnvio[i.extra_de_envio + ":" + i.extra_de_pos] : null;
+      if (!x && i.extra_de_item) x = porItem[i.extra_de_item] || i.extra_de_item;
+      return x || null;
+    };
+    var off = sent.map(function (i, k) { return Object.assign({}, i, { id: -1 - k, status: "enviado", offline: true, extra_de: padre(i) }); });
+    var pend = pl.map(function (i, k) { return Object.assign({}, i, { id: -100 - k, status: "pendiente", extra_de: padre(i) }); });
     var pct = cached ? num(cached.service_pct) : info.kind === "mesa" ? srSvcPct() : 0, ct = cached && cached.totals, prev = null, items, tt;
     if (ct) {
-      var sub = num(ct.subtotal) + srSum(off) + srSum(pend), disc = Math.min(num(ct.discount), sub), svc = Math.round((sub - disc) * pct) / 100;
+      var sub = num(ct.subtotal) + srSum(offNuevos) + srSum(pendNuevos), disc = Math.min(num(ct.discount), sub), svc = Math.round((sub - disc) * pct) / 100;
       tt = { subtotal: sub, discount: disc, service: svc, delivery: num(ct.delivery), total: Math.round((sub - disc + svc + num(ct.delivery)) * 100) / 100, paid: num(ct.paid) };
       items = base.concat(off, pend); prev = num(ct.paid) ? { total: 0, paid: num(ct.paid) } : null;
     } else {
       // Cuenta abierta con internet en otra tablet: se conoce su total, no sus platos
-      var pt = so ? num(so.total) - srSum(off) * (100 + (info.kind === "mesa" ? srSvcPct() : 0)) / 100 : 0, pp = so ? num(so.paid) : 0;
-      var s2 = srSum(off) + srSum(pend), v2 = Math.round(s2 * pct) / 100, dl = id < 0 ? num(info.delivery_fee) : 0;   // delivery abierto sin internet
+      var pt = so ? num(so.total) - srSum(offNuevos) * (100 + (info.kind === "mesa" ? srSvcPct() : 0)) / 100 : 0, pp = so ? num(so.paid) : 0;
+      var s2 = srSum(offNuevos) + srSum(pendNuevos), v2 = Math.round(s2 * pct) / 100, dl = id < 0 ? num(info.delivery_fee) : 0;   // delivery abierto sin internet
       items = (pt > 0.009 ? [{ id: -999, name: "Consumo anterior (con internet)", qty: 1, unit_price: Math.round(pt * 100) / 100, status: "enviado", synthetic: true }] : []).concat(off, pend);
       tt = { subtotal: Math.round((pt + s2) * 100) / 100, discount: 0, service: v2, delivery: dl, total: Math.round((pt + s2 + v2 + dl) * 100) / 100, paid: pp };
       prev = pt > 0.009 || pp ? { total: Math.round(pt * 100) / 100, paid: pp } : null;
     }
     return { id: info.id, kind: info.kind, table_id: info.table_id, label: info.label + (info.existing ? " (sin internet)" : ""), status: "abierta", items: items,
              phone: info.phone || "", address: info.address || "", opened_by: info.opened_by || "", opened_at: info.opened_at, service_pct: pct, payments: [], split: null,
-             totals: tt, prev: prev, offline: true };
+             day_number: info.day_number || null, totals: tt, prev: prev, offline: true };
   },
   // Cobrar sin internet: la cuenta completa; la laptop imprime el recibo y lo sube al volver la conexión
   pos_pay: function (a) {
@@ -330,9 +352,10 @@ var SRH = {
     paid = Math.round(paid * 100) / 100;
     if (paid < due - 0.02) throw new Error("Falta por cobrar " + ref(due - paid));
     var over = Math.round((paid - due) * 100) / 100, cc = a.p_change_currency || "REF", ch = over > 0.02 ? srChange(over, cc, rate) : null;
-    var key = id > 0 ? { id: id } : { tmp: srTmpOf(id) };
+    var key = id > 0 ? { id: id } : { tmp: srTmpOf(id) }, inf = srOrderInfo(id) || {};
     var body = { uuid: "sp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), device: devName(), emp: U.id, emp_name: U.name, pin: U.pin,
-                 order: Object.assign({ label: d.label.replace(/ \(sin internet\)$/, "") }, key),
+                 // el tipo y el número del día: el recibo de para llevar y delivery dice «ORDEN #12» (auditoría 30/11, S10)
+                 order: Object.assign({ label: d.label.replace(/ \(sin internet\)$/, ""), kind: inf.kind || "", n: inf.day_number || null }, key),
                  lines: lines.map(function (p) { return { method: p.method, amount: num(p.amount), reference: p.reference || "", tip: !!p.tip }; }),
                  change_currency: ch ? cc : "", change: ch ? Object.assign({ text: chgTxt(ch) }, ch) : null, total: due, service: num(d.totals.service), rate: rate || null, prev: d.prev,
                  sello: a.p_sello === true,
@@ -345,10 +368,20 @@ var SRH = {
     });
   },
   pos_add: function (a) {
-    var k = a.p_order, list = SR.pend[k] = SR.pend[k] || [], antes = list.length, d0 = SR.dudoso;
+    var k = a.p_order, list = SR.pend[k] = SR.pend[k] || [], antes = list.length, d0 = SR.dudoso, lids = [];
     (a.p_items || []).forEach(function (it) {
-      var d = (MENU.dishes || []).find(function (x) { return x.id === it.dish_id; });
-      if (d) list.push({ dish_id: d.id, name: d.name, variant: it.variant || "", option: it.option || "", notes: it.notes || "", qty: num(it.qty), unit_price: priceOf(d, it.variant) });
+      var d = (MENU.dishes || []).find(function (x) { return x.id === it.dish_id; }), lid = srLid();
+      lids.push(lid);
+      if (!d) return;
+      var o = { lid: lid, dish_id: d.id, name: d.name, variant: it.variant || "", option: it.option || "", notes: it.notes || "", qty: num(it.qty), unit_price: priceOf(d, it.variant) };
+      // El plato de cada extra, también sin internet (auditoría 30/11, S6): uno de esta misma lista, uno anotado sin internet
+      // (lid), uno de la cuenta (id) o uno que ya salió por la laptop (su comanda y posición). «para» va impreso en la comanda.
+      if (it.extra_de != null && lids[it.extra_de] && it.extra_de < lids.length - 1) o.de_lid = lids[it.extra_de];
+      else if (it.extra_de_lid) o.de_lid = it.extra_de_lid;
+      else if (it.extra_de_item) o.extra_de_item = it.extra_de_item;
+      else if (it.extra_de_envio) { o.extra_de_envio = it.extra_de_envio; o.extra_de_pos = num(it.extra_de_pos); }
+      if (it.para) o.para = String(it.para).slice(0, 60);
+      list.push(o);
     });
     if (!SR.pinfo[k]) { var inf = srOrderInfo(k); if (inf) SR.pinfo[k] = JSON.parse(JSON.stringify(inf)); }
     // Reintento de un envío cuya respuesta se perdió con internet: va a la laptop con el mismo número (al subirlo, el servidor
@@ -360,15 +393,34 @@ var SRH = {
   },
   pos_void: function (a) {
     // Solo se puede quitar lo que aún no salió a cocina (los pendientes llevan id -100, -101…)
+    var it0 = cur.data && (cur.data.items || []).find(function (x) { return x.id === a.p_item; });
+    if (a.p_item > 0 && it0 && it0.status === "pendiente") throw new Error(SR_GUARDADO);
     if (a.p_item > -100) throw new Error("Sin internet no se puede anular lo que ya salió a cocina");
-    var k = cur.order, list = SR.pend[k] || [], ix = -100 - a.p_item, t = SR.tanda[k]; list.splice(ix, 1);
-    if (t && ix < t.n && --t.n <= 0) delete SR.tanda[k];
+    var k = cur.order, list = SR.pend[k] || [], ix = -100 - a.p_item, it = list[ix], t = SR.tanda[k];
+    if (!it) return "quitado";
+    if (it.item_id) throw new Error(SR_GUARDADO);
+    // Sus extras anotados se van con él, como con internet
+    var quitar = [ix]; list.forEach(function (x, j) { if (x.de_lid && x.de_lid === it.lid) quitar.push(j); });
+    quitar.sort(function (p, q2) { return q2 - p; }).forEach(function (j) { list.splice(j, 1); if (t && j < t.n) t.n--; });
+    if (t && t.n <= 0) delete SR.tanda[k];
     srSaveOrders();
     return "quitado";
+  },
+  // Cambiar la cantidad o la nota de lo anotado sin internet que todavía no salió (auditoría 30/11, S1)
+  pos_item_edit: function (a) {
+    var k = cur.order, list = SR.pend[k] || [], ix = -100 - a.p_item, it = a.p_item <= -100 ? list[ix] : null, t = SR.tanda[k];
+    if (!it || it.item_id) throw new Error(a.p_item > 0 || (it && it.item_id) ? "Sin internet no se puede cambiar un plato guardado en la mesa: envíalo así o cámbialo cuando vuelva la conexión" : "Plato no encontrado");
+    if (t && ix < t.n) throw new Error("Ese plato ya se mandó a la laptop: vuelve a tocar «Enviar a cocina»");
+    var q = num(a.p_qty); if (!(q > 0 && q <= 99)) throw new Error("Cantidad no válida");
+    list.forEach(function (x) { if (x.de_lid && x.de_lid === it.lid && num(x.qty) === num(it.qty)) x.qty = q; });   // los extras uno por plato
+    it.qty = q; it.notes = String(a.p_notes || "").trim().slice(0, 120);
+    srSaveOrders();
+    return 1;
   },
   // Cada tanda lleva su número desde el primer intento y lo conserva en los reintentos: si la laptop ya la tenía (se perdió la
   // respuesta), no la repite. Lo que se anotó después de un intento sin respuesta sale en otra tanda.
   pos_send: function (a) {
+    srAdoptar(a.p_order);
     var k = a.p_order, list = SR.pend[k] || [], info = srOrderInfo(k);
     if (!list.length) return 0;
     if (!info) throw new Error("Pedido no encontrado");
@@ -382,18 +434,74 @@ var SRH = {
       return Promise.resolve(SRH.pos_send(a)).then(function (m) { return body.items.length + num(m); });
     });
   },
+  // Anotar y enviar en un solo paso, como pos_enviar con internet (S3). Si la laptop no responde, lo anotado ya quedó en esta
+  // tablet para mandarlo (sale en la cuenta «sin enviar»): el error lo dice («anotado») y la pantalla no lo repite.
+  pos_enviar: function (a) {
+    var k = a.p_order;
+    if ((a.p_items || []).length) SRH.pos_add({ p_order: k, p_items: a.p_items });
+    srAdoptar(k);
+    var c = { p: 0, x: 0 }; (SR.pend[k] || []).forEach(function (i) { if (i.de_lid || i.extra_de_item || i.extra_de_envio) c.x++; else c.p++; });
+    return Promise.resolve().then(function () { return SRH.pos_send({ p_order: k }); }).then(function (n) {
+      return { n: n, platos: n ? c.p : 0, extras: n ? c.x : 0, ya: false };
+    }, function (e) { var err = new Error(e.message || String(e)); err.anotado = true; throw err; });
+  },
   // Lo que no hace falta sin internet: se responde vacío
   pos_device_hello: function () { return null; }, pos_announcements: function () { return []; }, pos_tops: function () { return []; }
 };
 
-// Lo que se manda a la laptop por una tanda: el número, quién, la cuenta y los platos (los primeros t.n de lo pendiente)
+// Lo que se manda a la laptop por una tanda: el número, quién, la cuenta y los platos (los primeros t.n de lo pendiente).
+// Cada extra lleva su plato (S6): si va en esta misma comanda, su posición (sale debajo de él); si no, el plato de la cuenta,
+// o la comanda y posición en que salió sin internet, y «para» (lo que imprime la laptop).
 function srCuerpo(k, t, info) {
+  var list = (SR.pend[k] || []).slice(0, t.n), lids = list.map(function (i) { return i.lid; }), ids = list.map(function (i) { return i.item_id; });
+  list.forEach(function (i, j) { if (i.lid) SR.lidEnvio[i.lid] = { envio: t.uuid, pos: j }; });
   return { uuid: t.uuid, device: devName(), emp: U.id, emp_name: U.name, pin: U.pin,
            added: !!(info.existing || srSentItems(Number(k)).length),
            order: info.existing ? { id: info.id, kind: info.kind, table_id: info.table_id, label: info.label }
                                 : { tmp: srTmpOf(info.id), kind: info.kind, table_id: info.table_id, label: info.label, phone: info.phone, address: info.address,
                                     delivery_fee: num(info.delivery_fee), channel: info.channel || "" },
-           items: (SR.pend[k] || []).slice(0, t.n) };
+           items: list.map(function (i, j) {
+             var w = { dish_id: i.dish_id, name: i.name, variant: i.variant, option: i.option, notes: i.notes, qty: i.qty, unit_price: i.unit_price };
+             if (i.item_id) w.item_id = i.item_id;
+             var ix = i.de_lid ? lids.indexOf(i.de_lid) : i.extra_de_item ? ids.indexOf(i.extra_de_item) : -1;
+             if (ix >= 0 && ix < j) w.extra_de = ix;
+             else if (i.de_lid && SR.lidEnvio[i.de_lid]) { w.extra_de_envio = SR.lidEnvio[i.de_lid].envio; w.extra_de_pos = SR.lidEnvio[i.de_lid].pos; }
+             else if (i.extra_de_item) w.extra_de_item = i.extra_de_item;
+             else if (i.extra_de_envio) { w.extra_de_envio = i.extra_de_envio; w.extra_de_pos = i.extra_de_pos; }
+             if (i.para && w.extra_de == null) w.para = i.para;
+             return w;
+           }) };
+}
+function srLid() { return "l" + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8); }
+function srQ(n) { n = num(n); return n % 1 ? String(n).replace(".", ",") : String(n); }
+var SR_GUARDADO = "Sin internet no se puede quitar un plato guardado en la mesa: envíalo así o quítalo cuando vuelva la conexión";
+// La copia de una cuenta guardada con internet, si todavía vale: la lista de cuentas se refresca cada 5 s; si es más nueva y no
+// cuadra (otra tablet le agregó platos, un abono o un descuento), la copia ya no vale (se cobra con el total de la lista)
+function srCopia(id) {
+  var cached = id > 0 ? (srGet("ords") || {})[id] : null, so = id > 0 && ST ? ST.orders.find(function (x) { return x.id === id; }) : null;
+  if (cached && so && cached.totals && num((srGet("st") || {})._saved) >= num(cached._saved)) {
+    var info = srOrderInfo(id) || {}, lt = num(so.total) - srSum(srNuevos(srSentItems(id))) * (100 + (info.kind === "mesa" ? srSvcPct() : 0)) / 100;
+    if (Math.abs(lt - num(cached.totals.total)) > 0.05 || Math.abs(num(so.paid) - num(cached.totals.paid)) > 0.05) cached = null;
+  }
+  return cached;
+}
+// Sin internet, lo guardado «sin enviar» en la cuenta (la copia de cuando había internet) también sale por la laptop: va con
+// su id (item_id) y al subirse queda enviado, sin anotarse otra vez (auditoría 30/11, S3). Va después de la tanda que ya se
+// intentó mandar (esa no cambia).
+function srAdoptar(k) {
+  var id = Number(k), c = srCopia(id); if (!c) return;
+  var ya = {}; srSentItems(id).concat(SR.pend[k] || []).forEach(function (i) { if (i.item_id) ya[i.item_id] = 1; });
+  var its = (c.items || []).filter(function (i) { return i.status === "pendiente" && !ya[i.id]; }); if (!its.length) return;
+  var byId = {}; (c.items || []).forEach(function (i) { byId[i.id] = i; });
+  var list = SR.pend[k] = SR.pend[k] || [], t = SR.tanda[k];
+  var nuevos = its.map(function (i) {
+    var o = { lid: srLid(), item_id: i.id, dish_id: i.dish_id, name: i.name, variant: i.variant || "", option: i.option || "", notes: i.notes || "", qty: num(i.qty), unit_price: num(i.unit_price) };
+    if (i.extra_de) { o.extra_de_item = i.extra_de; var pp = byId[i.extra_de]; if (pp) o.para = srQ(pp.qty) + " " + pp.name + (pp.variant ? " " + pp.variant : ""); }
+    return o;
+  });
+  list.splice.apply(list, [t ? Math.min(t.n, list.length) : 0, 0].concat(nuevos));
+  if (!SR.pinfo[k]) { var inf = srOrderInfo(id); if (inf) SR.pinfo[k] = JSON.parse(JSON.stringify(inf)); }
+  srSaveOrders();
 }
 // La laptop ya tiene la tanda: sale de lo pendiente
 function srTandaHecha(k, t, body) {
@@ -444,10 +552,10 @@ function srFallo(emp) { var t = Date.now() - 600000, l = (srGet("fallos") || [])
 var srRealRpc = sb.rpc.bind(sb);
 function srAnswer(name, args) {
   return Promise.resolve().then(function () { return SRH[name](args || {}); })
-    .then(function (d) { return { data: d, error: null }; }, function (e) { return { data: null, error: { message: e.message || String(e) } }; });
+    .then(function (d) { return { data: d, error: null }; }, function (e) { return { data: null, error: { message: e.message || String(e), anotado: !!(e && e.anotado) } }; });
 }
 // Lo que cambia algo en el servidor: si se corta el internet en medio, pudo haber llegado aunque la respuesta se perdió
-var SR_ESCRIBE = { pos_open: 1, pos_open_delivery: 1, pos_add: 1, pos_send: 1, pos_void: 1, pos_pay: 1 };
+var SR_ESCRIBE = { pos_open: 1, pos_open_delivery: 1, pos_add: 1, pos_send: 1, pos_enviar: 1, pos_void: 1, pos_pay: 1, pos_item_edit: 1 };
 var SR_CORTE = "Se cortó el internet. Vuelve a tocar: ahora sigue por la laptop.";
 sb.rpc = function (name, args) {
   if (SR.on) return SRH[name] ? srAnswer(name, args) : Promise.resolve({ data: null, error: { message: "Sin internet: esto se hace cuando vuelva la conexión" } });
@@ -455,12 +563,12 @@ sb.rpc = function (name, args) {
     return Promise.resolve({ data: null, error: { message: "Esta cuenta ya se cobró sin internet: la laptop la está subiendo. Espera unos segundos." } });
   if (name === "pos_order" && args && SR.dudoso && SR.dudoso.order !== args.p_order) SR.dudoso = null;   // ya se pasó a otra cuenta
   var env = null;
-  if (name === "pos_add" && args && Array.isArray(args.p_items) && args.p_items.length && !args.p_items[0].envio) {
+  if ((name === "pos_add" || name === "pos_enviar") && args && Array.isArray(args.p_items) && args.p_items.length && !args.p_items[0].envio) {
     // Cada envío lleva su número: si se pierde la respuesta, el reintento (con internet o por la laptop) lleva el mismo y el
-    // servidor no anota los platos dos veces
+    // servidor no anota los platos dos veces. «envia»: era un envío a cocina (no solo guardar «sin enviar»)
     var key = srItemsKey(args.p_items), d = SR.dudoso;
     env = d && d.order === args.p_order && d.items === key ? d.envio : srEnvioId();
-    SR.dudoso = { order: args.p_order, envio: env, items: key };
+    SR.dudoso = { order: args.p_order, envio: env, items: key, envia: name === "pos_enviar" || !!(d && d.envio === env && d.envia) };
     args = Object.assign({}, args, { p_items: args.p_items.map(function (it) { return Object.assign({}, it, { envio: env }); }) });
   }
   return Promise.resolve(srRealRpc(name, args)).then(function (r) {
