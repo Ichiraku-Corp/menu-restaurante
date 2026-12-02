@@ -66,9 +66,12 @@
   function draw() {
     drawStations();
     var orders = (data && data.orders) || [];
+    // Una tarjeta por envío: lo que una mesa agrega después sale aparte, marcado «+ AGREGADO» y con su propia hora (auditoría
+    // 30/11, S4: antes se sumaba al final de la comanda vieja, con el reloj de la primera)
     $("board").innerHTML = orders.length ? orders.map(function (o) {
-      var s = elapsed(o.first_sent), m = s / 60, cls = m >= BAD_MIN ? " bad" : m >= WARN_MIN ? " warn" : "";
-      return '<section class="card' + cls + '" data-order="' + o.id + '"><div class="head"><b>' + esc(o.label) + '</b><span class="t" data-since="' + esc(o.first_sent) + '">' + mmss(s) + "</span></div>" +
+      var t0 = o.sent || o.first_sent, s = elapsed(t0), m = s / 60, cls = m >= BAD_MIN ? " bad" : m >= WARN_MIN ? " warn" : "";
+      return '<section class="card' + cls + (o.added ? " agregado" : "") + '" data-order="' + o.id + '"><div class="head"><b>' + esc(o.label) +
+        (o.added ? ' <span class="agr">+ AGREGADO</span>' : "") + '</b><span class="t" data-since="' + esc(t0) + '">' + mmss(s) + "</span></div>" +
         '<div class="sub">#' + esc(o.day_number || "") + (o.waiter ? " · " + esc(o.waiter) : "") + "</div>" +
         (function () {
           // Los extras (proteína, huevo…) van dentro de su plato; si el plato ya salió antes, el extra va solo y dice para cuál es

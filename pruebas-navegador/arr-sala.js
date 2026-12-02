@@ -235,9 +235,9 @@ async function navegador() {
   const browser = await chromium.launch();
   const menu = fs.readFileSync(path.join(ROOT, "data", "menu.json"), "utf8");
   // La respuesta de una llamada se puede perder (window.__PIERDE = nombre: el servidor la hace, a la tablet le llega «Failed to fetch»
-  // y se cae el internet) o tardar (window.__LENTO = pedido); window.__ENVIOS guarda el número de envío de cada pos_add
+  // y se cae el internet) o tardar (window.__LENTO = pedido); window.__ENVIOS guarda el número de envío de cada pos_add y pos_enviar
   const PARCHE = `(function(){ var cc = window.supabase.createClient; window.supabase.createClient = function(){ var c = cc.apply(this, arguments), r = c.rpc.bind(c);
-    c.rpc = function(n, a){ if (n === "pos_add") (window.__ENVIOS = window.__ENVIOS || []).push(a && a.p_items && a.p_items[0] && a.p_items[0].envio);
+    c.rpc = function(n, a){ if (n === "pos_add" || n === "pos_enviar") (window.__ENVIOS = window.__ENVIOS || []).push(a && a.p_items && a.p_items[0] && a.p_items[0].envio);
       if (window.__LENTO && n === "pos_order" && a && a.p_order === window.__LENTO) { window.__LENTO = null; return new Promise(function(ok){ setTimeout(ok, 1500); }).then(function(){ return r(n, a); }); }
       if (window.__PIERDE === n) { window.__PIERDE = null; return r(n, a).then(function(res){ window.__OFFLINE = true; return { data: null, error: { message: "TypeError: Failed to fetch" } }; }); } return r(n, a); };
     return c; }; })();`;
@@ -299,13 +299,14 @@ async function navegador() {
     ok(!/sin enviar/.test(await lineas(t)), "y la cuenta ya no la muestra «sin enviar»");
     ok(!t.errores.length, "sin errores de JavaScript" + (t.errores.length ? ": " + t.errores.join(" | ") : ""));
   });
-  // u11 en la tablet: con internet se pierde la respuesta de pos_add y se cae el internet (mesa abierta hace un instante)
+  // u11 en la tablet: con internet se pierde la respuesta del envío (pos_enviar: anota y envía en un paso, auditoría 30/11 S3)
+  // y se cae el internet (mesa abierta hace un instante)
   casos.push(async (pon) => {
     const t = await abrir();
     pon(t);
     await t.entrar("1111");
     await t.mesa(7); await t.plato("Entradas", "Gyozas"); await t.plato("Entradas", "Gyozas");
-    await t.S(() => { window.__PIERDE = "pos_add"; });
+    await t.S(() => { window.__PIERDE = "pos_enviar"; });
     await t.page.click("#send"); await t.page.waitForTimeout(1200);
     const srv = await t.S(() => window.__S.items.filter((i) => i.order_id === cur.order).map((i) => i.name + " x" + i.qty + " " + i.status));
     ok(srv.length === 1 && t.bridge.entradas.length === 0 && /Se cortó el internet/.test(await t.S(() => (document.getElementById("notice") || {}).textContent || "")),

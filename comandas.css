@@ -45,6 +45,9 @@ header::after { content:""; position:absolute; left:0; right:0; bottom:0; height
 .card .head b { font-size:22px; font-weight:900; }
 .card .head .t { font-size:26px; font-weight:900; font-variant-numeric:tabular-nums; }
 .card .sub { padding:0 12px 6px; font-size:14px; color:var(--muted); background:inherit; }
+/* Lo que una mesa agregó después: en su propia tarjeta, con su hora y la marca en Oro (auditoría 30/11, S4) */
+.card .head .agr { display:inline-block; margin-left:6px; padding:1px 9px; border-radius:999px; background:var(--oro); color:var(--bg); font-size:15px; font-weight:900;
+  vertical-align:2px; white-space:nowrap; }
 .item { display:flex; gap:10px; width:100%; text-align:left; padding:12px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--text); }
 .item:active { background:color-mix(in srgb, var(--ok) 25%, transparent); }
 .item .q { font-size:24px; font-weight:900; min-width:2.2ch; }

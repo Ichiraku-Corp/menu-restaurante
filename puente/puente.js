@@ -493,14 +493,19 @@ function markPrinted(id) {
   if (m.size % 500 === 0) printedPrune();
 }
 let lastOnline = 0; // última vez que Supabase respondió
-let busy = false, lastErr = "";
+let busy = false, lastErr = "", srAntes = 0;   // srAntes: la última vez que se subió lo hecho sin internet antes de imprimir
 const PRINTER_NAME = { cocina: "Cocina", caja: "Caja", edo: "Edo" };
 const printerDown = new Set();   // impresoras que fallaron en la vuelta anterior
 async function tick() {
   if (busy) return; busy = true;
   try {
-    const jobs = await rpc("pos_print_next", { p_limit: 10 });
+    let jobs = await rpc("pos_print_next", { p_limit: 10 });
     lastOnline = Date.now();
+    // Volvió el internet y hay comandas hechas sin internet sin subir: primero se suben y se vuelve a pedir la cola. Si una ya
+    // había llegado con internet (se perdió la respuesta), la base saca de la cola su comanda repetida (auditoría 30/11, S3)
+    if ((jobs || []).length && Date.now() - srAntes > 15e3 && srPending().some((x) => x.type !== "pago")) {
+      srAntes = Date.now(); await srSync(); jobs = await rpc("pos_print_next", { p_limit: 10 });
+    }
     // Si una impresora falla, sus trabajos esperan (en orden) a la próxima vuelta y se sigue con las demás.
     // Las que fallaron en la vuelta anterior se prueban al final, para no hacer esperar a las que funcionan.
     const list = (jobs || []).slice().sort((a, b) => (printerDown.has(a.printer) - printerDown.has(b.printer)) || (a.id - b.id));
@@ -1043,9 +1048,32 @@ function srRecibo(e) {
   return out.join("\n");
 }
 function srNumero(o) { return o && (o.kind === "llevar" || o.kind === "delivery") && Number.isInteger(o.n) && o.n > 0 ? o.n : 0; }
-// Comandas con el mismo formato que las del sistema (pos_send), marcadas «SIN INTERNET»
+// Un plato de una comanda sin internet. De un extra se guarda su plato (al subirse queda colgado de él, como con internet):
+// su posición en esta comanda, el plato que ya estaba en la cuenta o la comanda y posición en que salió sin internet; y
+// «para» (lo que se imprime). item_id: un plato que estaba guardado «sin enviar» en la cuenta y salió por aquí (S3, S6).
+function srPlato(i, j) {
+  const o = { dish_id: i.dish_id, name: srTxt(i.name, 60), variant: srTxt(i.variant, 30), option: srTxt(i.option, 40), notes: srTxt(i.notes, 120), qty: Number(i.qty), unit_price: Number(i.unit_price) || 0 };
+  const entero = (v) => Number.isInteger(v) && v > 0 && v < 1e15;
+  if (entero(i.item_id)) o.item_id = i.item_id;
+  if (Number.isInteger(i.extra_de) && i.extra_de >= 0 && i.extra_de < j) o.extra_de = i.extra_de;
+  else if (entero(i.extra_de_item)) o.extra_de_item = i.extra_de_item;
+  else if (/^[A-Za-z0-9_-]{8,64}$/.test(String(i.extra_de_envio || "")) && Number.isInteger(i.extra_de_pos) && i.extra_de_pos >= 0 && i.extra_de_pos < 60) {
+    o.extra_de_envio = String(i.extra_de_envio); o.extra_de_pos = i.extra_de_pos;
+  }
+  if (i.para && o.extra_de == null) o.para = srTxt(i.para, 60);
+  return o;
+}
+// Comandas con el mismo formato que las del sistema (pos_send), marcadas «SIN INTERNET». Cada extra sale debajo de su plato
+// («  + Extra huevo»); si su plato salió antes, sale solo y dice para cuál es (auditoría 30/11, S6: antes salían como platos sueltos)
 function srComandas(e) {
-  const lines = e.items.map((i) => "^" + i.qty + " " + i.name + (i.variant ? " " + i.variant : "") + (i.option ? "\n  " + i.option : "") + (i.notes ? "\n  >> " + i.notes : "")).join("\n");
+  const hijos = {};
+  e.items.forEach((i, j) => { if (Number.isInteger(i.extra_de) && i.extra_de < j) (hijos[i.extra_de] = hijos[i.extra_de] || []).push(i); });
+  const lines = e.items.filter((i, j) => !(Number.isInteger(i.extra_de) && i.extra_de < j)).map((i) => {
+    const j = e.items.indexOf(i);
+    return "^" + i.qty + " " + i.name + (i.variant ? " " + i.variant : "") + (i.option ? "\n  " + i.option : "") + (i.notes ? "\n  >> " + i.notes : "") +
+      (i.para ? "\n  >> para " + i.para : "") +
+      (hijos[j] || []).map((k) => "\n  + " + (k.qty !== i.qty ? k.qty + " " : "") + k.name + (k.notes ? "\n    >> " + k.notes : "")).join("");
+  }).join("\n");
   const hora = srHora(e.at), hhmm = hora.slice(-5);
   return {
     cocina: "^" + e.order.label + "\n" + (e.added ? "^+ AGREGADO\n" : "") + "~SIN INTERNET\n" + hora + "  " + (e.emp_name || "") + "\n=\n" + lines + "\n=",
@@ -1070,7 +1098,7 @@ async function srApi(req, res, rel) {
       uuid: b.uuid, at: new Date().toISOString(), device: srTxt(b.device, 30), emp: b.emp, emp_name: srTxt(b.emp_name, 40), pin: String(b.pin), added: !!b.added,
       order: { id: Number.isInteger(b.order.id) ? b.order.id : null, tmp: b.order.tmp ? String(b.order.tmp) : "", kind: ["mesa", "llevar", "delivery"].includes(b.order.kind) ? b.order.kind : "llevar",
                table_id: Number.isInteger(b.order.table_id) ? b.order.table_id : null, label: srTxt(b.order.label, 40) || "Sin internet", phone: srTxt(b.order.phone, 30), address: srTxt(b.order.address, 200) },
-      items: b.items.map((i) => ({ dish_id: i.dish_id, name: srTxt(i.name, 60), variant: srTxt(i.variant, 30), option: srTxt(i.option, 40), notes: srTxt(i.notes, 120), qty: Number(i.qty), unit_price: Number(i.unit_price) || 0 })),
+      items: b.items.map((i, j) => srPlato(i, j)),
     };
     // Delivery: lo que cobra el delivery (de 0 a 100) y si es propio o de Yummy; sube con el pedido y las demás tablets lo cobran igual
     if (e.order.kind === "delivery") {

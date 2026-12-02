@@ -84,6 +84,8 @@ alter table public.pos_orders add column if not exists phone        text not nul
 alter table public.pos_orders add column if not exists address      text not null default '';
 alter table public.pos_orders add column if not exists delivery_fee numeric(10,2) not null default 0 check (delivery_fee >= 0);
 alter table public.pos_orders add column if not exists precuenta_at timestamptz;
+-- La precuenta que quedó vieja porque después se enviaron más platos (la mesa deja de estar en «pidió la cuenta»)
+alter table public.pos_orders add column if not exists precuenta_vieja timestamptz;
 alter table public.pos_orders add column if not exists day_number   int;   -- número de orden del día (1, 2, 3…)
 alter table public.pos_orders add column if not exists customer_id  bigint references public.customers(id) on delete set null;
 -- Cuenta dividida por persona: {"n": 4, "units": {"<id del plato>": [1, 3]}} (persona de cada unidad; 0 = sin asignar)
@@ -743,6 +745,7 @@ begin
     'id', o.id, 'kind', o.kind, 'table_id', o.table_id, 'label', public.pos_order_label(o.id), 'status', o.status, 'day_number', o.day_number,
     'service_pct', o.service_pct, 'discount_reason', o.discount_reason, 'opened_at', o.opened_at, 'sello', o.sello,
     'customer', o.label, 'phone', o.phone, 'address', o.address, 'delivery_fee', o.delivery_fee, 'precuenta_at', o.precuenta_at,
+    'precuenta_vieja', o.precuenta_vieja,
     'client', (select jsonb_build_object('id', c.id, 'name', c.name, 'phone', c.phone)
                       || case when jefe then jsonb_build_object('doc_id', c.doc_id, 'email', c.email) else '{}'::jsonb end
                from public.customers c where c.id = o.customer_id),
@@ -844,12 +847,13 @@ revoke execute on function public.promo_de(bigint, timestamptz) from anon, publi
 alter table public.pos_items add column if not exists envio text;
 -- Un extra lleva "extra_de": la posición (desde 0) de su plato en esta misma lista, o "extra_de_item": el id de un
 -- plato que ya está en la cuenta (el extra que piden cuando el plato ya salió a cocina).
-create or replace function public.pos_add(p_emp bigint, p_pin text, p_order bigint, p_items jsonb)
+-- pos_add_core y pos_send_core hacen el trabajo sin revisar el PIN: los llaman pos_add, pos_send y pos_enviar (que lo
+-- revisan una sola vez). Nadie los llama directo.
+create or replace function public.pos_add_core(p_emp bigint, p_order bigint, p_items jsonb)
 returns int language plpgsql security definer set search_path = public as $$
 declare it record; d record; price numeric; n int := 0; pid bigint; pname text; ppct numeric; ids bigint[] := '{}'; par bigint; nid bigint;
   env text := nullif(left(coalesce(p_items -> 0 ->> 'envio', ''), 64), '');
 begin
-  perform public.pos_auth(p_emp, p_pin);
   -- El pedido queda bloqueado mientras se agrega (revisión del 25/11): si la caja lo está cobrando en ese momento, se espera
   -- a que termine y se vuelve a mirar; así no entra un plato a una cuenta ya cobrada.
   perform 1 from public.pos_orders where id = p_order and status = 'abierta' for update;
@@ -892,20 +896,30 @@ begin
   end loop;
   return n;
 end $$;
+revoke execute on function public.pos_add_core(bigint, bigint, jsonb) from anon, public, authenticated;
+create or replace function public.pos_add(p_emp bigint, p_pin text, p_order bigint, p_items jsonb)
+returns int language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  return public.pos_add_core(p_emp, p_order, p_items);
+end $$;
+
+-- Cada comanda en la cola de impresión sabe qué platos lleva (auditoría 30/11, S5): si la laptop estuvo apagada, al volver
+-- no imprime las que cocina ya marcó listas y las demás salen con «ATRASADA» (pos_print_next).
+alter table public.pos_print_jobs add column if not exists items bigint[];
 
 -- Envía a cocina lo pendiente e imprime la comanda.
 -- Lo que escribe la tablet (notas, opción, nombre del cliente) va en una sola línea: sin saltos ni caracteres de control,
 -- para que la laptop no lo lea como una orden de impresión («@qr…», «^ANULAR…») (revisión del 25/11).
-create or replace function public.pos_send(p_emp bigint, p_pin text, p_order bigint)
+create or replace function public.pos_send_core(p_emp bigint, p_order bigint)
 returns int language plpgsql security definer set search_path = public as $$
-declare body text; n int; num int; added boolean; lines text; st text; lbl text;
+declare body text; n int; num int; added boolean; lines text; st text; lbl text; ids bigint[];
 begin
-  perform public.pos_auth(p_emp, p_pin);
   -- Bloqueado mientras se envía: dos «Enviar» a la vez del mismo pedido no imprimen dos comandas ni descuentan dos veces
   -- el inventario (el segundo espera y ya no encuentra nada pendiente); y un pedido ya cobrado no se envía.
   select status, day_number into st, num from public.pos_orders where id = p_order for update;
   if st is distinct from 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
-  select count(*) into n from public.pos_items where order_id = p_order and status = 'pendiente';
+  select count(*), array_agg(id order by id) into n, ids from public.pos_items where order_id = p_order and status = 'pendiente';
   if n = 0 then return 0; end if;
   lbl := regexp_replace(coalesce(public.pos_order_label(p_order), ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g');
   added := exists (select 1 from public.pos_items x where x.order_id = p_order and x.status in ('enviado', 'anulado'));
@@ -929,13 +943,48 @@ begin
   -- inventario de afuera: se descuenta al enviar
   perform public.inv_consume_item(i.id, -1) from public.pos_items i where i.order_id = p_order and i.status = 'pendiente';
   update public.pos_items set status = 'enviado', sent_at = now() where order_id = p_order and status = 'pendiente';
-  perform public.pos_print('cocina', body);
+  -- Pidieron más después de la precuenta: la mesa deja de estar en «pidió la cuenta» y la precuenta queda vieja (la tablet
+  -- avisa que hay que imprimir otra, con el total nuevo) (auditoría 30/11, S8)
+  update public.pos_orders set precuenta_vieja = precuenta_at, precuenta_at = null where id = p_order and precuenta_at is not null;
+  insert into public.pos_print_jobs (printer, body, items) values ('cocina', body, ids);
   -- Copia para la comandera de pedidos de afuera (impresora de caja)
-  perform public.pos_print('caja', '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n' ||
+  insert into public.pos_print_jobs (printer, body, items) values ('caja', '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n' ||
     '^' || lbl || E'\n' || public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
-    'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n=\n' || lines || E'\n=');
+    'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n=\n' || lines || E'\n=', ids);
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'enviar', p_order, jsonb_build_object('platos', n));
   return n;
+end $$;
+revoke execute on function public.pos_send_core(bigint, bigint) from anon, public, authenticated;
+create or replace function public.pos_send(p_emp bigint, p_pin text, p_order bigint)
+returns int language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  return public.pos_send_core(p_emp, p_order);
+end $$;
+
+-- Anotar y enviar a cocina en un solo paso (auditoría 30/11, S3). Antes la tablet hacía dos llamadas (anotar y enviar): si
+-- el internet se caía entre las dos, lo anotado quedaba «sin enviar» en la base y la tablet, ya sin internet, no lo veía ni
+-- lo podía mandar por la laptop. Ahora se hace todo o nada. Devuelve cuántas líneas salieron, cuántas son platos y cuántas
+-- extras. Si llega otra vez el mismo envío (se perdió la respuesta y la tablet reintenta con el mismo número), no se anota
+-- ni se imprime de nuevo: dice lo que ya había salido («ya»).
+create or replace function public.pos_enviar(p_emp bigint, p_pin text, p_order bigint, p_items jsonb default '[]'::jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare env text := nullif(left(coalesce(p_items -> 0 ->> 'envio', ''), 64), ''); n int; pl int; ex int; ya boolean := false;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if jsonb_typeof(p_items) = 'array' and jsonb_array_length(p_items) > 0 then
+    ya := env is not null and exists (select 1 from public.pos_items where order_id = p_order and envio = env);
+    perform public.pos_add_core(p_emp, p_order, p_items);
+  end if;
+  select count(*) filter (where extra_de is null), count(*) filter (where extra_de is not null) into pl, ex
+  from public.pos_items where order_id = p_order and status = 'pendiente';
+  n := public.pos_send_core(p_emp, p_order);
+  if n = 0 and ya then
+    select count(*), count(*) filter (where extra_de is null), count(*) filter (where extra_de is not null) into n, pl, ex
+    from public.pos_items where order_id = p_order and envio = env and status <> 'anulado';
+    return jsonb_build_object('n', n, 'platos', pl, 'extras', ex, 'ya', true);
+  end if;
+  return jsonb_build_object('n', n, 'platos', case when n > 0 then pl else 0 end, 'extras', case when n > 0 then ex else 0 end, 'ya', false);
 end $$;
 
 -- Quitar un plato: si no se ha enviado se borra; si ya está en cocina se anula con motivo.
@@ -1190,7 +1239,7 @@ begin
   if not exists (select 1 from public.pos_orders where id = p_order) then raise exception 'Pedido no encontrado'; end if;
   -- Dos toques seguidos (o dos tablets a la vez) imprimen una sola precuenta
   if exists (select 1 from public.pos_orders where id = p_order and precuenta_at > now() - interval '5 seconds') then return; end if;
-  update public.pos_orders set precuenta_at = now() where id = p_order;
+  update public.pos_orders set precuenta_at = now(), precuenta_vieja = null where id = p_order;
   -- Las mesas de Edo (arriba) imprimen la precuenta en su propia impresora.
   perform public.pos_print(case when exists (select 1 from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = p_order and t.area = 'Edo')
                                 then 'edo' else 'caja' end,
@@ -2169,14 +2218,39 @@ begin
     insert into public.pos_kv (key, value) values ('bridge_seen', jsonb_build_object('at', now()))
     on conflict (key) do update set value = excluded.value, updated_at = now() where pos_kv.updated_at < now() - interval '20 seconds';
   end if;
+  -- Comandas que esperaban en la cola (la laptop estuvo apagada o sin internet, o la impresora sin papel) y que cocina ya
+  -- terminó por la pantalla de comandas: ya no se imprimen, para que nadie las vuelva a preparar (auditoría 30/11, S5). Se
+  -- mira solo lo que pasa por cocina (no las bolsas y envases); lo anulado también cuenta como terminado.
+  update public.pos_print_jobs j set status = 'impreso', attempts = j.attempts + 1, error = 'No se imprimió: cocina ya lo tenía listo'
+  where j.status <> 'impreso' and j.items is not null and j.created_at > now() - interval '1 day'
+    and exists (select 1 from public.pos_items i left join public.dishes dd on dd.id = i.dish_id left join public.categories cc on cc.id = dd.category_id
+                where i.id = any(j.items) and not (coalesce(dd.no_kitchen, false) or (dd.station_id is null and coalesce(cc.no_kitchen, false))))
+    and not exists (select 1 from public.pos_items i left join public.dishes dd on dd.id = i.dish_id left join public.categories cc on cc.id = dd.category_id
+                    where i.id = any(j.items) and i.status = 'enviado' and i.ready_at is null
+                      and not (coalesce(dd.no_kitchen, false) or (dd.station_id is null and coalesce(cc.no_kitchen, false))));
   -- Cada impresora con su propia fila (hasta p_limit trabajos de cada una): una impresora apagada no tapa a las demás.
   -- Las comandas de cocina nunca se dan por perdidas: se reintentan hasta que salgan; lo demás, hasta 20 intentos.
-  return query select * from public.pos_print_jobs where id in (
-      select x.id from (select j.id, row_number() over (partition by j.printer order by j.id) n from public.pos_print_jobs j
-                        where (j.status = 'pendiente' or (j.status = 'error' and (j.printer = 'cocina' or j.attempts < 20)))
-                          and j.created_at > now() - interval '1 day') x
+  -- Lo de cocina (y la copia de las comandas en caja) que sale con más de 2 minutos de atraso lleva arriba, en grande,
+  -- «ATRASADA: enviada hace 18 min» y lo que cocina ya tiene listo o se anuló: así no se toma como un pedido nuevo.
+  return query select j.id, j.printer,
+      case when (j.printer = 'cocina' or j.items is not null) and j.created_at < now() - interval '2 minutes' then
+        '^ATRASADA: enviada hace ' ||
+        case when now() - j.created_at < interval '1 hour' then floor(extract(epoch from now() - j.created_at) / 60)::int || ' min'
+             else floor(extract(epoch from now() - j.created_at) / 3600)::int || ' h ' ||
+                  lpad((floor(extract(epoch from now() - j.created_at) / 60)::int % 60)::text, 2, '0') || ' min' end || E'\n' ||
+        coalesce((select 'YA LISTO: ' || string_agg(trim_scale(i.qty)::text || ' ' || i.name || case when i.variant <> '' then ' ' || i.variant else '' end, ', ' order by i.id) || E'\n'
+                  from public.pos_items i where i.id = any(j.items) and i.extra_de is null and i.status = 'enviado' and i.ready_at is not null), '') ||
+        coalesce((select 'ANULADO: ' || string_agg(trim_scale(i.qty)::text || ' ' || i.name || case when i.variant <> '' then ' ' || i.variant else '' end, ', ' order by i.id) || E'\n'
+                  from public.pos_items i where i.id = any(j.items) and i.extra_de is null and i.status = 'anulado'), '') ||
+        E'=\n' || j.body
+      else j.body end,
+      j.status, j.attempts, j.error, j.created_at, j.printed_at, j.items
+    from public.pos_print_jobs j where j.id in (
+      select x.id from (select j2.id, row_number() over (partition by j2.printer order by j2.id) n from public.pos_print_jobs j2
+                        where (j2.status = 'pendiente' or (j2.status = 'error' and (j2.printer = 'cocina' or j2.attempts < 20)))
+                          and j2.created_at > now() - interval '1 day') x
       where x.n <= greatest(1, least(coalesce(p_limit, 10), 50)))
-    order by id;
+    order by j.id;
 end $$;
 
 create or replace function public.pos_print_done(p_id bigint, p_ok boolean, p_error text default '')
@@ -2723,26 +2797,36 @@ begin
     'now', now(), 'station', p_station,
     'stations', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'pending', (select count(*) from pend where pend.st = s.id and pend.extra_de is null)) order by s.position, s.id)
                  from public.kitchen_stations s where s.active), '[]'::jsonb),
-    'orders', (select coalesce(jsonb_agg(x order by x->>'first_sent'), '[]'::jsonb) from (
-      select jsonb_build_object('id', o.id, 'label', public.pos_order_label(o.id), 'kind', o.kind, 'day_number', o.day_number,
-               'waiter', public.pos_emp_name(o.opened_by), 'first_sent', min(p.sent_at),
+    -- Una tarjeta por envío (auditoría 30/11, S4): lo que una mesa agrega después sale en su propia tarjeta, con su hora y
+    -- marcada «+ AGREGADO», y la fila va por la hora de cada envío (antes se sumaba al final de la comanda vieja, con el reloj
+    -- de la primera). Los platos de un mismo envío tienen la misma hora (sent_at). Lo que el pedido lleva en otras estaciones
+    -- y lo que hay que empacar va en la primera tarjeta del pedido.
+    'orders', (select coalesce(jsonb_agg(q.x order by q.s, q.oid), '[]'::jsonb) from (
+      select p.sent_at s, o.id oid, jsonb_build_object('id', o.id, 'label', public.pos_order_label(o.id), 'kind', o.kind, 'day_number', o.day_number,
+               'waiter', public.pos_emp_name(o.opened_by), 'first_sent', p.sent_at, 'sent', p.sent_at,
+               'added', exists (select 1 from public.pos_items y where y.order_id = o.id and y.status in ('enviado', 'anulado') and y.sent_at < p.sent_at),
                'items', jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'variant', p.variant, 'option', p.option, 'notes', p.notes,
                           'qty', p.qty, 'sent_at', p.sent_at, 'extra_de', p.extra_de,
                           'para', (select trim_scale(pp.qty)::text || ' ' || pp.name || case when pp.variant <> '' then ' ' || pp.variant else '' end
-                                   from public.pos_items pp where pp.id = p.extra_de)) order by p.sent_at, p.id),
+                                   from public.pos_items pp where pp.id = p.extra_de)) order by p.id),
                -- Lo que el mismo pedido tiene pendiente en otras estaciones (para coordinar la salida)
-               'others', (select coalesce(jsonb_object_agg(s2.name, z.n), '{}'::jsonb) from (
+               'others', case when p.sent_at = min(min(p.sent_at)) over (partition by o.id) then
+                          (select coalesce(jsonb_object_agg(s2.name, z.n), '{}'::jsonb) from (
                             select p2.st, count(*) n from pend p2 where p_station is not null and p2.order_id = o.id and p2.st is distinct from p_station group by p2.st) z
-                          join public.kitchen_stations s2 on s2.id = z.st),
+                          join public.kitchen_stations s2 on s2.id = z.st) else '{}'::jsonb end,
                -- Envases, bolsas…: no se marcan, solo se avisan para empacar
-               'pack', (select coalesce(jsonb_agg(trim_scale(k.qty)::text || ' × ' || k.name || case when k.variant <> '' then ' ' || k.variant else '' end order by k.id), '[]'::jsonb)
-                        from it0 k where k.skip and k.order_id = o.id and k.status = 'enviado' and k.ready_at is null)) x
+               'pack', case when p.sent_at = min(min(p.sent_at)) over (partition by o.id) then
+                        (select coalesce(jsonb_agg(trim_scale(k.qty)::text || ' × ' || k.name || case when k.variant <> '' then ' ' || k.variant else '' end order by k.id), '[]'::jsonb)
+                         from it0 k where k.skip and k.order_id = o.id and k.status = 'enviado' and k.ready_at is null) else '[]'::jsonb end) x
       from pend p join public.pos_orders o on o.id = p.order_id
       where p_station is null or p.st = p_station
-      group by o.id) q),
+      group by o.id, p.sent_at) q),
     'recent', (select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'name', z.name, 'qty', z.qty, 'label', public.pos_order_label(z.order_id),
                  'minutes', round(extract(epoch from z.ready_at - z.sent_at) / 60, 1)) order by z.ready_at desc), '[]'::jsonb)
-               from (select * from it where it.ready_at > now() - interval '15 minutes' and it.extra_de is null and (p_station is null or it.st = p_station) order by it.ready_at desc limit 8) z),
+               from (select * from it where it.ready_at > now() - interval '15 minutes' and (p_station is null or it.st = p_station)
+                       -- los platos y los extras que salieron en su propia tarjeta (agregados después): se pueden deshacer
+                       and (it.extra_de is null or not exists (select 1 from public.pos_items pp where pp.id = it.extra_de and pp.sent_at = it.sent_at))
+                     order by it.ready_at desc limit 8) z),
     'today', (select jsonb_build_object('count', count(*), 'avg', round(avg(extract(epoch from it.ready_at - it.sent_at) / 60)::numeric, 1))
               from it where it.ready_at >= t0 and it.extra_de is null and (p_station is null or it.st = p_station))
   ) into r;
@@ -2755,10 +2839,14 @@ language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
   if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
+  -- Con el plato van sus extras de la misma tarjeta (mismo envío); un extra agregado después está en su propia tarjeta y se
+  -- marca allí (auditoría 30/11, S4)
   if p_ready then
-    update public.pos_items set ready_at = now() where (id = any(p_items) or extra_de = any(p_items)) and status = 'enviado' and ready_at is null;
+    update public.pos_items x set ready_at = now() where x.status = 'enviado' and x.ready_at is null
+      and (x.id = any(p_items) or exists (select 1 from public.pos_items pp where pp.id = x.extra_de and pp.id = any(p_items) and pp.sent_at = x.sent_at));
   else
-    update public.pos_items set ready_at = null, served_at = null where (id = any(p_items) or extra_de = any(p_items)) and ready_at > now() - interval '15 minutes';
+    update public.pos_items x set ready_at = null, served_at = null where x.ready_at > now() - interval '15 minutes'
+      and (x.id = any(p_items) or exists (select 1 from public.pos_items pp where pp.id = x.extra_de and pp.id = any(p_items) and pp.sent_at = x.sent_at));
   end if;
   get diagnostics n = row_count; return n;
 end $$;
@@ -2901,7 +2989,7 @@ begin
     'pos_is_device()', 'pos_auth(bigint, text)', 'pos_emp_name(bigint)', 'pos_rate()', 'pos_order_label(bigint)', 'pos_totals(bigint)',
     'pos_print(text, text)', 'pos_next_number()', 'pos_staff()', 'pos_check_pin(bigint, text)', 'pos_pin_login(text, boolean)', 'pos_state()', 'pos_order(bigint)',
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
-    'pos_item_edit(bigint, text, bigint, numeric, text)',
+    'pos_enviar(bigint, text, bigint, jsonb)', 'pos_item_edit(bigint, text, bigint, numeric, text)',
     'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)',
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',

@@ -73,7 +73,8 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
 select public.pos_add(:mesera, '2222', :o, jsonb_build_array(jsonb_build_object('dish_id', :a, 'qty', 1)));
 select public.pos_send(:mesera, '2222', :o);
-select prueba.ok((select jsonb_array_length(x -> 'items') from jsonb_array_elements(public.pos_kitchen(:ramen) -> 'orders') x where (x ->> 'id')::bigint = :o) = 2
+-- (lo agregado después sale en su propia tarjeta: se cuentan los platos de las dos)
+select prueba.ok((select sum(jsonb_array_length(x -> 'items')) from jsonb_array_elements(public.pos_kitchen(:ramen) -> 'orders') x where (x ->> 'id')::bigint = :o) = 2
              and jsonb_array_length(public.pos_kitchen(null) -> 'stations') = 2, 'si se apaga una estación, sus platos van a la principal');
 reset role;
 update public.pos_items set ready_at = now() where order_id = :o and ready_at is null and status = 'enviado';
