@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Ip5swFC44NuxCVCk43n9gm4t13JGgfc3zhrs7rLJBP0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-GY7mIJ1yxv8F1AOQIwgpxtPjEzO1xHw5xFfbE81DZgU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -556,6 +556,11 @@
         <h2>Posibles repetidos</h2>
         <p class="muted">Clientes con la misma cédula, aunque esté escrita distinto (con o sin V, con puntos). Compartir el nombre o el teléfono es normal: esos no salen aquí. Marca cuál se queda y toca «Unir»: los pedidos y los datos de los otros pasan a ese.</p>
         <div id="repList"><p class="muted">Cargando…</p></div>
+      </div>
+      <div class="card" id="mtCard" hidden>
+        <h2>Clientes nuevos con el mismo teléfono</h2>
+        <p class="muted">Creados el mismo día con el mismo teléfono, en los últimos 30 días. Solo para revisar: compartir el teléfono puede ser normal (familia o amigos) y no se unen (un cliente está repetido solo si se repite la cédula). «Abrió la mesa» es la maid a la que le contó en su misión de clientes nuevos.</p>
+        <div id="mtList"><p class="muted">Cargando…</p></div>
       </div>
     </section>
 
@@ -3698,6 +3703,23 @@
     opt(sb.rpc("gestion_clientes_repetidos")).then(function (r) {
       if (r === null) { $("repCard").hidden = true; return; }
       REP.grupos = r.data || r || []; $("repCard").hidden = false; drawRepetidos();
+    });
+    loadMismoTelefono();
+  }
+  // ---- Clientes nuevos con el mismo teléfono creados el mismo día: aparte y solo para revisar, no se unen (Edgar, 1/12;
+  // auditoría 30/11, E4: la misión de clientes nuevos puede empujar a inventarlos o repetirlos)
+  function loadMismoTelefono() {
+    opt(sb.rpc("gestion_clientes_mismo_telefono")).then(function (r) {
+      if (r === null) { $("mtCard").hidden = true; return; }
+      var gs = r.data || r || [];
+      $("mtCard").hidden = false;
+      $("mtList").innerHTML = gs.length ? gs.map(function (g) {
+        return '<div class="rep"><h3>' + esc(fechaCorta(g.dia)) + " · " + esc((g.clientes[0] || {}).phone || "") + " · " + g.clientes.length + " clientes</h3>" +
+          '<div class="scroll"><table class="tbl"><thead><tr><th>Nombre</th><th>Cédula</th><th>Teléfono</th><th>Hora</th><th>Abrió la mesa</th></tr></thead><tbody>' +
+          g.clientes.map(function (c) {
+            return "<tr><td>" + esc(c.name) + "</td><td>" + esc(c.doc_id || "—") + "</td><td>" + esc(c.phone || "—") + "</td><td>" + esc(c.hora || "") + "</td><td>" + esc(c.atendio || "—") + "</td></tr>";
+          }).join("") + "</tbody></table></div></div>";
+      }).join("") : '<div class="empty">No hay clientes nuevos con el mismo teléfono ✓</div>';
     });
   }
   function drawRepetidos() {

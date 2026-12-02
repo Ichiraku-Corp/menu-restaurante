@@ -2,6 +2,8 @@
 -- que encontró la auditoría (auditoria-30-11/economia.json) y comprueba el arreglo:
 --   E3  tope de 2 estrellas por maid al día y 30 días trabajados para los regalos de nivel 4 y 5
 --   E11 niveles de estrellas a las 3, 8, 15, 30 y 50 y el sorteo de cartas de su nivel o del siguiente
+--   E4  la #61 es de las meseras, cada cliente nuevo cuenta para quien abrió la mesa (la caja, con la #98) y Gestión lista
+--       aparte los clientes nuevos con el mismo teléfono
 --   y supabase/datos-aud-juegos.sql, que corre una sola vez en producción.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -114,13 +116,62 @@ select prueba.ok((select bool_and(jsonb_array_length(public.com_estado(:zoe, :'h
                   from generate_series(0, 9) d, unnest(array[0, 2, 5]) n),
   'E11: siguen siendo 3 cartas por día');
 
+-- ---------------------------------------------------------------- E4) Clientes nuevos: cuentan para quien abrió la mesa
+select prueba.ok((select para from public.mis_catalogo where numero = 61) = 'meseras' and (select para from public.mis_catalogo where numero = 98) = 'cajeras'
+  and (select params from public.mis_catalogo where numero = 61) = '{"n": 10, "n_dia": {"1": 20, "6": 20, "7": 20}}'::jsonb,
+  'E4: la #61 (clientes nuevos) es solo de las meseras, con las cantidades del 30/11; la caja sigue con la #98');
+-- Un día cualquiera más adelante: 3 clientes nuevos. A en una mesa que abrió Sol (Rin también anotó un plato) y cobró Kai;
+-- B en una que abrió Rin (Sol anotó un plato) y cobró Kai; C en una mesa que Sol abrió y cobró
+select (:'hoy'::date + 40) as f4 \gset
+insert into public.customers (name, phone, created_at) values ('Cliente Aud A', '04140006001', pg_temp.a_las(:'f4', 11)) returning id as ca \gset
+insert into public.customers (name, phone, created_at) values ('Cliente Aud B', '04140006002', pg_temp.a_las(:'f4', 11)) returning id as cb \gset
+insert into public.customers (name, phone, created_at) values ('Cliente Aud C', '04140006003', pg_temp.a_las(:'f4', 11)) returning id as cc \gset
+select pg_temp.pedido(:sol, pg_temp.a_las(:'f4', 12), array['Teuchi'], 10, :kai, :ca) as oa \gset
+select pg_temp.pedido(:rin, pg_temp.a_las(:'f4', 12.5), array['Teuchi'], 10, :kai, :cb) as ob \gset
+select pg_temp.pedido(:sol, pg_temp.a_las(:'f4', 13), array['Teuchi'], 10, null, :cc) as oc \gset
+insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by, created_at, sent_at)
+select o.id, x.id, x.name, 1, 4, 'enviado', o.quien, pg_temp.a_las(:'f4', 11.9), pg_temp.a_las(:'f4', 11.95)
+from (values (:oa::bigint, :rin::bigint), (:ob, :sol)) o(id, quien) cross join public.dishes x where x.name = 'Té Verde';
+select prueba.ok((public.mis_medir(:sol, :'f4', 'clientes_nuevos', '{"n": 10}') ->> 'actual')::int = 2
+  and (public.mis_medir(:rin, :'f4', 'clientes_nuevos', '{"n": 10}') ->> 'actual')::int = 1,
+  'E4: cada cliente nuevo cuenta solo para la mesera que abrió la mesa (Sol 2, Rin 1), no para cada una que anotó (antes Sol 3 y Rin 2): Sol '
+  || (public.mis_medir(:sol, :'f4', 'clientes_nuevos', '{"n": 10}') ->> 'actual'));
+select prueba.ok((public.mis_medir(:kai, :'f4', 'clientes_nuevos', '{"n": 5}') ->> 'actual')::int = 2,
+  'E4: para la cajera (#98, datos al cobrar) cuentan los de las cuentas que ella cobró (2)');
+-- Gestión › Clientes: los clientes nuevos con el mismo teléfono creados el mismo día, solo para revisar (no se unen)
+insert into public.customers (name, phone, doc_id, created_at) values
+  ('Rep Aud Uno', '0414-555.61.07', 'V30611001', pg_temp.a_las(:'hoy', 0.05)),
+  ('Rep Aud Dos', '04145556107', 'V30611002', pg_temp.a_las(:'hoy', 0.06)),
+  ('Rep Aud Tres', '+58 414 5556107', null, pg_temp.a_las(:'hoy'::date - 3, 12)),
+  ('Otro Aud', '04145556199', 'V30611003', pg_temp.a_las(:'hoy', 0.07));
+select pg_temp.pedido(:sol, pg_temp.a_las(:'hoy', 0.3), array['Teuchi'], 10, :kai, (select id from public.customers where name = 'Rep Aud Dos')) \gset x_
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \gset x_
+set role authenticated;
+select public.gestion_clientes_mismo_telefono() as mt \gset
+select public.gestion_clientes_repetidos() as rep \gset
+reset role;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
+select prueba.ok((select count(*) from jsonb_array_elements(:'mt'::jsonb) g where g::text like '%Rep Aud%') = 1
+  and (select string_agg(c ->> 'name', ',' order by c ->> 'name') from jsonb_array_elements(:'mt'::jsonb) g, jsonb_array_elements(g -> 'clientes') c
+       where g::text like '%Rep Aud%') = 'Rep Aud Dos,Rep Aud Uno'
+  and (select (g ->> 'dia')::date = :'hoy'::date from jsonb_array_elements(:'mt'::jsonb) g where g::text like '%Rep Aud%')
+  and (select c ->> 'atendio' from jsonb_array_elements(:'mt'::jsonb) g, jsonb_array_elements(g -> 'clientes') c where c ->> 'name' = 'Rep Aud Dos') = 'Sol'
+  and :'mt'::text not like '%Otro Aud%' and :'rep'::text not like '%Rep Aud%',
+  'E4: Gestión lista aparte a los 2 clientes nuevos con el mismo teléfono creados hoy (con quién abrió la mesa), sin el de otro día; repetidos siguen siendo solo por cédula');
+set role authenticated;
+select prueba.falla('select public.gestion_clientes_mismo_telefono()', 'Sin permiso', 'E4: la tablet no ve esa lista');
+reset role;
+
 -- ---------------------------------------------------------------- supabase/datos-aud-juegos.sql: una sola vez en producción
 -- Una base con lo de antes (como estaba en producción lo que cambia cada arreglo)
 update public.pos_kv set value = value || '{"estrellas_niveles": [5, 15, 30, 60, 100]}' where key = 'misiones';
+update public.mis_catalogo set para = 'todas' where numero = 61;
 delete from public.pos_kv where key = 'aud_juegos';
 \ir ../datos-aud-juegos.sql
 select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[3, 8, 15, 30, 50]'::jsonb and exists (select 1 from public.pos_kv where key = 'aud_juegos'),
   'supabase/datos-aud-juegos.sql pone los niveles de estrellas a las 3, 8, 15, 30 y 50 (E11) y deja su marca');
+select prueba.ok((select para from public.mis_catalogo where numero = 61) = 'meseras',
+  'supabase/datos-aud-juegos.sql deja la #61 solo para las meseras (E4)');
 update public.pos_kv set value = value || '{"estrellas_niveles": [4, 9, 16, 31, 51]}' where key = 'misiones';
 \ir ../datos-aud-juegos.sql
 select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[4, 9, 16, 31, 51]'::jsonb,
@@ -132,6 +183,9 @@ set role authenticated;
 select prueba.falla(format('select public.mis_dias_trabajados(%s, current_date)', :mei), 'permission denied', 'la tablet no llama a mis_dias_trabajados');
 select prueba.falla(format('select public.mis_mejora_ok(%s, current_date, %L)', :mei, 'gratis'), 'permission denied', 'ni a mis_mejora_ok');
 select prueba.falla(format('select public.com_sorteo(%s, current_date, 0)', :mei), 'permission denied', 'ni al sorteo de cartas');
+reset role;
+set role anon;
+select prueba.falla('select public.gestion_clientes_mismo_telefono()', 'permission denied', 'el público no ve la lista de clientes con el mismo teléfono');
 reset role;
 rollback;
 \echo 'TODAS LAS PRUEBAS DE LA ECONOMÍA DE LOS JUEGOS (AUDITORÍA 30/11) PASARON'

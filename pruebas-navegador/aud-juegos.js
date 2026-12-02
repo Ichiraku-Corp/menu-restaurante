@@ -2,6 +2,7 @@
 // Fire acostada (962×601) y Gestión (1280×800), con el Supabase falso y las funciones falsas de recorrido-shibu.js:
 //  E3  la máquina y el carnet avisan que los regalos de su nivel piden 30 días trabajados (y cuántos lleva)
 //  E11 los niveles de estrellas (3, 8, 15, 30 y 50) y el sorteo de cartas de su nivel o del siguiente
+//  E4  Gestión › Clientes lista aparte los clientes nuevos con el mismo teléfono creados el mismo día (no se unen)
 // Uso: node pruebas-navegador/aud-juegos.js
 //   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
 //   <ID>-antes.png con lo que esa copia muestra (lo que mandaba la base de antes), sin revisar nada.
@@ -124,6 +125,27 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   const {ctx,p}=await tablet(b,{nombre:"Mei",estrellas:est(3,3,ANTES?0:1)},1280,800);
   await perfil(p,"hoy");
   await foto(p,"E11-carnet");
+  await ctx.close();
+}
+// ---------------------------------------------------------------- E4: Gestión › Clientes, clientes nuevos con el mismo teléfono
+{
+  const ctx=await b.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1});const p=await ctx.newPage();
+  const err=[];p.on("pageerror",e=>err.push(e.message));p.on("dialog",d=>d.accept().catch(()=>{}));
+  await p.route("**/vendor/supabase-js-*/supabase.js",r=>r.fulfill({contentType:"application/javascript",body:"window.__MENU="+menu+";"+GFALSO}));
+  await p.route("**/vendor/sentry-*/**",r=>r.fulfill({contentType:"application/javascript",body:""}));
+  await p.goto(URL+"/gestion.html");await p.waitForSelector("#app:not(.hidden)",{timeout:8000});
+  await p.click('#secs [data-sec="clientes"]');await p.click('#tabs [data-tab="clientes"]');await p.waitForSelector("#repList .rep",{timeout:5000});
+  await p.waitForTimeout(600);
+  if(!ANTES)await p.waitForSelector("#mtList .rep",{timeout:5000}).catch(()=>{});
+  await p.evaluate(()=>{const c=document.getElementById("mtCard")||document.getElementById("repCard");c.scrollIntoView({block:"end"});});await p.waitForTimeout(300);
+  await foto(p,"E4");
+  const mt=await p.evaluate(()=>{const c=document.getElementById("mtCard");return c&&!c.hidden?{t:c.textContent.replace(/\s+/g," "),unir:c.querySelectorAll("[data-unir]").length,
+    filas:[...c.querySelectorAll("tbody tr")].map(r=>[...r.children].map(x=>x.textContent).join("|"))}:null;});
+  ok(mt&&/Clientes nuevos con el mismo teléfono/.test(mt.t)&&/Solo para revisar/.test(mt.t)&&/28 nov.* · 04145556107 · 2 clientes/.test(mt.t)
+    &&mt.filas.join(" / ")==="Rin Díaz|V20111222|04145556107|19:42|Mei / Zoe Díaz|—|0414-555.61.07|19:58|Mei"&&mt.unir===0,
+    "E4: Gestión › Clientes lista aparte los 2 clientes nuevos con el mismo teléfono creados el 28/11, con quién abrió la mesa y sin botón de unir ("+(mt?mt.filas.join(" / "):"no está")+")");
+  ok(/Misma cédula · 2 clientes/.test(await texto(p,"#repList")),"E4: los posibles repetidos siguen siendo solo por cédula");
+  ok(err.length===0,"E4: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
 }
 }catch(e){fallos++;console.log("FALLÓ: la prueba se detuvo: "+e.message);}

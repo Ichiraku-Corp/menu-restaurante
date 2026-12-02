@@ -3,6 +3,9 @@
 -- la marca «aud_juegos» en pos_kv): si después se cambia algo desde Gestión, volver a correrlo no lo deshace.
 --   · E11: los niveles de estrellas, a las 3, 8, 15, 30 y 50 (solo si los ajustes de producción los tenían guardados; si
 --     no, ya valen los de misiones.sql).
+--   · E4: la #61 (registrar clientes nuevos) pasa a ser solo de las meseras; las cantidades del 30/11 se quedan (10 de
+--     martes a viernes y 20 el sábado, el domingo y el lunes). Cada cliente nuevo cuenta para quien abrió la mesa
+--     (misiones.sql → mis_medir); la caja sigue con la #98.
 -- Las misiones de un día que ya salieron no cambian; vale desde la próxima vez que se elijan. No toca premios del Top
 -- maid ya repartidos.
 -- ============================================================================
@@ -15,6 +18,8 @@ begin
   -- E11
   update public.pos_kv set value = value || '{"estrellas_niveles": [3, 8, 15, 30, 50]}'::jsonb, updated_at = now()
   where key = 'misiones' and value ? 'estrellas_niveles';
+  -- E4
+  update public.mis_catalogo set para = 'meseras', updated_at = now() where numero = 61;
   insert into public.pos_kv (key, value) values ('aud_juegos', jsonb_build_object('fecha', '2026-12-01'));
   raise notice 'Listo: economía de los juegos (auditoría del 30/11) aplicada';
 end $$;

@@ -23,24 +23,25 @@ select prueba.ok(public.mis_params_dia('{"n": 5}', '2026-12-05') = '{"n": 5}'::j
 select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where numero in (61, 62, 98, 111, 113) and activa) = '{61,98}',
   'la #62, la #111 y la #113 quedan apagadas; la #61 y la #98 siguen prendidas');
 
--- 3) La misión del día: si sale la #61, sale con la cantidad de ese día (sábado 5/12 y miércoles 2/12)
+-- 3) La misión del día: si sale la #61, sale con la cantidad de ese día (sábado 5/12 y miércoles 2/12). Desde el 1/12 es
+--    solo de las meseras (auditoría 30/11, E4): a las cajeras no les sale.
 update public.mis_catalogo set activa = false where nivel = 1 and not extra and numero <> 61;
 delete from public.mis_dia where fecha in ('2026-12-05', '2026-12-02');
 select public.mis_asignar('2026-12-05'); select public.mis_asignar('2026-12-02');
 select prueba.ok((select string_agg(fecha || ' ' || grupo || ': ' || texto || ' (' || (params ->> 'n') || ')', ' | ' order by fecha, grupo)
                     from public.mis_dia where fecha in ('2026-12-05', '2026-12-02') and nivel = 1)
-                 = '2026-12-02 cajeras: Registra los datos de 10 clientes nuevos (10) | 2026-12-02 meseras: Registra los datos de 10 clientes nuevos (10) | '
-                   '2026-12-05 cajeras: Registra los datos de 20 clientes nuevos (20) | 2026-12-05 meseras: Registra los datos de 20 clientes nuevos (20)',
-  'la misión fácil del día sale con 20 el sábado y con 10 el miércoles, para meseras y cajeras');
+                 = '2026-12-02 meseras: Registra los datos de 10 clientes nuevos (10) | 2026-12-05 meseras: Registra los datos de 20 clientes nuevos (20)',
+  'la misión fácil del día sale con 20 el sábado y con 10 el miércoles, para las meseras');
 
--- 4) Lo que se mide es la cantidad del día: con 12 clientes nuevos, el miércoles se cumple y el sábado no
+-- 4) Lo que se mide es la cantidad del día: con 12 clientes nuevos, el miércoles se cumple y el sábado no (las mesas las
+--    abrió ella: desde el 1/12 cada cliente nuevo cuenta para quien abrió la mesa)
 select set_config('ichiraku.prueba_cnt', '0', true);
 do $$
 declare e bigint := (select id from public.employees where public.mis_juega(id) order by id limit 1); o bigint; k bigint; i int;
 begin
   for i in 1..12 loop
     insert into public.customers (name, phone, created_at) values ('Cliente ' || i, '0414' || lpad(i::text, 7, '0'), '2026-12-02 15:00-04') returning id into k;
-    insert into public.pos_orders (kind, status, customer_id, closed_by, closed_at, opened_at) values ('mesa', 'cobrada', k, e, '2026-12-02 15:30-04', '2026-12-02 15:00-04') returning id into o;
+    insert into public.pos_orders (kind, status, customer_id, opened_by, closed_by, closed_at, opened_at) values ('mesa', 'cobrada', k, e, e, '2026-12-02 15:30-04', '2026-12-02 15:00-04') returning id into o;
   end loop;
   perform set_config('ichiraku.prueba_cnt', e::text, true);
 end $$;

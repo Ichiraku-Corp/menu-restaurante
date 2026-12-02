@@ -14,6 +14,8 @@
 -- 30/11 (Edgar): la #61 pide 10 clientes nuevos de martes a viernes y 20 el sábado, el domingo y el lunes; las #62, #111 y
 -- #113 (pocos registros o datos del cliente, que ya son obligatorios al cobrar) quedan apagadas. En producción lo hace
 -- supabase/datos-misiones-registros.sql (una sola vez).
+-- 1/12 (Edgar, auditoría del 30/11; en producción lo hace supabase/datos-aud-juegos.sql, una sola vez):
+--   · la #61 es solo de las meseras (cada cliente nuevo cuenta para quien abrió la mesa; la caja sigue con la #98).
 -- ============================================================================
 do $$
 begin
@@ -65,11 +67,11 @@ begin
   values (101, 'Equipo: el local pasa la meta del día por 50 %', 3, 'todos', 'equipo_meta', '{"pct": 150}')
   on conflict (numero) do nothing;
 
-  -- 3) Para quién es: las de caja (cobrar, delivery, para llevar, cierre) para las cajeras; las de equipo, rachas, clientes
-  --    nuevos y la extra de la tienda para todas; las demás (lo que cada una anota) para las meseras
+  -- 3) Para quién es: las de caja (cobrar, delivery, para llevar, cierre) para las cajeras; las de equipo, rachas, la #62 y
+  --    la extra de la tienda para todas; las demás (lo que cada una anota, y la #61 de clientes nuevos) para las meseras
   update public.mis_catalogo set para = case
       when numero in (75, 96, 97, 98, 99, 100, 108, 109, 110, 111, 112, 113) then 'cajeras'
-      when numero in (58, 61, 62, 86, 87, 88, 89, 90, 91, 92, 93, 101) then 'todas'
+      when numero in (58, 62, 86, 87, 88, 89, 90, 91, 92, 93, 101) then 'todas'
       else 'meseras' end
   where numero is not null;
 

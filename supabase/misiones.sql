@@ -455,9 +455,12 @@ begin
     select count(*) into a from public.pos_orders o where o.closed_by = p_emp and o.status = 'cobrada' and o.sello
       and o.closed_at >= dia0 and o.closed_at < dia1;
   when 'clientes_nuevos' then
+    -- Cada cliente nuevo (registrado ese día) cuenta una sola vez: para la mesera, si ella abrió la mesa (la #61); para la
+    -- cajera, si ella cobró la cuenta (la #98, «al cobrar»). Antes contaba para quien cobró y para cada una que anotó en el
+    -- pedido, y la caja se llevaba casi todos (auditoría 30/11, E4).
     select count(distinct o.customer_id) into a from public.pos_orders o join public.customers k on k.id = o.customer_id
     where o.status = 'cobrada' and o.closed_at >= dia0 and o.closed_at < dia1 and k.created_at >= dia0 and k.created_at < dia1
-      and (o.closed_by = p_emp or exists (select 1 from public.pos_items i where i.order_id = o.id and i.created_by = p_emp and i.status <> 'anulado'));
+      and case when public.mis_grupo(p_emp) = 'cajeras' then o.closed_by = p_emp else o.opened_by = p_emp end;
   when 'para_llevar' then select count(*) into a from public.mis_comandas(p_emp, p_fecha) c where c.kind = 'llevar';
   when 'delivery' then
     select count(*) into a from public.pos_orders o where o.kind = 'delivery' and coalesce(o.channel, 'propio') = 'propio' and o.status = 'cobrada'
