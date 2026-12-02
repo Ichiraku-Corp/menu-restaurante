@@ -69,7 +69,8 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await p.click('#cashBody [data-ctab="tools"]'); await p.click("#cashOutBtn");
       await p.fill("#askInput", "15.000"); await p.click("#askOk"); await p.waitForTimeout(150);
       ok(/Monto: 15\.000,00/.test(await p.textContent("#askHelp")), "la salida de caja muestra el monto leído antes de elegir la moneda («Monto: 15.000,00»)");
-      await p.fill("#askInput", "Bs"); await p.click("#askOk"); await p.waitForTimeout(150);
+      // La moneda se elige con dos botones (auditoría del 30/11, K8)
+      await p.click('#askBtns [data-askv="efectivo_bs"]'); await p.waitForTimeout(150);
       await p.fill("#askInput", "Compra de hielo"); await p.click("#askOk"); await p.waitForTimeout(200);
       await p.click("#photoSkip"); await p.waitForTimeout(400);
       ok(await S(() => window.__out && window.__out.p_method === "efectivo_bs" && window.__out.p_amount === 15000), "la salida de caja de Bs 15.000 se registra por 15.000 (antes: 15)");

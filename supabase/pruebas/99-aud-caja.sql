@@ -203,6 +203,52 @@ select prueba.ok((select eur from public.pos_rates where rate_date = :'hoy') = 2
   'K7: la escrita bien entra con sus decimales, y la del BCV que trae la laptop entra aunque salte mucho');
 rollback;
 
+-- ==== K8 · una salida de caja se puede anular con motivo
+begin;
+update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
+update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+insert into public.pos_rates (rate_date, eur, source) values (:'hoy', 100, 'prueba') on conflict (rate_date) do update set eur = 100, source = 'prueba';
+insert into public.staff (email, role) values ('dueno@prueba.test', 'dueño') on conflict (email) do update set role = 'dueño';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:caja, '1111', 10, 1000) as ses \gset
+select public.pos_cash_out(:caja, '1111', 'efectivo_usd', 500, 'Pago del delivery') \g /dev/null
+reset role;
+select id as sal from public.pos_payments where session_id = :ses and cash_out_reason = 'Pago del delivery' \gset
+select (public.pos_cash_summary_core(:ses) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric as usd0 \gset
+set role authenticated;
+select prueba.falla(format('select public.pos_cash_out_void(%s, %L, %s, %L)', :mesera, '2222', :sal, 'Era en bolívares'), 'permiso', 'K8: anular una salida pide quien cobra');
+select prueba.falla(format('select public.pos_cash_out_void(%s, %L, %s, %L)', :caja, '1111', :sal, ''), 'motivo', 'K8: y el motivo');
+select public.pos_cash_out_void(:caja, '1111', :sal, 'Era en bolívares, no en dólares') \g /dev/null
+select prueba.falla(format('select public.pos_cash_out_void(%s, %L, %s, %L)', :caja, '1111', :sal, 'Otra vez'), 'ya está anulada', 'K8: una salida anulada no se anula dos veces');
+select public.pos_cash_out(:caja, '1111', 'efectivo_bs', 500, 'Pago del delivery') \g /dev/null
+reset role;
+select coalesce((public.pos_cash_summary_core(:ses) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) as usd1,
+       (public.pos_cash_summary_core(:ses) -> 'methods' -> 'efectivo_bs' ->> 'amount')::numeric as bs1 \gset
+select prueba.ok(:usd0 = -500 and :usd1 = 0 and :bs1 = -500, 'K8: anulada la salida de $500, el efectivo $ esperado vuelve a lo de antes y queda la de Bs 500 bien escrita');
+select public.pos_session_report(:ses) as rep \gset
+select prueba.ok((select count(*) = 2 and count(*) filter (where x -> 'anulada' ->> 'motivo' = 'Era en bolívares, no en dólares' and x -> 'anulada' ->> 'por' like 'Cajera%'
+                                                       and (x ->> 'amount')::numeric = 500 and x ->> 'method' = 'efectivo_usd') = 1
+                  from jsonb_array_elements(:'rep'::jsonb -> 'outs') x),
+  'K8: el cierre muestra las dos salidas: la anulada con su monto, quién y por qué');
+select prueba.ok(exists (select 1 from public.pos_log where action = 'anular_salida' and employee_id = :caja and (detail ->> 'monto')::numeric = 500
+                         and detail ->> 'motivo' = 'Era en bolívares, no en dólares'), 'K8: la anulación queda en el registro de la caja');
+set role authenticated;
+select public.pos_open(:mesera, '2222', null, 'K8 cobro') as o \gset
+select public.pos_add(:mesera, '2222', :o, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
+select public.pos_send(:mesera, '2222', :o) \g /dev/null
+select public.pos_pay(:caja, '1111', :o, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', (public.pos_order(:o) -> 'totals' ->> 'total')::numeric, 'device', 'Caja'))) \g /dev/null
+reset role;
+select id as cobro from public.pos_payments where order_id = :o \gset
+set role authenticated;
+select prueba.falla(format('select public.pos_cash_out_void(%s, %L, %s, %L)', :caja, '1111', :cobro, 'No era'), 'no es una salida', 'K8: un cobro no se anula como salida');
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \g /dev/null
+select public.gestion_contador(:'hoy'::date) -> 'gastos' as g \gset
+reset role;
+select prueba.ok((select count(*) from jsonb_array_elements(:'g'::jsonb) x where x ->> 'concepto' = 'Pago del delivery') = 1,
+  'K8: al contador le llega solo la salida que vale (la anulada no es un gasto)');
+rollback;
+
 -- ==== K9 · cobrar a un cliente que no quiere dar sus datos, con motivo, contado en el cierre
 begin;
 update public.pos_orders set status = 'anulada', closed_at = coalesce(closed_at, now()) where status = 'abierta';

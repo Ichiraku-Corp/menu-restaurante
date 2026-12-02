@@ -236,6 +236,33 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await cerrarTodo();
     });
 
+    // ---------------------------------------------------------------- K8: salida de caja
+    await paso("K8", async () => {
+      await p.click("#btnCaja"); await espera(300);
+      await p.click('#cashBody [data-ctab="tools"]'); await p.click("#cashOutBtn");
+      await p.fill("#askInput", "500"); await p.click("#askOk"); await espera(200);
+      const bot = await S(() => [...document.querySelectorAll("#askBtns [data-askv]")].map((x) => x.dataset.askv + "=" + x.textContent));
+      ok(!(await vis("#askInput")) && bot.join("|") === "efectivo_usd=$ 500,00 (dólares)|efectivo_bs=Bs 500,00 (bolívares)", "K8: la moneda se elige con dos botones ($ / Bs), no se escribe (" + bot.join(" · ") + ")");
+      await p.click('#askBtns [data-askv="efectivo_bs"]'); await espera(200);
+      await p.fill("#askInput", "Pago del delivery"); await p.click("#askOk"); await espera(200);
+      dlgs.length = 0;
+      await p.click("#photoSkip"); await espera(500);
+      ok(dlgs.some((m) => m === "¿Registrar salida de Bs 500,00 por Pago del delivery?"), "K8: antes de guardar pregunta «¿Registrar salida de Bs 500,00 por Pago del delivery?»");
+      ok(await S(() => window.__out && window.__out.p_method === "efectivo_bs" && window.__out.p_amount === 500), "K8: se registra en bolívares");
+      // Anular con motivo
+      await p.click('#cashBody [data-ctab="res"]'); await espera(200);
+      ok(await vis("#cashBody [data-anular]"), "K8: en el resumen la salida tiene «Anular»");
+      dlgs.length = 0;
+      await p.click("#cashBody [data-anular]"); await p.waitForSelector("#askDlg[open]");
+      await p.click('#askChips [data-nota="Era en otra moneda"]'); await p.click("#askOk"); await espera(500);
+      ok(dlgs.some((m) => m === "¿Anular la salida de Bs 500,00 por Pago del delivery?") && await S(() => window.__anulada && window.__anulada.p_reason === "Era en otra moneda"),
+        "K8: pide el motivo, confirma y la anula");
+      const linea = await txt('#cashBody [data-cpanel="res"] s');
+      ok(/Pago del delivery · Bs 500,00/.test(linea) && /anulada por Cajera: Era en otra moneda/.test(await txt('#cashBody [data-cpanel="res"]')) && !(await vis("#cashBody [data-anular]")),
+        "K8: queda tachada, con quién y por qué, y ya no se puede anular otra vez");
+      await cerrarTodo();
+    });
+
     // ---------------------------------------------------------------- K9: el cliente no quiere dar sus datos
     await paso("K9", async () => {
       const id9 = await pedido("K9", 1, true);

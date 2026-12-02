@@ -39,7 +39,12 @@ function openCash(keep, tab) {
             return '<div class="pl"><span>' + new Date(p.at).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + " · " + esc(p.label || "") + (p.ref ? " · ref. " + esc(p.ref) : "") + " · " + esc(p.by || "") + '</span><b class="n">' + (m[2] === "REF" ? "$ " : "Bs ") + nf2.format(num(p.amount)) + "</b></div>";
           }).join("") + "</td></tr>";
       }).join("");
-      var outs = (sm.outs || []).length ? '<p class="muted" style="margin:6px 0">Salidas: ' + sm.outs.map(function (o) { return esc(o.reason) + " " + (o.method === "efectivo_usd" ? "$ " : "Bs ") + nf2.format(num(o.amount)) + " (" + esc(o.by || "") + ")"; }).join(" · ") + " — ya restadas del esperado.</p>" : "";
+      // Salidas (ya restadas del esperado): cada una se puede anular con motivo (K8); la anulada queda tachada con quién y por qué
+      var outs = (sm.outs || []).length ? '<div><p class="muted" style="margin:6px 0 2px">Salidas (ya restadas del esperado):</p>' + sm.outs.map(function (o) {
+          var t = esc(o.reason) + " · " + monto(o.method, num(o.amount)) + " · " + esc(o.by || "");
+          return '<div class="row between" style="gap:8px;flex-wrap:nowrap;margin:2px 0"><span class="muted">' + (o.anulada ? "<s>" + t + "</s> · anulada por " + esc(o.anulada.por || "") + ": " + esc(o.anulada.motivo || "") : t) + "</span>" +
+            (!o.anulada && U.charge ? '<button type="button" data-anular="' + o.id + '" style="min-height:34px;padding:2px 12px;font-size:13px;flex:none">Anular</button>' : "") + "</div>";
+        }).join("") + "</div>" : "";
       // Pestaña 1: Resumen del turno
       var res = '<div class="card"><div class="row between"><b>Caja abierta</b><span class="muted">desde ' + cajaDesde(sm.opened_at) + " por " + esc(sm.opened_by || "") + "</span></div>" +
         '<div class="tot"><span>Pedidos cobrados</span><b>' + sm.orders + '</b></div><div class="tot"><span>Ventas (con IVA)</span><b>' + ciego(ref(num(sm.sales))) + '</b></div><div class="tot"><span>Servicio</span><b>' + ciego(ref(num(sm.service))) + "</b></div>" +
@@ -210,6 +215,7 @@ $("cashBody").addEventListener("click", function (e) {
   } else if (id === "tabsBtn") { openTabs();
   } else if (id === "buyBtn") { openPurchase();
   } else if (id === "cashOutBtn") { cashOut();
+  } else if (e.target.dataset.anular) { anularSalida(Number(e.target.dataset.anular));
   } else if (e.target.dataset.bills) { var br = document.querySelector("#cashBody [data-billrow]"); if (br) { br.classList.toggle("hidden"); var f = br.querySelector(".bcnt"); if (f && !br.classList.contains("hidden")) f.focus(); }
   } else if (e.target.dataset.see) { var lt = document.querySelector('#cashBody [data-list="' + e.target.dataset.see + '"]'); if (lt) lt.classList.toggle("hidden");
   } else if (id === "soldOut") { openSoldOut();
@@ -353,15 +359,19 @@ $("cashBody").addEventListener("input", function (e) {
   if (e.target.classList.contains("cnt") || e.target.classList.contains("icnt") || e.target.classList.contains("bcnt")) cashDoneMarks();
   if (e.target.id === "cashNotes" || /\b(cnt|icnt|bcnt)\b/.test(e.target.className)) cierreGuardar();
 });
+// Salida de caja (auditoría del 30/11, K8): la moneda se elige con dos botones ($ / Bs) y no escrita a mano («bolos» se tomaba
+// como dólares), y antes de guardar se pregunta «¿Registrar salida de Bs 500,00 por …?». Una salida mal hecha se anula con motivo.
 function cashOut() {
   ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compra, adelanto). Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
     if (a === null || !(num(a) > 0)) return;
-    ask({ title: "¿Moneda?", help: "Monto: " + nf2.format(num(a)) + ". Escribe $ si salió en dólares o Bs si salió en bolívares.", value: "$" }).then(function (cur2) {
-      if (cur2 === null) return; var method = /bs/i.test(cur2) ? "efectivo_bs" : "efectivo_usd";
-      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo, adelanto a Héctor.", value: "" }).then(function (why) {
+    ask({ title: "¿En qué moneda salió?", help: "Monto: " + nf2.format(num(a)) + ". Toca si salió en dólares o en bolívares.",
+          botones: [["efectivo_usd", "$ " + nf2.format(num(a)) + " (dólares)"], ["efectivo_bs", "Bs " + nf2.format(num(a)) + " (bolívares)"]] }).then(function (method) {
+      if (method === null) return;
+      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo, adelanto a Mei.", value: "" }).then(function (why) {
         if (why === null) return;
         askPhoto("Foto de la factura o recibo").then(function (ph) {
           if (ph === null) return; // canceló
+          if (!confirm("¿Registrar salida de " + monto(method, num(a)) + " por " + why.trim() + "?")) return;
           uploadFactura(ph).then(function (path) {
             if (path === null) return;
             var args = { p_method: method, p_amount: num(a), p_reason: why }; if (path) args.p_photo = path;

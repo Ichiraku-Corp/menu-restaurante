@@ -2183,6 +2183,29 @@ begin
   end if;
   insert into public.pos_log (employee_id, action, detail) values (p_emp, 'salida_caja', jsonb_build_object('metodo', p_method, 'monto', p_amount, 'motivo', trim(p_reason), 'foto', p_photo is not null));
 end $$;
+-- Anular una salida de caja con motivo (auditoría del 30/11, K8): una salida mal escrita (moneda o monto) o repetida por un corte
+-- de internet no tenía cómo corregirse. Solo las del turno abierto. Deja de contar en lo esperado (monto en 0); lo que era, quién
+-- la anuló, cuándo y por qué queda en la salida y en el registro de la caja, y el correo del cierre la muestra tachada.
+create or replace function public.pos_cash_out_void(p_emp bigint, p_pin text, p_payment bigint, p_reason text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p record; why text := trim(coalesce(p_reason, ''));
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  select * into p from public.pos_payments where id = p_payment for update;
+  if p.id is null or p.cash_out_reason = '' then raise exception 'Eso no es una salida de caja'; end if;
+  if p.anulada is not null then raise exception 'Esa salida ya está anulada'; end if;
+  if not exists (select 1 from public.pos_sessions where id = p.session_id and status = 'abierta') then
+    raise exception 'Solo se anulan salidas de la caja abierta';
+  end if;
+  if length(why) < 3 then raise exception 'Escribe el motivo (ej.: era en bolívares, se registró dos veces)'; end if;
+  update public.pos_payments set amount = 0, amount_ref = 0,
+    anulada = jsonb_build_object('monto', -p.amount, 'ref', -p.amount_ref, 'motivo', left(why, 120), 'por', p_emp, 'at', now())
+  where id = p.id;
+  insert into public.pos_log (employee_id, action, detail)
+  values (p_emp, 'anular_salida', jsonb_build_object('salida', p.id, 'metodo', p.method, 'monto', -p.amount, 'motivo_salida', p.cash_out_reason,
+                                                     'motivo', left(why, 120), 'registro', public.pos_emp_name(p.created_by)));
+  return jsonb_build_object('id', p.id, 'method', p.method, 'amount', -p.amount);
+end $$;
 -- Salir de una mesa abierta por error (sin platos ni pagos): se borra sin dejar rastro de «anulada»
 create or replace function public.pos_drop_empty(p_emp bigint, p_pin text, p_order bigint) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -3060,7 +3083,7 @@ begin
     'pos_cash_preview(bigint, text, jsonb, text)', 'pos_auth_charge(bigint, text)', 'pos_device_hello(text, text, text)',
     'pos_tabs_list()', 'pos_tab_pay(bigint, text, bigint, jsonb, text, text)', 'pos_tab_balance(bigint)', 'pos_outside()',
     'pos_purchase(bigint, text, jsonb, text, text)', 'pos_incoming_ignore(bigint, text, bigint)', 'pos_payment_verify(bigint, text, bigint)',
-    'pos_cash_out(bigint, text, text, numeric, text, text)', 'pos_drop_empty(bigint, text, bigint)', 'pos_week_report(date)', 'pos_week_queue()', 'pos_kitchen(bigint)', 'pos_listos()', 'pos_kitchen_ready(bigint[], boolean)', 'pos_served(bigint, text, bigint)', 'pos_dish_times(integer)'] loop
+    'pos_cash_out(bigint, text, text, numeric, text, text)', 'pos_cash_out_void(bigint, text, bigint, text)', 'pos_drop_empty(bigint, text, bigint)', 'pos_week_report(date)', 'pos_week_queue()', 'pos_kitchen(bigint)', 'pos_listos()', 'pos_kitchen_ready(bigint[], boolean)', 'pos_served(bigint, text, bigint)', 'pos_dish_times(integer)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

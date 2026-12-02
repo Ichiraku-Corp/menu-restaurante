@@ -44,7 +44,11 @@
       return {now:new Date().toISOString(),preparando:L.filter(function(b){return b.falta>0;}).map(function(b){return {n:b.n};}),listos:L.filter(function(b){return b.falta===0&&b.por>0;}).map(function(b){return {n:b.n,at:b.at};})}; },
     pos_kitchen_ready:function(a){ var n=0; S.items.forEach(function(i){ if(a.p_items.indexOf(i.id)>=0||(i.extra_de&&a.p_items.indexOf(i.extra_de)>=0)){ i.ready_at=a.p_ready?new Date().toISOString():null; i.served_at=null; n++; } }); return n; },
     pos_served:function(a){ auth(a); var n=0; S.items.forEach(function(i){ if(i.order_id===a.p_order&&i.ready_at&&!i.served_at){ i.served_at=new Date().toISOString(); n++; } }); return n; },
-    pos_cash_out:function(a){ auth(a); window.__out=a; },
+    pos_cash_out:function(a){ auth(a); window.__out=a; (S.outs=S.outs||[]).push({id:++id,method:a.p_method,amount:a.p_amount,reason:a.p_reason,by:'Cajera',at:new Date().toISOString(),anulada:null}); },
+    // Auditoría del 30/11, K8: anular una salida con motivo (deja de contar; queda tachada con quién y por qué)
+    pos_cash_out_void:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar. Pídele a una cajera autorizada.'};
+      var o=(S.outs||[]).find(function(x){return x.id===a.p_payment}); if(!o) throw {message:'Eso no es una salida de caja'}; if(o.anulada) throw {message:'Esa salida ya está anulada'};
+      if(String(a.p_reason||'').trim().length<3) throw {message:'Escribe el motivo'}; o.anulada={motivo:a.p_reason,por:e.name,at:new Date().toISOString()}; window.__anulada=a; return {id:o.id}; },
     // Mesa ocupada: window.__ATT[pedido] = {id, name, dev} de quien la atiende (las pruebas simulan otras tablets ahí)
     pos_atender:function(a){ var e=auth(a), A=window.__ATT=window.__ATT||{}, h=A[a.p_order]; (window.__ATTCALLS=window.__ATTCALLS||[]).push(a);
       if(!h||(h.id===a.p_emp&&h.dev===a.p_device)){ A[a.p_order]={id:a.p_emp,name:e.name,dev:a.p_device}; return {ok:true}; }
