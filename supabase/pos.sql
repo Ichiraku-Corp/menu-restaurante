@@ -1568,18 +1568,25 @@ begin
     end if;
   end if;
   perform public.pos_match_incoming();  -- si el pago real ya había llegado, queda comprobado de una vez
-  if paid < due - 0.02 then
-    if not coalesce(p_partial, false) then raise exception 'Falta por cobrar Ref %', public.pos_money(due - paid); end if;
-    -- Cuenta dividida: si la persona pagó más de lo que le toca, se le da vuelto
-    if who is not null then
-      select round(x.paid - x.total, 2) into pover from public.pos_split(p_order) x where x.person = who;
-      if coalesce(pover, 0) > 0.02 then
-        chg := case when p_change_currency = 'PROPINA' then public.pos_change_to_tip(p_order, pover, lm, lc, rt, p_emp, sess, who)
-                    else public.pos_give_change(p_order, pover, coalesce(p_change_currency, 'REF'), rt, p_emp, sess, who) end;
-        paid := paid - pover;
-      else pover := 0;
-      end if;
+  -- Cuenta dividida (auditoría del 3/12, D1): lo que paga una persona se compara con lo que le falta a ella (pos_split), no con lo
+  -- que le falta a la mesa: lo que sobra es su vuelto y la mesa sigue abierta mientras otra persona deba algo. Antes, la persona
+  -- que pagaba su parte con un billete que cubría toda la mesa la cerraba entera (con otro vuelto) y la otra ya no pagaba la suya.
+  if who is not null then
+    select round(x.paid - x.total, 2) into pover from public.pos_split(p_order) x where x.person = who;
+    pover := coalesce(pover, 0);
+    if pover < -0.02 and not coalesce(p_partial, false) then
+      raise exception 'Falta por cobrar Ref % de %', public.pos_money(-pover), public.pos_person_name(who);
     end if;
+    if pover > 0.02 then
+      chg := case when p_change_currency = 'PROPINA' then public.pos_change_to_tip(p_order, pover, lm, lc, rt, p_emp, sess, who)
+                  else public.pos_give_change(p_order, pover, coalesce(p_change_currency, 'REF'), rt, p_emp, sess, who) end;
+      paid := paid - pover;
+    else pover := 0;
+    end if;
+  end if;
+  if paid < due - 0.02 then
+    -- Lo que paga una persona de una cuenta dividida es su parte: la mesa sigue abierta (abono) aunque no se haya marcado
+    if not coalesce(p_partial, false) and who is null then raise exception 'Falta por cobrar Ref %', public.pos_money(due - paid); end if;
     if not p_offline then
     perform public.pos_print('caja', '^ABONO' || case when who is not null then E'\n^' || upper(public.pos_person_name(who)) else '' end || E'\n' || public.pos_order_label(p_order) || '   ' || public.pos_now_txt() || E'\n=\n' ||
       public.pos_line('Abonado ahora', 'Ref ' || public.pos_money(paid)) || E'\n' ||

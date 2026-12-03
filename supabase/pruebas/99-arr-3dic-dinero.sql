@@ -43,6 +43,58 @@ $$;
 grant usage on schema prueba to anon, authenticated;
 grant execute on all functions in schema prueba to anon, authenticated;
 
+-- ============================================================================ D1
+-- Cuenta dividida: la persona 1 debe Ref 5,50 y paga con un billete de $20. Lo que paga se compara con lo que le falta a ella: su
+-- sobrante es su vuelto (Ref 14,50, lo que le mostró la ventana) y la mesa sigue abierta mientras la persona 2 deba algo. Antes
+-- la base cerraba la mesa entera (Ref 11) con un vuelto de $9 y la persona 2 ya no podía pagar su parte.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas, x ->> 'mesa' mesa, x ->> 'mesa2' mesa2 from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+select public.pos_open(:mei, '8201', :mesa) as o1 \gset
+select public.pos_add(:mei, '8201', :o1, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o1) \g /dev/null
+reset role;
+select id as i1 from public.pos_items where order_id = :o1 \gset
+set role authenticated;
+select public.pos_set_split(:sol, '8202', :o1, jsonb_build_object('n', 2, 'units', jsonb_build_object(:'i1', '[1, 2]'::jsonb))) \g /dev/null
+-- Lo que mandaba pos-cobro.js: la persona elegida y p_partial = false porque $20 cubren lo que falta de toda la mesa
+select public.pos_pay(:sol, '8202', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 20, 'person', 1, 'device', 'Caja')), 'REF', false) as r1 \gset
+reset role;
+select (select status from public.pos_orders where id = :o1) = 'abierta' as d1_abierta,
+       coalesce((:'r1'::jsonb -> 'change' ->> 'amount')::numeric, 0) = 14.50 and :'r1'::jsonb ->> 'closed' = 'false' as d1_vuelto,
+       (select round(total - paid, 2) from public.pos_split(:o1) where person = 2) = 5.50 as d1_p2,
+       (select round(total - paid, 2) from public.pos_split(:o1) where person = 1) = 0 as d1_p1 \gset
+-- La persona 2 paga su parte con $10: recibe su vuelto (Ref 4,50) y con eso la mesa queda cobrada
+set role authenticated;
+select public.pos_pay(:sol, '8202', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 10, 'person', 2, 'device', 'Caja')), 'REF', false) as r2 \gset
+reset role;
+select (select status from public.pos_orders where id = :o1) = 'cobrada' and :'r2'::jsonb ->> 'closed' = 'true'
+         and coalesce((:'r2'::jsonb -> 'change' ->> 'amount')::numeric, 0) = 4.50 as d1_cierra,
+       (public.pos_cash_summary_core(:s1) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric = 11 as d1_gaveta \gset
+-- Otra mesa dividida: la persona 1 paga menos que su parte. Sin «abono» se rechaza diciendo lo que le falta a ella; como abono, sí
+set role authenticated;
+select public.pos_open(:mei, '8201', :mesa2) as o2 \gset
+select public.pos_add(:mei, '8201', :o2, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o2) \g /dev/null
+reset role;
+select id as i2 from public.pos_items where order_id = :o2 \gset
+set role authenticated;
+select public.pos_set_split(:sol, '8202', :o2, jsonb_build_object('n', 2, 'units', jsonb_build_object(:'i2', '[1, 2]'::jsonb))) \g /dev/null
+select coalesce(prueba.d3_intentar(format('select public.pos_pay(%s, %L, %s, %L, %L, false)', :sol, '8202', :o2,
+  '[{"method":"efectivo_usd","amount":3,"person":1,"device":"Caja"}]', 'REF')), '') as d1_falta \gset
+select public.pos_pay(:sol, '8202', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 3, 'person', 1, 'device', 'Caja')), 'REF', true) ->> 'rest' as d1_resta \gset
+reset role;
+rollback;
+\echo D1 · vuelto de la persona 1: :r1 · persona 2: :r2 · pagar de menos: :d1_falta
+select prueba.ok(:'d1_abierta'::boolean and :'d1_vuelto'::boolean and :'d1_p2'::boolean and :'d1_p1'::boolean,
+  'D1: en una cuenta dividida, la persona que paga su parte con un billete grande recibe su vuelto (Ref 14,50) y la mesa sigue abierta con la persona 2 debiendo Ref 5,50');
+select prueba.ok(:'d1_cierra'::boolean and :'d1_gaveta'::boolean,
+  'D1: cuando paga la última persona (con su vuelto de Ref 4,50) la mesa queda cobrada y en la gaveta quedan los $11 de la cuenta');
+select prueba.ok(:'d1_falta' like 'Falta por cobrar Ref 2_50 de Persona 1%' and :d1_resta = 8,
+  'D1: si la persona paga menos que su parte, sin abono se dice lo que le falta a ella (Ref 2,50); como abono queda anotado');
+
 -- ============================================================================ D4
 -- K4 completo: con la caja de un turno anterior todavía abierta, una salida de caja de hoy (por ejemplo, el pago semanal del
 -- delivery) se rechaza igual que un cobro o un abono del personal, y tampoco se registra ahí la devolución al anular un pedido de
