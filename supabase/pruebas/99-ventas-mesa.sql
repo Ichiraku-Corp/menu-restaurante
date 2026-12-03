@@ -13,8 +13,9 @@ update public.employees set active = false, end_date = (now() at time zone 'Amer
 select (select id from public.employees where name = 'Mei Mesa') mei, (select id from public.employees where name = 'Nami Mesa') nami,
        (select id from public.employees where name = 'Caja Mesa') caja, (select id from public.employees where name = 'Luz Mesa') luz,
        (select id from public.dishes where name = 'Teuchi') teuchi, (select id from public.dishes where name = 'Refresco') refresco,
-       (now() at time zone 'America/Caracas')::date hoy,
+       (now() at time zone 'America/Caracas')::date hoy, public.mis_hoy() dia_turno,
        not exists (select 1 from public.pos_sessions where status = 'abierta') hay_que_abrir \gset
+-- (las misiones y «Mis ventas» cuentan por día de turno, mis_hoy: de madrugada es el día anterior; auditoría 3/12, P5)
 
 -- 1) Mei abre la mesa y anota un Teuchi pequeño (Ref 8); Nami le anota un refresco (Ref 2,50) en esa misma mesa
 set role authenticated;
@@ -32,9 +33,9 @@ select total as t1 from public.pos_totals(:o1) \gset
 set role authenticated;
 select public.pos_pay(:caja, '7103', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t1, 'device', 'Caja')), 'REF', false, false);
 reset role;
-select prueba.ok((select coalesce(sum(monto), 0) from public.mis_items_rango(:mei, :'hoy', :'hoy')) = 10.50,
+select prueba.ok((select coalesce(sum(monto), 0) from public.mis_items_rango(:mei, :'dia_turno', :'dia_turno')) = 10.50,
   'la mesa de Mei cuenta entera para ella: Ref 10,50, aunque Nami anotó el refresco');
-select prueba.ok(not exists (select 1 from public.mis_items_rango(:nami, :'hoy', :'hoy')), 'a Nami no se le cuenta lo que anotó en la mesa de Mei');
+select prueba.ok(not exists (select 1 from public.mis_items_rango(:nami, :'dia_turno', :'dia_turno')), 'a Nami no se le cuenta lo que anotó en la mesa de Mei');
 select prueba.ok((select (x ->> 'sales')::numeric from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) x where (x ->> 'id')::bigint = :mei) = 10.50
   and not exists (select 1 from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) x where (x ->> 'id')::bigint = :nami),
   'en los Tops y en los mejores vendedores del cierre la mesa también es de Mei');
@@ -67,8 +68,8 @@ set role authenticated;
 select public.pos_pay(:caja, '7103', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t2, 'device', 'Caja')), 'REF', false, false);
 select prueba.falla(format('select public.pos_pasar_mesa(%s, %L, %s, %s)', :caja, '7103', :o2, :nami), 'ya no está abierto', 'una mesa cobrada ya no se pasa');
 reset role;
-select prueba.ok((select coalesce(sum(monto), 0) from public.mis_items_rango(:mei, :'hoy', :'hoy')) = 25.50
-  and not exists (select 1 from public.mis_items_rango(:nami, :'hoy', :'hoy')),
+select prueba.ok((select coalesce(sum(monto), 0) from public.mis_items_rango(:mei, :'dia_turno', :'dia_turno')) = 25.50
+  and not exists (select 1 from public.mis_items_rango(:nami, :'dia_turno', :'dia_turno')),
   'la mesa que le pasaron cuenta para Mei (Ref 10,50 + Ref 15) y nada para Nami, que la abrió');
 select prueba.ok((select count(*) from public.pos_log where order_id = :o2 and action = 'pasar_mesa') = 3, 'cada pase queda en el registro');
 select prueba.ok(not has_function_privilege('anon', 'public.pos_pasar_mesa(bigint, text, bigint, bigint)', 'execute')

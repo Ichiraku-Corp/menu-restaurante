@@ -64,14 +64,15 @@ end $$;
 
 -- ---------------------------------------------------------------- E3) Las estrellas no se fabrican con el QR del recibo
 -- Mei «califica» con 5 estrellas 5 recibos suyos hoy y 3 ayer (el QR no mira quién responde): cuentan 2 por día
-select count(pg_temp.opinion(:mei, 5, pg_temp.a_las(:'hoy', 0.5 + g / 60.0))) from generate_series(1, 5) g \gset x_
+-- (hoy a mediodía: lo de la madrugada es del turno del día anterior, auditoría 3/12, P5)
+select count(pg_temp.opinion(:mei, 5, pg_temp.a_las(:'hoy', 12.5 + g / 60.0))) from generate_series(1, 5) g \gset x_
 select count(pg_temp.opinion(:mei, 5, pg_temp.a_las(:'hoy'::date - 1, 12 + g / 60.0))) from generate_series(1, 3) g \gset x_
 select public.mis_estrellas(:mei, :'hoy') as est \gset
 select prueba.ok((:'est'::jsonb ->> 'total')::int = 4
   and (:'est'::jsonb ->> 'mes')::int = 2 + case when date_trunc('month', :'hoy'::date - 1) = date_trunc('month', :'hoy'::date) then 2 else 0 end,
   'E3: 8 opiniones de 5 estrellas en dos días dan 4 estrellas y no 8 como antes (tope de 2 por maid al día): da ' || (:'est'::jsonb ->> 'total'));
 -- Una de 1 estrella hoy sí resta (el tope es para las que suman) y el nivel que alcanzó no se pierde
-select pg_temp.opinion(:mei, 1, pg_temp.a_las(:'hoy', 0.9)) \gset x_
+select pg_temp.opinion(:mei, 1, pg_temp.a_las(:'hoy', 12.9)) \gset x_
 update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where key = 'misiones';
 select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 3 and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 4,
   'E3: una opinión de 1 estrella sigue restando 1 (3 estrellas) y el nivel 4 que alcanzó no se pierde');
@@ -150,7 +151,7 @@ insert into public.customers (name, phone, doc_id, created_at) values
   ('Rep Aud Dos', '04145556107', 'V30611002', pg_temp.a_las(:'hoy', 0.06)),
   ('Rep Aud Tres', '+58 414 5556107', null, pg_temp.a_las(:'hoy'::date - 3, 12)),
   ('Otro Aud', '04145556199', 'V30611003', pg_temp.a_las(:'hoy', 0.07));
-select pg_temp.pedido(:sol, pg_temp.a_las(:'hoy', 0.3), array['Teuchi'], 10, :kai, (select id from public.customers where name = 'Rep Aud Dos')) \gset x_
+select pg_temp.pedido(:sol, pg_temp.a_las(:'hoy', 12.3), array['Teuchi'], 10, :kai, (select id from public.customers where name = 'Rep Aud Dos')) \gset x_
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \gset x_
 set role authenticated;
 select public.gestion_clientes_mismo_telefono() as mt \gset
@@ -190,7 +191,7 @@ insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos) va
   (:'hoy', 'meseras', 1, 'Vende $5000 en el turno', 'ventas', '{"monto": 5000}', 1),
   (:'hoy', 'meseras', 2, 'Vende más que tu promedio de la semana pasada', 'vs_semana', '{}', 2),
   (:'hoy', 'meseras', 3, 'Vende más que ayer', 'vs_ayer', '{}', 3);
-select pg_temp.pedido(:zoe, pg_temp.a_las(:'hoy', 0.2), array['Teuchi'], 8) \gset x_
+select pg_temp.pedido(:zoe, pg_temp.a_las(:'hoy', 12.2), array['Teuchi'], 8) \gset x_
 set role authenticated;
 select public.mis_estado(:zoe, '6107') as ez \gset
 reset role;

@@ -55,8 +55,16 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.promos p where p.active and extract(isodow from p_fecha)::int = any (p.days)
                  and (p.date_from is null or p.date_from <= p_fecha) and (p.date_to is null or p.date_to >= p_fecha)) $$;
 
--- Hoy en Venezuela, y qué tipo de día es (con los datos de noviembre: martes y miércoles flojos, sábado y domingo fuertes)
-create or replace function public.mis_hoy() returns date language sql stable set search_path = public as $$ select (now() at time zone 'America/Caracas')::date $$;
+-- Hoy en Venezuela, y qué tipo de día es (con los datos de noviembre: martes y miércoles flojos, sábado y domingo fuertes).
+-- Hoy es el día de turno, como en la caja (pos_dia_turno): lo que pasa antes de las 6 a. m. es del día anterior. Una mesa del
+-- turno que se cobra pasada la medianoche cuenta para las misiones del día en que se vendió, y a medianoche no cambian las
+-- misiones ni se reinician los premios del día ni el tope de los juegos (Edgar, 3/12; auditoría 3/12, P5).
+create or replace function public.mis_hoy() returns date language sql stable set search_path = public as $$
+  select ((now() at time zone 'America/Caracas') - interval '6 hours')::date $$;
+-- Cuándo empieza el día de turno p_fecha: a las 6 a. m. (hora de Venezuela); termina cuando empieza el siguiente
+create or replace function public.mis_turno_ini(p_fecha date) returns timestamptz language sql stable set search_path = public as $$
+  select (p_fecha + time '06:00') at time zone 'America/Caracas' $$;
+revoke execute on function public.mis_turno_ini(date) from anon, public, authenticated;
 create or replace function public.mis_tipo_dia(p_fecha date) returns text language sql immutable set search_path = public as $$
   select case extract(isodow from p_fecha)::int when 2 then 'flojos' when 3 then 'flojos' when 6 then 'fuertes' when 7 then 'fuertes' else 'normales' end
 $$;
@@ -291,7 +299,8 @@ language sql stable security definer set search_path = public as $$
 create or replace function public.jgo_ganado_hoy(p_emp bigint) returns int
 language sql stable security definer set search_path = public as $$
   select coalesce(sum(delta), 0)::int from public.mis_puntos
-  where employee_id = p_emp and motivo like 'juego:%' and delta > 0 and (at at time zone 'America/Caracas')::date = public.mis_hoy() $$;
+  where employee_id = p_emp and motivo like 'juego:%' and delta > 0
+    and at >= public.mis_turno_ini(public.mis_hoy()) and at < public.mis_turno_ini(public.mis_hoy() + 1) $$;
 
 -- ---------------------------------------------------------------- Lo que cuenta para las misiones
 -- Lo que vendió una persona en pedidos cobrados entre dos días (los dos incluidos): toda la mesa cuenta para quien la
@@ -301,6 +310,7 @@ language sql stable security definer set search_path = public as $$
 -- misiones, de «Mis ventas», de los Tops y de los mejores vendedores del cierre.
 -- Cada plato cuenta lo que de verdad se cobró por él: el descuento del pedido se reparte entre sus platos (en proporción a
 -- lo que vale cada uno) y los pedidos que quedan en Ref 0 (cortesías) no cuentan (auditoría 25/11, s1).
+-- Los días son de turno (P5): lo cobrado a las 00:20 es del día anterior.
 create or replace function public.mis_items_rango(p_emp bigint, p_desde date, p_hasta date)
 returns table (order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
                es_extra boolean, cat text, kind text, abierta timestamptz, cerrada timestamptz, enviada timestamptz,
@@ -309,7 +319,7 @@ language sql stable security definer set search_path = public as $$
   select i.order_id, i.qty, case when dc.disc > 0 then round(i.qty * i.unit_price * (1 - dc.disc / dc.sub), 2) else i.qty * i.unit_price end,
          i.dish_id, coalesce(d.name, i.name), coalesce(i.variant, ''), coalesce(i.promo, ''),
          coalesce(c.es_extra, false) or i.extra_de is not null, coalesce(c.name, ''), o.kind, o.opened_at, o.closed_at, i.sent_at,
-         (o.closed_at at time zone 'America/Caracas')::date,
+         public.pos_dia_turno(o.closed_at),
          case when o.kind = 'delivery' then 'Delivery' when o.kind = 'llevar' then 'Para llevar'
               when t.id is not null then t.area || ' ' || t.number else 'Mesa' end,
          o.day_number
@@ -324,7 +334,7 @@ language sql stable security definer set search_path = public as $$
   left join public.dishes d on d.id = i.dish_id
   left join public.categories c on c.id = d.category_id
   where o.status = 'cobrada'
-    and o.closed_at >= (p_desde::timestamp at time zone 'America/Caracas') and o.closed_at < ((p_hasta + 1)::timestamp at time zone 'America/Caracas')
+    and o.closed_at >= public.mis_turno_ini(p_desde) and o.closed_at < public.mis_turno_ini(p_hasta + 1)
     and o.opened_by = p_emp and i.status <> 'anulado' and i.unit_price > 0
     and coalesce(o.channel, 'propio') <> 'yummy'
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
@@ -359,7 +369,7 @@ create or replace function public.mis_trabajo(p_emp bigint, p_fecha date) return
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.mis_items(p_emp, p_fecha))
       or exists (select 1 from public.pos_orders o where o.closed_by = p_emp and o.status = 'cobrada' and not coalesce(o.premio, false)
-                 and o.closed_at >= (p_fecha::timestamp at time zone 'America/Caracas') and o.closed_at < ((p_fecha + 1)::timestamp at time zone 'America/Caracas'))
+                 and o.closed_at >= public.mis_turno_ini(p_fecha) and o.closed_at < public.mis_turno_ini(p_fecha + 1))
 $$;
 
 -- Tipos que se pueden medir hoy; los demás quedan «pendiente» (no se pueden activar)
@@ -385,7 +395,7 @@ returns table (order_id bigint, kind text, cliente boolean)
 language sql stable security definer set search_path = public as $$
   select o.id, o.kind, o.customer_id is not null from public.pos_orders o
   where o.closed_by = p_emp and o.status = 'cobrada' and not coalesce(o.premio, false)
-    and o.closed_at >= (p_fecha::timestamp at time zone 'America/Caracas') and o.closed_at < ((p_fecha + 1)::timestamp at time zone 'America/Caracas')
+    and o.closed_at >= public.mis_turno_ini(p_fecha) and o.closed_at < public.mis_turno_ini(p_fecha + 1)
     and coalesce(o.channel, 'propio') <> 'yummy'
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
     and (select t.total from public.pos_totals(o.id) t) > 0
@@ -396,7 +406,7 @@ create or replace function public.mis_medir(p_emp bigint, p_fecha date, p_tipo t
 language plpgsql stable security definer set search_path = public as $$
 declare n numeric := coalesce((p_params ->> 'n')::numeric, 1); v_monto numeric := coalesce((p_params ->> 'monto')::numeric, 0);
   a numeric := 0; m numeric := n; x record; nombres text[]; desde int := (p_params ->> 'desde')::int; hasta int := (p_params ->> 'hasta')::int;
-  dia0 timestamptz := p_fecha::timestamp at time zone 'America/Caracas'; dia1 timestamptz := (p_fecha + 1)::timestamp at time zone 'America/Caracas';
+  dia0 timestamptz := public.mis_turno_ini(p_fecha); dia1 timestamptz := public.mis_turno_ini(p_fecha + 1);   -- el día de turno (P5)
   meta numeric; previo numeric;
 begin
   if p_params ? 'nombres' then select array_agg(value) into nombres from jsonb_array_elements_text(p_params -> 'nombres'); end if;
@@ -405,10 +415,11 @@ begin
   end if;
   case p_tipo
   when 'comandas' then
+    -- (la hora del turno: pasada la medianoche sigue la noche, 24, 25…; las 00:20 no son «antes de las 3 p. m.»)
     select count(*) into a from public.mis_comandas(p_emp, p_fecha) c
     where c.monto >= v_monto
-      and (desde is null or extract(hour from c.cerrada at time zone 'America/Caracas') >= desde)
-      and (hasta is null or extract(hour from c.cerrada at time zone 'America/Caracas') < hasta);
+      and (desde is null or extract(hour from (c.cerrada at time zone 'America/Caracas') - interval '6 hours') + 6 >= desde)
+      and (hasta is null or extract(hour from (c.cerrada at time zone 'America/Caracas') - interval '6 hours') + 6 < hasta);
   when 'atendidas' then select count(*) into a from public.mis_comandas(p_emp, p_fecha);
   when 'ventas' then a := round(public.mis_venta_dia(p_emp, p_fecha), 2); m := v_monto;
   when 'unidades' then
@@ -533,13 +544,13 @@ begin
     begin
       for dia in
         select z.d from (
-          select (i.created_at at time zone 'America/Caracas')::date d from public.pos_items i join public.pos_orders o on o.id = i.order_id
+          select public.pos_dia_turno(i.created_at) d from public.pos_items i join public.pos_orders o on o.id = i.order_id
           where i.created_by = p_emp and i.status <> 'anulado' and i.unit_price > 0 and not coalesce(o.premio, false) and o.status <> 'anulada'
-            and i.created_at >= ((p_fecha - 30)::timestamp at time zone 'America/Caracas') and i.created_at < dia1
+            and i.created_at >= public.mis_turno_ini(p_fecha - 30) and i.created_at < dia1
           union
-          select (o.closed_at at time zone 'America/Caracas')::date from public.pos_orders o
+          select public.pos_dia_turno(o.closed_at) from public.pos_orders o
           where o.closed_by = p_emp and o.status = 'cobrada' and not coalesce(o.premio, false)
-            and o.closed_at >= ((p_fecha - 30)::timestamp at time zone 'America/Caracas') and o.closed_at < dia1
+            and o.closed_at >= public.mis_turno_ini(p_fecha - 30) and o.closed_at < dia1
           union select p_fecha) z
         order by z.d desc
       loop
@@ -565,7 +576,7 @@ begin
     -- por cobrar no se cuentan.
     select case when exists (
              select 1 from public.pos_sessions s
-             where s.closed_by = p_emp and s.status = 'cerrada' and (s.opened_at at time zone 'America/Caracas')::date = p_fecha
+             where s.closed_by = p_emp and s.status = 'cerrada' and public.pos_dia_turno(s.opened_at) = p_fecha
                and exists (select 1 from jsonb_object_keys(s.counted) k where k not like '\_%' and jsonb_typeof(s.counted -> k) = 'number')
                and not exists (select 1 from jsonb_each(case when jsonb_typeof(s.expected) = 'object' then s.expected else '{}'::jsonb end) esp
                                where esp.key in ('efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal')
@@ -728,7 +739,7 @@ declare f date; e bigint; t0 timestamptz := clock_timestamp();
 begin
   begin
     perform set_config('ichiraku.mis_sin_espera', '1', true);
-    f := (new.closed_at at time zone 'America/Caracas')::date;
+    f := public.pos_dia_turno(new.closed_at);   -- el día de turno (P5): la mesa cobrada a las 00:20 es del día anterior
     begin perform public.mis_asignar(f); exception when others then null; end;
     for e in
       select distinct x from (
@@ -757,7 +768,7 @@ language plpgsql security definer set search_path = public as $$
 declare f date; e bigint; t0 timestamptz := clock_timestamp();
 begin
   perform set_config('ichiraku.mis_sin_espera', '1', true);
-  f := (new.opened_at at time zone 'America/Caracas')::date;
+  f := public.pos_dia_turno(new.opened_at);
   begin
     delete from public.mis_pendientes where fecha < f - 7;
     insert into public.mis_pendientes (employee_id, fecha) select id, f from public.employees where public.mis_juega(id) on conflict do nothing;
@@ -884,13 +895,13 @@ end $$;
 create or replace function public.mis_dias_trabajados(p_emp bigint, p_fecha date) returns int
 language sql stable security definer set search_path = public as $$
   select count(*)::int from (
-    select (o.closed_at at time zone 'America/Caracas')::date from public.pos_items i join public.pos_orders o on o.id = i.order_id
+    select public.pos_dia_turno(o.closed_at) from public.pos_items i join public.pos_orders o on o.id = i.order_id
     where i.created_by = p_emp and i.status <> 'anulado' and i.unit_price > 0 and o.status = 'cobrada' and not coalesce(o.premio, false)
-      and o.closed_at < ((p_fecha + 1)::timestamp at time zone 'America/Caracas')
+      and o.closed_at < public.mis_turno_ini(p_fecha + 1)
     union
-    select (o.closed_at at time zone 'America/Caracas')::date from public.pos_orders o
+    select public.pos_dia_turno(o.closed_at) from public.pos_orders o
     where o.closed_by = p_emp and o.status = 'cobrada' and not coalesce(o.premio, false)
-      and o.closed_at < ((p_fecha + 1)::timestamp at time zone 'America/Caracas')) d $$;
+      and o.closed_at < public.mis_turno_ini(p_fecha + 1)) d $$;
 -- Cuántos días trabajados piden los regalos de los niveles altos (pos_kv 'misiones' → mejoras_dias; 30 si no es un número)
 create or replace function public.mis_mejoras_dias() returns int
 language sql stable security definer set search_path = public as $$
@@ -963,7 +974,7 @@ declare v_mes date := (date_trunc('month', p_fecha) - interval '1 month')::date;
   premios jsonb := public.mis_ajustes() -> 'premios_top'; pend record; espera text;
 begin
   if exists (select 1 from public.pos_kv where key = 'top_maid' and (value ->> 'mes')::date >= v_mes) then return; end if;
-  if exists (select 1 from public.pos_sessions s where s.status = 'abierta' and s.opened_at < (v_fin::timestamp at time zone 'America/Caracas')) then return; end if;
+  if exists (select 1 from public.pos_sessions s where s.status = 'abierta' and s.opened_at < public.mis_turno_ini(v_fin)) then return; end if;
   perform pg_advisory_xact_lock(hashtext('mis_top_revisar'));
   if exists (select 1 from public.pos_kv where key = 'top_maid' and (value ->> 'mes')::date >= v_mes) then return; end if;
   -- (sin esperar candados: si otra tablet está revisando a esa maid, queda pendiente y se reparte en la próxima vuelta)
@@ -1087,15 +1098,15 @@ language sql stable security definer set search_path = public as $$
   select case when t.ventana = 'rota' then greatest(0,
            coalesce(t.por_semana, (public.mis_ajustes() ->> 'rota_por_semana')::int, 5)
            - (select count(*) from public.tienda_canjes c where c.item_id = t.id and c.estado <> 'rechazado'
-                and (c.at at time zone 'America/Caracas')::date between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)::int) end
+                and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)::int) end
   from public.tienda_items t where t.id = p_item
 $$;
 -- Lo que llevan gastado todas en el mes (insumos de los premios que salieron)
 create or replace function public.tienda_gasto_mes(p_fecha date) returns numeric
 language sql stable security definer set search_path = public as $$
   select coalesce(sum(c.costo), 0) from public.tienda_canjes c
-  where c.estado <> 'rechazado' and c.at >= (date_trunc('month', p_fecha)::timestamp at time zone 'America/Caracas')
-    and c.at < ((date_trunc('month', p_fecha) + interval '1 month')::timestamp at time zone 'America/Caracas')
+  where c.estado <> 'rechazado' and c.at >= public.mis_turno_ini(date_trunc('month', p_fecha)::date)
+    and c.at < public.mis_turno_ini((date_trunc('month', p_fecha) + interval '1 month')::date)
 $$;
 -- Cómo va una maid con los topes de la máquina
 create or replace function public.tienda_limites(p_emp bigint, p_fecha date) returns jsonb
@@ -1103,14 +1114,14 @@ language sql stable security definer set search_path = public as $$
   with aj as (select public.mis_ajustes() a),
   c as (select * from public.tienda_canjes where employee_id = p_emp and estado <> 'rechazado')
   select jsonb_build_object(
-    'canjes_hoy', (select count(*) from c where (c.at at time zone 'America/Caracas')::date = p_fecha),
+    'canjes_hoy', (select count(*) from c where public.pos_dia_turno(c.at) = p_fecha),   -- el día de turno (P5)
     -- Mejora de nivel (Edgar, 25/11): desde el nivel 4 de estrellas (y 30 días trabajados), un premio más al día
     'canjes_dia', (select coalesce((a ->> 'canjes_dia')::int, 2) from aj)
                   + case when public.mis_mejora_ok(p_emp, p_fecha, 'canje') then 1 else 0 end,
     'grande_puntos', (select coalesce((a ->> 'grande_puntos')::int, 15) from aj),
     'grande_semana', (select count(*) from c where not c.regalo
                         and coalesce(public.tienda_puntos(c.item_id), c.puntos) >= (select coalesce((a ->> 'grande_puntos')::int, 15) from aj)
-                        and (c.at at time zone 'America/Caracas')::date between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6),
+                        and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6),
     'grandes_semana', (select coalesce((a ->> 'grandes_semana')::int, 1) from aj),
     'gasto_mes', public.tienda_gasto_mes(p_fecha),
     'tope_mes', (select nullif(coalesce((a ->> 'tope_mes_usd')::numeric, 0), 0) from aj),
@@ -1326,7 +1337,7 @@ begin
     select coalesce(sum(m.monto), 0) into vb from public.mis_items(rival, c.desde) m where m.enviada >= c.at;
     if not exists (select 1 from public.mis_items(rival, c.desde) m where m.enviada >= c.at)
        and not exists (select 1 from public.pos_orders o where o.closed_by = rival and o.status = 'cobrada' and not coalesce(o.premio, false)
-                         and o.closed_at >= c.at and o.closed_at < ((c.desde + 1)::timestamp at time zone 'America/Caracas')) then
+                         and o.closed_at >= c.at and o.closed_at < public.mis_turno_ini(c.desde + 1)) then
       update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('resultado', 'no_trabajo') where id = c.id;
       if c.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (c.employee_id, c.puntos, 'comodin_devuelto', c.id); end if;
       insert into public.com_avisos (employee_id, icono, texto)
@@ -1349,13 +1360,13 @@ create or replace function public.com_bloqueo(p_emp bigint, p_fecha date, p_como
 language sql stable security definer set search_path = public as $$
   with r as (select public.com_reglas() j),
   sem as (select c.* from public.com_compras c where c.employee_id = p_emp
-            and (c.at at time zone 'America/Caracas')::date between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)
+            and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)
   select case
     when k.nivel is null or not public.com_listo(k.efecto) then 'no'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0 and not (k.id = any (public.com_sorteo(p_emp, p_fecha, p_nivel))) then 'sorteo'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id
-                       and (c.at at time zone 'America/Caracas')::date = p_fecha) then 'comprado'
+                       and public.pos_dia_turno(c.at) = p_fecha) then 'comprado'
     when coalesce(p_nivel, 0) < k.nivel then 'nivel'
     when (select count(*) from sem) >= coalesce((select (j ->> 'semana')::int from r), 3) then 'semana'
     when exists (select 1 from jsonb_array_elements_text(coalesce((select j -> 'uno_semana' from r), '[]'::jsonb)) u where u::int = k.id)
@@ -1363,9 +1374,10 @@ language sql stable security definer set search_path = public as $$
     when not public.com_instantaneo(k.efecto)
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha) then 'activo'
     when not public.com_instantaneo(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= coalesce((select (j ->> 'activos')::int from r), 2) then 'activos'
-    -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5)
-    when k.efecto = 'duelo' and p_fecha = public.mis_hoy()
-         and extract(hour from now() at time zone 'America/Caracas') >= public.com_duelo_hasta() then 'tarde'
+    -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5), con la hora del turno: pasada la
+    -- medianoche (24, 25…) sigue siendo tarde hasta que empieza el turno siguiente (P5). Con 24, sin hora límite.
+    when k.efecto = 'duelo' and p_fecha = public.mis_hoy() and public.com_duelo_hasta() < 24
+         and extract(hour from (now() at time zone 'America/Caracas') - interval '6 hours') + 6 >= public.com_duelo_hasta() then 'tarde'
     when k.efecto = 'bandera' and exists (select 1 from public.com_compras c where c.efecto = 'bandera' and c.desde = p_fecha) then 'bandera'
     -- La Foto de equipo no se vende si el local ya pasó la meta de hoy por 10 %, lo que ella pide (auditoría 25/11, s7)
     when k.efecto = 'bandera' and (select (m ->> 'meta') is not null and coalesce((m ->> 'vendido')::numeric, 0) >= round((m ->> 'meta')::numeric * 1.10, 2)
@@ -1401,7 +1413,7 @@ language sql stable security definer set search_path = public as $$
                 where c.employee_id = p_emp and not c.usado and c.hasta >= p_fecha), '[]'::jsonb),
     'reglas', public.com_reglas(),
     'semana', (select count(*) from public.com_compras c where c.employee_id = p_emp
-                 and (c.at at time zone 'America/Caracas')::date between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6),
+                 and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6),
     'ocupados', public.com_ocupados(p_emp, p_fecha),
     'insignias', coalesce((select jsonb_agg(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia'), '[]'::jsonb),
     -- «anota»: si toma pedidos (las meseras); al Control de consola solo se reta a quien anota (s5)
@@ -1987,7 +1999,7 @@ begin
                           from public.mis_catalogo k), '[]'::jsonb),
     'personas', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nombre', e.name, 'puntos', public.mis_saldo(e.id), 'fichas', public.mis_fichas_saldo(e.id),
                             'misiones_mes', (select count(*) from public.mis_logros l where l.employee_id = e.id and l.fecha >= m0),
-                            'puntos_mes', (select coalesce(sum(p.delta), 0) from public.mis_puntos p where p.employee_id = e.id and p.delta > 0 and p.at >= (m0::timestamp at time zone 'America/Caracas')),
+                            'puntos_mes', (select coalesce(sum(p.delta), 0) from public.mis_puntos p where p.employee_id = e.id and p.delta > 0 and p.at >= public.mis_turno_ini(m0)),
                             'estrellas', public.mis_estrellas(e.id, f))
                           order by e.name) from public.employees e where public.mis_juega(e.id)), '[]'::jsonb),
     'canjes', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'quien', e.name, 'nombre', c.nombre, 'puntos', c.puntos, 'estado', c.estado, 'at', c.at) order by c.at desc)

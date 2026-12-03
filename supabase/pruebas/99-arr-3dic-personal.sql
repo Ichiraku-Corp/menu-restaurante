@@ -4,6 +4,7 @@
 --   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
 --   P3 un «Salgo a descanso» repetido no cuenta el descanso dos veces
 --   P4 las marcas de asistencia cuentan por día de turno (la salida de las 00:30 es del turno del día anterior)
+--   P5 las misiones son del día de turno (lo cobrado pasada la medianoche es del turno que se vendió)
 --   P6 el nivel de estrellas que una maid ya ganó no se pierde si un cliente cambia su opinión
 --   P7 en lo de afuera, un tamaño sin receta no descuenta la receta de otro tamaño
 --   P8 el día que el local no abrió (nadie marcó y no hubo caja) no es falta
@@ -182,6 +183,70 @@ reset role;
 select prueba.ok(jsonb_array_length(:'st'::jsonb -> 'events') = 1 and :'st'::jsonb -> 'next' = '["break_start", "out"]'::jsonb
   and public.att_today() = public.pos_dia_turno(now()),
   'P4: la tablet muestra las marcas del día de turno (la salida de las 5:59 a. m. es del turno anterior) y le toca salir a descanso o irse');
+rollback;
+
+-- ================================================================ P5: las misiones son del día de turno
+-- Las misiones, «Mis ventas» y los límites del día usaban el día del calendario: una mesa del turno de D cobrada a las 00:20
+-- contaba para D+1 (no le sumaba a la maid en D y le cumplía de una vez misiones de D+1), y a medianoche se reiniciaban
+-- los premios del día de la máquina y el tope de los juegos. La caja ya la cuenta en el turno de D (pos_dia_turno).
+begin;
+update public.employees set juega_misiones = false;
+update public.mis_catalogo set activa = false;
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash, juega_misiones) values
+  ('Mei P5', 'Maid nivel 1', false, extensions.crypt('8501', extensions.gen_salt('bf')), true),
+  ('Sol P5', 'Cajera', true, extensions.crypt('8503', extensions.gen_salt('bf')), true);
+select (select id from public.employees where name = 'Mei P5') mei, (select id from public.employees where name = 'Sol P5') sol,
+       public.mis_hoy() - 2 as d, public.mis_hoy() as s \gset
+-- Un pedido de Ref p_precio que anota y abre p_emp y cobra p_cobra (el cobro dispara la revisión de las misiones)
+create function pg_temp.pedido_p5(p_emp bigint, p_cobra bigint, p_abre timestamptz, p_cobro timestamptz, p_precio numeric) returns bigint
+language plpgsql as $$
+declare oid bigint;
+begin
+  insert into public.pos_orders (kind, label, status, opened_by, opened_at) values ('mesa', 'P5', 'abierta', p_emp, p_abre) returning id into oid;
+  insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by, created_at, sent_at)
+  select oid, x.id, x.name, 1, p_precio, 'enviado', p_emp, p_abre + interval '5 minutes', p_abre + interval '6 minutes' from public.dishes x where x.name = 'Tonkotsu';
+  update public.pos_orders set status = 'cobrada', closed_by = p_cobra, closed_at = p_cobro where id = oid;
+  return oid;
+end $$;
+delete from public.mis_dia where fecha in (:'d', :'d'::date + 1);
+insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos) values
+  (:'d', 'meseras', 1, 'Cierra 1 comanda de $20 o más', 'comandas', '{"n": 1, "monto": 20}', 1),
+  (:'d'::date + 1, 'meseras', 1, 'Cierra 1 comanda de $20 o más', 'comandas', '{"n": 1, "monto": 20}', 1),
+  (:'d', 'cajeras', 1, 'Cobra 1 cuenta en el turno', 'cobradas', '{"n": 1}', 1),
+  (:'d'::date + 1, 'cajeras', 1, 'Cobra 1 cuenta en el turno', 'cobradas', '{"n": 1}', 1);
+-- La mesa se abrió el día D a las 23:30 y se cobró a las 00:20 (ya es D+1 en el reloj, pero sigue siendo el turno de D)
+select pg_temp.pedido_p5(:mei, :sol, (:'d'::date + time '23:30') at time zone 'America/Caracas',
+                         (:'d'::date + 1 + time '00:20') at time zone 'America/Caracas', 30) as o1 \gset
+select prueba.ok(exists (select 1 from public.mis_logros where employee_id = :mei and fecha = :'d' and nivel = 1)
+  and not exists (select 1 from public.mis_logros where employee_id = :mei and fecha = :'d'::date + 1)
+  and exists (select 1 from public.mis_logros where employee_id = :sol and fecha = :'d' and nivel = 1)
+  and not exists (select 1 from public.mis_logros where employee_id = :sol and fecha = :'d'::date + 1),
+  'P5: la mesa cobrada a las 00:20 cumple las misiones del turno de D (la de Mei y la de la cajera), no las de D+1');
+select public.mis_revisar(:mei, :'d'::date + 1, true) \g /dev/null
+select public.mis_revisar(:sol, :'d'::date + 1, true) \g /dev/null
+select prueba.ok(public.mis_venta_dia(:mei, :'d') = 30 and public.mis_venta_dia(:mei, :'d'::date + 1) = 0
+  and (select fecha from public.mis_items_rango(:mei, :'d'::date - 1, :'d'::date + 1) where order_id = :o1) = :'d'
+  and exists (select 1 from public.mis_cobradas(:sol, :'d') where order_id = :o1) and not exists (select 1 from public.mis_cobradas(:sol, :'d'::date + 1))
+  and public.mis_trabajo(:sol, :'d') and not public.mis_trabajo(:sol, :'d'::date + 1) and not public.mis_trabajo(:mei, :'d'::date + 1)
+  and not exists (select 1 from public.mis_logros where employee_id in (:mei, :sol) and fecha = :'d'::date + 1),
+  'P5: lo vendido y lo cobrado a las 00:20 es del turno de D (Mis ventas, las misiones y «trabajó ese día»), como en la caja');
+-- Otra comanda a las 9 p. m. del mismo turno: un solo día trabajado; «después de las 8 p. m.» cuenta las dos y «antes de las
+-- 3 p. m.» ninguna (las 00:20 son de la madrugada del turno, no de la mañana)
+select pg_temp.pedido_p5(:mei, :sol, (:'d'::date + time '20:30') at time zone 'America/Caracas', (:'d'::date + time '21:00') at time zone 'America/Caracas', 25) \g /dev/null
+select prueba.ok(public.mis_dias_trabajados(:mei, :'d'::date + 1) = 1
+  and (public.mis_medir(:mei, :'d', 'comandas', '{"n": 2, "monto": 20, "desde": 20}') ->> 'actual')::int = 2
+  and (public.mis_medir(:mei, :'d', 'comandas', '{"n": 1, "monto": 20, "hasta": 15}') ->> 'actual')::int = 0,
+  'P5: el turno que cierra pasada la medianoche es un solo día trabajado, y sus horas siguen la noche (00:20 es «después de las 8 p. m.»)');
+-- Hoy también es el día de turno: lo de la madrugada (antes de las 6 a. m.) es del turno que empezó el día anterior
+insert into public.mis_puntos (employee_id, delta, motivo, at) values
+  (:mei, 1, 'juego:ruleta', (:'s'::date + 1 + time '01:00') at time zone 'America/Caracas'),
+  (:mei, 2, 'juego:ruleta', (:'s'::date + time '05:00') at time zone 'America/Caracas');
+insert into public.tienda_canjes (employee_id, nombre, puntos, estado, at) values
+  (:mei, 'Premio P5', 3, 'entregado', (:'s'::date + 1 + time '01:00') at time zone 'America/Caracas'),
+  (:mei, 'Premio P5', 3, 'entregado', (:'s'::date + time '05:00') at time zone 'America/Caracas');
+select prueba.ok(public.mis_hoy() = public.pos_dia_turno(now()) and public.jgo_ganado_hoy(:mei) = 1
+  and (public.tienda_limites(:mei, :'s') ->> 'canjes_hoy')::int = 1,
+  'P5: el tope de los juegos y los premios del día de la máquina se reinician a las 6 a. m., no a medianoche');
 rollback;
 
 -- ================================================================ P6: un nivel de estrellas ganado no se pierde
