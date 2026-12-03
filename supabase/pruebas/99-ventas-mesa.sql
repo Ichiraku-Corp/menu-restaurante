@@ -13,11 +13,16 @@ update public.employees set active = false, end_date = (now() at time zone 'Amer
 select (select id from public.employees where name = 'Mei Mesa') mei, (select id from public.employees where name = 'Nami Mesa') nami,
        (select id from public.employees where name = 'Caja Mesa') caja, (select id from public.employees where name = 'Luz Mesa') luz,
        (select id from public.dishes where name = 'Teuchi') teuchi, (select id from public.dishes where name = 'Refresco') refresco,
-       (now() at time zone 'America/Caracas')::date hoy \gset
+       (now() at time zone 'America/Caracas')::date hoy,
+       not exists (select 1 from public.pos_sessions where status = 'abierta') hay_que_abrir \gset
 
 -- 1) Mei abre la mesa y anota un Teuchi pequeño (Ref 8); Nami le anota un refresco (Ref 2,50) en esa misma mesa
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+-- La caja abierta para cobrar (si otra prueba ya la dejó abierta, se usa esa)
+\if :hay_que_abrir
+select public.pos_cash_open(:caja, '7103', 0, 0);
+\endif
 select public.pos_open(:mei, '7101', null, 'Mesa de Mei') as o1 \gset
 select public.pos_add(:mei, '7101', :o1, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Peq', 'qty', 1)));
 select public.pos_add(:nami, '7102', :o1, jsonb_build_array(jsonb_build_object('dish_id', :refresco, 'variant', 'Lata', 'qty', 1)));
