@@ -3221,10 +3221,12 @@ $$;
 
 -- ---------------------------------------------------------------- Resumen semanal (llega por correo cada lunes)
 -- Semana de lunes a domingo (hora de Caracas). El delivery se le paga a una sola empresa cada lunes.
+-- «Ventas» (el total, por día, por tipo, el ticket promedio y la semana anterior) es lo mismo que Ventas en Gestión y en los
+-- indicadores: con IVA, sin el 10 % de servicio (es del personal: va aparte), con el delivery (auditoría del 3/12, D5).
 create or replace function public.pos_week_report(p_from date) returns jsonb
 language sql stable security definer set search_path = public as $$
   with w as (select p_from d1, p_from + 6 d2),
-  o as (select o.*, t.total, t.service, t.discount disc, (o.closed_at at time zone 'America/Caracas')::date dia
+  o as (select o.*, t.subtotal - t.discount + t.delivery as total, t.service, t.discount disc, (o.closed_at at time zone 'America/Caracas')::date dia
         from public.pos_orders o cross join lateral public.pos_totals(o.id) t, w
         where o.status = 'cobrada' and not o.premio and (o.closed_at at time zone 'America/Caracas')::date between w.d1 and w.d2),
   pay as (select p.* from public.pos_payments p, w
@@ -3237,7 +3239,7 @@ language sql stable security definer set search_path = public as $$
     'totals', (select jsonb_build_object('orders', count(*), 'total', coalesce(sum(total), 0), 'service', coalesce(sum(service), 0),
                  'discounts', coalesce(sum(disc), 0), 'delivery', coalesce(sum(delivery_fee), 0),
                  'avg', case when count(*) > 0 then round(sum(total) / count(*), 2) else 0 end) from o),
-    'prev_total', (select coalesce(sum(t.total), 0) from public.pos_orders x cross join lateral public.pos_totals(x.id) t, w
+    'prev_total', (select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) from public.pos_orders x cross join lateral public.pos_totals(x.id) t, w
                    where x.status = 'cobrada' and (x.closed_at at time zone 'America/Caracas')::date between w.d1 - 7 and w.d2 - 7),
     'cancelled', (select count(*) from public.pos_orders x, w where x.status = 'anulada'
                   and (coalesce(x.closed_at, x.opened_at) at time zone 'America/Caracas')::date between w.d1 and w.d2),

@@ -226,6 +226,43 @@ select prueba.ok(:'d4_devolucion_hoy' like 'La caja abierta es del turno del %' 
 select prueba.ok(:'d4_devolucion_ayer' = '' and :'d4_ayer' = 'anulada' and :d4_ayer_neto = 0,
   'D4: el pedido que quedó abierto de ese turno sí se anula con su devolución, para poder cerrarlo');
 
+-- ============================================================================ D5
+-- Correo del lunes: el recuadro grande «Ventas» (y el asunto, las ventas por día, por tipo, el ticket promedio y la comparación con
+-- la semana anterior) es lo mismo que «Ventas» en Gestión y en los indicadores del mismo correo: con IVA, sin el 10 % de servicio
+-- (es del personal; va aparte en «Servicio acumulado»), con el delivery. Semana del 8 al 14/3/2027 y la anterior (1 al 7/3).
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas, x ->> 'hokage' hokage, x ->> 'mesa' mesa, x ->> 'mesa2' mesa2 from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) \g /dev/null
+select public.pos_open(:mei, '8201', :mesa) as o1 \gset
+select public.pos_add(:mei, '8201', :o1, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o1) \g /dev/null
+select public.pos_pay(:sol, '8202', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 11, 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', :mesa2) as o2 \gset
+select public.pos_add(:mei, '8201', :o2, jsonb_build_array(jsonb_build_object('dish_id', :hokage, 'qty', 1))) \g /dev/null
+select public.pos_send(:mei, '8201', :o2) \g /dev/null
+select public.pos_pay(:sol, '8202', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 27.5, 'device', 'Caja')), 'REF', false) \g /dev/null
+reset role;
+-- La mesa de Ref 10 + Ref 1 de servicio se cobró el miércoles 10/3/2027; la de Ref 25 + 2,50, el miércoles anterior (3/3)
+update public.pos_orders set opened_at = timestamp '2027-03-10 19:30' at time zone 'America/Caracas', closed_at = timestamp '2027-03-10 20:00' at time zone 'America/Caracas' where id = :o1;
+update public.pos_orders set opened_at = timestamp '2027-03-03 19:30' at time zone 'America/Caracas', closed_at = timestamp '2027-03-03 20:00' at time zone 'America/Caracas' where id = :o2;
+select public.pos_sync_day(date '2027-03-10') \g /dev/null
+select public.pos_sync_day(date '2027-03-03') \g /dev/null
+select public.pos_week_report(date '2027-03-08') as sem, public.kpi_semana(date '2027-03-08') as kpi \gset
+select (:'sem'::jsonb -> 'totals' ->> 'total')::numeric as d5_sem_total, (:'kpi'::jsonb -> 'actual' -> 'ventas' ->> 'total')::numeric as d5_kpi_total,
+       (:'sem'::jsonb -> 'totals' ->> 'avg')::numeric as d5_sem_avg, (:'kpi'::jsonb -> 'actual' -> 'ventas' ->> 'ticket')::numeric as d5_kpi_ticket,
+       (:'sem'::jsonb -> 'totals' ->> 'service')::numeric as d5_sem_servicio, (:'sem'::jsonb ->> 'prev_total')::numeric as d5_prev,
+       (:'kpi'::jsonb -> 'anterior' -> 'ventas' ->> 'total')::numeric as d5_kpi_prev,
+       (:'sem'::jsonb -> 'days' -> 0 ->> 'total')::numeric as d5_dia, (:'sem'::jsonb -> 'by_kind' -> 0 ->> 'total')::numeric as d5_tipo \gset
+rollback;
+\echo D5 · correo semanal: Ventas :d5_sem_total (anterior :d5_prev), ticket :d5_sem_avg, servicio :d5_sem_servicio · indicadores: Ventas :d5_kpi_total (anterior :d5_kpi_prev), ticket :d5_kpi_ticket
+select prueba.ok(:d5_sem_total = :d5_kpi_total and :d5_sem_total = 10 and :d5_sem_servicio = 1,
+  'D5: el correo del lunes dice «Ventas» Ref 10 (sin el servicio del personal), lo mismo que sus indicadores; el servicio (Ref 1) va aparte');
+select prueba.ok(:d5_sem_avg = :d5_kpi_ticket, 'D5: el ticket promedio del correo del lunes es el mismo que el de sus indicadores');
+select prueba.ok(:d5_prev = :d5_kpi_prev and :d5_prev = 25 and :d5_dia = 10 and :d5_tipo = 10,
+  'D5: la semana anterior (Ref 25), las ventas por día y por tipo de pedido tampoco suman el servicio');
+
 -- ============================================================================ D7
 -- K5 quedó en la alerta pero no en los indicadores: faltan $50 en la gaveta y sobran Bs 5.000 (Ref 50) en pago móvil. Al dueño le
 -- llega «El cierre de caja no cuadra en Efectivo $, Pago móvil» y ahora Gestión › Inicio y el correo del lunes también lo cuentan

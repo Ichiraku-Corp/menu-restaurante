@@ -179,7 +179,7 @@ function weekHtml(d) {
 <h1 style="font-size:22px;margin:0">Resumen semanal · Ichiraku Ramen</h1>
 <p style="color:#555;margin:4px 0 12px">Del ${dd(d.from)} al ${dd(d.to)} · Tasa € BCV actual ${fm(d.rate)}</p>
 <table style="border-collapse:separate;border-spacing:8px;width:100%"><tr>
-${big("Ventas", "Ref " + fm(t.total), chg === null ? "primera semana" : (chg >= 0 ? "▲ " : "▼ ") + Math.abs(chg) + " % vs. semana anterior")}
+${big("Ventas (sin servicio)", "Ref " + fm(t.total), chg === null ? "primera semana" : (chg >= 0 ? "▲ " : "▼ ") + Math.abs(chg) + " % vs. semana anterior")}
 ${big("Pedidos", fq(t.orders), "ticket promedio Ref " + fm(t.avg))}
 ${big("Servicio acumulado", "Ref " + fm(t.service), "propinas Ref " + fm(d.tips))}
 </tr></table>
@@ -187,8 +187,8 @@ ${d.kpis ? H("Indicadores de la semana") + kpiHtml(d.kpis) : ""}
 ${H("🛵 Pago a la empresa de delivery")}
 <p style="margin:4px 0 8px;font-size:15px">Cobrado a los clientes por delivery: <b>Ref ${fm(dl.fees)}</b> en ${fq(dl.orders)} envíos.${paidDl ? ` Ya salió de caja esta semana: Ref ${fm(paidDl)}.` : ""}</p>
 <p style="margin:0 0 8px;color:#555;font-size:13px">Al pagarle, registra en caja una <b>Salida de caja</b> con el motivo «Pago delivery semanal».</p>
-${H("Ventas por día")}${table(["Día", "Pedidos", "Total"], (d.days || []).map((x) => [dd(x.day), x.orders, "Ref " + fm(x.total)]), [1, 2])}
-${H("Por tipo de pedido")}${table(["Tipo", "Pedidos", "Total"], (d.by_kind || []).map((x) => [KINDS[x.kind] || he(x.kind), x.orders, "Ref " + fm(x.total)]), [1, 2])}
+${H("Ventas por día")}${table(["Día", "Pedidos", "Ventas"], (d.days || []).map((x) => [dd(x.day), x.orders, "Ref " + fm(x.total)]), [1, 2])}
+${H("Por tipo de pedido")}${table(["Tipo", "Pedidos", "Ventas"], (d.by_kind || []).map((x) => [KINDS[x.kind] || he(x.kind), x.orders, "Ref " + fm(x.total)]), [1, 2])}
 ${H("Cuadre de caja de cada día")}${table(["Cierre", "Cajera", "Diferencias por método", "Total en Ref", "Notas"], (d.sessions || []).map((x) => [hh(x.closed_at), he(x.by),
     Object.keys(x.diffs || {}).filter((k) => Math.abs(x.diffs[k]) >= 0.01).map((k) => (MNAMES[k] || he(k)) + ": " + (BS.has(k) ? "Bs " : "$ ") + fm(x.diffs[k])).join("<br>") || "Todo cuadró",
     diffCell(Number(x.diff_ref || 0)), he(x.notes)]), [3])}
@@ -198,7 +198,7 @@ ${(d.kitchen || []).length ? H("Tiempos de cocina (de enviado a listo)") + table
 ${H("Mejores vendedores")}${table(["#", "Vendedor", "Platos", "Pedidos", "Ventas"], (d.sellers || []).map((r, i) => [i + 1, he(r.name), fq(r.items), r.orders, "Ref " + fm(r.sales)]), [2, 3, 4])}
 ${H("Salidas de caja")}${table(["Fecha", "Motivo", "Monto", "Quién"], outs.map((x) => [hh(x.at), he(x.reason), (x.method === "efectivo_bs" ? "Bs " : "$ ") + fm(x.amount), he(x.by)]), [2])}
 ${H("Control")}${table([], [["Platos anulados", fq((d.voids || {}).count) + " · Ref " + fm((d.voids || {}).amount)], ["Pedidos anulados", fq(d.cancelled)], ["Descuentos", "Ref " + fm(t.discounts)]], [1])}
-<p style="color:#777;font-size:12px;margin-top:24px">Enviado automáticamente cada lunes por el sistema de ventas de Ichiraku. Precios con IVA incluido.</p></div>`;
+<p style="color:#777;font-size:12px;margin-top:24px">Enviado automáticamente cada lunes por el sistema de ventas de Ichiraku. Ventas con IVA incluido y con el delivery, sin el 10 % de servicio (es del personal: va aparte, en «Servicio acumulado»).</p></div>`;
 }
 
 // Alertas al correo del dueño (cierre que no cuadra, anulados, descuentos grandes, laptop sin conexión)
