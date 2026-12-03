@@ -1679,7 +1679,7 @@ end $$;
 -- la caja): se anula y queda registrada la devolución de lo pagado, por el mismo medio y con el motivo.
 create or replace function public.pos_cancel(p_emp bigint, p_pin text, p_order bigint, p_reason text default '')
 returns void language plpgsql security definer set search_path = public as $$
-declare o record; sent int; pend int; sess bigint; r record; why text := trim(coalesce(p_reason, '')); dev jsonb := '[]'::jsonb;
+declare o record; sent int; pend int; sess bigint; sopen timestamptz; r record; why text := trim(coalesce(p_reason, '')); dev jsonb := '[]'::jsonb;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   -- Bloqueado mientras se anula: si lo están cobrando en ese momento, se espera y se vuelve a mirar
@@ -1691,8 +1691,14 @@ begin
       raise exception 'Este pedido ya tiene pagos: no se puede anular';
     end if;
     if length(why) < 3 then raise exception 'Escribe el motivo de la devolución'; end if;
-    select id into sess from public.pos_sessions where status = 'abierta';
+    select id, opened_at into sess, sopen from public.pos_sessions where status = 'abierta';
     if sess is null then raise exception 'La caja está cerrada: ábrela para registrar la devolución'; end if;
+    -- K4 (auditoría del 3/12, D4): la devolución de un pedido de hoy no sale de la caja de un turno anterior; la de un pedido de
+    -- ese turno sí (para poder cerrarlo), como al cobrar
+    if public.pos_caja_vieja(sopen) and public.pos_dia_turno(o.opened_at) > public.pos_dia_turno(sopen) then
+      raise exception 'La caja abierta es del turno del %: ciérrala con el conteo en «Caja» y abre la de hoy antes de registrar la devolución',
+        to_char(sopen at time zone 'America/Caracas', 'DD/MM');
+    end if;
     -- Lo que entró por cada medio sale por el mismo (un pago negativo con el motivo): así lo esperado en la caja cuadra
     for r in select p.method, p.currency, p.is_tip, p.tab_employee_id, sum(p.amount) amt, sum(p.amount_ref) aref, max(p.rate) rate
              from public.pos_payments p where p.order_id = p_order
@@ -2297,15 +2303,21 @@ language sql immutable set search_path = public as $$ select coalesce(p ~ '^[0-9
 drop function if exists public.pos_cash_out(bigint, text, text, numeric, text);
 create or replace function public.pos_cash_out(p_emp bigint, p_pin text, p_method text, p_amount numeric, p_reason text, p_photo text default null)
 returns void language plpgsql security definer set search_path = public as $$
-declare sess bigint; rt numeric; cur text; pid bigint;
+declare sess bigint; sopen timestamptz; rt numeric; cur text; pid bigint;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   if coalesce(p_method, '') not in ('efectivo_usd', 'efectivo_bs') then raise exception 'Las salidas de caja son solo de efectivo'; end if;
   if coalesce(round(p_amount, 2), 0) <= 0 then raise exception 'Escribe el monto'; end if;
   if not public.pos_num_ok(p_amount) then raise exception 'Monto no válido'; end if;
   if length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Escribe el motivo (ej.: pago delivery semanal, compra de hielo)'; end if;
-  select id into sess from public.pos_sessions where status = 'abierta';
+  select id, opened_at into sess, sopen from public.pos_sessions where status = 'abierta';
   if sess is null then raise exception 'La caja está cerrada'; end if;
+  -- K4 (auditoría del 3/12, D4): con la caja de un turno anterior abierta, la salida de hoy no entra en ese turno (le bajaba lo
+  -- esperado a un cierre que no era el suyo), igual que un cobro o un abono del personal
+  if public.pos_caja_vieja(sopen) then
+    raise exception 'La caja abierta es del turno del %: ciérrala con el conteo en «Caja» y abre la de hoy antes de registrar la salida',
+      to_char(sopen at time zone 'America/Caracas', 'DD/MM');
+  end if;
   rt := public.pos_rate();
   cur := case when p_method = 'efectivo_usd' then 'REF' else 'BS' end;
   if cur = 'BS' and rt is null then raise exception 'Falta la tasa del día'; end if;

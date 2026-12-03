@@ -43,6 +43,51 @@ $$;
 grant usage on schema prueba to anon, authenticated;
 grant execute on all functions in schema prueba to anon, authenticated;
 
+-- ============================================================================ D4
+-- K4 completo: con la caja de un turno anterior todavía abierta, una salida de caja de hoy (por ejemplo, el pago semanal del
+-- delivery) se rechaza igual que un cobro o un abono del personal, y tampoco se registra ahí la devolución al anular un pedido de
+-- hoy. Lo que es de ese turno (un pedido abierto ayer) sí se puede anular con su devolución, para poder cerrarlo.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+-- Dos pedidos para llevar con un abono cada uno y sin platos (anularlos registra la devolución): uno de hoy y uno de ayer
+select public.pos_open(:mei, '8201', null, 'Kai') as o_hoy \gset
+select public.pos_add(:mei, '8201', :o_hoy, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o_hoy) \g /dev/null
+select public.pos_pay(:sol, '8202', :o_hoy, '[{"method":"efectivo_usd","amount":4,"device":"Caja"}]'::jsonb, 'REF', true) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Zoe') as o_ayer \gset
+select public.pos_add(:mei, '8201', :o_ayer, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o_ayer) \g /dev/null
+select public.pos_pay(:sol, '8202', :o_ayer, '[{"method":"efectivo_usd","amount":3,"device":"Caja"}]'::jsonb, 'REF', true) \g /dev/null
+reset role;
+select id as i_hoy from public.pos_items where order_id = :o_hoy \gset
+select id as i_ayer from public.pos_items where order_id = :o_ayer \gset
+set role authenticated;
+select public.pos_void(:sol, '8202', :i_hoy, 'Se fue el cliente') \g /dev/null
+select public.pos_void(:sol, '8202', :i_ayer, 'Se fue el cliente') \g /dev/null
+reset role;
+update public.pos_sessions set opened_at = now() - interval '30 hours' where id = :s1;   -- la caja de ayer quedó abierta
+update public.pos_orders set opened_at = now() - interval '29 hours' where id = :o_ayer;
+set role authenticated;
+select coalesce(prueba.d3_intentar(format('select public.pos_tab_pay(%s, %L, %s, %L, %L)', :sol, '8202', :mei, '[{"method":"efectivo_usd","amount":5}]', 'Caja')), '') as d4_abono \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cash_out(%s, %L, %L, %s, %L)', :sol, '8202', 'efectivo_usd', 20, 'Pago delivery semanal')), '') as d4_salida \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cancel(%s, %L, %s, %L)', :sol, '8202', :o_hoy, 'Se fue el cliente')), '') as d4_devolucion_hoy \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cancel(%s, %L, %s, %L)', :sol, '8202', :o_ayer, 'Se fue el cliente')), '') as d4_devolucion_ayer \gset
+reset role;
+select (select count(*) from public.pos_payments where session_id = :s1 and cash_out_reason <> '') as d4_salidas_viejas,
+       (select status from public.pos_orders where id = :o_hoy) as d4_hoy, (select status from public.pos_orders where id = :o_ayer) as d4_ayer,
+       (select coalesce(sum(amount), 0) from public.pos_payments where order_id = :o_ayer) as d4_ayer_neto \gset
+rollback;
+\echo D4 · abono: :d4_abono · salida: :d4_salida · devolución de hoy: :d4_devolucion_hoy · salidas anotadas en ese turno: :d4_salidas_viejas
+select prueba.ok(:'d4_abono' like 'La caja abierta es del turno del %' and :'d4_salida' like 'La caja abierta es del turno del %' and :d4_salidas_viejas = 0,
+  'D4: con la caja de un turno anterior abierta, una salida de caja de hoy se rechaza igual que un cobro o un abono (y no queda anotada en ese turno)');
+select prueba.ok(:'d4_devolucion_hoy' like 'La caja abierta es del turno del %' and :'d4_hoy' = 'abierta',
+  'D4: tampoco se registra en ese turno la devolución al anular un pedido de hoy');
+select prueba.ok(:'d4_devolucion_ayer' = '' and :'d4_ayer' = 'anulada' and :d4_ayer_neto = 0,
+  'D4: el pedido que quedó abierto de ese turno sí se anula con su devolución, para poder cerrarlo');
+
 -- ============================================================================ D7
 -- K5 quedó en la alerta pero no en los indicadores: faltan $50 en la gaveta y sobran Bs 5.000 (Ref 50) en pago móvil. Al dueño le
 -- llega «El cierre de caja no cuadra en Efectivo $, Pago móvil» y ahora Gestión › Inicio y el correo del lunes también lo cuentan
