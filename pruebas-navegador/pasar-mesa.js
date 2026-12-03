@@ -34,8 +34,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       if (await p.isVisible("#obToggle")) await p.click("#obToggle"); else await p.click("#toggleMenu");
       await p.waitForSelector("#moreBtn", { state: "visible", timeout: 5000 });
     }
-    await p.click("#moreBtn");
-    ok(await p.isVisible("#pasar"), "quien abrió la mesa ve «Pasar a otra mesera» en «Más opciones», enseguida");
+    ok(await p.isVisible("#pasar"), "quien abrió la mesa ve «Pasar» junto a «Abrió…», enseguida");
     await p.click("#pasar"); await p.waitForSelector("#pasarDlg[open]");
     const lista = await p.$$eval("#pasarLista [data-a]", (bs) => bs.map((b) => b.dataset.n));
     ok(lista.length === 2 && !lista.includes("Mesera") && lista.includes("Ayudante"), "la lista trae al resto del personal con PIN, sin quien ya la tiene (" + lista.join(", ") + ")");

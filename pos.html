@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=1dc2451871">
+<link rel="stylesheet" href="pos.css?v=642be7f5c7">
 <link rel="stylesheet" href="shibu.css?v=3d41622de2">
 <link rel="stylesheet" href="tienda.css?v=19f643b399">
 <link rel="stylesheet" href="juegos.css?v=d0f1cb4f6d">
@@ -22,10 +22,10 @@
 <script src="monitoreo.js?v=becf3892de"></script>
 <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
 <script src="reporte-cierre.js?v=8e8f711279"></script>
-<script src="pos-base.js?v=761843928d" defer></script>
+<script src="pos-base.js?v=e2e353e3e5" defer></script>
 <script src="pos-acceso.js?v=5887d10885" defer></script>
 <script src="pos-mesas.js?v=30b31a122c" defer></script>
-<script src="pos-pedido.js?v=99037c1a13" defer></script>
+<script src="pos-pedido.js?v=5249938c96" defer></script>
 <script src="pos-cobro.js?v=a52a9bf145" defer></script>
 <script src="pos-whatsapp.js?v=5f1daed24f" defer></script>
 <script src="pos-sinred.js?v=7ace357165" defer></script>
@@ -106,7 +106,7 @@
         <div class="dishes" id="dishes"></div>
       </div>
       <div class="ticket card" style="margin-top:10px">
-        <div class="meta"><b id="orderMeta"></b><span class="muted" id="orderBy"></span></div>
+        <div class="meta"><b id="orderMeta"></b><span class="by"><span class="muted" id="orderBy"></span><button type="button" class="pasar-chip hidden" id="pasar" title="Pasar la mesa a otra mesera">Pasar</button></span></div>
         <button type="button" id="served" class="readybtn hidden">🍜 <span id="servedTxt"></span></button>
         <div class="lines" id="lines"></div>
         <div id="totals" class="totals"></div>
@@ -120,7 +120,6 @@
             <button id="splitBtn">Dividir por persona</button>
             <button id="discount">Descuento</button>
             <button id="move">Mover mesa</button>
-            <button id="pasar">Pasar a otra mesera</button>
             <button class="danger" id="cancel">Anular pedido</button>
           </div>
         </div>

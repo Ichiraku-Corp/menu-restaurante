@@ -433,8 +433,8 @@ function drawTicket() {
   // Solo quien tiene permiso cobra, descuenta y anula (el servidor también lo exige)
   ["pay", "discount", "cancel"].forEach(function (id) { show(id, !!(U && U.charge)); });
   $("move").classList.toggle("hidden", d.kind !== "mesa");
-  // Pasar la mesa: quien la tiene o quien cobra (el servidor también lo exige)
-  show("pasar", !!U && (U.charge || pasarDueno() === U.id));
+  // Pasar la mesa (solo mesas, como «Mover»): quien la tiene o quien cobra (el servidor también lo exige)
+  show("pasar", d.kind === "mesa" && !!U && (U.charge || pasarDueno() === U.id));
   $("splitBtn").disabled = !hasItems || pending > 0;
   label("splitBtn", "users", splitN(d) ? "Dividida entre " + splitN(d) + " · cambiar" : "Dividir por persona");
   label("moreBtn", "dots", "Más opciones" + (splitN(d) ? " · dividida entre " + splitN(d) : "") + (num(d.totals.discount) ? " · con descuento" : ""));
