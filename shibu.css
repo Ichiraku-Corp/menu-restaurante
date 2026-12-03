@@ -174,9 +174,12 @@
 .carnet-ava.p1 { box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #FFC928, 0 0 0 8.5px var(--ink); }
 .carnet-ava.p2 { box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #C9CED8, 0 0 0 8.5px var(--ink); }
 .carnet-ava.p3 { box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #D08A4E, 0 0 0 8.5px var(--ink); }
+/* Edgar, 2/12: arreglos de Mi perfil (4). El aro del puesto va por fuera del círculo: el margen le guarda su lugar para que
+   la inicial no quede pegada al nombre ni al borde del carnet */
+.carnet-ava.p1, .carnet-ava.p2, .carnet-ava.p3 { margin:6px; }
 .carnet-quien { min-width:0; display:grid; }
 .carnet-quien b { font:900 20px/1.15 "Poppins", sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.carnet-quien span { font-size:13px; font-weight:700; color:var(--muted); }
+.carnet-quien span { font-size:13px; font-weight:700; color:var(--muted); text-wrap:balance; }   /* (si no cabe, en dos líneas parejas) */
 .carnet .perfil-saldos { position:relative; z-index:1; margin:0; padding:2px 12px 14px; gap:6px; flex-wrap:nowrap; }
 .carnet .perfil-saldos span { display:inline-flex; align-items:center; gap:5px; padding:3px 10px 3px 4px; border:2px solid var(--ink); border-radius:999px;
   background:#fff; font-size:12.5px; font-weight:700; white-space:nowrap; }
@@ -212,8 +215,10 @@
 
 /* Hoy: misiones, atajos y premios */
 .hub-panel.hoy > *, .hub-panel.top > * { max-width:860px; }
-.hub-atajos { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin:18px 0 0; }
-.hub-atajo { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:12px; margin:0; padding:14px 16px; text-align:left;
+/* Edgar, 2/12: arreglos de Mi perfil (5). Los atajos llenan cada fila: si no caben los tres en una, el que baja solo ocupa
+   todo el ancho (antes quedaba un hueco a su lado) */
+.hub-atajos { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0 0; }
+.hub-atajo { flex:1 1 240px; display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:12px; margin:0; padding:14px 16px; text-align:left;
   border:2.5px solid var(--ink); border-radius:18px; box-shadow:4px 5px 0 var(--ink); color:var(--ink); cursor:pointer; font:inherit; }
 .hub-atajo .ic { width:34px; height:34px; padding:6px; border-radius:12px; background:#fff; border:2px solid var(--ink); }
 .hub-atajo span { display:grid; gap:2px; }
@@ -312,8 +317,9 @@
 .ol-friso { font:900 15px/1 "Cinzel", "Poppins", serif; letter-spacing:.32em; fill:var(--ink); }
 .ol-num { font-family:"Cinzel", "Poppins", serif; font-weight:900; fill:#B5AB9A; paint-order:stroke; stroke:#fff; stroke-width:1.2px; }
 .ol-nombre { font-family:"Cinzel", "Poppins", serif; font-weight:900; fill:var(--ink); letter-spacing:.06em; }
-.ol-pts { font-family:"Poppins", sans-serif; font-weight:800; fill:#6B5E4A; letter-spacing:.06em; }
-.ol-premio { font:800 9.5px/1 "Poppins", sans-serif; letter-spacing:.08em; fill:#B8860B; }
+.ol-pts { font-family:"Poppins", sans-serif; font-weight:800; fill:#6B5E4A; letter-spacing:.03em; }
+/* Edgar, 2/12: arreglos de Mi perfil (6). El premio de la 1.ª en su placa de oro, en azul tinta y grande */
+.ol-premio { font:800 16px/1 "Poppins", sans-serif; letter-spacing:.04em; fill:var(--ink); }
 .ol-vacio { font:900 26px/1 "Cinzel", serif; fill:#B5AB9A; }
 .ol-tu text { font:900 11px/1 "Poppins", sans-serif; fill:#fff; letter-spacing:.06em; }
 .ol-rayos { animation:olRayos 40s linear infinite; }
@@ -349,10 +355,10 @@
 @media (max-width: 760px) {
   .hub-marco { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); }
   .hub-lado { gap:10px; min-width:0; overflow:visible; padding:10px 10px 0; }
-  .hub .carnet { border-radius:16px; margin-right:96px; box-shadow:0 0 0 2px var(--ink), 4px 5px 0 rgba(0,0,0,.35); }
+  .hub .carnet { border-radius:16px; box-shadow:0 0 0 2px var(--ink), 4px 5px 0 rgba(0,0,0,.35); }   /* (su margen para «Cerrar», más abajo) */
   .carnet-cinta { padding:5px 10px; font-size:9.5px; }
   .carnet-cinta img { width:18px; height:18px; }
-  .carnet-fila { padding:8px 10px 4px; gap:10px; }
+  .carnet-fila { padding:8px 10px 4px; gap:12px; }
   .carnet-ava { width:42px; height:42px; font-size:19px; }
   .carnet-quien b { font-size:17px; }
   .carnet-quien span { font-size:12px; }
@@ -360,11 +366,19 @@
   .carnet .perfil-saldos span { padding:2px 9px 2px 3px; gap:4px; font-size:12px; }
   .carnet .perfil-saldos b { font-size:14px; }
   .carnet-ico, .carnet .jgo-moneda { width:18px; height:18px; font-size:10px; }
-  .hub-nav { position:relative; display:flex; gap:6px; overflow-x:auto; margin:0 -10px; padding:2px 10px 10px; scroll-snap-type:x proximity; scrollbar-width:none; }
+  /* Edgar, 2/12: arreglos de Mi perfil (2). La tira de secciones deja margen a los dos lados (al encajar, la primera
+     quedaba pegada al borde: scroll-padding). En la tablet de pie caben las cinco y se reparten el ancho; en el teléfono
+     se desliza y el borde por donde siguen más se desvanece (pos-shibu.js pone «mas-izq» y «mas-der») */
+  .hub-nav { position:relative; display:flex; gap:6px; overflow-x:auto; margin:0 -10px; padding:2px 10px 10px; scroll-snap-type:x proximity; scroll-padding-inline:10px;
+    scrollbar-width:none; }
   .hub-nav::-webkit-scrollbar { display:none; }
-  .hub-tab { flex:none; width:auto; grid-template-columns:22px auto; gap:7px; min-height:46px; padding:6px 12px; scroll-snap-align:start; }
-  .hub-tab .ic { width:22px; height:22px; }
-  .ht-txt b { font-size:15px; }
+  .hub-nav.mas-der { -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 4px)); mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 4px)); }
+  .hub-nav.mas-izq { -webkit-mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent calc(100% - 4px)); mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent calc(100% - 4px)); }
+  .hub-nav.mas-izq.mas-der { -webkit-mask-image:linear-gradient(to right, transparent 4px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 4px));
+    mask-image:linear-gradient(to right, transparent 4px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 4px)); }
+  .hub-tab { flex:1 0 auto; width:auto; grid-template-columns:20px auto; justify-content:center; gap:6px; min-height:46px; padding:6px 9px; scroll-snap-align:start; }
+  .hub-tab .ic { width:20px; height:20px; }
+  .ht-txt b { font-size:14px; white-space:nowrap; }
   .ht-txt small { display:none; }
   .hub-tab.jugar { margin-top:0; }
   .hub-shibu { display:none; }
@@ -409,6 +423,14 @@
   animation:carnetLeyenda 3.2s ease-in-out infinite; }
 @keyframes carnetLeyenda { 50% { box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #2FB2E8, 0 0 0 8.5px var(--ink), 0 0 26px rgba(47,178,232,.65); } }
 .hub .carnet.marco-bronce, .hub .carnet.marco-plata, .hub .carnet.marco-oro, .hub .carnet.marco-leyenda { margin:6px; }
+/* Edgar, 2/12: arreglos de Mi perfil (3). De pie «Cerrar» va arriba a la derecha, fuera del carnet: el carnet (también con
+   marco, que ponía margin:6px y lo dejaba debajo del botón) le deja libre esa esquina, con el aro del marco y un poco de aire */
+@media (max-width: 760px) {
+  .hub .carnet, .hub .carnet[class*="marco-"] { margin-right:120px; }
+  /* (en el teléfono angosto el carnet queda justo: las estrellas bajan enteras a la línea siguiente, no partidas) */
+  .ce-total { white-space:nowrap; }
+  .carnet-estrellas .ce-fila { flex-wrap:wrap; }
+}
 .shibu-estrellas { display:flex; flex-wrap:wrap; gap:6px; margin:-4px 0 10px; }
 .shibu-estrellas span { padding:3px 10px; border-radius:999px; background:#fff; border:2px solid var(--ink); font-size:12.5px; font-weight:700; }
 @media (prefers-reduced-motion: reduce) { .carnet.marco-leyenda { animation:none; } }
@@ -488,6 +510,12 @@
   .carnet-estrellas .ce-barra, .carnet-estrellas .ce-falta { display:none; }
   .carnet-estrellas .ce-fila { gap:8px; }
   .carnet-insignias { margin:-2px 10px 8px; }
+}
+/* Edgar, 2/12: arreglos de Mi perfil (1). En la tablet de pie (la Fire: 601×962) la expendedora entra entera en la pantalla:
+   la sección no se desliza y la máquina se acomoda al alto que queda (tienda.css) */
+@media (min-width: 600px) and (max-width: 760px) and (orientation: portrait) and (min-height: 820px) {
+  .hub-panel.tienda { overflow:hidden; }
+  .hub-vm { height:100%; }
 }
 /* Auditoría 30/11, E7: «2.ª (EMPATE)» en el escalón de las empatadas del Top maid */
 .ol-num.empate { fill:#6B5E4A; stroke-width:0; letter-spacing:.04em; }
