@@ -2,6 +2,7 @@
 -- Gestión → Inicio: lo del día en una sola consulta (Ichiraku)
 --  · Ventas de hoy contra el mismo día de la semana pasada, pedidos, ticket promedio y mesas abiertas.
 --    Ventas = lo cobrado sin el servicio (con el delivery): la misma cifra de Ventas y de la meta del día.
+--    «Hoy» y cada día son los del turno (auditoría del 3/12, D6): lo cobrado antes de las 6 a. m. cuenta para el día anterior.
 --  · Estado: caja, laptop de caja, impresora y el último cierre (si su correo salió).
 --  · Alertas: lo que queda poco afuera, precios por aprobar y pagos por comprobar.
 -- Solo dueño/admin con 2FA. Se ejecuta después de pos.sql y gestion.sql. Se puede volver a ejecutar.
@@ -9,13 +10,14 @@
 
 create or replace function public.gestion_inicio() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare hoy date := (now() at time zone 'America/Caracas')::date; r jsonb;
+declare hoy date := public.pos_dia_turno(now()); r jsonb;
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   with dia as (
     select d, (select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) from public.pos_orders o cross join lateral public.pos_totals(o.id) t
-               where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date = d) as ventas,
-              (select count(*) from public.pos_orders o where o.status = 'cobrada' and not o.premio and (o.closed_at at time zone 'America/Caracas')::date = d) as pedidos
+               where o.status = 'cobrada' and o.closed_at >= public.pos_turno_desde(d) and o.closed_at < public.pos_turno_desde(d + 1)) as ventas,
+              (select count(*) from public.pos_orders o where o.status = 'cobrada' and not o.premio
+                and o.closed_at >= public.pos_turno_desde(d) and o.closed_at < public.pos_turno_desde(d + 1)) as pedidos
     from (values (hoy), (hoy - 7)) v(d)
   ), ult as (
     select s.*, (select status from public.pos_reports pr where pr.session_id = s.id order by pr.id desc limit 1) as correo
@@ -36,7 +38,8 @@ begin
     'pagos_por_comprobar', (select count(*) from public.pos_payments where method in ('binance', 'paypal') and verified_at is null and amount > 0 and created_at > now() - interval '2 days'),
     'top_hoy', (select coalesce(jsonb_agg(jsonb_build_object('name', x.name, 'qty', x.q) order by x.q desc), '[]'::jsonb) from (
                  select i.name, sum(i.qty) q from public.pos_items i join public.pos_orders o on o.id = i.order_id
-                 where i.status <> 'anulado' and (i.created_at at time zone 'America/Caracas')::date = hoy group by 1 order by 2 desc limit 5) x)
+                 where i.status <> 'anulado' and i.created_at >= public.pos_turno_desde(hoy) and i.created_at < public.pos_turno_desde(hoy + 1)
+                 group by 1 order by 2 desc limit 5) x)
   ) into r;
   return r;
 end $$;
@@ -54,6 +57,7 @@ grant execute on function public.gestion_inicio() to authenticated;
 --    si el mes no tiene). Auditoría del 30/11: G9, G11 y G12.
 --  · Servicio: minutos de cocina (de enviado a listo), minutos por mesa (de abrir a cobrar) y calificación de clientes.
 --  · Control: descuentos, platos anulados después de ir a cocina y diferencias de los cierres de caja.
+--  · Los días son los del turno (auditoría del 3/12, D6): lo de antes de las 6 a. m. cuenta para el día anterior.
 -- ============================================================================
 
 -- Costo de insumos de 1 unidad vendida de un plato (y tamaño), como en Gestión: si ese tamaño no tiene receta se usa
@@ -87,6 +91,7 @@ declare
   ivaf numeric; v record; f record; canales jsonb; s record; o record; k record;
   netas numeric; pct_ins numeric; ins_est numeric; nomina numeric; fijos numeric; variables numeric; perdidas numeric;
   comisiones numeric; srv_local numeric; queda numeric; salidas numeric;
+  t0 timestamptz := public.pos_turno_desde(p_from); t1 timestamptz := public.pos_turno_desde(p_to + 1);   -- días del turno (D6)
 begin
   select * into st from public.gestion_settings where id = 1;
   ivaf := 1 + coalesce(st.iva_pct, 16) / 100;
@@ -98,7 +103,7 @@ begin
   select coalesce(jsonb_object_agg(x.kind, jsonb_build_object('pedidos', x.n, 'ventas', round(x.monto, 2))), '{}'::jsonb) into canales
   from (select o2.kind, count(*) n, sum(t.subtotal - t.discount + t.delivery) monto
         from public.pos_orders o2 cross join lateral public.pos_totals(o2.id) t
-        where o2.status = 'cobrada' and (o2.closed_at at time zone 'America/Caracas')::date between p_from and p_to group by o2.kind) x;
+        where o2.status = 'cobrada' and o2.closed_at >= t0 and o2.closed_at < t1 group by o2.kind) x;
   -- Costos y margen
   select coalesce(sum(x.qty * x.uc) filter (where x.uc is not null), 0) costo,
          coalesce(sum(x.amount) filter (where x.uc is not null), 0) cubierto, coalesce(sum(x.amount), 0) vendido
@@ -122,7 +127,8 @@ begin
   select coalesce(sum(x.amount), 0) into variables from public.expenses x where x.kind <> 'fijo' and x.expense_date between p_from and p_to;
   -- Salidas de caja (hielo, gas, transporte… lo que salió de la gaveta), como en el Excel del contador
   select coalesce(sum(-p.amount_ref), 0) into salidas from public.pos_payments p
-   where p.cash_out_reason <> '' and (p.created_at at time zone 'America/Caracas')::date between p_from and p_to;
+   where p.cash_out_reason <> '' and p.created_at >= t0 and p.created_at < t1;
+  -- Mermas y faltantes de inventario: por el día del calendario, como en Gestión › Inventario y Ganancia
   select coalesce(sum(abs(m.cost)) filter (where m.kind = 'merma' or (m.kind = 'conteo' and m.delta < 0)), 0) into perdidas
     from public.inventory_movements m where (m.created_at at time zone 'America/Caracas')::date between p_from and p_to;
   comisiones := v.debito * coalesce(st.fee_debito, 0) / 100 + v.credito * coalesce(st.fee_credito, 0) / 100 + v.pago_movil * coalesce(st.fee_pago_movil, 0) / 100;
@@ -133,18 +139,18 @@ begin
   select round(avg(extract(epoch from (i.ready_at - i.sent_at)) / 60)::numeric, 1) cocina, count(*) cocina_n into s
     from public.pos_items i
    where i.status <> 'anulado' and i.sent_at is not null and i.ready_at > i.sent_at and i.ready_at < i.sent_at + interval '2 hours'
-     and (i.sent_at at time zone 'America/Caracas')::date between p_from and p_to;
+     and i.sent_at >= t0 and i.sent_at < t1;
   select round(avg(extract(epoch from (o2.closed_at - o2.opened_at)) / 60)::numeric) mesa, count(*) mesa_n into o
     from public.pos_orders o2
-   where o2.status = 'cobrada' and o2.kind = 'mesa' and (o2.closed_at at time zone 'America/Caracas')::date between p_from and p_to
+   where o2.status = 'cobrada' and o2.kind = 'mesa' and o2.closed_at >= t0 and o2.closed_at < t1
      and o2.closed_at between o2.opened_at + interval '2 minutes' and o2.opened_at + interval '6 hours';
   -- Control (descuentos de todos los pedidos cobrados, no solo de mesa): lo que de verdad se descontó (D10)
   select (select coalesce(sum(t.discount), 0) from public.pos_orders o2 cross join lateral public.pos_totals(o2.id) t
-           where o2.status = 'cobrada' and (o2.closed_at at time zone 'America/Caracas')::date between p_from and p_to) descuentos,
+           where o2.status = 'cobrada' and o2.closed_at >= t0 and o2.closed_at < t1) descuentos,
          (select count(*) from public.pos_items i where i.status = 'anulado' and i.sent_at is not null
-           and (i.voided_at at time zone 'America/Caracas')::date between p_from and p_to) anulados_n,
+           and i.voided_at >= t0 and i.voided_at < t1) anulados_n,
          (select coalesce(sum(i.qty * i.unit_price), 0) from public.pos_items i where i.status = 'anulado' and i.sent_at is not null
-           and (i.voided_at at time zone 'America/Caracas')::date between p_from and p_to) anulados_monto
+           and i.voided_at >= t0 and i.voided_at < t1) anulados_monto
     into k;
   return jsonb_build_object(
     'desde', p_from, 'hasta', p_to, 'dias', dias,
@@ -158,21 +164,21 @@ begin
       'queda', round(queda, 2), 'queda_pct', case when netas > 0 then round(queda / netas * 100, 1) end),
     'servicio', jsonb_build_object('cocina_min', s.cocina, 'cocina_n', s.cocina_n, 'mesa_min', o.mesa, 'mesa_n', o.mesa_n,
       'calificacion', (select round(avg(op.rating), 2) from public.opiniones op
-                        where op.rating is not null and (op.created_at at time zone 'America/Caracas')::date between p_from and p_to),
+                        where op.rating is not null and op.created_at >= t0 and op.created_at < t1),
       'calificaron', (select count(*) from public.opiniones op
-                       where op.rating is not null and (op.created_at at time zone 'America/Caracas')::date between p_from and p_to),
-      'recibos_qr', (select count(*) from public.opiniones op where (op.created_at at time zone 'America/Caracas')::date between p_from and p_to)),
+                       where op.rating is not null and op.created_at >= t0 and op.created_at < t1),
+      'recibos_qr', (select count(*) from public.opiniones op where op.created_at >= t0 and op.created_at < t1)),
     'control', jsonb_build_object(
       'descuentos', round(k.descuentos, 2), 'descuentos_pct', case when v.total > 0 then round(k.descuentos / v.total * 100, 1) end,
       'anulados', k.anulados_n, 'anulados_monto', round(k.anulados_monto, 2),
       'cierres', (select count(*) from public.pos_sessions ps where ps.status = 'cerrada'
-                   and (ps.closed_at at time zone 'America/Caracas')::date between p_from and p_to),
+                   and ps.closed_at >= t0 and ps.closed_at < t1),
       -- Con la regla de la alerta del cierre: la suma o un solo método pasan del límite (auditoría del 3/12, D7)
       'cierres_fuera', (select count(*) from public.pos_sessions ps where ps.status = 'cerrada'
-                         and (ps.closed_at at time zone 'America/Caracas')::date between p_from and p_to
+                         and ps.closed_at >= t0 and ps.closed_at < t1
                          and public.pos_cierre_fuera(ps.id, coalesce(st.alert_cash_diff, 5))),
       'diferencia', (select round(coalesce(sum(public.kpi_diferencia_caja(ps.id)), 0), 2) from public.pos_sessions ps where ps.status = 'cerrada'
-                      and (ps.closed_at at time zone 'America/Caracas')::date between p_from and p_to))
+                      and ps.closed_at >= t0 and ps.closed_at < t1))
   );
 end $$;
 
@@ -185,7 +191,7 @@ $$;
 -- Gestión › Inicio: los últimos 7 o 30 días completos (hasta ayer) contra los 7 o 30 anteriores
 create or replace function public.gestion_kpis(p_dias int default 7) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare n int := case when p_dias = 30 then 30 else 7 end; b date := (now() at time zone 'America/Caracas')::date - 1; a date;
+declare n int := case when p_dias = 30 then 30 else 7 end; b date := public.pos_dia_turno(now()) - 1; a date;   -- hasta ayer (día del turno)
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   a := b - n + 1;
@@ -220,7 +226,7 @@ alter table public.gestion_settings add constraint gestion_settings_metas_panel_
 -- pasado, cobros por método (lo anotado en cada cierre) y los 10 platos que más venden con lo que deja cada uno (sin IVA).
 create or replace function public.gestion_panel(p_dias int default 7) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare n int := case when p_dias = 30 then 30 else 7 end; b date := (now() at time zone 'America/Caracas')::date - 1; a date;
+declare n int := case when p_dias = 30 then 30 else 7 end; b date := public.pos_dia_turno(now()) - 1; a date;
   st public.gestion_settings%rowtype; ivaf numeric;
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;

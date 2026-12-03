@@ -104,20 +104,21 @@ begin
   end loop;
 end $$;
 
--- Servicio y propinas cobrados por mes en el sistema de ventas (más los meses cargados a mano)
+-- Servicio y propinas cobrados por mes en el sistema de ventas (más los meses cargados a mano). El mes es el del día del turno
+-- (auditoría del 3/12, D6): lo cobrado a las 12:30 a. m. del día 1 es del mes anterior, como en el cierre.
 create or replace function public.svc_monthly() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
   return (with ord as (
-      select date_trunc('month', o.closed_at at time zone 'America/Caracas')::date as m, count(*) as orders,
+      select date_trunc('month', public.pos_dia_turno(o.closed_at))::date as m, count(*) as orders,
              sum(t.subtotal - t.discount) as sales, sum(t.service) as service_pos
       from public.pos_orders o, public.pos_totals(o.id) t where o.status = 'cobrada' group by 1),
-    tip as (select date_trunc('month', created_at at time zone 'America/Caracas')::date as m, sum(amount_ref) as tips_pos
+    tip as (select date_trunc('month', public.pos_dia_turno(created_at))::date as m, sum(amount_ref) as tips_pos
             from public.pos_payments where is_tip group by 1),
     -- Los días con pedidos cobrados en la caja ya cuentan en service_pos: su fila de Ventas no se suma otra vez
     -- (aunque se haya guardado a mano desde Gestión; revisión del 25/11)
-    dcaja as (select distinct (closed_at at time zone 'America/Caracas')::date as d from public.pos_orders where status = 'cobrada'),
+    dcaja as (select distinct public.pos_dia_turno(closed_at) as d from public.pos_orders where status = 'cobrada'),
     hist as (select date_trunc('month', sale_date)::date as m, sum(service_amount) as service_hist, sum(total) as sales_hist
              from public.daily_sales where source <> 'pos' and sale_date not in (select d from dcaja where d is not null) group by 1),
     allm as (select m from ord union select m from tip union select m from hist union select month from public.svc_months)
@@ -131,19 +132,21 @@ begin
     from allm a left join ord on ord.m = a.m left join tip on tip.m = a.m left join hist on hist.m = a.m left join public.svc_months sm on sm.month = a.m);
 end $$;
 
--- Servicio y propinas de un mes (sin crear nada)
+-- Servicio y propinas de un mes (sin crear nada). Días del turno (auditoría del 3/12, D6): lo cobrado a las 12:30 a. m. del día 1
+-- es del mes anterior.
 create or replace function public.svc_totales(p_month date) returns jsonb
 language sql stable security definer set search_path = public as $$
-  with b as (select date_trunc('month', p_month)::date m, (date_trunc('month', p_month) + interval '1 month - 1 day')::date m_end)
+  with b as (select date_trunc('month', p_month)::date m, (date_trunc('month', p_month) + interval '1 month - 1 day')::date m_end),
+  r as (select b.m, b.m_end, public.pos_turno_desde(b.m) t0, public.pos_turno_desde(b.m_end + 1) t1 from b)
   select jsonb_build_object(
-    'service_pos', (select coalesce(sum(t.service), 0) from b, public.pos_orders o, public.pos_totals(o.id) t
-                    where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date between b.m and b.m_end),
-    'tips_pos', (select coalesce(sum(amount_ref), 0) from b, public.pos_payments where is_tip and (created_at at time zone 'America/Caracas')::date between b.m and b.m_end),
-    'service_hist', (select coalesce(sum(ds.service_amount), 0) from b, public.daily_sales ds where ds.source <> 'pos' and ds.sale_date between b.m and b.m_end
+    'service_pos', (select coalesce(sum(t.service), 0) from r, public.pos_orders o, public.pos_totals(o.id) t
+                    where o.status = 'cobrada' and o.closed_at >= r.t0 and o.closed_at < r.t1),
+    'tips_pos', (select coalesce(sum(amount_ref), 0) from r, public.pos_payments where is_tip and created_at >= r.t0 and created_at < r.t1),
+    'service_hist', (select coalesce(sum(ds.service_amount), 0) from r, public.daily_sales ds where ds.source <> 'pos' and ds.sale_date between r.m and r.m_end
                        and not exists (select 1 from public.pos_orders o where o.status = 'cobrada'
-                                       and o.closed_at >= (ds.sale_date::timestamp at time zone 'America/Caracas')
-                                       and o.closed_at < ((ds.sale_date + 1)::timestamp at time zone 'America/Caracas'))))
-  from b
+                                       and o.closed_at >= public.pos_turno_desde(ds.sale_date)
+                                       and o.closed_at < public.pos_turno_desde(ds.sale_date + 1))))
+  from r
 $$;
 
 -- Todo lo que hace falta para la liquidación de un mes (crea el borrador si no existe). Mientras es borrador, quien trabajó

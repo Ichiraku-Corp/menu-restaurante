@@ -263,6 +263,108 @@ select prueba.ok(:d5_sem_avg = :d5_kpi_ticket, 'D5: el ticket promedio del corre
 select prueba.ok(:d5_prev = :d5_kpi_prev and :d5_prev = 25 and :d5_dia = 10 and :d5_tipo = 10,
   'D5: la semana anterior (Ref 25), las ventas por día y por tipo de pedido tampoco suman el servicio');
 
+-- ============================================================================ D6
+-- Día del turno en todas partes (Edgar, 3/12): lo vendido después de medianoche cuenta para el día de su turno (antes de las 6 a. m.
+-- es del día anterior), como ya hacía el cierre. Turno del miércoles 24/3/2027: abre a las 6 p. m., cobra una mesa de Ref 10 + 1 de
+-- servicio a las 11 p. m. y un para llevar de Ref 25 a las 12:30 a. m. Turno del miércoles 31/3: una mesa de Ref 10 + 1 a las
+-- 12:30 a. m. del 1/4 (cambia el mes). Gestión › Ventas, la meta, los indicadores, el resumen semanal, el Excel del contador, el
+-- servicio del mes y los Tops dicen lo mismo que el cierre.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas, x ->> 'hokage' hokage, x ->> 'mesa' mesa, x ->> 'mesa2' mesa2 from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+select public.pos_open(:mei, '8201', :mesa) as oa \gset
+select public.pos_add(:mei, '8201', :oa, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :oa) \g /dev/null
+select public.pos_pay(:sol, '8202', :oa, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 11, 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Zoe') as ob \gset
+select public.pos_add(:mei, '8201', :ob, jsonb_build_array(jsonb_build_object('dish_id', :hokage, 'qty', 1))) \g /dev/null
+select public.pos_send(:mei, '8201', :ob) \g /dev/null
+select public.pos_pay(:sol, '8202', :ob, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 25, 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', :mesa2) as oc \gset
+select public.pos_add(:mei, '8201', :oc, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :oc) \g /dev/null
+select public.pos_pay(:sol, '8202', :oc, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 11, 'device', 'Caja')), 'REF', false) \g /dev/null
+reset role;
+update public.pos_sessions set opened_at = timestamp '2027-03-24 18:00' at time zone 'America/Caracas' where id = :s1;
+update public.pos_orders set opened_at = timestamp '2027-03-24 22:30' at time zone 'America/Caracas', closed_at = timestamp '2027-03-24 23:00' at time zone 'America/Caracas' where id = :oa;
+update public.pos_orders set opened_at = timestamp '2027-03-24 23:50' at time zone 'America/Caracas', closed_at = timestamp '2027-03-25 00:30' at time zone 'America/Caracas' where id = :ob;
+update public.pos_orders set opened_at = timestamp '2027-03-31 23:40' at time zone 'America/Caracas', closed_at = timestamp '2027-04-01 00:30' at time zone 'America/Caracas' where id = :oc;
+update public.pos_payments set created_at = (select closed_at from public.pos_orders where id = order_id) where order_id in (:oa, :ob, :oc);
+set role authenticated;
+-- El cierre rehace las ventas de los días de sus pedidos (lo mismo que hace a la 1 a. m.)
+select public.pos_cash_close(:sol, '8202', prueba.d3_conteo('{"efectivo_usd": 47}'), '') \g /dev/null
+reset role;
+select coalesce((select total from public.daily_sales where sale_date = date '2027-03-24'), 0) as d6_ventas_24,
+       coalesce((select tickets from public.daily_sales where sale_date = date '2027-03-24'), 0) as d6_pedidos_24,
+       not exists (select 1 from public.daily_sales where sale_date in (date '2027-03-25', date '2027-04-01')) as d6_sin_25,
+       coalesce((select total from public.daily_sales where sale_date = date '2027-03-31'), 0) as d6_ventas_31,
+       (public.meta_dia(date '2027-03-24') ->> 'vendido')::numeric as d6_meta_24, (public.meta_dia(date '2027-03-24') ->> 'pedidos')::int as d6_meta_pedidos,
+       (public.kpi_calc(date '2027-03-24', date '2027-03-24') -> 'ventas' ->> 'total')::numeric as d6_kpi_24,
+       (public.kpi_calc(date '2027-03-24', date '2027-03-24') -> 'ventas' -> 'canales' -> 'llevar' ->> 'ventas')::numeric as d6_kpi_llevar,
+       (public.kpi_calc(date '2027-03-25', date '2027-03-25') -> 'ventas' ->> 'total')::numeric as d6_kpi_25,
+       (select (d ->> 'total')::numeric from jsonb_array_elements(public.pos_week_report(date '2027-03-22') -> 'days') d where d ->> 'day' = '2027-03-24') as d6_semana_24,
+       jsonb_array_length(public.pos_week_report(date '2027-03-22') -> 'days') as d6_semana_dias,
+       (public.svc_totales(date '2027-03-01') ->> 'service_pos')::numeric as d6_svc_marzo, (public.svc_totales(date '2027-04-01') ->> 'service_pos')::numeric as d6_svc_abril,
+       (public.pos_ranking(date '2027-03-24', date '2027-03-24') -> 0 ->> 'sales')::numeric as d6_top_24 \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \g /dev/null
+select (select (d ->> 'ventas')::numeric from jsonb_array_elements(public.gestion_contador(date '2027-03-01') -> 'dias') d where d ->> 'fecha' = '2027-03-24') as d6_excel_24,
+       (select (d ->> 'tickets')::int from jsonb_array_elements(public.gestion_contador(date '2027-03-01') -> 'dias') d where d ->> 'fecha' = '2027-03-24') as d6_excel_pedidos,
+       (select (d ->> 'servicio')::numeric from jsonb_array_elements(public.gestion_contador(date '2027-03-01') -> 'dias') d where d ->> 'fecha' = '2027-03-31') as d6_excel_31,
+       not exists (select 1 from jsonb_array_elements(public.gestion_contador(date '2027-03-01') -> 'dias') d where d ->> 'fecha' = '2027-03-25')
+         and not exists (select 1 from jsonb_array_elements(public.gestion_contador(date '2027-04-01') -> 'dias') d where d ->> 'fecha' = '2027-04-01') as d6_excel_sin \gset
+reset role;
+select (public.pos_cash_summary_core(:s1) ->> 'sales')::numeric + (public.pos_cash_summary_core(:s1) ->> 'delivery')::numeric as d6_cierre,
+       public.pos_dia_turno(timestamp '2027-03-25 00:30' at time zone 'America/Caracas') as d6_dia_turno_b \gset
+rollback;
+\echo D6 · cierre del turno: :d6_cierre · Ventas en Gestión: 24 → :d6_ventas_24 (:d6_pedidos_24 pedidos), 31 → :d6_ventas_31 · meta del 24: :d6_meta_24 · indicadores 24 → :d6_kpi_24, 25 → :d6_kpi_25 · semana: :d6_semana_24 · Excel: :d6_excel_24 · servicio marzo :d6_svc_marzo, abril :d6_svc_abril · Top del 24: :d6_top_24
+select prueba.ok(:d6_ventas_24 = 35 and :d6_pedidos_24 = 2 and :'d6_sin_25'::boolean and :d6_ventas_31 = 10 and :'d6_dia_turno_b' = '2027-03-24',
+  'D6: lo cobrado después de medianoche cuenta para el día de su turno en Gestión › Ventas (Ref 35 el 24; nada el 25 ni el 1/4)');
+select prueba.ok(:d6_meta_24 = 35 and :d6_meta_pedidos = 2, 'D6: y en la meta del día (Ref 35 el 24)');
+select prueba.ok(:d6_kpi_24 = 35 and :d6_kpi_llevar = 25 and :d6_kpi_25 = 0, 'D6: y en los indicadores (Ref 35 el 24, Ref 0 el 25)');
+select prueba.ok(:d6_semana_24 = 35 and :d6_semana_dias = 1, 'D6: y en el resumen semanal (un solo día, el 24, con Ref 35)');
+select prueba.ok(:d6_excel_24 = 35 and :d6_excel_pedidos = 2 and :d6_excel_31 = 1 and :'d6_excel_sin'::boolean,
+  'D6: y en el Excel del contador (el 24 con Ref 35 y 2 pedidos; el servicio del 31 queda en marzo)');
+select prueba.ok(:d6_svc_marzo = 2 and :d6_svc_abril = 0, 'D6: el servicio de lo cobrado a las 12:30 a. m. del 1/4 es del mes del turno (marzo) en la liquidación');
+select prueba.ok(:d6_top_24 = 35, 'D6: los Tops (mejores vendedores) del día del turno cuentan lo de pasada la medianoche');
+
+-- Los días de antes: una sola vez, al instalar, se rehacen las ventas de los días con cobros entre las 12 y las 6 a. m. (antes se
+-- guardaban con el día del calendario). Sin tocar el inventario.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas, x ->> 'hokage' hokage from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s2 \gset
+select public.pos_open(:mei, '8201', null, 'Rin') as od \gset
+select public.pos_add(:mei, '8201', :od, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :od) \g /dev/null
+select public.pos_pay(:sol, '8202', :od, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 10, 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Luz') as oe \gset
+select public.pos_add(:mei, '8201', :oe, jsonb_build_array(jsonb_build_object('dish_id', :hokage, 'qty', 1))) \g /dev/null
+select public.pos_send(:mei, '8201', :oe) \g /dev/null
+select public.pos_pay(:sol, '8202', :oe, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 25, 'device', 'Caja')), 'REF', false) \g /dev/null
+reset role;
+update public.pos_orders set closed_at = timestamp '2027-05-04 22:00' at time zone 'America/Caracas' where id = :od;
+update public.pos_orders set closed_at = timestamp '2027-05-05 00:30' at time zone 'America/Caracas' where id = :oe;
+-- Como quedaban antes, con el día del calendario (y el consumo de inventario de cada día)
+insert into public.daily_sales (sale_date, total, service_amount, by_method, tickets, source, notes) values
+  (date '2027-05-04', 10, 0, '{}', 1, 'pos', 'Sistema de ventas propio'), (date '2027-05-05', 25, 0, '{}', 1, 'pos', 'Sistema de ventas propio');
+insert into public.ingredients (name, buy_unit, buy_qty, buy_price) values ('Harina del 3/12', 'kg', 1, 1) returning id as ing \gset
+insert into public.inventory_movements (ingredient_id, kind, qty, unit, qty_stock, stock_after, source, reason)
+  values (:ing, 'consumo', -1, 'kg', -1, 0, 'ventas:2027-05-05', 'prueba');
+select count(*) as inv_antes from public.inventory_movements where source = 'ventas:2027-05-05' \gset
+select public.pos_dia_turno_rehacer() as d6_rehechos \gset
+select coalesce((select total from public.daily_sales where sale_date = date '2027-05-04'), 0) as d6_mig_4,
+       not exists (select 1 from public.daily_sales where sale_date = date '2027-05-05') as d6_mig_sin_5,
+       (select count(*) from public.inventory_movements where source = 'ventas:2027-05-05') = :inv_antes as d6_mig_inv,
+       exists (select 1 from public.pos_kv where key = 'ventas_dia_turno') as d6_mig_marca \gset
+rollback;
+\echo D6 · días de antes: :d6_rehechos días rehechos · 4/5 → :d6_mig_4
+select prueba.ok(:d6_mig_4 = 35 and :'d6_mig_sin_5'::boolean and :'d6_mig_inv'::boolean and :'d6_mig_marca'::boolean,
+  'D6: los días de antes se rehacen una vez con el día del turno (el 4/5 queda con Ref 35 y el 5/5 sin ventas), sin tocar el inventario');
+
 -- ============================================================================ D7
 -- K5 quedó en la alerta pero no en los indicadores: faltan $50 en la gaveta y sobran Bs 5.000 (Ref 50) en pago móvil. Al dueño le
 -- llega «El cierre de caja no cuadra en Efectivo $, Pago móvil» y ahora Gestión › Inicio y el correo del lunes también lo cuentan

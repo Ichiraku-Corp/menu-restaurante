@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A4U44SaVhPe/GGqiY32K86jlFR2YGCw/WCveEGILigU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Ske3GuwExiqsASDiZGPN+WkuPo0VgS0zAWydfPEmoX4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -503,7 +503,7 @@
     <!-- Ventas -->
     <section data-panel="ventas" hidden>
       <div class="row between">
-        <p class="muted" style="margin:0">Lo vendido en el mes, día por día. Toca un día para ver o corregir sus números.</p>
+        <p class="muted" style="margin:0">Lo vendido en el mes, día por día. Toca un día para ver o corregir sus números. Cada día es el del turno: lo cobrado antes de las 6 a. m. cuenta para el día anterior, como en el cierre de caja.</p>
         <div class="row"><input type="month" id="salesMonth" style="width:auto" aria-label="Mes"><button class="primary" id="addSale">+ Día</button></div>
       </div>
       <div class="kpis" style="margin-top:12px" id="salesKpis"></div>
@@ -2659,11 +2659,12 @@
       ].concat(S.inventory ? [pageAll(function () {
         return sb.from("inventory_movements").select("*").gte("created_at", new Date(b.from + "T00:00:00-04:00").toISOString()).lte("created_at", new Date(b.to + "T23:59:59-04:00").toISOString()).order("created_at", { ascending: false });
       })] : [Promise.resolve([])]).concat([
-        // Salidas de caja del mes (hielo, gas, transporte…): restan en la Ganancia como en el Excel (G11)
+        // Salidas de caja del mes (hielo, gas, transporte…): restan en la Ganancia como en el Excel (G11). El mes es el del día del
+        // turno (auditoría del 3/12, D6): lo de antes de las 6 a. m. del día 1 es del mes anterior
         pageAll(function () { return sb.from("pos_payments").select("id,method,amount_ref,cash_out_reason,created_at").neq("cash_out_reason", "")
-          .gte("created_at", new Date(b.from + "T00:00:00-04:00").toISOString()).lte("created_at", new Date(b.to + "T23:59:59-04:00").toISOString()).order("created_at"); }).catch(function () { return null; })
+          .gte("created_at", new Date(b.from + "T06:00:00-04:00").toISOString()).lt("created_at", new Date(new Date(b.to + "T06:00:00-04:00").getTime() + 864e5).toISOString()).order("created_at"); }).catch(function () { return null; })
       ])).then(function (r) { S.salesByMonth[m] = r[0]; S.itemsByMonth[m] = r[1]; S.movsByMonth[m] = r[2] || [];
-        S.outsByMonth[m] = r[3] && r[3].filter(function (p) { return p.cash_out_reason && num(p.amount_ref) < 0 && local(p.created_at).date.slice(0, 7) === m; }); });
+        S.outsByMonth[m] = r[3] && r[3].filter(function (p) { return p.cash_out_reason && num(p.amount_ref) < 0 && diaTurno(p.created_at).slice(0, 7) === m; }); });
     }))).then(function (r) { S.events = r[0]; });
   }
   function reloadPeriods() { loadPeriods().then(renderAll).catch(fail); }
@@ -2695,6 +2696,8 @@
     var p = {}; fmtLocal.formatToParts(new Date(ts)).forEach(function (x) { p[x.type] = x.value; });
     return { date: p.year + "-" + p.month + "-" + p.day, min: (+p.hour) * 60 + (+p.minute) };
   }
+  // Día del turno (como pos_dia_turno en la base): lo de antes de las 6 a. m. de Caracas cuenta para el día anterior (D6)
+  function diaTurno(ts) { return local(new Date(ts).getTime() - 6 * 3600e3).date; }
   function isoDow(dateStr) { var d = new Date(dateStr + "T12:00:00Z").getUTCDay(); return String(d === 0 ? 7 : d); }
   function hhmm(min) { min = Math.round(min); var h = Math.floor(min / 60), m = min % 60; return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"); }
   function dur(min) { min = Math.round(min); return min >= 60 ? Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min" : min + " min"; }
@@ -3102,7 +3105,8 @@
     var sp = c.servicio_personal || null, staff = sp ? (sp.fuente === "liquidado" && sp.ref != null ? num(sp.ref) : T.s * num(sp.pct) / 100) : null;
     var spTxt = !sp ? "" : sp.fuente === "liquidado" ? "según la liquidación del mes" : sp.fuente === "borrador" ? "según el borrador de la liquidación" : "estimado con el % de Ajustes";
     var res = [[B("Ichiraku Ramen · resumen de " + mes)],
-      ["Del " + fechaXl(c.mes) + " al " + fechaXl(c.hasta) + ". Precios con IVA " + iva + " % incluido. Ref = euro BCV; los Bs van a la tasa BCV de cada día."], [],
+      ["Del " + fechaXl(c.mes) + " al " + fechaXl(c.hasta) + ". Precios con IVA " + iva + " % incluido. Ref = euro BCV; los Bs van a la tasa BCV de cada día."],
+      ["Cada día es el del turno: lo cobrado antes de las 6 a. m. cuenta para el día anterior, como en el cierre de caja."], [],
       [B("Ventas"), B("Ref"), B(sinBs ? "Bs (sin tasa registrada)" : T.sinTasa ? "Bs (solo días con tasa)" : "Bs")],
       ["Ventas (IVA incluido, sin servicio ni delivery)", r2(T.v), RB(T.vBs)], ["   Base imponible", r2(T.base), RB(T.baseBs)], ["   IVA " + iva + " %", r2(T.iv), RB(T.ivBs)],
       ["Servicio 10 % cobrado", r2(T.s), RB(T.sBs)]].concat(staff == null ? [] : [["   Servicio para el personal (" + spTxt + ")", r2(staff)], ["   Servicio para el local", r2(T.s - staff)]], [

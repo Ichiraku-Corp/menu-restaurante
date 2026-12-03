@@ -414,6 +414,12 @@ $$;
 -- turno que cierra pasada la medianoche sigue siendo de su día).
 create or replace function public.pos_dia_turno(t timestamptz) returns date
 language sql stable set search_path = public as $$ select ((t at time zone 'America/Caracas') - interval '6 hours')::date $$;
+-- Desde cuándo va el día del turno d (6 a. m. de Caracas): lo del día del turno d está entre pos_turno_desde(d) y
+-- pos_turno_desde(d + 1). Con esta misma regla cuentan los días Gestión › Ventas, la meta, los indicadores, el servicio del mes, el
+-- resumen semanal, el Excel del contador y los Tops (auditoría del 3/12, D6, decidido por Edgar): lo vendido después de
+-- medianoche es del día de su turno, como en el cierre.
+create or replace function public.pos_turno_desde(d date) returns timestamptz
+language sql stable set search_path = public as $$ select (d + time '06:00') at time zone 'America/Caracas' $$;
 -- La caja abierta es de un turno anterior: se abrió otro día de turno y hace más de 6 horas (una caja que se abrió a las 5:50
 -- no pasa a ser «de ayer» a las 6:00).
 create or replace function public.pos_caja_vieja(p_opened timestamptz) returns boolean
@@ -430,7 +436,7 @@ language sql stable set search_path = public as $$
     and not (public.pos_caja_vieja(s.opened_at) and public.pos_dia_turno(o.opened_at) > public.pos_dia_turno(s.opened_at)
              and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.session_id = s.id))
 $$;
-revoke execute on function public.pos_rate_vieja(date), public.pos_dia_turno(timestamptz), public.pos_caja_vieja(timestamptz),
+revoke execute on function public.pos_rate_vieja(date), public.pos_dia_turno(timestamptz), public.pos_turno_desde(date), public.pos_caja_vieja(timestamptz),
   public.pos_abiertos_turno(bigint) from anon, public, authenticated;
 
 create or replace function public.pos_money(x numeric) returns text
@@ -544,7 +550,7 @@ end $$;
 -- Toda la mesa cuenta para quien la abrió (Edgar, 3/12; antes cada plato contaba para quien lo anotó en la tablet);
 -- solo pedidos cobrados y sin anulaciones.
 -- Ventas en Ref con IVA, sin el 10 % de servicio.
--- Tops de ventas (día, semana y mes en la tablet, el cierre y el resumen semanal): solo el personal activo.
+-- Tops de ventas (día, semana y mes en la tablet, el cierre y el resumen semanal): solo el personal activo. Días del turno (D6).
 create or replace function public.pos_ranking(p_from date, p_to date) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x.opened_by, 'name', public.pos_emp_name(x.opened_by), 'sales', x.sales, 'items', x.items, 'orders', x.orders)
@@ -553,13 +559,13 @@ language sql stable security definer set search_path = public as $$
         from public.pos_items i join public.pos_orders o on o.id = i.order_id
         join public.employees e on e.id = o.opened_by and e.active   -- quien ya no trabaja no sale en los Tops (dueño, 28/11)
         where o.status = 'cobrada' and not o.premio and i.status <> 'anulado' and o.opened_by is not null
-          and (o.closed_at at time zone 'America/Caracas')::date between p_from and p_to
+          and o.closed_at >= public.pos_turno_desde(p_from) and o.closed_at < public.pos_turno_desde(p_to + 1)
         group by o.opened_by) x
 $$;
 
 create or replace function public.pos_tops() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare d date := (now() at time zone 'America/Caracas')::date;
+declare d date := public.pos_dia_turno(now());   -- el día del turno: pasada la medianoche sigue siendo el de hoy
 begin
   if not (public.pos_is_device() or public.can_manage()) then raise exception 'Sin permiso'; end if;
   return jsonb_build_object(
@@ -1975,20 +1981,29 @@ end $$;
 revoke execute on function public.pos_cash_blind(bigint, text, jsonb) from anon, public;
 grant execute on function public.pos_cash_blind(bigint, text, jsonb) to authenticated;
 
--- Rehace las ventas de un día en la gestión (Ventas e Inventario) a partir de los pedidos cobrados.
+-- Rehace las ventas de un día en la gestión (Ventas e Inventario) a partir de los pedidos cobrados. El día es el del turno
+-- (auditoría del 3/12, D6): lo cobrado antes de las 6 a. m. cuenta para el día anterior, como en el cierre.
 -- Un día cargado a mano en Gestión (o por n8n) no se pisa (revisión del 25/11: uno cargado de noche con la fecha de
 -- mañana se borraba con el cierre siguiente): queda como está, con una nota de lo que cobró la caja ese día. Si se
--- borra en Gestión, vuelve lo de la caja (disparador daily_sales_caja, abajo).
-create or replace function public.pos_sync_day(p_date date) returns void
+-- borra en Gestión, vuelve lo de la caja (disparador daily_sales_caja, abajo). Un día sin pedidos cobrados no queda con
+-- ventas en 0: se quita la fila de la caja (por ejemplo, el día del calendario al que antes iba lo de pasada la medianoche).
+-- p_inventario = false: no rehace el consumo de inventario del día (lo usa pos_dia_turno_rehacer con los días de antes).
+drop function if exists public.pos_sync_day(date);
+create or replace function public.pos_sync_day(p_date date, p_inventario boolean default true) returns void
 language plpgsql security definer set search_path = public as $$
-declare caja numeric;
+declare caja numeric; t0 timestamptz := public.pos_turno_desde(p_date); t1 timestamptz := public.pos_turno_desde(p_date + 1);
 begin
   if exists (select 1 from public.daily_sales where sale_date = p_date and source <> 'pos') then
     select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) into caja from public.pos_orders o, public.pos_totals(o.id) t
-    where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date = p_date;
+    where o.status = 'cobrada' and o.closed_at >= t0 and o.closed_at < t1;
     update public.daily_sales set notes = left(trim(regexp_replace(notes, '\s*\[Caja: [^]]*\]', '', 'g') || ' [Caja: también cobró Ref ' ||
       replace(round(caja, 2)::text, '.', ',') || ' este día y no se sumó. Si este día era de la caja, bórralo y vuelve lo de la caja]'), 500)
     where sale_date = p_date;
+    return;
+  end if;
+  if not exists (select 1 from public.pos_orders o where o.status = 'cobrada' and o.closed_at >= t0 and o.closed_at < t1) then
+    delete from public.daily_sales where sale_date = p_date and source = 'pos';   -- sus platos (sales_items) se van con ella
+    if coalesce(p_inventario, true) then perform public.inv_sales_consumption(p_date); end if;
     return;
   end if;
   insert into public.daily_sales (sale_date, total, service_amount, by_method, tickets, source, notes, updated_at)
@@ -1998,27 +2013,27 @@ begin
       select case p.method when 'punto_debito' then 'debito' when 'punto_credito' then 'credito' when 'pago_movil' then 'pago_movil'
                            when 'efectivo_usd' then 'efectivo' when 'efectivo_bs' then 'efectivo' when 'yummy' then 'yummy' else 'otros' end k, round(sum(p.amount_ref), 2) v
       from public.pos_payments p join public.pos_orders o2 on o2.id = p.order_id
-      where o2.status = 'cobrada' and (o2.closed_at at time zone 'America/Caracas')::date = p_date group by 1) m), '{}'::jsonb),
+      where o2.status = 'cobrada' and o2.closed_at >= t0 and o2.closed_at < t1 group by 1) m), '{}'::jsonb),
     count(*) filter (where not o.premio), 'pos', 'Sistema de ventas propio', now()
   from public.pos_orders o, public.pos_totals(o.id) t
-  where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date = p_date
+  where o.status = 'cobrada' and o.closed_at >= t0 and o.closed_at < t1
   on conflict (sale_date) do update set total = excluded.total, service_amount = excluded.service_amount, by_method = excluded.by_method,
     tickets = excluded.tickets, source = excluded.source, notes = excluded.notes, updated_at = now();
   delete from public.sales_items where sale_date = p_date;
   insert into public.sales_items (sale_date, dish_id, dish_name, variant, qty, amount)
   select p_date, i.dish_id, i.name, i.variant, sum(i.qty), sum(i.qty * i.unit_price)
   from public.pos_items i join public.pos_orders o on o.id = i.order_id
-  where o.status = 'cobrada' and i.status <> 'anulado' and (o.closed_at at time zone 'America/Caracas')::date = p_date
+  where o.status = 'cobrada' and i.status <> 'anulado' and o.closed_at >= t0 and o.closed_at < t1
   group by i.dish_id, i.name, i.variant;
   -- la versión interna: el cierre se hace desde la cuenta «sala», «cajero» o la del dueño (con PIN de cajera)
-  perform public.inv_sales_consumption(p_date);
+  if coalesce(p_inventario, true) then perform public.inv_sales_consumption(p_date); end if;
 end $$;
 -- Borrar en Gestión un día cargado a mano que también tiene pedidos cobrados en la caja: vuelve lo de la caja
 create or replace function public.daily_sales_caja() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if old.source <> 'pos' and exists (select 1 from public.pos_orders o where o.status = 'cobrada'
-       and o.closed_at >= (old.sale_date::timestamp at time zone 'America/Caracas') and o.closed_at < ((old.sale_date + 1)::timestamp at time zone 'America/Caracas')) then
+       and o.closed_at >= public.pos_turno_desde(old.sale_date) and o.closed_at < public.pos_turno_desde(old.sale_date + 1)) then
     perform public.pos_sync_day(old.sale_date);
   end if;
   return null;
@@ -2067,10 +2082,9 @@ revoke execute on function public.pos_sinred_resumen(timestamptz, timestamptz) f
 create or replace function public.pos_session_report(p_session bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
   with s as (select * from public.pos_sessions where id = p_session),
-  -- «Hoy» y «el mes» son los del turno (el día en que se abrió) hasta su cierre: cerrar a las 00:15 del 01/12 cuenta
-  -- noviembre (revisión del 25/11)
-  dd as (select d1, greatest(d1, d2) d2 from (select (opened_at at time zone 'America/Caracas')::date d1,
-                                                     (coalesce(closed_at, now()) at time zone 'America/Caracas')::date d2 from s) x),
+  -- «Hoy» y «el mes» son los del turno (el día del turno en que se abrió) hasta su cierre: cerrar a las 00:15 del 01/12 cuenta
+  -- noviembre (revisión del 25/11; con el día del turno de todas partes, auditoría del 3/12, D6)
+  dd as (select d1, greatest(d1, d2) d2 from (select public.pos_dia_turno(opened_at) d1, public.pos_dia_turno(coalesce(closed_at, now())) d2 from s) x),
   o as (select o.*, t.subtotal, t.discount as disc, t.service, t.delivery, t.total from public.pos_orders o, public.pos_totals(o.id) t
         where o.session_id = p_session),
   it as (select i.*, o.status as ostatus, o.premio as opremio from public.pos_items i join o on o.id = i.order_id)
@@ -2144,7 +2158,7 @@ language sql stable security definer set search_path = public as $$
     'yummy_mes', (select jsonb_build_object('ref', coalesce(round(sum(p.amount_ref), 2), 0), 'pedidos', count(distinct p.order_id))
                   from public.pos_payments p join public.pos_orders yo on yo.id = p.order_id, dd
                   where p.method = 'yummy' and yo.status = 'cobrada'
-                    and (yo.closed_at at time zone 'America/Caracas')::date between date_trunc('month', dd.d1)::date and dd.d2),
+                    and yo.closed_at >= public.pos_turno_desde(date_trunc('month', dd.d1)::date) and yo.closed_at < public.pos_turno_desde(dd.d2 + 1)),
     'outs', public.pos_salidas(p_session),
     'unverified', (select coalesce(jsonb_agg(jsonb_build_object('label', coalesce(public.pos_order_label(p.order_id), 'Abono'), 'method', p.method,
                      'amount', p.amount, 'reference', p.reference, 'by', public.pos_emp_name(p.created_by), 'at', p.created_at) order by p.created_at), '[]'::jsonb)
@@ -2213,7 +2227,7 @@ begin
   select * into s from public.pos_sessions where status = 'abierta' for update;
   if s.id is null then raise exception 'La caja no está abierta'; end if;
   -- «Hoy», la semana y el mes de «Mejores vendedores» son los del turno, aunque se cierre después de medianoche
-  d1 := (s.opened_at at time zone 'America/Caracas')::date; d2 := greatest(d1, (now() at time zone 'America/Caracas')::date);
+  d1 := public.pos_dia_turno(s.opened_at); d2 := greatest(d1, public.pos_dia_turno(now()));
   if p_counted is not null and jsonb_typeof(p_counted) <> 'object' then raise exception 'El conteo no es válido'; end if;
   if exists (select 1 from jsonb_each(coalesce(p_counted, '{}'::jsonb)) e
              where e.key not like '\_%' and (jsonb_typeof(e.value) not in ('number', 'null')
@@ -2279,7 +2293,8 @@ begin
   else
     perform public.pos_print('caja', body);  -- sin correos configurados: se imprime como antes
   end if;
-  for d in select distinct (closed_at at time zone 'America/Caracas')::date from public.pos_orders where session_id = s.id and status = 'cobrada' loop
+  -- Las ventas de los días (del turno, D6) de sus pedidos
+  for d in select distinct public.pos_dia_turno(closed_at) from public.pos_orders where session_id = s.id and status = 'cobrada' loop
     perform public.pos_sync_day(d);
   end loop;
   return public.pos_cash_summary(s.id);
@@ -3225,24 +3240,22 @@ $$;
 -- indicadores: con IVA, sin el 10 % de servicio (es del personal: va aparte), con el delivery (auditoría del 3/12, D5).
 create or replace function public.pos_week_report(p_from date) returns jsonb
 language sql stable security definer set search_path = public as $$
-  with w as (select p_from d1, p_from + 6 d2),
-  o as (select o.*, t.subtotal - t.discount + t.delivery as total, t.service, t.discount disc, (o.closed_at at time zone 'America/Caracas')::date dia
+  -- Los días son los del turno (D6): lo de pasada la medianoche del domingo es de esta semana
+  with w as (select p_from d1, p_from + 6 d2, public.pos_turno_desde(p_from) t1, public.pos_turno_desde(p_from + 7) t2),
+  o as (select o.*, t.subtotal - t.discount + t.delivery as total, t.service, t.discount disc, public.pos_dia_turno(o.closed_at) dia
         from public.pos_orders o cross join lateral public.pos_totals(o.id) t, w
-        where o.status = 'cobrada' and not o.premio and (o.closed_at at time zone 'America/Caracas')::date between w.d1 and w.d2),
-  pay as (select p.* from public.pos_payments p, w
-          where (p.created_at at time zone 'America/Caracas')::date between w.d1 and w.d2),
-  ses as (select s.*, coalesce((select eur from public.pos_rates r where r.rate_date <= (s.closed_at at time zone 'America/Caracas')::date
-                                order by r.rate_date desc limit 1), 1) rate
-          from public.pos_sessions s, w where s.status = 'cerrada' and (s.closed_at at time zone 'America/Caracas')::date between w.d1 and w.d2)
+        where o.status = 'cobrada' and not o.premio and o.closed_at >= w.t1 and o.closed_at < w.t2),
+  pay as (select p.* from public.pos_payments p, w where p.created_at >= w.t1 and p.created_at < w.t2),
+  ses as (select s.* from public.pos_sessions s, w where s.status = 'cerrada' and s.closed_at >= w.t1 and s.closed_at < w.t2)
   select jsonb_build_object(
     'kind', 'semanal', 'from', (select d1 from w), 'to', (select d2 from w),
     'totals', (select jsonb_build_object('orders', count(*), 'total', coalesce(sum(total), 0), 'service', coalesce(sum(service), 0),
                  'discounts', coalesce(sum(disc), 0), 'delivery', coalesce(sum(delivery_fee), 0),
                  'avg', case when count(*) > 0 then round(sum(total) / count(*), 2) else 0 end) from o),
     'prev_total', (select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) from public.pos_orders x cross join lateral public.pos_totals(x.id) t, w
-                   where x.status = 'cobrada' and (x.closed_at at time zone 'America/Caracas')::date between w.d1 - 7 and w.d2 - 7),
+                   where x.status = 'cobrada' and x.closed_at >= public.pos_turno_desde(w.d1 - 7) and x.closed_at < w.t1),
     'cancelled', (select count(*) from public.pos_orders x, w where x.status = 'anulada'
-                  and (coalesce(x.closed_at, x.opened_at) at time zone 'America/Caracas')::date between w.d1 and w.d2),
+                  and coalesce(x.closed_at, x.opened_at) >= w.t1 and coalesce(x.closed_at, x.opened_at) < w.t2),
     'days', (select coalesce(jsonb_agg(jsonb_build_object('day', dia, 'orders', n, 'total', tot) order by dia), '[]'::jsonb)
              from (select dia, count(*) n, sum(total) tot from o group by dia) x),
     'by_kind', (select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'orders', n, 'total', tot) order by tot desc), '[]'::jsonb)
@@ -3264,13 +3277,13 @@ language sql stable security definer set search_path = public as $$
                      where i.status <> 'anulado' group by i.name order by 2 desc, 3 desc limit 12) x),
     'voids', (select jsonb_build_object('count', count(*), 'amount', coalesce(round(sum(i.qty * i.unit_price), 2), 0))
               from public.pos_items i join public.pos_orders x on x.id = i.order_id, w
-              where i.status = 'anulado' and (x.opened_at at time zone 'America/Caracas')::date between w.d1 and w.d2),
+              where i.status = 'anulado' and x.opened_at >= w.t1 and x.opened_at < w.t2),
     'sellers', public.pos_ranking(p_from, p_from + 6),
     'kitchen', (select coalesce(jsonb_agg(jsonb_build_object('name', name, 'count', n, 'avg', a, 'max', mx) order by a desc), '[]'::jsonb)
                 from (select i.name, count(*) n, round(avg(extract(epoch from i.ready_at - i.sent_at) / 60)::numeric, 1) a,
                              round(max(extract(epoch from i.ready_at - i.sent_at) / 60)::numeric, 1) mx
                       from public.pos_items i, w where i.ready_at is not null and i.ready_at - i.sent_at < interval '3 hours'
-                        and (i.sent_at at time zone 'America/Caracas')::date between w.d1 and w.d2 group by i.name order by 3 desc limit 10) x),
+                        and i.sent_at >= w.t1 and i.sent_at < w.t2 group by i.name order by 3 desc limit 10) x),
     'sessions', (select coalesce(jsonb_agg(jsonb_build_object('closed_at', closed_at, 'by', public.pos_emp_name(closed_by), 'notes', notes,
                    'diffs', diffs, 'diff_ref', diff_ref) order by closed_at), '[]'::jsonb)
                  from (select s.closed_at, s.closed_by, s.notes,
@@ -3294,7 +3307,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('pos_week_queue'));
   if exists (select 1 from public.pos_reports where data ->> 'kind' = 'semanal' and data ->> 'from' = d1::text) then return false; end if;
   if not exists (select 1 from public.pos_orders where status = 'cobrada'
-                 and (closed_at at time zone 'America/Caracas')::date between d1 and d1 + 6) then return false; end if;
+                 and closed_at >= public.pos_turno_desde(d1) and closed_at < public.pos_turno_desde(d1 + 7)) then return false; end if;
   select trim(report_emails) into rcp from public.gestion_settings limit 1;
   if coalesce(rcp, '') = '' then return false; end if;
   -- Indicadores de la semana contra la anterior (inicio.sql); si fallaran, el resumen sale igual sin ellos
@@ -3321,7 +3334,7 @@ begin
     'pos_set_customer(bigint, text, bigint, text, text, text, text, boolean, bigint, text)', 'pos_inventory()', 'pos_count(bigint, text, jsonb)',
     'pos_session_report(bigint)', 'pos_report_next(integer)', 'pos_report_done(bigint, boolean, text)', 'pos_ranking(date, date)', 'pos_tops()', 'pos_top_dishes(integer)', 'pos_notas(integer)',
     'pos_cancel(bigint, text, bigint, text)', 'pos_set_rate(numeric, text, bigint, text, date)', 'pos_cash_open(bigint, text, numeric, numeric)',
-    'pos_cash_summary(bigint)', 'pos_sync_day(date)', 'pos_cash_close(bigint, text, jsonb, text)', 'pos_print_next(int)',
+    'pos_cash_summary(bigint)', 'pos_sync_day(date, boolean)', 'pos_cash_close(bigint, text, jsonb, text)', 'pos_print_next(int)',
     'pos_print_done(bigint, boolean, text)', 'pos_set_pin(bigint, text)', 'pos_set_split(bigint, text, bigint, jsonb)',
     'pos_split(bigint)', 'pos_split_units(bigint)', 'pos_person_name(int)', 'pos_incoming_push(jsonb)', 'pos_incoming_list(text)',
     'pos_incoming_checked(text, text)', 'pos_bridge_check(int, jsonb)', 'pos_alerts_seen(bigint, text)',
@@ -3339,7 +3352,7 @@ revoke execute on function public.pos_pay_core(bigint, bigint, jsonb, text, bool
 revoke execute on function public.inv_consume_item(bigint, int) from anon, public, authenticated;
 revoke execute on function public.pos_match_incoming() from anon, public, authenticated;
 revoke execute on function public.pos_inv_close(jsonb, text, boolean) from anon, public, authenticated;
-revoke execute on function public.pos_sync_day(date) from authenticated;
+revoke execute on function public.pos_sync_day(date, boolean) from authenticated;
 revoke execute on function public.pos_bill_text(bigint, text) from authenticated;
 revoke execute on function public.pos_session_report(bigint) from authenticated;
 revoke execute on function public.pos_next_number() from authenticated;
@@ -3419,4 +3432,32 @@ begin
       execute format('alter table public.%I add constraint %I check (%s)', c.tabla, c.nombre, c.regla);
     end if;
   end loop;
+end $$;
+
+-- ---------------------------------------------------------------- Ventas de los días de antes con el día del turno (D6)
+-- Una sola vez (al instalar este cambio): las ventas de los días de antes se guardaban con el día del calendario. Se rehacen con el
+-- día del turno los días con cobros entre las 12 y las 6 a. m. (su día del turno y su día del calendario), sin tocar el inventario
+-- (su consumo de esos días queda como estaba). Devuelve cuántos días rehizo y deja la marca 'ventas_dia_turno'.
+create or replace function public.pos_dia_turno_rehacer() returns int
+language plpgsql security definer set search_path = public as $$
+declare d date; n int := 0;
+begin
+  for d in select distinct z.d from (
+             select public.pos_dia_turno(o.closed_at) d from public.pos_orders o
+             where o.status = 'cobrada' and o.closed_at is not null and (o.closed_at at time zone 'America/Caracas')::time < time '06:00'
+             union
+             select (o.closed_at at time zone 'America/Caracas')::date from public.pos_orders o
+             where o.status = 'cobrada' and o.closed_at is not null and (o.closed_at at time zone 'America/Caracas')::time < time '06:00') z
+           order by 1 loop
+    perform public.pos_sync_day(d, false);
+    n := n + 1;
+  end loop;
+  insert into public.pos_kv (key, value) values ('ventas_dia_turno', jsonb_build_object('at', now(), 'dias', n))
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  return n;
+end $$;
+revoke execute on function public.pos_dia_turno_rehacer() from anon, public, authenticated;
+do $$
+begin
+  if not exists (select 1 from public.pos_kv where key = 'ventas_dia_turno') then perform public.pos_dia_turno_rehacer(); end if;
 end $$;

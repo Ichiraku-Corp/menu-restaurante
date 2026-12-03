@@ -282,7 +282,7 @@ begin
                  coalesce(public.pos_order_label(oid), 'Pedido') || ', ' || to_char(at at time zone 'America/Caracas', 'HH24:MI') || ', ' || coalesce(det, 'sin pagos') || ']'), 2000)
         where id = ses.id;
         if coalesce((r ->> 'closed')::boolean, false) then
-          perform public.pos_sync_day((at at time zone 'America/Caracas')::date);
+          perform public.pos_sync_day(public.pos_dia_turno(at));
         end if;
         note := note || ' · ' || case when fuera then 'se cobró cuando no había caja abierta: se anotó en el último turno antes de esa hora, el del '
                                       else 'es del turno del ' end || to_char(ses.opened_at at time zone 'America/Caracas', 'DD/MM') ||
