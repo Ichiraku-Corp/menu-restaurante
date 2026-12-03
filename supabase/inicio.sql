@@ -138,8 +138,8 @@ begin
     from public.pos_orders o2
    where o2.status = 'cobrada' and o2.kind = 'mesa' and (o2.closed_at at time zone 'America/Caracas')::date between p_from and p_to
      and o2.closed_at between o2.opened_at + interval '2 minutes' and o2.opened_at + interval '6 hours';
-  -- Control (descuentos de todos los pedidos cobrados, no solo de mesa)
-  select (select coalesce(sum(o2.discount), 0) from public.pos_orders o2
+  -- Control (descuentos de todos los pedidos cobrados, no solo de mesa): lo que de verdad se descontó (D10)
+  select (select coalesce(sum(t.discount), 0) from public.pos_orders o2 cross join lateral public.pos_totals(o2.id) t
            where o2.status = 'cobrada' and (o2.closed_at at time zone 'America/Caracas')::date between p_from and p_to) descuentos,
          (select count(*) from public.pos_items i where i.status = 'anulado' and i.sent_at is not null
            and (i.voided_at at time zone 'America/Caracas')::date between p_from and p_to) anulados_n,

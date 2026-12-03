@@ -104,13 +104,14 @@ revoke execute on function public.alerta_anulado() from anon, public, authentica
 -- 3) Descuentos grandes
 create or replace function public.alerta_descuento() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare sub numeric;
+declare sub numeric; d numeric;
 begin
   if new.discount <= coalesce(old.discount, 0) then return null; end if;
-  select subtotal into sub from public.pos_totals(new.id);
-  if new.discount < 15 and new.discount <= coalesce(sub, 0) * 0.25 then return null; end if;
-  perform public.pos_alerta('descuento-' || new.id || '-' || new.discount,
-    'Descuento grande: Ref ' || public.pos_dinero(new.discount) || case when sub > 0 then ' (' || round(new.discount / sub * 100) || ' % de la cuenta)' else '' end,
+  -- Lo que de verdad se descuenta: nunca más que el subtotal (auditoría del 3/12, D10)
+  select subtotal, discount into sub, d from public.pos_totals(new.id);
+  if d < 15 and d <= coalesce(sub, 0) * 0.25 then return null; end if;
+  perform public.pos_alerta('descuento-' || new.id || '-' || d,
+    'Descuento grande: Ref ' || public.pos_dinero(d) || case when sub > 0 then ' (' || round(d / sub * 100) || ' % de la cuenta)' else '' end,
     array[public.pos_order_label(new.id) || ' · cuenta de Ref ' || public.pos_dinero(sub),
           'Motivo: ' || coalesce(nullif(trim(new.discount_reason), ''), '—'), 'Lo hizo: ' || coalesce(public.pos_emp_name(new.discount_by), '—') || ' · ' || public.pos_hora(now())]);
   return null;

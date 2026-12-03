@@ -1102,18 +1102,27 @@ begin
   return 1;
 end $$;
 
+-- El descuento es sobre el subtotal (sin el servicio): se guarda como mucho el subtotal (auditoría del 3/12, D10; antes se guardaba
+-- lo escrito, por ejemplo Ref 11 para regalar una cuenta de Ref 10 + 1 de servicio, y la caja, el correo y los indicadores
+-- decían Ref 11 aunque se descontaron Ref 10). Si después se anulan platos, en todas partes cuenta el descuento aplicado
+-- (pos_totals), que nunca pasa del subtotal.
 create or replace function public.pos_discount(p_emp bigint, p_pin text, p_order bigint, p_amount numeric, p_reason text)
 returns void language plpgsql security definer set search_path = public as $$
+declare sub numeric; amt numeric;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   p_amount := coalesce(p_amount, 0);  -- vacío = sin descuento
   if p_amount < 0 or not public.pos_num_ok(p_amount, 1e7) then raise exception 'Monto no válido'; end if;
   if p_amount > 0 and length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Escribe el motivo del descuento'; end if;
-  update public.pos_orders set discount = round(p_amount, 2), discount_reason = trim(coalesce(p_reason, '')), discount_by = p_emp
-  where id = p_order and status = 'abierta';
+  perform 1 from public.pos_orders where id = p_order and status = 'abierta' for update;
   if not found then raise exception 'El pedido ya está cerrado'; end if;
+  select t.subtotal into sub from public.pos_totals(p_order) t;
+  amt := round(least(p_amount, greatest(coalesce(sub, 0), 0)), 2);
+  update public.pos_orders set discount = amt, discount_reason = case when amt > 0 then trim(coalesce(p_reason, '')) else '' end, discount_by = p_emp
+  where id = p_order and status = 'abierta';
   insert into public.pos_log (employee_id, action, order_id, detail)
-  values (p_emp, 'descuento', p_order, jsonb_build_object('monto', p_amount, 'motivo', trim(coalesce(p_reason, ''))));
+  values (p_emp, 'descuento', p_order, jsonb_build_object('monto', amt, 'motivo', trim(coalesce(p_reason, '')))
+          || case when round(p_amount, 2) <> amt then jsonb_build_object('escrito', round(p_amount, 2)) else '{}'::jsonb end);
 end $$;
 
 -- ---------------------------------------------------------------- Tarjeta de puntos: canje del premio
@@ -1816,9 +1825,10 @@ begin
     'sales', (select coalesce(sum(t.subtotal - t.discount), 0) from public.pos_orders o, public.pos_totals(o.id) t where o.session_id = s.id and o.status = 'cobrada'),
     'service', (select coalesce(sum(t.service), 0) from public.pos_orders o, public.pos_totals(o.id) t where o.session_id = s.id and o.status = 'cobrada'),
     'delivery', (select coalesce(sum(t.delivery), 0) from public.pos_orders o, public.pos_totals(o.id) t where o.session_id = s.id and o.status = 'cobrada'),
-    'discounts', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(o.id), 'amount', o.discount, 'reason', o.discount_reason,
+    -- Lo que de verdad se descontó (D10): el descuento aplicado, que no pasa del subtotal
+    'discounts', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(o.id), 'amount', t.discount, 'reason', o.discount_reason,
                     'by', public.pos_emp_name(o.discount_by))), '[]'::jsonb)
-                  from public.pos_orders o where o.session_id = s.id and o.discount > 0 and o.status = 'cobrada'),
+                  from public.pos_orders o cross join lateral public.pos_totals(o.id) t where o.session_id = s.id and t.discount > 0 and o.status = 'cobrada'),
     'voids', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(i.order_id), 'item', i.name ||
                 case when i.variant <> '' then ' ' || i.variant else '' end, 'qty', i.qty, 'amount', i.qty * i.unit_price,
                 'reason', i.void_reason, 'by', public.pos_emp_name(i.voided_by), 'at', i.voided_at) order by i.voided_at), '[]'::jsonb)
@@ -2050,7 +2060,7 @@ language sql stable security definer set search_path = public as $$
     'orders', (select coalesce(jsonb_agg(jsonb_build_object('label', public.pos_order_label(o.id), 'status', o.status, 'opened_at', o.opened_at, 'closed_at', o.closed_at,
                  'waiter', public.pos_emp_name(o.opened_by), 'cashier', public.pos_emp_name(o.closed_by), 'total', o.total, 'service', o.service,
                  'client', (select c.name || coalesce(' (' || c.doc_id || ')', '') from public.customers c where c.id = o.customer_id),
-                 'discount', o.discount, 'delivery', o.delivery, 'void_reason', o.void_reason,
+                 'discount', o.disc, 'delivery', o.delivery, 'void_reason', o.void_reason,
                  'items', (select string_agg(trim_scale(i.qty)::text || ' ' || i.name || case when i.variant <> '' then ' ' || i.variant else '' end ||
                             case when i.status = 'anulado' then ' (anulado)' else '' end, ', ' order by i.id) from it i where i.order_id = o.id),
                  'payments', (select string_agg(p.method || ' ' || p.amount || case when p.is_tip then ' (propina)' else '' end ||
@@ -2067,8 +2077,8 @@ language sql stable security definer set search_path = public as $$
     'voids', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(i.order_id), 'item', i.name || case when i.variant <> '' then ' ' || i.variant else '' end,
                 'qty', i.qty, 'amount', i.qty * i.unit_price, 'reason', i.void_reason, 'by', public.pos_emp_name(i.voided_by), 'at', i.voided_at) order by i.voided_at), '[]'::jsonb)
               from public.pos_items i, s where i.status = 'anulado' and i.voided_at between s.opened_at and coalesce(s.closed_at, now())),
-    'discounts', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(id), 'amount', discount, 'reason', discount_reason, 'by', public.pos_emp_name(discount_by))), '[]'::jsonb)
-                  from o where discount > 0 and status = 'cobrada'),
+    'discounts', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(id), 'amount', disc, 'reason', discount_reason, 'by', public.pos_emp_name(discount_by))), '[]'::jsonb)
+                  from o where disc > 0 and status = 'cobrada'),
     -- Canjes de la tarjeta de puntos (dueño, 29/11): qué se regaló, cuánto valía, a qué cliente y quién lo hizo
     'canjes', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(c.order_id), 'premio', c.premio, 'valor', c.valor,
                  'client', (select cu.name || coalesce(' (' || cu.doc_id || ')', '') from o join public.customers cu on cu.id = o.customer_id where o.id = c.order_id),

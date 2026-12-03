@@ -43,6 +43,51 @@ $$;
 grant usage on schema prueba to anon, authenticated;
 grant execute on all functions in schema prueba to anon, authenticated;
 
+-- ============================================================================ D10
+-- Descuento mayor que la cuenta (la cajera escribe el total con servicio para regalarla: Ref 11 en una cuenta de Ref 10 + 1): se
+-- guarda como mucho el subtotal (Ref 10, sin rechazarlo) y en todas partes sale lo que de verdad se descontó. También si después
+-- de descontar se anula un plato y el descuento queda más grande que la cuenta. Se usa el 17/3/2027 (día sin otros pedidos).
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas, x ->> 'hokage' hokage, x ->> 'mesa' mesa from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+select public.pos_open(:mei, '8201', :mesa) as o1 \gset
+select public.pos_add(:mei, '8201', :o1, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o1) \g /dev/null
+select public.pos_discount(:sol, '8202', :o1, 11, 'Cortesía de la casa') \g /dev/null
+reset role;
+select discount as d10_guardado from public.pos_orders where id = :o1 \gset
+select (data ->> 'titulo') as d10_alerta from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' like 'descuento-' || :o1 || '-%' order by id desc limit 1 \gset
+set role authenticated;
+select public.pos_pay(:sol, '8202', :o1, '[]'::jsonb, 'REF', false) \g /dev/null
+-- Otra cuenta: Ref 8 de descuento sobre Gyozas + Hokage (Ref 30); después se anula el Hokage y la cuenta queda en Ref 5
+select public.pos_open(:mei, '8201', null, 'Kai') as o2 \gset
+select public.pos_add(:mei, '8201', :o2, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 1), jsonb_build_object('dish_id', :hokage, 'qty', 1))) \g /dev/null
+select public.pos_send(:mei, '8201', :o2) \g /dev/null
+select public.pos_discount(:sol, '8202', :o2, 8, 'Cliente frecuente') \g /dev/null
+reset role;
+select id as i_hokage from public.pos_items where order_id = :o2 and dish_id = :hokage \gset
+set role authenticated;
+select public.pos_void(:sol, '8202', :i_hokage, 'Se acabó el Hokage') \g /dev/null
+select public.pos_pay(:sol, '8202', :o2, '[]'::jsonb, 'REF', false) ->> 'closed' as d10_cerrada2 \gset
+reset role;
+update public.pos_orders set closed_at = timestamp '2027-03-17 20:00' at time zone 'America/Caracas' where id in (:o1, :o2);
+select (select t.discount from public.pos_totals(:o1) t) as d10_aplicado, (select t.discount from public.pos_totals(:o2) t) as d10_aplicado2,
+       (select sum((d ->> 'amount')::numeric) from jsonb_array_elements(public.pos_cash_summary_core(:s1) -> 'discounts') d) as d10_caja,
+       (select sum((d ->> 'amount')::numeric) from jsonb_array_elements(public.pos_session_report(:s1) -> 'discounts') d) as d10_correo_lista,
+       (select sum((d ->> 'discount')::numeric) from jsonb_array_elements(public.pos_session_report(:s1) -> 'orders') d) as d10_correo_pedidos,
+       (public.pos_session_report(:s1) -> 'totals' ->> 'discounts')::numeric as d10_correo_total,
+       (public.kpi_calc(date '2027-03-17', date '2027-03-17') -> 'control' ->> 'descuentos')::numeric as d10_kpi,
+       (public.pos_week_report(date '2027-03-15') -> 'totals' ->> 'discounts')::numeric as d10_semana \gset
+rollback;
+\echo D10 · guardado :d10_guardado · aplicado :d10_aplicado + :d10_aplicado2 · caja :d10_caja · lista del correo :d10_correo_lista · pedidos del correo :d10_correo_pedidos · total del correo :d10_correo_total · indicadores :d10_kpi · semana :d10_semana
+select prueba.ok(:d10_guardado = 10 and :d10_aplicado = 10, 'D10: un descuento mayor que la cuenta se guarda como mucho por el subtotal (Ref 10, sin rechazarlo) y la cuenta queda en Ref 0');
+select prueba.ok(:'d10_alerta' like '%Ref 10,00 (100 %', 'D10: la alerta del descuento grande dice lo que se descontó (Ref 10, el 100 % de la cuenta)');
+select prueba.ok(:'d10_cerrada2'::boolean and :d10_aplicado2 = 5, 'D10: si después se anula un plato y el descuento pasa de la cuenta, se aplica hasta el subtotal (Ref 5) y la cuenta se cierra en Ref 0');
+select prueba.ok(:d10_caja = 15 and :d10_correo_lista = 15 and :d10_correo_pedidos = 15 and :d10_correo_total = 15 and :d10_kpi = 15 and :d10_semana = 15,
+  'D10: la caja, el cierre, el correo (lista, pedidos y total), los indicadores y el resumen semanal dicen lo mismo: Ref 15 descontados (10 + 5)');
+
 -- ============================================================================ D11
 -- El Excel del contador contaba como pedidos los premios de las misiones (Ref 0); Gestión › Ventas, Inicio y el cierre no.
 -- Día de prueba: 14/4/2027, con un pedido normal y un premio.
