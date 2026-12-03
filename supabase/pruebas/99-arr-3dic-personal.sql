@@ -43,7 +43,7 @@ delete from public.mis_dia where fecha = :'hoy';
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
 \if :hay_caja
-select public.pos_cash_close(:rin, '8104', '{"efectivo_usd": 0}'::jsonb, '') \g /dev/null
+select public.pos_cash_close(:rin, '8104', prueba.conteo(), '') \g /dev/null
 \endif
 reset role;
 delete from public.mis_pendientes;
@@ -66,7 +66,7 @@ reset role;
 select total as t1 from public.pos_totals(:o1) \gset
 set role authenticated;
 select public.pos_pay(:sol, '8103', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t1, 'device', 'Caja')), 'REF', false, false) \g /dev/null
-select public.pos_cash_close(:sol, '8103', jsonb_build_object('efectivo_usd', :t1), '') \g /dev/null
+select public.pos_cash_close(:sol, '8103', prueba.conteo(jsonb_build_object('efectivo_usd', :t1)), '') \g /dev/null
 -- (su tablet pregunta por su estado: lo pendiente de un día que no terminó espera al último cierre)
 select public.mis_estado(:mei, '8101') \g /dev/null
 reset role;
@@ -85,7 +85,7 @@ select total as t2 from public.pos_totals(:o2) \gset
 update public.wa_settings set hours = '{}';
 set role authenticated;
 select public.pos_pay(:sol, '8103', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t2, 'device', 'Caja')), 'REF', false, false) \g /dev/null
-select public.pos_cash_close(:sol, '8103', jsonb_build_object('efectivo_usd', :t2), '') \g /dev/null
+select public.pos_cash_close(:sol, '8103', prueba.conteo(jsonb_build_object('efectivo_usd', :t2)), '') \g /dev/null
 reset role;
 select coalesce(string_agg(public.pos_emp_name(employee_id), ' y ' order by at), 'nadie') as ganadoras
 from public.mis_logros where fecha = :'hoy' and nivel = 3 and employee_id in (:mei, :nami) \gset
@@ -105,7 +105,7 @@ reset role;
 select total as t3 from public.pos_totals(:o3) \gset
 set role authenticated;
 select public.pos_pay(:sol, '8103', :o3, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t3, 'device', 'Caja')), 'REF', false, false) \g /dev/null
-select public.pos_cash_close(:sol, '8103', jsonb_build_object('efectivo_usd', :t3), '') \g /dev/null
+select public.pos_cash_close(:sol, '8103', prueba.conteo(jsonb_build_object('efectivo_usd', :t3)), '') \g /dev/null
 reset role;
 select prueba.ok((select count(*) from public.mis_logros where fecha = :'hoy' and nivel = 3 and employee_id in (:mei, :nami)) = 1
   and public.mis_venta_dia(:mei, :'hoy') > public.mis_venta_dia(:nami, :'hoy'),
@@ -122,7 +122,9 @@ rollback;
 
 -- ================================================================ P2: el cierre cuadrado pide contar todo lo que tenía dinero esperado
 -- La misión de la cajera miraba solo los métodos contados: cerrando con Zelle en 0 y el efectivo «sin contar» (la tablet lo
--- deja con un «¿Seguir así?»), la diferencia contada era 0 y la ganaba.
+-- deja con un «¿Seguir así?»), la diferencia contada era 0 y la ganaba. Con el conteo obligatorio (Edgar, 3/12) la caja ya no
+-- cierra sin el efectivo, el punto de débito y el pago móvil; queda Zelle, Binance, PayPal o el punto de crédito con dinero
+-- esperado y sin contar.
 begin;
 insert into public.staff (email, role) values ('tablet@prueba.test', 'sala') on conflict do nothing;
 update public.employees set juega_misiones = false;          -- solo juegan las de esta prueba
@@ -143,12 +145,12 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
 -- (la caja que dejaron otras pruebas la cierra otra cajera)
 \if :hay_caja
-select public.pos_cash_close(:rin, '8204', '{"efectivo_usd": 0}'::jsonb, '') \g /dev/null
+select public.pos_cash_close(:rin, '8204', prueba.conteo(), '') \g /dev/null
 \endif
 reset role;
 insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos)
 values (:'hoy', 'cajeras', 2, 'Cierre de caja con diferencia menor a Ref 1', 'cierre_cuadrado', '{"monto": 1}', 2);
--- Una venta de Ref 30 en efectivo; la cajera cierra contando solo Zelle (en 0)
+-- Una venta de Ref 30 por Zelle; la cajera cierra contando lo obligatorio (todo en 0) pero no Zelle
 set role authenticated;
 select public.pos_cash_open(:sol, '8203', 0, 0) \g /dev/null
 select public.pos_open(:mei, '8201', null, 'P2') as o1 \gset
@@ -157,12 +159,12 @@ select public.pos_send(:mei, '8201', :o1) \g /dev/null
 reset role;
 select total as t1 from public.pos_totals(:o1) \gset
 set role authenticated;
-select public.pos_pay(:sol, '8203', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t1, 'device', 'Caja')), 'REF', false, false) \g /dev/null
-select public.pos_cash_close(:sol, '8203', '{"zelle": 0}'::jsonb, '') \g /dev/null
+select public.pos_pay(:sol, '8203', :o1, jsonb_build_array(jsonb_build_object('method', 'zelle', 'amount', :t1, 'device', 'Caja')), 'REF', false, false) \g /dev/null
+select public.pos_cash_close(:sol, '8203', prueba.conteo(), '') \g /dev/null
 reset role;
 select prueba.ok(not exists (select 1 from public.mis_logros where employee_id = :sol and fecha = :'hoy' and nivel = 2)
   and (public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1}') ->> 'actual')::int = 0,
-  'P2: cerrar sin contar el efectivo (Ref ' || :t1 || ' esperado) no cumple «Cierre de caja con diferencia menor a Ref 1» (antes la ganaba)');
+  'P2: cerrar sin contar Zelle (Ref ' || :t1 || ' esperado) no cumple «Cierre de caja con diferencia menor a Ref 1» (antes la ganaba)');
 -- Otra caja el mismo día: ahora cuenta el efectivo (y Zelle, sin movimiento, puede quedar sin contar)
 set role authenticated;
 select public.pos_cash_open(:sol, '8203', 0, 0) \g /dev/null
@@ -173,7 +175,7 @@ reset role;
 select total as t2 from public.pos_totals(:o2) \gset
 set role authenticated;
 select public.pos_pay(:sol, '8203', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t2, 'device', 'Caja')), 'REF', false, false) \g /dev/null
-select public.pos_cash_close(:sol, '8203', jsonb_build_object('efectivo_usd', :t2::numeric + 0.5), '') \g /dev/null
+select public.pos_cash_close(:sol, '8203', prueba.conteo(jsonb_build_object('efectivo_usd', :t2::numeric + 0.5)), '') \g /dev/null
 reset role;
 select prueba.ok(exists (select 1 from public.mis_logros where employee_id = :sol and fecha = :'hoy' and nivel = 2),
   'P2: contando el efectivo (Ref 0,50 de diferencia) sí la cumple');
