@@ -414,7 +414,9 @@ function sembrarMesas() {
     ok(!!FALSO_MIS, "Mi perfil: están las funciones falsas de misiones de recorrido-shibu.js");
     for (const [w, h] of [[601, 962], [390, 844]]) {
       const k = w + "×" + h, f = await nueva(w, h, FALSO_PERFIL), tablet = w > 600;
-      const seccion = async (t, modo) => { await f.evaluate(([t, m]) => { if (m) VM.modo = m; document.querySelector('#perfilLado [data-hub="' + t + '"]').click(); }, [t, modo]); await f.waitForTimeout(600); };
+      // Se mide con las letras ya cargadas (Poppins): lo que se ve en la tablet, no el primer dibujo con la letra de reemplazo
+      const letras = async () => { await f.evaluate(() => document.fonts.ready.then(() => true)); await f.waitForTimeout(100); };
+      const seccion = async (t, modo) => { await f.evaluate(([t, m]) => { if (m) VM.modo = m; document.querySelector('#perfilLado [data-hub="' + t + '"]').click(); }, [t, modo]); await f.waitForTimeout(600); await letras(); };
       await paso("Mi perfil " + k, async () => {
         await f.goto("http://localhost:8941/pos.html");
         await f.fill("#devEmail", "a@b.c"); await f.fill("#devPass", "x"); await f.click("#device button");
@@ -424,7 +426,7 @@ function sembrarMesas() {
         await f.waitForSelector("#shibuDlg[open]", { timeout: 6000 }).catch(() => {});
         if (await vis(f, "#shibuDlg")) await f.evaluate(() => document.getElementById("shibuOk").click());
         await f.waitForTimeout(300);
-        await f.evaluate(() => document.getElementById("btnShibu").click()); await f.waitForSelector("#perfilDlg[open]"); await f.waitForTimeout(700);
+        await f.evaluate(() => document.getElementById("btnShibu").click()); await f.waitForSelector("#perfilDlg[open]"); await f.waitForTimeout(700); await letras();
         // p3) «Cerrar» fuera del carnet y de su marco (el de bronce va 6 px por fuera)
         const c3 = await f.evaluate(() => { const c = document.querySelector("#perfilLado .carnet").getBoundingClientRect(), x = document.getElementById("perfilClose").getBoundingClientRect(), m = 6;
           return { toca: x.left < c.right + m && x.right > c.left - m && x.top < c.bottom + m && x.bottom > c.top - m, aire: Math.round(x.left - c.right - m) }; });

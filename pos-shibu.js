@@ -577,7 +577,10 @@ function shibuHubLado() {
   // En el teléfono las secciones van en una tira que se desliza: la elegida queda a la vista
   var nav = document.querySelector("#perfilLado .hub-nav"), on = nav && nav.querySelector(".hub-tab.on");
   if (on && nav.scrollWidth > nav.clientWidth + 1) nav.scrollLeft = Math.max(0, on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2);
-  if (nav) { shibuHubNavBordes(nav); nav.addEventListener("scroll", function () { shibuHubNavBordes(nav); }, { passive: true }); }
+  if (nav) {
+    shibuHubNavBordes(nav); nav.addEventListener("scroll", function () { shibuHubNavBordes(nav); }, { passive: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (nav.isConnected) shibuHubNavBordes(nav); });
+  }
 }
 // Edgar, 2/12: arreglos de Mi perfil (2). Si la tira no cabe y se desliza, el borde por donde siguen más secciones se
 // desvanece (shibu.css): así se ve que hay más y ninguna queda cortada sin aviso
@@ -648,6 +651,7 @@ function shibuHubPanel(soloSiCambio) {
   p.innerHTML = tab === "hoy" ? shibuHubHoy(e) : tab === "ventas" ? shibuHubVentas() : shibuHubTop(e);
   p.scrollTop = y;
   if (tab === "hoy") shibuLlena(p);
+  if (tab === "top") { shibuOlimpoAjusta(p); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { shibuOlimpoAjusta(p); }); }
 }
 function shibuHubCab(titulo, sub) {
   return '<div class="hub-cab"><h2>' + titulo + "</h2>" + (sub ? "<p>" + sub + "</p>" : "") + "</div>";
@@ -876,8 +880,23 @@ var SHIBU_PODIO = {
   2: { x: 180, w: 116, top: 298, ped: [266, 40, 32], tai: 1.05, num: [349, 28], nom: [373, 13], pts: [395, 15], emp: 12 },
   3: { x: 424, w: 116, top: 320, ped: [290, 40, 30], tai: 0.95, num: [360, 22], nom: [378, 12], pts: [397, 15], emp: 11 }
 };
-// La letra de los puntos baja si el texto no cabe en su escalón (con empate, «20 PTS CADA UNA», o puntos de 3 cifras)
+// La letra de los puntos baja si el texto no cabe en su escalón (con empate, «20 PTS CADA UNA», o puntos de 3 cifras). Primero
+// se calcula a ojo; ya dibujado, shibuOlimpoAjusta lo mide de verdad: el ancho de las letras cambia con la pantalla (con las
+// letras ajustadas al píxel salen hasta un 7 % más anchas) y así nunca se salen del escalón ni de la placa
 function shibuPtsTam(txt, b, empate) { return Math.min(b.pts[1], Math.floor((b.w - 12) / ((empate ? 0.64 : 0.56) * txt.length) * 2) / 2); }
+function shibuOlimpoAjusta(cont) {
+  var s = cont && cont.querySelector("svg.olimpo"); if (!s) return;
+  [].forEach.call(s.querySelectorAll(".ol-pts[data-max]"), function (t) {
+    var max = Number(t.getAttribute("data-max")), fs = Number(t.getAttribute("data-fs")), antes = t.style.fontSize;
+    t.style.fontSize = fs + "px";
+    var w = t.getComputedTextLength();
+    if (!(w > 0)) { t.style.fontSize = antes; return; }   // (sin dibujar todavía: queda el tamaño calculado)
+    fs = Math.min(fs, Math.floor(fs * max / w * 2) / 2); t.style.fontSize = fs + "px";
+    for (var i = 0; i < 6 && t.getComputedTextLength() > max; i++) { fs -= 0.5; t.style.fontSize = fs + "px"; }
+  });
+  var tx = s.querySelector(".ol-placa .ol-premio"), r = tx && tx.previousElementSibling, pw = tx ? Math.ceil(tx.getComputedTextLength()) + 24 : 0;
+  if (r && pw > 24) { r.setAttribute("x", Number(tx.getAttribute("x")) - pw / 2); r.setAttribute("width", pw); }
+}
 function shibuOlimpo(e) {
   var r = e.ranking;
   if (!r) return "";   // una base que todavía no manda el ranking
@@ -921,7 +940,8 @@ function shibuOlimpo(e) {
       '<text class="ol-num' + (empate ? " empate" : "") + '" x="' + cx + '" y="' + b.num[0] + '" text-anchor="middle" style="font-size:' + (empate ? b.emp : b.num[1]) + 'px">' +
         (empate ? p + ".ª (EMPATE)" : SHIBU_ROMANO[p]) + "</text>" +
       '<text class="ol-nombre" x="' + cx + '" y="' + b.nom[0] + '" text-anchor="middle" style="font-size:' + (empate ? b.nom[1] - 1 : b.nom[1]) + 'px">' + esc(nom) + "</text>" +
-      (q ? '<text class="ol-pts" x="' + cx + '" y="' + b.pts[0] + '" text-anchor="middle" style="font-size:' + shibuPtsTam(pts, b, empate) + 'px">' + pts + "</text>" : "");
+      (q ? '<text class="ol-pts" x="' + cx + '" y="' + b.pts[0] + '" text-anchor="middle" data-max="' + (w - 12) + '" data-fs="' + b.pts[1] + '" style="font-size:' +
+        shibuPtsTam(pts, b, empate) + 'px">' + pts + "</text>" : "");
     // El premio de la 1.ª, en su placa de oro al pie del podio (sobre el piso de mármol, debajo de su escalón)
     if (p === 1 && premios[0]) {
       var premio = "+" + premios[0] + " AL CERRAR EL MES", pw = Math.round(premio.length * 9.3) + 22;
