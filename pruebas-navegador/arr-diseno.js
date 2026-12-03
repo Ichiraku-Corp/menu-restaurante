@@ -2,7 +2,9 @@
 // en la tablet, el mapa con las 20 mesas (d1) y lo urgente resaltado (d6), el pedido entero a la vista (d2), el cobro en una
 // ventana ancha (d4), «Listo en cocina» sin tapar botones (d7), la caja a pantalla completa (d11), un mismo «× Cerrar» (d14) y
 // el texto chico sobre rosa legible (d15); en Gestión, lo que pide acción arriba (d5) e interruptores grandes (d10).
-// La ventanita del plato (d9) y el PIN de pie (d17) están en recorrido-extras.js. Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
+// La ventanita del plato (d9) y el PIN de pie (d17) están en recorrido-extras.js. Mi perfil (Edgar, 2/12) en la tablet de pie
+// y el teléfono: la expendedora entera (p1), la tira de secciones con margen (p2), «Cerrar» fuera del carnet (p3), la inicial
+// con aire (p4), los atajos de «Hoy» sin hueco (p5) y el podio legible (p6). Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
 const { medirContraste } = require("./contraste");
@@ -18,6 +20,9 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
 const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
 const FALSO_POS = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8");
 const FALSO_GES = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "gestion-falso.js"), "utf8");
+// Mi perfil: con las funciones falsas de misiones y tienda de recorrido-shibu.js (2.ª del Top maid, nivel 1 con marco de bronce)
+const FALSO_MIS = (fs.readFileSync(path.join(__dirname, "recorrido-shibu.js"), "utf8").match(/const FALSO_MIS=`([\s\S]*?)`;\n/) || [])[1] || "";
+const FALSO_PERFIL = FALSO_POS + "\n" + FALSO_MIS;
 const ROSA_OSCURO = "rgb(200, 50, 127)";
 // D12: los errores de Supabase al entrar (como los devuelve supabase-js 2.45) y lo que debe decir la pantalla
 const ERR_ENTRAR = { mala: { name: "AuthApiError", message: "Invalid login credentials", status: 400, code: "invalid_credentials" },
@@ -403,6 +408,79 @@ function sembrarMesas() {
       ok(!v.sonido && !v.full, "D8: y los botones se esconden al minuto");
       await l.context().close();
     });
+
+    // ---------------------------------------------------------------- Mi perfil (Edgar, 2/12: arreglos de Mi perfil), en la tablet de
+    // pie (601×962) y el teléfono (390×844)
+    ok(!!FALSO_MIS, "Mi perfil: están las funciones falsas de misiones de recorrido-shibu.js");
+    for (const [w, h] of [[601, 962], [390, 844]]) {
+      const k = w + "×" + h, f = await nueva(w, h, FALSO_PERFIL), tablet = w > 600;
+      // Se mide con las letras ya cargadas (Poppins): lo que se ve en la tablet, no el primer dibujo con la letra de reemplazo
+      const letras = async () => { await f.evaluate(() => document.fonts.ready.then(() => true)); await f.waitForTimeout(100); };
+      const seccion = async (t, modo) => { await f.evaluate(([t, m]) => { if (m) VM.modo = m; document.querySelector('#perfilLado [data-hub="' + t + '"]').click(); }, [t, modo]); await f.waitForTimeout(600); await letras(); };
+      await paso("Mi perfil " + k, async () => {
+        await f.goto("http://localhost:8941/pos.html");
+        await f.fill("#devEmail", "a@b.c"); await f.fill("#devPass", "x"); await f.click("#device button");
+        for (const c of "1111") await f.click(`#pad [data-k="${c}"]`);
+        await f.waitForSelector("#tablesView:not(.hidden)"); await f.waitForTimeout(300);
+        if (await vis(f, "#annDlg")) await f.keyboard.press("Escape");
+        await f.waitForSelector("#shibuDlg[open]", { timeout: 6000 }).catch(() => {});
+        if (await vis(f, "#shibuDlg")) await f.evaluate(() => document.getElementById("shibuOk").click());
+        await f.waitForTimeout(300);
+        await f.evaluate(() => document.getElementById("btnShibu").click()); await f.waitForSelector("#perfilDlg[open]"); await f.waitForTimeout(700); await letras();
+        // p3) «Cerrar» fuera del carnet y de su marco (el de bronce va 6 px por fuera)
+        const c3 = await f.evaluate(() => { const c = document.querySelector("#perfilLado .carnet").getBoundingClientRect(), x = document.getElementById("perfilClose").getBoundingClientRect(), m = 6;
+          return { toca: x.left < c.right + m && x.right > c.left - m && x.top < c.bottom + m && x.bottom > c.top - m, aire: Math.round(x.left - c.right - m) }; });
+        ok(!c3.toca, "p3: " + k + ": «Cerrar» va fuera del carnet y de su marco (" + c3.aire + " px de aire)");
+        // p4) La inicial con aire: su aro del 2.º puesto (8,5 px por fuera del círculo) no toca el nombre ni el borde del carnet
+        const c4 = await f.evaluate(() => { const a = document.querySelector("#perfilLado .carnet-ava"), ra = a.getBoundingClientRect(), aro = a.classList.contains("p2") ? 8.5 : 0;
+          const rq = document.querySelector("#perfilLado .carnet-quien").getBoundingClientRect(), rc = document.querySelector("#perfilLado .carnet").getBoundingClientRect();
+          return { aro, nombre: Math.round(rq.left - ra.right - aro), borde: Math.round(Math.min(ra.left - aro - rc.left, ra.top - aro - rc.top)) }; });
+        ok(c4.aro && c4.nombre >= 6 && c4.borde >= 4, "p4: " + k + ": la inicial y su aro tienen aire (" + c4.nombre + " px hasta el nombre, " + c4.borde + " px hasta el borde del carnet)");
+        // p2) La tira de secciones: margen a los dos lados; en la tablet caben las cinco enteras; en el teléfono se desliza y
+        // el borde por donde siguen más se desvanece
+        const tira = () => f.evaluate(() => { const nav = document.querySelector("#perfilLado .hub-nav"), n = nav.getBoundingClientRect(), L = [...nav.querySelectorAll(".hub-tab")].map((b) => b.getBoundingClientRect());
+          return { tabs: L.length, enteras: L.filter((r) => r.left >= Math.max(n.left, 0) - 0.5 && r.right <= Math.min(n.right, innerWidth) + 0.5).length, izq: Math.round(L[0].left),
+            der: Math.round(innerWidth - L[L.length - 1].right), desliza: nav.scrollWidth > nav.clientWidth + 1, aviso: ["mas-izq", "mas-der"].filter((c) => nav.classList.contains(c)).join(",") }; });
+        let c2 = await tira();
+        if (tablet) ok(c2.tabs === 5 && c2.enteras === 5 && !c2.desliza && c2.izq >= 8 && c2.der >= 8, "p2: " + k + ": las cinco secciones caben enteras, con margen a los dos lados (" + JSON.stringify(c2) + ")");
+        else {
+          ok(c2.desliza && c2.izq >= 8 && c2.aviso === "mas-der", "p2: " + k + ": la tira empieza con margen y, como se desliza, se desvanece por la derecha (" + JSON.stringify(c2) + ")");
+          await f.evaluate(() => { const n = document.querySelector("#perfilLado .hub-nav"); n.scrollLeft = n.scrollWidth; }); await f.waitForTimeout(300);
+          c2 = await tira();
+          ok(c2.der >= 8 && c2.aviso === "mas-izq", "p2: " + k + ": deslizada hasta el final, «Jugar» queda entera con margen y se desvanece por la izquierda (" + JSON.stringify(c2) + ")");
+        }
+        // p5) Los atajos de «Hoy» llenan sus filas: ninguno queda solo con un hueco al lado
+        const c5 = await f.evaluate(() => { const caja = document.querySelector("#perfilBody .hub-atajos").getBoundingClientRect(), filas = {};
+          [...document.querySelectorAll("#perfilBody .hub-atajo")].forEach((b) => { const r = b.getBoundingClientRect(), y = Math.round(r.top); filas[y] = Math.max(filas[y] || 0, r.right); });
+          return { filas: Object.keys(filas).length, huecos: Object.values(filas).filter((d) => caja.right - d > 2).length }; });
+        ok(c5.huecos === 0, "p5: " + k + ": los atajos de «Hoy» (Expendedora, Cartas y Jugar) llenan sus filas, sin hueco (" + JSON.stringify(c5) + ")");
+        // p6) En la tablet, el premio de la 1.ª y los puntos del podio se leen (unos 12 px en la pantalla; antes, de 7,6 a 9,6) y caben en su lugar
+        await seccion("top");
+        const c6 = await f.evaluate(() => { const s = document.querySelector("#perfilBody svg.olimpo"), e = s.getBoundingClientRect().width / 720;
+          const px = (t) => Math.round(parseFloat(getComputedStyle(t).fontSize) * e * 10) / 10, P = [2, 3, 1];
+          const pts = [...s.querySelectorAll(".ol-pts")], premio = s.querySelector(".ol-placa .ol-premio");
+          return { pts: pts.map(px), premio: premio ? px(premio) : 0, caben: pts.every((t, i) => t.getBBox().width <= SHIBU_PODIO[P[i]].w - 8)
+            && !!premio && premio.getBBox().width <= premio.previousElementSibling.getBBox().width - 8 }; });
+        if (tablet) ok(c6.premio >= 11.5 && Math.min(...c6.pts) >= 11.5 && c6.caben, "p6: " + k + ": «+10 al cerrar el mes» y los puntos del podio se leen y caben (" + JSON.stringify(c6) + ")");
+        else ok(c6.caben, "p6: " + k + ": en el teléfono el premio y los puntos también caben en su lugar (" + JSON.stringify(c6) + ")");
+        // p1) En la tablet de pie la expendedora entra entera: los precios, los nombres y el botón MANTÉN a la vista, sin nada
+        // encima (antes el panel pegado abajo tapaba la segunda fila y cortaba el botón)
+        if (tablet) {
+          await seccion("tienda", "premios");
+          const maquina = () => f.evaluate(() => { const ve = (el) => { const r = el.getBoundingClientRect(); if (r.top < -0.5 || r.left < -0.5 || r.bottom > innerHeight + 0.5 || r.right > innerWidth + 0.5) return false;
+              const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === el || el.contains(t)); };
+            const v = document.querySelector("#perfilBody .vm").getBoundingClientRect(), L = (s) => [...document.querySelectorAll(s)];
+            return { entera: v.top >= 0 && v.left >= 0 && v.bottom <= innerHeight + 0.5 && v.right <= innerWidth + 0.5, boton: ve(document.getElementById("vmComprar")),
+              precios: L("#vmSlots .vm-etiqueta").filter(ve).length + "/" + L("#vmSlots .vm-etiqueta").length, nombres: L("#vmSlots .vm-nombre").filter(ve).length + "/" + L("#vmSlots .vm-nombre").length }; });
+          let c1 = await maquina();
+          ok(c1.entera && c1.boton && c1.precios === "8/8" && c1.nombres === "5/5", "p1: " + k + ": la expendedora entra entera, con los 8 precios, los nombres y el botón MANTÉN a la vista y sin nada encima (" + JSON.stringify(c1) + ")");
+          await f.click('#vmSlots .vm-slot[data-i="1"]'); await f.waitForTimeout(300);
+          c1 = await maquina();
+          ok(c1.boton && c1.precios === "8/8" && await f.isEnabled("#vmComprar"), "p1: " + k + ": con el Taiyaki elegido el botón se prende y sigue a la vista, sin tapar ningún precio (" + JSON.stringify(c1) + ")");
+        }
+      });
+      await f.context().close();
+    }
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.slice(0, 3).join(" | ") : ""));
   await b.close(); srv.close();
