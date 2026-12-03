@@ -2242,6 +2242,31 @@ begin
   return public.pos_cash_summary(s.id);
 end $$;
 
+-- Diferencias de un cierre por método (contado − esperado), en su moneda y en Ref (los métodos en bolívares a la tasa del día del
+-- cierre), en el orden de la caja. Un cierre no cuadra si la suma pasa del límite o si un solo método pasa del límite (auditoría
+-- del 30/11, K5: un faltante en efectivo tapado con bolívares de más en pago móvil): la misma regla para la alerta del cierre, los
+-- indicadores de Gestión › Inicio y el correo del lunes (auditoría del 3/12, D7).
+create or replace function public.pos_cierre_difs(p_session bigint)
+returns table (metodo text, orden int, bs boolean, dif numeric, ref numeric)
+language sql stable security definer set search_path = public as $$
+  select k, coalesce(array_position(array['efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal'], k), 99),
+         k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito'),
+         (s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0),
+         ((s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0))
+           / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then nullif(r.rt, 0) else 1 end
+  from public.pos_sessions s
+  cross join lateral (select coalesce((select x.eur from public.pos_rates x where x.rate_date <= (coalesce(s.closed_at, now()) at time zone 'America/Caracas')::date
+                                       order by x.rate_date desc limit 1), public.pos_rate()) rt) r
+  cross join lateral jsonb_object_keys(case when jsonb_typeof(s.counted) = 'object' then s.counted else '{}'::jsonb end) k
+  where s.id = p_session and k not like '\_%' and jsonb_typeof(s.counted -> k) = 'number'
+$$;
+create or replace function public.pos_cierre_fuera(p_session bigint, p_lim numeric) returns boolean
+language sql stable security definer set search_path = public as $$
+  select abs(coalesce(round(sum(d.ref), 2), 0)) > coalesce(p_lim, 5) or coalesce(bool_or(abs(d.ref) > coalesce(p_lim, 5)), false)
+  from public.pos_cierre_difs(p_session) d
+$$;
+revoke execute on function public.pos_cierre_difs(bigint), public.pos_cierre_fuera(bigint, numeric) from anon, public, authenticated;
+
 create or replace function public.pos_alerts_seen(p_emp bigint, p_pin text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -3178,11 +3203,8 @@ language sql stable security definer set search_path = public as $$
     'sessions', (select coalesce(jsonb_agg(jsonb_build_object('closed_at', closed_at, 'by', public.pos_emp_name(closed_by), 'notes', notes,
                    'diffs', diffs, 'diff_ref', diff_ref) order by closed_at), '[]'::jsonb)
                  from (select s.closed_at, s.closed_by, s.notes,
-                         coalesce((select jsonb_object_agg(k, round((s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0), 2))
-                                   from jsonb_object_keys(s.counted) k where k <> '_inv' and jsonb_typeof(s.counted -> k) = 'number'), '{}'::jsonb) diffs,
-                         coalesce((select round(sum(((s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0))
-                                   / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then s.rate else 1 end), 2)
-                                   from jsonb_object_keys(s.counted) k where k <> '_inv' and jsonb_typeof(s.counted -> k) = 'number'), 0) diff_ref
+                         coalesce((select jsonb_object_agg(d.metodo, round(d.dif, 2)) from public.pos_cierre_difs(s.id) d), '{}'::jsonb) diffs,
+                         coalesce((select round(sum(d.ref), 2) from public.pos_cierre_difs(s.id) d), 0) diff_ref
                        from ses s) x),
     'rate', public.pos_rate()
   )

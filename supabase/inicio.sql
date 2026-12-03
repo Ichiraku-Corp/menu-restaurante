@@ -167,9 +167,10 @@ begin
       'anulados', k.anulados_n, 'anulados_monto', round(k.anulados_monto, 2),
       'cierres', (select count(*) from public.pos_sessions ps where ps.status = 'cerrada'
                    and (ps.closed_at at time zone 'America/Caracas')::date between p_from and p_to),
+      -- Con la regla de la alerta del cierre: la suma o un solo método pasan del límite (auditoría del 3/12, D7)
       'cierres_fuera', (select count(*) from public.pos_sessions ps where ps.status = 'cerrada'
                          and (ps.closed_at at time zone 'America/Caracas')::date between p_from and p_to
-                         and abs(public.kpi_diferencia_caja(ps.id)) > coalesce(st.alert_cash_diff, 5)),
+                         and public.pos_cierre_fuera(ps.id, coalesce(st.alert_cash_diff, 5))),
       'diferencia', (select round(coalesce(sum(public.kpi_diferencia_caja(ps.id)), 0), 2) from public.pos_sessions ps where ps.status = 'cerrada'
                       and (ps.closed_at at time zone 'America/Caracas')::date between p_from and p_to))
   );
@@ -178,12 +179,7 @@ end $$;
 -- Diferencia de un cierre en Ref (contado − esperado; los métodos en bolívares a la tasa de ese día), como el aviso del cierre
 create or replace function public.kpi_diferencia_caja(p_session bigint) returns numeric
 language sql stable security definer set search_path = public as $$
-  select coalesce(sum(((s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0))
-                      / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito')
-                             then nullif(coalesce((select r.eur from public.pos_rates r where r.rate_date <= (s.closed_at at time zone 'America/Caracas')::date
-                                                   order by r.rate_date desc limit 1), public.pos_rate()), 0) else 1 end), 0)
-  from public.pos_sessions s cross join lateral jsonb_object_keys(coalesce(s.counted, '{}'::jsonb)) k
-  where s.id = p_session and k not like '\_%' and jsonb_typeof(s.counted -> k) = 'number'
+  select coalesce(sum(d.ref), 0) from public.pos_cierre_difs(p_session) d
 $$;
 
 -- Gestión › Inicio: los últimos 7 o 30 días completos (hasta ayer) contra los 7 o 30 anteriores

@@ -43,6 +43,33 @@ $$;
 grant usage on schema prueba to anon, authenticated;
 grant execute on all functions in schema prueba to anon, authenticated;
 
+-- ============================================================================ D7
+-- K5 quedó en la alerta pero no en los indicadores: faltan $50 en la gaveta y sobran Bs 5.000 (Ref 50) en pago móvil. Al dueño le
+-- llega «El cierre de caja no cuadra en Efectivo $, Pago móvil» y ahora Gestión › Inicio y el correo del lunes también lo cuentan
+-- como uno que no cuadra (la misma regla, en una sola función). Un segundo cierre que cuadra no cuenta. Día: 31/3/2027.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 50, 0) as s1 \gset
+select public.pos_cash_close(:sol, '8202', prueba.d3_conteo('{"efectivo_usd": 0, "pago_movil": 5000}'), 'Revisar') \g /dev/null
+select public.pos_cash_open(:sol, '8202', 20, 0) as s2 \gset
+select public.pos_cash_close(:sol, '8202', prueba.d3_conteo('{"efectivo_usd": 20}'), '') \g /dev/null
+reset role;
+select exists (select 1 from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' = 'cierre-' || :s1
+               and data ->> 'titulo' like '%no cuadra en Efectivo $, Pago móvil%') as d7_alerta,
+       not exists (select 1 from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' = 'cierre-' || :s2) as d7_sin_alerta2 \gset
+update public.pos_sessions set closed_at = timestamp '2027-03-31 23:00' at time zone 'America/Caracas' where id = :s1;
+update public.pos_sessions set closed_at = timestamp '2027-03-31 23:30' at time zone 'America/Caracas' where id = :s2;
+select (public.kpi_calc(date '2027-03-31', date '2027-03-31') -> 'control' ->> 'cierres')::int as d7_cierres,
+       (public.kpi_calc(date '2027-03-31', date '2027-03-31') -> 'control' ->> 'cierres_fuera')::int as d7_fuera,
+       (public.kpi_calc(date '2027-03-31', date '2027-03-31') -> 'control' ->> 'diferencia')::numeric as d7_diferencia \gset
+rollback;
+\echo D7 · alerta enviada: :d7_alerta · indicadores: :d7_fuera de :d7_cierres cierres no cuadran (diferencia total Ref :d7_diferencia)
+select prueba.ok(:'d7_alerta'::boolean and :'d7_sin_alerta2'::boolean, 'D7: la alerta sale para el cierre que no cuadra por método y no para el que cuadra');
+select prueba.ok(:d7_cierres = 2 and :d7_fuera = 1 and :d7_diferencia = 0,
+  'D7: el cierre al que le faltan $50 en efectivo (aunque sobren Ref 50 en pago móvil) cuenta como «no cuadra» en los indicadores, igual que en la alerta (1 de 2; la suma da Ref 0)');
+
 -- ============================================================================ D10
 -- Descuento mayor que la cuenta (la cajera escribe el total con servicio para regalarla: Ref 11 en una cuenta de Ref 10 + 1): se
 -- guarda como mucho el subtotal (Ref 10, sin rechazarlo) y en todas partes sale lo que de verdad se descontó. También si después
