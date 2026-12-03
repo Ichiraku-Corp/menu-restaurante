@@ -2719,27 +2719,47 @@ end $$;
 
 -- Empareja los pagos anotados a mano con lo que de verdad llegó: misma plataforma y monto, en dólares (USD, USDT o USDC), y la
 -- referencia si se escribió; si no, el pago recibido más cercano en hora (12 h antes a 6 h después).
+-- Auditoría del 3/12 (D8): primero los cobros cuya referencia coincide con un pago recibido (en cualquier orden) y después los
+-- demás por monto y hora; un pago recibido cuya referencia está escrita en otro cobro pendiente nunca se le da a un cobro sin
+-- esa referencia. Antes se recorría del cobro más viejo al más nuevo y un Binance de $10 sin referencia se quedaba con el pago
+-- que traía la referencia de otro cobro de $10 (el bueno quedaba «sin confirmar»).
+-- Una referencia cuenta con 4 caracteres o más (se puede escribir a medias: los últimos caracteres del número).
+create or replace function public.pos_ref_coincide(p_ref text, p_tx text) returns boolean
+language sql immutable set search_path = public as $$
+  select length(trim(coalesce(p_ref, ''))) >= 4 and coalesce(p_tx, '') <> ''
+     and (position(lower(trim(p_ref)) in lower(p_tx)) > 0 or position(lower(p_tx) in lower(trim(p_ref))) > 0)
+$$;
+revoke execute on function public.pos_ref_coincide(text, text) from anon, public, authenticated;
 create or replace function public.pos_match_incoming() returns int
 language plpgsql security definer set search_path = public as $$
-declare p record; i record; n int := 0;
+declare p record; i record; n int := 0; paso int;
 begin
   -- También lo confirmado a mano (dueño, 29/11): al aparecer el pago de verdad deja de salir como «confirmado a mano».
-  for p in select * from public.pos_payments
-           where method in ('binance', 'paypal') and amount > 0 and incoming_id is null and (verified_at is null or verified_how like 'manual%')
-             and created_at > now() - interval '4 days' order by created_at loop
-    select x.* into i from public.pos_incoming x
-    where x.source = p.method and x.payment_id is null and not x.ignored and abs(x.amount - p.amount) < 0.01
-      and upper(trim(x.currency)) in ('USD', 'USDT', 'USDC')   -- solo dólares (revisión del 25/11: 55 DOGE comprobaba «Binance 55»)
-      and x.received_at between p.created_at - interval '12 hours' and p.created_at + interval '6 hours'
-    order by (p.reference <> '' and (x.tx_id ilike '%' || p.reference || '%' or p.reference ilike '%' || x.tx_id || '%')) desc,
-             abs(extract(epoch from x.received_at - p.created_at))
-    limit 1;
-    if i.id is not null then
-      update public.pos_incoming set payment_id = p.id where id = i.id;
-      update public.pos_payments set incoming_id = i.id, verified_at = now(), verified_how = 'auto',
-        reference = case when reference = '' then left(i.tx_id, 40) else reference end where id = p.id;
-      n := n + 1;
-    end if;
+  for paso in 1 .. 2 loop   -- 1: los que coinciden por referencia · 2: los demás, por monto y hora
+    for p in select * from public.pos_payments
+             where method in ('binance', 'paypal') and amount > 0 and incoming_id is null and (verified_at is null or verified_how like 'manual%')
+               and created_at > now() - interval '4 days' and (paso = 2 or length(trim(reference)) >= 4)
+             order by created_at loop
+      select x.* into i from public.pos_incoming x
+      where x.source = p.method and x.payment_id is null and not x.ignored and abs(x.amount - p.amount) < 0.01
+        and upper(trim(x.currency)) in ('USD', 'USDT', 'USDC')   -- solo dólares (revisión del 25/11: 55 DOGE comprobaba «Binance 55»)
+        and x.received_at between p.created_at - interval '12 hours' and p.created_at + interval '6 hours'
+        and (paso = 2 or public.pos_ref_coincide(p.reference, x.tx_id))
+        -- El pago que trae la referencia de otro cobro pendiente es de ese cobro
+        and (public.pos_ref_coincide(p.reference, x.tx_id) or not exists (
+              select 1 from public.pos_payments q
+              where q.id <> p.id and q.method = p.method and q.amount > 0 and q.incoming_id is null
+                and (q.verified_at is null or q.verified_how like 'manual%') and q.created_at > now() - interval '4 days'
+                and public.pos_ref_coincide(q.reference, x.tx_id)))
+      order by public.pos_ref_coincide(p.reference, x.tx_id) desc, abs(extract(epoch from x.received_at - p.created_at))
+      limit 1;
+      if i.id is not null then
+        update public.pos_incoming set payment_id = p.id where id = i.id;
+        update public.pos_payments set incoming_id = i.id, verified_at = now(), verified_how = 'auto',
+          reference = case when reference = '' then left(i.tx_id, 40) else reference end where id = p.id;
+        n := n + 1;
+      end if;
+    end loop;
   end loop;
   return n;
 end $$;

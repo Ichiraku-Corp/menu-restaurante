@@ -70,6 +70,63 @@ select prueba.ok(:'d7_alerta'::boolean and :'d7_sin_alerta2'::boolean, 'D7: la a
 select prueba.ok(:d7_cierres = 2 and :d7_fuera = 1 and :d7_diferencia = 0,
   'D7: el cierre al que le faltan $50 en efectivo (aunque sobren Ref 50 en pago móvil) cuenta como «no cuadra» en los indicadores, igual que en la alerta (1 de 2; la suma da Ref 0)');
 
+-- ============================================================================ D8
+-- Verificación automática de Binance: Nami cobró Binance $10 sin referencia (o anotó Binance un pago que no fue por Binance) y
+-- más tarde Rin cobró otro Binance $10 con la referencia TXAUD3B. Llega UN solo pago a Binance, el TXAUD3B: confirma el cobro de
+-- Rin (el que trae esa referencia) y no el de Nami, aunque el de Nami sea más viejo. Un cobro sin referencia sigue
+-- confirmándose por monto y hora cuando el pago no es de otro cobro (Luz), y una referencia escrita a medias (los últimos
+-- caracteres) también cuenta: el pago de Kai es de Kai aunque Zoe cobró otro $20 sin referencia más cerca de esa hora.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Nami') as oa \gset
+select public.pos_add(:mei, '8201', :oa, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :oa) \g /dev/null
+select public.pos_pay(:sol, '8202', :oa, jsonb_build_array(jsonb_build_object('method', 'binance', 'amount', 10, 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Rin') as ob \gset
+select public.pos_add(:mei, '8201', :ob, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :ob) \g /dev/null
+select public.pos_pay(:sol, '8202', :ob, jsonb_build_array(jsonb_build_object('method', 'binance', 'amount', 10, 'reference', 'TXAUD3B', 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Luz') as oc \gset
+select public.pos_add(:mei, '8201', :oc, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 3))) \g /dev/null
+select public.pos_send(:mei, '8201', :oc) \g /dev/null
+select public.pos_pay(:sol, '8202', :oc, jsonb_build_array(jsonb_build_object('method', 'binance', 'amount', 15, 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Kai') as od \gset
+select public.pos_add(:mei, '8201', :od, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 4))) \g /dev/null
+select public.pos_send(:mei, '8201', :od) \g /dev/null
+select public.pos_pay(:sol, '8202', :od, jsonb_build_array(jsonb_build_object('method', 'binance', 'amount', 20, 'reference', '77KAI2', 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Zoe') as oe \gset
+select public.pos_add(:mei, '8201', :oe, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 4))) \g /dev/null
+select public.pos_send(:mei, '8201', :oe) \g /dev/null
+select public.pos_pay(:sol, '8202', :oe, jsonb_build_array(jsonb_build_object('method', 'binance', 'amount', 20, 'device', 'Caja')), 'REF', false) \g /dev/null
+reset role;
+update public.pos_payments set created_at = now() - interval '40 minutes' where order_id = :oa;
+update public.pos_payments set created_at = now() - interval '10 minutes' where order_id = :ob;
+update public.pos_payments set created_at = now() - interval '30 minutes' where order_id = :oc;
+update public.pos_payments set created_at = now() - interval '20 minutes' where order_id = :od;
+update public.pos_payments set created_at = now() - interval '26 minutes' where order_id = :oe;
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false) \g /dev/null
+select public.pos_incoming_push(jsonb_build_array(
+  jsonb_build_object('source', 'binance', 'tx_id', 'TXAUD3B', 'amount', 10, 'currency', 'USDT', 'payer', 'Rin', 'received_at', now() - interval '8 minutes'),
+  jsonb_build_object('source', 'binance', 'tx_id', 'TXLUZ15', 'amount', 15, 'currency', 'USDT', 'payer', 'Luz', 'received_at', now() - interval '29 minutes'),
+  -- el de Kai llega a una hora más cerca del cobro de Zoe (sin referencia): la referencia escrita a medias lo une al de Kai
+  jsonb_build_object('source', 'binance', 'tx_id', 'M8877KAI2', 'amount', 20, 'currency', 'USDT', 'payer', 'Kai', 'received_at', now() - interval '25 minutes'))) \g /dev/null
+reset role;
+select (select verified_at is not null and incoming_id = (select id from public.pos_incoming where tx_id = 'TXAUD3B') from public.pos_payments where order_id = :ob and method = 'binance') as d8_rin,
+       (select verified_at is null and incoming_id is null from public.pos_payments where order_id = :oa and method = 'binance') as d8_nami,
+       (select verified_how = 'auto' and incoming_id = (select id from public.pos_incoming where tx_id = 'TXLUZ15') from public.pos_payments where order_id = :oc and method = 'binance') as d8_luz,
+       (select verified_how = 'auto' and incoming_id = (select id from public.pos_incoming where tx_id = 'M8877KAI2') from public.pos_payments where order_id = :od and method = 'binance') as d8_kai,
+       (select verified_at is null from public.pos_payments where order_id = :oe and method = 'binance') as d8_zoe \gset
+rollback;
+select prueba.ok(:'d8_rin'::boolean and :'d8_nami'::boolean,
+  'D8: el pago que llegó a Binance con la referencia TXAUD3B confirma el cobro que tiene esa referencia (Rin), no otro del mismo monto más viejo (Nami)');
+select prueba.ok(:'d8_luz'::boolean, 'D8: un cobro sin referencia se sigue confirmando por monto y hora cuando el pago no es de otro cobro');
+select prueba.ok(:'d8_kai'::boolean and :'d8_zoe'::boolean,
+  'D8: una referencia escrita a medias (los últimos caracteres) también une el cobro con su pago, aunque otro cobro sin referencia esté más cerca en hora');
+
 -- ============================================================================ D10
 -- Descuento mayor que la cuenta (la cajera escribe el total con servicio para regalarla: Ref 11 en una cuenta de Ref 10 + 1): se
 -- guarda como mucho el subtotal (Ref 10, sin rechazarlo) y en todas partes sale lo que de verdad se descontó. También si después
