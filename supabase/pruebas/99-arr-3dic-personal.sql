@@ -1,6 +1,7 @@
 -- Arreglos de la auditoría del 3/12 (personal, juegos e inventario: docs/auditoria-3-12-personal.md), aprobados por Edgar.
 -- Cada sección reproduce un hallazgo (como 98-hallazgos-personal.sql de la rama de la auditoría) y comprueba el arreglo.
 -- Cada una va en su propia transacción que se deshace al final.
+--   P1 las misiones del cierre se miden una sola vez por día de turno, con el último cierre (y el Duelo también)
 --   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
 --   P3 un «Salgo a descanso» repetido no cuenta el descanso dos veces
 --   P4 las marcas de asistencia cuentan por día de turno (la salida de las 00:30 es del turno del día anterior)
@@ -11,6 +12,111 @@
 --   P9 pedir un premio en su día libre no le corta la racha
 \set ON_ERROR_STOP 1
 \set QUIET 1
+
+-- ================================================================ P1: las misiones del cierre, una sola vez por día de turno
+-- Las misiones que «solo se saben al cerrar la caja» se medían en cada cierre, como si el día hubiera terminado: si la caja
+-- se cerraba a media tarde (cambio de turno) y se volvía a abrir, «Sé quien más vende del día» la ganaba Mei en el primer
+-- cierre y Nami en el segundo. Y el Duelo se resolvía en el primer cierre, con lo vendido hasta esa hora.
+-- Ahora se miden con el último cierre del día: desde media hora antes de la hora de cierre del local (el horario de
+-- Gestión › WhatsApp) o cuando el día de turno ya terminó. Si la caja se reabre, «Sé quien más vende del día» no se vuelve
+-- a dar.
+begin;
+insert into public.staff (email, role) values ('tablet@prueba.test', 'sala') on conflict do nothing;
+update public.employees set juega_misiones = false;          -- solo juegan las de esta prueba
+update public.mis_catalogo set activa = false;               -- el día no sortea otras misiones
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash, juega_misiones) values
+  ('Mei P1', 'Maid nivel 1', false, extensions.crypt('8101', extensions.gen_salt('bf')), true),
+  ('Nami P1', 'Maid nivel 1', false, extensions.crypt('8102', extensions.gen_salt('bf')), true),
+  ('Sol P1', 'Cajera', true, extensions.crypt('8103', extensions.gen_salt('bf')), true),
+  ('Rin P1', 'Cajera', true, extensions.crypt('8104', extensions.gen_salt('bf')), false);
+select (select id from public.employees where name = 'Mei P1') mei, (select id from public.employees where name = 'Nami P1') nami,
+       (select id from public.employees where name = 'Sol P1') sol, (select id from public.employees where name = 'Rin P1') rin,
+       (select id from public.dishes where name = 'Tonkotsu') tonk, public.mis_hoy() hoy,
+       exists (select 1 from public.pos_sessions where status = 'abierta') hay_caja \gset
+update public.pos_orders set status = 'anulada' where status = 'abierta';   -- mesas que dejaron otras pruebas (traban el cierre)
+update public.gestion_settings set report_emails = '';
+update public.wa_settings set hours = '{}';
+delete from public.mis_dia where fecha = :'hoy';
+-- (la caja que dejaron otras pruebas la cierra otra cajera)
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+\if :hay_caja
+select public.pos_cash_close(:rin, '8104', '{"efectivo_usd": 0}'::jsonb, '') \g /dev/null
+\endif
+reset role;
+delete from public.mis_pendientes;
+delete from public.mis_cierres;
+insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos) values (:'hoy', 'meseras', 3, 'Sé quien más vende del día', 'top_ventas', '{}', 3);
+-- El horario del local de hoy cierra dentro de 3 horas: un cierre ahora es a media tarde (un cambio de turno)
+select extract(dow from :'hoy'::date)::int as dow, to_char((now() at time zone 'America/Caracas') + interval '3 hours', 'HH24:MI') as cierra,
+       case when ((now() at time zone 'America/Caracas') + interval '3 hours')::date = :'hoy'::date then '06:00' else '10:00' end as abre \gset
+update public.wa_settings set hours = jsonb_build_object(:'dow', jsonb_build_array(:'abre', :'cierra'));
+-- Mei reta a Nami con el Control de consola antes de empezar
+insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, datos, at)
+values (:mei, 23, 'duelo', 2, :'hoy', :'hoy', jsonb_build_object('rival', :nami), now() - interval '1 hour') returning id as duelo \gset
+-- Turno de la mañana: Mei vende 2 Tonkotsu grandes y la cajera cierra la caja (cambio de turno)
+set role authenticated;
+select public.pos_cash_open(:sol, '8103', 0, 0) \g /dev/null
+select public.pos_open(:mei, '8101', null, 'P1 mañana') as o1 \gset
+select public.pos_add(:mei, '8101', :o1, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8101', :o1) \g /dev/null
+reset role;
+select total as t1 from public.pos_totals(:o1) \gset
+set role authenticated;
+select public.pos_pay(:sol, '8103', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t1, 'device', 'Caja')), 'REF', false, false) \g /dev/null
+select public.pos_cash_close(:sol, '8103', jsonb_build_object('efectivo_usd', :t1), '') \g /dev/null
+-- (su tablet pregunta por su estado: lo pendiente de un día que no terminó espera al último cierre)
+select public.mis_estado(:mei, '8101') \g /dev/null
+reset role;
+select prueba.ok(not exists (select 1 from public.mis_logros where fecha = :'hoy' and employee_id in (:mei, :nami, :sol))
+  and exists (select 1 from public.mis_pendientes where employee_id = :mei and fecha = :'hoy')
+  and not exists (select 1 from public.mis_cierres where fecha = :'hoy') and not (select usado from public.com_compras where id = :duelo),
+  'P1: un cierre a media tarde no mide las misiones del cierre ni resuelve el Duelo (antes Mei ganaba «Sé quien más vende del día» ahí); quedan para el último cierre');
+-- Turno de la tarde: se abre otra caja y Nami vende 4; el local ya cerró y la cajera cierra (el último cierre del día)
+set role authenticated;
+select public.pos_cash_open(:sol, '8103', 0, 0) \g /dev/null
+select public.pos_open(:nami, '8102', null, 'P1 tarde') as o2 \gset
+select public.pos_add(:nami, '8102', :o2, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 4))) \g /dev/null
+select public.pos_send(:nami, '8102', :o2) \g /dev/null
+reset role;
+select total as t2 from public.pos_totals(:o2) \gset
+update public.wa_settings set hours = '{}';
+set role authenticated;
+select public.pos_pay(:sol, '8103', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t2, 'device', 'Caja')), 'REF', false, false) \g /dev/null
+select public.pos_cash_close(:sol, '8103', jsonb_build_object('efectivo_usd', :t2), '') \g /dev/null
+reset role;
+select coalesce(string_agg(public.pos_emp_name(employee_id), ' y ' order by at), 'nadie') as ganadoras
+from public.mis_logros where fecha = :'hoy' and nivel = 3 and employee_id in (:mei, :nami) \gset
+select prueba.ok(exists (select 1 from public.mis_logros where fecha = :'hoy' and nivel = 3 and employee_id = :nami)
+  and not exists (select 1 from public.mis_logros where fecha = :'hoy' and nivel = 3 and employee_id = :mei)
+  and not exists (select 1 from public.mis_pendientes where fecha = :'hoy') and exists (select 1 from public.mis_cierres where fecha = :'hoy'),
+  'P1: con el último cierre del día, «Sé quien más vende del día» la gana solo Nami, la que más vendió en todo el día (antes Mei y Nami): ' || :'ganadoras');
+select prueba.ok((select usado and datos ->> 'resultado' = 'perdio' from public.com_compras where id = :duelo),
+  'P1: el Duelo se resuelve con el último cierre del día, con lo de la tarde (Nami vendió más: Mei pierde el reto)');
+-- La caja se reabre otra vez y Mei vende más que nadie: «Sé quien más vende del día» no se vuelve a dar
+set role authenticated;
+select public.pos_cash_open(:sol, '8103', 0, 0) \g /dev/null
+select public.pos_open(:mei, '8101', null, 'P1 noche') as o3 \gset
+select public.pos_add(:mei, '8101', :o3, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 6))) \g /dev/null
+select public.pos_send(:mei, '8101', :o3) \g /dev/null
+reset role;
+select total as t3 from public.pos_totals(:o3) \gset
+set role authenticated;
+select public.pos_pay(:sol, '8103', :o3, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t3, 'device', 'Caja')), 'REF', false, false) \g /dev/null
+select public.pos_cash_close(:sol, '8103', jsonb_build_object('efectivo_usd', :t3), '') \g /dev/null
+reset role;
+select prueba.ok((select count(*) from public.mis_logros where fecha = :'hoy' and nivel = 3 and employee_id in (:mei, :nami)) = 1
+  and public.mis_venta_dia(:mei, :'hoy') > public.mis_venta_dia(:nami, :'hoy'),
+  'P1: si la caja se reabre después del último cierre, «Sé quien más vende del día» no se le da a una segunda maid');
+-- Cuándo un cierre es el último del día (el martes 1/12/2026 el local abre de 11:30 a 20:30; el viernes 4/12, de 12:00 a 2:00)
+update public.wa_settings set hours = '{"2": ["11:30", "20:30"], "5": ["12:00", "02:00"]}';
+select prueba.ok(not public.mis_cierre_final('2026-12-01', '2026-12-01 15:00-04') and not public.mis_cierre_final('2026-12-01', '2026-12-01 19:59-04')
+  and public.mis_cierre_final('2026-12-01', '2026-12-01 20:00-04') and public.mis_cierre_final('2026-12-01', '2026-12-02 01:00-04')
+  and public.mis_cierre_final('2026-12-01', '2026-12-02 07:00-04')
+  and not public.mis_cierre_final('2026-12-04', '2026-12-04 23:00-04') and public.mis_cierre_final('2026-12-04', '2026-12-05 01:30-04')
+  and public.mis_cierre_final('2026-12-02', '2026-12-02 12:00-04'),
+  'P1: el cierre es el último del día desde media hora antes de la hora de cierre del local (también si cierra pasada la medianoche), cuando el día de turno ya terminó o si ese día no tiene horario');
+rollback;
 
 -- ================================================================ P2: el cierre cuadrado pide contar todo lo que tenía dinero esperado
 -- La misión de la cajera miraba solo los métodos contados: cerrando con Zelle en 0 y el efectivo «sin contar» (la tablet lo
@@ -29,6 +135,7 @@ select (select id from public.employees where name = 'Mei P2') mei, (select id f
        exists (select 1 from public.pos_sessions where status = 'abierta') hay_caja \gset
 update public.pos_orders set status = 'anulada' where status = 'abierta';   -- mesas que dejaron otras pruebas (traban el cierre)
 update public.gestion_settings set report_emails = '';
+update public.wa_settings set hours = '{}';   -- sin horario del local: cada cierre cuenta como el último del día (P1)
 delete from public.mis_dia where fecha = :'hoy';
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null

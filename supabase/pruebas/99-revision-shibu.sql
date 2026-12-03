@@ -108,6 +108,8 @@ select prueba.ok(exists (select 1 from pg_temp.revisadas where emp = :rin),
   'si la revisión de una maid falla al cobrar, la otra que tocó el pedido igual queda revisada');
 update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
 delete from pg_temp.revisadas;
+-- (sin horario del local, el cierre que sigue es el último del día: ahí se revisan las del cierre; auditoría 3/12, P1)
+update public.wa_settings set hours = '{}';
 delete from public.mis_pendientes where fecha = :'hoy';
 insert into public.pos_sessions (opened_by, status) values (:rin, 'abierta') returning id as ses \gset
 update public.pos_sessions set status = 'cerrada', closed_at = now(), closed_by = :rin, notes = '' where id = :ses;

@@ -672,19 +672,55 @@ begin
   return true;
 end $$;
 
--- Las misiones del final del día que el cierre de caja no alcanzó a revisar (tiene un tope de tiempo): las revisa la
--- tablet de cada maid la próxima vez que pregunta por su estado
+-- Las misiones del final del día que el cierre de caja no alcanzó a revisar (tiene un tope de tiempo) o que esperan el
+-- último cierre del día: las revisa la tablet de cada maid la próxima vez que pregunta por su estado, cuando su día ya
+-- tuvo su último cierre o ya terminó (mis_dia_cerrado)
 create table if not exists public.mis_pendientes (
   employee_id bigint not null references public.employees(id) on delete cascade,
   fecha       date not null,
   creada      timestamptz not null default now(),
   primary key (employee_id, fecha)
 );
+
+-- Las misiones del cierre (y el Duelo) se miden una sola vez por día de turno, con el último cierre de caja del día (Edgar,
+-- 3/12; auditoría 3/12, P1). Antes se medían en cada cierre, como si el día hubiera terminado: si la caja se cerraba a
+-- media tarde (un cambio de turno) y se volvía a abrir, «Sé quien más vende del día» la ganaba una maid en el primer
+-- cierre y otra en el segundo, y las demás se daban con lo vendido hasta media tarde.
+-- Los días de turno que ya tuvieron su último cierre:
+create table if not exists public.mis_cierres (
+  fecha date primary key,
+  at    timestamptz not null default now());
+alter table public.mis_cierres enable row level security;
+-- ¿Este cierre de caja (a la hora p_at) es el último del día de turno p_fecha? Sí desde media hora antes de la hora de cierre
+-- del local (el horario de Gestión › WhatsApp; si cierra pasada la medianoche, la del día siguiente), cuando el día de
+-- turno ya terminó o si ese día no tiene horario. Un cierre antes de eso (un cambio de turno) deja las misiones del cierre
+-- para el último cierre del día o, si no lo hay, para el día siguiente.
+create or replace function public.mis_cierre_final(p_fecha date, p_at timestamptz default now()) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare h jsonb; abre time; cierra time;
+begin
+  if public.pos_dia_turno(p_at) > p_fecha then return true; end if;
+  select s.hours -> extract(dow from p_fecha)::int::text into h from public.wa_settings s where s.id = 1;
+  if h is null or jsonb_typeof(h) <> 'array' or coalesce(jsonb_typeof(h -> 1), '') <> 'string' then return true; end if;
+  begin
+    abre := coalesce((h ->> 0)::time, time '00:00'); cierra := (h ->> 1)::time;
+  exception when others then return true;   -- un horario mal escrito: como antes, cada cierre cuenta
+  end;
+  return p_at >= ((p_fecha + case when cierra <= abre then 1 else 0 end) + cierra) at time zone 'America/Caracas' - interval '30 minutes';
+end $$;
+-- ¿Ya se pueden medir las misiones del cierre de ese día de turno? Cuando el día ya terminó, o cuando ya tuvo su último
+-- cierre y no quedó otra caja abierta de ese día
+create or replace function public.mis_dia_cerrado(p_fecha date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_fecha < public.mis_hoy()
+      or (exists (select 1 from public.mis_cierres c where c.fecha = p_fecha)
+          and not exists (select 1 from public.pos_sessions s where s.status = 'abierta' and public.pos_dia_turno(s.opened_at) = p_fecha)) $$;
+
 create or replace function public.mis_pendientes_revisar(p_emp bigint) returns void
 language plpgsql security definer set search_path = public as $$
 declare pf date;
 begin
-  for pf in select fecha from public.mis_pendientes where employee_id = p_emp order by fecha limit 3 loop
+  for pf in select fecha from public.mis_pendientes where employee_id = p_emp and public.mis_dia_cerrado(fecha) order by fecha limit 3 loop
     if public.mis_revisar(p_emp, pf, true) >= 0 then delete from public.mis_pendientes where employee_id = p_emp and fecha = pf; end if;
   end loop;
 end $$;
@@ -711,6 +747,9 @@ begin
     if exists (select 1 from public.mis_logros where employee_id = p_emp and fecha = p_fecha and nivel = d.slot) then continue; end if;
     if public.mis_tipo_opinion(d.tipo) then continue; end if;   -- las de opiniones no dan puntos (en pausa, i17)
     if public.mis_tipo_cierre(d.tipo) and not p_cierre then continue; end if;
+    -- «Sé quien más vende del día» se da a una sola por día: si la caja se reabre después del último cierre, no se le
+    -- vuelve a dar a otra (P1)
+    if d.tipo = 'top_ventas' and public.mis_top_ventas_dado(p_fecha, p_emp) then continue; end if;
     if (d.tipo like 'equipo_%' or public.mis_tipo_cierre(d.tipo)) and not public.mis_trabajo(p_emp, p_fecha) then continue; end if;
     r := public.mis_medir_seguro(p_emp, p_fecha, d.tipo, d.params);
     if (r ->> 'actual')::numeric >= (r ->> 'meta')::numeric then
@@ -759,30 +798,37 @@ drop trigger if exists mis_tras_cobro on public.pos_orders;
 create trigger mis_tras_cobro after update of status on public.pos_orders
   for each row when (new.status = 'cobrada' and old.status is distinct from 'cobrada') execute function public.mis_tras_cobro();
 
--- Al cerrar la caja: se miden las misiones del final del día para todas las que trabajaron. Nunca frena el cierre:
--- no espera candados y tiene un tope de 2 segundos; las que no alcance quedan pendientes y las revisa su tablet.
+-- Al cerrar la caja: si es el último cierre del día de turno (mis_cierre_final), se miden las misiones del final del día
+-- para todas las que trabajaron y se resuelve el Duelo; si no (un cambio de turno), quedan pendientes para el último
+-- cierre (P1). También se miden las pendientes de días anteriores (ya terminaron). Nunca frena el cierre: no espera
+-- candados y tiene un tope de 2 segundos; las que no alcance quedan pendientes y las revisa su tablet.
 -- Las pendientes se anotan primero y aparte, y cada maid va por su cuenta: si la revisión de una falla, las demás igual
 -- quedan revisadas y la suya la termina su tablet (tercer revisor, 25/11).
 create or replace function public.mis_tras_cierre() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare f date; e bigint; t0 timestamptz := clock_timestamp();
+declare f date; e record; t0 timestamptz := clock_timestamp(); fin boolean;
 begin
   perform set_config('ichiraku.mis_sin_espera', '1', true);
   f := public.pos_dia_turno(new.opened_at);
+  begin fin := public.mis_cierre_final(f, now()); exception when others then fin := true; end;
   begin
     delete from public.mis_pendientes where fecha < f - 7;
     insert into public.mis_pendientes (employee_id, fecha) select id, f from public.employees where public.mis_juega(id) on conflict do nothing;
+    -- (si no es el último, el que se creyó último no lo era: la caja se volvió a abrir ese día)
+    if fin then insert into public.mis_cierres (fecha) values (f) on conflict (fecha) do update set at = now();
+    else delete from public.mis_cierres where fecha = f; end if;
   exception when others then null;
   end;
   begin
-    for e in select employee_id from public.mis_pendientes where fecha = f order by employee_id loop
+    for e in select p.employee_id, p.fecha from public.mis_pendientes p where p.fecha < f or (fin and p.fecha = f) order by p.fecha, p.employee_id loop
       exit when clock_timestamp() - t0 > interval '2 seconds';
       begin
-        if public.mis_revisar(e, f, true) >= 0 then delete from public.mis_pendientes where employee_id = e and fecha = f; end if;
+        if public.mis_revisar(e.employee_id, e.fecha, true) >= 0 then delete from public.mis_pendientes where employee_id = e.employee_id and fecha = e.fecha; end if;
       exception when others then null;
       end;
     end loop;
-    if clock_timestamp() - t0 < interval '2 seconds' then perform public.com_resolver_duelos(f); end if;   -- Duelo amistoso: quién vendió más hoy
+    -- Duelo amistoso: quién vendió más ese día (con el último cierre; si no, al día siguiente, mis_estado)
+    if fin and clock_timestamp() - t0 < interval '2 seconds' then perform public.com_resolver_duelos(f); end if;
   exception when others then null;
   end;
   perform set_config('ichiraku.mis_sin_espera', '', true);
@@ -1205,6 +1251,13 @@ language sql stable security definer set search_path = public as $$
   select p.slot, p.nivel, p.texto, p.tipo, p.params, p.puntos, p.origen
   from public.mis_personal p where p.employee_id = p_emp and p.fecha = p_fecha and p.slot >= 10 and not public.mis_tipo_opinion(p.tipo)
 $$;
+
+-- ¿Otra maid ya ganó ese día una misión «Sé quien más vende del día»? (se da a una sola por día; P1)
+create or replace function public.mis_top_ventas_dado(p_fecha date, p_emp bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.mis_logros l
+                 where l.fecha = p_fecha and l.employee_id <> p_emp
+                   and exists (select 1 from public.com_misiones(l.employee_id, p_fecha) d where d.slot = l.nivel and d.tipo = 'top_ventas')) $$;
 
 -- Misiones que le pueden tocar con un comodín: activas, de su grupo y del tipo de día, que se midan solas, que no sean
 -- de equipo ni rachas, y que no tenga ya ese día. El orden sale de «p_sal» (fijo: siempre las mismas para lo mismo).
@@ -2159,6 +2212,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_ranking_filas(date), public.mis_top_revisar(date),
   public.opinion_atendieron(bigint), public.mis_estrellas_todas(date), public.mis_estrellas(bigint, date),
   public.mis_nivel_de(int), public.mis_estrellas_guardar(bigint[]), public.mis_estrellas_tras_opinion(),
+  public.mis_cierre_final(date, timestamptz), public.mis_dia_cerrado(date), public.mis_top_ventas_dado(date, bigint),
   public.tienda_precio_carta(bigint, text), public.tienda_puntos(bigint), public.tienda_costo(bigint), public.tienda_lunes(date),
   public.tienda_quincena(date), public.tienda_vitrina(date), public.tienda_quedan(bigint, date), public.tienda_gasto_mes(date),
   public.tienda_limites(bigint, date), public.tienda_bloqueo(bigint, date, jsonb, jsonb),
@@ -2181,7 +2235,7 @@ declare t text;
 begin
   foreach t in array array['mis_catalogo', 'mis_dia', 'mis_logros', 'mis_saludos', 'mis_puntos', 'mis_fichas', 'tienda_items', 'tienda_canjes',
                            'jgo_partidas', 'com_catalogo', 'com_compras', 'mis_personal', 'com_avisos', 'mis_top_premios', 'mis_pendientes',
-                           'mis_estrellas_max'] loop
+                           'mis_estrellas_max', 'mis_cierres'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;

@@ -210,6 +210,8 @@ delete from public.mis_puntos where employee_id = :mesera and motivo like 'juego
 update public.pos_items set voided_at = voided_at - interval '3 days' where created_by = :mesera and status = 'anulado' and voided_at > now() - interval '2 days';
 update public.pos_orders set status = 'anulada', void_reason = 'prueba' where status = 'abierta';
 update public.gestion_settings set report_emails = '';
+-- (sin horario del local, este cierre es el último del día: ahí se miden las del cierre; auditoría 3/12, P1)
+update public.wa_settings set hours = '{}';
 set role authenticated;
 select public.pos_cash_close(:caja, '6666', '{}'::jsonb, '');
 reset role;
