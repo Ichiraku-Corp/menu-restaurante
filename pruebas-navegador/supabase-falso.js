@@ -50,7 +50,7 @@
     pos_kitchen_ready:function(a){ var n=0; S.items.forEach(function(i){ var pp=i.extra_de&&S.items.find(function(x){return x.id===i.extra_de;});
       if(a.p_items.indexOf(i.id)>=0||(pp&&a.p_items.indexOf(pp.id)>=0&&pp.sent_at===i.sent_at)){ i.ready_at=a.p_ready?new Date().toISOString():null; i.served_at=null; n++; } }); return n; },
     pos_served:function(a){ auth(a); var n=0; S.items.forEach(function(i){ if(i.order_id===a.p_order&&i.ready_at&&!i.served_at){ i.served_at=new Date().toISOString(); n++; } }); return n; },
-    pos_cash_out:function(a){ auth(a); window.__out=a; (S.outs=S.outs||[]).push({id:++id,method:a.p_method,amount:a.p_amount,reason:a.p_reason,by:'Cajera',at:new Date().toISOString(),anulada:null}); },
+    pos_cash_out:function(a){ auth(a); window.__out=a; (S.outs=S.outs||[]).push({id:++id,method:a.p_method,amount:a.p_amount,reason:a.p_reason,by:'Cajera',at:new Date().toISOString(),anulada:null,adelanto:!!a.p_adelanto_de}); },
     // Auditoría del 30/11, K8: anular una salida con motivo (deja de contar; queda tachada con quién y por qué)
     pos_cash_out_void:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar. Pídele a una cajera autorizada.'};
       var o=(S.outs||[]).find(function(x){return x.id===a.p_payment}); if(!o) throw {message:'Eso no es una salida de caja'}; if(o.anulada) throw {message:'Esa salida ya está anulada'};

@@ -125,9 +125,10 @@ begin
     join public.expenses x on x.kind = 'fijo' and (x.since is null or x.since <= g.d::date)
                           and (x.until is null or x.until >= date_trunc('month', g.d)::date);
   select coalesce(sum(x.amount), 0) into variables from public.expenses x where x.kind <> 'fijo' and x.expense_date between p_from and p_to;
-  -- Salidas de caja (hielo, gas, transporte… lo que salió de la gaveta), como en el Excel del contador
+  -- Salidas de caja (hielo, gas, transporte… lo que salió de la gaveta), como en el Excel del contador. Sin los adelantos de sueldo
+  -- (auditoría del 3/12, D9): ya están dentro de la nómina, que se cuenta con el sueldo completo
   select coalesce(sum(-p.amount_ref), 0) into salidas from public.pos_payments p
-   where p.cash_out_reason <> '' and p.created_at >= t0 and p.created_at < t1;
+   where p.cash_out_reason <> '' and p.tab_employee_id is null and p.created_at >= t0 and p.created_at < t1;
   -- Mermas y faltantes de inventario: por el día del calendario, como en Gestión › Inventario y Ganancia
   select coalesce(sum(abs(m.cost)) filter (where m.kind = 'merma' or (m.kind = 'conteo' and m.delta < 0)), 0) into perdidas
     from public.inventory_movements m where (m.created_at at time zone 'America/Caracas')::date between p_from and p_to;

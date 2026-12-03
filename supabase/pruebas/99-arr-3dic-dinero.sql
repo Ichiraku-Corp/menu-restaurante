@@ -449,6 +449,56 @@ select prueba.ok(:'d8_luz'::boolean, 'D8: un cobro sin referencia se sigue confi
 select prueba.ok(:'d8_kai'::boolean and :'d8_zoe'::boolean,
   'D8: una referencia escrita a medias (los últimos caracteres) también une el cobro con su pago, aunque otro cobro sin referencia esté más cerca en hora');
 
+-- ============================================================================ D9
+-- Adelanto de sueldo que sale de la gaveta: una «Salida de caja · adelanto» que elige a la persona, crea el movimiento en su cuenta
+-- (para descontárselo del bono o de la quincena) y no se resta como gasto en los indicadores, Ganancia ni el Resumen (ya está dentro
+-- de la nómina, que se cuenta con el sueldo completo). En el Excel del contador va en su propia línea. Una salida común (hielo) sí
+-- resta. Anular la salida del adelanto también lo anula en su cuenta. Día: 7/4/2027.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol from prueba.d3_preparar() x \gset
+update public.employees set pay_quincena = 150 where id = :mei;
+select (public.kpi_calc(date '2027-04-07', date '2027-04-07') -> 'costos' ->> 'queda')::numeric as d9_antes \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 100, 0) as s1 \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cash_out(%s, %L, %L, 20, %L, null, %s)', :sol, '8202', 'efectivo_usd', '', 999999)), '') as d9_nadie \gset
+select public.pos_cash_out(:sol, '8202', 'efectivo_usd', 20, '', null, :mei) \g /dev/null
+select public.pos_cash_out(:sol, '8202', 'efectivo_usd', 5, 'Compra de hielo') \g /dev/null
+reset role;
+select id as pago_adelanto, cash_out_reason as d9_motivo from public.pos_payments where session_id = :s1 and tab_employee_id = :mei \gset
+select (select count(*) from public.pos_tab_moves where employee_id = :mei and kind = 'adelanto' and amount_ref = 20 and payment_id = :pago_adelanto) = 1
+         and public.pos_tab_balance(:mei) = 20 as d9_cuenta,
+       (public.pos_cash_summary_core(:s1) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric = -25 as d9_gaveta \gset
+update public.pos_payments set created_at = timestamp '2027-04-07 15:00' at time zone 'America/Caracas' where session_id = :s1 and cash_out_reason <> '';
+update public.pos_tab_moves set created_at = timestamp '2027-04-07 15:00' at time zone 'America/Caracas' where payment_id = :pago_adelanto;
+select (public.kpi_calc(date '2027-04-07', date '2027-04-07') -> 'costos' ->> 'queda')::numeric as d9_despues,
+       (public.kpi_calc(date '2027-04-07', date '2027-04-07') -> 'costos' ->> 'salidas')::numeric as d9_salidas \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \g /dev/null
+select public.gestion_contador(date '2027-04-01') as xl \gset
+reset role;
+select not exists (select 1 from jsonb_array_elements(:'xl'::jsonb -> 'gastos') g where g ->> 'concepto' like 'Adelanto%')
+         and exists (select 1 from jsonb_array_elements(:'xl'::jsonb -> 'gastos') g where g ->> 'concepto' = 'Compra de hielo') as d9_excel_gastos,
+       (select count(*) from jsonb_array_elements(:'xl'::jsonb -> 'adelantos') a where a ->> 'empleado' = 'Mei Arreglo' and (a ->> 'ref')::numeric = 20
+          and a ->> 'como' like 'Salida de caja%') = 1 as d9_excel_adelanto \gset
+-- La cajera se equivocó: anula la salida del adelanto y también se anula en la cuenta de Mei
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_out_void(:sol, '8202', :pago_adelanto, 'Era para el viernes') \g /dev/null
+reset role;
+select public.pos_tab_balance(:mei) = 0 and exists (select 1 from public.pos_tab_moves where payment_id = :pago_adelanto and voided_at is not null)
+         and exists (select 1 from public.pos_tab_moves where employee_id = :mei and kind = 'anulacion' and amount_ref = -20) as d9_anulado \gset
+rollback;
+\echo D9 · «Lo que queda» del día: antes :d9_antes · después del adelanto de $20 y $5 de hielo :d9_despues (salidas :d9_salidas) · motivo: :d9_motivo · a alguien que no está: :d9_nadie
+select prueba.ok(:'d9_motivo' = 'Adelanto de sueldo a Mei' and :'d9_cuenta'::boolean and :'d9_gaveta'::boolean,
+  'D9: la «Salida de caja · adelanto» sale de la gaveta y crea el adelanto en la cuenta de la persona elegida (Mei debe Ref 20)');
+select prueba.ok(:'d9_nadie' <> '', 'D9: un adelanto tiene que ser para alguien del personal');
+select prueba.ok(:d9_salidas = 5 and :d9_despues = :d9_antes - 5,
+  'D9: el adelanto no es un gasto más: «Lo que queda» solo baja por la salida común (Ref 5 de hielo), no por el adelanto (ya está en la nómina)');
+select prueba.ok(:'d9_excel_gastos'::boolean and :'d9_excel_adelanto'::boolean,
+  'D9: en el Excel del contador el adelanto va en su propia línea, no entre los gastos (el hielo sí)');
+select prueba.ok(:'d9_anulado'::boolean, 'D9: anular la salida del adelanto también lo anula en la cuenta de la persona');
+
 -- ============================================================================ D10
 -- Descuento mayor que la cuenta (la cajera escribe el total con servicio para regalarla: Ref 11 en una cuenta de Ref 10 + 1): se
 -- guarda como mucho el subtotal (Ref 10, sin rechazarlo) y en todas partes sale lo que de verdad se descontó. También si después

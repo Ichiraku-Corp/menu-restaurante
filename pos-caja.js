@@ -82,6 +82,7 @@ function openCash(keep, tab) {
       // Pestaña 3: Herramientas del turno
       var tools = '<div class="card"><div class="toolgrid">' +
         '<button type="button" id="cashOutBtn">Salida de caja</button>' +
+        (U.charge ? '<button type="button" id="adelantoBtn">Salida · adelanto de sueldo</button>' : "") +
         (U.charge ? '<button type="button" id="buyBtn">Llegó mercancía</button>' : "") + '<button type="button" id="soldOut">Platos agotados</button><button type="button" id="invCount">Conteo de inventario</button>' +
         (U.charge ? '<button type="button" id="tabsBtn">Cuentas del personal</button><button type="button" id="uniBtn">Uniformes de hoy</button><button type="button" id="annBtn">Publicar aviso</button>' : "") + "</div></div>";
       // K4: caja de un turno anterior: se dice de qué día es y que hay que cerrarla con el conteo antes de cobrar lo de hoy
@@ -215,6 +216,7 @@ $("cashBody").addEventListener("click", function (e) {
   } else if (id === "tabsBtn") { openTabs();
   } else if (id === "buyBtn") { openPurchase();
   } else if (id === "cashOutBtn") { cashOut();
+  } else if (id === "adelantoBtn") { adelanto();
   } else if (e.target.dataset.anular) { anularSalida(Number(e.target.dataset.anular));
   } else if (e.target.dataset.bills) { var br = document.querySelector("#cashBody [data-billrow]"); if (br) { br.classList.toggle("hidden"); var f = br.querySelector(".bcnt"); if (f && !br.classList.contains("hidden")) f.focus(); }
   } else if (e.target.dataset.see) { var lt = document.querySelector('#cashBody [data-list="' + e.target.dataset.see + '"]'); if (lt) lt.classList.toggle("hidden");
@@ -361,32 +363,71 @@ $("cashBody").addEventListener("input", function (e) {
 });
 // Salida de caja (auditoría del 30/11, K8): la moneda se elige con dos botones ($ / Bs) y no escrita a mano («bolos» se tomaba
 // como dólares), y antes de guardar se pregunta «¿Registrar salida de Bs 500,00 por …?». Una salida mal hecha se anula con motivo.
+// Un adelanto de sueldo va por «Salida · adelanto de sueldo» (D9); si el motivo lo parece, se pregunta y se pasa ahí.
 function cashOut() {
-  ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compra, adelanto). Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
+  ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compras). Un adelanto de sueldo va en «Salida · adelanto de sueldo». Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
     if (a === null || !(num(a) > 0)) return;
     ask({ title: "¿En qué moneda salió?", help: "Monto: " + nf2.format(num(a)) + ". Toca si salió en dólares o en bolívares.",
           botones: [["efectivo_usd", "$ " + nf2.format(num(a)) + " (dólares)"], ["efectivo_bs", "Bs " + nf2.format(num(a)) + " (bolívares)"]] }).then(function (method) {
       if (method === null) return;
-      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo, adelanto a Mei.", value: "" }).then(function (why) {
+      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo.", value: "" }).then(function (why) {
         if (why === null) return;
-        askPhoto("Foto de la factura o recibo").then(function (ph) {
-          if (ph === null) return; // canceló
-          if (!confirm("¿Registrar salida de " + monto(method, num(a)) + " por " + why.trim() + "?")) return;
-          uploadFactura(ph).then(function (path) {
-            if (path === null) return;
-            var args = { p_method: method, p_amount: num(a), p_reason: why }; if (path) args.p_photo = path;
-            rpc("pos_cash_out", args).then(function () { toast("Salida registrada: " + monto(method, num(a)) + (path ? " con su foto" : "")); openCash(); }).catch(fail);
+        if (/adelant|quincena|sueldo|pr[eé]stamo/i.test(why)) {
+          return ask({ title: "¿Es un adelanto de sueldo?", help: "Un adelanto queda en la cuenta de la persona para descontárselo del bono o de la quincena, y no cuenta como gasto.",
+                       botones: [["si", "Sí: elegir a la persona"], ["no", "No, es otra salida"]] }).then(function (r) {
+            if (r === "si") return adelanto({ amount: num(a), method: method });
+            if (r === "no") return salidaFoto(a, method, why);
+          });
+        }
+        salidaFoto(a, method, why);
+      });
+    });
+  });
+}
+function salidaFoto(a, method, why) {
+  askPhoto("Foto de la factura o recibo").then(function (ph) {
+    if (ph === null) return; // canceló
+    if (!confirm("¿Registrar salida de " + monto(method, num(a)) + " por " + why.trim() + "?")) return;
+    uploadFactura(ph).then(function (path) {
+      if (path === null) return;
+      var args = { p_method: method, p_amount: num(a), p_reason: why }; if (path) args.p_photo = path;
+      rpc("pos_cash_out", args).then(function () { toast("Salida registrada: " + monto(method, num(a)) + (path ? " con su foto" : "")); openCash(); }).catch(fail);
+    });
+  });
+}
+// Salida de caja · adelanto de sueldo (auditoría del 3/12, D9): se elige a la persona; el dinero sale de la gaveta y queda en su
+// cuenta (se le descuenta del bono del servicio o de la quincena). No es un gasto: ya está dentro de la nómina.
+// pre: {amount, method} si ya se escribieron en «Salida de caja».
+function adelanto(pre) {
+  return rpc("pos_tabs_list").then(function (list) {
+    var gente = (list || []).filter(function (x) { return x.id; });
+    if (!gente.length) { toast("No hay personal para elegir", true); return; }
+    return ask({ title: "Adelanto de sueldo: ¿a quién?", help: "Sale de la gaveta y queda en su cuenta: se le descuenta del bono del servicio o de la quincena.",
+                 botones: gente.map(function (x) { return [String(x.id), x.name + (num(x.balance) > 0 ? " · debe " + ref(x.balance) : "")]; }) }).then(function (v) {
+      if (v === null) return;
+      var quien = gente.find(function (x) { return String(x.id) === v; }); if (!quien) return;
+      var pMonto = pre ? Promise.resolve(pre.amount) : ask({ title: "Adelanto a " + quien.name + ": monto", help: "Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" });
+      return pMonto.then(function (a) {
+        if (a === null || !(num(a) > 0)) return;
+        var pMet = pre ? Promise.resolve(pre.method) : ask({ title: "¿En qué moneda salió?", help: "Adelanto a " + quien.name + " de " + nf2.format(num(a)) + ". Toca si salió en dólares o en bolívares.",
+          botones: [["efectivo_usd", "$ " + nf2.format(num(a)) + " (dólares)"], ["efectivo_bs", "Bs " + nf2.format(num(a)) + " (bolívares)"]] });
+        return pMet.then(function (method) {
+          if (method === null) return;
+          if (!confirm("¿Dar un adelanto de " + monto(method, num(a)) + " a " + quien.name + "? Sale de la gaveta y queda en su cuenta para descontárselo.")) return;
+          return rpc("pos_cash_out", { p_method: method, p_amount: num(a), p_reason: "Adelanto de sueldo a " + quien.name, p_adelanto_de: quien.id }).then(function () {
+            toast("Adelanto registrado: " + monto(method, num(a)) + " a " + quien.name + " (queda en su cuenta)"); openCash();
           });
         });
       });
     });
-  });
+  }).catch(fail);
 }
 // Anular una salida del turno con motivo: deja de restarse de lo esperado y queda en el registro y en el correo del cierre
 function anularSalida(id) {
   var o = ((CASH && CASH.outs) || []).find(function (x) { return x.id === id; }); if (!o) return;
   var cual = monto(o.method, num(o.amount)) + " por " + o.reason;
-  ask({ title: "Anular la salida", help: "Salida de " + cual + " (" + (o.by || "") + "). Deja de restarse de lo esperado; queda en el registro y en el cierre con el motivo.",
+  ask({ title: "Anular la salida", help: "Salida de " + cual + " (" + (o.by || "") + "). Deja de restarse de lo esperado; queda en el registro y en el cierre con el motivo." +
+          (o.adelanto ? " El adelanto también se anula en su cuenta." : ""),
         chips: ["Se registró dos veces", "Era en otra moneda", "El monto estaba mal"], value: "", required: 3, max: 120 }).then(function (why) {
     if (why === null || !confirm("¿Anular la salida de " + cual + "?")) return;
     rpc("pos_cash_out_void", { p_payment: id, p_reason: why }).then(function () { toast("Salida anulada: " + monto(o.method, num(o.amount))); openCash(); }).catch(fail);

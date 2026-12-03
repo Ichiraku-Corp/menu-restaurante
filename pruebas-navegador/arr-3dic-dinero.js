@@ -1,5 +1,5 @@
 // Arreglos de la auditoría del 3/12 (dinero) en la tablet, con el Supabase falso: la persona de una cuenta dividida que paga
-// con un billete grande (D1).
+// con un billete grande (D1) y la salida de caja · adelanto de sueldo (D9).
 // Uso: node pruebas-navegador/arr-3dic-dinero.js
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
@@ -76,6 +76,38 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await p.click("#payOk"); await p.waitForTimeout(700);
       const a2 = await S(() => (window.__payArgs || []).slice(-1)[0]);
       ok(a2 && a2.p_partial === false && a2.p_payments[0].person === 2, "la última persona paga lo suyo y ahí se cierra la mesa (ya no es abono)");
+    });
+
+    // ---------------------------------------------------------------- D9: salida de caja · adelanto de sueldo
+    await paso("D9", async () => {
+      if (await vis("#back")) { await p.click("#back"); await p.waitForTimeout(200); }
+      await p.click("#btnCaja"); await p.waitForSelector("#cashDlg[open]"); await p.click('#cashBody [data-ctab="tools"]');
+      ok(await vis("#adelantoBtn") && /adelanto de sueldo/i.test(await p.textContent("#adelantoBtn")), "en Herramientas está «Salida · adelanto de sueldo»");
+      await S(() => { window.__out = null; });
+      await p.click("#adelantoBtn"); await p.waitForSelector('#askBtns [data-askv="11"]');
+      ok(/a quién/.test(await p.textContent("#askTitle")) && await p.locator("#askBtns [data-askv]").count() === 2, "primero se elige a la persona (de la lista del personal)");
+      await p.click('#askBtns [data-askv="11"]'); await p.waitForTimeout(150);
+      ok(/Adelanto a Ana/.test(await p.textContent("#askTitle")), "después el monto del adelanto de esa persona");
+      await p.fill("#askInput", "20"); await p.click("#askOk"); await p.waitForTimeout(150);
+      dlgs.length = 0;
+      await p.click('#askBtns [data-askv="efectivo_usd"]'); await p.waitForTimeout(500);
+      const out = await S(() => window.__out);
+      ok(out && out.p_adelanto_de === 11 && out.p_amount === 20 && out.p_method === "efectivo_usd" && out.p_reason === "Adelanto de sueldo a Ana",
+        "se registra como adelanto de Ana: sale de la gaveta y queda en su cuenta (" + JSON.stringify(out) + ")");
+      ok(dlgs.some((m) => /adelanto de \$ 20,00 a Ana/.test(m) && /queda en su cuenta/.test(m)), "antes de registrar pregunta «¿Dar un adelanto de $ 20,00 a Ana? …»");
+      ok(!(await vis("#photoDlg")), "el adelanto no pide la foto de la factura");
+      // Si en «Salida de caja» el motivo dice adelanto, pregunta y lo pasa a la salida de adelanto (con el monto y la moneda ya escritos)
+      await S(() => { window.__out = null; });
+      await p.click('#cashBody [data-ctab="tools"]'); await p.click("#cashOutBtn");
+      await p.fill("#askInput", "15"); await p.click("#askOk"); await p.waitForTimeout(150);
+      await p.click('#askBtns [data-askv="efectivo_usd"]'); await p.waitForTimeout(150);
+      await p.fill("#askInput", "adelanto quincena Mesera"); await p.click("#askOk"); await p.waitForTimeout(200);
+      ok(/adelanto de sueldo/i.test(await p.textContent("#askTitle")), "si el motivo dice adelanto, pregunta si es un adelanto de sueldo");
+      await p.click('#askBtns [data-askv="si"]'); await p.waitForSelector('#askBtns [data-askv="1"]');
+      await p.click('#askBtns [data-askv="1"]'); await p.waitForTimeout(500);
+      const out2 = await S(() => window.__out);
+      ok(out2 && out2.p_adelanto_de === 1 && out2.p_amount === 15 && out2.p_method === "efectivo_usd", "y queda como adelanto de esa persona, con el monto y la moneda que ya se habían escrito");
+      await p.keyboard.press("Escape").catch(() => {});
     });
   } catch (e) {
     fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]);

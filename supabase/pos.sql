@@ -194,7 +194,8 @@ alter table public.pos_incoming add column if not exists ignored_by text not nul
 -- Comprobación de pagos anotados a mano (Binance/PayPal): 'auto' cuando aparece el pago real, 'manual' si caja lo confirma.
 alter table public.pos_payments add column if not exists verified_at timestamptz;
 alter table public.pos_payments add column if not exists verified_how text not null default '';
--- Salida de caja (dinero que sale del cajón: pago a motorizados, compras, adelantos): pago negativo sin pedido
+-- Salida de caja (dinero que sale del cajón: pago a motorizados, compras, adelantos): pago negativo sin pedido. Una salida con
+-- tab_employee_id es un adelanto de sueldo a esa persona (auditoría del 3/12, D9): queda en su cuenta y no es un gasto.
 alter table public.pos_payments add column if not exists cash_out_reason text not null default '';
 -- Salida anulada (auditoría del 30/11, K8): deja de contar (monto en 0) y aquí queda lo que era, quién la anuló, cuándo y por qué
 alter table public.pos_payments add column if not exists anulada jsonb;
@@ -1848,7 +1849,7 @@ create or replace function public.pos_salidas(p_session bigint) returns jsonb
 language sql stable set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'method', p.method,
            'amount', case when p.anulada is not null then (p.anulada ->> 'monto')::numeric else -p.amount end,
-           'reason', p.cash_out_reason, 'by', public.pos_emp_name(p.created_by), 'at', p.created_at,
+           'reason', p.cash_out_reason, 'by', public.pos_emp_name(p.created_by), 'at', p.created_at, 'adelanto', p.tab_employee_id is not null,
            'anulada', case when p.anulada is not null then jsonb_build_object('motivo', p.anulada ->> 'motivo',
                              'por', public.pos_emp_name((p.anulada ->> 'por')::bigint), 'at', p.anulada ->> 'at') end)
          order by p.created_at), '[]'::jsonb)
@@ -2352,8 +2353,14 @@ revoke all on public.pos_facturas from anon, authenticated;
 create or replace function public.pos_factura_ok(p text) returns boolean
 language sql immutable set search_path = public as $$ select coalesce(p ~ '^[0-9]{4}-[0-9]{2}/[0-9a-f]{32}\.jpg$', false) $$;
 
+-- p_adelanto_de: «Salida de caja · adelanto» (auditoría del 3/12, D9): el adelanto de sueldo que se le da de la gaveta a esa
+-- persona. Además de la salida, queda en su cuenta (pos_tab_moves «adelanto», como los que se anotan en Equipo › Cuentas) para
+-- descontárselo del bono del servicio o de la quincena, y no se resta como gasto en Ganancia, el Resumen ni los indicadores (ya está
+-- dentro de la nómina). El motivo lo pone la base: «Adelanto de sueldo a …».
 drop function if exists public.pos_cash_out(bigint, text, text, numeric, text);
-create or replace function public.pos_cash_out(p_emp bigint, p_pin text, p_method text, p_amount numeric, p_reason text, p_photo text default null)
+drop function if exists public.pos_cash_out(bigint, text, text, numeric, text, text);
+create or replace function public.pos_cash_out(p_emp bigint, p_pin text, p_method text, p_amount numeric, p_reason text, p_photo text default null,
+                                               p_adelanto_de bigint default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare sess bigint; sopen timestamptz; rt numeric; cur text; pid bigint;
 begin
@@ -2361,6 +2368,10 @@ begin
   if coalesce(p_method, '') not in ('efectivo_usd', 'efectivo_bs') then raise exception 'Las salidas de caja son solo de efectivo'; end if;
   if coalesce(round(p_amount, 2), 0) <= 0 then raise exception 'Escribe el monto'; end if;
   if not public.pos_num_ok(p_amount) then raise exception 'Monto no válido'; end if;
+  if p_adelanto_de is not null then
+    if not exists (select 1 from public.employees where id = p_adelanto_de and active) then raise exception 'Elige a quién se le da el adelanto'; end if;
+    p_reason := 'Adelanto de sueldo a ' || coalesce(public.pos_emp_name(p_adelanto_de), 'personal');
+  end if;
   if length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Escribe el motivo (ej.: pago delivery semanal, compra de hielo)'; end if;
   select id, opened_at into sess, sopen from public.pos_sessions where status = 'abierta';
   if sess is null then raise exception 'La caja está cerrada'; end if;
@@ -2374,22 +2385,30 @@ begin
   cur := case when p_method = 'efectivo_usd' then 'REF' else 'BS' end;
   if cur = 'BS' and rt is null then raise exception 'Falta la tasa del día'; end if;
   if p_photo is not null and not public.pos_factura_ok(p_photo) then raise exception 'La foto de la factura no es válida'; end if;
-  insert into public.pos_payments (order_id, method, currency, amount, amount_ref, rate, reference, created_by, session_id, device, alert_seen, cash_out_reason, verified_at, verified_how)
+  insert into public.pos_payments (order_id, method, currency, amount, amount_ref, rate, reference, created_by, session_id, device, alert_seen, cash_out_reason, verified_at, verified_how,
+                                   tab_employee_id)
   values (null, p_method, cur, -round(p_amount, 2), -round(case when cur = 'REF' then p_amount else p_amount / rt end, 2), case when cur = 'BS' then rt end,
-          'salida', p_emp, sess, 'Caja', true, left(trim(p_reason), 80), now(), 'salida')
+          'salida', p_emp, sess, 'Caja', true, left(trim(p_reason), 80), now(), 'salida', p_adelanto_de)
   returning id into pid;
+  if p_adelanto_de is not null then
+    insert into public.pos_tab_moves (employee_id, kind, amount_ref, payment_id, note, created_by)
+    values (p_adelanto_de, 'adelanto', round(case when cur = 'REF' then p_amount else p_amount / rt end, 2), pid,
+            'Adelanto de sueldo en caja (' || case when cur = 'REF' then '$ ' else 'Bs ' end || public.pos_money(round(p_amount, 2)) || ')',
+            coalesce(public.pos_emp_name(p_emp), ''));
+  end if;
   if p_photo is not null then
     insert into public.pos_facturas (kind, path, payment_id, detail, created_by, session_id)
     values ('salida', p_photo, pid, jsonb_build_object('metodo', p_method, 'monto', round(p_amount, 2), 'motivo', left(trim(p_reason), 80)), p_emp, sess);
   end if;
-  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'salida_caja', jsonb_build_object('metodo', p_method, 'monto', p_amount, 'motivo', trim(p_reason), 'foto', p_photo is not null));
+  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'salida_caja', jsonb_build_object('metodo', p_method, 'monto', p_amount, 'motivo', trim(p_reason), 'foto', p_photo is not null)
+    || case when p_adelanto_de is not null then jsonb_build_object('adelanto_de', p_adelanto_de) else '{}'::jsonb end);
 end $$;
 -- Anular una salida de caja con motivo (auditoría del 30/11, K8): una salida mal escrita (moneda o monto) o repetida por un corte
 -- de internet no tenía cómo corregirse. Solo las del turno abierto. Deja de contar en lo esperado (monto en 0); lo que era, quién
 -- la anuló, cuándo y por qué queda en la salida y en el registro de la caja, y el correo del cierre la muestra tachada.
 create or replace function public.pos_cash_out_void(p_emp bigint, p_pin text, p_payment bigint, p_reason text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare p record; why text := trim(coalesce(p_reason, ''));
+declare p record; why text := trim(coalesce(p_reason, '')); m record; no text;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   select * into p from public.pos_payments where id = p_payment for update;
@@ -2399,6 +2418,14 @@ begin
     raise exception 'Solo se anulan salidas de la caja abierta';
   end if;
   if length(why) < 3 then raise exception 'Escribe el motivo (ej.: era en bolívares, se registró dos veces)'; end if;
+  -- Un adelanto (D9) también se anula en la cuenta de la persona, con su motivo y otro movimiento que lo compensa (como en Gestión)
+  for m in select * from public.pos_tab_moves where payment_id = p.id and kind = 'adelanto' and voided_at is null for update loop
+    no := public.svc_tab_anulable(m.id);
+    if no is not null then raise exception 'El adelanto ya no se puede anular desde la caja: %', no; end if;
+    update public.pos_tab_moves set voided_at = now(), voided_by = coalesce(public.pos_emp_name(p_emp), 'caja'), void_reason = left(why, 160) where id = m.id;
+    insert into public.pos_tab_moves (employee_id, kind, amount_ref, voids_id, note, created_by)
+    values (m.employee_id, 'anulacion', -m.amount_ref, m.id, 'Anula: ' || left(why, 160), coalesce(public.pos_emp_name(p_emp), 'caja'));
+  end loop;
   update public.pos_payments set amount = 0, amount_ref = 0,
     anulada = jsonb_build_object('monto', -p.amount, 'ref', -p.amount_ref, 'motivo', left(why, 120), 'por', p_emp, 'at', now())
   where id = p.id;
@@ -3341,7 +3368,7 @@ begin
     'pos_cash_preview(bigint, text, jsonb, text)', 'pos_auth_charge(bigint, text)', 'pos_device_hello(text, text, text)',
     'pos_tabs_list()', 'pos_tab_pay(bigint, text, bigint, jsonb, text, text)', 'pos_tab_balance(bigint)', 'pos_outside()',
     'pos_purchase(bigint, text, jsonb, text, text)', 'pos_incoming_ignore(bigint, text, bigint)', 'pos_payment_verify(bigint, text, bigint)',
-    'pos_cash_out(bigint, text, text, numeric, text, text)', 'pos_cash_out_void(bigint, text, bigint, text)', 'pos_drop_empty(bigint, text, bigint)', 'pos_week_report(date)', 'pos_week_queue()', 'pos_kitchen(bigint)', 'pos_listos()', 'pos_kitchen_ready(bigint[], boolean)', 'pos_served(bigint, text, bigint)', 'pos_dish_times(integer)'] loop
+    'pos_cash_out(bigint, text, text, numeric, text, text, bigint)', 'pos_cash_out_void(bigint, text, bigint, text)', 'pos_drop_empty(bigint, text, bigint)', 'pos_week_report(date)', 'pos_week_queue()', 'pos_kitchen(bigint)', 'pos_listos()', 'pos_kitchen_ready(bigint[], boolean)', 'pos_served(bigint, text, bigint)', 'pos_dish_times(integer)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
