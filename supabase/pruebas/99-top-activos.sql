@@ -5,7 +5,8 @@
 begin;
 select (now() at time zone 'America/Caracas')::date as hoy \gset
 insert into public.employees (name, job_title) values ('Baja Prueba', 'Maid') returning id as baja \gset
-insert into public.pos_orders (label, status, closed_at) values ('Top activos', 'cobrada', now()) returning id as o \gset
+-- La mesa es de quien la abre (3/12): toda la mesa cuenta para ella
+insert into public.pos_orders (label, status, closed_at, opened_by) values ('Top activos', 'cobrada', now(), :baja) returning id as o \gset
 insert into public.pos_items (order_id, name, qty, unit_price, status, created_by) values (:o, 'Plato del Top', 1, 999, 'enviado', :baja);
 select prueba.ok(exists (select 1 from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) r where (r ->> 'id')::bigint = :baja)
                  and (public.pos_ranking(:'hoy', :'hoy') -> 0 ->> 'id')::bigint = :baja,

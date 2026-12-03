@@ -631,7 +631,10 @@ $("moveCancel").addEventListener("click", function () { $("moveDlg").close(); })
 
 // ---------------------------------------------------------------- Pasar la mesa a otra mesera (Edgar, 3/12)
 // Toda la mesa cuenta para quien la tiene (ventas, misiones y Top maid): si una la abrió para otra, se la pasa.
-function pasarDueno() { var o = cur && (ST.orders || []).find(function (x) { return x.id === cur.order; }); return o ? o.opened_by_id : null; }
+function pasarDueno() {
+  if (cur && cur.data && cur.data.opened_by_id != null) return cur.data.opened_by_id;   // el pedido dice quién lo tiene
+  var o = cur && (ST.orders || []).find(function (x) { return x.id === cur.order; }); return o ? o.opened_by_id : null;
+}
 $("pasar").addEventListener("click", function () {
   var dueno = pasarDueno(), d = (cur && cur.data) || {};
   $("pasarTxt").textContent = "Ahora la tiene " + (d.opened_by || "nadie") + ". Lo que se venda en esta mesa cuenta para quien la tenga.";

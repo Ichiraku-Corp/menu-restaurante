@@ -801,7 +801,7 @@ begin
     'client', (select jsonb_build_object('id', c.id, 'name', c.name, 'phone', c.phone)
                       || case when jefe then jsonb_build_object('doc_id', c.doc_id, 'email', c.email) else '{}'::jsonb end
                from public.customers c where c.id = o.customer_id),
-    'opened_by', public.pos_emp_name(o.opened_by),
+    'opened_by', public.pos_emp_name(o.opened_by), 'opened_by_id', o.opened_by,
     'totals', (select to_jsonb(x) from public.pos_totals(o.id) x),
     'items', (select coalesce(jsonb_agg(jsonb_build_object(
                 'id', i.id, 'dish_id', i.dish_id, 'name', i.name, 'variant', i.variant, 'option', i.option, 'notes', i.notes,
