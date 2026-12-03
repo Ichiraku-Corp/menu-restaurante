@@ -554,11 +554,18 @@ begin
       if not hoy_ok then a := least(a, m - 1); end if;
     end;
   when 'cierre_cuadrado' then
-    -- al cierre (cajera): cerró la caja de ese día, contó algo y la diferencia total quedó por debajo de «monto» Ref (la 97)
+    -- al cierre (cajera): cerró la caja de ese día, contó algo y la diferencia total quedó por debajo de «monto» Ref (la 97).
+    -- Todo lo que se cuenta en la gaveta y tenía dinero esperado tiene que estar contado: cerrando con el efectivo «sin
+    -- contar» la diferencia contada daba 0 y la ganaba (auditoría 3/12, P2). Lo que va a cuenta del personal y lo de Yummy
+    -- por cobrar no se cuentan.
     select case when exists (
              select 1 from public.pos_sessions s
              where s.closed_by = p_emp and s.status = 'cerrada' and (s.opened_at at time zone 'America/Caracas')::date = p_fecha
                and exists (select 1 from jsonb_object_keys(s.counted) k where k not like '\_%' and jsonb_typeof(s.counted -> k) = 'number')
+               and not exists (select 1 from jsonb_each(case when jsonb_typeof(s.expected) = 'object' then s.expected else '{}'::jsonb end) esp
+                               where esp.key in ('efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal')
+                                 and jsonb_typeof(esp.value) = 'number' and abs((esp.value #>> '{}')::numeric) >= 0.01
+                                 and jsonb_typeof(s.counted -> esp.key) is distinct from 'number')
                and (select coalesce(sum(abs((s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0))
                               / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then nullif(public.pos_rate(), 0) else 1 end), 0)
                     from jsonb_object_keys(s.counted) k where k not like '\_%' and jsonb_typeof(s.counted -> k) = 'number')

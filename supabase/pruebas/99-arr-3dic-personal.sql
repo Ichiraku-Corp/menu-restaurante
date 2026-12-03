@@ -1,9 +1,77 @@
 -- Arreglos de la auditoría del 3/12 (personal, juegos e inventario: docs/auditoria-3-12-personal.md), aprobados por Edgar.
 -- Cada sección reproduce un hallazgo (como 98-hallazgos-personal.sql de la rama de la auditoría) y comprueba el arreglo.
 -- Cada una va en su propia transacción que se deshace al final.
+--   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
 --   P7 en lo de afuera, un tamaño sin receta no descuenta la receta de otro tamaño
 \set ON_ERROR_STOP 1
 \set QUIET 1
+
+-- ================================================================ P2: el cierre cuadrado pide contar todo lo que tenía dinero esperado
+-- La misión de la cajera miraba solo los métodos contados: cerrando con Zelle en 0 y el efectivo «sin contar» (la tablet lo
+-- deja con un «¿Seguir así?»), la diferencia contada era 0 y la ganaba.
+begin;
+insert into public.staff (email, role) values ('tablet@prueba.test', 'sala') on conflict do nothing;
+update public.employees set juega_misiones = false;          -- solo juegan las de esta prueba
+update public.mis_catalogo set activa = false;               -- el día no sortea otras misiones
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash, juega_misiones) values
+  ('Mei P2', 'Maid nivel 1', false, extensions.crypt('8201', extensions.gen_salt('bf')), true),
+  ('Sol P2', 'Cajera', true, extensions.crypt('8203', extensions.gen_salt('bf')), true),
+  ('Rin P2', 'Cajera', true, extensions.crypt('8204', extensions.gen_salt('bf')), false);
+select (select id from public.employees where name = 'Mei P2') mei, (select id from public.employees where name = 'Sol P2') sol,
+       (select id from public.employees where name = 'Rin P2') rin,
+       (select id from public.dishes where name = 'Tonkotsu') tonk, public.mis_hoy() hoy,
+       exists (select 1 from public.pos_sessions where status = 'abierta') hay_caja \gset
+update public.pos_orders set status = 'anulada' where status = 'abierta';   -- mesas que dejaron otras pruebas (traban el cierre)
+update public.gestion_settings set report_emails = '';
+delete from public.mis_dia where fecha = :'hoy';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+\if :hay_caja
+select public.pos_cash_close(:rin, '8204', '{"efectivo_usd": 0}'::jsonb, '') \g /dev/null   -- (la cierra otra cajera)
+\endif
+reset role;
+insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos)
+values (:'hoy', 'cajeras', 2, 'Cierre de caja con diferencia menor a Ref 1', 'cierre_cuadrado', '{"monto": 1}', 2);
+-- Una venta de Ref 30 en efectivo; la cajera cierra contando solo Zelle (en 0)
+set role authenticated;
+select public.pos_cash_open(:sol, '8203', 0, 0) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'P2') as o1 \gset
+select public.pos_add(:mei, '8201', :o1, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o1) \g /dev/null
+reset role;
+select total as t1 from public.pos_totals(:o1) \gset
+set role authenticated;
+select public.pos_pay(:sol, '8203', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t1, 'device', 'Caja')), 'REF', false, false) \g /dev/null
+select public.pos_cash_close(:sol, '8203', '{"zelle": 0}'::jsonb, '') \g /dev/null
+reset role;
+select prueba.ok(not exists (select 1 from public.mis_logros where employee_id = :sol and fecha = :'hoy' and nivel = 2)
+  and (public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1}') ->> 'actual')::int = 0,
+  'P2: cerrar sin contar el efectivo (Ref ' || :t1 || ' esperado) no cumple «Cierre de caja con diferencia menor a Ref 1» (antes la ganaba)');
+-- Otra caja el mismo día: ahora cuenta el efectivo (y Zelle, sin movimiento, puede quedar sin contar)
+set role authenticated;
+select public.pos_cash_open(:sol, '8203', 0, 0) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'P2 b') as o2 \gset
+select public.pos_add(:mei, '8201', :o2, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+select public.pos_send(:mei, '8201', :o2) \g /dev/null
+reset role;
+select total as t2 from public.pos_totals(:o2) \gset
+set role authenticated;
+select public.pos_pay(:sol, '8203', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t2, 'device', 'Caja')), 'REF', false, false) \g /dev/null
+select public.pos_cash_close(:sol, '8203', jsonb_build_object('efectivo_usd', :t2::numeric + 0.5), '') \g /dev/null
+reset role;
+select prueba.ok(exists (select 1 from public.mis_logros where employee_id = :sol and fecha = :'hoy' and nivel = 2),
+  'P2: contando el efectivo (Ref 0,50 de diferencia) sí la cumple');
+-- Lo que no se cuenta en la gaveta (a cuenta del personal y Yummy por cobrar) no hace falta contarlo; un método en
+-- bolívares con dinero esperado, sí
+delete from public.mis_logros where employee_id = :sol;
+update public.pos_sessions set expected = '{"efectivo_usd": 20, "pago_movil": 0, "cuenta": 12, "yummy": 30}', counted = '{"efectivo_usd": 20, "_inv": []}'
+where closed_by = :sol;
+select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1}') ->> 'actual')::int = 1,
+  'P2: lo que va a cuenta del personal o queda por cobrar a Yummy no se pide contar');
+update public.pos_sessions set expected = '{"efectivo_usd": 20, "punto_debito": 3000}' where closed_by = :sol;
+select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1}') ->> 'actual')::int = 0,
+  'P2: con el punto de débito esperado y sin contar, no la cumple');
+rollback;
 
 -- ================================================================ P7: un tamaño sin receta no descuenta nada en lo de afuera
 -- La regla del 25/11 (inv_sales_consumption): un tamaño sin receta no descuenta nada. El inventario de afuera, que se
