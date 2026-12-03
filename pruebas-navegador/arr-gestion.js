@@ -1,7 +1,8 @@
 // Arreglos de Gestión (revisión del 25/11) en un navegador real con el Supabase falso (gestion-falso.js): fechas de
 // Caracas de noche, «Guardar» y «Eliminar» que no guardan dos veces, días de la caja solo para ver, faltas desde la
 // fecha de ingreso, receta en un solo pedido, dos precios de tamaño seguidos con internet lento y la vista previa
-// de la planilla con el número ya entendido.
+// de la planilla con el número ya entendido. Y de la auditoría del 3/12 (P4 y P8): en Asistencia y Nómina las marcas
+// cuentan por día de turno y el día que el local no abrió no es falta.
 // Uso: node pruebas-navegador/arr-gestion.js   (necesita Playwright y Chromium; puerto 8923)
 "use strict";
 const fs = require("fs");
@@ -275,13 +276,15 @@ async function caso(browser, extra, hora, fn) {
     if (quiero("G4")) {
       const sc = {}; for (let k = 1; k <= 6; k++) sc[k] = { in: "12:00", out: "22:00" };
       const ev = []; let n = 1;
-      for (const d of [16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30]) {   // faltó el martes 24; el 25 llegó 12:30; el 26 se quedó hasta las 23:00
+      // faltó el martes 24 (el local abrió: se abrió la caja); el 25 llegó 12:30; el 26 se quedó hasta las 23:00
+      for (const d of [16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30]) {
         const dd = String(d).padStart(2, "0");
         ev.push({ id: n++, employee_id: 71, event_time: `2026-11-${dd}T${d === 25 ? "12:30" : "11:58"}:00-04:00`, kind: "in" });
         ev.push({ id: n++, employee_id: 71, event_time: `2026-11-${dd}T${d === 26 ? "23:00" : "22:01"}:00-04:00`, kind: "out" });
       }
       const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 71, name: "Mei", job_title: "Maid", pay_quincena: 150, monthly_extra: 40,
-        device_user_id: "71", schedule: sc })]) + "; G.tables.attendance_events = " + JSON.stringify(ev) + "; G.tables.pos_tab_moves = []; };";
+        device_user_id: "71", schedule: sc })]) + "; G.tables.attendance_events = " + JSON.stringify(ev) + "; G.tables.pos_tab_moves = [];" +
+        " G.tables.pos_sessions = [{ id: 1, opened_at: '2026-11-24T11:00:00-04:00' }]; };";
       await caso(browser, extra, PAGO, async (page, errores) => {
         await page.click('#secs [data-sec="equipo"]'); await tab(page, "nomina"); await quincena(page, "2026-11", "2"); await page.waitForTimeout(800);
         const fila = () => page.locator("#empList tr", { hasText: "Mei" }).first();
@@ -303,6 +306,46 @@ async function caso(browser, extra, hora, fn) {
           m.value = "2026-11"; h.value = "2"; h.dispatchEvent(new Event("change")); }); await page.waitForTimeout(500);
         ok(/Ref 139,61/.test(await page.locator("#attList tr", { hasText: "Mei" }).first().textContent()) && /referencia/.test(await page.textContent('[data-panel="asistencia"]')),
           "G4: Asistencia da la misma cifra (Ref 139,61) y dice que es una referencia: lo que se paga se decide en Nómina");
+        ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
+      });
+    }
+
+    // ---- Auditoría 3/12 (P4 y P8): las marcas cuentan por día de turno (lo de antes de las 6 a. m. es del día anterior) y
+    // el día que el local no abrió (nadie marcó ni se abrió la caja) no es falta ni descuento, en Asistencia y en Nómina
+    if (quiero("P4")) {
+      const sc = {}; for (let k = 1; k <= 7; k++) sc[k] = { in: "12:00", out: "23:00" };
+      const ev = []; let n = 1;
+      // Kai: el martes 17 se fue a las 00:30; el 18 faltó (Mei sí marcó); el 24 nadie marcó ni se abrió la caja; el 26 faltó
+      // y se abrió la caja aunque nadie marcó
+      for (let d = 16; d <= 30; d++) {
+        if (d === 18 || d === 24 || d === 26) continue;
+        const dd = String(d).padStart(2, "0");
+        ev.push({ id: n++, employee_id: 131, event_time: `2026-11-${dd}T11:58:00-04:00`, kind: "in" });
+        ev.push({ id: n++, employee_id: 131, event_time: d === 17 ? "2026-11-18T00:30:00-04:00" : `2026-11-${dd}T22:01:00-04:00`, kind: "out" });
+      }
+      ev.push({ id: n++, employee_id: 132, event_time: "2026-11-18T11:50:00-04:00", kind: "in" });
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = " + JSON.stringify([emp({ id: 131, name: "Kai", job_title: "Maid", pay_quincena: 150, device_user_id: "131", schedule: sc }),
+        emp({ id: 132, name: "Mei", pay_quincena: 150, device_user_id: "132" })]) + "; G.tables.attendance_events = " + JSON.stringify(ev) +
+        "; G.tables.pos_sessions = [{ id: 1, opened_at: '2026-11-26T11:00:00-04:00' }]; G.tables.pos_tab_moves = []; };";
+      await caso(browser, extra, PAGO, async (page, errores) => {
+        await page.click('#secs [data-sec="equipo"]'); await tab(page, "asistencia");
+        await page.evaluate(() => { const m = document.getElementById("attMonth"), h = document.getElementById("attHalf");
+          m.value = "2026-11"; h.value = "2"; h.dispatchEvent(new Event("change")); }); await page.waitForTimeout(600);
+        await page.click('#attList tr[data-att="131"]'); await page.waitForSelector("#dlg[open]");
+        const dia = await page.$$eval("#dlgFields tbody tr", (trs) => Object.fromEntries(trs.map((tr) => {
+          const td = tr.querySelectorAll("td"); return [td[0].textContent.trim(), { marcas: td[2].textContent.trim(), estado: td[3].textContent.trim(), ajuste: td[4].textContent.trim() }]; })));
+        ok(/^11:58 · 00:30 \(madrugada\)$/.test(dia["17/11"].marcas) && /a tiempo/.test(dia["17/11"].estado) && /\+1 h 30 min/.test(dia["17/11"].estado)
+          && dia["18/11"].marcas === "—" && dia["18/11"].estado === "falta",
+          "P4: la salida de las 00:30 es del turno del 17 (a tiempo, 1 h 30 min extra) y el 18, sin marcas, es falta (antes el 17 y el 18 salían «sin salida»): "
+          + JSON.stringify([dia["17/11"], dia["18/11"]]));
+        ok(dia["24/11"].estado === "el local no abrió" && dia["24/11"].ajuste === "" && dia["26/11"].estado === "falta" && /Ref 9,89/.test(dia["26/11"].ajuste),
+          "P8: el 24 (nadie marcó ni se abrió la caja) dice «el local no abrió» y no descuenta; el 26 se abrió la caja: es falta (Ref 9,89)");
+        await page.click("#dlgCancel");
+        await tab(page, "nomina"); await quincena(page, "2026-11", "2"); await page.waitForTimeout(800);
+        await page.locator("#empList tr", { hasText: "Kai" }).first().locator(".adjcol [data-adj]").click(); await page.waitForSelector("#dlg[open]");
+        const prop = (await page.textContent("#dlgFields")).replace(/\s+/g, " ");
+        ok(/2 días de falta \(mié 18\/11, jue 26\/11\)[^R]*−Ref 19,78/.test(prop) && !/24\/11/.test(prop) && /Horas extra: 1 h 30 min[^R]*\+Ref 2,02/.test(prop),
+          "P4 y P8: Nómina propone las faltas del 18 y el 26 (no la del 24, que el local no abrió; antes «mar 24/11, jue 26/11») y la hora y media extra del 17 · " + prop.slice(0, 220));
         ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
       });
     }

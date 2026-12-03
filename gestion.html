@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A4U44SaVhPe/GGqiY32K86jlFR2YGCw/WCveEGILigU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-cfBRC23SrKSzVFhxS8c+4PRUWBG2n+2EbIAQDMIUAUQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -496,7 +496,7 @@
         <p class="muted">Las marcaciones llegan del equipo de reconocimiento facial vía n8n. Tolerancia de <b id="attTol">5</b> min · horas extra a <b id="attOt">1.5</b>× · descuentos proporcionales (se cambian en Ajustes › General). Toca un empleado para ver el detalle por día.
           <b>Es una referencia:</b> lo que se paga se decide en Nómina, donde se aceptan estas faltas, llegadas tarde y horas extra.</p>
         <div class="scroll" id="attList"></div>
-        <p class="help">Para calcular, cada empleado necesita su <b>horario</b> y su <b>nº en el equipo facial</b> (Nómina → editar empleado). La marcación más temprana del día cuenta como entrada y la más tardía como salida.</p>
+        <p class="help">Para calcular, cada empleado necesita su <b>horario</b> y su <b>nº en el equipo facial</b> (Nómina → editar empleado). La marcación más temprana del día cuenta como entrada y la más tardía como salida. Lo marcado antes de las 6 a. m. es del turno del día anterior. Un día en que nadie marcó ni se abrió la caja, el local no abrió: no es falta.</p>
       </div>
     </section>
 
@@ -2100,7 +2100,9 @@
     // las marcas de la quincena: Nómina propone las faltas, llegadas tarde y horas extra de Asistencia (G4)
     var evs = S.attendance ? pageAll(function () { return sb.from("attendance_events").select("*").gte("event_time", new Date(new Date(P.from + "T00:00:00-04:00").getTime() - 864e5).toISOString())
       .lte("event_time", new Date(new Date(P.to + "T23:59:59-04:00").getTime() + 864e5).toISOString()).order("event_time"); }).catch(function () { return []; }) : Promise.resolve([]);
-    return Promise.all([opt(sb.rpc("gestion_nomina", { p_desde: P.from })), evs]).then(function (r) { if (my === NOM_SEQ) { S.nom = r[0]; S.nomEvents = r[1]; } });
+    // y los días en que se abrió la caja: con las marcas, dicen qué días abrió el local (un día cerrado no es falta; P8)
+    return Promise.all([opt(sb.rpc("gestion_nomina", { p_desde: P.from })), evs, S.attendance ? cajasDe(P) : Promise.resolve(null)]).then(function (r) {
+      if (my === NOM_SEQ) { S.nom = r[0]; S.nomEvents = r[1]; S.nomCajas = r[2]; } });
   }
   function reloadNomina() { return loadNomina().then(renderNomina).catch(fail); }
   var DOW3 = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -2135,7 +2137,7 @@
     var out = [], P = { from: String(N.desde).slice(0, 10), to: String(N.hasta).slice(0, 10) };
     var ya = function (k, src) { return R.adj.some(function (a) { return a.kind === k && a.source === src; }); };
     if (S.attendance && Object.keys(e.schedule || {}).length && S.nomEvents) {
-      var A = attendanceFor(e, P, S.nomEvents, R.sueldo), T = A.T, fac = num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5);
+      var A = attendanceFor(e, P, S.nomEvents, R.sueldo, S.nomCajas), T = A.T, fac = num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5);
       if (T.absent && T.faltaDed > 0 && !ya("falta", "asistencia")) out.push({ de: "asistencia", kind: "falta", days: T.absent, amount: T.faltaDed,
         txt: diasTxt(T.absent) + " de falta (" + T.absentDates.map(diaCorto).join(", ") + ")", reason: "Asistencia: faltó el " + T.absentDates.map(ddmm).join(", ") });
       if (T.lateDed > 0 && !ya("tarde", "asistencia")) out.push({ de: "asistencia", kind: "tarde", amount: T.lateDed,
@@ -2645,7 +2647,7 @@
   }
   function loadPeriods() {
     if (!S.attendance) return Promise.resolve();
-    var ap = attPeriod();
+    var ap = attPeriod(), cajas = cajasDe(ap);   // los días en que se abrió la caja (P8)
     // margen de un día a cada lado por la zona horaria
     var fromTs = new Date(ap.from + "T00:00:00-04:00").getTime() - 864e5, toTs = new Date(ap.to + "T23:59:59-04:00").getTime() + 864e5;
     var months = [$("month").value || ymNow(), $("salesMonth").value || ymNow(), $("invMonth").value || ymNow(), $("expMonth").value || ymNow()].filter(function (m, i, a) { return a.indexOf(m) === i; });
@@ -2664,7 +2666,7 @@
           .gte("created_at", new Date(b.from + "T00:00:00-04:00").toISOString()).lte("created_at", new Date(b.to + "T23:59:59-04:00").toISOString()).order("created_at"); }).catch(function () { return null; })
       ])).then(function (r) { S.salesByMonth[m] = r[0]; S.itemsByMonth[m] = r[1]; S.movsByMonth[m] = r[2] || [];
         S.outsByMonth[m] = r[3] && r[3].filter(function (p) { return p.cash_out_reason && num(p.amount_ref) < 0 && local(p.created_at).date.slice(0, 7) === m; }); });
-    }))).then(function (r) { S.events = r[0]; });
+    }))).then(function (r) { S.events = r[0]; return cajas.then(function (c) { S.attCajas = c; }); });
   }
   function reloadPeriods() { loadPeriods().then(renderAll).catch(fail); }
 
@@ -2695,22 +2697,38 @@
     var p = {}; fmtLocal.formatToParts(new Date(ts)).forEach(function (x) { p[x.type] = x.value; });
     return { date: p.year + "-" + p.month + "-" + p.day, min: (+p.hour) * 60 + (+p.minute) };
   }
+  // El día de turno, como en la caja y en la base (pos_dia_turno): lo marcado antes de las 6 a. m. es del día anterior, y
+  // «min» son los minutos desde la medianoche de ese día (la salida de las 00:30 es 24:30). Así la salida de la madrugada
+  // no tapa la falta del día siguiente (auditoría 3/12, P4).
+  function turno(ts) { var l = local(new Date(ts).getTime() - 6 * 3600e3); return { date: l.date, min: l.min + 360 }; }
+  // Los días de turno en que se abrió la caja en un periodo: con las marcas, dicen qué días abrió el local (P8). null si
+  // no se pudo saber (entonces cuentan solo las marcas).
+  function cajasDe(P) {
+    return pageAll(function () { return sb.from("pos_sessions").select("id,opened_at").gte("opened_at", new Date(P.from + "T06:00:00-04:00").toISOString())
+      .lt("opened_at", new Date(new Date(P.to + "T06:00:00-04:00").getTime() + 864e5).toISOString()).order("opened_at"); })
+      .then(function (rows) { var o = {}; rows.forEach(function (x) { o[turno(x.opened_at).date] = true; }); return o; })
+      .catch(function () { return null; });
+  }
   function isoDow(dateStr) { var d = new Date(dateStr + "T12:00:00Z").getUTCDay(); return String(d === 0 ? 7 : d); }
-  function hhmm(min) { min = Math.round(min); var h = Math.floor(min / 60), m = min % 60; return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"); }
+  // (pasada la medianoche, la hora de la madrugada del turno)
+  function hhmm(min) { min = Math.round(min); if (min >= 1440) return hhmm(min - 1440) + ' <span class="muted">(madrugada)</span>'; var h = Math.floor(min / 60), m = min % 60; return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"); }
   function dur(min) { min = Math.round(min); return min >= 60 ? Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min" : min + " min"; }
 
   // ---------------------------------------------------------------- Cálculo de asistencia
-  // Faltas, llegadas tarde y horas extra de una quincena, con las marcas del período (events) y el sueldo de esa quincena.
-  // Los días antes de su ingreso o después de su salida no son faltas: la quincena ya se le paga solo por los días que
-  // trabajó (la misma regla de Nómina, auditoría del 30/11 G1 y G2). Cada parte va redondeada como la anota Nómina (G4).
-  function attendanceFor(e, period, events, pay) {
+  // Faltas, llegadas tarde y horas extra de una quincena, con las marcas del período (events: las de todo el personal) y el
+  // sueldo de esa quincena. Los días antes de su ingreso o después de su salida no son faltas: la quincena ya se le paga
+  // solo por los días que trabajó (la misma regla de Nómina, auditoría del 30/11 G1 y G2). Cada parte va redondeada como
+  // la anota Nómina (G4). Las marcas cuentan por día de turno (P4), y el día que el local no abrió (nadie marcó y no se
+  // abrió la caja: cajas, los días con caja) no es falta ni descuento (P8), como en el rendimiento (perf_month).
+  function attendanceFor(e, period, events, pay, cajas) {
     var sc = e.schedule || {}, weekly = weeklyMinutes(sc), tol = num(S.settings.late_tolerance_min != null ? S.settings.late_tolerance_min : 5);
     var factor = num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5);
     if (pay == null) pay = sueldoEn(e, period.from).pay;
+    if (!events) { events = S.events; cajas = S.attCajas; }
     var rateMin = weekly > 0 ? (pay * 2) / (weekly * 52 / 12) : 0; // Ref por minuto
-    var byDay = {};
-    (events || S.events).forEach(function (ev) { if (ev.employee_id !== e.id) return; var l = local(ev.event_time); (byDay[l.date] = byDay[l.date] || []).push(l.min); });
-    var today = local(Date.now()), days = [], T = { worked: 0, late: 0, lateDays: 0, absent: 0, absentDates: [], ot: 0, incomplete: 0, faltaDed: 0, lateDed: 0, ded: 0, otPay: 0 };
+    var byDay = {}, abrio = Object.assign({}, cajas || {});
+    (events || []).forEach(function (ev) { var l = turno(ev.event_time); abrio[l.date] = true; if (ev.employee_id === e.id) (byDay[l.date] = byDay[l.date] || []).push(l.min); });
+    var today = turno(Date.now()), days = [], T = { worked: 0, late: 0, lateDays: 0, absent: 0, absentDates: [], ot: 0, incomplete: 0, faltaDed: 0, lateDed: 0, ded: 0, otPay: 0 };
     for (var d = new Date(period.from + "T12:00:00Z"); d.toISOString().slice(0, 10) <= period.to; d.setUTCDate(d.getUTCDate() + 1)) {
       var ds = d.toISOString().slice(0, 10); if (ds > today.date) break;
       var s = sc[isoDow(ds)], evs = (byDay[ds] || []).sort(function (a, b) { return a - b; }), row = { date: ds, s: s, evs: evs, st: "", late: 0, ot: 0, worked: 0, ded: 0 };
@@ -2720,6 +2738,7 @@
         if (!evs.length) {
           if (ds === today.date && today.min < sOut) { row.st = "hoy"; }
           else if (fuera) { row.st = fuera; }
+          else if (!abrio[ds]) { row.st = "cerrado"; }   // el local no abrió: no es falta ni descuento (P8)
           else { row.st = "falta"; row.ded = dayMinutes(s) * rateMin; T.absent++; T.absentDates.push(ds); T.faltaDed += row.ded; }
         } else if (evs.length === 1) {
           row.st = ds === today.date ? "en turno" : "incompleta"; if (row.st === "incompleta") T.incomplete++;
@@ -2770,11 +2789,12 @@
     var e = S.employees.find(function (x) { return x.id === Number(tr.dataset.att); }), A = attendanceFor(e, attPeriod());
     var label = { ok: '<span class="pill ok">a tiempo</span>', tarde: '<span class="pill warn">tarde</span>', falta: '<span class="pill bad">falta</span>', incompleta: '<span class="pill warn">sin salida</span>',
       extra: '<span class="pill ok">día extra</span>', hoy: '<span class="pill">hoy</span>', "en turno": '<span class="pill">en turno</span>', antes: '<span class="pill">antes de su ingreso</span>',
+      cerrado: '<span class="pill">el local no abrió</span>',
       despues: '<span class="pill">después de su salida</span>' };
     $("dlgTitle").textContent = e.name + " · asistencia";
     $("dlgFields").innerHTML = (A.weekly ? '<p class="muted">Horario: ' + dur(A.weekly) + " por semana · valor hora " + money(A.rateMin * 60) + "</p>" : '<p class="muted">Sin horario: añádelo en Nómina para calcular retrasos y faltas.</p>') +
       (A.days.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Día</th><th class="hide-sm">Horario</th><th>Marcas</th><th>Estado</th><th class="n">Ajuste</th></tr></thead><tbody>' + A.days.map(function (r) {
-        return "<tr><td>" + esc(r.date.slice(8, 10) + "/" + r.date.slice(5, 7)) + "</td><td class=\"hide-sm\">" + (r.s ? esc(r.s["in"] + "–" + r.s.out) : "—") + "</td><td>" + (r.evs.map(hhmm).join(" · ") || "—") + "</td><td>" + (label[r.st] || "") +
+        return "<tr><td>" + esc(r.date.slice(8, 10) + "/" + r.date.slice(5, 7)) + "</td><td class=\"hide-sm\" style=\"white-space:nowrap\">" + (r.s ? esc(r.s["in"] + "–" + r.s.out) : "—") + "</td><td>" + (r.evs.map(hhmm).join(" · ") || "—") + "</td><td>" + (label[r.st] || "") +
           (r.late ? ' <span class="muted">' + dur(r.late) + "</span>" : "") + (r.ot ? ' <span class="muted">+' + dur(r.ot) + "</span>" : "") + '</td><td class="n">' + [r.ded ? "−" + money(r.ded) : "", r.ot ? "+" + money(r.ot * A.rateMin * num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5)) : ""].filter(Boolean).join("<br>") + "</td></tr>";
       }).join("") + "</tbody></table></div>" : '<p class="muted">Sin días en este periodo.</p>');
     form = { fields: [], onSave: function () { return Promise.resolve(); } };
