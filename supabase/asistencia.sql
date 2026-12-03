@@ -113,6 +113,7 @@ language plpgsql stable security definer set search_path = public as $$
 declare m0 date := date_trunc('month', p_month)::date; m1 date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
   st record; rules jsonb; tol int; brk int; out jsonb := '[]'::jsonb; e record; d date; sc jsonb; sin int; fmin int;
   late int; absent int; bover int; nouni int; worked int; reasons jsonb; sales numeric; bsum int; since date; t0 timestamptz; t1 timestamptz;
+  abiertos date[];
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   select * into st from public.gestion_settings limit 1;
@@ -122,6 +123,14 @@ begin
   if since is null or since > m1 then
     return jsonb_build_object('month', m0, 'rules', rules, 'break_minutes', brk, 'no_data', true, 'people', '[]'::jsonb);
   end if;
+  -- Los días en que el local abrió: alguien marcó o se abrió la caja (por día de turno). El día que no abrió (un feriado,
+  -- el 24 o el 31 de diciembre) no es falta para nadie (auditoría 3/12, P8)
+  select coalesce(array_agg(distinct z.dia), '{}') into abiertos from (
+    select public.pos_dia_turno(a.event_time) dia from public.attendance_events a
+    where a.event_time >= (m0 + time '06:00') at time zone 'America/Caracas' and a.event_time < (m1 + 1 + time '06:00') at time zone 'America/Caracas'
+    union all
+    select public.pos_dia_turno(s.opened_at) from public.pos_sessions s
+    where s.opened_at >= (m0 + time '06:00') at time zone 'America/Caracas' and s.opened_at < (m1 + 1 + time '06:00') at time zone 'America/Caracas') z;
   for e in select * from public.employees where active or exists (select 1 from public.attendance_events a where a.employee_id = employees.id
              and public.pos_dia_turno(a.event_time) between m0 and m1) order by name loop
     late := 0; absent := 0; bover := 0; worked := 0;
@@ -138,7 +147,7 @@ begin
       if fmin is not null then worked := worked + 1; end if;
       if sc is not null and sc ? 'in' then
         sin := split_part(sc ->> 'in', ':', 1)::int * 60 + split_part(sc ->> 'in', ':', 2)::int;
-        if fmin is null and d < public.att_today() then absent := absent + 1;
+        if fmin is null and d < public.att_today() and d = any (abiertos) then absent := absent + 1;
         elsif fmin is not null and fmin > sin + tol then late := late + 1; end if;
       end if;
       -- Descanso del día: cada regreso con la última salida a descanso antes de él, del mismo turno y después del regreso

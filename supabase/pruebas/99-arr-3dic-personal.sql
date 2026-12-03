@@ -6,6 +6,7 @@
 --   P4 las marcas de asistencia cuentan por día de turno (la salida de las 00:30 es del turno del día anterior)
 --   P6 el nivel de estrellas que una maid ya ganó no se pierde si un cliente cambia su opinión
 --   P7 en lo de afuera, un tamaño sin receta no descuenta la receta de otro tamaño
+--   P8 el día que el local no abrió (nadie marcó y no hubo caja) no es falta
 --   P9 pedir un premio en su día libre no le corta la racha
 \set ON_ERROR_STOP 1
 \set QUIET 1
@@ -30,8 +31,9 @@ update public.gestion_settings set report_emails = '';
 delete from public.mis_dia where fecha = :'hoy';
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+-- (la caja que dejaron otras pruebas la cierra otra cajera)
 \if :hay_caja
-select public.pos_cash_close(:rin, '8204', '{"efectivo_usd": 0}'::jsonb, '') \g /dev/null   -- (la cierra otra cajera)
+select public.pos_cash_close(:rin, '8204', '{"efectivo_usd": 0}'::jsonb, '') \g /dev/null
 \endif
 reset role;
 insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos)
@@ -139,11 +141,14 @@ insert into public.employees (name, job_title, pos_pin_hash, start_date, end_dat
   ('Kai P4', 'Maid nivel 1', extensions.crypt('8401', extensions.gen_salt('bf')), :'d', :'d'::date + 1,
    '{"1": {"in": "12:00", "out": "23:00"}, "2": {"in": "12:00", "out": "23:00"}, "3": {"in": "12:00", "out": "23:00"}, "4": {"in": "12:00", "out": "23:00"},
      "5": {"in": "12:00", "out": "23:00"}, "6": {"in": "12:00", "out": "23:00"}, "7": {"in": "12:00", "out": "23:00"}}');
-select id as kai from public.employees where name = 'Kai P4' \gset
--- Kai trabaja el día D de 11:55 a 00:30 (el turno cierra pasada la medianoche); el día D+1 tenía horario y no vino
+insert into public.employees (name, job_title, start_date, schedule) values ('Mei P4', 'Maid nivel 1', :'d', '{}');
+select (select id from public.employees where name = 'Kai P4') kai, (select id from public.employees where name = 'Mei P4') mei \gset
+-- Kai trabaja el día D de 11:55 a 00:30 (el turno cierra pasada la medianoche); el día D+1 tenía horario y no vino (el
+-- local abrió: Mei sí marcó)
 insert into public.attendance_events (employee_id, event_time, kind, source) values
   (:kai, (:'d'::date + time '11:55') at time zone 'America/Caracas', 'in', 'tablet'),
-  (:kai, (:'d'::date + 1 + time '00:30') at time zone 'America/Caracas', 'out', 'tablet');
+  (:kai, (:'d'::date + 1 + time '00:30') at time zone 'America/Caracas', 'out', 'tablet'),
+  (:mei, (:'d'::date + 1 + time '11:50') at time zone 'America/Caracas', 'in', 'tablet');
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
 select (select x from jsonb_array_elements(public.perf_month(:'d') -> 'people') x where (x ->> 'employee_id')::bigint = :kai) as p,
@@ -272,6 +277,45 @@ select public.pos_send(:luz, '8701', :o1) \g /dev/null
 reset role;
 select prueba.ok((select stock_qty from public.ingredients where id = :lata) = 7 and (select stock_qty from public.ingredients where id = :vaso) = 8,
   'P7: la Lata sí descuenta su receta (3 latas) y la receta sin tamaño vale para cualquier tamaño (2 vasos)');
+rollback;
+
+-- ================================================================ P8: el día que el local no abrió no es falta
+-- No hay cómo decir «ese día cerramos» (feriado, 24 o 31 de diciembre): si nadie marcó y la caja no se abrió, a cada una con
+-- horario ese día le salía una falta (con la regla de 1 falta al mes, todas en «No cumple» y el botón «Poner 0 %»).
+begin;
+insert into public.staff (email, role) values ('dueno@prueba.test', 'dueño') on conflict do nothing;
+-- (un mes de hace tiempo: sin otras marcas ni cajas)
+select date '2024-03-11' as d \gset
+insert into public.employees (name, job_title, start_date, end_date, schedule) values
+  ('Kai P8', 'Maid nivel 1', :'d', :'d'::date + 3,
+   '{"1": {"in": "12:00"}, "2": {"in": "12:00"}, "3": {"in": "12:00"}, "4": {"in": "12:00"}, "5": {"in": "12:00"}, "6": {"in": "12:00"}, "7": {"in": "12:00"}}'),
+  ('Mei P8', 'Maid nivel 1', :'d', null, '{}');
+select (select id from public.employees where name = 'Kai P8') kai, (select id from public.employees where name = 'Mei P8') mei \gset
+-- Kai trabajó D y D+2; el D+1 el local no abrió (nadie marcó, no hubo caja); el D+3 abrió (Mei marcó) y Kai no vino
+delete from public.attendance_events where public.pos_dia_turno(event_time) between :'d' and :'d'::date + 3;
+delete from public.pos_sessions where public.pos_dia_turno(opened_at) between :'d' and :'d'::date + 3;
+insert into public.attendance_events (employee_id, event_time, kind, source) values
+  (:kai, (:'d'::date + time '11:55') at time zone 'America/Caracas', 'in', 'tablet'),
+  (:kai, (:'d'::date + time '22:00') at time zone 'America/Caracas', 'out', 'tablet'),
+  (:kai, (:'d'::date + 2 + time '11:55') at time zone 'America/Caracas', 'in', 'tablet'),
+  (:kai, (:'d'::date + 2 + time '22:00') at time zone 'America/Caracas', 'out', 'tablet'),
+  (:mei, (:'d'::date + 3 + time '11:50') at time zone 'America/Caracas', 'in', 'tablet');
+update public.gestion_settings set perf_rules = '{"max_late": 3, "max_absent": 1, "max_break_over": 3, "max_no_uniform": 2}';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+select (select x from jsonb_array_elements(public.perf_month(:'d') -> 'people') x where (x ->> 'employee_id')::bigint = :kai) as p \gset
+reset role;
+select prueba.ok((:'p'::jsonb ->> 'worked')::int = 2 and (:'p'::jsonb ->> 'absent')::int = 1 and (:'p'::jsonb ->> 'ok')::boolean,
+  'P8: el día que el local no abrió no es falta; el día que abrió (Mei marcó) y Kai no vino, sí: 1 falta y cumple (antes 2 y «No cumple»)');
+-- Si ese día se abrió la caja, el local abrió aunque nadie marcara: es falta
+insert into public.pos_sessions (opened_by, opened_at, status, closed_by, closed_at)
+values (:mei, (:'d'::date + 1 + time '11:00') at time zone 'America/Caracas', 'cerrada', :mei, (:'d'::date + 1 + time '21:00') at time zone 'America/Caracas');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+select (select x from jsonb_array_elements(public.perf_month(:'d') -> 'people') x where (x ->> 'employee_id')::bigint = :kai) as p \gset
+reset role;
+select prueba.ok((:'p'::jsonb ->> 'absent')::int = 2 and :'p'::jsonb -> 'reasons' = '["2 faltas"]'::jsonb,
+  'P8: si ese día se abrió la caja (aunque nadie marcara), el local abrió y es falta');
 rollback;
 
 -- ================================================================ P9: pedir un premio en su día libre no corta la racha
