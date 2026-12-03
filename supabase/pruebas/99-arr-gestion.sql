@@ -140,7 +140,7 @@ insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, 
 insert into public.pos_payments (order_id, method, currency, amount, amount_ref, created_by, session_id, device) values (:o1, 'efectivo_usd', 'REF', 10, 10, :caja, :s1, 'Caja');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"cajero@prueba.test"}', true) \g /dev/null
-select public.pos_cash_close(:caja, '1111', jsonb_build_object('efectivo_usd', 10, '_inv', jsonb_build_object(:'refresco', 7)), '') ->> 'status' as st \gset
+select public.pos_cash_close(:caja, '1111', prueba.conteo(jsonb_build_object('efectivo_usd', 10, '_inv', jsonb_build_object(:'refresco', 7))), '') ->> 'status' as st \gset
 reset role;
 select prueba.ok(:'st' = 'cerrada' and (select stock_qty from public.ingredients where id = :refresco) = 7
   and exists (select 1 from public.inventory_movements where ingredient_id = :refresco and kind = 'conteo' and employee_id = :caja)
@@ -149,12 +149,12 @@ select prueba.ok(:'st' = 'cerrada' and (select stock_qty from public.ingredients
 insert into public.pos_sessions (opened_by, opening_usd, opening_bs) values (:caja, 0, 0) returning id as s2 \gset
 set local role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
-select public.pos_cash_close(:caja, '1111', jsonb_build_object('efectivo_usd', 0, '_inv', jsonb_build_object(:'refresco', 6)), '') ->> 'status' as st \gset
+select public.pos_cash_close(:caja, '1111', prueba.conteo(jsonb_build_object('efectivo_usd', 0, '_inv', jsonb_build_object(:'refresco', 6))), '') ->> 'status' as st \gset
 reset role;
 insert into public.pos_sessions (opened_by, opening_usd, opening_bs) values (:caja, 0, 0) returning id as s3 \gset
 set local role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
-select public.pos_cash_close(:caja, '1111', '{"efectivo_usd": 0}'::jsonb, '') ->> 'status' as st2 \gset
+select public.pos_cash_close(:caja, '1111', prueba.conteo('{"efectivo_usd": 0}'), '') ->> 'status' as st2 \gset
 reset role;
 select prueba.ok(:'st' = 'cerrada' and :'st2' = 'cerrada' and (select stock_qty from public.ingredients where id = :refresco) = 6,
   'y sigue cerrándose desde la cuenta «sala» y desde la del dueño');
@@ -194,7 +194,7 @@ insert into public.pos_items (order_id, name, qty, unit_price, status, created_b
 insert into public.pos_payments (order_id, method, currency, amount, amount_ref, created_by, session_id, device) values (:oy, 'efectivo_usd', 'REF', 18, 18, :caja, :sy, 'Caja');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
-select public.pos_cash_close(:caja, '1111', '{"efectivo_usd": 18}'::jsonb, '') \g /dev/null
+select public.pos_cash_close(:caja, '1111', prueba.conteo('{"efectivo_usd": 18}'), '') \g /dev/null
 reset role;
 select prueba.ok((select body from public.pos_print_jobs where printer = 'caja' and body like '^CIERRE DE CAJA%' order by id desc limit 1) ~ '\n[123]\. Mei ',
   'el ticket del cierre pone en «Mejores vendedores» a quien vendió en el turno, aunque se cierre al día siguiente');

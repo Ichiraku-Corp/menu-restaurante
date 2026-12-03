@@ -112,6 +112,8 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await p.locator('#cashBody .cnt[data-m="efectivo_bs"]').fill("253.550,56"); await p.locator('#cashBody .cnt[data-m="efectivo_bs"]').dispatchEvent("input");
       ok((await txt('#cashBody [data-leido="efectivo_bs"]')) === "Se lee: Bs 253.550,56" && await vis('#cashBody [data-leido="efectivo_bs"]')
          && !(await vis('#cashBody tr[data-row="efectivo_bs"] .ev')), "al contar, se ve cómo se leyó lo escrito («Bs 253.550,56») sin ver lo esperado");
+      // Conteo obligatorio (3/12): para llegar a «Revisar y enviar» se cuentan también efectivo $, punto débito y pago móvil
+      await S(() => ["efectivo_usd", "punto_debito", "pago_movil"].forEach((k) => { const i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]'); i.value = "0"; i.dispatchEvent(new Event("input", { bubbles: true })); }));
       await p.click('#cashBody [data-cstep="5"]'); await p.waitForTimeout(150);
       await p.click('#cashBody [data-ctab="res"]'); await p.waitForTimeout(150);
       ok(await bsBanner.isVisible() && !/se ve al revisar/.test(await p.innerText('#cashBody [data-cpanel="res"]')), "al llegar a «Revisar y enviar» ya se ve todo");

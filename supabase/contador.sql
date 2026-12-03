@@ -6,7 +6,11 @@
 --    aparte, las salidas de caja) y la nómina marcada como pagada. En Ref y en Bs a la tasa euro BCV de cada día.
 --  · La parte del servicio del personal sale de la liquidación del mes (o del % de Ajustes como estimado), con las
 --    mismas palabras que Ganancia (auditoría del 30/11: G9, G11 y G12).
+--  · Los adelantos de sueldo (los que salieron de la gaveta y los anotados en Equipo › Cuentas) van en su propia lista, no
+--    entre los gastos (auditoría del 3/12, D9): la nómina va como se pagó, ya sin lo que se descontó de esos adelantos.
 --  · Los días de Syth (antes del sistema propio) solo traen el total y el servicio.
+--  · Cada día es el del turno (auditoría del 3/12, D6, decidido por Edgar): lo cobrado antes de las 6 a. m. cuenta para el día
+--    anterior, como en el cierre de caja y en Gestión.
 -- Se ejecuta después de gestion.sql, pos.sql y nomina.sql. Se puede volver a ejecutar.
 -- ============================================================================
 
@@ -17,13 +21,14 @@ begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   m0 := date_trunc('month', coalesce(p_mes, (now() at time zone 'America/Caracas')::date))::date;
   m1 := (m0 + interval '1 month - 1 day')::date;
-  t0 := m0::timestamp at time zone 'America/Caracas'; t1 := (m1 + 1)::timestamp at time zone 'America/Caracas';
+  t0 := public.pos_turno_desde(m0); t1 := public.pos_turno_desde(m1 + 1);
   with ped as (
-    select o.id, (o.closed_at at time zone 'America/Caracas')::date d, t.subtotal - t.discount neto, t.service serv, t.delivery deliv
+    select o.id, o.premio, public.pos_dia_turno(o.closed_at) d, t.subtotal - t.discount neto, t.service serv, t.delivery deliv
     from public.pos_orders o cross join lateral public.pos_totals(o.id) t
     where o.status = 'cobrada' and o.closed_at >= t0 and o.closed_at < t1
   ), pd as (
-    select d, count(*) n, sum(neto) neto, sum(serv) serv, sum(deliv) deliv from ped group by d
+    -- Los premios de las misiones (Ref 0) no son pedidos, como en Gestión › Ventas y el cierre (auditoría del 3/12, D11)
+    select d, count(*) filter (where not premio) n, sum(neto) neto, sum(serv) serv, sum(deliv) deliv from ped group by d
   ), pg as (
     select ped.d, p.method, sum(p.amount_ref) ref, sum(p.amount) monto
     from public.pos_payments p join ped on ped.id = p.order_id where not p.is_tip group by 1, 2
@@ -50,11 +55,17 @@ begin
         where (e.kind = 'fijo' and (e.since is null or e.since <= m1) and (e.until is null or e.until >= m0))
            or (e.kind <> 'fijo' and e.expense_date between m0 and m1)
         union all
-        select jsonb_build_object('fecha', (p.created_at at time zone 'America/Caracas')::date, 'concepto', p.cash_out_reason,
+        select jsonb_build_object('fecha', public.pos_dia_turno(p.created_at), 'concepto', p.cash_out_reason,
                'tipo', 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ')', 'clase', 'salida', 'monto', round(-p.amount_ref, 2),
                'factura', exists (select 1 from public.pos_facturas f where f.payment_id = p.id))
-        -- las salidas anuladas (auditoría del 30/11, K8) no son gastos
-        from public.pos_payments p where p.cash_out_reason <> '' and p.anulada is null and p.created_at >= t0 and p.created_at < t1) x), '[]'::jsonb),
+        -- las salidas anuladas (auditoría del 30/11, K8) no son gastos, ni los adelantos de sueldo (van aparte, D9)
+        from public.pos_payments p where p.cash_out_reason <> '' and p.anulada is null and p.tab_employee_id is null and p.created_at >= t0 and p.created_at < t1) x), '[]'::jsonb),
+    'adelantos', coalesce((select jsonb_agg(jsonb_build_object('fecha', public.pos_dia_turno(m.created_at), 'empleado', e.name, 'ref', m.amount_ref,
+                   'como', case when p.id is not null then 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ' ' || public.pos_money(-p.amount) || ')'
+                                else 'Anotado en Equipo › Cuentas' end, 'nota', m.note) order by m.created_at, m.id)
+                 from public.pos_tab_moves m join public.employees e on e.id = m.employee_id
+                 left join public.pos_payments p on p.id = m.payment_id and p.cash_out_reason <> ''
+                 where m.kind = 'adelanto' and m.voided_at is null and m.created_at >= t0 and m.created_at < t1), '[]'::jsonb),
     'nomina', coalesce((select jsonb_agg(jsonb_build_object('quincena', y.period, 'empleado', e.name, 'ref', y.amount_ref, 'tasa', y.rate, 'bs', y.amount_bs,
                  'sueldo', y.salary_ref, 'dias', y.days, 'fecha', (y.paid_at at time zone 'America/Caracas')::date) order by y.period, e.name)
                from public.payroll_payments y join public.employees e on e.id = y.employee_id where y.period between m0 and m1), '[]'::jsonb),

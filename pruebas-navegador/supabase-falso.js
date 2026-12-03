@@ -50,7 +50,7 @@
     pos_kitchen_ready:function(a){ var n=0; S.items.forEach(function(i){ var pp=i.extra_de&&S.items.find(function(x){return x.id===i.extra_de;});
       if(a.p_items.indexOf(i.id)>=0||(pp&&a.p_items.indexOf(pp.id)>=0&&pp.sent_at===i.sent_at)){ i.ready_at=a.p_ready?new Date().toISOString():null; i.served_at=null; n++; } }); return n; },
     pos_served:function(a){ auth(a); var n=0; S.items.forEach(function(i){ if(i.order_id===a.p_order&&i.ready_at&&!i.served_at){ i.served_at=new Date().toISOString(); n++; } }); return n; },
-    pos_cash_out:function(a){ auth(a); window.__out=a; (S.outs=S.outs||[]).push({id:++id,method:a.p_method,amount:a.p_amount,reason:a.p_reason,by:'Cajera',at:new Date().toISOString(),anulada:null}); },
+    pos_cash_out:function(a){ auth(a); window.__out=a; (S.outs=S.outs||[]).push({id:++id,method:a.p_method,amount:a.p_amount,reason:a.p_reason,by:'Cajera',at:new Date().toISOString(),anulada:null,adelanto:!!a.p_adelanto_de}); },
     // Auditoría del 30/11, K8: anular una salida con motivo (deja de contar; queda tachada con quién y por qué)
     pos_cash_out_void:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar. Pídele a una cajera autorizada.'};
       var o=(S.outs||[]).find(function(x){return x.id===a.p_payment}); if(!o) throw {message:'Eso no es una salida de caja'}; if(o.anulada) throw {message:'Esa salida ya está anulada'};
@@ -143,6 +143,12 @@
     pos_pay_:function(a){ var o=S.orders.find(function(x){return x.id===a.p_order}); var t=tot(o).total, paid=0;
       if(a.p_sello!==undefined&&a.p_sello!==null) o.sello=a.p_sello; window.__sello=a.p_sello;
       a.p_payments.forEach(function(p){ var r=['efectivo_usd','zelle','binance','paypal','cuenta','yummy'].indexOf(p.method)>=0?p.amount:p.amount/S.rate; if(!p.tip) paid+=Math.round(r*100)/100; S.payments.push(Object.assign({order_id:o.id,amount_ref:Math.round(r*100)/100},p)); if(p.device!=='Caja') S.alerts.push({order_id:o.id,label:'Feria 3',by:'Cajera',device:p.device,amount_ref:Math.round(r*100)/100,at:new Date().toISOString()}); });
+      // Cuenta dividida (auditoría del 3/12, D1): lo de una persona se compara con lo que le falta a ella; lo que sobra es su vuelto
+      var who=(a.p_payments.find(function(p){return p.person;})||{}).person;
+      if(who&&o.split&&o.split.n>=2){ var row=splitTot(o).find(function(r){return r.person===who;}), pov=row?Math.round((row.paid-row.total)*100)/100:0, ch1=null;
+        if(pov>0.02){ ch1={currency:'REF',amount:pov}; paid=Math.round((paid-pov)*100)/100; S.payments.push({order_id:o.id,method:'efectivo_usd',amount:-pov,amount_ref:-pov,person:who,reference:'vuelto'}); }
+        var due1=t-(o.paid||0); if(paid<due1-0.02){ o.paid=(o.paid||0)+paid; window.__lastPay={total:t,paid:paid,payments:a.p_payments,change:a.p_change_currency}; return {total:t,paid:paid,rest:Math.round((due1-paid)*100)/100,closed:false,change:ch1}; }
+        if(ch1){ o.paid=(o.paid||0)+paid; o.status='cobrada'; window.__lastPay={total:t,paid:paid,payments:a.p_payments,change:a.p_change_currency}; return {total:due1,paid:paid,closed:true,change:ch1}; } }
       var due=t-(o.paid||0); if(paid<due-0.02){ if(!a.p_partial) throw {message:'Falta por cobrar'}; o.paid=(o.paid||0)+paid; return {total:t,paid:paid,rest:due-paid,closed:false}; } o.paid=(o.paid||0)+paid; o.status='cobrada'; t=due; var over=Math.round((paid-t)*100)/100; window.__lastPay={total:t,paid:paid,payments:a.p_payments,change:a.p_change_currency};
       return {total:t,paid:paid,closed:true,change:over>0.02?(a.p_change_currency==='MIX'&&Math.floor(over)>=1&&over-Math.floor(over)>0.009?{currency:'MIX',amount:over,usd:Math.floor(over),bs:Math.round((over-Math.floor(over))*S.rate*100)/100}:{currency:a.p_change_currency==='MIX'?'BS':a.p_change_currency,amount:(a.p_change_currency!=='REF'&&a.p_change_currency!=='PROPINA')?Math.round(over*S.rate*100)/100:over}):null}; },
     pos_cash_summary:function(){ if(!S.session) return null; var m={}; S.payments.forEach(function(p){ m[p.method]=m[p.method]||{amount:0,currency:'x',amount_ref:0}; m[p.method].amount+=p.amount; }); m.pago_movil={amount:253550.56}; m.punto_debito={amount:419655.43};

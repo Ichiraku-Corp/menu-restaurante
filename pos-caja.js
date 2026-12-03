@@ -68,7 +68,7 @@ function openCash(keep, tab) {
       var cie = '<div class="card cierre">' +
         (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de revisar y cerrar.</div>" : "") +
         '<div class="csteps" role="tablist">' + steps.map(function (x, i) { return '<button type="button" data-cstep="' + x.k + '"><b>' + (i + 1) + "</b><span>" + x.t + "</span></button>"; }).join("") + "</div>" +
-        '<p class="muted cstephelp" id="cstepHelp"></p>' +
+        '<p class="muted cstephelp" id="cstepHelp"></p><div id="cstepErr" class="banner warn hidden" role="alert"></div>' +
         '<table class="tbl arqueo"><thead><tr><th>Método</th><th class="r">Esperado</th><th>Contado</th></tr></thead><tbody>' + rows + "</tbody></table>" +
         (OUTS.length ? '<div data-s="4"><table class="tbl"><thead><tr><th>Producto</th><th class="r">Según sistema</th><th>Contado</th></tr></thead><tbody>' +
           OUTS.map(function (r) { return "<tr><td>" + esc(r.name) + '</td><td class="r">' + (r.active ? fmtQ(r.stock) + " " + esc(r.unit) : '<span class="muted">primer conteo</span>') +
@@ -82,6 +82,7 @@ function openCash(keep, tab) {
       // Pestaña 3: Herramientas del turno
       var tools = '<div class="card"><div class="toolgrid">' +
         '<button type="button" id="cashOutBtn">Salida de caja</button>' +
+        (U.charge ? '<button type="button" id="adelantoBtn">Salida · adelanto de sueldo</button>' : "") +
         (U.charge ? '<button type="button" id="buyBtn">Llegó mercancía</button>' : "") + '<button type="button" id="soldOut">Platos agotados</button><button type="button" id="invCount">Conteo de inventario</button>' +
         (U.charge ? '<button type="button" id="tabsBtn">Cuentas del personal</button><button type="button" id="uniBtn">Uniformes de hoy</button><button type="button" id="annBtn">Publicar aviso</button>' : "") + "</div></div>";
       // K4: caja de un turno anterior: se dice de qué día es y que hay que cerrarla con el conteo antes de cobrar lo de hoy
@@ -105,8 +106,8 @@ function openCash(keep, tab) {
 var CASHTAB = "res", CSTEP = 1;
 var CSTEP_OF = { efectivo_usd: 1, efectivo_bs: 1, pago_movil: 2, punto_debito: 2, punto_credito: 2, zelle: 3, binance: 3, paypal: 3 };
 var CSTEPS = [
-  { k: 1, t: "Efectivo", help: "Cuenta la gaveta <b>sin mirar el sistema</b>: lo esperado y la diferencia se ven al final, en «Revisar y enviar». En dólares toca «contar billetes» y escribe cuántos hay de cada uno." },
-  { k: 2, t: "Bolívares en banco", help: "Pago móvil: lo que llegó hoy a la cuenta. Punto: el total del <b>cierre de lote</b>. Todo en <b>bolívares</b>." },
+  { k: 1, t: "Efectivo", help: "Cuenta la gaveta <b>sin mirar el sistema</b>: lo esperado y la diferencia se ven al final, en «Revisar y enviar». En dólares toca «contar billetes» y escribe cuántos hay de cada uno. Escribe los dos: <b>0 si no hay</b>." },
+  { k: 2, t: "Bolívares en banco", help: "Pago móvil: lo que llegó hoy a la cuenta. Punto: el total del <b>cierre de lote</b>. Todo en <b>bolívares</b>. Pago móvil y punto débito son obligatorios: <b>0 si no hubo</b>." },
   { k: 3, t: "Divisas digitales", help: "Zelle, Binance y PayPal: lo que llegó hoy." },
   { k: 4, t: "Afuera", help: "Cuenta lo que queda de los productos de afuera." },
   { k: 5, t: "Revisar y enviar", help: "Revisa la diferencia total. Si pasa de Ref 5, explica en la nota qué pasó." }];
@@ -116,9 +117,50 @@ function cashTab(t) {
   document.querySelectorAll("#cashBody [data-cpanel]").forEach(function (p) { p.classList.toggle("hidden", p.dataset.cpanel !== t); });
 }
 function cashSteps() { return Array.prototype.map.call(document.querySelectorAll("#cashBody [data-cstep]"), function (b) { return Number(b.dataset.cstep); }); }
+// Conteo obligatorio (aprobado por Edgar el 3/12): efectivo $, efectivo Bs, punto débito y pago móvil se cuentan siempre (0 vale,
+// vacío no). Antes de pasar del paso donde están, la tablet no avanza y dice qué falta; la base tampoco cierra sin ellos.
+var CONTEO_OBLIGATORIO = ["efectivo_usd", "efectivo_bs", "punto_debito", "pago_movil"];
+// Los que faltan por contar (de los pasos antes de «hasta», o todos)
+function faltaContar(hasta) {
+  return CONTEO_OBLIGATORIO.filter(function (k) {
+    var i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]');
+    return i && (hasta == null || CSTEP_OF[k] < hasta) && i.value.trim() === "";
+  });
+}
+function faltaTxt(lista) {
+  var n = lista.map(function (k) { var m = minfo(k); return m ? m[1] : k; });
+  return n.length === 1 ? n[0] : n.slice(0, -1).join(", ") + " y " + n[n.length - 1];
+}
+// Al escribir lo que faltaba, deja de estar marcado; si ya no falta nada, se van los avisos
+function faltaRevisar(el) {
+  if (!el.classList.contains("need") || el.value.trim() === "") return;
+  el.classList.remove("need");
+  var resto = Array.prototype.map.call(document.querySelectorAll("#cashBody .arqueo .cnt.need"), function (i) { return i.dataset.m; });
+  faltaMarcar(resto);
+  var ce = $("closeErr"); if (ce && !faltaContar().length && /Falta contar/.test(ce.textContent)) ce.classList.add("hidden");
+}
+// Marca lo que falta y lo dice junto a los pasos; con todo contado, lo quita
+function faltaMarcar(lista) {
+  document.querySelectorAll("#cashBody .arqueo .cnt").forEach(function (i) { i.classList.toggle("need", lista.indexOf(i.dataset.m) >= 0); });
+  var be = $("cstepErr"); if (!be) return;
+  be.innerHTML = lista.length ? "<b>Falta contar " + esc(faltaTxt(lista)) + ".</b> Escribe lo contado" + (lista.length === 1 ? "" : " en cada uno") + " (0 si no hay nada): no se puede dejar en blanco." : "";
+  be.classList.toggle("hidden", !lista.length);
+}
 function cashStep(n) {
   var list = cashSteps(); if (!list.length) return;
   if (list.indexOf(n) < 0) n = list[0];
+  // No se pasa de un paso con algo obligatorio sin contar: se queda (o vuelve) en el primero que falta y dice qué
+  var falta = faltaContar(n);
+  if (falta.length) {
+    var donde = Math.min.apply(null, falta.map(function (k) { return CSTEP_OF[k]; }));
+    if (n > donde) {
+      if (CSTEP !== donde) cashStep(donde);
+      faltaMarcar(falta);
+      var f0 = document.querySelector('#cashBody .cnt[data-m="' + falta[0] + '"]'); if (f0) f0.focus();
+      return;
+    }
+  }
+  var be0 = $("cstepErr"); if (be0) be0.classList.add("hidden");
   // «Revisar y enviar»: primero se guarda en la base el conteo del efectivo y recién entonces llega lo esperado. Con pedidos
   // abiertos no (auditoría del 30/11, K3; la base tampoco): el conteo ciego se gastaba y todo lo cobrado después salía en rojo.
   if (n === list[list.length - 1] && !BLIND.revealed) {
@@ -185,8 +227,9 @@ function cashDoneMarks() {
   document.querySelectorAll("#cashBody [data-cstep]").forEach(function (b) {
     var k = Number(b.dataset.cstep), ok;
     // En el cierre ciego no se sabe si hubo efectivo: se pide contarlo siempre
+    // Lo obligatorio (efectivo $ y Bs, punto débito y pago móvil) se cuenta siempre, aunque no haya nada esperado
     if (k <= 3) ok = METHODS.filter(function (m) { return CSTEP_OF[m[0]] === k; }).every(function (m) { var i = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]');
-      return !i || i.value.trim() !== "" || (!(CASH && CASH.ciego && k === 1) && Math.abs(EXPECTED[m[0]] || 0) < 0.01); });
+      return !i || i.value.trim() !== "" || (CONTEO_OBLIGATORIO.indexOf(m[0]) < 0 && !(CASH && CASH.ciego && k === 1) && Math.abs(EXPECTED[m[0]] || 0) < 0.01); });
     else if (k === 4) ok = Array.prototype.every.call(document.querySelectorAll("#cashBody .icnt"), function (i) { return i.value.trim() !== ""; });
     else ok = false;
     b.classList.toggle("done", !!ok);
@@ -215,6 +258,7 @@ $("cashBody").addEventListener("click", function (e) {
   } else if (id === "tabsBtn") { openTabs();
   } else if (id === "buyBtn") { openPurchase();
   } else if (id === "cashOutBtn") { cashOut();
+  } else if (id === "adelantoBtn") { adelanto();
   } else if (e.target.dataset.anular) { anularSalida(Number(e.target.dataset.anular));
   } else if (e.target.dataset.bills) { var br = document.querySelector("#cashBody [data-billrow]"); if (br) { br.classList.toggle("hidden"); var f = br.querySelector(".bcnt"); if (f && !br.classList.contains("hidden")) f.focus(); }
   } else if (e.target.dataset.see) { var lt = document.querySelector('#cashBody [data-list="' + e.target.dataset.see + '"]'); if (lt) lt.classList.toggle("hidden");
@@ -225,7 +269,15 @@ $("cashBody").addEventListener("click", function (e) {
     var inv = {}, missing = 0; document.querySelectorAll("#cashBody .icnt").forEach(function (i) { if (i.value.trim() !== "") inv[i.dataset.ing] = num(i.value); else missing++; });
     if (missing && !confirm("Faltan " + missing + " productos de afuera por contar. ¿Seguir sin contarlos?")) return;
     var td = cashDiff();
-    if (td.uncounted && !confirm("No escribiste lo contado en " + td.uncounted + " métodos que tienen dinero esperado. ¿Seguir así?")) return;
+    // Conteo obligatorio (3/12): sin efectivo $, efectivo Bs, punto débito y pago móvil no se cierra (antes: «¿Seguir así?»)
+    var falta = faltaContar();
+    if (falta.length) {
+      var ce0 = $("closeErr");
+      ce0.innerHTML = "<b>Falta contar " + esc(faltaTxt(falta)) + ".</b> Escribe lo contado" + (falta.length === 1 ? "" : " en cada uno") + " (0 si no hay nada) y vuelve a tocar el botón.";
+      ce0.classList.remove("hidden"); faltaMarcar(falta);
+      var f1 = document.querySelector('#cashBody .cnt[data-m="' + falta[0] + '"]'); if (f1) { f1.scrollIntoView({ block: "center" }); f1.focus(); }
+      return;
+    }
     // K5 (auditoría del 30/11): la nota se pide también si un solo método no cuadra por más de Ref 5 aunque la suma dé cero (un
     // faltante en efectivo tapado con bolívares de más en pago móvil)
     if ((Math.abs(td.total) > 5 || td.malos.length) && $("cashNotes").value.trim().length < 5) {
@@ -354,39 +406,78 @@ $("cashBody").addEventListener("input", function (e) {
     return;
   }
   if (e.target.id === "cashNotes" && e.target.value.trim().length >= 5) { e.target.classList.remove("need"); var ce = $("closeErr"); if (ce) ce.classList.add("hidden"); }
-  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); cashDoneMarks(); cierreGuardar(); return; }
-  if (e.target.classList.contains("cnt")) cashDiff();
+  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); cashDoneMarks(); if (c) faltaRevisar(c); cierreGuardar(); return; }
+  if (e.target.classList.contains("cnt")) { cashDiff(); faltaRevisar(e.target); }
   if (e.target.classList.contains("cnt") || e.target.classList.contains("icnt") || e.target.classList.contains("bcnt")) cashDoneMarks();
   if (e.target.id === "cashNotes" || /\b(cnt|icnt|bcnt)\b/.test(e.target.className)) cierreGuardar();
 });
 // Salida de caja (auditoría del 30/11, K8): la moneda se elige con dos botones ($ / Bs) y no escrita a mano («bolos» se tomaba
 // como dólares), y antes de guardar se pregunta «¿Registrar salida de Bs 500,00 por …?». Una salida mal hecha se anula con motivo.
+// Un adelanto de sueldo va por «Salida · adelanto de sueldo» (D9); si el motivo lo parece, se pregunta y se pasa ahí.
 function cashOut() {
-  ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compra, adelanto). Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
+  ask({ title: "Salida de caja: monto", help: "Dinero que sale del cajón (pago delivery semanal, compras). Un adelanto de sueldo va en «Salida · adelanto de sueldo». Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" }).then(function (a) {
     if (a === null || !(num(a) > 0)) return;
     ask({ title: "¿En qué moneda salió?", help: "Monto: " + nf2.format(num(a)) + ". Toca si salió en dólares o en bolívares.",
           botones: [["efectivo_usd", "$ " + nf2.format(num(a)) + " (dólares)"], ["efectivo_bs", "Bs " + nf2.format(num(a)) + " (bolívares)"]] }).then(function (method) {
       if (method === null) return;
-      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo, adelanto a Mei.", value: "" }).then(function (why) {
+      ask({ title: "Motivo de la salida", help: "Ej.: Pago delivery semanal, compra de hielo.", value: "" }).then(function (why) {
         if (why === null) return;
-        askPhoto("Foto de la factura o recibo").then(function (ph) {
-          if (ph === null) return; // canceló
-          if (!confirm("¿Registrar salida de " + monto(method, num(a)) + " por " + why.trim() + "?")) return;
-          uploadFactura(ph).then(function (path) {
-            if (path === null) return;
-            var args = { p_method: method, p_amount: num(a), p_reason: why }; if (path) args.p_photo = path;
-            rpc("pos_cash_out", args).then(function () { toast("Salida registrada: " + monto(method, num(a)) + (path ? " con su foto" : "")); openCash(); }).catch(fail);
+        if (/adelant|quincena|sueldo|pr[eé]stamo/i.test(why)) {
+          return ask({ title: "¿Es un adelanto de sueldo?", help: "Un adelanto queda en la cuenta de la persona para descontárselo del bono o de la quincena, y no cuenta como gasto.",
+                       botones: [["si", "Sí: elegir a la persona"], ["no", "No, es otra salida"]] }).then(function (r) {
+            if (r === "si") return adelanto({ amount: num(a), method: method });
+            if (r === "no") return salidaFoto(a, method, why);
+          });
+        }
+        salidaFoto(a, method, why);
+      });
+    });
+  });
+}
+function salidaFoto(a, method, why) {
+  askPhoto("Foto de la factura o recibo").then(function (ph) {
+    if (ph === null) return; // canceló
+    if (!confirm("¿Registrar salida de " + monto(method, num(a)) + " por " + why.trim() + "?")) return;
+    uploadFactura(ph).then(function (path) {
+      if (path === null) return;
+      var args = { p_method: method, p_amount: num(a), p_reason: why }; if (path) args.p_photo = path;
+      rpc("pos_cash_out", args).then(function () { toast("Salida registrada: " + monto(method, num(a)) + (path ? " con su foto" : "")); openCash(); }).catch(fail);
+    });
+  });
+}
+// Salida de caja · adelanto de sueldo (auditoría del 3/12, D9): se elige a la persona; el dinero sale de la gaveta y queda en su
+// cuenta (se le descuenta del bono del servicio o de la quincena). No es un gasto: ya está dentro de la nómina.
+// pre: {amount, method} si ya se escribieron en «Salida de caja».
+function adelanto(pre) {
+  return rpc("pos_tabs_list").then(function (list) {
+    var gente = (list || []).filter(function (x) { return x.id; });
+    if (!gente.length) { toast("No hay personal para elegir", true); return; }
+    return ask({ title: "Adelanto de sueldo: ¿a quién?", help: "Sale de la gaveta y queda en su cuenta: se le descuenta del bono del servicio o de la quincena.",
+                 botones: gente.map(function (x) { return [String(x.id), x.name + (num(x.balance) > 0 ? " · debe " + ref(x.balance) : "")]; }) }).then(function (v) {
+      if (v === null) return;
+      var quien = gente.find(function (x) { return String(x.id) === v; }); if (!quien) return;
+      var pMonto = pre ? Promise.resolve(pre.amount) : ask({ title: "Adelanto a " + quien.name + ": monto", help: "Escribe el monto; después eliges si es en $ o Bs.", value: "", type: "number" });
+      return pMonto.then(function (a) {
+        if (a === null || !(num(a) > 0)) return;
+        var pMet = pre ? Promise.resolve(pre.method) : ask({ title: "¿En qué moneda salió?", help: "Adelanto a " + quien.name + " de " + nf2.format(num(a)) + ". Toca si salió en dólares o en bolívares.",
+          botones: [["efectivo_usd", "$ " + nf2.format(num(a)) + " (dólares)"], ["efectivo_bs", "Bs " + nf2.format(num(a)) + " (bolívares)"]] });
+        return pMet.then(function (method) {
+          if (method === null) return;
+          if (!confirm("¿Dar un adelanto de " + monto(method, num(a)) + " a " + quien.name + "? Sale de la gaveta y queda en su cuenta para descontárselo.")) return;
+          return rpc("pos_cash_out", { p_method: method, p_amount: num(a), p_reason: "Adelanto de sueldo a " + quien.name, p_adelanto_de: quien.id }).then(function () {
+            toast("Adelanto registrado: " + monto(method, num(a)) + " a " + quien.name + " (queda en su cuenta)"); openCash();
           });
         });
       });
     });
-  });
+  }).catch(fail);
 }
 // Anular una salida del turno con motivo: deja de restarse de lo esperado y queda en el registro y en el correo del cierre
 function anularSalida(id) {
   var o = ((CASH && CASH.outs) || []).find(function (x) { return x.id === id; }); if (!o) return;
   var cual = monto(o.method, num(o.amount)) + " por " + o.reason;
-  ask({ title: "Anular la salida", help: "Salida de " + cual + " (" + (o.by || "") + "). Deja de restarse de lo esperado; queda en el registro y en el cierre con el motivo.",
+  ask({ title: "Anular la salida", help: "Salida de " + cual + " (" + (o.by || "") + "). Deja de restarse de lo esperado; queda en el registro y en el cierre con el motivo." +
+          (o.adelanto ? " El adelanto también se anula en su cuenta." : ""),
         chips: ["Se registró dos veces", "Era en otra moneda", "El monto estaba mal"], value: "", required: 3, max: 120 }).then(function (why) {
     if (why === null || !confirm("¿Anular la salida de " + cual + "?")) return;
     rpc("pos_cash_out_void", { p_payment: id, p_reason: why }).then(function () { toast("Salida anulada: " + monto(o.method, num(o.amount))); openCash(); }).catch(fail);

@@ -464,6 +464,8 @@ body.marking #pin { outline:3px solid var(--info); outline-offset:8px; border-ra
 .pay .after.done .again { visibility:hidden; }
 /* Cierre: la nota es obligatoria cuando la caja no cuadra */
 #cashNotes.need { border-color:var(--danger); box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); }
+/* Conteo obligatorio (3/12): lo que falta por contar se marca en rojo */
+#cashBody .arqueo .cnt.need { border-color:var(--danger); box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); }
 /* Cobro: pie fijo con el resumen, el vuelto y «Confirmar» siempre a la vista */
 #payDlg .payfoot { position:sticky; bottom:-20px; z-index:4; background:var(--surface); margin:12px -20px -20px; padding:10px 20px 16px; border-top:1px solid var(--line); box-shadow:0 -10px 18px -14px rgba(0,0,0,.35); }
 #payDlg .paysum .tot { margin:2px 0; }

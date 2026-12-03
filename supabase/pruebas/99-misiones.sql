@@ -213,7 +213,7 @@ update public.gestion_settings set report_emails = '';
 -- (sin horario del local, este cierre es el último del día: ahí se miden las del cierre; auditoría 3/12, P1)
 update public.wa_settings set hours = '{}';
 set role authenticated;
-select public.pos_cash_close(:caja, '6666', '{}'::jsonb, '');
+select public.pos_cash_close(:caja, '6666', prueba.conteo(), '');
 reset role;
 select prueba.ok(exists (select 1 from public.mis_logros where employee_id = :mesera and nivel = 3), 'al cerrar la caja gana «sin anulaciones» quien no tuvo ninguna');
 

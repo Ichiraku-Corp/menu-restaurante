@@ -111,7 +111,7 @@ select public.pos_open(:mesera, '2222', null, 'K3 después') as o2 \gset
 select public.pos_add(:mesera, '2222', :o2, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
 select public.pos_send(:mesera, '2222', :o2) \g /dev/null
 select public.pos_pay(:caja, '1111', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t, 'device', 'Caja')), 'REF') \g /dev/null
-select public.pos_cash_close(:caja, '1111', format('{"efectivo_usd": %s}', 2 * :t + 20)::jsonb, '') \g /dev/null
+select public.pos_cash_close(:caja, '1111', prueba.conteo(format('{"efectivo_usd": %s}', 2 * :t + 20)::jsonb), '') \g /dev/null
 reset role;
 select data -> 'session' as s from public.pos_reports where session_id = :ses and data ->> 'kind' is null order by id desc limit 1 \gset
 select prueba.ok((:'s'::jsonb -> 'blind_expected' ->> 'efectivo_usd')::numeric = :t + 20 and (:'s'::jsonb -> 'blind_count' ->> 'efectivo_usd')::numeric = :t + 20
@@ -146,7 +146,7 @@ select prueba.falla(format('select public.pos_cash_open(%s, %L, 0, 0)', :caja, '
   'K4: «Abrir caja» dice de qué día es la caja que sigue abierta');
 -- La mesa de esa noche sí se cobra (para poder cerrar), y el cierre no lo traban los pedidos de hoy
 select public.pos_pay(:caja, '1111', :oa, '[{"method": "efectivo_usd", "amount": 10, "device": "Caja"}]', 'REF') ->> 'closed' as ca \gset
-select public.pos_cash_close(:caja, '1111', '{"efectivo_usd": 40}'::jsonb, 'Cierre del turno anterior') ->> 'status' as cerr \gset
+select public.pos_cash_close(:caja, '1111', prueba.conteo('{"efectivo_usd": 40}'), 'Cierre del turno anterior') ->> 'status' as cerr \gset
 select public.pos_cash_open(:caja, '1111', 20, 0) as nueva \gset
 select public.pos_pay(:caja, '1111', :oh, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :th, 'device', 'Caja'))) ->> 'closed' as ch \gset
 reset role;
@@ -176,7 +176,7 @@ select public.pos_send(:mesera, '2222', :o) \g /dev/null
 select (public.pos_order(:o) -> 'totals' ->> 'total')::numeric as t \gset
 select public.pos_pay(:caja, '1111', :o, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t, 'device', 'Caja'))) \g /dev/null
 -- Faltan $50 en la gaveta y en pago móvil se anotan Bs 5.000 (Ref 50) de más: la suma da Ref 0
-select public.pos_cash_close(:caja, '1111', format('{"efectivo_usd": %s, "pago_movil": 5000}', 10 + :t)::jsonb, '') \g /dev/null
+select public.pos_cash_close(:caja, '1111', prueba.conteo(format('{"efectivo_usd": %s, "pago_movil": 5000}', 10 + :t)::jsonb), '') \g /dev/null
 reset role;
 select prueba.ok(exists (select 1 from public.pos_reports where data ->> 'kind' = 'alerta' and data ->> 'clave' = 'cierre-' || :ses
                          and data ->> 'titulo' like '%Efectivo $%' and data -> 'lineas' ->> 1 like '%Efectivo $: falta $ 50,00%'
@@ -274,7 +274,7 @@ select prueba.ok((:'rep'::jsonb -> 'totals' ->> 'sin_datos')::int = 1 and :'rep'
   'K9: el correo del cierre los cuenta y dice cuál, por qué y quién cobró');
 update public.gestion_settings set report_emails = '' where id = 1;
 set role authenticated;
-select public.pos_cash_close(:caja, '1111', '{}'::jsonb, '') \g /dev/null
+select public.pos_cash_close(:caja, '1111', prueba.conteo(), '') \g /dev/null
 reset role;
 select prueba.ok((select body from public.pos_print_jobs where printer = 'caja' and body like '^CIERRE DE CAJA%' order by id desc limit 1) ~ 'Sin datos del cliente +1',
   'K9: y el cierre impreso (sin correos configurados) también');

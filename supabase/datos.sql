@@ -228,7 +228,7 @@ begin
           from (select i.dish_id, i.variant, sum(i.qty) as units, sum(i.qty * i.unit_price) as revenue
                 from public.pos_items i join public.pos_orders o on o.id = i.order_id
                 where i.status <> 'anulado' and o.status = 'cobrada' and i.dish_id is not null
-                  and (o.closed_at at time zone 'America/Caracas')::date between p_from and p_to
+                  and o.closed_at >= public.pos_turno_desde(p_from) and o.closed_at < public.pos_turno_desde(p_to + 1)   -- días del turno (D6)
                 group by 1, 2) s);
 end $$;
 

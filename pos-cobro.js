@@ -331,7 +331,9 @@ function doPay(partial) {
   if (list.reduce(function (a, p) { return a + (sinVuelto(p) ? num(p.amount) : 0); }, 0) > paySums().total + 0.009) {
     $("payErr").textContent = "A cuenta y Yummy no dan vuelto: no pueden pasar de lo que falta por cobrar (" + ref(paySums().total) + ")."; paying = false; updatePaySums(); return;
   }
-  if (payPerson) { var restAll = num(cur.data.totals.total) - num(cur.data.totals.paid) - list.reduce(function (a, p) { return a + (p.tip ? 0 : payRef(p)); }, 0); partial = restAll > 0.02; }
+  // Lo que paga una persona se compara con lo que le falta a ella (auditoría del 3/12, D1): lo que sobra es su vuelto y la mesa sigue
+  // abierta mientras otra persona deba algo. Antes, un billete que cubría toda la mesa la cerraba entera y la otra persona no pagaba.
+  if (payPerson) partial = num(cur.data.totals.total) - num(cur.data.totals.paid) - personDue(payPerson) > 0.02;
   var t0 = cur.data.totals, ordenId = cur.order;
   var args = { p_order: cur.order, p_payments: list, p_change_currency: changeCur, p_partial: partial, p_sello: $("selloChk").checked,
     // K10: lo que mostraba la ventana (lo que faltaba de la cuenta) y la tasa con que se calculó: si cambiaron, la base lo rechaza

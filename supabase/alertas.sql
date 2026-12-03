@@ -48,23 +48,19 @@ language sql immutable set search_path = public as $$ select translate(to_char(c
 --    valían Ref 50 de más en pago móvil; la suma daba Ref 0 y no avisaba)
 create or replace function public.alerta_cierre() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare rt numeric; dif numeric; lim numeric; det text; uno text;
+declare dif numeric; lim numeric; det text; uno text;
 begin
   if new.status <> 'cerrada' or old.status = 'cerrada' or new.counted is null then return null; end if;
-  select coalesce((select eur from public.pos_rates where rate_date <= (new.closed_at at time zone 'America/Caracas')::date order by rate_date desc limit 1), public.pos_rate()) into rt;
   select coalesce(alert_cash_diff, 5) into lim from public.gestion_settings limit 1;
   lim := coalesce(lim, 5);
+  -- Las diferencias y la regla («no cuadra») son las mismas de los indicadores (pos_cierre_difs y pos_cierre_fuera, D7)
+  if not public.pos_cierre_fuera(new.id, lim) then return null; end if;
   select coalesce(round(sum(d.ref), 2), 0),
-         string_agg(public.pos_metodo_nombre(d.k) || ': ' || case when d.dif >= 0 then 'sobra ' else 'falta ' end ||
-                    case when d.bs then 'Bs ' else '$ ' end || public.pos_dinero(abs(d.dif)), ' · ') filter (where abs(d.dif) >= 0.01),
-         string_agg(public.pos_metodo_nombre(d.k), ', ') filter (where abs(d.ref) > lim)
+         string_agg(public.pos_metodo_nombre(d.metodo) || ': ' || case when d.dif >= 0 then 'sobra ' else 'falta ' end ||
+                    case when d.bs then 'Bs ' else '$ ' end || public.pos_dinero(abs(d.dif)), ' · ' order by d.orden) filter (where abs(d.dif) >= 0.01),
+         string_agg(public.pos_metodo_nombre(d.metodo), ', ' order by d.orden) filter (where abs(d.ref) > lim)
     into dif, det, uno
-  from (select k, k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') bs,
-               (new.counted ->> k)::numeric - coalesce((new.expected ->> k)::numeric, 0) dif,
-               ((new.counted ->> k)::numeric - coalesce((new.expected ->> k)::numeric, 0))
-                 / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then nullif(rt, 0) else 1 end ref
-        from jsonb_object_keys(new.counted) k where k not like '\_%' and jsonb_typeof(new.counted -> k) = 'number') d;
-  if abs(dif) <= lim and uno is null then return null; end if;
+  from public.pos_cierre_difs(new.id) d;
   perform public.pos_alerta('cierre-' || new.id,
     case when abs(dif) > lim then 'El cierre de caja no cuadra: ' || case when dif > 0 then 'sobran' else 'faltan' end || ' Ref ' || public.pos_dinero(abs(dif))
          else 'El cierre de caja no cuadra en ' || uno || ' (la suma da Ref ' || public.pos_dinero(dif) || ')' end,
@@ -104,13 +100,14 @@ revoke execute on function public.alerta_anulado() from anon, public, authentica
 -- 3) Descuentos grandes
 create or replace function public.alerta_descuento() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare sub numeric;
+declare sub numeric; d numeric;
 begin
   if new.discount <= coalesce(old.discount, 0) then return null; end if;
-  select subtotal into sub from public.pos_totals(new.id);
-  if new.discount < 15 and new.discount <= coalesce(sub, 0) * 0.25 then return null; end if;
-  perform public.pos_alerta('descuento-' || new.id || '-' || new.discount,
-    'Descuento grande: Ref ' || public.pos_dinero(new.discount) || case when sub > 0 then ' (' || round(new.discount / sub * 100) || ' % de la cuenta)' else '' end,
+  -- Lo que de verdad se descuenta: nunca más que el subtotal (auditoría del 3/12, D10)
+  select subtotal, discount into sub, d from public.pos_totals(new.id);
+  if d < 15 and d <= coalesce(sub, 0) * 0.25 then return null; end if;
+  perform public.pos_alerta('descuento-' || new.id || '-' || d,
+    'Descuento grande: Ref ' || public.pos_dinero(d) || case when sub > 0 then ' (' || round(d / sub * 100) || ' % de la cuenta)' else '' end,
     array[public.pos_order_label(new.id) || ' · cuenta de Ref ' || public.pos_dinero(sub),
           'Motivo: ' || coalesce(nullif(trim(new.discount_reason), ''), '—'), 'Lo hizo: ' || coalesce(public.pos_emp_name(new.discount_by), '—') || ' · ' || public.pos_hora(now())]);
   return null;

@@ -58,7 +58,7 @@ update public.pos_orders set status = 'anulada', void_reason = 'prueba' where st
 -- Sin correos configurados el cierre se imprime: así se ve el texto del cierre
 update public.gestion_settings set report_emails = '';
 set role authenticated;
-select public.pos_cash_close(:caja, '1111', '{}'::jsonb, '');
+select public.pos_cash_close(:caja, '1111', prueba.conteo(), '');
 reset role;
 select prueba.ok((select body from public.pos_print_jobs where body like '%CIERRE DE CAJA%' order by id desc limit 1) ~ 'Yummy \(por cobrar\) +Ref',
   'el cierre impreso muestra «Yummy (por cobrar)» aparte de lo que hay en la gaveta');

@@ -324,11 +324,21 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
                pie: document.getElementById("cashTotalDiff").textContent };
     });
     ok(!ciego.esperado && ciego.aviso && !ciego.dif && /se ve al revisar/.test(ciego.pie), "cierre ciego: el efectivo se cuenta sin ver lo esperado ni la diferencia");
+    // Conteo obligatorio (3/12): sin escribir el efectivo en Bs no pasa al paso 2 y dice qué falta; 0 vale
+    await page.click("#cstepNext"); await page.waitForTimeout(150);
+    ok(!(await page.isVisible('#cashBody .cnt[data-m="pago_movil"]')) && /Falta contar Efectivo Bs\./.test(await page.textContent("#cstepErr"))
+       && await page.locator('#cashBody .cnt.need[data-m="efectivo_bs"]').count() === 1, "conteo obligatorio: sin el efectivo en Bs no pasa al paso 2, lo marca y dice qué falta");
+    await page.locator('#cashBody .cnt[data-m="efectivo_bs"]').fill("0"); await page.locator('#cashBody .cnt[data-m="efectivo_bs"]').dispatchEvent("input");
+    ok(!(await page.isVisible("#cstepErr")) && await page.locator("#cashBody .cnt.need").count() === 0, "al escribirlo (0 vale) se quita el aviso");
     await page.click("#cstepNext");
     ok(await page.isVisible('#cashBody .cnt[data-m="pago_movil"]') && /cierre de lote/.test(await page.textContent("#cstepHelp")), "paso 2: bolívares en banco, con la explicación del lote");
     await page.locator('#cashBody .cnt[data-m="pago_movil"]').fill("247.98");
     await page.locator('#cashBody .cnt[data-m="pago_movil"]').dispatchEvent("input");
     ok(await page.locator("#cashBody .cwarn").count() > 0, "avisa si el pago móvil parece escrito en dólares");
+    await page.click('#cashBody [data-cstep="5"]'); await page.waitForTimeout(150);
+    ok(!(await page.isVisible("#doClose")) && /Falta contar Punto débito\./.test(await page.textContent("#cstepErr")) && !(await S(() => !!window.__blindArgs)),
+      "conteo obligatorio: sin el punto débito no pasa a «Revisar y enviar» (ni guarda el conteo)");
+    await page.locator('#cashBody .cnt[data-m="punto_debito"]').fill("0"); await page.locator('#cashBody .cnt[data-m="punto_debito"]').dispatchEvent("input");
     await page.click('#cashBody [data-cstep="5"]');
     ok(await page.isVisible("#doClose") && await page.isVisible("#cashNotes") && await page.isVisible('#cashBody .cnt[data-m="efectivo_usd"]'), "el último paso muestra todo para revisar, la nota y el botón de enviar");
     ok(await page.isVisible('#cashBody tr[data-row="efectivo_usd"] .ev') && !/se ve al revisar/.test(await page.textContent("#cashTotalDiff")), "al revisar ya se ve lo esperado y la diferencia");

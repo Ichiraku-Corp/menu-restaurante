@@ -19,6 +19,16 @@ begin
   end;
   raise exception 'FALLÓ: % (debía dar error y no lo dio)', msg;
 end $$;
+-- Conteo para cerrar la caja abierta (desde el 3/12 el conteo es obligatorio: efectivo $, efectivo Bs, punto débito y pago
+-- móvil): lo esperado en cada uno, con lo que la prueba quiera contar encima (p. ej. una diferencia a propósito)
+create or replace function prueba.conteo(p jsonb default '{}'::jsonb) returns jsonb language sql security definer as $$
+  select jsonb_build_object(
+    'efectivo_usd', s.opening_usd + coalesce((select sum(x.amount) from public.pos_payments x where x.session_id = s.id and x.method = 'efectivo_usd'), 0),
+    'efectivo_bs', s.opening_bs + coalesce((select sum(x.amount) from public.pos_payments x where x.session_id = s.id and x.method = 'efectivo_bs'), 0),
+    'punto_debito', coalesce((select sum(x.amount) from public.pos_payments x where x.session_id = s.id and x.method = 'punto_debito'), 0),
+    'pago_movil', coalesce((select sum(x.amount) from public.pos_payments x where x.session_id = s.id and x.method = 'pago_movil'), 0)) || coalesce(p, '{}'::jsonb)
+  from public.pos_sessions s where s.status = 'abierta'
+$$;
 grant usage on schema prueba to anon, authenticated;
 grant execute on all functions in schema prueba to anon, authenticated;
 
@@ -101,7 +111,7 @@ select prueba.ok(public.pos_cash_summary() -> 'methods' -> 'efectivo_usd' is nul
                  and (public.pos_cash_summary() ->> 'ciego')::boolean, 'cierre ciego: antes de contar, la tablet no recibe el efectivo esperado ni las ventas');
 select (public.pos_cash_blind(:caja, '1111', '{"efectivo_usd":62}'::jsonb) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric as efe \gset
 select prueba.ok(:efe + 50 = 62, format('efectivo esperado: 50 de fondo + 22 cobrados - 10 de salida = 62 (dio %s)', :efe + 50));
-select public.pos_cash_close(:caja, '1111', '{"efectivo_usd":62,"pago_movil":2000}'::jsonb, '');
+select public.pos_cash_close(:caja, '1111', prueba.conteo('{"efectivo_usd":62,"pago_movil":2000}'), '');
 reset role;
 select prueba.ok((select status from public.pos_sessions order by id desc limit 1) = 'cerrada', 'la caja queda cerrada');
 select prueba.ok((select (data -> 'totals' ->> 'total')::numeric from public.pos_reports order by id desc limit 1) = 42, 'el correo de cierre queda en cola con Ref 42 vendidos');
