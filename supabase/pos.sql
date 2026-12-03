@@ -2218,9 +2218,11 @@ begin
 end $$;
 
 -- p_counted: {"efectivo_usd": 120, "efectivo_bs": 3500, "pago_movil": 15000, "punto_debito": 8000, ...} (en su moneda)
+-- Conteo obligatorio (aprobado por Edgar el 3/12): no se cierra sin contar efectivo $, efectivo Bs, punto débito y pago móvil
+-- (0 vale, vacío no). El mensaje dice cuáles faltan. Antes la tablet preguntaba «¿Seguir así?» y se cerraba sin contarlos.
 create or replace function public.pos_cash_close(p_emp bigint, p_pin text, p_counted jsonb, p_notes text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare s record; sm jsonb; exp jsonb; body text; d date; k text; rcp text; d1 date; d2 date;
+declare s record; sm jsonb; exp jsonb; body text; d date; k text; rcp text; d1 date; d2 date; falta text[];
   names jsonb := '{"efectivo_usd":"Efectivo $","zelle":"Zelle","binance":"Binance","paypal":"PayPal","efectivo_bs":"Efectivo Bs",
                    "pago_movil":"Pago movil","punto_debito":"Punto debito","punto_credito":"Punto credito","cuenta":"A cuenta","yummy":"Yummy (por cobrar)"}';
 begin
@@ -2234,6 +2236,13 @@ begin
              where e.key not like '\_%' and (jsonb_typeof(e.value) not in ('number', 'null')
                    or (jsonb_typeof(e.value) = 'number' and not public.pos_num_ok((e.value #>> '{}')::numeric, 1e12)))) then
     raise exception 'El conteo tiene un monto que no es válido';
+  end if;
+  select array_agg(n order by o) into falta
+  from (values (1, 'efectivo_usd', 'Efectivo $'), (2, 'efectivo_bs', 'Efectivo Bs'), (3, 'punto_debito', 'Punto débito'), (4, 'pago_movil', 'Pago móvil')) m(o, k, n)
+  where jsonb_typeof(coalesce(p_counted, '{}'::jsonb) -> m.k) is distinct from 'number';
+  if falta is not null then
+    raise exception 'Para cerrar falta contar: %. Escribe lo contado en cada uno (0 si no hay nada)',
+      case when cardinality(falta) = 1 then falta[1] else array_to_string(falta[1:cardinality(falta) - 1], ', ') || ' y ' || falta[cardinality(falta)] end;
   end if;
   -- Mesas abiertas por error (sin platos ni pagos) se borran; si la caja es de un turno anterior, las de hoy no (K4: las están usando)
   delete from public.pos_orders o where o.status = 'abierta' and not exists (select 1 from public.pos_items i where i.order_id = o.id)

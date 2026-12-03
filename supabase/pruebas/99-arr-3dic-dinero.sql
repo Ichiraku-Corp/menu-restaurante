@@ -582,4 +582,30 @@ select prueba.ok(:d11_excel = :d11_gestion and :d11_excel = 1,
   'D11: el Excel del contador cuenta los mismos pedidos que Gestión (1: sin el premio de Ref 0 de las misiones)');
 select prueba.ok(:d11_excel_ventas = 10, 'D11: y las ventas del día en el Excel siguen siendo las del pedido normal (Ref 10)');
 
+-- ============================================================================ Conteo obligatorio
+-- Aprobado por Edgar el 3/12: la caja no se cierra sin contar efectivo $, efectivo Bs, punto (débito) y pago móvil. 0 vale, vacío
+-- no. La base lo rechaza con un mensaje que nombra lo que falta (la tablet tampoco avanza sin contarlos).
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cash_close(%s, %L, %L)', :sol, '8202', '{"efectivo_usd": 0}')), '') as c_falta3 \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cash_close(%s, %L, %L)', :sol, '8202',
+  '{"efectivo_usd": 0, "efectivo_bs": null, "punto_debito": 0, "pago_movil": 0}')), '') as c_vacio \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cash_close(%s, %L, %L)', :sol, '8202', '{}')), '') as c_nada \gset
+select coalesce(prueba.d3_intentar(format('select public.pos_cash_close(%s, %L, null)', :sol, '8202')), '') as c_null \gset
+reset role;
+select status = 'abierta' as c_sigue from public.pos_sessions where id = :s1 \gset
+set role authenticated;
+select public.pos_cash_close(:sol, '8202', '{"efectivo_usd": 0, "efectivo_bs": 0, "punto_debito": 0, "pago_movil": 0}'::jsonb, '') ->> 'status' as c_cerro \gset
+reset role;
+rollback;
+\echo Conteo obligatorio · solo efectivo $: :c_falta3 · Bs vacío: :c_vacio
+select prueba.ok(:'c_falta3' like 'Para cerrar falta contar: Efectivo Bs, Punto débito y Pago móvil.%(0 si no hay nada)%',
+  'Conteo obligatorio: sin contar efectivo Bs, punto débito y pago móvil no se cierra, y el mensaje dice cuáles faltan');
+select prueba.ok(:'c_vacio' like 'Para cerrar falta contar: Efectivo Bs.%' and :'c_nada' like 'Para cerrar falta contar: Efectivo $, Efectivo Bs, Punto débito y Pago móvil.%'
+  and :'c_null' like 'Para cerrar falta contar: Efectivo $,%', 'Conteo obligatorio: vacío no vale (ni el conteo sin nada)');
+select prueba.ok(:'c_sigue'::boolean and :'c_cerro' = 'cerrada', 'Conteo obligatorio: con los cuatro contados (0 vale) la caja se cierra');
+
 \echo TODAS LAS PRUEBAS DE LOS ARREGLOS DEL 3/12 (DINERO) PASARON

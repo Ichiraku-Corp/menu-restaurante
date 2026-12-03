@@ -211,7 +211,7 @@ update public.pos_items set voided_at = voided_at - interval '3 days' where crea
 update public.pos_orders set status = 'anulada', void_reason = 'prueba' where status = 'abierta';
 update public.gestion_settings set report_emails = '';
 set role authenticated;
-select public.pos_cash_close(:caja, '6666', '{}'::jsonb, '');
+select public.pos_cash_close(:caja, '6666', prueba.conteo(), '');
 reset role;
 select prueba.ok(exists (select 1 from public.mis_logros where employee_id = :mesera and nivel = 3), 'al cerrar la caja gana «sin anulaciones» quien no tuvo ninguna');
 

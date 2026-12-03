@@ -1,5 +1,5 @@
 // Arreglos de la auditoría del 3/12 (dinero) en la tablet, con el Supabase falso: la persona de una cuenta dividida que paga
-// con un billete grande (D1) y la salida de caja · adelanto de sueldo (D9).
+// con un billete grande (D1), la salida de caja · adelanto de sueldo (D9) y el cierre con conteo obligatorio.
 // Uso: node pruebas-navegador/arr-3dic-dinero.js
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
@@ -108,6 +108,40 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       const out2 = await S(() => window.__out);
       ok(out2 && out2.p_adelanto_de === 1 && out2.p_amount === 15 && out2.p_method === "efectivo_usd", "y queda como adelanto de esa persona, con el monto y la moneda que ya se habían escrito");
       await p.keyboard.press("Escape").catch(() => {});
+    });
+
+    // ---------------------------------------------------------------- Conteo obligatorio (aprobado por Edgar el 3/12)
+    await paso("Conteo obligatorio", async () => {
+      const fill = async (k, v) => { await p.fill('#cashBody .cnt[data-m="' + k + '"]', v); await p.locator('#cashBody .cnt[data-m="' + k + '"]').dispatchEvent("input"); };
+      if (!(await vis("#cashDlg[open]"))) { await p.click("#btnCaja"); await p.waitForSelector("#cashDlg[open]"); }
+      await p.click('#cashBody [data-ctab="cierre"]');
+      await fill("efectivo_usd", "20");
+      await p.click("#cstepNext"); await p.waitForTimeout(150);
+      ok(/Falta contar Efectivo Bs\./.test(await p.textContent("#cstepErr")) && !(await vis('#cashBody .cnt[data-m="pago_movil"]')), "sin el efectivo en Bs el paso del efectivo no avanza y dice qué falta");
+      await fill("efectivo_bs", "0");
+      await p.click("#cstepNext"); await p.waitForTimeout(150);
+      ok(await vis('#cashBody .cnt[data-m="pago_movil"]'), "con 0 en bolívares sí avanza (0 vale, vacío no)");
+      await p.click('#cashBody [data-cstep="3"]'); await p.waitForTimeout(150);
+      ok(/Falta contar Punto débito y Pago móvil\./.test(await p.textContent("#cstepErr")) && await p.locator("#cashBody .cnt.need").count() === 2,
+        "el paso de los bolívares en banco tampoco avanza sin punto débito y pago móvil, y los marca");
+      await fill("punto_debito", "419655,43"); await fill("pago_movil", "253550,56");
+      dlgs.length = 0;
+      await p.click('#cashBody [data-cstep="5"]'); await p.waitForTimeout(700);
+      ok(await vis("#doClose"), "con los cuatro contados llega a «Revisar y enviar»");
+      // En «Revisar y enviar» se borra uno: el cierre no sigue (ya no pregunta «¿Seguir así?») y dice qué falta
+      await p.fill("#cashNotes", "Conteo de la prueba"); await p.locator("#cashNotes").dispatchEvent("input");   // por si no cuadra
+      await fill("pago_movil", ""); dlgs.length = 0;
+      await p.click("#doClose"); await p.waitForTimeout(400);
+      ok(/Falta contar Pago móvil\./.test(await p.textContent("#closeErr")) && await vis("#closeErr") && !(await vis("#repDlg")) && !dlgs.some((m) => /Seguir así/.test(m)),
+        "sin contar el pago móvil no se cierra ni pregunta «¿Seguir así?»: dice qué falta (" + (await p.textContent("#closeErr")).slice(0, 80) + ")");
+      await fill("pago_movil", "253550,56");
+      ok(!(await vis("#closeErr")), "al escribirlo se quita el aviso");
+      await p.click("#doClose"); await p.waitForSelector("#repDlg[open]", { timeout: 5000 });
+      const c = await S(() => (window.__R && window.__closeArgs) || null);
+      ok(await vis("#repDlg") && !c, "con todo contado pasa a la vista previa del cierre");
+      await p.click("#repSend"); await p.waitForTimeout(500);
+      const ca = await S(() => window.__closeArgs && window.__closeArgs.p_counted);
+      ok(ca && ["efectivo_usd", "efectivo_bs", "punto_debito", "pago_movil"].every((k) => typeof ca[k] === "number"), "el cierre se manda con los cuatro contados");
     });
   } catch (e) {
     fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]);

@@ -139,7 +139,7 @@ select prueba.ok((select (blind_count ->> 'efectivo_usd')::numeric = :t + 15 and
   'el primer conteo queda guardado en la base con quién lo hizo, y no se cambia si se vuelve a «Revisar»');
 select prueba.ok(exists (select 1 from public.pos_log where action = 'conteo_ciego' and employee_id = :caja), 'queda en el registro');
 set role authenticated;
-select public.pos_cash_close(:caja, '1111', format('{"efectivo_usd": %s}', :t + 20)::jsonb, 'Recontado') ->> 'id' as cerrada \gset
+select public.pos_cash_close(:caja, '1111', prueba.conteo(format('{"efectivo_usd": %s}', :t + 20)::jsonb), 'Recontado') ->> 'id' as cerrada \gset
 reset role;
 select data as rep from public.pos_reports where session_id = :ses and data ->> 'kind' is null order by id desc limit 1 \gset
 select prueba.ok((:'rep'::jsonb -> 'session' -> 'blind_count' ->> 'efectivo_usd')::numeric = :t + 15

@@ -68,7 +68,7 @@ function openCash(keep, tab) {
       var cie = '<div class="card cierre">' +
         (sm.open_orders ? '<div class="banner warn">' + (sm.open_orders === 1 ? "Hay 1 pedido abierto: cóbralo o anúlalo" : "Hay " + sm.open_orders + " pedidos abiertos: cóbralos o anúlalos") + " antes de revisar y cerrar.</div>" : "") +
         '<div class="csteps" role="tablist">' + steps.map(function (x, i) { return '<button type="button" data-cstep="' + x.k + '"><b>' + (i + 1) + "</b><span>" + x.t + "</span></button>"; }).join("") + "</div>" +
-        '<p class="muted cstephelp" id="cstepHelp"></p>' +
+        '<p class="muted cstephelp" id="cstepHelp"></p><div id="cstepErr" class="banner warn hidden" role="alert"></div>' +
         '<table class="tbl arqueo"><thead><tr><th>Método</th><th class="r">Esperado</th><th>Contado</th></tr></thead><tbody>' + rows + "</tbody></table>" +
         (OUTS.length ? '<div data-s="4"><table class="tbl"><thead><tr><th>Producto</th><th class="r">Según sistema</th><th>Contado</th></tr></thead><tbody>' +
           OUTS.map(function (r) { return "<tr><td>" + esc(r.name) + '</td><td class="r">' + (r.active ? fmtQ(r.stock) + " " + esc(r.unit) : '<span class="muted">primer conteo</span>') +
@@ -106,8 +106,8 @@ function openCash(keep, tab) {
 var CASHTAB = "res", CSTEP = 1;
 var CSTEP_OF = { efectivo_usd: 1, efectivo_bs: 1, pago_movil: 2, punto_debito: 2, punto_credito: 2, zelle: 3, binance: 3, paypal: 3 };
 var CSTEPS = [
-  { k: 1, t: "Efectivo", help: "Cuenta la gaveta <b>sin mirar el sistema</b>: lo esperado y la diferencia se ven al final, en «Revisar y enviar». En dólares toca «contar billetes» y escribe cuántos hay de cada uno." },
-  { k: 2, t: "Bolívares en banco", help: "Pago móvil: lo que llegó hoy a la cuenta. Punto: el total del <b>cierre de lote</b>. Todo en <b>bolívares</b>." },
+  { k: 1, t: "Efectivo", help: "Cuenta la gaveta <b>sin mirar el sistema</b>: lo esperado y la diferencia se ven al final, en «Revisar y enviar». En dólares toca «contar billetes» y escribe cuántos hay de cada uno. Escribe los dos: <b>0 si no hay</b>." },
+  { k: 2, t: "Bolívares en banco", help: "Pago móvil: lo que llegó hoy a la cuenta. Punto: el total del <b>cierre de lote</b>. Todo en <b>bolívares</b>. Pago móvil y punto débito son obligatorios: <b>0 si no hubo</b>." },
   { k: 3, t: "Divisas digitales", help: "Zelle, Binance y PayPal: lo que llegó hoy." },
   { k: 4, t: "Afuera", help: "Cuenta lo que queda de los productos de afuera." },
   { k: 5, t: "Revisar y enviar", help: "Revisa la diferencia total. Si pasa de Ref 5, explica en la nota qué pasó." }];
@@ -117,9 +117,50 @@ function cashTab(t) {
   document.querySelectorAll("#cashBody [data-cpanel]").forEach(function (p) { p.classList.toggle("hidden", p.dataset.cpanel !== t); });
 }
 function cashSteps() { return Array.prototype.map.call(document.querySelectorAll("#cashBody [data-cstep]"), function (b) { return Number(b.dataset.cstep); }); }
+// Conteo obligatorio (aprobado por Edgar el 3/12): efectivo $, efectivo Bs, punto débito y pago móvil se cuentan siempre (0 vale,
+// vacío no). Antes de pasar del paso donde están, la tablet no avanza y dice qué falta; la base tampoco cierra sin ellos.
+var CONTEO_OBLIGATORIO = ["efectivo_usd", "efectivo_bs", "punto_debito", "pago_movil"];
+// Los que faltan por contar (de los pasos antes de «hasta», o todos)
+function faltaContar(hasta) {
+  return CONTEO_OBLIGATORIO.filter(function (k) {
+    var i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]');
+    return i && (hasta == null || CSTEP_OF[k] < hasta) && i.value.trim() === "";
+  });
+}
+function faltaTxt(lista) {
+  var n = lista.map(function (k) { var m = minfo(k); return m ? m[1] : k; });
+  return n.length === 1 ? n[0] : n.slice(0, -1).join(", ") + " y " + n[n.length - 1];
+}
+// Al escribir lo que faltaba, deja de estar marcado; si ya no falta nada, se van los avisos
+function faltaRevisar(el) {
+  if (!el.classList.contains("need") || el.value.trim() === "") return;
+  el.classList.remove("need");
+  var resto = Array.prototype.map.call(document.querySelectorAll("#cashBody .arqueo .cnt.need"), function (i) { return i.dataset.m; });
+  faltaMarcar(resto);
+  var ce = $("closeErr"); if (ce && !faltaContar().length && /Falta contar/.test(ce.textContent)) ce.classList.add("hidden");
+}
+// Marca lo que falta y lo dice junto a los pasos; con todo contado, lo quita
+function faltaMarcar(lista) {
+  document.querySelectorAll("#cashBody .arqueo .cnt").forEach(function (i) { i.classList.toggle("need", lista.indexOf(i.dataset.m) >= 0); });
+  var be = $("cstepErr"); if (!be) return;
+  be.innerHTML = lista.length ? "<b>Falta contar " + esc(faltaTxt(lista)) + ".</b> Escribe lo contado" + (lista.length === 1 ? "" : " en cada uno") + " (0 si no hay nada): no se puede dejar en blanco." : "";
+  be.classList.toggle("hidden", !lista.length);
+}
 function cashStep(n) {
   var list = cashSteps(); if (!list.length) return;
   if (list.indexOf(n) < 0) n = list[0];
+  // No se pasa de un paso con algo obligatorio sin contar: se queda (o vuelve) en el primero que falta y dice qué
+  var falta = faltaContar(n);
+  if (falta.length) {
+    var donde = Math.min.apply(null, falta.map(function (k) { return CSTEP_OF[k]; }));
+    if (n > donde) {
+      if (CSTEP !== donde) cashStep(donde);
+      faltaMarcar(falta);
+      var f0 = document.querySelector('#cashBody .cnt[data-m="' + falta[0] + '"]'); if (f0) f0.focus();
+      return;
+    }
+  }
+  var be0 = $("cstepErr"); if (be0) be0.classList.add("hidden");
   // «Revisar y enviar»: primero se guarda en la base el conteo del efectivo y recién entonces llega lo esperado. Con pedidos
   // abiertos no (auditoría del 30/11, K3; la base tampoco): el conteo ciego se gastaba y todo lo cobrado después salía en rojo.
   if (n === list[list.length - 1] && !BLIND.revealed) {
@@ -186,8 +227,9 @@ function cashDoneMarks() {
   document.querySelectorAll("#cashBody [data-cstep]").forEach(function (b) {
     var k = Number(b.dataset.cstep), ok;
     // En el cierre ciego no se sabe si hubo efectivo: se pide contarlo siempre
+    // Lo obligatorio (efectivo $ y Bs, punto débito y pago móvil) se cuenta siempre, aunque no haya nada esperado
     if (k <= 3) ok = METHODS.filter(function (m) { return CSTEP_OF[m[0]] === k; }).every(function (m) { var i = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]');
-      return !i || i.value.trim() !== "" || (!(CASH && CASH.ciego && k === 1) && Math.abs(EXPECTED[m[0]] || 0) < 0.01); });
+      return !i || i.value.trim() !== "" || (CONTEO_OBLIGATORIO.indexOf(m[0]) < 0 && !(CASH && CASH.ciego && k === 1) && Math.abs(EXPECTED[m[0]] || 0) < 0.01); });
     else if (k === 4) ok = Array.prototype.every.call(document.querySelectorAll("#cashBody .icnt"), function (i) { return i.value.trim() !== ""; });
     else ok = false;
     b.classList.toggle("done", !!ok);
@@ -227,7 +269,15 @@ $("cashBody").addEventListener("click", function (e) {
     var inv = {}, missing = 0; document.querySelectorAll("#cashBody .icnt").forEach(function (i) { if (i.value.trim() !== "") inv[i.dataset.ing] = num(i.value); else missing++; });
     if (missing && !confirm("Faltan " + missing + " productos de afuera por contar. ¿Seguir sin contarlos?")) return;
     var td = cashDiff();
-    if (td.uncounted && !confirm("No escribiste lo contado en " + td.uncounted + " métodos que tienen dinero esperado. ¿Seguir así?")) return;
+    // Conteo obligatorio (3/12): sin efectivo $, efectivo Bs, punto débito y pago móvil no se cierra (antes: «¿Seguir así?»)
+    var falta = faltaContar();
+    if (falta.length) {
+      var ce0 = $("closeErr");
+      ce0.innerHTML = "<b>Falta contar " + esc(faltaTxt(falta)) + ".</b> Escribe lo contado" + (falta.length === 1 ? "" : " en cada uno") + " (0 si no hay nada) y vuelve a tocar el botón.";
+      ce0.classList.remove("hidden"); faltaMarcar(falta);
+      var f1 = document.querySelector('#cashBody .cnt[data-m="' + falta[0] + '"]'); if (f1) { f1.scrollIntoView({ block: "center" }); f1.focus(); }
+      return;
+    }
     // K5 (auditoría del 30/11): la nota se pide también si un solo método no cuadra por más de Ref 5 aunque la suma dé cero (un
     // faltante en efectivo tapado con bolívares de más en pago móvil)
     if ((Math.abs(td.total) > 5 || td.malos.length) && $("cashNotes").value.trim().length < 5) {
@@ -356,8 +406,8 @@ $("cashBody").addEventListener("input", function (e) {
     return;
   }
   if (e.target.id === "cashNotes" && e.target.value.trim().length >= 5) { e.target.classList.remove("need"); var ce = $("closeErr"); if (ce) ce.classList.add("hidden"); }
-  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); cashDoneMarks(); cierreGuardar(); return; }
-  if (e.target.classList.contains("cnt")) cashDiff();
+  if (e.target.classList.contains("bcnt")) { var b = billBreakdown(), c = document.querySelector('#cashBody .cnt[data-m="efectivo_usd"]'); if (c) c.value = b ? b.total.toFixed(2) : ""; cashDiff(); cashDoneMarks(); if (c) faltaRevisar(c); cierreGuardar(); return; }
+  if (e.target.classList.contains("cnt")) { cashDiff(); faltaRevisar(e.target); }
   if (e.target.classList.contains("cnt") || e.target.classList.contains("icnt") || e.target.classList.contains("bcnt")) cashDoneMarks();
   if (e.target.id === "cashNotes" || /\b(cnt|icnt|bcnt)\b/.test(e.target.className)) cierreGuardar();
 });

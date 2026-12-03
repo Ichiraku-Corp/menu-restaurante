@@ -115,6 +115,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await alMapa();
       await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
       await p.fill('#cashBody .cnt[data-m="efectivo_usd"]', "10"); await p.locator('#cashBody .cnt[data-m="efectivo_usd"]').dispatchEvent("input");
+      await S(() => ["efectivo_bs", "punto_debito", "pago_movil"].forEach((k) => { const i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]'); i.value = "0"; i.dispatchEvent(new Event("input", { bubbles: true })); }));   // conteo obligatorio (3/12)
       dlgs.length = 0;
       await p.click('#cashBody [data-cstep="5"]'); await espera(400);
       ok(await S(() => !window.__blindArgs && !BLIND.revealed) && !dlgs.length && /Hay 1 pedido abierto: cóbralo o anúlalo antes de revisar el cierre/.test(await S(() => (document.getElementById("notice") || {}).textContent || "")),
@@ -172,6 +173,9 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     // ---------------------------------------------------------------- K5: un faltante en efectivo tapado con un sobrante en pago móvil
     await paso("K5", async () => {
       await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
+      // Conteo obligatorio (3/12): lo esperado en los cuatro (efectivo $ 20 de fondo, sin Bs, punto y pago móvil del Supabase falso)
+      await S(() => [["efectivo_usd", "20"], ["efectivo_bs", "0"], ["punto_debito", "419655,43"], ["pago_movil", "253550,56"]].forEach((x) => {
+        const i = document.querySelector('#cashBody .cnt[data-m="' + x[0] + '"]'); i.value = x[1]; i.dispatchEvent(new Event("input", { bubbles: true })); }));
       await p.click('#cashBody [data-cstep="5"]'); await espera(600);   // «¿Terminaste de contar?» se acepta solo
       ok(await S(() => BLIND.revealed), "K5: (sin pedidos abiertos, «Revisar» sí guarda el conteo y muestra lo esperado)");
       // Esperado: efectivo $ 20 (fondo) y pago móvil Bs 253.550,56. Faltan $50 y sobran Bs 2.625 (Ref 50 a 52,50): la suma da 0
@@ -193,6 +197,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await p.click("#btnCaja"); await espera(300); await p.click('#cashBody [data-ctab="cierre"]');
       await p.click('#cashBody [data-bills="1"]');
       await p.fill('#cashBody .bcnt[data-den="20"]', "3"); await p.locator('#cashBody .bcnt[data-den="20"]').dispatchEvent("input");
+      await p.fill('#cashBody .cnt[data-m="efectivo_bs"]', "0"); await p.locator('#cashBody .cnt[data-m="efectivo_bs"]').dispatchEvent("input");   // conteo obligatorio (3/12)
       await p.click("#cstepNext");
       await p.fill('#cashBody .cnt[data-m="pago_movil"]', "253.550,56"); await p.locator('#cashBody .cnt[data-m="pago_movil"]').dispatchEvent("input");
       await cerrarTodo();
