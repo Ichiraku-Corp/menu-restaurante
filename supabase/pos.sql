@@ -2830,6 +2830,8 @@ create table if not exists public.inv_soldout_auto (
 alter table public.inv_soldout_auto enable row level security;
 
 -- p_sign: -1 descuenta (venta), +1 devuelve (anulación)
+-- La receta es la del tamaño vendido o, si no hay, la receta sin tamaño del plato. La de otro tamaño no se usa (auditoría
+-- 3/12, P7; la misma regla que inv_sales_consumption): un tamaño sin receta no descuenta nada.
 create or replace function public.inv_consume_item(p_item bigint, p_sign int) returns void
 language plpgsql security definer set search_path = public as $$
 declare it record; rv text; r record; q numeric; newstock numeric;
@@ -2837,8 +2839,7 @@ begin
   select i.* into it from public.pos_items i where i.id = p_item;
   if it.dish_id is null then return; end if;
   rv := coalesce((select ri.variant from public.recipe_items ri where ri.dish_id = it.dish_id and ri.variant = it.variant limit 1),
-                 (select ri.variant from public.recipe_items ri where ri.dish_id = it.dish_id and ri.variant = '' limit 1),
-                 (select min(ri.variant) from public.recipe_items ri where ri.dish_id = it.dish_id));
+                 (select ri.variant from public.recipe_items ri where ri.dish_id = it.dish_id and ri.variant = '' limit 1));
   if rv is null then return; end if;
   for r in select g.*, ri.qty rq, ri.unit ru from public.recipe_items ri join public.ingredients g on g.id = ri.ingredient_id
            where ri.dish_id = it.dish_id and ri.variant = rv and g.zone = 'afuera' and g.inv_active
