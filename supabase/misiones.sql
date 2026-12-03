@@ -820,6 +820,45 @@ language sql stable security definer set search_path = public as $$
   from a group by emp
 $$;
 
+-- El nivel que dan las estrellas más altas a las que llegó (con los niveles de los ajustes)
+create or replace function public.mis_nivel_de(p_maximo int) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from jsonb_array_elements_text(coalesce(public.mis_ajustes() -> 'estrellas_niveles', '[3, 8, 15, 30, 50]'::jsonb)) x
+  where x::int <= coalesce(p_maximo, 0) $$;
+
+-- El nivel más alto que alcanzó cada maid (auditoría 3/12, P6). Solo sube: el nivel de una maid es el mayor entre este y
+-- el que dan sus estrellas. Antes se recalculaba con las notas de hoy, y si un cliente cambiaba su 5 por un 1 la maid
+-- perdía un nivel que ya había ganado (y lo que abre: la ventana premium, las cartas, los regalos de nivel). Se guarda
+-- cada vez que un cliente da o cambia una opinión y cada vez que la tablet le muestra su nivel.
+create table if not exists public.mis_estrellas_max (
+  employee_id bigint primary key references public.employees(id) on delete cascade,
+  nivel       int not null default 0,
+  at          timestamptz not null default now());
+alter table public.mis_estrellas_max enable row level security;
+create or replace function public.mis_estrellas_guardar(p_emps bigint[]) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.mis_estrellas_max (employee_id, nivel)
+  select e.employee_id, public.mis_nivel_de(e.maximo) from public.mis_estrellas_todas(public.mis_hoy()) e
+  where e.employee_id = any (coalesce(p_emps, '{}')) and public.mis_nivel_de(e.maximo) > 0
+  on conflict (employee_id) do update set nivel = excluded.nivel, at = now() where mis_estrellas_max.nivel < excluded.nivel;
+end $$;
+-- Al dar o cambiar una opinión: el nivel de las maids que atendieron esa mesa (nunca frena la opinión del cliente)
+create or replace function public.mis_estrellas_tras_opinion() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    perform public.mis_estrellas_guardar(public.opinion_atendieron(new.order_id));
+  exception when others then null;
+  end;
+  return null;
+end $$;
+drop trigger if exists mis_estrellas_tras_opinion on public.opiniones;
+create trigger mis_estrellas_tras_opinion after insert or update of rating on public.opiniones
+  for each row when (new.rating is not null and new.order_id is not null) execute function public.mis_estrellas_tras_opinion();
+-- Al instalar: el nivel que cada una tiene hoy queda guardado (desde aquí solo sube)
+do $$ begin perform public.mis_estrellas_guardar(array(select id from public.employees)); end $$;
+
 -- Para la tablet: total, las del mes, el nivel (con su nombre) y cuántas faltan para el siguiente
 create or replace function public.mis_estrellas(p_emp bigint, p_fecha date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -829,8 +868,10 @@ begin
   select array_agg(x::int order by x::int) into niv
   from jsonb_array_elements_text(coalesce(public.mis_ajustes() -> 'estrellas_niveles', '[3, 8, 15, 30, 50]'::jsonb)) x;
   select * into r from public.mis_estrellas_todas(p_fecha) e where e.employee_id = p_emp;
-  n := (select count(*) from unnest(niv) v where v <= coalesce(r.maximo, 0));
-  sig := (select min(v) from unnest(niv) v where v > coalesce(r.maximo, 0));
+  -- El nivel no baja: el mayor entre el que dan sus estrellas y el más alto que ya alcanzó (P6)
+  n := greatest((select count(*) from unnest(niv) v where v <= coalesce(r.maximo, 0))::int,
+                least(coalesce((select g.nivel from public.mis_estrellas_max g where g.employee_id = p_emp), 0), coalesce(array_length(niv, 1), 0)));
+  sig := niv[n + 1];
   return jsonb_build_object('total', coalesce(r.total, 0), 'mes', coalesce(r.mes, 0), 'nivel', n,
     'nombre', case when n > 0 then nombres[least(n, 5)] else '' end,
     'siguiente', sig, 'siguiente_nombre', case when sig is not null then nombres[least(n + 1, 5)] end,
@@ -889,8 +930,8 @@ language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('puesto', r.puesto, 'nombre', r.nombre, 'puntos', r.puntos, 'yo', r.employee_id = p_emp,
                                                'estrellas', coalesce(s.total, 0),
                                                'corona', public.mis_mejora_ok(r.employee_id, p_fecha, 'corona',
-                                                 (select count(*)::int from jsonb_array_elements_text(coalesce(public.mis_ajustes() -> 'estrellas_niveles', '[3, 8, 15, 30, 50]'::jsonb)) x
-                                                  where x::int <= coalesce(s.maximo, 0))),
+                                                 greatest(public.mis_nivel_de(s.maximo),
+                                                          coalesce((select g.nivel from public.mis_estrellas_max g where g.employee_id = r.employee_id), 0))),
                                                'insignias', coalesce((select jsonb_agg(distinct c.datos ->> 'insignia') from public.com_compras c
                                                                       where c.employee_id = r.employee_id and c.efecto = 'insignia'), '[]'::jsonb))
                             order by r.puesto, r.nombre), '[]'::jsonb)
@@ -1451,6 +1492,7 @@ begin
   begin perform public.com_resolver_duelos(f - 1); exception when others then null; end;   -- duelos de días anteriores
   begin perform public.mis_revisar(p_emp, f, false); exception when others then null; end;
   begin perform public.mis_top_revisar(f); exception when others then null; end;
+  begin perform public.mis_estrellas_guardar(array[p_emp]); exception when others then null; end;   -- el nivel que se le muestra queda (P6)
   est := public.mis_estrellas(p_emp, f); niv := coalesce((est ->> 'nivel')::int, 0);
   -- Los días que lleva trabajados y los que piden los regalos de los niveles altos (el carnet le avisa cuántos faltan; E3)
   est := est || jsonb_build_object('dias', public.mis_dias_trabajados(p_emp, f), 'dias_mejoras', public.mis_mejoras_dias());
@@ -2104,6 +2146,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_grupo(bigint), public.mis_azar(date, bigint), public.mis_hay_promo(date), public.mis_ranking(date, bigint),
   public.mis_ranking_filas(date), public.mis_top_revisar(date),
   public.opinion_atendieron(bigint), public.mis_estrellas_todas(date), public.mis_estrellas(bigint, date),
+  public.mis_nivel_de(int), public.mis_estrellas_guardar(bigint[]), public.mis_estrellas_tras_opinion(),
   public.tienda_precio_carta(bigint, text), public.tienda_puntos(bigint), public.tienda_costo(bigint), public.tienda_lunes(date),
   public.tienda_quincena(date), public.tienda_vitrina(date), public.tienda_quedan(bigint, date), public.tienda_gasto_mes(date),
   public.tienda_limites(bigint, date), public.tienda_bloqueo(bigint, date, jsonb, jsonb),
@@ -2125,7 +2168,8 @@ do $$
 declare t text;
 begin
   foreach t in array array['mis_catalogo', 'mis_dia', 'mis_logros', 'mis_saludos', 'mis_puntos', 'mis_fichas', 'tienda_items', 'tienda_canjes',
-                           'jgo_partidas', 'com_catalogo', 'com_compras', 'mis_personal', 'com_avisos', 'mis_top_premios', 'mis_pendientes'] loop
+                           'jgo_partidas', 'com_catalogo', 'com_compras', 'mis_personal', 'com_avisos', 'mis_top_premios', 'mis_pendientes',
+                           'mis_estrellas_max'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;

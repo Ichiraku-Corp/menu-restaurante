@@ -2,6 +2,7 @@
 -- Cada sección reproduce un hallazgo (como 98-hallazgos-personal.sql de la rama de la auditoría) y comprueba el arreglo.
 -- Cada una va en su propia transacción que se deshace al final.
 --   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
+--   P6 el nivel de estrellas que una maid ya ganó no se pierde si un cliente cambia su opinión
 --   P7 en lo de afuera, un tamaño sin receta no descuenta la receta de otro tamaño
 --   P9 pedir un premio en su día libre no le corta la racha
 \set ON_ERROR_STOP 1
@@ -72,6 +73,63 @@ select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1
 update public.pos_sessions set expected = '{"efectivo_usd": 20, "punto_debito": 3000}' where closed_by = :sol;
 select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1}') ->> 'actual')::int = 0,
   'P2: con el punto de débito esperado y sin contar, no la cumple');
+rollback;
+
+-- ================================================================ P6: un nivel de estrellas ganado no se pierde
+-- «El total puede bajar, pero un nivel ganado no se pierde» (misiones.sql). Pero el nivel se recalculaba con las notas de
+-- hoy: si un cliente cambiaba su 5 por un 1 (opinion_enviar deja cambiarla 3 veces en 30 días), la historia se reescribía.
+begin;
+insert into public.staff (email, role) values ('tablet@prueba.test', 'sala') on conflict do nothing;
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash, juega_misiones) values
+  ('Zoe P6', 'Maid nivel 1', false, extensions.crypt('8601', extensions.gen_salt('bf')), true);
+select (select id from public.employees where name = 'Zoe P6') zoe, (select id from public.dishes where name = 'Tonkotsu') tonk \gset
+update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';   -- los niveles de siempre: 3, 8, 15, 30 y 50
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+select public.pos_open(:zoe, '8601', null, 'P6 a') as oa \gset
+select public.pos_add(:zoe, '8601', :oa, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+select public.pos_open(:zoe, '8601', null, 'P6 b') as ob \gset
+select public.pos_add(:zoe, '8601', :ob, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+select public.pos_open(:zoe, '8601', null, 'P6 c') as oc \gset
+select public.pos_add(:zoe, '8601', :oc, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+reset role;
+-- Tres clientes le dan 5 estrellas en tres días distintos: llega a 3 ⭐, el nivel 1 («Debut»)
+insert into public.opiniones (order_id, token, rating, answered_at, updated_at, created_at) values
+  (:oa, 'p6-a', 5, now() - interval '5 days', now() - interval '5 days', now() - interval '5 days'),
+  (:ob, 'p6-b', 5, now() - interval '4 days', now() - interval '4 days', now() - interval '4 days'),
+  (:oc, 'p6-c', 5, now() - interval '3 days', now() - interval '3 days', now() - interval '3 days');
+select (public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int as nivel_antes \gset
+-- El segundo cliente cambia su 5 por un 1 (desde la página de opinión, como el público)
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true) \g /dev/null
+select public.opinion_enviar('p6-b', 1, 'cambié de opinión') \g /dev/null
+reset role;
+select public.mis_estrellas(:zoe, public.mis_hoy()) as est \gset
+select prueba.ok(:nivel_antes = 1 and (:'est'::jsonb ->> 'nivel')::int = 1 and :'est'::jsonb ->> 'nombre' = 'Debut'
+  and public.mis_nivel(:zoe, public.mis_hoy()) = 1,
+  'P6: el nivel 1 que Zoe ya ganó no se pierde cuando un cliente cambia su 5 por un 1 (antes bajaba a 0)');
+select prueba.ok((:'est'::jsonb ->> 'total')::int = 1 and (:'est'::jsonb ->> 'siguiente')::int = 8 and (:'est'::jsonb ->> 'falta')::int = 7,
+  'P6: el total sí baja (1 ⭐) y le faltan 7 para el nivel 2 (8 ⭐)');
+-- Lo guardado solo sube: si vuelve a subir, sube; y un nivel más bajo nunca lo pisa
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true) \g /dev/null
+select public.opinion_enviar('p6-b', 5, 'era un 5') \g /dev/null
+reset role;
+select prueba.ok((public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 1 and (public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'total')::int = 3,
+  'P6: si el cliente vuelve a cambiarla a 5, sigue en el nivel 1 con 3 ⭐');
+update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where key = 'misiones';
+select prueba.ok((public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 3,
+  'P6: con niveles más bajos sube con las estrellas que tiene (nivel 3)');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+select public.mis_estado(:zoe, '8601') -> 'estrellas' as e3 \gset
+reset role;
+update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
+select prueba.ok((:'e3'::jsonb ->> 'nivel')::int = 3 and (public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 3,
+  'P6: el nivel que la tablet le mostró queda guardado: si los niveles vuelven a subir, no lo pierde');
+select prueba.ok(not has_table_privilege('authenticated', 'public.mis_estrellas_max', 'select')
+  and not has_table_privilege('anon', 'public.mis_estrellas_max', 'select'),
+  'P6: lo guardado no se lee ni se cambia desde afuera');
 rollback;
 
 -- ================================================================ P7: un tamaño sin receta no descuenta nada en lo de afuera
