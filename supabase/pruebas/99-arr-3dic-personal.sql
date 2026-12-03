@@ -1,6 +1,8 @@
--- Arreglos de la auditoría del 3/12 (personal, juegos e inventario: docs/auditoria-3-12-personal.md), aprobados por Edgar.
--- Cada sección reproduce un hallazgo (como 98-hallazgos-personal.sql de la rama de la auditoría) y comprueba el arreglo.
--- Cada una va en su propia transacción que se deshace al final.
+-- Arreglos de la auditoría del 3/12 (personal, juegos e inventario), aprobados por Edgar. El documento de la auditoría
+-- (docs/auditoria-3-12-personal.md) y sus reproducciones (98-hallazgos-personal.sql) están en la rama
+-- claude/auditoria-3dic-personal. Cada sección reproduce un hallazgo y comprueba el arreglo, en su propia transacción que
+-- se deshace al final. Las que dependen de la hora la fijan (el horario del local, las marcas de la madrugada): las
+-- pruebas corren en UTC y Venezuela es UTC−4.
 --   P1 las misiones del cierre se miden una sola vez por día de turno, con el último cierre (y el Duelo también)
 --   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
 --   P3 un «Salgo a descanso» repetido no cuenta el descanso dos veces
