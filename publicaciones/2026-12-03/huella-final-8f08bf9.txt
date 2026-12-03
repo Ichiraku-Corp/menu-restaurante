@@ -1,0 +1,399 @@
+alerta_anulado() | 707a1b0150ce381c61ee27b763215133 | true | search_path=public | anon=false | auth=false | public=false
+alerta_canje() | 6a312376f55e14face8bc9cc2854208f | true | search_path=public | anon=false | auth=false | public=false
+alerta_cierre() | ba42b4b587271ce48c9cb090c581de55 | true | search_path=public | anon=false | auth=false | public=false
+alerta_descuento() | ea24523956175a14f9da292f34edd228 | true | search_path=public | anon=false | auth=false | public=false
+ann_for(p_aud text, p_job text) | ec2481fb2a930b236647f90b0063ae96 | false | search_path=public | anon=true | auth=true | public=true
+announcement_close(p_id bigint) | 0a6f2e5d2c8fbc206f54de91b4480895 | true | search_path=public | anon=false | auth=true | public=false
+announcement_save(p_title text, p_body text, p_audience text, p_days integer) | 677b6b41af6006bcf82a0d433b0fdac2 | true | search_path=public | anon=false | auth=true | public=false
+announcements_admin() | 451300b48dd928a5abdbd354941db402 | true | search_path=public | anon=false | auth=true | public=false
+apply_sales_consumption(p_date date) | adeb986e392a0f3cb9f3ea3b68b07124 | true | search_path=public | anon=false | auth=true | public=false
+att_estado(p_emp bigint) | 286dc3b6325ed3ec78ee84a64dbfd09f | true | search_path=public | anon=false | auth=false | public=false
+att_today() | d52de375cccf87b9e8b9ffa906463db3 | false | search_path=public | anon=true | auth=true | public=true
+audit_row() | 22662a2e59801e24888dd555d9d013f3 | true | search_path=public | anon=false | auth=false | public=false
+cam_anotar(p_foto bigint, p_pregunta text, p_resumen text, p_alerta boolean, p_por text) | 170ccbdfbd0db8dafba9b2ab2788a2c3 | true | search_path=public | anon=false | auth=true | public=false
+cam_borradas(p_ids bigint[]) | ef70030ea72c7df4a239de788063b452 | true | search_path=public | anon=false | auth=true | public=false
+cam_foto_lista(p_id bigint, p_path text, p_bytes integer, p_error text) | 3775d0bb71304bc8aadfaf81caf89b0e | true | search_path=public | anon=false | auth=true | public=false
+cam_pedir_foto(p_camara bigint, p_motivo text, p_detalle text, p_por text) | ebf6c19471a3db883cebb1e9636991a3 | true | search_path=public | anon=false | auth=true | public=false
+cam_pendientes(p_estado jsonb) | 557c57bd8d485ac77608d0d23ef93339 | true | search_path=public | anon=false | auth=true | public=false
+cam_viejas() | 31c3035a1fe3da8da13c96b7da091762 | true | search_path=public | anon=false | auth=true | public=false
+can_manage() | 7c7b9ea7fd3eb2f96869b012d0269f63 | true | search_path=public | anon=false | auth=true | public=false
+can_manage_or_service() | 4b070144a8affb00288eb1c87ed47f55 | true | search_path=public | anon=false | auth=true | public=false
+com_activas(p_emp bigint, p_fecha date) | e25a210a7019d32e2cd5a8e5dc4c324d | true | search_path=public | anon=false | auth=false | public=false
+com_asignar(p_emp bigint, p_fecha date) | 65436b725e62eca4bdb017a4feec0147 | true | search_path=public | anon=false | auth=false | public=false
+com_bandera(p_emp bigint, p_fecha date) | 190762cbb576565b0d2656960ad07a2a | true | search_path=public | anon=false | auth=false | public=false
+com_bloqueo(p_emp bigint, p_fecha date, p_comodin integer, p_nivel integer) | 6cda33a61a7c16b8c6ffded414bb6217 | true | search_path=public | anon=false | auth=false | public=false
+com_candidatas(p_emp bigint, p_fecha date, p_nivel integer, p_sal text) | cd08305d89877d2bf207a2bd88582349 | true | search_path=public | anon=false | auth=false | public=false
+com_comprar(p_emp bigint, p_pin text, p_comodin integer, p_datos jsonb) | 1e1a60558f7b571fb2c94686508b945d | true | search_path=public | anon=false | auth=true | public=false
+com_duelo_hasta() | fc06c4962034c2435d80db2558445068 | true | search_path=public | anon=false | auth=false | public=false
+com_efecto(p_emp bigint, p_fecha date, p_nivel integer, p_campanita boolean) | 28c3250d5c6205d8b6db8794d75736b4 | true | search_path=public | anon=false | auth=false | public=false
+com_elegir_mapa(p_emp bigint, p_pin text, p_compra bigint, p_catalogo bigint) | 57121ff2b5b58c3e1acefc08f8df9d43 | true | search_path=public | anon=false | auth=true | public=false
+com_estado(p_emp bigint, p_fecha date, p_nivel integer) | 1b91692d071c341757929ad4c2290703 | true | search_path=public | anon=false | auth=false | public=false
+com_hora_feliz(p_emp bigint, p_fecha date) | 54abc4a39747a269ccf78412864943a2 | true | search_path=public | anon=false | auth=false | public=false
+com_instantaneo(p_efecto text) | 46fb72c0bef3a8fa89b54c44c597dc47 | false | search_path=public | anon=false | auth=false | public=false
+com_listo(p_efecto text) | a16e07f5f71f28c36b87b62e2588b3bb | false | search_path=public | anon=false | auth=false | public=false
+com_misiones(p_emp bigint, p_fecha date) | 894c0a15da52d5b09866fcebe49c280f | true | search_path=public | anon=false | auth=false | public=false
+com_ocupados(p_emp bigint, p_fecha date) | cee393ba153ad68cf65e7ad476d2e4bb | true | search_path=public | anon=false | auth=false | public=false
+com_poner_mision(p_emp bigint, p_fecha date, p_slot integer, p_nivel integer, p_origen text, p_compra bigint, p_reemplazar boolean, p_catalogo bigint) | b36b883d7bdba8cb029afd93dd7f909b | true | search_path=public | anon=false | auth=false | public=false
+com_premiar(p_emp bigint, p_fecha date, p_nivel integer, p_base integer, p_logro bigint) | dc6a17edade0ee5a32ef033884f0f5df | true | search_path=public | anon=false | auth=false | public=false
+com_reglas() | a8e4132fd2c1edcf5916d555c23779a9 | true | search_path=public | anon=false | auth=false | public=false
+com_resolver_duelos(p_fecha date) | 068a641ae0d8de27c9fcbcd811b16923 | true | search_path=public | anon=false | auth=false | public=false
+com_sorteo(p_emp bigint, p_fecha date, p_nivel integer) | 496def286c547f17454a7c4f8030d821 | true | search_path=public | anon=false | auth=false | public=false
+com_visto(p_emp bigint, p_pin text, p_ids bigint[]) | 7a6776d25567a66c7d7f55198b3464fa | true | search_path=public | anon=false | auth=true | public=false
+correo_al_guardar() | 1861a2803368296b33e6ce1176416780 | true | search_path=public | anon=false | auth=false | public=false
+correo_avisar() | 41a8f5d6815dda4cf22de8d726bd1e6a | true | search_path=public | anon=false | auth=false | public=false
+daily_sales_caja() | 0794a2ff92c830e4c3dc42e5da119157 | true | search_path=public | anon=false | auth=false | public=false
+decide_price(p_id bigint, p_approve boolean) | 9dd6a6c9668257d25d58706369910e89 | true | search_path=public | anon=false | auth=true | public=false
+dishes_variant_rename() | 1d43e183f8fac8749d70ccd8cb0fc00b | true | search_path=public | anon=false | auth=false | public=false
+emp_no_borrar() | b0c4f636f6d7445aa99424e22b6a5b16 | true | search_path=public | anon=false | auth=false | public=false
+emp_pay_track() | ac29c57b6281b254b5153300b88f5482 | true | search_path=public | anon=false | auth=false | public=false
+emp_sueldo(p_emp bigint, p_fecha date, OUT pay numeric, OUT extra numeric) | e94abc2c058e857344775b62ff98fc80 | true | search_path=public | anon=false | auth=false | public=false
+gestion_camara_borrar(p_id bigint) | 5e78853dec019f8362532c14d8ad6caa | true | search_path=public | anon=false | auth=true | public=false
+gestion_camara_guardar(p_id bigint, p_nombre text, p_area text, p_canal integer, p_activa boolean, p_solo_dueno boolean, p_que_mirar text, p_revisar_cada_min integer) | ca49324222a791ebb570b0de9730af32 | true | search_path=public | anon=false | auth=true | public=false
+gestion_camaras() | de5aceb84307a73b753d871e1794cd97 | true | search_path=public | anon=false | auth=true | public=false
+gestion_clientes_mismo_telefono(p_dias integer) | bc770017cc2fbd7e9250026d91776c6b | true | search_path=public | anon=false | auth=true | public=false
+gestion_clientes_repetidos() | ea879a0ed55fd06dd6f694faa9549abb | true | search_path=public | anon=false | auth=true | public=false
+gestion_contador(p_mes date) | 130e2495f99f62d45c1ae1b54ca00e85 | true | search_path=public | anon=false | auth=true | public=false
+gestion_facturas(p_days integer) | 2a751ed206a9a9d7a8e55431eafbb12b | true | search_path=public | anon=false | auth=true | public=false
+gestion_inicio() | b11cc0e3fbe08d0ec431395e53a67fdd | true | search_path=public | anon=false | auth=true | public=false
+gestion_kpis(p_dias integer) | 0c103fb64e79e37709f353cd7ade8e0e | true | search_path=public | anon=false | auth=true | public=false
+gestion_meta() | 0c10128e8870aa6714bbd946c509aa4a | true | search_path=public | anon=false | auth=true | public=false
+gestion_mision_guardar(p_id bigint, p_activa boolean, p_texto text, p_nivel integer, p_dias text, p_params jsonb) | aabe72ec277b9a67645f1beb6e6a6a95 | true | search_path=public | anon=false | auth=true | public=false
+gestion_misiones() | cd46b8a3d702544878484b1931e076c9 | true | search_path=public | anon=false | auth=true | public=false
+gestion_misiones_ajustes(p_ajustes jsonb) | fb3d3f37b1b1e0506a9d6c8349831e57 | true | search_path=public | anon=false | auth=true | public=false
+gestion_nomina(p_desde date) | 482c7ce11df15d1048cbf80741dab53b | true | search_path=public | anon=false | auth=true | public=false
+gestion_nomina_pagar(p_emp bigint, p_desde date, p_visto numeric) | 1b92394abfc27d15387bd893efe55cfe | true | search_path=public | anon=false | auth=true | public=false
+gestion_opiniones(p_dias integer) | 386fc8490f9c301cee58f3367da98141 | true | search_path=public | anon=false | auth=true | public=false
+gestion_panel(p_dias integer) | 51cbc1a6d056d25c60e37e07a23c1dc8 | true | search_path=public | anon=false | auth=true | public=false
+gestion_promo_borrar(p_id bigint) | 555c82bd0b102e71425673df496ae641 | true | search_path=public | anon=false | auth=true | public=false
+gestion_promo_guardar(p jsonb) | f302db7bc1a2630d97186973e9b3445f | true | search_path=public | anon=false | auth=true | public=false
+gestion_tienda_guardar(p_id bigint, p_nombre text, p_puntos integer, p_dish bigint, p_variant text, p_activo boolean, p_ventana text, p_por_semana integer) | bd12854882fd3036ad42dc6bab1f4a12 | true | search_path=public | anon=false | auth=true | public=false
+gestion_unir_clientes(p_queda bigint, p_sale bigint) | 7014720cb29d74b065da84d32a54a7a7 | true | search_path=public | anon=false | auth=true | public=false
+gestion_ventas_hora(p_weeks integer) | 370ed96a965102d7940ff53e3b62743a | true | search_path=public | anon=false | auth=true | public=false
+imp_apply(p_kind text, p_rows jsonb) | fd01267322c60d91a08cf9a0bbf36a93 | true | search_path=public | anon=false | auth=false | public=false
+imp_family(u text) | a4c13e7dfdb3f3388a50ef611d402e73 | false | search_path=public | anon=true | auth=true | public=true
+imp_fmt(p numeric, p_dec integer) | 6b7390c94b6bbf5e7c3c54360fcc206d | false | search_path=public | anon=false | auth=false | public=false
+imp_norm(p text) | 55eaea8387bcd0b6a0ea18b3e856c148 | false | search_path=public | anon=true | auth=true | public=true
+imp_num(p text) | ddcae60c3d0e7ad2f06b557c86a62d79 | false | search_path=public | anon=true | auth=true | public=true
+imp_unit(p text) | 1b8eaaed3babf2c17f95eace06a0bf3a | false | search_path=public | anon=true | auth=true | public=true
+import_data(p_kind text, p_rows jsonb, p_dry boolean) | d328d71923f134c1679aedc3f2f47f1a | true | search_path=public | anon=false | auth=true | public=false
+ingredients_unit_change() | f0d6b619f85fc12b4fee1ec0e655f54a | true | search_path=public | anon=false | auth=false | public=false
+inv_check() | 00b10a8e93c1287e1ae598e405753b55 | true | search_path=public | anon=false | auth=false | public=false
+inv_consume_item(p_item bigint, p_sign integer) | 930dcbbc3ae1211f9b9a01d33b413b1b | true | search_path=public | anon=false | auth=false | public=false
+inv_move(p_ingredient text, p_kind text, p_qty numeric, p_unit text, p_reason text, p_emp bigint, p_source text) | 6e0678402c6884e15c51d8adc5519caa | true | search_path=public | anon=false | auth=false | public=false
+inv_sales_consumption(p_date date) | c353f2b30412f34da0944ebff5cd597f | true | search_path=public | anon=false | auth=false | public=false
+jgo_bj_accion(p_emp bigint, p_pin text, p_id bigint, p_accion text, p_cartas integer) | e787f231ab79fa0b80a9127a30f4462a | true | search_path=public | anon=false | auth=true | public=false
+jgo_bj_empezar(p_emp bigint, p_pin text) | ec45a49e73f9833069c5cc28eea27425 | true | search_path=public | anon=false | auth=true | public=false
+jgo_bj_mensaje(p_estado text, p_premio integer) | ccb96bc88354043b2a4f4d178c7a62b9 | false | search_path=public | anon=true | auth=true | public=true
+jgo_bj_terminar(p_id bigint, p_final text) | 856049fc93854ed4c7733df24bb03c6c | true | search_path=public | anon=false | auth=false | public=false
+jgo_bj_total(p_cartas jsonb) | 46051e147d8eb4de86840254c7f0badd | false | search_path=public | anon=true | auth=true | public=true
+jgo_bj_vista(p_id bigint) | d4925093dbe86792697f946b881aa94e | true | search_path=public | anon=false | auth=false | public=false
+jgo_casillas(p_emp bigint) | 0c5a8270f5c4b01d4dd46782cc385778 | true | search_path=public | anon=false | auth=false | public=false
+jgo_contadores(p_emp bigint) | 5b8207121ec2d23d449c8ae34eecc176 | true | search_path=public | anon=false | auth=false | public=false
+jgo_dorada(p_emp bigint, p_perdio boolean) | a722c9b24915db8ce71d7d0c4aab0c07 | true | search_path=public | anon=false | auth=false | public=false
+jgo_estado(p_emp bigint, p_pin text) | 36e4e014d0eac34577b1117f0aac0501 | true | search_path=public | anon=false | auth=true | public=false
+jgo_ganado_hoy(p_emp bigint) | e2d6970f279addfd0346e2256e95668c | true | search_path=public | anon=false | auth=false | public=false
+jgo_gastar_ficha(p_emp bigint, p_juego text) | ad692c7957709d36aa8a53a25062b8ee | true | search_path=public | anon=false | auth=false | public=false
+jgo_pagar(p_emp bigint, p_juego text, p_premio integer, p_partida bigint) | 7241c600c779e7c1f522bc9363b5ac70 | true | search_path=public | anon=false | auth=false | public=false
+jgo_ruleta(p_emp bigint, p_pin text) | 5796a14479d6b1ed512f9bacabdd5b37 | true | search_path=public | anon=false | auth=true | public=false
+jgo_ruleta_casillas() | ec4ee7e0368bb1dd40b92cc4897e315c | false | search_path=public | anon=false | auth=false | public=false
+jgo_tope(p_emp bigint) | 97d2d02b2cfa851b63c417464e9b6326 | true | search_path=public | anon=false | auth=false | public=false
+jgo_tragamonedas(p_emp bigint, p_pin text) | bc73330b63a44b4deed76af8127dfc36 | true | search_path=public | anon=false | auth=true | public=false
+kpi_calc(p_from date, p_to date) | 03421284e954f75c55ad7b8427679a23 | true | search_path=public | anon=false | auth=false | public=false
+kpi_costo_unidad(p_dish bigint, p_variant text) | 11da70013abe8f0a9fe1b78b1e374fd5 | true | search_path=public | anon=false | auth=false | public=false
+kpi_diferencia_caja(p_session bigint) | fc2625fe7627443082ed6226cead6ee2 | true | search_path=public | anon=false | auth=false | public=false
+kpi_semana(p_lunes date) | 76423fa4e461fa9ad27e1c3606e697d8 | true | search_path=public | anon=false | auth=false | public=false
+log_price_change() | e4bc151eaca16eba1d46ee2044cb0529 | true | search_path=public | anon=false | auth=false | public=false
+menu_promos() | 19096932a0825e985e776313cb31be95 | true | search_path=public | anon=true | auth=true | public=false
+menu_sales(p_from date, p_to date) | e5c46a05cc2c0ae81bf153602d3d5f32 | true | search_path=public | anon=false | auth=true | public=false
+menu_tasa() | 9051637d9203605c7e8ff47638f8b917 | true | search_path=public | anon=true | auth=true | public=false
+meta_dia(p_dia date) | b8f2833e4b1773f3d0f6951effb5bb6a | true | search_path=public | anon=false | auth=false | public=false
+mis_ajustes() | cc3dd0a600af38de4efbde247d6e49fc | true | search_path=public | anon=false | auth=false | public=false
+mis_asignar(p_fecha date) | 26774a951bf05efe275c78ee0a74807d | true | search_path=public | anon=false | auth=false | public=false
+mis_azar(p_fecha date, p_id bigint) | 2fb2446ad5e394f7b0edcf7a897c75dd | false | search_path=public | anon=false | auth=false | public=false
+mis_candado(p_clave text, p_id bigint) | 079d7ef0548ad86b5e9d2dc841f30e00 | true | search_path=public | anon=false | auth=false | public=false
+mis_cierre_final(p_fecha date, p_at timestamp with time zone) | 45d46530b864f260eb41bdf499959d8e | true | search_path=public | anon=false | auth=false | public=false
+mis_cobradas(p_emp bigint, p_fecha date) | 79215a042541bfeb67bc254f7bfc3b71 | true | search_path=public | anon=false | auth=false | public=false
+mis_comandas(p_emp bigint, p_fecha date) | 9fc538d5e405e5cef83a8103c7920fd3 | true | search_path=public | anon=false | auth=false | public=false
+mis_dia_cerrado(p_fecha date) | f28bbc34693b8c6fb3656e3354a86008 | true | search_path=public | anon=false | auth=false | public=false
+mis_dias_trabajados(p_emp bigint, p_fecha date) | 2971e5f567c70249e9a657a99f72c647 | true | search_path=public | anon=false | auth=false | public=false
+mis_estado(p_emp bigint, p_pin text) | 8ddb2eb79bb05f0034737f53746ceac6 | true | search_path=public | anon=false | auth=true | public=false
+mis_estrellas(p_emp bigint, p_fecha date) | b4653c6d28834afb8cf11c0f7c6e6af8 | true | search_path=public | anon=false | auth=false | public=false
+mis_estrellas_guardar(p_emps bigint[]) | a0277dac87f2a9515f440a66a4eed40a | true | search_path=public | anon=false | auth=false | public=false
+mis_estrellas_todas(p_fecha date) | 7a53170dbf4d9e5b1b4c5dd098b0368d | true | search_path=public | anon=false | auth=false | public=false
+mis_estrellas_tras_opinion() | e77cca08f60b37ab0b74da6cca9b12b1 | true | search_path=public | anon=false | auth=false | public=false
+mis_fichas_saldo(p_emp bigint) | ff8b65f1b43ff3c3a56100a61204636d | true | search_path=public | anon=false | auth=false | public=false
+mis_grupo(p_emp bigint) | 1f636c4c97247739b39c07907935b087 | true | search_path=public | anon=false | auth=false | public=false
+mis_hay_promo(p_fecha date) | 8bab6ea1e7be25ed60124c5ce24f62ad | true | search_path=public | anon=false | auth=false | public=false
+mis_hoy() | f544f064916359f17cfe3628f9e7ae1c | false | search_path=public | anon=true | auth=true | public=true
+mis_items(p_emp bigint, p_fecha date) | c39f8ba8fc4d3b531c88dd92e2eb35d0 | true | search_path=public | anon=false | auth=false | public=false
+mis_items_rango(p_emp bigint, p_desde date, p_hasta date) | 08416a56cfff76e17475c5525a7e1825 | true | search_path=public | anon=false | auth=false | public=false
+mis_juega(p_emp bigint) | a4f73d4ecee3495f2f11f0d2b31131d3 | true | search_path=public | anon=false | auth=false | public=false
+mis_marcar(p_emp bigint, p_pin text, p_saludo boolean, p_logros bigint[]) | e55b851066fa870aaa3842ef71afccf8 | true | search_path=public | anon=false | auth=true | public=false
+mis_medir(p_emp bigint, p_fecha date, p_tipo text, p_params jsonb) | 09449c5ca0d1cb9466111e649255fec6 | true | search_path=public | anon=false | auth=false | public=false
+mis_medir_seguro(p_emp bigint, p_fecha date, p_tipo text, p_params jsonb) | 23dfc15e09322efeedf15ab735758aee | true | search_path=public | anon=false | auth=false | public=false
+mis_mejora(p_clave text) | e916eac2750702c9fa44f51ae31daab4 | true | search_path=public | anon=false | auth=false | public=false
+mis_mejora_ok(p_emp bigint, p_fecha date, p_clave text, p_nivel integer) | aeca0e1c789eb84244cfd096bc03f0c7 | true | search_path=public | anon=false | auth=false | public=false
+mis_mejoras_dias() | af59cf6cfe37a3637b411aaac2084e3e | true | search_path=public | anon=false | auth=false | public=false
+mis_nivel(p_emp bigint, p_fecha date) | 6812cbb7feee418888057d374d18066d | true | search_path=public | anon=false | auth=false | public=false
+mis_nivel_de(p_maximo integer) | 32cc11bd0b8bd64897081087158dd84b | true | search_path=public | anon=false | auth=false | public=false
+mis_params_dia(p_params jsonb, p_fecha date) | 43a2ac0aebb945329b46b99971f9f97b | false | search_path=public | anon=false | auth=false | public=false
+mis_pendientes_revisar(p_emp bigint) | e206bf48e9e004690f6c86e84246481e | true | search_path=public | anon=false | auth=false | public=false
+mis_ranking(p_fecha date, p_emp bigint) | ee34e00315d1ee7cf0618a08ec721b01 | true | search_path=public | anon=false | auth=false | public=false
+mis_ranking_filas(p_fecha date) | 8e54f18aced6857a1f7ac0a920b81038 | true | search_path=public | anon=false | auth=false | public=false
+mis_revisar(p_emp bigint, p_fecha date, p_cierre boolean) | 35cce44c6228f0e59cca80ab1280ad76 | true | search_path=public | anon=false | auth=false | public=false
+mis_saldo(p_emp bigint) | cb4ed6aa869254b5142066ad8cf09b4e | true | search_path=public | anon=false | auth=false | public=false
+mis_texto_dia(p_texto text, p_params jsonb, p_fecha date) | 688211ec2d5c5ffbf568bcfb56eb05cc | false | search_path=public | anon=false | auth=false | public=false
+mis_tipo_cierre(p_tipo text) | dcf1576c00e9c9156937c302cc83ed2d | false | search_path=public | anon=true | auth=true | public=true
+mis_tipo_dia(p_fecha date) | 479d409e6a871aa008de4249e997af6f | false | search_path=public | anon=true | auth=true | public=true
+mis_tipo_medible(p_tipo text) | 0b4c13dbeab0c38ef70d16387bbc585b | false | search_path=public | anon=true | auth=true | public=true
+mis_tipo_opinion(p_tipo text) | 6c2e9acf878b27f6d9b7afc762cbb5c5 | false | search_path=public | anon=false | auth=false | public=false
+mis_top_revisar(p_fecha date) | c30267a96bdef333897abf7adbaeebbb | true | search_path=public | anon=false | auth=false | public=false
+mis_top_ventas_dado(p_fecha date, p_emp bigint) | 80538ea9e708246f5335bcfc7ce2f0a5 | true | search_path=public | anon=false | auth=false | public=false
+mis_top_visto(p_emp bigint, p_pin text, p_id bigint) | e39974932ac1f20f3d607a7a16bd303d | true | search_path=public | anon=false | auth=true | public=false
+mis_trabajo(p_emp bigint, p_fecha date) | f781488f86343a5eba198e1c341cd836 | true | search_path=public | anon=false | auth=false | public=false
+mis_tras_cierre() | b6dcbd782e035cea161f3a78f3b14b88 | true | search_path=public | anon=false | auth=false | public=false
+mis_tras_cobro() | 81b259bdb80fdfb970bc1a4134208aaa | true | search_path=public | anon=false | auth=false | public=false
+mis_turno_ini(p_fecha date) | d4ab5d87db590064fbc4629d5a86e449 | false | search_path=public | anon=false | auth=false | public=false
+mis_venta_dia(p_emp bigint, p_fecha date) | 01576615211786ca95ada85d1452498b | true | search_path=public | anon=false | auth=false | public=false
+mis_ventas(p_emp bigint, p_pin text) | 665c2f6f6467bb283f57c9b5b128de86 | true | search_path=public | anon=false | auth=true | public=false
+nom_dia_com(p date) | 373217ed480e67780ef1acd2bfff94fa | false | search_path=public | anon=false | auth=true | public=false
+nom_fila(p_emp bigint, p_desde date) | 43365df5ff132e53ac2f439fdcb2af64 | true | search_path=public | anon=false | auth=false | public=false
+nom_q0(p date) | f61fc32e7a125d4483ff94d47cafeeda | false | search_path=public | anon=false | auth=true | public=false
+nom_q1(p date) | b947c1757198a77e89299348cb1de049 | false | search_path=public | anon=false | auth=true | public=false
+nom_quincena_libre(p_emp bigint, p_desde date) | 003c205ecbf55f91f25a7694f91860a3 | true | search_path=public | anon=false | auth=false | public=false
+nom_trabaja(p_start date, p_end date, p_active boolean, p_d0 date, p_d1 date) | 365554ae39233faf5b19b21e25464102 | false | search_path=public | anon=false | auth=true | public=false
+opinion_atendieron(p_order bigint) | dcc3a80fdd2c4a78e5520bffc6db1681 | true | search_path=public | anon=false | auth=false | public=false
+opinion_atendio(p_order bigint) | 3dfb0a1d471be23b6031ac5839277086 | true | search_path=public | anon=false | auth=false | public=false
+opinion_enviar(p_token text, p_rating integer, p_comment text, p_name text, p_phone text) | a9c6ce9d785e71de745605751cd12f09 | true | search_path=public | anon=true | auth=true | public=false
+opinion_qr(p_order bigint) | 1bc2262c9fe7cc06ee5e7fdd4cbed418 | true | search_path=public | anon=false | auth=false | public=false
+opinion_ver(p_token text) | 98de03a38da8b0790de246908c56167e | true | search_path=public | anon=true | auth=true | public=false
+payroll_adj_pagada() | 4b375a6e47c16765da34a87a4d1799dc | false | search_path=public | anon=false | auth=false | public=false
+payroll_adj_who() | e6bbb3537500b764c18c7f2e9516cde8 | true | search_path=public | anon=false | auth=false | public=false
+payroll_pay_borrado() | 06ca5de2de1c050508bfcb8453f3fb91 | true | search_path=public | anon=false | auth=false | public=false
+payroll_pay_who() | ff7bb4cbf016c7a7bb4e5f0819a959c5 | true | search_path=public | anon=false | auth=false | public=false
+perf_month(p_month date) | c698388cab8676a9b8af6b701e800e21 | true | search_path=public | anon=false | auth=true | public=false
+perf_rules_save(p_rules jsonb, p_break_minutes integer) | 1bd54048baf4fa6345b856d738f5b163 | true | search_path=public | anon=false | auth=true | public=false
+phone_key(p text) | 442ae93a17ffd76a7da8d90cee2bf55a | false | search_path=public | anon=true | auth=true | public=true
+plato_no_borrar() | df4084af29bce5431e903984f5893214 | true | search_path=public | anon=false | auth=false | public=false
+pos_abiertos_turno(p_session bigint) | 7d035cda907df326569b3372bbf978c9 | false | search_path=public | anon=false | auth=false | public=false
+pos_add(p_emp bigint, p_pin text, p_order bigint, p_items jsonb) | e8bedab9fdc8632ae981509ffee79a04 | true | search_path=public | anon=false | auth=true | public=false
+pos_add_core(p_emp bigint, p_order bigint, p_items jsonb) | 0edde77ab24239932c2ca16b580b1869 | true | search_path=public | anon=false | auth=false | public=false
+pos_alerta(p_clave text, p_titulo text, p_lineas text[]) | 310e707944cfa733c8821f494d0742ca | true | search_path=public | anon=false | auth=false | public=false
+pos_alertas_revisar() | 2051596ebdef8f10ad767ac1b26cfcbd | true | search_path=public | anon=false | auth=false | public=false
+pos_alerts_seen(p_emp bigint, p_pin text) | f122ca5a1272e1a72184ba468f7103c5 | true | search_path=public | anon=false | auth=true | public=false
+pos_announcement_create(p_emp bigint, p_pin text, p_title text, p_body text, p_audience text, p_days integer) | 47897ccc65518dd7d26dbea729b25603 | true | search_path=public | anon=false | auth=true | public=false
+pos_announcement_read(p_emp bigint, p_pin text, p_id bigint) | 43179b15ca7ec8ed96dd73abe375fe08 | true | search_path=public | anon=false | auth=true | public=false
+pos_announcements(p_emp bigint, p_pin text) | 69c5670071a4578974394917cada65c6 | true | search_path=public | anon=false | auth=true | public=false
+pos_atender(p_emp bigint, p_pin text, p_order bigint, p_device text, p_tomar boolean) | 1879de6aa4d3a24f4d94ca18f654bb34 | true | search_path=public | anon=false | auth=true | public=false
+pos_auth(p_emp bigint, p_pin text) | c7ccfa8e7f22faa1d579cb577a548931 | true | search_path=public, extensions | anon=false | auth=true | public=false
+pos_auth_charge(p_emp bigint, p_pin text) | 65a773b6f93f045f551a132739569555 | true | search_path=public | anon=false | auth=true | public=false
+pos_bill_text(p_order bigint, p_title text) | 46acb569e02960b846e5873f91cfe225 | true | search_path=public | anon=false | auth=false | public=false
+pos_bridge_check(p_version integer, p_info jsonb) | 6b31689028f30da4efb67fd3f579f9ec | true | search_path=public | anon=false | auth=true | public=false
+pos_caja_vieja(p_opened timestamp with time zone) | 65ee1f874d810f8c7b70779aa378ed21 | false | search_path=public | anon=false | auth=false | public=false
+pos_cancel(p_emp bigint, p_pin text, p_order bigint, p_reason text) | 518f7529f79685256aad3d0a45f5b5fd | true | search_path=public | anon=false | auth=true | public=false
+pos_canje(p_emp bigint, p_pin text, p_order bigint, p_items jsonb) | c0640f2b2e02a533493e19f947679a37 | true | search_path=public | anon=false | auth=true | public=false
+pos_canje_quitar(p_emp bigint, p_pin text, p_order bigint) | de50abf3aaf3cddb26341f68908b7d2a | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_blind(p_emp bigint, p_pin text, p_counted jsonb) | 4f894dd43102970be62cb74db0994fea | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_blind_save(p_session bigint, p_emp bigint, p_counted jsonb) | c62e684f8dc1d8057542c9a73333267c | true | search_path=public | anon=false | auth=false | public=false
+pos_cash_close(p_emp bigint, p_pin text, p_counted jsonb, p_notes text) | 782fbc44e25a9665b9b9fb32cbe26599 | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_open(p_emp bigint, p_pin text, p_usd numeric, p_bs numeric) | 389bb237e0c2af50a713a8c19a06a982 | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_out(p_emp bigint, p_pin text, p_method text, p_amount numeric, p_reason text, p_photo text, p_adelanto_de bigint) | d47cec114aa9c81589c58231d5316f7a | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_out_void(p_emp bigint, p_pin text, p_payment bigint, p_reason text) | 8bacfe79e31394b3136f50ae1170b1ef | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_preview(p_emp bigint, p_pin text, p_counted jsonb, p_notes text) | c7efd92637f277cc6e02dfd4a8b4ad3c | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_summary(p_session bigint) | ad76f13ac3f21f674471e4d0de622c81 | true | search_path=public | anon=false | auth=true | public=false
+pos_cash_summary_core(p_session bigint) | 71c7248e329e74ee37c1f0c367e113ec | true | search_path=public | anon=false | auth=false | public=false
+pos_change_to_tip(p_order bigint, p_over numeric, p_method text, p_cur text, p_rate numeric, p_emp bigint, p_sess bigint, p_person integer) | f93228e1d1d19aebada50ce6da4f20be | true | search_path=public | anon=false | auth=false | public=false
+pos_check_pin(p_emp bigint, p_pin text) | 8927a72c5746e0f526eeb833500e0591 | true | search_path=public, extensions | anon=false | auth=true | public=false
+pos_cierre_difs(p_session bigint) | d80b71ee549531a5c212055f80e0d7be | true | search_path=public | anon=false | auth=false | public=false
+pos_cierre_fuera(p_session bigint, p_lim numeric) | 5c83de7454677e26823533c1e5617b18 | true | search_path=public | anon=false | auth=false | public=false
+pos_count(p_emp bigint, p_pin text, p_counts jsonb) | c10a4d400ff144786b1cf1827bdac6e9 | true | search_path=public | anon=false | auth=true | public=false
+pos_customer_by_phone(p_emp bigint, p_pin text, p_phone text) | 4a6efcfa6871ba62cabe66f9cba0d49a | true | search_path=public | anon=false | auth=true | public=false
+pos_customer_card(c customers) | 1716e30ba1693292785d8f7c33142ee9 | true | search_path=public | anon=false | auth=false | public=false
+pos_customer_ficha(p_emp bigint, p_pin text, p_id bigint) | 5eb53f7f6b617adcd651676bad79b088 | true | search_path=public | anon=false | auth=true | public=false
+pos_customer_id(d text) | 36c1b8425fc621e98bd7a0851dbdcb4d | true | search_path=public | anon=false | auth=false | public=false
+pos_customer_search(p_emp bigint, p_pin text, p_q text) | 82382295866751a9ebc95a4b655b0f90 | true | search_path=public | anon=false | auth=true | public=false
+pos_delivery_customer() | 78882eb4d8520267b88997d9bebaab54 | true | search_path=public | anon=false | auth=false | public=false
+pos_device_hello(p_id text, p_ua text, p_local_name text) | ffe84c36f8580843b9833da93fe9dba2 | true | search_path=public | anon=false | auth=true | public=false
+pos_dia_turno(t timestamp with time zone) | 044a672c78d029e23dc2f78a40b89404 | false | search_path=public | anon=false | auth=false | public=false
+pos_dia_turno_rehacer() | 4e4ea0a54f92b084b100610902a10ad4 | true | search_path=public | anon=false | auth=false | public=false
+pos_dinero(x numeric) | da58094f21e10b3ec03125654e9eb19a | false | search_path=public | anon=true | auth=true | public=true
+pos_discount(p_emp bigint, p_pin text, p_order bigint, p_amount numeric, p_reason text) | 37ae488d73a384494a75cf5886021f56 | true | search_path=public | anon=false | auth=true | public=false
+pos_dish_times(p_days integer) | 884b627c8f0cb0afc2c936fa04c5f7c7 | true | search_path=public | anon=false | auth=true | public=false
+pos_doc(p text) | e9731fb35c1818f21b40c7df13854ebc | false | search_path=public | anon=false | auth=false | public=false
+pos_drop_empty(p_emp bigint, p_pin text, p_order bigint) | 195b9e6c04297dadcc90725ba75d0911 | true | search_path=public | anon=false | auth=true | public=false
+pos_emp_name(p_emp bigint) | 350cd422bcb903f1005ba60ae0e961bc | true | search_path=public | anon=false | auth=false | public=false
+pos_enviar(p_emp bigint, p_pin text, p_order bigint, p_items jsonb) | 68a6890ab865f74d8875439c1c554595 | true | search_path=public | anon=false | auth=true | public=false
+pos_es_yummy(p_order bigint) | 2d1b886622dcc0dfa149aa88d9f38449 | false | search_path=public | anon=false | auth=false | public=false
+pos_factura_ok(p text) | d039da0747cb2b5e9e811f3de17f6521 | false | search_path=public | anon=true | auth=true | public=true
+pos_find_customer(p_emp bigint, p_pin text, p_doc text) | 80a0695c59dd4b322024c34f953a8497 | true | search_path=public | anon=false | auth=true | public=false
+pos_fold(p text) | 2e99127daa052e1c37af1a021eb398fb | false | search_path=public | anon=true | auth=true | public=true
+pos_give_change(p_order bigint, p_over numeric, p_cur text, p_rate numeric, p_emp bigint, p_sess bigint, p_person integer) | a8502ba7383f8b7ec514848a417d4203 | true | search_path=public | anon=false | auth=false | public=false
+pos_hora(t timestamp with time zone) | 5feb0a28788cc14f5fd2c910d632707e | false | search_path=public | anon=true | auth=true | public=true
+pos_incoming_checked(p_source text, p_error text) | 4716421212dde767016dddf393a7cb76 | true | search_path=public | anon=false | auth=true | public=false
+pos_incoming_ignore(p_emp bigint, p_pin text, p_id bigint) | 398e39f42ab1a933ea5537540a19cfcd | true | search_path=public | anon=false | auth=true | public=false
+pos_incoming_ipn(p_row jsonb) | 2196d0f5b6e62773248b5ac0b4cd82b9 | true | search_path=public | anon=false | auth=false | public=false
+pos_incoming_list(p_source text) | c577571f147c5da6b99a2383a1801e7c | true | search_path=public | anon=false | auth=true | public=false
+pos_incoming_push(p_rows jsonb) | 267ec40fd815d32013079582e822f5b5 | true | search_path=public | anon=false | auth=true | public=false
+pos_inv_close(p_counts jsonb, p_who text, p_apply boolean) | c697f5e555efe76dc5e373711ab5af8e | true | search_path=public | anon=false | auth=false | public=false
+pos_inventory() | 64e1626f68b6446def7f9d059fdbf0ba | true | search_path=public | anon=false | auth=true | public=false
+pos_is_device() | 1911062834d09eb155c700f4ba9603a3 | true | search_path=public | anon=false | auth=true | public=false
+pos_item_edit(p_emp bigint, p_pin text, p_item bigint, p_qty numeric, p_notes text) | d211515d413d9a23f605307d39492a34 | true | search_path=public | anon=false | auth=true | public=false
+pos_kitchen(p_station bigint) | e120876d64de813bbfd85515a4f6ef17 | true | search_path=public | anon=false | auth=true | public=false
+pos_kitchen_ready(p_items bigint[], p_ready boolean) | cba803062beb360b2df142acf750717c | true | search_path=public | anon=false | auth=true | public=false
+pos_lan_token() | 9eef921e2bab3d810beb0fe1cef6239a | true | search_path=public, extensions | anon=false | auth=true | public=false
+pos_line(l text, r text, w integer) | 5b69c4980d20c7d86bbd687da9bb7dec | false | search_path=public | anon=false | auth=false | public=false
+pos_listos() | 36dcc72cb33689bba720fa15968fb833 | true | search_path=public | anon=false | auth=true | public=false
+pos_mark(p_emp bigint, p_pin text, p_kind text, p_device text) | c4926698b4376dc16fa47a3d38e58785 | true | search_path=public | anon=false | auth=true | public=false
+pos_mark_status(p_emp bigint, p_pin text) | 51743b6c2f116b0a041e05266b21ec6a | true | search_path=public | anon=false | auth=true | public=false
+pos_match_incoming() | fbae77dfb4443aa19d2e1046e1562441 | true | search_path=public | anon=false | auth=false | public=false
+pos_meta(p_emp bigint, p_pin text) | 7cf36ab6c64afd8f02c4e15665f5429d | true | search_path=public | anon=false | auth=true | public=false
+pos_metodo_nombre(k text) | a1988070178f91af5dd08977d9ee07d6 | false | search_path=public | anon=true | auth=true | public=true
+pos_money(x numeric) | fbd06d49a08cc4a73f8388d5340f97aa | false | search_path=public | anon=false | auth=false | public=false
+pos_move(p_emp bigint, p_pin text, p_order bigint, p_table bigint) | d703919ca09541f16d2163c22c98d6c0 | true | search_path=public | anon=false | auth=true | public=false
+pos_next_number() | 404d6beab000d4b2dfe623b4153da8d5 | true | search_path=public | anon=false | auth=false | public=false
+pos_notas(p_days integer) | d487b70aee43f5c988d7ae8373b62015 | true | search_path=public | anon=false | auth=true | public=false
+pos_now_txt() | 3a6ed229a8d97938dede1e35322ea6dd | false | search_path=public | anon=false | auth=false | public=false
+pos_num_ok(x numeric, maximo numeric) | dbe975872ce0622e418381e271007f3d | false | search_path=public | anon=true | auth=true | public=true
+pos_offline_pay(p_entry jsonb) | ac87e3027b68a655f57014052d8bcb13 | true | search_path=public, extensions | anon=false | auth=true | public=false
+pos_offline_report(p_device text, p_items jsonb) | f8d0ac148096ade17435ee3a49da0c4b | true | search_path=public | anon=false | auth=true | public=false
+pos_offline_revisar() | ea10886c46b0f379ce9ba3a9a26d3705 | true | search_path=public | anon=false | auth=false | public=false
+pos_offline_sync(p_entry jsonb) | 4718dccb49ae09c6ce447f5db75ed1ae | true | search_path=public, extensions | anon=false | auth=true | public=false
+pos_op_visto(p_op text, p_kind text) | 3705d121bef9071ea6baecdc0aefc1a5 | true | search_path=public | anon=false | auth=false | public=false
+pos_open(p_emp bigint, p_pin text, p_table bigint, p_label text) | 1e05bc07156d633ebfcd181caabadb1f | true | search_path=public | anon=false | auth=true | public=false
+pos_open_delivery(p_emp bigint, p_pin text, p_name text, p_phone text, p_address text, p_fee numeric, p_channel text) | b91c04a4883919b9290c5777f55baa6d | true | search_path=public | anon=false | auth=true | public=false
+pos_order(p_order bigint) | 4c1b75e8a3ef89664c4ccf3a5994aadb | true | search_path=public | anon=false | auth=true | public=false
+pos_order_label(p_order bigint) | ec7ca68e8ef0d70c39bc0951e561b392 | true | search_path=public | anon=false | auth=false | public=false
+pos_outside() | 39dacb964f2f27e0f596d44aef9650b1 | true | search_path=public | anon=false | auth=true | public=false
+pos_pasar_mesa(p_emp bigint, p_pin text, p_order bigint, p_a bigint) | 25b14c6bc0e7fe45fdbf2765d4336fd2 | true | search_path=public | anon=false | auth=true | public=false
+pos_pay(p_emp bigint, p_pin text, p_order bigint, p_payments jsonb, p_change_currency text, p_partial boolean, p_sello boolean, p_op text, p_total numeric, p_rate numeric, p_sin_datos text) | f68e2e3a100675f77e843871f26a56b3 | true | search_path=public | anon=false | auth=true | public=false
+pos_pay_core(p_emp bigint, p_order bigint, p_payments jsonb, p_change_currency text, p_partial boolean, p_at timestamp with time zone, p_offline boolean, p_tablet jsonb) | c45c964574c3686708349a55df5327ec | true | search_path=public | anon=false | auth=false | public=false
+pos_payment_verify(p_emp bigint, p_pin text, p_payment bigint) | bcd43e42e8b82d3bed7cd3dc2a5f4434 | false | search_path=public | anon=false | auth=true | public=false
+pos_payment_verify_owner(p_payment bigint) | a323e4419e31f4a9931dd3a7cfd96ed9 | true | search_path=public | anon=false | auth=true | public=false
+pos_person_name(p integer) | 24b71305bcbbf6556e1735a1d1adb049 | false | search_path=public | anon=false | auth=false | public=false
+pos_pin_contador(p_emp bigint) | d4586a8c7fd710750cde16d5e7af24c4 | true | search_path=public | anon=false | auth=false | public=false
+pos_pin_fallo() | 02e7550b4c9d449db17edad2d5e4f215 | true | search_path=public | anon=false | auth=false | public=false
+pos_pin_frenado() | 352baad3d5473f266a06cd899d856c47 | true | search_path=public | anon=false | auth=false | public=false
+pos_pin_login(p_pin text, p_entrar boolean) | e2e97b9c6e5ff7b7bef8ffb3b7a0e92b | true | search_path=public, extensions | anon=false | auth=true | public=false
+pos_pin_probar(p_emp bigint, p_pin text) | 02772a66dd83bea5d1f0514defd08b40 | true | search_path=public, extensions | anon=false | auth=false | public=false
+pos_precuenta(p_emp bigint, p_pin text, p_order bigint) | 30913563ffcf1f02ec48995810200285 | true | search_path=public | anon=false | auth=true | public=false
+pos_print(p_printer text, p_body text) | 54bc321219511c4afb97eacc64be61a2 | true | search_path=public | anon=false | auth=false | public=false
+pos_print_done(p_id bigint, p_ok boolean, p_error text) | 10b39e98b7992f568400c3f3a381ba98 | true | search_path=public | anon=false | auth=true | public=false
+pos_print_next(p_limit integer) | 8917699715baf1282b2ec8a8f71e3b68 | true | search_path=public | anon=false | auth=true | public=false
+pos_print_retry(p_emp bigint, p_pin text) | 98f0179fa07872d5ba8b56efdbe8367e | true | search_path=public | anon=false | auth=true | public=false
+pos_purchase(p_emp bigint, p_pin text, p_items jsonb, p_photo text, p_op text) | 9a0de678399757345f6bcb28b8ebb1b9 | true | search_path=public | anon=false | auth=true | public=false
+pos_ranking(p_from date, p_to date) | be803e46d2556e92a51852f58bf4b1b1 | true | search_path=public | anon=false | auth=false | public=false
+pos_rate() | 04d8e48e047f6ef51ce17d0b993fc29b | true | search_path=public | anon=false | auth=false | public=false
+pos_rate_vieja(p_hoy date) | 7c77c0e1ccdf7d6b019b001b50b655d8 | false | search_path=public | anon=false | auth=false | public=false
+pos_ref_coincide(p_ref text, p_tx text) | 095cfbfe2c3e9ef8ec8bc515d911a670 | false | search_path=public | anon=false | auth=false | public=false
+pos_report_done(p_id bigint, p_ok boolean, p_error text) | 8b47e9d96981962b18ac6db13617bbf2 | true | search_path=public | anon=false | auth=true | public=false
+pos_report_next(p_min_age integer) | e0366ea23f4f02fd056a10bf1e43b1e4 | true | search_path=public | anon=false | auth=true | public=false
+pos_revisar_listo(p_session bigint) | effa69896d6b3443d82e8df55ba0750b | false | search_path=public | anon=false | auth=false | public=false
+pos_salidas(p_session bigint) | b3f4051240783e15a1124a32ec4f37fd | false | search_path=public | anon=false | auth=false | public=false
+pos_send(p_emp bigint, p_pin text, p_order bigint) | 550385c8770a009e1fc2f0d5c8f78372 | true | search_path=public | anon=false | auth=true | public=false
+pos_send_core(p_emp bigint, p_order bigint) | ef6db66c7c912b3536ddef5588387cf0 | true | search_path=public | anon=false | auth=false | public=false
+pos_served(p_emp bigint, p_pin text, p_order bigint) | 4aca5aa1eb468566c03606d0acadc317 | true | search_path=public | anon=false | auth=true | public=false
+pos_session_report(p_session bigint) | d3706994c6c454c19389adea35d895ac | true | search_path=public | anon=false | auth=false | public=false
+pos_set_available(p_emp bigint, p_pin text, p_dish bigint, p_available boolean) | ab6280bfc6e86c626f1b646ad0b7b135 | true | search_path=public | anon=false | auth=true | public=false
+pos_set_customer(p_emp bigint, p_pin text, p_order bigint, p_doc text, p_name text, p_phone text, p_email text, p_consent boolean, p_customer bigint, p_modo text) | cdfe4950202dfc034c5abf1b48da3083 | true | search_path=public | anon=false | auth=true | public=false
+pos_set_delivery(p_emp bigint, p_pin text, p_order bigint, p_name text, p_phone text, p_address text, p_fee numeric, p_channel text) | b8cfe3d4480b071e43748151ef39d0e0 | true | search_path=public | anon=false | auth=true | public=false
+pos_set_pin(p_emp bigint, p_pin text) | 20d0f03fae40a731efc2de234a73d56b | true | search_path=public, extensions | anon=false | auth=true | public=false
+pos_set_rate(p_rate numeric, p_source text, p_emp bigint, p_pin text, p_date date) | 58be42723a3449f0ca9e0ba76e17ddc6 | true | search_path=public | anon=false | auth=true | public=false
+pos_set_split(p_emp bigint, p_pin text, p_order bigint, p_split jsonb) | b9986ff096358bb858a4f4313296e6bc | true | search_path=public | anon=false | auth=true | public=false
+pos_sinred_resumen(p_from timestamp with time zone, p_to timestamp with time zone) | b0a803e547d1f70c4e9e44504ce867e4 | true | search_path=public | anon=false | auth=false | public=false
+pos_soltar(p_emp bigint, p_pin text, p_order bigint, p_device text) | c3e08ef8f06506f360ad95f37fbc1c59 | true | search_path=public | anon=false | auth=true | public=false
+pos_split(p_order bigint) | 387882119e423de0324ccecf6759a8db | true | search_path=public | anon=false | auth=false | public=false
+pos_split_units(p_order bigint) | e45c9d67117e6fca66078e3a8c6b5a9d | true | search_path=public | anon=false | auth=false | public=false
+pos_staff() | ce11b5bd9702e92ab7c4810f47bd8baf | true | search_path=public | anon=false | auth=true | public=false
+pos_state() | 0aa2f9b5907fe3310118b9c7c87e74c5 | true | search_path=public | anon=false | auth=true | public=false
+pos_sync_day(p_date date, p_inventario boolean) | 2cbaae081ca70862cf738aecb8304d06 | true | search_path=public | anon=false | auth=false | public=false
+pos_tab_balance(p_emp bigint) | bd03f728763b8f5b837cb0ae9e6b6d45 | true | search_path=public | anon=false | auth=false | public=false
+pos_tab_move_quincena() | 57587889138bfdef5df52aa78794d3ac | true | search_path=public | anon=false | auth=false | public=false
+pos_tab_pay(p_emp bigint, p_pin text, p_tab bigint, p_payments jsonb, p_device text, p_op text) | 3946d61ca9bbed55cec3c5568e2c6ce8 | true | search_path=public | anon=false | auth=true | public=false
+pos_tabs_list() | cfb1008339a632c506f4d443b0a32e5f | false | search_path=public | anon=false | auth=true | public=false
+pos_tabs_list(p_emp bigint, p_pin text) | 78ce504ef50e8bbfb967238604935820 | true | search_path=public | anon=false | auth=true | public=false
+pos_top_dishes(p_days integer) | ce016fdb9a23a4d23d4b04b598e159ce | true | search_path=public | anon=false | auth=true | public=false
+pos_tops() | 515dd5bee157fce39be8b41613fd2b7e | true | search_path=public | anon=false | auth=true | public=false
+pos_totals(p_order bigint) | fdd1aa4f33f4cd5a6a0acaded8a181cf | true | search_path=public | anon=false | auth=false | public=false
+pos_turno_desde(d date) | 6cc1bb9aa1f2f85f813e20060b12a3c7 | false | search_path=public | anon=false | auth=false | public=false
+pos_uniform_list(p_emp bigint, p_pin text) | 1736daa3fe1df9f98fcb9bc4dc9f0c08 | true | search_path=public | anon=false | auth=true | public=false
+pos_uniform_set(p_emp bigint, p_pin text, p_target bigint, p_ok boolean, p_note text) | 8e47569117a19e991be3813a0e10f274 | true | search_path=public | anon=false | auth=true | public=false
+pos_void(p_emp bigint, p_pin text, p_item bigint, p_reason text) | 3bd31521fd44f2c3f7ca9f2ec3b44e4f | true | search_path=public | anon=false | auth=true | public=false
+pos_week_queue() | bcf7e31417df074d45679aab35b46d8e | true | search_path=public | anon=false | auth=true | public=false
+pos_week_report(p_from date) | 80e65363e0cd8ba1219f9a122c204762 | true | search_path=public | anon=false | auth=false | public=false
+prep_cascade() | 89b064b319cef30f42499fbcbfe7844e | true | search_path=public | anon=false | auth=false | public=false
+prep_cost(p_prep bigint) | f757b65b47a3dc16f692e57006591c93 | false | search_path=public | anon=true | auth=true | public=true
+prep_fill() | fdcdb4b99c5760c658aeea96fe21ad20 | true | search_path=public | anon=false | auth=false | public=false
+prep_items_check() | 3a8ffb8ae63bec498f77c20d5a3338fa | true | search_path=public | anon=false | auth=false | public=false
+prep_items_recalc() | 8590508ce880bd858b1cab01f3bd567f | true | search_path=public | anon=false | auth=false | public=false
+prep_save(p_id bigint, p_name text, p_qty numeric, p_unit text, p_lines jsonb) | 42535605e58bf5096736a72a31136714 | true | search_path=public | anon=false | auth=true | public=false
+promo_de(p_dish bigint, p_at timestamp with time zone) | 9bf4aa8ea8fbb6087ddcf5745bde855a | true | search_path=public | anon=false | auth=false | public=false
+promos_de_hoy() | fe2c3bd6adc49c90f9a9191dd06c1ede | true | search_path=public | anon=false | auth=false | public=false
+propose_price(p_ingredient text, p_buy_price numeric, p_buy_qty numeric, p_buy_unit text, p_supplier text, p_source text, p_raw text) | 3324f386918a5722a17d466e81e9dc8e | true | search_path=public | anon=false | auth=true | public=false
+recipe_save(p_dish bigint, p_variant text, p_lines jsonb) | d4dbd03fd2ac51f8524004be693d0276 | true | search_path=public | anon=false | auth=true | public=false
+record_attendance(p_employee text, p_time timestamp with time zone, p_kind text, p_source text, p_device text) | f6ba9b70e03d11d8a60f54e52b1b5bcb | true | search_path=public | anon=false | auth=true | public=false
+register_movement(p_ingredient text, p_kind text, p_qty numeric, p_unit text, p_reason text, p_employee text, p_source text, p_device_user text) | 131b77d793ef6de6e2f758761898450a | true | search_path=public | anon=false | auth=true | public=false
+staff_role() | bf3de0579c14084a41bc1dec7d74b8c5 | true | search_path=public | anon=false | auth=true | public=false
+svc_month(p_month date) | ad10e8108d696243183380abd10f78f7 | true | search_path=public | anon=false | auth=true | public=false
+svc_month_close(p_month date) | 8db280c7c40dd7143a4001a9bdc9bf97 | true | search_path=public | anon=false | auth=true | public=false
+svc_month_reopen(p_month date) | c4bc0ace298b766975ea09f1a06c0000 | true | search_path=public | anon=false | auth=true | public=false
+svc_month_save(p_month date, p_data jsonb) | 00289c48baedd622d9378561df77caf2 | true | search_path=public | anon=false | auth=true | public=false
+svc_monthly() | b36184478fb4a47e50b99d9756145b9f | true | search_path=public | anon=false | auth=true | public=false
+svc_parte_personal(p_mes date, OUT pct numeric, OUT fuente text, OUT ref numeric) | 13d5344511c8657126b85b45067c793e | true | search_path=public | anon=false | auth=false | public=false
+svc_tab_anulable(p_move bigint) | 55c89f6cb15881615816ac2c768ac2aa | true | search_path=public | anon=false | auth=false | public=false
+svc_tab_anular(p_move bigint, p_reason text) | de0a731c503d92c7a12abf8a84043fbe | true | search_path=public | anon=false | auth=true | public=false
+svc_tab_move(p_emp bigint, p_kind text, p_amount numeric, p_note text, p_period date) | adad6311b30a97a93cd52666524946a9 | true | search_path=public | anon=false | auth=true | public=false
+svc_tabs() | 3b8bca5f9d5ba9d2c2d043479272d6cd | true | search_path=public | anon=false | auth=true | public=false
+svc_totales(p_month date) | aa651a06e3444fd64b0e711c8cb38827 | true | search_path=public | anon=false | auth=false | public=false
+tienda_bloqueo(p_item bigint, p_fecha date, p_lim jsonb, p_est jsonb) | 4bed71a54d31ca60788627a07f568715 | true | search_path=public | anon=false | auth=false | public=false
+tienda_canjear(p_emp bigint, p_pin text, p_item bigint) | 16fe3b01abe6c8329f601ff112444e18 | true | search_path=public | anon=false | auth=true | public=false
+tienda_costo(p_item bigint) | 0ff3f18ec0f72d64072e859f5907b8d7 | true | search_path=public | anon=false | auth=false | public=false
+tienda_entregar(p_emp bigint, p_pin text, p_item bigint, p_pts integer, p_regalo boolean, p_nota text, p_descontar boolean) | 09f613078c511400370dfabff2d734e2 | true | search_path=public | anon=false | auth=false | public=false
+tienda_gasto_mes(p_fecha date) | 8d9e3179ced57f20377534e4a7bdc2b9 | true | search_path=public | anon=false | auth=false | public=false
+tienda_limites(p_emp bigint, p_fecha date) | a616588dcea2b7884fe3705174b44234 | true | search_path=public | anon=false | auth=false | public=false
+tienda_lunes(p_fecha date) | c27db79406feec0331a7dc908b7fb204 | false | search_path=public | anon=false | auth=false | public=false
+tienda_precio_carta(p_dish bigint, p_variant text) | 4f6c51bb656d8a694ef853b269368079 | true | search_path=public | anon=false | auth=false | public=false
+tienda_puntos(p_item bigint) | 61a19940161d9debbd28221700c2cabe | true | search_path=public | anon=false | auth=false | public=false
+tienda_quedan(p_item bigint, p_fecha date) | 02378e28af8c71b9f1a52d111e4a4521 | true | search_path=public | anon=false | auth=false | public=false
+tienda_quincena(p_fecha date) | 3d3b9e0763218d8004d7cb0214c0a5c7 | false | search_path=public | anon=false | auth=false | public=false
+tienda_rota_orden(p_fecha date) | 49546f40f8e9f0cf4d56a79d5da27f1a | true | search_path=public | anon=false | auth=false | public=false
+tienda_sorpresa(p_emp bigint, p_pin text, p_pts integer) | 4fe948a46a3ea87455246321ef6de128 | true | search_path=public | anon=false | auth=false | public=false
+tienda_vitrina(p_fecha date) | 2b0d4da0e6283f4f651deb3ee4b9d31c | true | search_path=public | anon=false | auth=false | public=false
+tienda_vitrina_extra(p_fecha date) | 50bf48c0f1f78fc3c77ec36e27ed88fd | true | search_path=public | anon=false | auth=false | public=false
+touch_updated_at() | 7eb7a124693fea28124edfd2e7860d87 | false | search_path=public | anon=true | auth=true | public=true
+unit_factor(u text) | 150fe823b50e31843bb4cba91b484eb0 | false | search_path=public | anon=true | auth=true | public=true
+unit_family(u text) | 2df8e2219439f887729d2c51c5406553 | false | search_path=public | anon=true | auth=true | public=true
+upsert_daily_sales(p_date date, p_total numeric, p_service numeric, p_methods jsonb, p_tickets integer, p_items jsonb, p_source text, p_notes text) | 0ea37b8265a959fe69ff0c8d2b2eb344 | true | search_path=public | anon=false | auth=true | public=false
+wa_accept(p_emp bigint, p_pin text, p_order bigint) | 9978d95bd5700898a812fc78f0bd61f5 | true | search_path=public | anon=false | auth=true | public=false
+wa_cart_create(p_items jsonb) | e96ba28d32ff412cb1b17e495d80acf1 | true | search_path=public | anon=true | auth=true | public=false
+wa_check_items(p_items jsonb) | 14dc960a43e5c8f19d24c8a62f1efe64 | true | search_path=public | anon=false | auth=false | public=false
+wa_context() | b8edf80b49312c2947aaa22c699f956d | true | search_path=public | anon=false | auth=false | public=false
+wa_event(p_conv bigint, p_event text, p_detail jsonb) | c3489840e3d4e9587de7175c7e779790 | true | search_path=public | anon=false | auth=false | public=false
+wa_handoff(p_conv bigint) | e740a4169714c0a9b6cdf743ce7cf745 | true | search_path=public | anon=false | auth=false | public=false
+wa_inbox(p_emp bigint, p_pin text, p_limit integer) | b573d9464a5dff290cbcfdc1895f820b | true | search_path=public | anon=false | auth=true | public=false
+wa_ingest(p_phone text, p_name text, p_wa_id text, p_type text, p_body text, p_payload jsonb, p_referral jsonb) | 4de1552d926ebb4c21d6619d379f3a7a | true | search_path=public | anon=false | auth=false | public=false
+wa_is_open(p_at timestamp with time zone) | 01b2969a3778e3eb770d7de8115d660e | true | search_path=public | anon=false | auth=false | public=false
+wa_items_total(p_items jsonb) | fbb6d5efd729a50c123204a6e69e9632 | false | search_path=public | anon=false | auth=false | public=false
+wa_log_out(p_conv bigint, p_wa_id text, p_type text, p_body text, p_payload jsonb, p_sent_by text, p_ok boolean, p_error text) | 32a33630122f050a9dc9580da33c71b0 | true | search_path=public | anon=false | auth=false | public=false
+wa_norm(t text) | 5b4d95a4621b7725b877258f0e8c1cdc | false | search_path=public | anon=false | auth=false | public=false
+wa_notify_ready(p_emp bigint, p_pin text, p_pos_order bigint) | 79c0c0643fdbffff8a008607352881a8 | true | search_path=public | anon=false | auth=true | public=false
+wa_order_cancel(p_conv bigint) | e54fc62986949e0f277bd2e971168071 | true | search_path=public | anon=false | auth=false | public=false
+wa_order_from_cart(p_conv bigint, p_code text) | f25ff37fc48ff846570424e1a57409db | true | search_path=public | anon=false | auth=false | public=false
+wa_order_json(p_order bigint) | 6b2c00e7976c78fa1b9fb526a651155e | true | search_path=public | anon=false | auth=false | public=false
+wa_order_set(p_conv bigint, p_fields jsonb) | 81c1f58299bb7922268494f741cb0136 | true | search_path=public | anon=false | auth=false | public=false
+wa_order_submit(p_conv bigint) | fe50c98a56c5bc2901719627cd046271 | true | search_path=public | anon=false | auth=false | public=false
+wa_outbox_done(p_id bigint, p_ok boolean, p_wa_id text, p_error text) | 243c075fda66350214d49bcfb0699859 | true | search_path=public | anon=false | auth=false | public=false
+wa_outbox_next(p_limit integer) | e89d2ae4bb9f8f5ffe99544a3a733428 | true | search_path=public | anon=false | auth=false | public=false
+wa_pending(p_emp bigint, p_pin text) | dc87613c5851fad2419c4fedd69770bc | true | search_path=public | anon=false | auth=true | public=false
+wa_phone_norm(p text) | a6d83931dd2fabcb09bd1c6dfb65f0a5 | false | search_path=public | anon=false | auth=false | public=false
+wa_queue(p_conv bigint, p_body text, p_sent_by text) | 19cbf2f4775bbd56ba72f1ae91571603 | true | search_path=public | anon=false | auth=false | public=false
+wa_reject(p_emp bigint, p_pin text, p_order bigint, p_reason text) | f6b3d2832d2046f1002d4247edf5d87f | true | search_path=public | anon=false | auth=true | public=false
+wa_reply(p_emp bigint, p_pin text, p_conv bigint, p_text text) | 335971ce43c07e657d4e9a31b43f63c0 | true | search_path=public | anon=false | auth=true | public=false
+wa_reservation_create(p_conv bigint, p_name text, p_people integer, p_when timestamp with time zone, p_area text, p_notes text) | 261cf3575f6beabf0c42f8b368b6c007 | true | search_path=public | anon=false | auth=false | public=false
+wa_reservation_set(p_emp bigint, p_pin text, p_id bigint, p_status text, p_note text) | a0c2bcf33618fd9fec36f3417a139a60 | true | search_path=public | anon=false | auth=true | public=false
+wa_set_paused(p_emp bigint, p_pin text, p_conv bigint, p_paused boolean) | 0442eb46b6242765c802be6d4f99290e | true | search_path=public | anon=false | auth=true | public=false
+wa_set_step(p_conv bigint, p_step text, p_data jsonb) | 75a47d36d40ca650fd3f6906b99451e3 | true | search_path=public | anon=false | auth=false | public=false
+wa_state(p_conv bigint) | 36ffaaa405692751c7b23b48ef7e3d61 | true | search_path=public | anon=false | auth=false | public=false
+wa_stats(p_days integer) | afcaedfd907da156e2266f1d588869e2 | true | search_path=public | anon=false | auth=true | public=false
+wa_status(p_wa_id text, p_status text, p_error text) | 8a2ae8b87822f48ce6f7c927368f1b74 | true | search_path=public | anon=false | auth=false | public=false
+wa_thread(p_emp bigint, p_pin text, p_conv bigint) | 59d91cc031df7b109a5a196058b35577 | true | search_path=public | anon=false | auth=true | public=false
+wa_zone_search(p_text text) | b3caa6fa89e3c9b95bec503ef6c603b5 | true | search_path=public | anon=false | auth=false | public=false

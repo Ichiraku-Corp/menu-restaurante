@@ -1,0 +1,28 @@
+Publicación de la noche del 3/12 — APROBADA por Edgar (encuesta del 3/12, «Esta noche, todo junto»):
+toda la mesa para quien la abrió + «Pasar» (ventas-mesa), los 20 arreglos de la auditoría (D1–D11, P1–P9, conteo
+obligatorio del cierre) y los 6 arreglos de Mi perfil. Rama final: claude/arreglos-3dic @ 8f08bf9 (ver sha-publicar.txt).
+S=/tmp/claude-0/-home-user-menu-restaurante/8fb87145-0a34-5955-a37d-9404c29a3cba/scratchpad   P=$S/publicacion-3dic
+
+0. CI de 8f08bf9 en verde (si no, NO publicar: avisar a Edgar).
+1. Caja cerrada: bash $S/sq-lectura.sh "select count(*) from public.pos_sessions where status='abierta'" → 0.
+   Si sigue abierta, esperar (revisar cada ~15 min). No publicar con la caja abierta.
+2. Revisar el cierre del día (último pos_sessions cerrado: expected vs counted). Avisar a Edgar si falta contar algo o
+   no cuadra (en Bs pasar a Ref con la tasa del día).
+3. Producción sigue como 4ae09a0: huella-funciones de producción (sq-lectura, ordenada) == $S/ventas-mesa/huella-4ae-local.s
+   (única diferencia aceptada: touch_updated_at, un \r de más).
+4. Ensayo: bash $S/sq.sh "$(cat $P/ensayo-todo.sql)" → tiene que dar ENSAYO_OK con: pasar_mesa 1, pasar_auth true,
+   pasar_anon false, internas_cerradas true, regla_misiones/regla_tops/pedido_trae_dueña true, salida_adelanto_auth true,
+   salida_adelanto_anon false, salida_vieja 0, sync_day_cerrada true, tablas_nuevas {mis_cierres:true, mis_estrellas_max:true},
+   disparador_estrellas 1, migracion_d6 dias 2, conteo_obligatorio true, niveles_guardados ≈ 4, mesas_22_11 con montos.
+   Cualquier otra cosa: NO aplicar.
+5. Aplicar: bash $S/sq.sh "$(cat $P/aplicar-todo.sql)" (una sola transacción).
+6. Comprobar: huella-funciones de producción ordenada == sort $P/hf-a3_nuevo.txt (salvo touch_updated_at).
+7. Correo v10 → v11: curl POST https://api.supabase.com/v1/projects/krjryvtnzgwwhanmbdrn/functions/deploy?slug=correo
+   -H "Authorization: Bearer proxy-injected" --form-string 'metadata={"entrypoint_path":"index.ts","name":"correo","verify_jwt":false}'
+   -F file=@$S/wt-arr3/supabase/functions/correo/index.ts -F file=@$S/wt-arr3/supabase/functions/correo/reporte.js
+8. Puente (v66 → v67), desde el worktree final:
+   cd $S/wt-arr3 && python3 scripts/publicar-puente.py "Ventas por mesa + Pasar, arreglos de la auditoría del 3/12 (conteo obligatorio, adelanto de sueldo) y Mi perfil (3/12)" puente.js app/pos.html app/pos.css app/pos-base.js app/pos-pedido.js app/pos-caja.js app/pos-cobro.js app/pos-shibu.js app/shibu.css app/tienda.css app/reporte-cierre.js app/pos-whatsapp.js
+9. Sitio: git push origin 8f08bf9:claude/restaurant-digital-menu-mgesk2 (avance rápido desde 4ae09a0); esperar CI y Pages.
+10. Avisar a Edgar: recargar todas las tablets y la laptop de caja. Contarle en 3-4 líneas qué cambió para el personal
+    (el cierre pide contar los 4; «Salida · adelanto de sueldo»; «Pasar» en las mesas; Mi perfil).
+11. Actualizar el plan (Claude Docs, nodo 7cdb23ba-1b43) con lo publicado, y las tareas #1, #3, #4.
