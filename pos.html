@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=62eab0489c">
+<link rel="stylesheet" href="pos.css?v=1dc2451871">
 <link rel="stylesheet" href="shibu.css?v=3d41622de2">
 <link rel="stylesheet" href="tienda.css?v=19f643b399">
 <link rel="stylesheet" href="juegos.css?v=d0f1cb4f6d">
@@ -22,10 +22,10 @@
 <script src="monitoreo.js?v=becf3892de"></script>
 <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
 <script src="reporte-cierre.js?v=8e8f711279"></script>
-<script src="pos-base.js?v=c00a204a82" defer></script>
+<script src="pos-base.js?v=761843928d" defer></script>
 <script src="pos-acceso.js?v=5887d10885" defer></script>
 <script src="pos-mesas.js?v=30b31a122c" defer></script>
-<script src="pos-pedido.js?v=5e9efd9f88" defer></script>
+<script src="pos-pedido.js?v=478a10a14d" defer></script>
 <script src="pos-cobro.js?v=a52a9bf145" defer></script>
 <script src="pos-whatsapp.js?v=5f1daed24f" defer></script>
 <script src="pos-sinred.js?v=7ace357165" defer></script>
@@ -120,6 +120,7 @@
             <button id="splitBtn">Dividir por persona</button>
             <button id="discount">Descuento</button>
             <button id="move">Mover mesa</button>
+            <button id="pasar">Pasar a otra mesera</button>
             <button class="danger" id="cancel">Anular pedido</button>
           </div>
         </div>
@@ -198,6 +199,14 @@
   <div class="tabs" id="moveAreas"></div>
   <div class="tables" id="moveTables"></div>
   <p style="margin-top:12px"><button type="button" id="moveCancel">Cancelar</button></p>
+</dialog>
+
+<!-- Pasar la mesa a otra mesera (Edgar, 3/12): toda la mesa cuenta para quien la tiene -->
+<dialog id="pasarDlg">
+  <h2>Pasar a otra mesera</h2>
+  <p class="muted" id="pasarTxt" style="margin-top:0"></p>
+  <div class="pasar-lista" id="pasarLista"></div>
+  <p style="margin-top:12px"><button type="button" id="pasarCancel">Cancelar</button></p>
 </dialog>
 
 <!-- Cliente del pedido -->

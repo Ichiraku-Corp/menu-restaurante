@@ -157,7 +157,7 @@ function label(id, n, text) { $(id).innerHTML = icon(n) + "<span>" + esc(text) +
 var AV = ["#e5206b", "#2563c4", "#22784a", "#a85a00", "#7c3aed", "#0f766e", "#b3261e", "#4b5563"];
 function avatar(name, id) { var t = String(name || "?").trim(); return '<span class="avatar" style="background:' + AV[(Number(id) || t.length) % AV.length] + '">' + esc(t.charAt(0).toUpperCase()) + "</span>"; }
 label("precuenta", "receipt", "Precuenta"); label("pay", "cash", "Cobrar"); label("discount", "percent", "Descuento");
-label("move", "move", "Mover"); label("cancel", "x", "Anular pedido"); label("back", "back", "Mesas"); label("btnCaja", "box", "Caja");
+label("move", "move", "Mover"); label("pasar", "users", "Pasar a otra mesera");label("cancel", "x", "Anular pedido"); label("back", "back", "Mesas"); label("btnCaja", "box", "Caja");
 
 var U = null;              // { id, name, pin } persona que está usando el dispositivo
 var ST = null;             // estado de sala (pos_state)

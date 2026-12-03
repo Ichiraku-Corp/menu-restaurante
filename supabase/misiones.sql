@@ -294,8 +294,11 @@ language sql stable security definer set search_path = public as $$
   where employee_id = p_emp and motivo like 'juego:%' and delta > 0 and (at at time zone 'America/Caracas')::date = public.mis_hoy() $$;
 
 -- ---------------------------------------------------------------- Lo que cuenta para las misiones
--- Lo que una persona anotó en pedidos cobrados entre dos días (los dos incluidos). No cuentan los platos anulados,
--- los de Ref 0 (canjes y premios), Yummy ni el consumo de empleados. Es la regla de las misiones y de «Mis ventas».
+-- Lo que vendió una persona en pedidos cobrados entre dos días (los dos incluidos): toda la mesa cuenta para quien la
+-- abrió, aunque otra compañera anote algo en ella (Edgar, 3/12; antes contaba quien anotó cada plato, y una mesa de
+-- Ref 10,50 le salía en Ref 7). Si alguien abre una mesa para otra, se pasa con «Pasar a otra mesera» (pos_pasar_mesa).
+-- No cuentan los platos anulados, los de Ref 0 (canjes y premios), Yummy ni el consumo de empleados. Es la regla de las
+-- misiones, de «Mis ventas», de los Tops y de los mejores vendedores del cierre.
 -- Cada plato cuenta lo que de verdad se cobró por él: el descuento del pedido se reparte entre sus platos (en proporción a
 -- lo que vale cada uno) y los pedidos que quedan en Ref 0 (cortesías) no cuentan (auditoría 25/11, s1).
 create or replace function public.mis_items_rango(p_emp bigint, p_desde date, p_hasta date)
@@ -322,7 +325,7 @@ language sql stable security definer set search_path = public as $$
   left join public.categories c on c.id = d.category_id
   where o.status = 'cobrada'
     and o.closed_at >= (p_desde::timestamp at time zone 'America/Caracas') and o.closed_at < ((p_hasta + 1)::timestamp at time zone 'America/Caracas')
-    and i.created_by = p_emp and i.status <> 'anulado' and i.unit_price > 0
+    and o.opened_by = p_emp and i.status <> 'anulado' and i.unit_price > 0
     and coalesce(o.channel, 'propio') <> 'yummy'
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
     and dc.sub > dc.disc   -- cortesía: el descuento cubre todo el pedido
@@ -493,23 +496,23 @@ begin
       into a from public.mis_comandas(p_emp, p_fecha) c;
     m := 1;
   when 'vuelven' then
-    -- clientes que ya habían venido antes (con «visitas»: los que llegan a esa visita o más), en los pedidos de hoy donde ella
-    -- anotó (las 63, 64 y 65; los clientes salen de los datos que se piden al cobrar)
+    -- clientes que ya habían venido antes (con «visitas»: los que llegan a esa visita o más), en los pedidos de hoy de sus mesas
+    -- (las 63, 64 y 65; los clientes salen de los datos que se piden al cobrar)
     select count(distinct o.customer_id) into a from public.pos_orders o
     where o.customer_id is not null and o.status = 'cobrada' and o.closed_at >= dia0 and o.closed_at < dia1
-      and exists (select 1 from public.pos_items i where i.order_id = o.id and i.created_by = p_emp and i.status <> 'anulado')
+      and o.opened_by = p_emp
       and (select count(*) from public.pos_orders o2 where o2.customer_id = o.customer_id and o2.status = 'cobrada' and o2.closed_at < o.closed_at)
           >= coalesce((p_params ->> 'visitas')::int, 2) - 1;
   when 'opiniones' then
-    -- opiniones que los clientes respondieron hoy (QR del recibo), con «estrellas» o más, de pedidos donde ella anotó (la 69)
+    -- opiniones que los clientes respondieron hoy (QR del recibo), con «estrellas» o más, de pedidos de sus mesas (la 69)
     select count(*) into a from public.opiniones op
     where op.answered_at >= dia0 and op.answered_at < dia1 and op.rating >= coalesce((p_params ->> 'estrellas')::int, 5)
-      and exists (select 1 from public.pos_items i where i.order_id = op.order_id and i.created_by = p_emp and i.status <> 'anulado');
+      and exists (select 1 from public.pos_orders oo where oo.id = op.order_id and oo.opened_by = p_emp);
   when 'nombrada' then
     -- una opinión de hoy, de un pedido suyo, que dice su nombre (el primero, como palabra entera) (la 72)
     select count(*) into a from public.opiniones op
     where op.answered_at >= dia0 and op.answered_at < dia1 and op.comment <> ''
-      and exists (select 1 from public.pos_items i where i.order_id = op.order_id and i.created_by = p_emp and i.status <> 'anulado')
+      and exists (select 1 from public.pos_orders oo where oo.id = op.order_id and oo.opened_by = p_emp)
       and op.comment ~* ('\m' || regexp_replace(split_part(trim(coalesce((select e.name from public.employees e where e.id = p_emp), '')), ' ', 1),
                                                  '([^[:alnum:]])', '\\\1', 'g') || '\M');
   when 'sin_quejas' then
@@ -517,7 +520,7 @@ begin
     select case when count(*) >= coalesce((p_params ->> 'minimo')::int, 2) and count(*) filter (where op.rating <= 3) = 0 then 1 else 0 end
       into a from public.opiniones op
     where op.answered_at >= dia0 and op.answered_at < dia1 and op.rating is not null
-      and exists (select 1 from public.pos_items i where i.order_id = op.order_id and i.created_by = p_emp and i.status <> 'anulado');
+      and exists (select 1 from public.pos_orders oo where oo.id = op.order_id and oo.opened_by = p_emp);
     m := 1;
   when 'racha' then
     -- días de trabajo seguidos, hasta hoy, en que cumplió la misión de «nivel» (o al menos una, si no dice nivel) (las 91 y 92).

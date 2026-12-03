@@ -433,6 +433,8 @@ function drawTicket() {
   // Solo quien tiene permiso cobra, descuenta y anula (el servidor también lo exige)
   ["pay", "discount", "cancel"].forEach(function (id) { show(id, !!(U && U.charge)); });
   $("move").classList.toggle("hidden", d.kind !== "mesa");
+  // Pasar la mesa: quien la tiene o quien cobra (el servidor también lo exige)
+  show("pasar", !!U && (U.charge || pasarDueno() === U.id));
   $("splitBtn").disabled = !hasItems || pending > 0;
   label("splitBtn", "users", splitN(d) ? "Dividida entre " + splitN(d) + " · cambiar" : "Dividir por persona");
   label("moreBtn", "dots", "Más opciones" + (splitN(d) ? " · dividida entre " + splitN(d) : "") + (num(d.totals.discount) ? " · con descuento" : ""));
@@ -626,6 +628,28 @@ $("moveTables").addEventListener("click", function (e) {
   rpc("pos_move", { p_order: cur.order, p_table: Number(b.dataset.table) }).then(function () { $("moveDlg").close(); toast("Mesa cambiada"); return refreshState().then(loadOrder); }).catch(fail);
 });
 $("moveCancel").addEventListener("click", function () { $("moveDlg").close(); });
+
+// ---------------------------------------------------------------- Pasar la mesa a otra mesera (Edgar, 3/12)
+// Toda la mesa cuenta para quien la tiene (ventas, misiones y Top maid): si una la abrió para otra, se la pasa.
+function pasarDueno() { var o = cur && (ST.orders || []).find(function (x) { return x.id === cur.order; }); return o ? o.opened_by_id : null; }
+$("pasar").addEventListener("click", function () {
+  var dueno = pasarDueno(), d = (cur && cur.data) || {};
+  $("pasarTxt").textContent = "Ahora la tiene " + (d.opened_by || "nadie") + ". Lo que se venda en esta mesa cuenta para quien la tenga.";
+  var gente = (staffList || []).filter(function (p) { return p.id !== dueno; });
+  $("pasarLista").innerHTML = gente.length ? gente.map(function (p) {
+    var n = String(p.name || "").split(" ")[0];
+    return '<button type="button" data-a="' + p.id + '" data-n="' + esc(n) + '">' + avatar(n, p.id) + "<span>" + esc(n) + "</span></button>";
+  }).join("") : '<p class="muted">No hay más personal con PIN.</p>';
+  $("pasarDlg").showModal();
+});
+$("pasarLista").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-a]"); if (!b || b.disabled) return;
+  b.disabled = true;
+  rpc("pos_pasar_mesa", { p_order: cur.order, p_a: Number(b.dataset.a) }).then(function () {
+    $("pasarDlg").close(); toast("Mesa pasada a " + b.dataset.n); return refreshState().then(loadOrder);
+  }).catch(function (err) { b.disabled = false; fail(err); });
+});
+$("pasarCancel").addEventListener("click", function () { $("pasarDlg").close(); });
 
 // ---------------------------------------------------------------- Cliente del pedido (para factura y registro)
 // Para cobrar hacen falta el nombre y el teléfono del cliente (Edgar, 23/11); la cédula y el correo son opcionales.

@@ -260,6 +260,9 @@
   dialog { border:1px solid var(--line); border-radius:22px; background:var(--surface); color:var(--text); width:min(560px, calc(100vw - 20px)); padding:20px; max-height:92vh; box-shadow:0 20px 60px rgba(0,0,0,.25); }
   dialog::backdrop { background:rgba(20,10,12,.55); backdrop-filter:blur(2px); }
   dialog h2 { margin:0 0 12px; font-size:21px; }
+  /* Pasar la mesa a otra mesera (3/12): una persona por botón, con su inicial */
+  .pasar-lista { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; margin-top:6px; }
+  .pasar-lista button { min-height:56px; justify-content:flex-start; gap:10px; font-weight:800; font-size:16px; }
   .chips { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 12px; }
   .chips button { border-radius:999px; }
   .chips button.on { background:var(--accent); color:#fff; border-color:var(--accent); }

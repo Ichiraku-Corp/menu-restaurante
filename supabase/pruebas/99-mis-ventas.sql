@@ -1,6 +1,6 @@
 -- «Mis ventas» en Mi perfil (pedido de Edgar, 24/11): lo que la maid vendió hoy, en la semana y en el mes, sus últimos
--- 14 días, sus comandas de la última semana y sus platos más vendidos. Cuenta igual que las misiones: solo lo que ella
--- anotó, en pedidos cobrados, sin anulados, sin premios de Ref 0, sin Yummy y sin lo de otras.
+-- 14 días, sus comandas de la última semana y sus platos más vendidos. Cuenta igual que las misiones: toda la mesa
+-- para quien la abrió (Edgar, 3/12), en pedidos cobrados, sin anulados, sin premios de Ref 0 y sin Yummy.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
 \set QUIET 1
@@ -32,8 +32,8 @@ begin
   return oid;
 end $$;
 
--- Hoy: una mesa (Teuchi + Té Verde = 10) y un para llevar #7 (2 Dorayaki = 10). En el para llevar también hay un plato
--- de Nami, uno anulado de Mei y un premio de Ref 0 de Mei: ninguno de esos cuenta para Mei.
+-- Hoy: una mesa (Teuchi + Té Verde = 10) y un para llevar #7 (2 Dorayaki = 10). En el para llevar también hay un Taiyaki
+-- (5) que anotó Nami, que cuenta para Mei porque el pedido es suyo, uno anulado y un premio de Ref 0 (esos no cuentan).
 select pg_temp.pedido(:mei, pg_temp.a_las(:'hoy', 10), array['Teuchi', 'Té Verde'], 'mesa', :mesa1) as oa \gset
 select pg_temp.pedido(:mei, pg_temp.a_las(:'hoy', 12), array['Dorayaki', 'Dorayaki'], 'llevar', null, 7) as ob \gset
 insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by, created_at, sent_at)
@@ -57,23 +57,23 @@ reset role;
 select (:'hoy'::date - (extract(isodow from :'hoy'::date)::int - 1)) lunes, date_trunc('month', :'hoy'::date)::date mes0 \gset
 
 -- 1) Hoy, la semana y el mes
-select prueba.ok((:'v'::jsonb -> 'hoy' ->> 'monto')::numeric = 20 and (:'v'::jsonb -> 'hoy' ->> 'comandas')::int = 2
-  and (:'v'::jsonb -> 'hoy' ->> 'platos')::numeric = 4,
-  'hoy vendió Ref 20 en 2 comandas con 4 platos (sin el anulado, el premio de Ref 0, Yummy, el abierto ni el plato de otra)');
-select prueba.ok((:'v'::jsonb -> 'semana' ->> 'monto')::numeric = 20 + case when :'hoy'::date - 1 >= :'lunes'::date then 5 else 0 end
+select prueba.ok((:'v'::jsonb -> 'hoy' ->> 'monto')::numeric = 25 and (:'v'::jsonb -> 'hoy' ->> 'comandas')::int = 2
+  and (:'v'::jsonb -> 'hoy' ->> 'platos')::numeric = 5,
+  'hoy vendió Ref 25 en 2 comandas con 5 platos: sus pedidos enteros, con el plato que anotó Nami (sin el anulado, el premio de Ref 0, Yummy ni el abierto)');
+select prueba.ok((:'v'::jsonb -> 'semana' ->> 'monto')::numeric = 25 + case when :'hoy'::date - 1 >= :'lunes'::date then 5 else 0 end
   and :'v'::jsonb ->> 'lunes' = :'lunes',
   'la semana cuenta desde el lunes');
-select prueba.ok((:'v'::jsonb -> 'mes_total' ->> 'monto')::numeric = 20 + case when :'hoy'::date - 1 >= :'mes0'::date then 5 else 0 end
+select prueba.ok((:'v'::jsonb -> 'mes_total' ->> 'monto')::numeric = 25 + case when :'hoy'::date - 1 >= :'mes0'::date then 5 else 0 end
                                                                         + case when :'hoy'::date - 20 >= :'mes0'::date then 15 else 0 end
-  and (:'v'::jsonb -> 'mejor_dia' ->> 'fecha') = :'hoy' and (:'v'::jsonb -> 'mejor_dia' ->> 'monto')::numeric = 20,
-  'el mes suma todo lo del mes y su mejor día es hoy (Ref 20)');
+  and (:'v'::jsonb -> 'mejor_dia' ->> 'fecha') = :'hoy' and (:'v'::jsonb -> 'mejor_dia' ->> 'monto')::numeric = 25,
+  'el mes suma todo lo del mes y su mejor día es hoy (Ref 25)');
 
 -- 2) Los últimos 14 días, uno por uno (también los días sin ventas), iguales a lo que miden las misiones
 select prueba.ok(jsonb_array_length(:'v'::jsonb -> 'dias') = 14
-  and :'v'::jsonb -> 'dias' -> 13 ->> 'fecha' = :'hoy' and (:'v'::jsonb -> 'dias' -> 13 ->> 'monto')::numeric = 20
+  and :'v'::jsonb -> 'dias' -> 13 ->> 'fecha' = :'hoy' and (:'v'::jsonb -> 'dias' -> 13 ->> 'monto')::numeric = 25
   and (:'v'::jsonb -> 'dias' -> 12 ->> 'monto')::numeric = 5 and (:'v'::jsonb -> 'dias' -> 12 ->> 'comandas')::int = 1
   and (:'v'::jsonb -> 'dias' -> 0 ->> 'monto')::numeric = 0,
-  'los últimos 14 días: hoy Ref 20, ayer Ref 5 y los días sin ventas en 0');
+  'los últimos 14 días: hoy Ref 25, ayer Ref 5 y los días sin ventas en 0');
 select prueba.ok(not exists (select 1 from jsonb_array_elements(:'v'::jsonb -> 'dias') d
                              where (d ->> 'monto')::numeric <> public.mis_venta_dia(:mei, (d ->> 'fecha')::date)),
   'cada día da lo mismo que miden las misiones (mis_venta_dia)');
@@ -84,24 +84,24 @@ select prueba.ok(jsonb_array_length(:'v'::jsonb -> 'comandas') = 3
   and (:'v'::jsonb -> 'comandas' -> 2 ->> 'id')::bigint = :oc,
   'salen sus 3 comandas de la semana, la más nueva primero (la de hace 20 días no sale en la lista)');
 select prueba.ok(:'v'::jsonb -> 'comandas' -> 0 ->> 'mesa' = 'Para llevar' and (:'v'::jsonb -> 'comandas' -> 0 ->> 'numero')::int = 7
-  and :'v'::jsonb -> 'comandas' -> 0 ->> 'detalle' = '2× Dorayaki' and (:'v'::jsonb -> 'comandas' -> 0 ->> 'monto')::numeric = 10
+  and :'v'::jsonb -> 'comandas' -> 0 ->> 'detalle' ~ '2× Dorayaki' and :'v'::jsonb -> 'comandas' -> 0 ->> 'detalle' ~ 'Taiyaki'
+  and (:'v'::jsonb -> 'comandas' -> 0 ->> 'monto')::numeric = 15
   and :'v'::jsonb -> 'comandas' -> 1 ->> 'mesa' = :'mesa1_nombre'
   and :'v'::jsonb -> 'comandas' -> 1 ->> 'detalle' ~ 'Teuchi' and :'v'::jsonb -> 'comandas' -> 1 ->> 'detalle' ~ 'Té Verde'
   and :'v'::jsonb -> 'comandas' -> 2 ->> 'detalle' = 'Teuchi',
-  'cada comanda dice su mesa («' || :'mesa1_nombre' || '» o «Para llevar» #7), lo que llevaba («2× Dorayaki») y su total, sin el nombre del cliente');
+  'cada comanda dice su mesa («' || :'mesa1_nombre' || '» o «Para llevar» #7), lo que llevaba («2× Dorayaki», «Taiyaki») y su total, sin el nombre del cliente');
 select prueba.ok(position('Cliente' in (:'v'::jsonb -> 'comandas')::text) = 0,
   'el nombre del cliente de un para llevar no sale en el historial');
 
--- 4) Los platos más vendidos del mes son solo los suyos
+-- 4) Los platos más vendidos del mes son los de sus pedidos
 select prueba.ok(exists (select 1 from jsonb_array_elements(:'v'::jsonb -> 'platos_top') p where p ->> 'nombre' = 'Dorayaki' and (p ->> 'qty')::numeric = 2)
-  and not exists (select 1 from jsonb_array_elements(:'v'::jsonb -> 'platos_top') p where p ->> 'nombre' = 'Taiyaki')
+  and exists (select 1 from jsonb_array_elements(:'v'::jsonb -> 'platos_top') p where p ->> 'nombre' = 'Taiyaki' and (p ->> 'qty')::numeric = 1)
   and jsonb_array_length(:'v'::jsonb -> 'platos_top') <= 5,
-  'sus platos más vendidos del mes: 2 Dorayaki (el premio de Ref 0 no suma) y nada de lo que anotó otra');
+  'sus platos más vendidos del mes: 2 Dorayaki (el premio de Ref 0 no suma) y el Taiyaki de su para llevar');
 
--- 5) Cada una ve lo suyo: Nami solo tiene su Taiyaki en el para llevar
-select prueba.ok((:'vn'::jsonb -> 'hoy' ->> 'monto')::numeric = 5 and jsonb_array_length(:'vn'::jsonb -> 'comandas') = 1
-  and :'vn'::jsonb -> 'comandas' -> 0 ->> 'detalle' = 'Taiyaki',
-  'en una comanda compartida, a cada una le cuenta solo lo que anotó ella');
+-- 5) El pedido es de quien lo abrió (Edgar, 3/12): el Taiyaki que Nami anotó en el para llevar de Mei es de Mei
+select prueba.ok((:'vn'::jsonb -> 'hoy' ->> 'monto')::numeric = 0 and jsonb_array_length(:'vn'::jsonb -> 'comandas') = 0,
+  'en una comanda compartida todo cuenta para quien la abrió: a Nami no le cuenta lo que anotó en el pedido de Mei');
 
 -- 6) Con el PIN equivocado no se ve nada, y desde afuera tampoco
 set role authenticated;

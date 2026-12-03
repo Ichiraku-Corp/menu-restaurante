@@ -123,7 +123,7 @@ begin
     end loop;
     select count(*) into nouni from public.uniform_checks where employee_id = e.id and not ok and day between m0 and m1;
     select coalesce(sum(i.qty * i.unit_price), 0) into sales from public.pos_items i join public.pos_orders o on o.id = i.order_id
-      where i.created_by = e.id and i.status <> 'anulado' and o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date between m0 and m1;
+      where o.opened_by = e.id and i.status <> 'anulado' and o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date between m0 and m1;
     reasons := '[]'::jsonb;
     if late > coalesce((rules ->> 'max_late')::int, 999) then reasons := reasons || to_jsonb(late || ' llegadas tarde'); end if;
     if absent > coalesce((rules ->> 'max_absent')::int, 999) then reasons := reasons || to_jsonb(absent || ' faltas'); end if;

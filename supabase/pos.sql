@@ -541,19 +541,20 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- Mejores vendedores (incentivos)
--- Cada plato cuenta para quien lo pidió en la tablet; solo pedidos cobrados y sin anulaciones.
+-- Toda la mesa cuenta para quien la abrió (Edgar, 3/12; antes cada plato contaba para quien lo anotó en la tablet);
+-- solo pedidos cobrados y sin anulaciones.
 -- Ventas en Ref con IVA, sin el 10 % de servicio.
 -- Tops de ventas (día, semana y mes en la tablet, el cierre y el resumen semanal): solo el personal activo.
 create or replace function public.pos_ranking(p_from date, p_to date) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x.created_by, 'name', public.pos_emp_name(x.created_by), 'sales', x.sales, 'items', x.items, 'orders', x.orders)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x.opened_by, 'name', public.pos_emp_name(x.opened_by), 'sales', x.sales, 'items', x.items, 'orders', x.orders)
                   order by x.sales desc, x.items desc), '[]'::jsonb)
-  from (select i.created_by, round(sum(i.qty * i.unit_price), 2) sales, sum(i.qty) items, count(distinct i.order_id) orders
+  from (select o.opened_by, round(sum(i.qty * i.unit_price), 2) sales, sum(i.qty) items, count(distinct i.order_id) orders
         from public.pos_items i join public.pos_orders o on o.id = i.order_id
-        join public.employees e on e.id = i.created_by and e.active   -- quien ya no trabaja no sale en los Tops (dueño, 28/11)
-        where o.status = 'cobrada' and not o.premio and i.status <> 'anulado' and i.created_by is not null
+        join public.employees e on e.id = o.opened_by and e.active   -- quien ya no trabaja no sale en los Tops (dueño, 28/11)
+        where o.status = 'cobrada' and not o.premio and i.status <> 'anulado' and o.opened_by is not null
           and (o.closed_at at time zone 'America/Caracas')::date between p_from and p_to
-        group by i.created_by) x
+        group by o.opened_by) x
 $$;
 
 create or replace function public.pos_tops() returns jsonb
@@ -1233,6 +1234,27 @@ begin
   if not found then raise exception 'No se puede mover este pedido'; end if;
   perform public.pos_print('cocina', '^CAMBIO DE MESA' || E'\n' || old || ' -> ' || public.pos_order_label(p_order) || E'\n' || public.pos_now_txt() || E'\n=');
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'mover', p_order, jsonb_build_object('de', old));
+end $$;
+
+-- Pasar la mesa a otra mesera (Edgar, 3/12): toda la mesa cuenta para quien la abrió, así que si una la abrió para otra,
+-- se pasa. Puede hacerlo quien la tiene o quien cobra; solo con la mesa abierta y a alguien activo con PIN.
+create or replace function public.pos_pasar_mesa(p_emp bigint, p_pin text, p_order bigint, p_a bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare o record;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  select * into o from public.pos_orders where id = p_order for update;
+  if o.id is null or o.status <> 'abierta' then raise exception 'Ese pedido ya no está abierto'; end if;
+  if o.opened_by is distinct from p_emp and not exists (select 1 from public.employees where id = p_emp and pos_can_charge) then
+    raise exception 'Solo quien tiene la mesa o quien cobra puede pasarla';
+  end if;
+  if not exists (select 1 from public.employees where id = p_a and active and pos_pin_hash is not null) then
+    raise exception 'Esa persona no está en el personal de sala';
+  end if;
+  if o.opened_by = p_a then return; end if;
+  update public.pos_orders set opened_by = p_a where id = p_order;
+  insert into public.pos_log (employee_id, action, order_id, detail)
+  values (p_emp, 'pasar_mesa', p_order, jsonb_build_object('de', public.pos_emp_name(o.opened_by), 'a', public.pos_emp_name(p_a)));
 end $$;
 
 create or replace function public.pos_bill_text(p_order bigint, p_title text) returns text
@@ -3188,7 +3210,7 @@ begin
     'pos_print(text, text)', 'pos_next_number()', 'pos_staff()', 'pos_check_pin(bigint, text)', 'pos_pin_login(text, boolean)', 'pos_state()', 'pos_order(bigint)',
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
     'pos_enviar(bigint, text, bigint, jsonb)', 'pos_item_edit(bigint, text, bigint, numeric, text)',
-    'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)',
+    'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)', 'pos_pasar_mesa(bigint, text, bigint, bigint)',
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
