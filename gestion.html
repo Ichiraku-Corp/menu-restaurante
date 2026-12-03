@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-cWCF2Zhz3Uzk1HEF23hRb7kmqJzvWSYb2C2hyA/ZCCU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-dMRguWiDeCQBB8xaaBVGCKFbZ16KE011NL9d+nNLIzU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -2801,7 +2801,7 @@
     $("dlgFields").innerHTML = (A.weekly ? '<p class="muted">Horario: ' + dur(A.weekly) + " por semana · valor hora " + money(A.rateMin * 60) + "</p>" : '<p class="muted">Sin horario: añádelo en Nómina para calcular retrasos y faltas.</p>') +
       (A.days.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Día</th><th class="hide-sm">Horario</th><th>Marcas</th><th>Estado</th><th class="n">Ajuste</th></tr></thead><tbody>' + A.days.map(function (r) {
         return "<tr><td>" + esc(r.date.slice(8, 10) + "/" + r.date.slice(5, 7)) + "</td><td class=\"hide-sm\" style=\"white-space:nowrap\">" + (r.s ? esc(r.s["in"] + "–" + r.s.out) : "—") + "</td><td>" + (r.evs.map(hhmm).join(" · ") || "—") + "</td><td>" + (label[r.st] || "") +
-          (r.late ? ' <span class="muted">' + dur(r.late) + "</span>" : "") + (r.ot ? ' <span class="muted">+' + dur(r.ot) + "</span>" : "") + '</td><td class="n">' + [r.ded ? "−" + money(r.ded) : "", r.ot ? "+" + money(r.ot * A.rateMin * num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5)) : ""].filter(Boolean).join("<br>") + "</td></tr>";
+          (r.late ? ' <span class="muted" style="white-space:nowrap">' + dur(r.late) + "</span>" : "") + (r.ot ? ' <span class="muted" style="white-space:nowrap">+' + dur(r.ot) + "</span>" : "") + '</td><td class="n">' + [r.ded ? "−" + money(r.ded) : "", r.ot ? "+" + money(r.ot * A.rateMin * num(S.settings.overtime_factor != null ? S.settings.overtime_factor : 1.5)) : ""].filter(Boolean).join("<br>") + "</td></tr>";
       }).join("") + "</tbody></table></div>" : '<p class="muted">Sin días en este periodo.</p>');
     form = { fields: [], onSave: function () { return Promise.resolve(); } };
     show("dlgDelete", false); $("dlgFields").oninput = null; $("dlgErr").textContent = "";
