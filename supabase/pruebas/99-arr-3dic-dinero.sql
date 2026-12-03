@@ -279,8 +279,9 @@ select public.pos_add(:mei, '8201', :oa, jsonb_build_array(jsonb_build_object('d
 select public.pos_send(:mei, '8201', :oa) \g /dev/null
 select public.pos_pay(:sol, '8202', :oa, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 11, 'device', 'Caja')), 'REF', false) \g /dev/null
 select public.pos_open(:mei, '8201', null, 'Zoe') as ob \gset
-select public.pos_add(:mei, '8201', :ob, jsonb_build_array(jsonb_build_object('dish_id', :hokage, 'qty', 1))) \g /dev/null
-select public.pos_send(:mei, '8201', :ob) \g /dev/null
+-- El Hokage lo anota y lo envía Sol en el pedido que abrió Mei: en los Tops, todo el pedido cuenta para quien lo abrió (3/12)
+select public.pos_add(:sol, '8202', :ob, jsonb_build_array(jsonb_build_object('dish_id', :hokage, 'qty', 1))) \g /dev/null
+select public.pos_send(:sol, '8202', :ob) \g /dev/null
 select public.pos_pay(:sol, '8202', :ob, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 25, 'device', 'Caja')), 'REF', false) \g /dev/null
 select public.pos_open(:mei, '8201', :mesa2) as oc \gset
 select public.pos_add(:mei, '8201', :oc, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
@@ -307,7 +308,11 @@ select coalesce((select total from public.daily_sales where sale_date = date '20
        (select (d ->> 'total')::numeric from jsonb_array_elements(public.pos_week_report(date '2027-03-22') -> 'days') d where d ->> 'day' = '2027-03-24') as d6_semana_24,
        jsonb_array_length(public.pos_week_report(date '2027-03-22') -> 'days') as d6_semana_dias,
        (public.svc_totales(date '2027-03-01') ->> 'service_pos')::numeric as d6_svc_marzo, (public.svc_totales(date '2027-04-01') ->> 'service_pos')::numeric as d6_svc_abril,
-       (public.pos_ranking(date '2027-03-24', date '2027-03-24') -> 0 ->> 'sales')::numeric as d6_top_24 \gset
+       (public.pos_ranking(date '2027-03-24', date '2027-03-24') -> 0 ->> 'sales')::numeric as d6_top_24,
+       (public.pos_ranking(date '2027-03-24', date '2027-03-24') -> 0 ->> 'id')::bigint = :mei
+         and (public.pos_ranking(date '2027-03-24', date '2027-03-24') -> 0 ->> 'orders')::int = 2
+         and jsonb_array_length(public.pos_ranking(date '2027-03-24', date '2027-03-24')) = 1 as d6_top_quien,
+       public.pos_ranking(date '2027-03-25', date '2027-03-25') = '[]'::jsonb as d6_top_25_vacio \gset
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \g /dev/null
 select (select (d ->> 'ventas')::numeric from jsonb_array_elements(public.gestion_contador(date '2027-03-01') -> 'dias') d where d ->> 'fecha' = '2027-03-24') as d6_excel_24,
@@ -328,7 +333,8 @@ select prueba.ok(:d6_semana_24 = 35 and :d6_semana_dias = 1, 'D6: y en el resume
 select prueba.ok(:d6_excel_24 = 35 and :d6_excel_pedidos = 2 and :d6_excel_31 = 1 and :'d6_excel_sin'::boolean,
   'D6: y en el Excel del contador (el 24 con Ref 35 y 2 pedidos; el servicio del 31 queda en marzo)');
 select prueba.ok(:d6_svc_marzo = 2 and :d6_svc_abril = 0, 'D6: el servicio de lo cobrado a las 12:30 a. m. del 1/4 es del mes del turno (marzo) en la liquidación');
-select prueba.ok(:d6_top_24 = 35, 'D6: los Tops (mejores vendedores) del día del turno cuentan lo de pasada la medianoche');
+select prueba.ok(:d6_top_24 = 35 and :'d6_top_quien'::boolean and :'d6_top_25_vacio'::boolean,
+  'D6: en los Tops (tablet, cierre y resumen semanal) lo cobrado a las 12:30 a. m. cuenta en el día del turno (Mei, Ref 35 el 24; nada el 25), todo el pedido para quien lo abrió');
 
 -- Los días de antes: una sola vez, al instalar, se rehacen las ventas de los días con cobros entre las 12 y las 6 a. m. (antes se
 -- guardaban con el día del calendario). Sin tocar el inventario.
