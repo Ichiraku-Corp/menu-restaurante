@@ -1464,7 +1464,21 @@ begin
                        where y.amount is not null and round(y.amount, 2) > 0);
     if ya is not null then raise exception 'Persona % ya pagó su parte: no se cobró otra vez', ya; end if;
   end if;
-  select id, opened_at into sess, sopen from public.pos_sessions where status = 'abierta';
+  -- Sin internet (auditoría del 3/12, D2): el cobro va al turno que estaba abierto a esa hora aunque ya se haya cerrado (la laptop lo
+  -- sube cuando vuelve el internet, a veces al día siguiente), nunca a la caja abierta de otro turno, cuya gaveta no lo recibió
+  -- (antes descuadraba dos cierres: uno sobraba y el otro faltaba). Si a esa hora no había caja abierta: la caja abierta si es del
+  -- mismo día del turno; si no, el último turno antes de esa hora.
+  if coalesce(p_offline, false) and p_at is not null then
+    select id, opened_at into sess, sopen from public.pos_sessions
+    where opened_at <= p_at and (closed_at is null or closed_at >= p_at) order by opened_at desc limit 1;
+    if sess is null then
+      select id, opened_at into sess, sopen from public.pos_sessions where status = 'abierta' and public.pos_dia_turno(opened_at) = public.pos_dia_turno(p_at);
+    end if;
+    if sess is null then
+      select id, opened_at into sess, sopen from public.pos_sessions where opened_at <= p_at order by opened_at desc limit 1;
+    end if;
+  end if;
+  if sess is null then select id, opened_at into sess, sopen from public.pos_sessions where status = 'abierta'; end if;
   if sess is null then raise exception 'La caja está cerrada: ábrela antes de cobrar'; end if;
   -- K4 (auditoría del 30/11): si la caja abierta es de un turno anterior, lo de hoy no se cobra dentro de ese turno (cuyo efectivo
   -- probablemente ya se retiró): primero se cierra con el conteo y se abre la de hoy. Lo que quedó abierto de ese turno sí se
@@ -1614,7 +1628,7 @@ begin
     end if;
     insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'abono', p_order, jsonb_build_object('monto', paid, 'sin_internet', p_offline));
     if p_offline then update public.pos_payments set created_at = p_at where order_id = p_order and created_at = now(); end if;
-    return jsonb_build_object('total', t.total, 'paid', paid, 'rest', round(due - paid, 2), 'change', chg, 'closed', false);
+    return jsonb_build_object('total', t.total, 'paid', paid, 'rest', round(due - paid, 2), 'change', chg, 'closed', false, 'session', sess);
   end if;
   over := round(paid - due, 2);
   -- Con p_tablet no se da otro vuelto: la tablet no lo dio (lo pagado de más queda en la cuenta, D3)
@@ -1634,7 +1648,7 @@ begin
      from public.pos_payments p2 where p2.order_id = p_order and p2.reference <> 'vuelto>propina'), public.pos_line('Sin pago', 'Ref 0,00')) || public.opinion_qr(p_order));
   end if;
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, case when p_offline then 'cobrar_sin_internet' else 'cobrar' end, p_order, jsonb_build_object('total', t.total));
-  return jsonb_build_object('total', t.total, 'paid', paid, 'rest', 0, 'change', chg, 'closed', true);
+  return jsonb_build_object('total', t.total, 'paid', paid, 'rest', 0, 'change', chg, 'closed', true, 'session', sess);
 end $$;
 revoke execute on function public.pos_pay_core(bigint, bigint, jsonb, text, boolean, timestamptz, boolean, jsonb) from anon, public, authenticated;
 

@@ -204,17 +204,20 @@ create or replace function public.pos_offline_pay(p_entry jsonb) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare e jsonb := p_entry; uid text := p_entry ->> 'uuid'; tmp text := coalesce(p_entry -> 'order' ->> 'tmp', '');
   oid bigint; emp bigint; pin_ok boolean; at timestamptz; note text := ''; done record; st text; r jsonb := null; lines jsonb;
-  due numeric; tab numeric; cc text; chg jsonb;
+  due numeric; tab numeric; cc text; chg jsonb; pid0 bigint; ses record; tarde boolean := false; fuera boolean; det text; k record;
 begin
   if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
   if uid is null or uid !~ '^[A-Za-z0-9_-]{8,64}$' then raise exception 'Falta el identificador del cobro'; end if;
   select * into done from public.pos_offline_entries where uuid = uid;
   if done.uuid is not null then return jsonb_build_object('order_id', done.order_id, 'repetido', true); end if;
-  if not exists (select 1 from public.pos_sessions where status = 'abierta') then
+  at := least(coalesce(nullif(e ->> 'at', '')::timestamptz, now()), now());
+  -- Un cobro del turno que estaba abierto a esa hora se sube a ese turno aunque ya esté cerrado (D2): no espera a que abran otra
+  -- caja. Si a esa hora no había caja abierta, espera a que abran una (como antes).
+  if not exists (select 1 from public.pos_sessions where status = 'abierta')
+     and not exists (select 1 from public.pos_sessions where opened_at <= at and closed_at >= at) then
     raise exception 'La caja está cerrada: el cobro hecho sin internet se sube cuando la abran';
   end if;
   emp := nullif(e ->> 'emp', '')::bigint;
-  at := least(coalesce(nullif(e ->> 'at', '')::timestamptz, now()), now());
   select exists (select 1 from public.employees x where x.id = emp and x.pos_pin_hash is not null
                  and x.pos_pin_hash = extensions.crypt(coalesce(e ->> 'pin', ''), x.pos_pin_hash)) into pin_ok;
   if not pin_ok then note := 'PIN no verificado'; end if;
@@ -236,6 +239,7 @@ begin
     select round(t.total - t.paid, 2) into due from public.pos_totals(oid) t;
     tab := case when coalesce(e ->> 'total', '') ~ '^[0-9]+(\.[0-9]+)?$' then round((e ->> 'total')::numeric, 2) end;
     cc := coalesce(nullif(e ->> 'change_currency', ''), 'REF');
+    select coalesce(max(id), 0) into pid0 from public.pos_payments;
     begin
       -- No cuadra (p. ej. la tablet cobró el delivery y el pedido subió sin él, o tenía la cuenta desactualizada): el vuelto es el que
       -- dio la tablet (lo cobrado de más sobre SU total), haya calculado vuelto el sistema o no; si con eso falta plata, el pedido
@@ -259,6 +263,33 @@ begin
       if not coalesce((r ->> 'closed')::boolean, false) then
         note := note || ' · quedan Ref ' || (r ->> 'rest') || ' por cobrar (sin internet se cobró menos de lo que dice el sistema)';
       end if;
+      -- El turno al que fue (D2). Si ya estaba cerrado, lo esperado de ese cierre sube con este cobro (explica su sobra o su
+      -- faltante), su nota lo dice, sus ventas del día se rehacen (ningún cierre más lo va a hacer) y el dueño recibe la alerta.
+      select * into ses from public.pos_sessions where id = (r ->> 'session')::bigint;
+      fuera := ses.id is not null and not (ses.opened_at <= at and (ses.closed_at is null or ses.closed_at >= at));
+      tarde := ses.status = 'cerrada';
+      if tarde then
+        select string_agg(case x.method when 'efectivo_usd' then 'Efectivo $ ' when 'efectivo_bs' then 'Efectivo Bs ' when 'pago_movil' then 'Pago móvil Bs '
+                            when 'punto_debito' then 'Punto débito Bs ' when 'punto_credito' then 'Punto crédito Bs ' when 'zelle' then 'Zelle $ '
+                            when 'binance' then 'Binance $ ' when 'paypal' then 'PayPal $ ' when 'yummy' then 'Yummy Ref ' else x.method || ' ' end || public.pos_money(x.monto), ', ' order by x.method)
+          into det from (select p.method, sum(p.amount) monto from public.pos_payments p
+                         where p.order_id = oid and p.id > pid0 and p.session_id = ses.id group by p.method having sum(p.amount) <> 0) x;
+        for k in select p.method, sum(p.amount) monto from public.pos_payments p where p.order_id = oid and p.id > pid0 and p.session_id = ses.id group by p.method loop
+          update public.pos_sessions set expected = jsonb_set(coalesce(expected, '{}'::jsonb), array[k.method],
+                   to_jsonb(round(coalesce((expected ->> k.method)::numeric, 0) + k.monto, 2))) where id = ses.id;
+        end loop;
+        update public.pos_sessions set notes = left(trim(notes || ' [Cobro sin internet subido después del cierre: ' ||
+                 coalesce(public.pos_order_label(oid), 'Pedido') || ', ' || to_char(at at time zone 'America/Caracas', 'HH24:MI') || ', ' || coalesce(det, 'sin pagos') || ']'), 2000)
+        where id = ses.id;
+        if coalesce((r ->> 'closed')::boolean, false) then
+          perform public.pos_sync_day((at at time zone 'America/Caracas')::date);
+        end if;
+        note := note || ' · ' || case when fuera then 'se cobró cuando no había caja abierta: se anotó en el último turno antes de esa hora, el del '
+                                      else 'es del turno del ' end || to_char(ses.opened_at at time zone 'America/Caracas', 'DD/MM') ||
+          ' (cerró ' || coalesce(public.pos_emp_name(ses.closed_by), '—') || ' a las ' || to_char(ses.closed_at at time zone 'America/Caracas', 'HH24:MI') ||
+          '): llegó después del cierre y se anotó en ese turno, no en la caja abierta. Lo esperado de ese cierre sube ' || coalesce(det, 'Ref 0') ||
+          ': explica la sobra (o el faltante) de ese cierre';
+      end if;   -- en la caja abierta (aunque la hora de la laptop sea un poco anterior a la apertura): como siempre, sin nota
     exception when others then note := note || ' · no se pudo anotar el cobro: ' || sqlerrm;
     end;
   end if;
@@ -268,7 +299,7 @@ begin
   insert into public.pos_log (employee_id, action, order_id, detail)
   values (emp, 'cobro_sin_internet', oid, jsonb_build_object('nota', note, 'equipo', e ->> 'device'));
   if note <> '' and to_regprocedure('public.pos_alerta(text,text,text[])') is not null then
-    perform public.pos_alerta('sinred-pago-' || uid, 'Revisa un cobro hecho sin internet',
+    perform public.pos_alerta('sinred-pago-' || uid, case when tarde then 'Cobro sin internet que llegó después del cierre de su turno' else 'Revisa un cobro hecho sin internet' end,
       array[coalesce(public.pos_order_label(oid), nullif(e -> 'order' ->> 'label', ''), 'Pedido') || ' · ' || to_char(at at time zone 'America/Caracas', 'DD/MM HH24:MI'),
             'Qué pasó: ' || note, 'Cobró: ' || coalesce(public.pos_emp_name(emp), nullif(e ->> 'emp_name', ''), '—')]);
   end if;

@@ -95,6 +95,62 @@ select prueba.ok(:'d1_cierra'::boolean and :'d1_gaveta'::boolean,
 select prueba.ok(:'d1_falta' like 'Falta por cobrar Ref 2_50 de Persona 1%' and :d1_resta = 8,
   'D1: si la persona paga menos que su parte, sin abono se dice lo que le falta a ella (Ref 2,50); como abono queda anotado');
 
+-- ============================================================================ D2
+-- Un cobro hecho sin internet en el turno 1 que la laptop sube cuando ya se cerró ese turno va al turno 1 (el que estaba abierto a
+-- esa hora), con nota y alerta al dueño; nunca suma a lo esperado en la gaveta de la caja abierta (turno 2). Lo esperado del turno
+-- 1 se corrige con ese cobro: explica la sobra de ese cierre. Si ya no hay caja abierta, igual se sube a su turno.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+reset role;
+update public.pos_sessions set opened_at = now() - interval '5 hours' where id = :s1;
+set role authenticated;
+-- Turno 1: se cortó el internet, la laptop cobró Ref 10 en efectivo y la cajera cerró contando esos $10 (la laptop no subió nada)
+select public.pos_cash_close(:sol, '8202', prueba.d3_conteo('{"efectivo_usd": 10}'), 'Sobran $10: un cobro sin internet') \g /dev/null
+-- Turno 2: la cajera abre con fondo 0; recién ahora la laptop sube la comanda y el cobro de hace 3 horas
+select public.pos_cash_open(:sol, '8202', 0, 0) as s2 \gset
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false) \g /dev/null
+select public.pos_offline_sync(jsonb_build_object('uuid', 'arr3-dinero-c1', 'at', now() - interval '3 hours', 'device', 'Caja', 'emp', :mei, 'pin', '8201',
+  'order', jsonb_build_object('tmp', 'sr-arr3d1', 'kind', 'llevar', 'label', 'Rin'),
+  'items', jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2)))) ->> 'order_id' as o1 \gset
+select public.pos_offline_pay(jsonb_build_object('uuid', 'arr3-dinero-p1', 'at', now() - interval '3 hours', 'device', 'Caja', 'emp', :sol, 'pin', '8202',
+  'order', jsonb_build_object('tmp', 'sr-arr3d1', 'label', 'Rin'), 'change_currency', 'REF', 'total', 10,
+  'lines', jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 10)))) as p1 \gset
+reset role;
+select coalesce((public.pos_cash_summary_core(:s2) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric, 0) = 0 as d2_gaveta,
+       (select status = 'cobrada' and session_id = :s1 from public.pos_orders where id = :o1)
+         and (select bool_and(session_id = :s1) from public.pos_payments where order_id = :o1) as d2_turno1,
+       (select (expected ->> 'efectivo_usd')::numeric = 10 and notes like 'Sobran $10: un cobro sin internet%Cobro sin internet subido después del cierre%' from public.pos_sessions where id = :s1) as d2_esperado,
+       (select data ->> 'titulo' from public.pos_reports where data ->> 'clave' = 'sinred-pago-arr3-dinero-p1') as d2_alerta,
+       (select ds.total = (select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) from public.pos_orders o, public.pos_totals(o.id) t
+                           where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date = ds.sale_date)
+          from public.daily_sales ds where ds.sale_date = ((now() - interval '3 hours') at time zone 'America/Caracas')::date) as d2_ventas \gset
+-- Ya cerrada también la caja del turno 2, llega otro cobro sin internet del turno 1: no espera a que abran otra caja
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_close(:sol, '8202', prueba.d3_conteo(), '') \g /dev/null
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false) \g /dev/null
+select public.pos_offline_sync(jsonb_build_object('uuid', 'arr3-dinero-c2', 'at', now() - interval '4 hours', 'device', 'Caja', 'emp', :mei, 'pin', '8201',
+  'order', jsonb_build_object('tmp', 'sr-arr3d2', 'kind', 'llevar', 'label', 'Zoe'),
+  'items', jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 1)))) ->> 'order_id' as o2 \gset
+select public.pos_offline_pay(jsonb_build_object('uuid', 'arr3-dinero-p2', 'at', now() - interval '4 hours', 'device', 'Caja', 'emp', :sol, 'pin', '8202',
+  'order', jsonb_build_object('tmp', 'sr-arr3d2', 'label', 'Zoe'), 'change_currency', 'REF', 'total', 5,
+  'lines', jsonb_build_array(jsonb_build_object('method', 'pago_movil', 'amount', 500)))) as p2 \gset
+reset role;
+select (select status = 'cobrada' and session_id = :s1 from public.pos_orders where id = :o2) as d2_sin_caja,
+       (select (expected ->> 'pago_movil')::numeric = 500 from public.pos_sessions where id = :s1) as d2_esperado2 \gset
+rollback;
+\echo D2 · nota: :p1 · alerta: :d2_alerta
+select prueba.ok(:'d2_gaveta'::boolean, 'D2: el efectivo de un cobro sin internet del turno anterior no se suma a lo esperado en la gaveta del turno siguiente');
+select prueba.ok(:'d2_turno1'::boolean and :'d2_esperado'::boolean,
+  'D2: el cobro va al turno que estaba abierto a esa hora: su esperado pasa a $10 (cuadra con lo contado) y su nota lo explica');
+select prueba.ok(:'p1'::jsonb ->> 'nota' like '%turno del%' and :'d2_alerta' like '%después del cierre%',
+  'D2: el cobro sin internet que llega después de cerrar su turno queda con nota y alerta al dueño');
+select prueba.ok(:'d2_ventas'::boolean, 'D2: las ventas del día en Gestión lo cuentan (ningún cierre más las va a rehacer)');
+select prueba.ok(:'d2_sin_caja'::boolean and :'d2_esperado2'::boolean, 'D2: si ya no hay caja abierta, el cobro del turno cerrado se sube igual a su turno');
+
 -- ============================================================================ D3
 -- Sin internet, la tablet tenía la cuenta desactualizada: creía que eran Ref 8 (el sistema dice Ref 10), el cliente pagó con $10 y
 -- la tablet le dio $2 de vuelto. Al subirlo queda anotado el vuelto que dio la tablet (la caja espera $8, lo que hay en la gaveta)
