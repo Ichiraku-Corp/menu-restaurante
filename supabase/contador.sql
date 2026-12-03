@@ -19,11 +19,12 @@ begin
   m1 := (m0 + interval '1 month - 1 day')::date;
   t0 := m0::timestamp at time zone 'America/Caracas'; t1 := (m1 + 1)::timestamp at time zone 'America/Caracas';
   with ped as (
-    select o.id, (o.closed_at at time zone 'America/Caracas')::date d, t.subtotal - t.discount neto, t.service serv, t.delivery deliv
+    select o.id, o.premio, (o.closed_at at time zone 'America/Caracas')::date d, t.subtotal - t.discount neto, t.service serv, t.delivery deliv
     from public.pos_orders o cross join lateral public.pos_totals(o.id) t
     where o.status = 'cobrada' and o.closed_at >= t0 and o.closed_at < t1
   ), pd as (
-    select d, count(*) n, sum(neto) neto, sum(serv) serv, sum(deliv) deliv from ped group by d
+    -- Los premios de las misiones (Ref 0) no son pedidos, como en Gestión › Ventas y el cierre (auditoría del 3/12, D11)
+    select d, count(*) filter (where not premio) n, sum(neto) neto, sum(serv) serv, sum(deliv) deliv from ped group by d
   ), pg as (
     select ped.d, p.method, sum(p.amount_ref) ref, sum(p.amount) monto
     from public.pos_payments p join ped on ped.id = p.order_id where not p.is_tip group by 1, 2

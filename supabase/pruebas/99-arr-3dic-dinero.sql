@@ -1,0 +1,78 @@
+-- Arreglos de la auditoría del 3/12 · DINERO (docs/auditoria-3-12-dinero.md, aprobados por Edgar): cada bloque arma su caso
+-- dentro de una transacción que se deshace (begin … rollback) y, ya fuera de ella, afirma lo correcto con prueba.ok.
+-- Correr sola: PGTZ=UTC psql -d <base con todo instalado> -f supabase/pruebas/99-arr-3dic-dinero.sql
+\set ON_ERROR_STOP 1
+\set QUIET 1
+
+create schema if not exists prueba;
+create or replace function prueba.ok(cond boolean, msg text) returns void language plpgsql as $$
+begin
+  if cond is distinct from true then raise exception 'FALLÓ: %', msg; end if;
+  raise notice 'ok: %', msg;
+end $$;
+-- Deja la base sin caja ni pedidos abiertos de otras pruebas (solo dentro de la transacción del bloque) y crea a Mei (sala) y a
+-- Sol (caja) con PIN, la tasa de hoy en 100 Bs/€ y el servicio en 10 %. Devuelve los ids que usan los bloques.
+create or replace function prueba.d3_preparar() returns jsonb language plpgsql as $$
+declare r jsonb;
+begin
+  update public.pos_orders set status = 'anulada' where status = 'abierta';
+  update public.pos_sessions set status = 'cerrada', closed_at = now() where status = 'abierta';
+  insert into public.staff (email, role) values ('tablet@prueba.test', 'sala'), ('puente@prueba.test', 'impresora'), ('dueno@prueba.test', 'dueño') on conflict do nothing;
+  insert into public.gestion_settings (id) values (1) on conflict do nothing;
+  update public.gestion_settings set service_pct = 10, alert_emails = 'alertas@prueba.test', report_emails = 'cierre@prueba.test', alert_cash_diff = 5;
+  insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
+    ('Mei Arreglo', 'Maid nivel 1', false, extensions.crypt('8201', extensions.gen_salt('bf'))),
+    ('Sol Arreglo', 'Caja', true, extensions.crypt('8202', extensions.gen_salt('bf')));
+  insert into public.pos_rates (rate_date, eur, source) values ((now() at time zone 'America/Caracas')::date, 100, 'prueba')
+    on conflict (rate_date) do update set eur = 100;
+  select jsonb_build_object('mei', (select max(id) from public.employees where name = 'Mei Arreglo'), 'sol', (select max(id) from public.employees where name = 'Sol Arreglo'),
+    'gyozas', (select id from public.dishes where name = 'Gyozas'), 'hokage', (select id from public.dishes where name = 'Hokage'),
+    'mesa', (select id from public.pos_tables where active order by id limit 1), 'mesa2', (select id from public.pos_tables where active order by id limit 1 offset 1)) into r;
+  return r;
+end $$;
+-- Ejecuta q y devuelve el error (null si no falló), sin abortar la transacción del bloque
+create or replace function prueba.d3_intentar(q text) returns text language plpgsql as $$
+begin
+  execute q; return null;
+exception when others then return sqlerrm;
+end $$;
+-- Conteo completo para cerrar la caja (el conteo es obligatorio: efectivo $, efectivo Bs, punto débito y pago móvil)
+create or replace function prueba.d3_conteo(p jsonb default '{}'::jsonb) returns jsonb language sql as $$
+  select '{"efectivo_usd": 0, "efectivo_bs": 0, "punto_debito": 0, "pago_movil": 0}'::jsonb || coalesce(p, '{}'::jsonb)
+$$;
+grant usage on schema prueba to anon, authenticated;
+grant execute on all functions in schema prueba to anon, authenticated;
+
+-- ============================================================================ D11
+-- El Excel del contador contaba como pedidos los premios de las misiones (Ref 0); Gestión › Ventas, Inicio y el cierre no.
+-- Día de prueba: 14/4/2027, con un pedido normal y un premio.
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+select public.pos_open(:mei, '8201', null, 'Luz') as o1 \gset
+select public.pos_add(:mei, '8201', :o1, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o1) \g /dev/null
+select public.pos_pay(:sol, '8202', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 10, 'device', 'Caja')), 'REF', false) \g /dev/null
+select public.pos_open(:mei, '8201', null, 'Premio de Mei') as o2 \gset
+select public.pos_add(:mei, '8201', :o2, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 1))) \g /dev/null
+select public.pos_send(:mei, '8201', :o2) \g /dev/null
+reset role;
+-- Lo que deja la tienda de misiones: el premio en Ref 0, cobrado y marcado como premio
+update public.pos_items set unit_price = 0 where order_id = :o2;
+update public.pos_orders set status = 'cobrada', premio = true, closed_by = :sol, session_id = :s1, rate = 100 where id = :o2;
+update public.pos_orders set closed_at = timestamp '2027-04-14 20:00' at time zone 'America/Caracas' where id in (:o1, :o2);
+select public.pos_sync_day(date '2027-04-14') \g /dev/null
+select tickets as d11_gestion from public.daily_sales where sale_date = date '2027-04-14' \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \g /dev/null
+select (d ->> 'tickets')::int as d11_excel, (d ->> 'ventas')::numeric as d11_excel_ventas
+  from jsonb_array_elements(public.gestion_contador(date '2027-04-01') -> 'dias') d where d ->> 'fecha' = '2027-04-14' \gset
+reset role;
+rollback;
+select prueba.ok(:d11_excel = :d11_gestion and :d11_excel = 1,
+  'D11: el Excel del contador cuenta los mismos pedidos que Gestión (1: sin el premio de Ref 0 de las misiones)');
+select prueba.ok(:d11_excel_ventas = 10, 'D11: y las ventas del día en el Excel siguen siendo las del pedido normal (Ref 10)');
+
+\echo TODAS LAS PRUEBAS DE LOS ARREGLOS DEL 3/12 (DINERO) PASARON
