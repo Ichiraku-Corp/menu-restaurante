@@ -195,7 +195,8 @@ begin
   return jsonb_build_object('order_id', oid, 'platos', n, 'nota', note);
 end $$;
 
--- Sube un cobro hecho sin internet. Idempotente por uuid. Va después de los envíos de ese pedido (el puente sube en orden).
+-- Sube un cobro hecho sin internet. Idempotente por uuid. Los montos de la nota (llega en la alerta al dueño) van como en sus
+-- correos (1.234,56): pos_dinero es de alertas.sql, que se instala después (se busca al cobrar, no al crear la función). Va después de los envíos de ese pedido (el puente sube en orden).
 -- p_entry: {uuid, at, device, emp, emp_name, pin, order: {id | tmp, label}, lines: [{method, amount, reference, tip}], change_currency, change, total}
 -- El dinero ya se recibió: si algo no cuadra (PIN, pedido ya cobrado, falta plata) igual queda anotado y se avisa al dueño.
 -- Si el total que cobró la tablet no es el que dice el sistema, no se anota un vuelto calculado aquí (no es el que se dio):
@@ -251,17 +252,17 @@ begin
       end if;
       if tab is not null and abs(due - tab) > 0.02 then
         chg := case when jsonb_typeof(r -> 'change') = 'object' then r -> 'change' end;
-        note := note || ' · no cuadra: el sistema decía Ref ' || public.pos_money(due) || ' y la tablet cobró Ref ' || public.pos_money(tab) ||
+        note := note || ' · no cuadra: el sistema decía Ref ' || public.pos_dinero(due) || ' y la tablet cobró Ref ' || public.pos_dinero(tab) ||
           case when chg is null then ' (la tablet no dio vuelto)'
                else '; se anotó el vuelto que dio la tablet (' ||
-                 case chg ->> 'currency' when 'BS' then 'Bs ' || public.pos_money((chg ->> 'amount')::numeric)
-                   when 'MOVIL' then 'Bs ' || public.pos_money((chg ->> 'amount')::numeric) || ' por pago móvil'
-                   when 'MIX' then '$ ' || public.pos_money((chg ->> 'usd')::numeric) || ' + Bs ' || public.pos_money((chg ->> 'bs')::numeric)
-                   when 'PROPINA' then 'Ref ' || public.pos_money((chg ->> 'amount')::numeric) || ' que quedaron de propina'
-                   else '$ ' || public.pos_money((chg ->> 'amount')::numeric) end || ')' end;
+                 case chg ->> 'currency' when 'BS' then 'Bs ' || public.pos_dinero((chg ->> 'amount')::numeric)
+                   when 'MOVIL' then 'Bs ' || public.pos_dinero((chg ->> 'amount')::numeric) || ' por pago móvil'
+                   when 'MIX' then '$ ' || public.pos_dinero((chg ->> 'usd')::numeric) || ' + Bs ' || public.pos_dinero((chg ->> 'bs')::numeric)
+                   when 'PROPINA' then 'Ref ' || public.pos_dinero((chg ->> 'amount')::numeric) || ' que quedaron de propina'
+                   else '$ ' || public.pos_dinero((chg ->> 'amount')::numeric) end || ')' end;
       end if;
       if not coalesce((r ->> 'closed')::boolean, false) then
-        note := note || ' · quedan Ref ' || (r ->> 'rest') || ' por cobrar (sin internet se cobró menos de lo que dice el sistema)';
+        note := note || ' · quedan Ref ' || public.pos_dinero((r ->> 'rest')::numeric) || ' por cobrar (sin internet se cobró menos de lo que dice el sistema)';
       end if;
       -- El turno al que fue (D2). Si ya estaba cerrado, lo esperado de ese cierre sube con este cobro (explica su sobra o su
       -- faltante), su nota lo dice, sus ventas del día se rehacen (ningún cierre más lo va a hacer) y el dueño recibe la alerta.
@@ -271,7 +272,7 @@ begin
       if tarde then
         select string_agg(case x.method when 'efectivo_usd' then 'Efectivo $ ' when 'efectivo_bs' then 'Efectivo Bs ' when 'pago_movil' then 'Pago móvil Bs '
                             when 'punto_debito' then 'Punto débito Bs ' when 'punto_credito' then 'Punto crédito Bs ' when 'zelle' then 'Zelle $ '
-                            when 'binance' then 'Binance $ ' when 'paypal' then 'PayPal $ ' when 'yummy' then 'Yummy Ref ' else x.method || ' ' end || public.pos_money(x.monto), ', ' order by x.method)
+                            when 'binance' then 'Binance $ ' when 'paypal' then 'PayPal $ ' when 'yummy' then 'Yummy Ref ' else x.method || ' ' end || public.pos_dinero(x.monto), ', ' order by x.method)
           into det from (select p.method, sum(p.amount) monto from public.pos_payments p
                          where p.order_id = oid and p.id > pid0 and p.session_id = ses.id group by p.method having sum(p.amount) <> 0) x;
         for k in select p.method, sum(p.amount) monto from public.pos_payments p where p.order_id = oid and p.id > pid0 and p.session_id = ses.id group by p.method loop
