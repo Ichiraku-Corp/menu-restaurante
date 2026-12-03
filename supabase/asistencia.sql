@@ -33,23 +33,33 @@ drop policy if exists manage_all on public.uniform_checks;
 create policy manage_all on public.uniform_checks for all to authenticated using (public.can_manage()) with check (public.can_manage());
 revoke all on public.uniform_checks from anon;
 
+-- Hoy es el día de turno, como en la caja (pos_dia_turno): lo que pasa antes de las 6 a. m. es del día anterior. Un turno
+-- que termina pasada la medianoche sigue siendo de su día: la salida de las 00:30 no tapa la falta del día siguiente ni
+-- suma un día trabajado de más (auditoría 3/12, P4).
 create or replace function public.att_today() returns date
-language sql stable set search_path = public as $$ select (now() at time zone 'America/Caracas')::date $$;
+language sql stable set search_path = public as $$ select ((now() at time zone 'America/Caracas') - interval '6 hours')::date $$;
 
--- Marcas de hoy de una persona y qué le toca marcar ahora
-create or replace function public.pos_mark_status(p_emp bigint, p_pin text) returns jsonb
-language plpgsql security definer set search_path = public as $$
+-- Marcas del día de turno de una persona y qué le toca marcar ahora (y la última, para pos_mark)
+create or replace function public.att_estado(p_emp bigint) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
 declare evs jsonb; last_kind text;
 begin
-  perform public.pos_auth(p_emp, p_pin);
   select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'at', event_time) order by event_time), '[]'::jsonb),
          (array_agg(kind order by event_time desc))[1]
     into evs, last_kind
-    from public.attendance_events where employee_id = p_emp and (event_time at time zone 'America/Caracas')::date = public.att_today();
-  return jsonb_build_object('name', public.pos_emp_name(p_emp), 'events', evs,
+    from public.attendance_events where employee_id = p_emp and public.pos_dia_turno(event_time) = public.att_today();
+  return jsonb_build_object('name', public.pos_emp_name(p_emp), 'events', evs, 'last', last_kind,
     'next', case when last_kind is null or last_kind = 'out' then jsonb_build_array('in')
                  when last_kind = 'break_start' then jsonb_build_array('break_end')
                  else jsonb_build_array('break_start', 'out') end);
+end $$;
+revoke execute on function public.att_estado(bigint) from anon, public, authenticated;
+
+create or replace function public.pos_mark_status(p_emp bigint, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  return public.att_estado(p_emp) - 'last';
 end $$;
 
 create or replace function public.pos_mark(p_emp bigint, p_pin text, p_kind text, p_device text default '') returns jsonb
@@ -72,7 +82,7 @@ begin
             'ok', u.ok, 'note', u.note) order by e.name), '[]'::jsonb)
           from public.employees e left join public.uniform_checks u on u.employee_id = e.id and u.day = public.att_today()
           where e.active and exists (select 1 from public.attendance_events a where a.employee_id = e.id
-                                     and (a.event_time at time zone 'America/Caracas')::date = public.att_today()));
+                                     and public.pos_dia_turno(a.event_time) = public.att_today()));
 end $$;
 
 create or replace function public.pos_uniform_set(p_emp bigint, p_pin text, p_target bigint, p_ok boolean, p_note text default '') returns void
@@ -84,7 +94,8 @@ begin
   on conflict (employee_id, day) do update set ok = excluded.ok, note = excluded.note, created_by = excluded.created_by, created_at = now();
 end $$;
 
--- Rendimiento del mes por persona, con las reglas de gestion_settings.perf_rules
+-- Rendimiento del mes por persona, con las reglas de gestion_settings.perf_rules. Las marcas cuentan por día de turno
+-- (pos_dia_turno, como la caja): la salida de las 00:30 es del turno que empezó el día anterior (auditoría 3/12, P4).
 create or replace function public.perf_month(p_month date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare m0 date := date_trunc('month', p_month)::date; m1 date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
@@ -95,20 +106,21 @@ begin
   select * into st from public.gestion_settings limit 1;
   rules := coalesce(st.perf_rules, '{}'::jsonb); tol := coalesce(st.late_tolerance_min, 5); brk := coalesce(st.break_minutes, 30);
   -- Solo se mide desde el primer día con marcas de asistencia: antes no hay con qué comparar
-  select min((event_time at time zone 'America/Caracas')::date) into since from public.attendance_events;
+  select public.pos_dia_turno(min(event_time)) into since from public.attendance_events;
   if since is null or since > m1 then
     return jsonb_build_object('month', m0, 'rules', rules, 'break_minutes', brk, 'no_data', true, 'people', '[]'::jsonb);
   end if;
   for e in select * from public.employees where active or exists (select 1 from public.attendance_events a where a.employee_id = employees.id
-             and (a.event_time at time zone 'America/Caracas')::date between m0 and m1) order by name loop
+             and public.pos_dia_turno(a.event_time) between m0 and m1) order by name loop
     late := 0; absent := 0; bover := 0; worked := 0;
     -- Desde su fecha de ingreso y hasta su fecha de salida: fuera de eso no trabajaba aquí y no son faltas (revisión del 25/11
     -- y auditoría del 30/11, G2)
     d := greatest(m0, since, coalesce(e.start_date, m0));
     while d <= least(m1, public.att_today(), coalesce(e.end_date, m1)) loop
       sc := e.schedule -> extract(isodow from d)::int::text;
-      select min(extract(hour from event_time at time zone 'America/Caracas') * 60 + extract(minute from event_time at time zone 'America/Caracas'))::int
-        into fmin from public.attendance_events where employee_id = e.id and (event_time at time zone 'America/Caracas')::date = d and kind <> 'break_end' and kind <> 'break_start';
+      -- La primera marca del turno, en minutos desde la medianoche de su día (pasada la medianoche: 24 h y más)
+      select floor(min(extract(epoch from (event_time at time zone 'America/Caracas') - d::timestamp)) / 60)::int
+        into fmin from public.attendance_events where employee_id = e.id and public.pos_dia_turno(event_time) = d and kind <> 'break_end' and kind <> 'break_start';
       if fmin is not null then worked := worked + 1; end if;
       if sc is not null and sc ? 'in' then
         sin := split_part(sc ->> 'in', ':', 1)::int * 60 + split_part(sc ->> 'in', ':', 2)::int;
@@ -117,7 +129,7 @@ begin
       end if;
       -- Descanso del día: suma de cada salida a descanso hasta su regreso
       select coalesce(sum(extract(epoch from (select min(b.event_time) from public.attendance_events b where b.employee_id = e.id and b.kind = 'break_end' and b.event_time > a.event_time) - a.event_time) / 60), 0)::int
-        into bsum from public.attendance_events a where a.employee_id = e.id and a.kind = 'break_start' and (a.event_time at time zone 'America/Caracas')::date = d;
+        into bsum from public.attendance_events a where a.employee_id = e.id and a.kind = 'break_start' and public.pos_dia_turno(a.event_time) = d;
       if bsum > brk + tol then bover := bover + 1; end if;
       d := d + 1;
     end loop;

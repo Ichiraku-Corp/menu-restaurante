@@ -2,6 +2,7 @@
 -- Cada sección reproduce un hallazgo (como 98-hallazgos-personal.sql de la rama de la auditoría) y comprueba el arreglo.
 -- Cada una va en su propia transacción que se deshace al final.
 --   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
+--   P4 las marcas de asistencia cuentan por día de turno (la salida de las 00:30 es del turno del día anterior)
 --   P6 el nivel de estrellas que una maid ya ganó no se pierde si un cliente cambia su opinión
 --   P7 en lo de afuera, un tamaño sin receta no descuenta la receta de otro tamaño
 --   P9 pedir un premio en su día libre no le corta la racha
@@ -73,6 +74,57 @@ select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1
 update public.pos_sessions set expected = '{"efectivo_usd": 20, "punto_debito": 3000}' where closed_by = :sol;
 select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1}') ->> 'actual')::int = 0,
   'P2: con el punto de débito esperado y sin contar, no la cumple');
+rollback;
+
+-- ================================================================ P4: las marcas cuentan por día de turno
+-- El rendimiento tomaba, para cada día del calendario, la primera marca. Si el turno termina pasada la medianoche, la
+-- salida de las 00:30 caía en el día siguiente: ese día (con horario y sin venir) contaba como trabajado, sin falta ni
+-- tardanza, y la liquidación del servicio contaba un día de más.
+begin;
+insert into public.staff (email, role) values ('dueno@prueba.test', 'dueño'), ('tablet@prueba.test', 'sala') on conflict do nothing;
+select (date_trunc('month', public.att_today()) - interval '1 month')::date + 9 as d \gset
+insert into public.employees (name, job_title, pos_pin_hash, start_date, end_date, schedule) values
+  ('Kai P4', 'Maid nivel 1', extensions.crypt('8401', extensions.gen_salt('bf')), :'d', :'d'::date + 1,
+   '{"1": {"in": "12:00", "out": "23:00"}, "2": {"in": "12:00", "out": "23:00"}, "3": {"in": "12:00", "out": "23:00"}, "4": {"in": "12:00", "out": "23:00"},
+     "5": {"in": "12:00", "out": "23:00"}, "6": {"in": "12:00", "out": "23:00"}, "7": {"in": "12:00", "out": "23:00"}}');
+select id as kai from public.employees where name = 'Kai P4' \gset
+-- Kai trabaja el día D de 11:55 a 00:30 (el turno cierra pasada la medianoche); el día D+1 tenía horario y no vino
+insert into public.attendance_events (employee_id, event_time, kind, source) values
+  (:kai, (:'d'::date + time '11:55') at time zone 'America/Caracas', 'in', 'tablet'),
+  (:kai, (:'d'::date + 1 + time '00:30') at time zone 'America/Caracas', 'out', 'tablet');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+select (select x from jsonb_array_elements(public.perf_month(:'d') -> 'people') x where (x ->> 'employee_id')::bigint = :kai) as p,
+       (select x from jsonb_array_elements(public.svc_month(:'d') -> 'lines') x where (x ->> 'employee_id')::bigint = :kai) as l \gset
+reset role;
+select prueba.ok((:'p'::jsonb ->> 'worked')::int = 1 and (:'p'::jsonb ->> 'absent')::int = 1 and (:'p'::jsonb ->> 'late')::int = 0,
+  'P4: la salida de las 00:30 es del turno de D: 1 día trabajado y el D+1, que tenía horario y no vino, es falta (antes 2 trabajados y 0 faltas)');
+select prueba.ok((:'l'::jsonb ->> 'days')::int = 1, 'P4: la liquidación del servicio cuenta 1 día con marcas, no 2');
+-- Llegar pasada la medianoche es llegar tarde a ese turno (antes las 00:30 eran «antes de las 12:00»)
+delete from public.attendance_events where employee_id = :kai;
+insert into public.attendance_events (employee_id, event_time, kind, source) values
+  (:kai, (:'d'::date + time '11:55') at time zone 'America/Caracas', 'in', 'tablet'),
+  (:kai, (:'d'::date + time '23:10') at time zone 'America/Caracas', 'out', 'tablet'),
+  (:kai, (:'d'::date + 2 + time '00:30') at time zone 'America/Caracas', 'in', 'tablet'),
+  (:kai, (:'d'::date + 2 + time '01:30') at time zone 'America/Caracas', 'out', 'tablet');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+select (select x from jsonb_array_elements(public.perf_month(:'d') -> 'people') x where (x ->> 'employee_id')::bigint = :kai) as p \gset
+reset role;
+select prueba.ok((:'p'::jsonb ->> 'worked')::int = 2 and (:'p'::jsonb ->> 'absent')::int = 0 and (:'p'::jsonb ->> 'late')::int = 1,
+  'P4: si el D+1 llegó a las 00:30 (de la madrugada del D+2), ese turno cuenta como trabajado y con llegada tarde');
+-- En la tablet, «hoy» es el día de turno: lo marcado desde las 6 a. m. (las marcas de la madrugada siguen en el mismo turno)
+select (public.att_today() + time '06:00') at time zone 'America/Caracas' as ini \gset
+insert into public.attendance_events (employee_id, event_time, kind, source) values
+  (:kai, :'ini'::timestamptz - interval '1 minute', 'out', 'tablet'),
+  (:kai, :'ini'::timestamptz + (now() - :'ini'::timestamptz) / 2, 'in', 'tablet');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+select public.pos_mark_status(:kai, '8401') as st \gset
+reset role;
+select prueba.ok(jsonb_array_length(:'st'::jsonb -> 'events') = 1 and :'st'::jsonb -> 'next' = '["break_start", "out"]'::jsonb
+  and public.att_today() = public.pos_dia_turno(now()),
+  'P4: la tablet muestra las marcas del día de turno (la salida de las 5:59 a. m. es del turno anterior) y le toca salir a descanso o irse');
 rollback;
 
 -- ================================================================ P6: un nivel de estrellas ganado no se pierde

@@ -187,8 +187,8 @@ begin
                 'bonus_ref', l.bonus_ref, 'tip_ref', l.tip_ref, 'debt_ref', l.debt_ref, 'from_bonus', l.from_bonus, 'to_payroll', l.to_payroll, 'pay_ref', l.pay_ref,
                 'debt_now', case when e.id is not null then public.pos_tab_balance(e.id) end,
                 'sales', (select (r ->> 'sales')::numeric from jsonb_array_elements(public.pos_ranking(m, m_end)) r where (r ->> 'id')::bigint = e.id),
-                'days', (select count(distinct (a.event_time at time zone 'America/Caracas')::date) from public.attendance_events a
-                         where a.employee_id = e.id and (a.event_time at time zone 'America/Caracas')::date between m and m_end)
+                'days', (select count(distinct public.pos_dia_turno(a.event_time)) from public.attendance_events a   -- por día de turno (P4)
+                         where a.employee_id = e.id and public.pos_dia_turno(a.event_time) between m and m_end)
               ) order by l.kind, l.position, coalesce(e.name, l.label)), '[]'::jsonb)
               from public.svc_lines l left join public.employees e on e.id = l.employee_id where l.month = m),
     -- todo el personal (para «+ Persona»), primero los activos
