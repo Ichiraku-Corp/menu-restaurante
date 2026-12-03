@@ -525,16 +525,21 @@ begin
   when 'racha' then
     -- días de trabajo seguidos, hasta hoy, en que cumplió la misión de «nivel» (o al menos una, si no dice nivel) (las 91 y 92).
     -- Cuenta como día de trabajo el día en que anotó o cobró algo; la racha se completa cuando hoy también está cumplido.
+    -- Pedir un premio de la máquina no es trabajar (auditoría 3/12, P9: en su día libre le cortaba la racha): cuentan los
+    -- platos con precio en pedidos que no son premios ni se anularon, y las cuentas cobradas que no son premios, como en
+    -- mis_trabajo y mis_dias_trabajados.
     m := coalesce((p_params ->> 'dias')::numeric, 3);
     declare dia date; hoy_ok boolean := false; rid bigint; relojes bigint[] := '{}';
     begin
       for dia in
         select z.d from (
-          select (i.created_at at time zone 'America/Caracas')::date d from public.pos_items i
-          where i.created_by = p_emp and i.status <> 'anulado' and i.created_at >= ((p_fecha - 30)::timestamp at time zone 'America/Caracas') and i.created_at < dia1
+          select (i.created_at at time zone 'America/Caracas')::date d from public.pos_items i join public.pos_orders o on o.id = i.order_id
+          where i.created_by = p_emp and i.status <> 'anulado' and i.unit_price > 0 and not coalesce(o.premio, false) and o.status <> 'anulada'
+            and i.created_at >= ((p_fecha - 30)::timestamp at time zone 'America/Caracas') and i.created_at < dia1
           union
           select (o.closed_at at time zone 'America/Caracas')::date from public.pos_orders o
-          where o.closed_by = p_emp and o.status = 'cobrada' and o.closed_at >= ((p_fecha - 30)::timestamp at time zone 'America/Caracas') and o.closed_at < dia1
+          where o.closed_by = p_emp and o.status = 'cobrada' and not coalesce(o.premio, false)
+            and o.closed_at >= ((p_fecha - 30)::timestamp at time zone 'America/Caracas') and o.closed_at < dia1
           union select p_fecha) z
         order by z.d desc
       loop

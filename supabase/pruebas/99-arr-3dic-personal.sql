@@ -3,6 +3,7 @@
 -- Cada una va en su propia transacción que se deshace al final.
 --   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
 --   P7 en lo de afuera, un tamaño sin receta no descuenta la receta de otro tamaño
+--   P9 pedir un premio en su día libre no le corta la racha
 \set ON_ERROR_STOP 1
 \set QUIET 1
 
@@ -109,4 +110,50 @@ select public.pos_send(:luz, '8701', :o1) \g /dev/null
 reset role;
 select prueba.ok((select stock_qty from public.ingredients where id = :lata) = 7 and (select stock_qty from public.ingredients where id = :vaso) = 8,
   'P7: la Lata sí descuenta su receta (3 latas) y la receta sin tamaño vale para cualquier tamaño (2 vasos)');
+rollback;
+
+-- ================================================================ P9: pedir un premio en su día libre no corta la racha
+-- La racha contaba como día de trabajo cualquier día en que anotó un plato o cerró un pedido, también el pedido del premio
+-- de la máquina (Ref 0). mis_trabajo y mis_dias_trabajados ya no lo contaban.
+begin;
+insert into public.staff (email, role) values ('tablet@prueba.test', 'sala') on conflict do nothing;
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash, juega_misiones) values
+  ('Nami P9', 'Maid nivel 1', false, extensions.crypt('8901', extensions.gen_salt('bf')), true),
+  ('Sol P9', 'Cajera', true, extensions.crypt('8903', extensions.gen_salt('bf')), true);
+select (select id from public.employees where name = 'Nami P9') nami, (select id from public.employees where name = 'Sol P9') sol,
+       (select id from public.dishes where name = 'Tonkotsu') tonk, (select id from public.dishes where name = 'Taiyaki') taiyaki,
+       public.mis_hoy() hoy, not exists (select 1 from public.pos_sessions where status = 'abierta') hay_que_abrir \gset
+insert into public.tienda_items (nombre, puntos, dish_id, ventana) values ('Taiyaki P9', 5, :taiyaki, 'fija') returning id as premio \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+\if :hay_que_abrir
+select public.pos_cash_open(:sol, '8903', 0, 0) \g /dev/null
+\endif
+-- Trabajó hace 3 días, hace 2 días y hoy (anotó en sus mesas); ayer era su día libre, pero pasó y pidió su premio
+select public.pos_open(:nami, '8901', null, 'P9 a') as oa \gset
+select public.pos_add(:nami, '8901', :oa, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+select public.pos_open(:nami, '8901', null, 'P9 b') as ob \gset
+select public.pos_add(:nami, '8901', :ob, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+select public.pos_open(:nami, '8901', null, 'P9 c') as oc \gset
+select public.pos_add(:nami, '8901', :oc, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+reset role;
+select public.tienda_entregar(:nami, '8901', :premio, 0, false, '', false) -> 'order_id' as op \gset
+update public.pos_items set created_at = (:'hoy'::date - 3 + time '13:00') at time zone 'America/Caracas' where order_id = :oa;
+update public.pos_items set created_at = (:'hoy'::date - 2 + time '13:00') at time zone 'America/Caracas' where order_id = :ob;
+update public.pos_items set created_at = (:'hoy'::date - 1 + time '13:00') at time zone 'America/Caracas' where order_id = :op;
+update public.pos_orders set opened_at = (:'hoy'::date - 1 + time '13:00') at time zone 'America/Caracas',
+                             closed_at = (:'hoy'::date - 1 + time '13:01') at time zone 'America/Caracas' where id = :op;
+delete from public.mis_logros where employee_id = :nami;
+insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values
+  (:nami, :'hoy'::date - 3, 1, 'fácil', 1), (:nami, :'hoy'::date - 2, 1, 'fácil', 1), (:nami, :'hoy', 1, 'fácil', 1);
+select prueba.ok((public.mis_medir(:nami, :'hoy', 'racha', '{"dias": 3, "nivel": 1}') ->> 'actual')::int = 3,
+  'P9: el día libre en que solo pidió su premio no le corta la racha de 3 días con la misión fácil (antes llevaba 1)');
+-- Una mesa que anotó ayer y se anuló entera tampoco es un día de trabajo; un plato de verdad, sí (y sin la fácil corta la racha)
+update public.pos_items set created_at = (:'hoy'::date - 1 + time '14:00') at time zone 'America/Caracas' where order_id = :oc;
+update public.pos_orders set status = 'anulada', void_reason = 'prueba' where id = :oc;
+select prueba.ok((public.mis_medir(:nami, :'hoy', 'racha', '{"dias": 3, "nivel": 1}') ->> 'actual')::int = 3,
+  'P9: una mesa anulada entera tampoco cuenta como día de trabajo');
+update public.pos_orders set status = 'abierta', void_reason = '' where id = :oc;
+select prueba.ok((public.mis_medir(:nami, :'hoy', 'racha', '{"dias": 3, "nivel": 1}') ->> 'actual')::int = 1,
+  'P9: si ayer anotó un plato de verdad y no cumplió la fácil, la racha se corta como siempre');
 rollback;
