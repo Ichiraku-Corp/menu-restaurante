@@ -2,6 +2,7 @@
 -- Cada sección reproduce un hallazgo (como 98-hallazgos-personal.sql de la rama de la auditoría) y comprueba el arreglo.
 -- Cada una va en su propia transacción que se deshace al final.
 --   P2 «Cierre de caja con diferencia menor a Ref 1» pide contar todo lo que tenía dinero esperado
+--   P3 un «Salgo a descanso» repetido no cuenta el descanso dos veces
 --   P4 las marcas de asistencia cuentan por día de turno (la salida de las 00:30 es del turno del día anterior)
 --   P6 el nivel de estrellas que una maid ya ganó no se pierde si un cliente cambia su opinión
 --   P7 en lo de afuera, un tamaño sin receta no descuenta la receta de otro tamaño
@@ -74,6 +75,57 @@ select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1
 update public.pos_sessions set expected = '{"efectivo_usd": 20, "punto_debito": 3000}' where closed_by = :sol;
 select prueba.ok((public.mis_medir(:sol, :'hoy', 'cierre_cuadrado', '{"monto": 1}') ->> 'actual')::int = 0,
   'P2: con el punto de débito esperado y sin contar, no la cumple');
+rollback;
+
+-- ================================================================ P3: un «Salgo a descanso» repetido no cuenta el descanso dos veces
+-- pos_mark guardaba cualquier marca, aunque no fuera la que le tocaba (la tablet solo esconde los botones). Si la respuesta
+-- de «Salgo a descanso» no llegaba, el botón se volvía a activar y la maid tocaba otra vez: quedaban dos salidas, y el
+-- rendimiento emparejaba cada una con el mismo regreso (25 minutos contaban como 50: «descanso pasado»).
+begin;
+insert into public.staff (email, role) values ('tablet@prueba.test', 'sala'), ('dueno@prueba.test', 'dueño') on conflict do nothing;
+select (date_trunc('month', public.att_today()) - interval '1 month')::date + 9 as d,
+       (public.att_today() + time '06:00') at time zone 'America/Caracas' as ini \gset
+insert into public.employees (name, job_title, pos_pin_hash, start_date, schedule) values
+  ('Rin P3', 'Maid nivel 1', extensions.crypt('8301', extensions.gen_salt('bf')), :'d', '{}');
+select id as rin from public.employees where name = 'Rin P3' \gset
+-- Hoy llegó y salió a descanso; la respuesta no llegó y vuelve a tocar «Salgo a descanso»
+insert into public.attendance_events (employee_id, event_time, kind, source) values
+  (:rin, :'ini'::timestamptz + (now() - :'ini'::timestamptz) * 0.3, 'in', 'tablet'),
+  (:rin, :'ini'::timestamptz + (now() - :'ini'::timestamptz) * 0.6, 'break_start', 'tablet');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
+select public.pos_mark(:rin, '8301', 'break_start') as r1 \gset
+reset role;
+select prueba.ok(:'r1'::jsonb -> 'next' = '["break_end"]'::jsonb and jsonb_array_length(:'r1'::jsonb -> 'events') = 2
+  and (select count(*) from public.attendance_events where employee_id = :rin and kind = 'break_start') = 1,
+  'P3: la misma marca repetida («Salgo a descanso» otra vez) ya quedó: no se guarda dos veces y le sigue tocando volver');
+set role authenticated;
+select prueba.falla(format('select public.pos_mark(%s, %L, %L)', :rin, '8301', 'out'), 'Volví del descanso',
+  'P3: la marca que no le toca no se guarda (con el descanso abierto, primero «Volví del descanso»)');
+select prueba.ok(public.pos_mark(:rin, '8301', 'break_end') -> 'next' = '["break_start", "out"]'::jsonb, 'P3: la que le toca sí');
+reset role;
+-- El rendimiento empareja cada regreso con la última salida antes de él (del mismo turno): el día D llegó a las 12:00,
+-- salió a descanso a las 15:00:00 y otra vez a las 15:00:08 (de antes de este arreglo), volvió a las 15:25 y se fue a las 22:00
+delete from public.attendance_events where employee_id = :rin;
+insert into public.attendance_events (employee_id, event_time, kind, source)
+select :rin, (:'d'::date + h::interval) at time zone 'America/Caracas', k, 'tablet'
+from (values ('12:00:00', 'in'), ('15:00:00', 'break_start'), ('15:00:08', 'break_start'), ('15:25:00', 'break_end'), ('22:00:00', 'out'),
+             -- D+1: el regreso marcado dos veces (25 minutos, no 50)
+             ('1 day 12:00:00', 'in'), ('1 day 15:00:00', 'break_start'), ('1 day 15:25:00', 'break_end'), ('1 day 15:25:05', 'break_end'),
+             ('1 day 22:00:00', 'out'),
+             -- D+2: dos descansos de 20 minutos (40 en el día: sí se pasa de 30)
+             ('2 days 12:00:00', 'in'), ('2 days 15:00:00', 'break_start'), ('2 days 15:20:00', 'break_end'), ('2 days 18:00:00', 'break_start'),
+             ('2 days 18:20:00', 'break_end'), ('2 days 22:00:00', 'out'),
+             -- D+3: salió a descanso y no marcó el regreso; el D+4 sí: no se empareja con un regreso de otro día
+             ('3 days 12:00:00', 'in'), ('3 days 15:00:00', 'break_start'), ('4 days 12:00:00', 'in'), ('4 days 15:00:00', 'break_start'),
+             ('4 days 15:20:00', 'break_end'), ('4 days 22:00:00', 'out')) v(h, k);
+update public.gestion_settings set break_minutes = 30, late_tolerance_min = 5;
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', true) \g /dev/null
+select (select x from jsonb_array_elements(public.perf_month(:'d') -> 'people') x where (x ->> 'employee_id')::bigint = :rin) as p \gset
+reset role;
+select prueba.ok((:'p'::jsonb ->> 'break_over')::int = 1,
+  'P3: un descanso de 25 minutos con la salida o el regreso marcados dos veces no es «descanso pasado» (antes contaba 50), dos de 20 en el día sí, y una salida sin regreso no se empareja con el regreso de otro día: 1 en el mes, da ' || (:'p'::jsonb ->> 'break_over'));
 rollback;
 
 -- ================================================================ P4: las marcas cuentan por día de turno

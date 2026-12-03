@@ -62,15 +62,27 @@ begin
   return public.att_estado(p_emp) - 'last';
 end $$;
 
+-- Solo se guarda la marca que le toca (auditoría 3/12, P3: la tablet solo escondía los botones). Si la respuesta no llegó y
+-- toca otra vez la misma, o la marca en otra tablet, ya quedó: no se guarda dos veces (antes un «Salgo a descanso»
+-- repetido contaba el descanso dos veces). Una marca que no le toca no se guarda y se le dice cuál le toca.
 create or replace function public.pos_mark(p_emp bigint, p_pin text, p_kind text, p_device text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
+declare st jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if p_kind not in ('in', 'out', 'break_start', 'break_end') then raise exception 'Marca no válida'; end if;
+  perform pg_advisory_xact_lock(hashtext('pos_mark'), p_emp::int);   -- dos tablets a la vez: la segunda ve la primera
+  st := public.att_estado(p_emp);
+  if st ->> 'last' is not distinct from p_kind then return st - 'last'; end if;
+  if not ((st -> 'next') ? p_kind) then
+    raise exception 'Ahora te toca marcar %', (select string_agg(case k when 'in' then '«Llegué»' when 'out' then '«Me voy»'
+                                                                   when 'break_start' then '«Salgo a descanso»' else '«Volví del descanso»' end, ' o ')
+                                              from jsonb_array_elements_text(st -> 'next') k);
+  end if;
   insert into public.attendance_events (employee_id, event_time, kind, source, device_ref)
   values (p_emp, date_trunc('second', now()), p_kind, 'tablet', left(coalesce(p_device, ''), 30))
   on conflict (employee_id, event_time) do nothing;
-  return public.pos_mark_status(p_emp, p_pin);
+  return public.att_estado(p_emp) - 'last';
 end $$;
 
 -- Uniformes de hoy: quién marcó llegada y si vino con uniforme (lo anota quien puede cobrar)
@@ -100,7 +112,7 @@ create or replace function public.perf_month(p_month date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare m0 date := date_trunc('month', p_month)::date; m1 date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
   st record; rules jsonb; tol int; brk int; out jsonb := '[]'::jsonb; e record; d date; sc jsonb; sin int; fmin int;
-  late int; absent int; bover int; nouni int; worked int; reasons jsonb; sales numeric; bsum int; since date;
+  late int; absent int; bover int; nouni int; worked int; reasons jsonb; sales numeric; bsum int; since date; t0 timestamptz; t1 timestamptz;
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   select * into st from public.gestion_settings limit 1;
@@ -118,18 +130,28 @@ begin
     d := greatest(m0, since, coalesce(e.start_date, m0));
     while d <= least(m1, public.att_today(), coalesce(e.end_date, m1)) loop
       sc := e.schedule -> extract(isodow from d)::int::text;
+      -- El turno del día d: de las 6 a. m. de d a las 6 a. m. del día siguiente (pos_dia_turno(event_time) = d)
+      t0 := (d + time '06:00') at time zone 'America/Caracas'; t1 := (d + 1 + time '06:00') at time zone 'America/Caracas';
       -- La primera marca del turno, en minutos desde la medianoche de su día (pasada la medianoche: 24 h y más)
       select floor(min(extract(epoch from (event_time at time zone 'America/Caracas') - d::timestamp)) / 60)::int
-        into fmin from public.attendance_events where employee_id = e.id and public.pos_dia_turno(event_time) = d and kind <> 'break_end' and kind <> 'break_start';
+        into fmin from public.attendance_events where employee_id = e.id and event_time >= t0 and event_time < t1 and kind <> 'break_end' and kind <> 'break_start';
       if fmin is not null then worked := worked + 1; end if;
       if sc is not null and sc ? 'in' then
         sin := split_part(sc ->> 'in', ':', 1)::int * 60 + split_part(sc ->> 'in', ':', 2)::int;
         if fmin is null and d < public.att_today() then absent := absent + 1;
         elsif fmin is not null and fmin > sin + tol then late := late + 1; end if;
       end if;
-      -- Descanso del día: suma de cada salida a descanso hasta su regreso
-      select coalesce(sum(extract(epoch from (select min(b.event_time) from public.attendance_events b where b.employee_id = e.id and b.kind = 'break_end' and b.event_time > a.event_time) - a.event_time) / 60), 0)::int
-        into bsum from public.attendance_events a where a.employee_id = e.id and a.kind = 'break_start' and public.pos_dia_turno(a.event_time) = d;
+      -- Descanso del día: cada regreso con la última salida a descanso antes de él, del mismo turno y después del regreso
+      -- anterior. Una salida o un regreso marcados dos veces no cuentan el mismo tramo dos veces, y una salida sin regreso
+      -- no se empareja con el de otro día (auditoría 3/12, P3)
+      select coalesce(sum(extract(epoch from b.event_time - s.t) / 60), 0)::int into bsum
+      from public.attendance_events b
+      cross join lateral (
+        select max(a.event_time) t from public.attendance_events a
+        where a.employee_id = e.id and a.kind = 'break_start' and a.event_time >= t0 and a.event_time < b.event_time
+          and a.event_time > coalesce((select max(c.event_time) from public.attendance_events c
+                                       where c.employee_id = e.id and c.kind = 'break_end' and c.event_time >= t0 and c.event_time < b.event_time), '-infinity')) s
+      where b.employee_id = e.id and b.kind = 'break_end' and b.event_time >= t0 and b.event_time < t1 and s.t is not null;
       if bsum > brk + tol then bover := bover + 1; end if;
       d := d + 1;
     end loop;
