@@ -1436,7 +1436,12 @@ revoke execute on function public.opinion_qr(bigint) from anon, public, authenti
 
 -- El cobro en sí. Lo usan pos_pay (la caja, con PIN) y pos_offline_pay (lo cobrado sin internet, que ya se imprimió en la
 -- laptop: p_offline no vuelve a imprimir y deja la hora real del cobro).
-create or replace function public.pos_pay_core(p_emp bigint, p_order bigint, p_payments jsonb, p_change_currency text, p_partial boolean, p_at timestamptz, p_offline boolean)
+-- p_tablet (solo sin internet, cuando lo que cobró la tablet no es lo que dice el sistema): {"total": lo que cobró la tablet,
+-- "vuelto": si dio vuelto}. Entonces el vuelto es el que dio la tablet (lo pagado de más sobre SU total), haya o no vuelto según
+-- el sistema, y no otro; si con eso falta plata, el pedido queda abierto con lo pendiente (auditoría del 3/12, D3).
+drop function if exists public.pos_pay_core(bigint, bigint, jsonb, text, boolean, timestamptz, boolean);
+create or replace function public.pos_pay_core(p_emp bigint, p_order bigint, p_payments jsonb, p_change_currency text, p_partial boolean, p_at timestamptz, p_offline boolean,
+                                               p_tablet jsonb default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare o record; t record; sess bigint; rt numeric; p record; cur text; ref numeric; paid numeric := 0; over numeric; chg jsonb := null; due numeric; who int; pover numeric := 0; inc record; pid bigint; tips numeric := 0;
   lm text; lc text;  -- método y moneda del último pago (para el vuelto que queda de propina)
@@ -1568,10 +1573,20 @@ begin
     end if;
   end if;
   perform public.pos_match_incoming();  -- si el pago real ya había llegado, queda comprobado de una vez
+  -- Sin internet con la cuenta desactualizada en la tablet (D3): el vuelto es el que dio la tablet, ni más ni menos
+  if p_tablet is not null then
+    pover := case when coalesce((p_tablet ->> 'vuelto')::boolean, false) and coalesce(p_tablet ->> 'total', '') ~ '^[0-9]+(\.[0-9]+)?$'
+                  then greatest(round(paid - (p_tablet ->> 'total')::numeric, 2), 0) else 0 end;
+    if pover > 0.02 then
+      chg := case when p_change_currency = 'PROPINA' then public.pos_change_to_tip(p_order, pover, lm, lc, rt, p_emp, sess, null)
+                  else public.pos_give_change(p_order, pover, coalesce(p_change_currency, 'REF'), rt, p_emp, sess, null) end;
+      paid := paid - pover;
+    else pover := 0;
+    end if;
   -- Cuenta dividida (auditoría del 3/12, D1): lo que paga una persona se compara con lo que le falta a ella (pos_split), no con lo
   -- que le falta a la mesa: lo que sobra es su vuelto y la mesa sigue abierta mientras otra persona deba algo. Antes, la persona
   -- que pagaba su parte con un billete que cubría toda la mesa la cerraba entera (con otro vuelto) y la otra ya no pagaba la suya.
-  if who is not null then
+  elsif who is not null then
     select round(x.paid - x.total, 2) into pover from public.pos_split(p_order) x where x.person = who;
     pover := coalesce(pover, 0);
     if pover < -0.02 and not coalesce(p_partial, false) then
@@ -1586,7 +1601,7 @@ begin
   end if;
   if paid < due - 0.02 then
     -- Lo que paga una persona de una cuenta dividida es su parte: la mesa sigue abierta (abono) aunque no se haya marcado
-    if not coalesce(p_partial, false) and who is null then raise exception 'Falta por cobrar Ref %', public.pos_money(due - paid); end if;
+    if not coalesce(p_partial, false) and who is null and p_tablet is null then raise exception 'Falta por cobrar Ref %', public.pos_money(due - paid); end if;
     if not p_offline then
     perform public.pos_print('caja', '^ABONO' || case when who is not null then E'\n^' || upper(public.pos_person_name(who)) else '' end || E'\n' || public.pos_order_label(p_order) || '   ' || public.pos_now_txt() || E'\n=\n' ||
       public.pos_line('Abonado ahora', 'Ref ' || public.pos_money(paid)) || E'\n' ||
@@ -1602,7 +1617,8 @@ begin
     return jsonb_build_object('total', t.total, 'paid', paid, 'rest', round(due - paid, 2), 'change', chg, 'closed', false);
   end if;
   over := round(paid - due, 2);
-  if over > 0.02 then
+  -- Con p_tablet no se da otro vuelto: la tablet no lo dio (lo pagado de más queda en la cuenta, D3)
+  if over > 0.02 and p_tablet is null then
     chg := case when p_change_currency = 'PROPINA' then public.pos_change_to_tip(p_order, over, lm, lc, rt, p_emp, sess, who)
                 else public.pos_give_change(p_order, over, coalesce(p_change_currency, 'REF'), rt, p_emp, sess, who) end;
   end if;
@@ -1620,7 +1636,7 @@ begin
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, case when p_offline then 'cobrar_sin_internet' else 'cobrar' end, p_order, jsonb_build_object('total', t.total));
   return jsonb_build_object('total', t.total, 'paid', paid, 'rest', 0, 'change', chg, 'closed', true);
 end $$;
-revoke execute on function public.pos_pay_core(bigint, bigint, jsonb, text, boolean, timestamptz, boolean) from anon, public, authenticated;
+revoke execute on function public.pos_pay_core(bigint, bigint, jsonb, text, boolean, timestamptz, boolean, jsonb) from anon, public, authenticated;
 
 -- p_sello: la casilla «Tarjeta entregada» (un sello por compra). null = no se toca (las tablets viejas no la mandan).
 drop function if exists public.pos_pay(bigint, text, bigint, jsonb, text, boolean);
@@ -3303,7 +3319,7 @@ begin
 end $$;
 -- Funciones internas: solo las llaman otras funciones.
 revoke execute on function public.pos_print(text, text) from authenticated;
-revoke execute on function public.pos_pay_core(bigint, bigint, jsonb, text, boolean, timestamptz, boolean) from anon, public, authenticated;
+revoke execute on function public.pos_pay_core(bigint, bigint, jsonb, text, boolean, timestamptz, boolean, jsonb) from anon, public, authenticated;
 revoke execute on function public.inv_consume_item(bigint, int) from anon, public, authenticated;
 revoke execute on function public.pos_match_incoming() from anon, public, authenticated;
 revoke execute on function public.pos_inv_close(jsonb, text, boolean) from anon, public, authenticated;

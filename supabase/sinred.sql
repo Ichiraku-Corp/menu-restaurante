@@ -204,7 +204,7 @@ create or replace function public.pos_offline_pay(p_entry jsonb) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare e jsonb := p_entry; uid text := p_entry ->> 'uuid'; tmp text := coalesce(p_entry -> 'order' ->> 'tmp', '');
   oid bigint; emp bigint; pin_ok boolean; at timestamptz; note text := ''; done record; st text; r jsonb := null; lines jsonb;
-  due numeric; tab numeric; pid0 bigint; over numeric; rt numeric; sess bigint; cc text; lm text; chg jsonb;
+  due numeric; tab numeric; cc text; chg jsonb;
 begin
   if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
   if uid is null or uid !~ '^[A-Za-z0-9_-]{8,64}$' then raise exception 'Falta el identificador del cobro'; end if;
@@ -236,31 +236,25 @@ begin
     select round(t.total - t.paid, 2) into due from public.pos_totals(oid) t;
     tab := case when coalesce(e ->> 'total', '') ~ '^[0-9]+(\.[0-9]+)?$' then round((e ->> 'total')::numeric, 2) end;
     cc := coalesce(nullif(e ->> 'change_currency', ''), 'REF');
-    select coalesce(max(id), 0) into pid0 from public.pos_payments;
     begin
-      r := public.pos_pay_core(emp, oid, lines, cc, true, at, true);
+      -- No cuadra (p. ej. la tablet cobró el delivery y el pedido subió sin él, o tenía la cuenta desactualizada): el vuelto es el que
+      -- dio la tablet (lo cobrado de más sobre SU total), haya calculado vuelto el sistema o no; si con eso falta plata, el pedido
+      -- queda abierto con lo pendiente (auditoría del 3/12, D3: antes, si el sistema no daba vuelto, el de la tablet no se anotaba)
+      r := public.pos_pay_core(emp, oid, lines, cc, true, at, true,
+             case when tab is not null and abs(due - tab) > 0.02 then jsonb_build_object('total', tab, 'vuelto', jsonb_typeof(e -> 'change') = 'object') end);
       if coalesce((e ->> 'sello')::boolean, false) and (select t.total from public.pos_totals(oid) t) >= 19.995 and not public.pos_es_yummy(oid) then
         update public.pos_orders set sello = true where id = oid;
       end if;
       if tab is not null and abs(due - tab) > 0.02 then
-        -- No cuadra (p. ej. la tablet cobró el delivery y el pedido subió sin él): el vuelto calculado aquí no es el que se dio.
-        -- Se quita y queda el que dio la tablet (lo cobrado de más sobre SU total), si dio vuelto.
-        if jsonb_typeof(r -> 'change') = 'object' then
-          delete from public.pos_payments where order_id = oid and id > pid0 and reference in ('vuelto', 'vuelto>propina', 'propina (vuelto)');
-          chg := null; over := round((r ->> 'paid')::numeric - tab, 2);
-          if jsonb_typeof(e -> 'change') = 'object' and over > 0.02 then
-            select id into sess from public.pos_sessions where status = 'abierta';
-            rt := coalesce((select eur from public.pos_rates where rate_date <= (at at time zone 'America/Caracas')::date order by rate_date desc limit 1), public.pos_rate());
-            select x ->> 'method' into lm from jsonb_array_elements(lines) with ordinality y(x, k)
-             where not coalesce((x ->> 'tip')::boolean, false) and coalesce((x ->> 'amount')::numeric, 0) > 0 order by k desc limit 1;
-            chg := case when cc = 'PROPINA' then public.pos_change_to_tip(oid, over, lm, case when lm in ('efectivo_usd', 'zelle', 'binance', 'paypal', 'yummy') then 'REF' else 'BS' end, rt, emp, sess, null)
-                        else public.pos_give_change(oid, over, cc, rt, emp, sess, null) end;
-            update public.pos_payments set created_at = at where order_id = oid and id > pid0 and created_at = now();
-          end if;
-          r := jsonb_set(r, '{change}', coalesce(chg, 'null'::jsonb));
-        end if;
-        note := note || ' · no cuadra: el sistema decía Ref ' || public.pos_money(due) || ' y la tablet cobró Ref ' || public.pos_money(tab)
-                     || ' (no se anotó un vuelto automático' || case when chg is not null then '; se anotó el que dio la tablet' else '' end || ')';
+        chg := case when jsonb_typeof(r -> 'change') = 'object' then r -> 'change' end;
+        note := note || ' · no cuadra: el sistema decía Ref ' || public.pos_money(due) || ' y la tablet cobró Ref ' || public.pos_money(tab) ||
+          case when chg is null then ' (la tablet no dio vuelto)'
+               else '; se anotó el vuelto que dio la tablet (' ||
+                 case chg ->> 'currency' when 'BS' then 'Bs ' || public.pos_money((chg ->> 'amount')::numeric)
+                   when 'MOVIL' then 'Bs ' || public.pos_money((chg ->> 'amount')::numeric) || ' por pago móvil'
+                   when 'MIX' then '$ ' || public.pos_money((chg ->> 'usd')::numeric) || ' + Bs ' || public.pos_money((chg ->> 'bs')::numeric)
+                   when 'PROPINA' then 'Ref ' || public.pos_money((chg ->> 'amount')::numeric) || ' que quedaron de propina'
+                   else '$ ' || public.pos_money((chg ->> 'amount')::numeric) end || ')' end;
       end if;
       if not coalesce((r ->> 'closed')::boolean, false) then
         note := note || ' · quedan Ref ' || (r ->> 'rest') || ' por cobrar (sin internet se cobró menos de lo que dice el sistema)';

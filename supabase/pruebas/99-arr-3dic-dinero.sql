@@ -95,6 +95,36 @@ select prueba.ok(:'d1_cierra'::boolean and :'d1_gaveta'::boolean,
 select prueba.ok(:'d1_falta' like 'Falta por cobrar Ref 2_50 de Persona 1%' and :d1_resta = 8,
   'D1: si la persona paga menos que su parte, sin abono se dice lo que le falta a ella (Ref 2,50); como abono queda anotado');
 
+-- ============================================================================ D3
+-- Sin internet, la tablet tenía la cuenta desactualizada: creía que eran Ref 8 (el sistema dice Ref 10), el cliente pagó con $10 y
+-- la tablet le dio $2 de vuelto. Al subirlo queda anotado el vuelto que dio la tablet (la caja espera $8, lo que hay en la gaveta)
+-- y, como con eso falta plata, el pedido queda abierto con lo pendiente (Ref 2) y la nota lo dice. Antes no se anotaba el vuelto:
+-- la caja esperaba $10 y la nota decía «no se anotó un vuelto automático».
+begin;
+select x ->> 'mei' mei, x ->> 'sol' sol, x ->> 'gyozas' gyozas from prueba.d3_preparar() x \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_cash_open(:sol, '8202', 0, 0) as s1 \gset
+select public.pos_open(:mei, '8201', null, 'Kai') as o1 \gset
+select public.pos_add(:mei, '8201', :o1, jsonb_build_array(jsonb_build_object('dish_id', :gyozas, 'qty', 2))) \g /dev/null
+select public.pos_send(:mei, '8201', :o1) \g /dev/null
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false) \g /dev/null
+select public.pos_offline_pay(jsonb_build_object('uuid', 'arr3-dinero-p11', 'at', now() - interval '5 minutes', 'device', 'Caja', 'emp', :sol, 'pin', '8202',
+  'order', jsonb_build_object('id', :o1, 'label', 'Kai'), 'change_currency', 'REF', 'change', jsonb_build_object('currency', 'REF', 'amount', 2), 'total', 8,
+  'lines', jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 10)))) as p11 \gset
+reset role;
+select (public.pos_cash_summary_core(:s1) -> 'methods' -> 'efectivo_usd' ->> 'amount')::numeric as d3_esperado,
+       (select status from public.pos_orders where id = :o1) as d3_estado,
+       (select round(total - paid, 2) from public.pos_totals(:o1)) as d3_pendiente,
+       (select bool_and(created_at < now() - interval '4 minutes') from public.pos_payments where order_id = :o1) as d3_hora,
+       exists (select 1 from public.pos_reports where data ->> 'clave' = 'sinred-pago-arr3-dinero-p11') as d3_alerta \gset
+rollback;
+\echo D3 · la tablet dio $2 de vuelto sobre $10 · la caja espera $ :d3_esperado · pedido :d3_estado con Ref :d3_pendiente pendiente · nota: :p11
+select prueba.ok(:d3_esperado = 8 and :'d3_hora'::boolean,
+  'D3: el vuelto que dio la tablet sin internet queda anotado aunque el sistema no hubiera dado vuelto (la caja espera $8, no $10), a la hora del cobro');
+select prueba.ok(:'d3_estado' = 'abierta' and :d3_pendiente = 2 and :'p11'::jsonb ->> 'nota' like '%vuelto que dio la tablet%' and :'p11'::jsonb ->> 'nota' like '%quedan Ref 2%por cobrar%'
+  and :'d3_alerta'::boolean, 'D3: como con ese vuelto falta plata, el pedido queda abierto con lo pendiente (Ref 2) y la nota y la alerta lo dicen');
+
 -- ============================================================================ D4
 -- K4 completo: con la caja de un turno anterior todavía abierta, una salida de caja de hoy (por ejemplo, el pago semanal del
 -- delivery) se rechaza igual que un cobro o un abono del personal, y tampoco se registra ahí la devolución al anular un pedido de
