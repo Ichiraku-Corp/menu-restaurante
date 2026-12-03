@@ -251,3 +251,69 @@ select stock_qty as quedan from public.ingredients where id = :lata \gset
 select prueba.ok((select stock_qty from public.ingredients where id = :lata) = 10,
   'P7: vender 2 Botellas (tamaño sin receta) no descuenta latas de la receta de la Lata');
 rollback;
+
+-- ================================================================ P8: el día que el local no abrió cuenta como falta para todas
+-- No hay cómo decir «ese día cerramos» (feriado, 24 o 31 de diciembre): si nadie marcó y la caja no se abrió, a cada una con
+-- horario ese día le sale una falta. Con la regla de 1 falta al mes, todas pasan a «No cumple» (y el botón «Poner 0 %»).
+begin;
+insert into public.staff (email, role) values ('dueno@prueba.test', 'dueño') on conflict do nothing;
+select (date_trunc('month', public.att_today()) - interval '1 month')::date + 9 as d \gset
+insert into public.employees (name, job_title, start_date, end_date, schedule) values
+  ('Kai P8', 'Maid nivel 1', :'d', :'d'::date + 2,
+   '{"1": {"in": "12:00"}, "2": {"in": "12:00"}, "3": {"in": "12:00"}, "4": {"in": "12:00"}, "5": {"in": "12:00"}, "6": {"in": "12:00"}, "7": {"in": "12:00"}}');
+select id as kai from public.employees where name = 'Kai P8' \gset
+-- Trabajó D y D+2; el día D+1 el local no abrió: nadie marcó y no hubo caja
+delete from public.attendance_events where (event_time at time zone 'America/Caracas')::date = :'d'::date + 1;
+delete from public.pos_sessions where (opened_at at time zone 'America/Caracas')::date = :'d'::date + 1;
+insert into public.attendance_events (employee_id, event_time, kind, source) values
+  (:kai, (:'d'::date + time '11:55') at time zone 'America/Caracas', 'in', 'tablet'),
+  (:kai, (:'d'::date + time '22:00') at time zone 'America/Caracas', 'out', 'tablet'),
+  (:kai, (:'d'::date + 2 + time '11:55') at time zone 'America/Caracas', 'in', 'tablet'),
+  (:kai, (:'d'::date + 2 + time '22:00') at time zone 'America/Caracas', 'out', 'tablet');
+update public.gestion_settings set perf_rules = '{"max_late": 3, "max_absent": 0, "max_break_over": 3, "max_no_uniform": 2}';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \g /dev/null
+select (select x from jsonb_array_elements(public.perf_month(:'d') -> 'people') x where (x ->> 'employee_id')::bigint = :kai) as p \gset
+reset role;
+\echo P8 rendimiento de Kai (el día D+1 el local no abrió): :p
+select prueba.ok((:'p'::jsonb ->> 'absent')::int = 0, 'P8: el día que el local no abrió (nadie marcó, no hubo caja) no es falta');
+rollback;
+
+-- ================================================================ P9: pedir un premio en su día libre le corta la racha
+-- La racha cuenta como «día de trabajo» cualquier día en que anotó un plato o cerró un pedido, también el pedido del premio
+-- de la máquina (Ref 0). mis_trabajo y mis_dias_trabajados ya no lo cuentan («pedir un premio de la máquina no cuenta»).
+begin;
+insert into public.staff (email, role) values ('tablet@prueba.test', 'sala') on conflict do nothing;
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash, juega_misiones) values
+  ('Nami P9', 'Maid nivel 1', false, extensions.crypt('8901', extensions.gen_salt('bf')), true),
+  ('Sol P9', 'Cajera', true, extensions.crypt('8903', extensions.gen_salt('bf')), true);
+select (select id from public.employees where name = 'Nami P9') nami, (select id from public.employees where name = 'Sol P9') sol,
+       (select id from public.dishes where name = 'Tonkotsu') tonk, (select id from public.dishes where name = 'Taiyaki') taiyaki,
+       public.mis_hoy() hoy, not exists (select 1 from public.pos_sessions where status = 'abierta') hay_que_abrir \gset
+insert into public.tienda_items (nombre, puntos, dish_id, ventana) values ('Taiyaki P9', 5, :taiyaki, 'fija') returning id as premio \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+\if :hay_que_abrir
+select public.pos_cash_open(:sol, '8903', 0, 0) \g /dev/null
+\endif
+-- Trabajó hace 3 días, hace 2 días y hoy (anotó en sus mesas); ayer era su día libre, pero pasó y pidió su premio
+select public.pos_open(:nami, '8901', null, 'P9 a') as oa \gset
+select public.pos_add(:nami, '8901', :oa, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+select public.pos_open(:nami, '8901', null, 'P9 b') as ob \gset
+select public.pos_add(:nami, '8901', :ob, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+select public.pos_open(:nami, '8901', null, 'P9 c') as oc \gset
+select public.pos_add(:nami, '8901', :oc, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
+reset role;
+select public.tienda_entregar(:nami, '8901', :premio, 0, false, '', false) -> 'order_id' as op \gset
+update public.pos_items set created_at = (:'hoy'::date - 3 + time '13:00') at time zone 'America/Caracas' where order_id = :oa;
+update public.pos_items set created_at = (:'hoy'::date - 2 + time '13:00') at time zone 'America/Caracas' where order_id = :ob;
+update public.pos_items set created_at = (:'hoy'::date - 1 + time '13:00') at time zone 'America/Caracas' where order_id = :op;
+update public.pos_orders set opened_at = (:'hoy'::date - 1 + time '13:00') at time zone 'America/Caracas',
+                             closed_at = (:'hoy'::date - 1 + time '13:01') at time zone 'America/Caracas' where id = :op;
+delete from public.mis_logros where employee_id = :nami;
+insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values
+  (:nami, :'hoy'::date - 3, 1, 'fácil', 1), (:nami, :'hoy'::date - 2, 1, 'fácil', 1), (:nami, :'hoy', 1, 'fácil', 1);
+select public.mis_medir(:nami, :'hoy', 'racha', '{"dias": 3, "nivel": 1}') as r \gset
+\echo P9 racha de Nami (3 días de trabajo seguidos con la fácil; ayer solo pidió un premio): :r
+select prueba.ok((:'r'::jsonb ->> 'actual')::int >= 3, 'P9: el día libre en que solo pidió un premio no le corta la racha de 3 días con la misión fácil');
+rollback;
