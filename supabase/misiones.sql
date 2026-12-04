@@ -981,11 +981,19 @@ language sql stable security definer set search_path = public as $$
   group by e.id
   having sum(l.puntos) > 0
 $$;
+-- Cuántos logros ganó cada una (Edgar, 3/12: el total junto a cada nombre del Top maid). Los logros son de logros.sql, que
+-- se instala después: mientras su tabla no exista, null (la tablet no muestra el total)
+create or replace function public.mis_ranking_logros(p_emp bigint) returns int
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return (select count(*)::int from public.log_ganados g where g.employee_id = p_emp);
+exception when undefined_table then return null;
+end $$;
 -- Para la tablet: «yo» marca a quien pregunta
 create or replace function public.mis_ranking(p_fecha date, p_emp bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('puesto', r.puesto, 'nombre', r.nombre, 'puntos', r.puntos, 'yo', r.employee_id = p_emp,
-                                               'estrellas', coalesce(s.total, 0),
+                                               'estrellas', coalesce(s.total, 0), 'logros', public.mis_ranking_logros(r.employee_id),
                                                'corona', public.mis_mejora_ok(r.employee_id, p_fecha, 'corona',
                                                  greatest(public.mis_nivel_de(s.maximo),
                                                           coalesce((select g.nivel from public.mis_estrellas_max g where g.employee_id = r.employee_id), 0))),
@@ -1544,7 +1552,7 @@ end $$;
 
 create or replace function public.mis_estado(p_emp bigint, p_pin text) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare f date := public.mis_hoy(); aj jsonb := public.mis_ajustes(); juega boolean; est jsonb; lim jsonb; niv int; extra_id bigint; cupon boolean;
+declare f date := public.mis_hoy(); aj jsonb := public.mis_ajustes(); juega boolean; est jsonb; lim jsonb; niv int; extra_id bigint; cupon boolean; lg jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   juega := public.mis_juega(p_emp);
@@ -1558,6 +1566,9 @@ begin
   begin perform public.mis_revisar(p_emp, f, false); exception when others then null; end;
   begin perform public.mis_top_revisar(f); exception when others then null; end;
   begin perform public.mis_estrellas_guardar(array[p_emp]); exception when others then null; end;   -- el nivel que se le muestra queda (P6)
+  -- Sus logros (logros.sql): se miden como mucho cada 2 minutos y van los nuevos que su tablet todavía no anunció. Si
+  -- logros.sql no está instalado o algo falla, la tablet sigue igual, sin la sección
+  begin lg := public.log_tablet(p_emp); exception when others then lg := null; end;
   est := public.mis_estrellas(p_emp, f); niv := coalesce((est ->> 'nivel')::int, 0);
   -- Los días que lleva trabajados y los que piden los regalos de los niveles altos (el carnet le avisa cuántos faltan; E3)
   est := est || jsonb_build_object('dias', public.mis_dias_trabajados(p_emp, f), 'dias_mejoras', public.mis_mejoras_dias());
@@ -1613,7 +1624,8 @@ begin
     'campeona', (select jsonb_build_object('mes', t.mes, 'nombre', t.nombre) from public.mis_top_premios t
                  where t.mes = (date_trunc('month', f) - interval '1 month')::date and t.puesto = 1 order by t.nombre limit 1),
     'juegos', jsonb_build_object('activo', coalesce((aj ->> 'juegos')::boolean, true), 'tope_dia', public.jgo_tope(p_emp),
-                                 'ganado_hoy', public.jgo_ganado_hoy(p_emp)));
+                                 'ganado_hoy', public.jgo_ganado_hoy(p_emp)),
+    'logros', lg);
 end $$;
 
 -- La tablet avisa que ya mostró la bienvenida de hoy y las celebraciones
@@ -2226,7 +2238,8 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.jgo_tope(bigint), public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean),
   public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta(),
   public.mis_params_dia(jsonb, date), public.mis_texto_dia(text, jsonb, date),
-  public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int)
+  public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int),
+  public.mis_ranking_logros(bigint)
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)
