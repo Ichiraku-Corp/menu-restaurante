@@ -19,6 +19,15 @@ const FALSO_MIS=`(function(){ var R=window.__R,S=window.__S;
             {id:4,nombre:'Dorayaki',puntos:6,dish_id:25,ventana:'rota',quedan:2},{id:5,nombre:'Milk Tea',puntos:10,dish_id:32,ventana:'premium',bloqueo:'nivel'}],
     estrellas:{total:7,mes:3,nivel:1,nombre:'Debut',siguiente:15,siguiente_nombre:'Idol del local',falta:8,niveles:[5,15,30,60,100],nombres:['Debut','Idol del local','Estrella','Superestrella','Leyenda']},
     mejoras:{bronce:1,nombre:1,ventana:2,plata:3,oro:4,canje:4,gratis:4,animado:5,llavero:5,corona:5,premium:2},compras:[],elegidos:[],vistosCom:[],coronaSakura:false,
+    // Logros (Edgar, 3/12): 3 ganados de 87, uno visible con avance, uno misterioso y los nuevos que anuncia la tablet
+    logros:{ganados:3,total:87,puntos:4,nuevos:[]},logrosVistos:[],logrosPedidos:0,
+    logrosLista:[{n:1,rareza:'comun',puntos:1,misterioso:false,ganado:true,at:'2026-11-24T19:10:00Z',nombre:'Primer bocado',texto:'Una comanda que abriste queda cobrada.'},
+      {n:2,rareza:'comun',puntos:1,misterioso:false,ganado:true,at:'2026-11-24T19:10:00Z',nombre:'Vende tu primer Hokage',texto:'Vende 1 Hokage.'},
+      {n:3,rareza:'comun',puntos:1,misterioso:false,ganado:false,nombre:'¡Itadakimasu!',texto:'Vende 150 ramen.',actual:57,meta:150},
+      {n:5,rareza:'comun',puntos:1,misterioso:true,ganado:false,pista:'Lo dulce también suma.'},
+      {n:38,rareza:'poco',puntos:2,misterioso:true,ganado:true,at:'2026-11-23T20:40:00Z',nombre:'Ronda de ramen',texto:'Una comanda tuya con 5 ramen o más.'},
+      {n:67,rareza:'raro',puntos:3,misterioso:false,ganado:false,nombre:'Noche de ramen',texto:'Vende 30 ramen en un mismo turno.',actual:12,meta:30,mejor:true},
+      {n:93,rareza:'legendario',puntos:5,misterioso:true,ganado:false,pista:'El sombrero de Hokage, una y otra vez.'}],
     comodines:{reglas:{activos:2,semana:3,suman:true},vitrina:3,semana:0,ocupados:0,activos:[],insignias:[],avisos:[],mapa:null,bandera:null,duelos:[],hora_feliz:0,
       companeras:[{id:2,nombre:'Nami'},{id:3,nombre:'Luz'}],
       catalogo:[{id:2,nombre:'Taza de Shibu',texto:'Duplica los puntos de tus misiones de hoy',icono:'☕',efecto:'x2_hoy',nivel:0,puntos:3,dias:1,bloqueo:null,elige:null},
@@ -29,8 +38,11 @@ const FALSO_MIS=`(function(){ var R=window.__R,S=window.__S;
     misiones:M.misiones,nuevos:M.nuevos[e.id]||[],puntos:M.puntos[e.id]||0,fichas:M.fichas[e.id]||0,tienda:M.tienda,
     canjes:M.canjes.filter(function(c){return c.emp===e.id;}),juegos:{activo:true,tope_dia:3,ganado_hoy:0},grupo:'meseras',
     estrellas:M.estrellas,regalo:false,canjes_hoy:M.canjes.filter(function(c){return c.emp===e.id;}).length,canjes_dia:2,premium_nivel:2,mejoras:M.mejoras,comodines:M.comodines,
-    ranking:[{puesto:1,nombre:'Sakura',puntos:34,yo:false,estrellas:12,corona:M.coronaSakura},{puesto:2,nombre:e.name,puntos:20,yo:true,estrellas:7},{puesto:3,nombre:'Hana',puntos:18,yo:false,estrellas:3},{puesto:4,nombre:'Yumi',puntos:9,yo:false,estrellas:1}],
-    premios_top:[10,6,3],campeona:{mes:'2026-10-01',nombre:'Sakura'},top_premio:M.top&&M.topVisto.indexOf(M.top.id)<0?M.top:null}; };
+    ranking:[{puesto:1,nombre:'Sakura',puntos:34,yo:false,estrellas:12,corona:M.coronaSakura,logros:12},{puesto:2,nombre:e.name,puntos:20,yo:true,estrellas:7,logros:3},{puesto:3,nombre:'Hana',puntos:18,yo:false,estrellas:3,logros:5},{puesto:4,nombre:'Yumi',puntos:9,yo:false,estrellas:1,logros:2}],
+    premios_top:[10,6,3],campeona:{mes:'2026-10-01',nombre:'Sakura'},top_premio:M.top&&M.topVisto.indexOf(M.top.id)<0?M.top:null,
+    logros:M.logros?{ganados:M.logros.ganados,total:M.logros.total,puntos:M.logros.puntos,nuevos:M.logros.nuevos.filter(function(x){return M.logrosVistos.indexOf(x.id)<0;})}:null}; };
+  R.log_lista=function(a){ quien(a); M.logrosPedidos++; return {ganados:M.logros.ganados,total:M.logros.total,puntos:M.logros.puntos,grupo:'meseras',lista:M.logrosLista}; };
+  R.log_visto=function(a){ quien(a); M.logrosVistos=M.logrosVistos.concat(a.p_ids); return null; };
   R.mis_top_visto=function(a){ quien(a); M.topVisto.push(a.p_id); return null; };
   // Comodines: comprar (se descuenta y queda activo), elegir el Mapa y marcar los avisos vistos
   R.com_comprar=function(a){ var e=quien(a), k=M.comodines.catalogo.find(function(x){return x.id===a.p_comodin;});
@@ -127,11 +139,11 @@ ok(await p.locator(".shibu-aviso").count()===1&&/Vende 3 artículos de la tienda
 await foto("aviso.png");
 await p.waitForTimeout(5000);
 ok(await p.locator(".shibu-aviso").count()===0,"el aviso se va solo");
-// 3) Mi perfil: pantalla completa con su carnet y las secciones Hoy, Mis ventas, Top maid y Expendedora
+// 3) Mi perfil: pantalla completa con su carnet y las secciones Hoy, Mis ventas, Top maid, Logros (Edgar, 3/12) y Expendedora
 await p.click("#btnShibu");await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(900);
 ok(await p.evaluate(()=>{const d=document.getElementById("perfilDlg").getBoundingClientRect();return d.width>=1270&&d.height>=790;})
-  &&(await p.$$eval("#perfilLado .hub-tab .ht-txt b",l=>l.map(x=>x.textContent))).join(",")==="Hoy,Mis ventas,Top maid,Expendedora,Jugar",
-  "«Mi perfil» cubre la pantalla y tiene sus secciones: Hoy, Mis ventas, Top maid, Expendedora y Jugar");
+  &&(await p.$$eval("#perfilLado .hub-tab .ht-txt b",l=>l.map(x=>x.textContent))).join(",")==="Hoy,Mis ventas,Top maid,Logros,Expendedora,Jugar",
+  "«Mi perfil» cubre la pantalla y tiene sus secciones: Hoy, Mis ventas, Top maid, Logros, Expendedora y Jugar");
 ok(/Mesera/.test(await p.textContent("#perfilLado .carnet"))&&/2\.º del Top maid/.test(await p.textContent("#perfilLado .carnet"))&&/9\s*puntos/.test(await p.textContent("#perfilLado .perfil-saldos"))
   &&/2\s*fichas/.test(await p.textContent("#perfilLado .perfil-saldos")),"el carnet de la maid muestra su nombre, su puesto en el Top maid, sus puntos y sus fichas");
 ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.contains("marco-bronce"))&&/7\s*estrellas/.test(await p.textContent("#perfilLado .carnet-estrellas"))

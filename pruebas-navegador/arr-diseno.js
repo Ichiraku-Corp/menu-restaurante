@@ -3,7 +3,7 @@
 // ventana ancha (d4), «Listo en cocina» sin tapar botones (d7), la caja a pantalla completa (d11), un mismo «× Cerrar» (d14) y
 // el texto chico sobre rosa legible (d15); en Gestión, lo que pide acción arriba (d5) e interruptores grandes (d10).
 // La ventanita del plato (d9) y el PIN de pie (d17) están en recorrido-extras.js. Mi perfil (Edgar, 2/12) en la tablet de pie
-// y el teléfono: la expendedora entera (p1), la tira de secciones con margen (p2), «Cerrar» fuera del carnet (p3), la inicial
+// y el teléfono: la expendedora entera (p1), la tira de secciones con margen (p2; con «Logros», 3/12, son seis), «Cerrar» fuera del carnet (p3), la inicial
 // con aire (p4), los atajos de «Hoy» sin hueco (p5) y el podio legible (p6). Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
@@ -436,13 +436,14 @@ function sembrarMesas() {
           const rq = document.querySelector("#perfilLado .carnet-quien").getBoundingClientRect(), rc = document.querySelector("#perfilLado .carnet").getBoundingClientRect();
           return { aro, nombre: Math.round(rq.left - ra.right - aro), borde: Math.round(Math.min(ra.left - aro - rc.left, ra.top - aro - rc.top)) }; });
         ok(c4.aro && c4.nombre >= 6 && c4.borde >= 4, "p4: " + k + ": la inicial y su aro tienen aire (" + c4.nombre + " px hasta el nombre, " + c4.borde + " px hasta el borde del carnet)");
-        // p2) La tira de secciones: margen a los dos lados; en la tablet caben las cinco enteras; en el teléfono se desliza y
-        // el borde por donde siguen más se desvanece
+        // p2) La tira de secciones: margen a los dos lados; en la tablet caben las seis enteras (con «Logros», Edgar 3/12) sin
+        // encimarse; en el teléfono se desliza y el borde por donde siguen más se desvanece
         const tira = () => f.evaluate(() => { const nav = document.querySelector("#perfilLado .hub-nav"), n = nav.getBoundingClientRect(), L = [...nav.querySelectorAll(".hub-tab")].map((b) => b.getBoundingClientRect());
           return { tabs: L.length, enteras: L.filter((r) => r.left >= Math.max(n.left, 0) - 0.5 && r.right <= Math.min(n.right, innerWidth) + 0.5).length, izq: Math.round(L[0].left),
+            encima: L.some((a, i) => L.some((c, j) => j > i && a.right > c.left + 0.5 && c.right > a.left + 0.5)),
             der: Math.round(innerWidth - L[L.length - 1].right), desliza: nav.scrollWidth > nav.clientWidth + 1, aviso: ["mas-izq", "mas-der"].filter((c) => nav.classList.contains(c)).join(",") }; });
         let c2 = await tira();
-        if (tablet) ok(c2.tabs === 5 && c2.enteras === 5 && !c2.desliza && c2.izq >= 8 && c2.der >= 8, "p2: " + k + ": las cinco secciones caben enteras, con margen a los dos lados (" + JSON.stringify(c2) + ")");
+        if (tablet) ok(c2.tabs === 6 && c2.enteras === 6 && !c2.desliza && !c2.encima && c2.izq >= 8 && c2.der >= 8, "p2: " + k + ": las seis secciones (con Logros) caben enteras, sin encimarse y con margen a los dos lados (" + JSON.stringify(c2) + ")");
         else {
           ok(c2.desliza && c2.izq >= 8 && c2.aviso === "mas-der", "p2: " + k + ": la tira empieza con margen y, como se desliza, se desvanece por la derecha (" + JSON.stringify(c2) + ")");
           await f.evaluate(() => { const n = document.querySelector("#perfilLado .hub-nav"); n.scrollLeft = n.scrollWidth; }); await f.waitForTimeout(300);

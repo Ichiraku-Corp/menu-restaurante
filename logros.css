@@ -1,0 +1,126 @@
+/* Logros de las maids (Edgar, 3/12): el aviso «LOGRO DESBLOQUEADO», la sección «Logros» de Mi perfil y el total de logros
+   en el Top maid. Rarezas: Común plata, Poco común celeste, Raro rosa y Legendario oro (con brillo). */
+.r-comun { --aro:#C9CED8; --aro-t:#EEF0F4; }
+.r-poco { --aro:#2FB2E8; --aro-t:#DDF2FB; }
+.r-raro { --aro:#EA5BA6; --aro-t:#FCE4F1; }
+.r-legendario { --aro:#FFC928; --aro-t:#FFF3C4; }
+
+/* ---- El aviso, como en el video: tarjeta azul noche con borde blanco que entra desde la izquierda con un rebote, la copa
+   dorada (con el aro de su rareza), dos destellos y un brillo que la cruza. Va en la capa de arriba (popover): se ve encima
+   de Mi perfil, del cobro o de cualquier ventana, y no tapa ningún toque. */
+.logro-aviso { position:fixed; inset:auto; top:calc(env(safe-area-inset-top, 0px) + 74px); left:max(14px, env(safe-area-inset-left, 0px));
+  width:auto; max-width:calc(100vw - 28px); height:auto; margin:0; padding:0; border:0; background:transparent; color:#fff; overflow:visible;
+  z-index:2147483000; pointer-events:none; }
+.logro-aviso, .logro-aviso * { pointer-events:none !important; }
+.logro-aviso:not([popover]):not(.abierto) { display:none; }
+.la-tarjeta { position:relative; display:flex; align-items:center; gap:12px; padding:10px 18px 10px 10px; border-radius:16px; background:#1B2D6B;
+  border:2.5px solid #fff; box-shadow:0 6px 0 rgba(27,45,107,.28), 0 12px 26px rgba(10,18,48,.28); overflow:hidden; transform:translateX(-120%); opacity:0; }
+.logro-aviso.ve .la-tarjeta { animation:laEntra .55s cubic-bezier(.2,1.3,.4,1) forwards; }
+.logro-aviso.va .la-tarjeta { animation:laSale .4s ease-in forwards; }
+@keyframes laEntra { from { transform:translateX(-120%); opacity:0; } to { transform:translateX(0); opacity:1; } }
+@keyframes laSale { from { transform:translateX(0); opacity:1; } to { transform:translateX(-120%); opacity:0; } }
+.la-copa { position:relative; display:grid; place-items:center; flex:none; width:48px; height:48px; border-radius:50%; background:#FFC928; color:#1B2D6B;
+  box-shadow:0 0 0 3px var(--aro, #FFC928); }
+.la-copa svg { width:28px; height:28px; }
+.la-txt { display:grid; min-width:0; }
+.la-txt small { font:700 11px/1.2 "Poppins", sans-serif; letter-spacing:.12em; color:#FFC928; }
+.la-txt b { font:800 19px/1.2 "Poppins", sans-serif; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.la-pts { align-self:center; margin-left:6px; padding:2px 9px; border-radius:999px; background:var(--aro, #FFC928); color:#1B2D6B; font:800 13px "Poppins", sans-serif;
+  white-space:nowrap; }
+.la-brillo { position:absolute; top:0; bottom:0; left:-60px; width:38px; background:linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
+  transform:skewX(-18deg); }
+.logro-aviso.ve .la-brillo { animation:laBrillo .9s .6s ease-in-out forwards; }
+.logro-aviso.r-legendario.ve .la-brillo { animation:laBrillo .9s .6s ease-in-out 2 forwards; }
+@keyframes laBrillo { to { left:110%; } }
+.la-chispa { position:absolute; width:12px; height:12px; opacity:0; }
+.la-chispa svg { display:block; width:100%; height:100%; }
+.la-chispa.c1 { left:44px; top:4px; }
+.la-chispa.c2 { left:8px; bottom:4px; }
+.logro-aviso.ve .la-chispa.c1 { animation:laChispa .7s .45s ease-out forwards; }
+.logro-aviso.ve .la-chispa.c2 { animation:laChispa .7s .6s ease-out forwards; }
+@keyframes laChispa { 0% { opacity:0; transform:scale(.2) rotate(0); } 50% { opacity:1; transform:scale(1.1) rotate(45deg); } 100% { opacity:0; transform:scale(.6) rotate(90deg); } }
+.logro-aviso.r-legendario .la-tarjeta { box-shadow:0 6px 0 rgba(27,45,107,.28), 0 0 24px rgba(255,201,40,.75); }
+@media (max-width: 480px) {
+  .logro-aviso { top:calc(env(safe-area-inset-top, 0px) + 64px); left:max(10px, env(safe-area-inset-left, 0px)); max-width:calc(100vw - 20px); }
+  .la-tarjeta { gap:9px; padding:8px 12px 8px 8px; }
+  .la-copa { width:40px; height:40px; } .la-copa svg { width:24px; height:24px; }
+  .la-txt b { font-size:15px; line-height:1.15; white-space:normal; }
+  .la-txt small { font-size:9.5px; }
+  .la-pts { font-size:11px; padding:2px 7px; }
+}
+/* Sin movimiento (pos.css apaga todas las animaciones): aparece y se va de una vez, sin deslizarse, sin brillo ni destellos */
+@media (prefers-reduced-motion: reduce) {
+  .la-tarjeta { transform:none; }
+  .logro-aviso.ve .la-tarjeta { opacity:1; }
+  .logro-aviso.va .la-tarjeta { opacity:0; }
+  .la-brillo, .la-chispa { display:none; }
+}
+
+/* ---- La sección «Logros» de Mi perfil */
+.hub-panel.logros > * { max-width:980px; }
+.lg-resumen { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:14px; margin:0 0 14px; padding:12px 16px; border-radius:18px;
+  background:radial-gradient(rgba(255,255,255,.07) 1.4px, transparent 1.8px) 0 0 / 16px 16px, #1B2D6B; color:#fff; border:2.5px solid var(--ink);
+  box-shadow:4px 5px 0 var(--ink); }
+.lg-copa { display:grid; place-items:center; width:52px; height:52px; border-radius:50%; background:#FFC928; color:#1B2D6B; box-shadow:0 0 0 3px #fff; }
+.lg-copa svg { width:30px; height:30px; }
+.lg-cuenta { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:baseline; column-gap:8px; row-gap:6px; min-width:0; }
+.lg-cuenta > b { font:900 32px/1 "Poppins", sans-serif; font-variant-numeric:tabular-nums; }
+.lg-cuenta > span:not(.lg-barra) { font:700 15px/1.2 "Poppins", sans-serif; color:rgba(255,255,255,.85); }
+.lg-cuenta .lg-barra { grid-column:1 / -1; }
+.lg-barra { display:block; height:10px; border-radius:99px; background:rgba(255,255,255,.18); overflow:hidden; }
+.lg-barra i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg, #FFC928, #EA5BA6); }
+.lg-ganado { display:grid; justify-items:end; text-align:right; }
+.lg-ganado b { font:900 20px/1.1 "Poppins", sans-serif; color:#FFC928; white-space:nowrap; }
+.lg-ganado small { font:600 12px/1.2 "Poppins", sans-serif; color:rgba(255,255,255,.8); }
+.lg-filtros { display:grid; grid-template-columns:repeat(3, max-content); gap:8px; margin:0 0 14px; }
+.lg-filtros button { min-height:42px; margin:0; padding:6px 14px; border-radius:999px; border:2px solid var(--ink); background:#fff; color:var(--ink);
+  font:800 14px/1 "Poppins", sans-serif; box-shadow:2px 3px 0 var(--ink); cursor:pointer; }
+.lg-filtros button span { display:inline-block; min-width:22px; margin-left:4px; padding:2px 6px; border-radius:99px; background:#F1EADF; font-size:12px;
+  font-variant-numeric:tabular-nums; }
+.lg-filtros button[aria-pressed="true"] { background:#1B2D6B; color:#fff; }
+.lg-filtros button[aria-pressed="true"] span { background:#FFC928; color:#1B2D6B; }
+.lg-filtros button:focus-visible { outline:3px solid #EA5BA6; outline-offset:2px; }
+.lg-lista { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap:12px; }
+.lg-card { display:grid; grid-template-columns:44px minmax(0, 1fr); gap:12px; align-items:start; min-width:0; padding:12px 14px 12px 12px; border-radius:16px;
+  border:2px solid var(--ink); border-left:8px solid var(--aro); background:#FFFDF9; box-shadow:3px 4px 0 rgba(27,45,107,.9); }
+.lg-ico { display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:#ECEEF3; color:#A4ABC2; box-shadow:0 0 0 2px #D5D9E3; font:900 22px/1 "Poppins", sans-serif; }
+.lg-ico svg { width:24px; height:24px; }
+.lg-card.ganado { background:#fff; }
+.lg-card.ganado .lg-ico { background:#FFC928; color:#1B2D6B; box-shadow:0 0 0 3px var(--aro), 0 0 0 4.5px var(--ink); }
+.lg-card.ganado.r-legendario { box-shadow:3px 4px 0 rgba(27,45,107,.9), 0 0 0 3px #FFF3C4, 0 0 18px rgba(255,201,40,.55); }
+.lg-card.misterio .lg-ico { background:#1B2D6B; color:#FFC928; box-shadow:0 0 0 2px var(--aro); }
+.lg-txt { display:grid; justify-items:start; gap:3px; min-width:0; }
+.lg-nom { font:800 16px/1.25 "Poppins", sans-serif; color:var(--ink); overflow-wrap:anywhere; }
+.lg-card.misterio .lg-nom { letter-spacing:.2em; }
+.lg-chip { padding:1px 8px; border-radius:999px; background:var(--aro-t); border:1.5px solid var(--aro); font:800 11px/1.3 "Poppins", sans-serif;
+  color:var(--ink); white-space:nowrap; }
+.lg-cond, .lg-pista, .lg-fecha { margin:0; font-size:14px; line-height:1.35; }
+.lg-cond { color:var(--ink); }
+.lg-pista { color:var(--muted); font-style:italic; }
+.lg-pista span { font-style:normal; font-weight:800; color:var(--ink); }
+.lg-card:not(.ganado):not(.misterio) .lg-cond { color:#3E4A78; }
+.lg-avance { display:grid; gap:3px; width:100%; margin-top:2px; }
+.lg-avance .lg-barra { height:8px; background:#ECE4D9; border:1.5px solid var(--ink); }
+.lg-avance small { font:700 12px/1.2 "Poppins", sans-serif; color:var(--muted); font-variant-numeric:tabular-nums; }
+.lg-fecha { font-size:12.5px; font-weight:800; color:#22784A; }
+.lg-nada { max-width:none; }
+@media (max-width: 760px) {
+  .lg-resumen { grid-template-columns:auto minmax(0, 1fr); gap:10px 12px; padding:10px 12px; }
+  .lg-copa { width:44px; height:44px; } .lg-copa svg { width:26px; height:26px; }
+  .lg-cuenta > b { font-size:28px; }
+  .lg-ganado { grid-column:1 / -1; grid-template-columns:auto 1fr; justify-items:start; align-items:baseline; gap:6px; text-align:left; }
+  .lg-ganado b { font-size:17px; }
+  .lg-filtros { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
+  .lg-filtros button { padding:6px 4px; font-size:13px; white-space:nowrap; }
+  .lg-filtros button span { min-width:0; margin-left:2px; padding:2px 5px; font-size:11.5px; }
+  .lg-lista { gap:10px; }
+  .lg-card { padding:10px 12px 10px 10px; grid-template-columns:40px minmax(0, 1fr); gap:10px; }
+  .lg-ico { width:40px; height:40px; } .lg-ico svg { width:22px; height:22px; }
+  .lg-nom { font-size:15px; }
+}
+
+/* ---- El total de logros en el Top maid: una placa en el pedestal y una copa chica en la lista */
+.ol-logros text { font:900 16.5px/1 "Poppins", sans-serif; fill:#fff; letter-spacing:.02em; font-variant-numeric:tabular-nums; }
+.olimpo-resto .ol-lg { display:inline-flex; align-items:center; gap:3px; margin-left:2px; padding:1px 7px 1px 4px; border-radius:99px; background:#1B2D6B; color:#fff;
+  font-style:normal; font-size:12.5px; vertical-align:1px; }
+.olimpo-resto .ol-copa { width:13px; height:13px; color:#FFC928; }

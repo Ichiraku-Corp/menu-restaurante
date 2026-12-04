@@ -518,6 +518,14 @@
   .hub-panel.tienda { overflow:hidden; }
   .hub-vm { height:100%; }
 }
+/* Edgar, 3/12: con «Logros» la tira de la tablet de pie tiene seis botones. Para que quepan enteros y con margen (también con
+   las letras de la CI, un 5 % más anchas), cada uno lleva el ícono arriba y el nombre abajo, como en la barra de la tablet
+   acostada; en el teléfono la tira sigue deslizándose como antes */
+@media (min-width: 600px) and (max-width: 760px) and (orientation: portrait) {
+  .hub-tab { grid-template-columns:minmax(0, 1fr); justify-items:center; align-content:center; gap:2px; min-height:54px; padding:5px 4px; }
+  .hub-tab .ic { width:20px; height:20px; }
+  .ht-txt b { font-size:13.5px; line-height:1.2; }
+}
 /* Auditoría 30/11, E7: «2.ª (EMPATE)» en el escalón de las empatadas del Top maid */
 .ol-num.empate { fill:#6B5E4A; stroke-width:0; letter-spacing:.04em; }
 /* Auditoría 30/11, E15: la línea fija de la cajera en el Top maid */

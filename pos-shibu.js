@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- Misiones de Shibu (pedido de Edgar, 24/11)
 // Shibu, el jefe, recibe a la maid la primera vez del día con sus 3 misiones y celebra cada misión cumplida.
 // «Mi perfil» (botón de la barra de arriba) es una pantalla completa con su carnet y las secciones Hoy, Mis ventas,
-// Top maid y Expendedora, más «Jugar». En la expendedora la maid compra con sus puntos y el premio sale a cocina de una
+// Top maid, Logros (pos-logros.js) y Expendedora, más «Jugar». En la expendedora la maid compra con sus puntos y el premio sale a cocina de una
 // vez (queda en el cierre de caja).
 // Todo lo decide la base (mis_estado, tienda_canjear): la tablet solo muestra. Las frases salen de data/shibu.json.
 // Mejoras que eligió Edgar: el sello de Shibu cae sobre la misión cumplida, los puntos vuelan a la chapita de arriba,
@@ -87,6 +87,7 @@ function shibuSalir() {
   var box = $("shibuAvisos"); if (box) box.innerHTML = "";
   // Lo de una maid no lo ve la siguiente que entra
   HUB.ventas = null; HUB.ventasAt = 0; HUB.ventasErr = ""; HUB.pidiendo = null; HUB.firma = ""; HUB.firmaLado = "";
+  if (typeof logrosSalir === "function") logrosSalir();
   if ($("perfilLado")) $("perfilLado").innerHTML = "";
   ["shibuDlg", "perfilDlg"].forEach(function (id) { var d = $(id); if (d && d.open) d.close(); });
 }
@@ -122,6 +123,7 @@ function shibuPoll(alEntrar) {
     }
     shibuChip(); shibuBadge();
     if (!e || !e.juega) return;
+    if (typeof logrosLlegan === "function") logrosLlegan(e);   // los logros nuevos: «LOGRO DESBLOQUEADO» en su tablet
     if (alEntrar && !e.saludo_hoy && !SHIBU.saludado) shibuCuandoLibre(shibuBienvenida);
     else if ((e.nuevos || []).length || shibuTopPendiente(e)) shibuCuandoLibre(shibuSiguiente);
     shibuHubAlDia();
@@ -486,9 +488,12 @@ var HUB_IC = {
   ventas: '<path d="M4 20h16"/><rect x="5.5" y="12" width="3" height="5" rx="1"/><rect x="10.5" y="8" width="3" height="9" rx="1"/><rect x="15.5" y="4.5" width="3" height="12.5" rx="1"/>',
   top: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.2a2.8 2.8 0 0 0 3 3.6M16 6h2.8a2.8 2.8 0 0 1-3 3.6M12 13v4M8.5 21h7M10 17h4v4h-4z"/>',
   tienda: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8 6.5h5M8 9.5h5M8 12.5h5M16 6.5v6M8.5 17.5h7"/>',
+  logros: '<path d="M8.5 2.5h7l-2 6.2M8.5 2.5l2.4 6.2"/><circle cx="12" cy="15" r="6.2"/><path d="M12 11.6l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
   jugar: '<rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4M15.2 11.6h.01M17.8 13.6h.01"/>'
 };
-var HUB_TABS = [{ id: "hoy", txt: "Hoy" }, { id: "ventas", txt: "Mis ventas" }, { id: "top", txt: "Top maid" }, { id: "tienda", txt: "Expendedora" }];
+// Logros (Edgar, 3/12) va después del Top maid; solo sale si la base manda los logros (logros.sql instalado y encendido)
+var HUB_TABS = [{ id: "hoy", txt: "Hoy" }, { id: "ventas", txt: "Mis ventas" }, { id: "top", txt: "Top maid" }, { id: "logros", txt: "Logros" },
+                { id: "tienda", txt: "Expendedora" }];
 function shibuIc(d) {
   return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
 }
@@ -508,6 +513,7 @@ function shibuPerfil(tab) {
   if (!d.open) d.showModal();
   rpc("mis_estado").then(function (e) { if (!shibuVigente(ses)) return; SHIBU.est = e; shibuChip(); if (d.open) shibuHubAlDia(); }).catch(function () {});
   shibuVentasPide(true);
+  if (HUB.tab === "logros" && typeof logrosPide === "function") logrosPide(false);
 }
 function shibuPerfilDibuja() { shibuHubLado(); shibuHubPanel(false); }
 // Lo nuevo de la base (cada 30 s o al abrir): el carnet siempre; la sección, solo si cambió algo (la máquina no se reinicia)
@@ -523,6 +529,7 @@ function shibuHubVe(tab) {
   HUB.tab = tab; HUB.firma = "";
   shibuHubLado(); shibuHubPanel(false);
   if (tab === "ventas") shibuVentasPide(false);
+  if (tab === "logros" && typeof logrosPide === "function") logrosPide(false);
   // Con teclado, el foco sigue en la sección elegida (al tocar con el dedo no queda el anillo)
   var b = document.querySelector('#perfilLado [data-hub="' + tab + '"]'); if (b && HUB.teclado) b.focus();
 }
@@ -548,11 +555,12 @@ function shibuHubLado() {
   var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0, fch = e.fichas || 0;
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false, v = HUB.ventas;
   var info = { hoy: "★ " + hechas + "/" + m.length, ventas: v && v.hoy ? ref(v.hoy.monto) + " hoy" : "", top: mio ? mio.puesto + ".º del mes" : "",
-               tienda: shibuS(pts, "punto", "puntos") };
+               logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "punto", "puntos") };
+  var tabs = HUB_TABS.filter(function (t) { return t.id !== "logros" || (e.logros && typeof logrosPanel === "function"); });
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
   var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, fch, info, HUB.tab, hayJuegos, es.total, es.mes, es.nivel, e.mejoras,
-                              (e.comodines || {}).insignias, es.dias, es.dias_mejoras]);
+                              (e.comodines || {}).insignias, es.dias, es.dias_mejoras, tabs.length]);
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
   $("perfilLado").innerHTML =
@@ -565,7 +573,7 @@ function shibuHubLado() {
         '<span class="fch"><i class="jgo-moneda" aria-hidden="true"></i><b>' + fch + "</b> ficha" + (fch === 1 ? "" : "s") + "</span></div>" +
       shibuEstrellasCarnet(es) + shibuInsigniasHtml(e) +
     "</div>" +
-    '<nav class="hub-nav" aria-label="Secciones de mi perfil">' + HUB_TABS.map(function (t) {
+    '<nav class="hub-nav" aria-label="Secciones de mi perfil">' + tabs.map(function (t) {
       var on = HUB.tab === t.id;
       return '<button type="button" class="hub-tab' + (on ? " on" : "") + '" data-hub="' + t.id + '"' + (on ? ' aria-current="page"' : "") + ">" +
         shibuIc(HUB_IC[t.id]) + '<span class="ht-txt"><b>' + t.txt + "</b><small>" + esc(info[t.id]) + "</small></span></button>";
@@ -637,7 +645,8 @@ function shibuHubPanel(soloSiCambio) {
   var tab = HUB.tab;
   var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, e.fichas, (e.juegos || {}).activo, e.comodines])
     : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top])
-    : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas : "");
+    : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
+    : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma() : "");
   if (soloSiCambio && firma === HUB.firma) return;
   HUB.firma = firma;
   var y = soloSiCambio ? p.scrollTop : 0;
@@ -648,7 +657,8 @@ function shibuHubPanel(soloSiCambio) {
     p.scrollTop = 0;
     return;
   }
-  p.innerHTML = tab === "hoy" ? shibuHubHoy(e) : tab === "ventas" ? shibuHubVentas() : shibuHubTop(e);
+  if (tab === "logros" && !(e.logros && typeof logrosPanel === "function")) { HUB.tab = tab = "hoy"; p.className = "hub-panel hoy"; }   // (la base dejó de mandar los logros)
+  p.innerHTML = tab === "hoy" ? shibuHubHoy(e) : tab === "ventas" ? shibuHubVentas() : tab === "logros" ? logrosPanel() : shibuHubTop(e);
   p.scrollTop = y;
   if (tab === "hoy") shibuLlena(p);
   if (tab === "top") { shibuOlimpoAjusta(p); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { shibuOlimpoAjusta(p); }); }
@@ -908,7 +918,9 @@ function shibuOlimpo(e) {
   var premios = e.premios_top || [10, 6, 3];
   var s = '<svg class="olimpo" viewBox="0 0 720 440" role="img" aria-label="' + esc("Top maid de " + mes + ". " + [1, 2, 3].filter(function (p) { return lugar[p]; }).map(function (p) {
     var g = lugar[p];
-    return p + ".ª" + (g.length > 1 ? " (empate) " : " ") + g.map(function (x) { return x.nombre; }).join(" y ") + " con " + g[0].puntos + " puntos";
+    var lg = g.every(function (x) { return x.logros != null; });
+    return p + ".ª" + (g.length > 1 ? " (empate) " : " ") + g.map(function (x) { return x.nombre; }).join(" y ") + " con " + g[0].puntos + " puntos" +
+      (lg ? (g.length > 1 ? " (" + g.map(function (x) { return x.logros; }).join(" y ") + " logros)" : " y " + shibuS(g[0].logros, "logro", "logros")) : "");
   }).join("; ")) + '">' + shibuDefs(k) +
     '<rect width="720" height="440" fill="url(#cielo' + k + ')"/>' + shibuRayos(360, 186, 230, k) +
     // Nubes del Olimpo
@@ -954,6 +966,9 @@ function shibuOlimpo(e) {
     s += shibuPedestal(cx, pe[0], pe[1], pe[2], k);
     if (q) {
       s += '<g class="ol-estatua e' + p + '">' + shibuTaiG(cx - tw / 2, ty, b.tai, metal, k, p === 1) + "</g>";
+      // Edgar, 3/12: el total de logros de cada una, en una placa sobre su pedestal (con empate, el de las dos primeras)
+      var lgs = g.filter(function (y) { return y.logros != null; }).slice(0, 2).map(function (y) { return y.logros; });
+      if (lgs.length) s += shibuOlLogros(cx, pe[0] + pe[2] - 13, lgs.join(" · "));
       if (g.some(function (y) { return y.yo; })) s += '<g class="ol-tu"><rect x="' + (cx - 19) + '" y="' + (ty - 26) + '" width="38" height="18" rx="9" fill="#EA5BA6" stroke="' + t + '" stroke-width="2"/>' +
         '<text x="' + cx + '" y="' + (ty - 13) + '" text-anchor="middle">TÚ</text></g>';
     } else s += '<text class="ol-vacio" x="' + cx + '" y="' + (pe[0] - 8) + '" text-anchor="middle">?</text>';
@@ -965,15 +980,28 @@ function shibuOlimpo(e) {
   if (!r.length) h += '<p class="olimpo-nota">Todavía nadie suma puntos de misiones este mes: la primera se lleva el taiyaki de oro.</p>';
   if (resto.length) h += '<ol class="olimpo-resto">' + resto.map(function (x) {
     return '<li class="' + (x.yo ? "yo" : "") + '"><em>' + x.puesto + ".º</em><b>" + (x.corona ? "👑 " : "") + esc(x.nombre) + (x.yo ? " <small>(tú)</small>" : "") + "</b><span>" + x.puntos + " pts" +
-      (x.estrellas != null ? " · ⭐" + x.estrellas : "") + "</span></li>";
+      (x.estrellas != null ? " · ⭐" + x.estrellas : "") +
+      (x.logros != null ? ' · <i class="ol-lg">' + shibuCopaMini() + x.logros + '<span class="hub-oculto"> ' + (x.logros === 1 ? "logro" : "logros") + "</span></i>" : "") + "</span></li>";
   }).join("") + "</ol>";
   var yo = r.filter(function (x) { return x.yo; })[0];
   if (!yo && e.grupo === "meseras") h += '<p class="olimpo-nota">Tú todavía no sumas puntos de misiones este mes.</p>';
   if (e.campeona && e.campeona.nombre) h += '<p class="olimpo-campeona">Top maid de ' + esc(shibuMes(e.campeona.mes)) + ": <b>" + esc(e.campeona.nombre) + "</b></p>";
   h += '<p class="olimpo-nota">Al cerrar el mes, la 1.ª gana +' + premios[0] + ", la 2.ª +" + premios[1] + " y la 3.ª +" + premios[2] +
     " puntos para la tienda; si empatan, cada una cobra el premio de su puesto. Cuentan los puntos de las misiones del día" +
-    " (no los de los juegos ni los de las misiones extra de las cartas).</p>";
+    " (no los de los juegos ni los de las misiones extra de las cartas)." +
+    (r.some(function (x) { return x.logros != null; }) ? " La copa azul es cuántos logros tiene cada una." : "") + "</p>";
   return h + "</section>";
+}
+// La placa con los logros de una maid en el podio: azul noche, con la copa dorada del aviso de logros y el número en blanco
+var SHIBU_COPA = "M4 2h8v1h2v3h-1v1h-1v1h-1v1H9v2h2v2H5v-2h2V9H5V8H4V7H3V6H2V3h2zm-1 2v1h1v1h1V4zm8 0v2h1V5h1V4z";
+function shibuOlLogros(cx, cy, txt) {
+  var w = Math.round(String(txt).length * 10.4) + 38, x = cx - w / 2;
+  return '<g class="ol-logros"><rect x="' + x.toFixed(1) + '" y="' + (cy - 12) + '" width="' + w + '" height="24" rx="12" fill="#1B2D6B" stroke="#fff" stroke-width="2"/>' +
+    '<g transform="translate(' + (x + 8).toFixed(1) + " " + (cy - 7.5) + ') scale(.9375)"><path fill="#FFC928" d="' + SHIBU_COPA + '"/></g>' +
+    '<text x="' + (x + 28).toFixed(1) + '" y="' + (cy + 6) + '">' + esc(txt) + "</text></g>";
+}
+function shibuCopaMini() {
+  return '<svg class="ol-copa" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="' + SHIBU_COPA + '"/></svg>';
 }
 // La estatua sola (para la celebración del premio del mes)
 function shibuEstatua(puesto) {
