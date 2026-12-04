@@ -18,7 +18,10 @@ de caja**. La factura fiscal se hace a mano hasta que llegue la factura electró
 - **Por cobrar:** todas las mesas abiertas con lo que falta, cuáles **pidieron la cuenta** (precuenta
   impresa) y cuáles abonaron.
 - **Dividir la cuenta:** en el cobro, «Dividir cuenta» entre N personas; cada una paga con su método
-  («Cobrar solo esta parte») y la mesa sigue abierta hasta completar. Una cuenta con abonos no se puede anular.
+  («Cobrar solo esta parte») y la mesa sigue abierta hasta completar. Si una persona paga su parte con un billete
+  grande, recibe su vuelto y la mesa sigue abierta con lo de las demás. Una cuenta con abonos no se puede anular.
+- **Toda la mesa es de quien la abrió** (ventas, misiones, «Mis ventas» y Tops), aunque otra anote platos. «Pasar», junto
+  a «Abrió…» (solo en mesas), la pasa a otra mesera; lo puede hacer quien la tiene o quien cobra, y queda en el registro.
 - **Agotados:** Caja → «Platos agotados»; desaparecen de la carta y nadie puede pedirlos.
 - **Conteo de inventario:** Caja → «Conteo de inventario» (lo contado reemplaza el stock del sistema).
 - Cada persona entra con **su PIN**; todas pueden tomar pedidos y cobrar. Todo queda registrado con su nombre.
@@ -29,9 +32,14 @@ de caja**. La factura fiscal se hace a mano hasta que llegue la factura electró
   mezclados como haga falta. Las divisas cuentan 1 a 1 con el precio Ref; los bolívares a la **tasa
   del euro BCV** del día. El vuelto se da en $ o en Bs.
 - **Servicio 10 %** solo en mesa (no en para llevar).
-- **Caja:** se abre con el fondo en efectivo y se cierra escribiendo lo contado por método. El cierre
-  se imprime con diferencias, anulaciones y descuentos, y las ventas pasan solas a **Gestión → Ventas**
-  y al **inventario**.
+- **Caja:** se abre con el fondo en efectivo y se cierra escribiendo lo contado por método. No se cierra sin
+  contar **efectivo $, efectivo Bs, punto débito y pago móvil** (0 vale, vacío no). El cierre se imprime con
+  diferencias, anulaciones y descuentos, y las ventas pasan solas a **Gestión → Ventas** y al **inventario**.
+  Lo cobrado antes de las 6 a. m. es del **día del turno**.
+- **Salida · adelanto de sueldo** (Caja → Herramientas): se elige a la persona; sale de la gaveta y queda en su
+  cuenta para descontárselo. No cuenta como gasto.
+- **Logros de las maids** (desde el 3/12): en «Mi perfil» → «Logros». Cada uno se gana una vez y da puntos de la
+  máquina (Común 1, Poco común 2, Raro 3, Legendario 5); al ganarlo sale el aviso «LOGRO DESBLOQUEADO» en su tablet.
 - **Cierre por correo:** al cerrar caja, el puente envía un reporte detallado (métodos y arqueo, áreas,
   meseras, horas, platos, anulaciones, descuentos y cada pedido) a los correos de Gestión → Ventas →
   Ajustes. Necesita en `config.json` una cuenta de Gmail con **contraseña de aplicación** (`correo`).
