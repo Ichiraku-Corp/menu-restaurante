@@ -173,6 +173,13 @@ from generate_series(1, 6) k;
 -- y una de antes del inicio
 insert into public.pos_sessions (opened_at, opened_by, closed_at, closed_by, status, blind_count, blind_expected)
 values (:'desde'::timestamptz - interval '9 hours', :sol, :'desde'::timestamptz - interval '1 hour', :sol, 'cerrada', '{"efectivo_usd": 1, "efectivo_bs": 0}', '{"efectivo_usd": 1, "efectivo_bs": 0}');
+-- cada una con su cobro (una caja vacía no cuenta como cierre: arreglo del finde, 99-arr-finde.sql F3)
+with s as (select id, closed_at, row_number() over (order by id) as k from public.pos_sessions where closed_by = :sol and status = 'cerrada'),
+     o as (insert into public.pos_orders (kind, status, opened_by, opened_at, closed_by, closed_at)
+           select 'llevar', 'cobrada', :sol, s.closed_at - interval '2 hours', :sol, s.closed_at - interval '1 hour' from s order by s.k returning id),
+     ok as (select id, row_number() over (order by id) as k from o)
+insert into public.pos_payments (order_id, method, currency, amount, amount_ref, created_by, created_at, session_id)
+select ok.id, 'efectivo_usd', 'REF', 10, 10, :sol, s.closed_at - interval '1 hour', s.id from ok join s using (k);
 select prueba.ok(prueba.lg_lleva(:sol, 29) = '[6, 10]'::jsonb and prueba.lg_lleva(:sol, 87) = '[0, 15]'::jsonb,
   'caja: 6 cierres desde el inicio; con $0,30 y Bs 50 (Ref 0,50) de diferencia ninguno queda «al céntimo»');
 select public.log_revisar(:sol) \gset x_

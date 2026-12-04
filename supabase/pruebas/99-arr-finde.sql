@@ -1,0 +1,125 @@
+-- Arreglos de la auditoría del fin de semana (3/12 en la noche, antes del 4–6/12). Todo en una transacción que se deshace.
+--   F1 un plato agotado un rato no sale de «la carta» de los logros («Maratón de ramen», «Carta completa»…): se cuentan los
+--      disponibles y los que se vendieron en los últimos 14 días
+--   F2 «Mano amiga» (mesas de compañeras) no cuenta una mesa que fue suya y se pasó, ni una que pasó ella
+--   F3 abrir y cerrar una caja vacía no cuenta para los logros de caja («Diez cierres», «Caja zen»…)
+\set ON_ERROR_STOP 1
+\set QUIET 1
+begin;
+insert into public.staff (email, role) values ('tablet@prueba.test', 'sala') on conflict do nothing;
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
+  ('Mei Finde', 'Maid', false, extensions.crypt('7101', extensions.gen_salt('bf'))),
+  ('Nami Finde', 'Maid', true, extensions.crypt('7102', extensions.gen_salt('bf'))),
+  ('Sol Finde', 'Caja', true, extensions.crypt('7103', extensions.gen_salt('bf')));
+select (select id from public.employees where name = 'Mei Finde') mei, (select id from public.employees where name = 'Nami Finde') nami,
+       (select id from public.employees where name = 'Sol Finde') sol, public.mis_hoy() hoy,
+       (select id from public.dishes where name = 'Teuchi') teuchi, (select id from public.dishes where name = 'Refresco') refresco,
+       (select id from public.log_catalogo where nombre = 'Caja zen') caja_zen \gset
+update public.employees set juega_misiones = true where id = :sol;
+update public.pos_kv set value = value || jsonb_build_object('desde', public.mis_turno_ini(:'hoy'::date - 3)) where key = 'logros';
+select (select id from public.pos_tables where area = 'Tokio' order by number limit 1) tokio1,
+       (select id from public.pos_tables where area = 'Tokio' order by number offset 1 limit 1) tokio2,
+       (select id from public.pos_tables where area = 'Edo' order by number limit 1) edo1 \gset
+
+-- Una comanda cobrada a mano (sin cobro ni misiones), como en 99-logros.sql
+create or replace function prueba.fi_comanda(p_emp bigint, p_at timestamptz, p_platos text[]) returns bigint
+language plpgsql as $$
+declare oid bigint;
+begin
+  insert into public.pos_orders (kind, status, opened_by, opened_at, closed_by, closed_at)
+  values ('llevar', 'cobrada', p_emp, p_at - interval '30 minutes', p_emp, p_at) returning id into oid;
+  insert into public.pos_items (order_id, dish_id, name, variant, qty, unit_price, status, created_by, created_at, sent_at)
+  select oid, d.id, d.name, '', 1, 10, 'enviado', p_emp, p_at - interval '20 minutes', p_at - interval '20 minutes'
+  from public.dishes d where d.name = any (p_platos);
+  return oid;
+end $$;
+create or replace function prueba.fi_hora(p_dia date, p_min int default 0) returns timestamptz language sql as $$
+  select public.mis_turno_ini(p_dia) + interval '10 hours' + make_interval(mins => p_min) $$;
+
+-- F1 ---------------------------------------------------------------------------------------------------------------------
+-- Hace 2 días Nami vendió 4 ramen; hoy Mei vende otros 4. Los 9 ramen de la carta están disponibles.
+select prueba.fi_comanda(:nami, prueba.fi_hora(:'hoy'::date - 2), array['Rengoku', 'Teuchi', 'Tonkotsu', 'Chilly D Ace']) is null;
+select prueba.fi_comanda(:mei, prueba.fi_hora(:'hoy'::date, -60), array['Hokage', 'Kakashi', 'Luffy', 'Sanji']) is null;
+select prueba.ok(public.log_medir(:mei) -> '76' = '[4, 9]'::jsonb, 'F1 «Maratón de ramen» pide los 9 ramen de la carta (lleva 4)');
+-- Sábado en la noche se agotan los otros 5 ramen: los 4 que se vendieron hace poco siguen en la carta; el que nadie vendió
+-- en 14 días (Kisame) sale
+update public.dishes set available = false where name in ('Kisame', 'Rengoku', 'Teuchi', 'Tonkotsu', 'Chilly D Ace');
+select prueba.ok(public.log_medir(:mei) -> '76' = '[4, 8]'::jsonb, 'F1 con 5 ramen agotados sigue pidiendo los que se venden (8), no solo los 4 disponibles');
+select public.log_revisar(:mei) is null;
+select prueba.ok(not exists (select 1 from public.log_ganados where employee_id = :mei and logro_id = 76),
+                 'F1 vender los 4 ramen disponibles no da «Maratón de ramen»');
+update public.dishes set available = true where name in ('Kisame', 'Rengoku', 'Teuchi', 'Tonkotsu', 'Chilly D Ace');
+
+-- F2 ---------------------------------------------------------------------------------------------------------------------
+-- (la caja abierta para cobrar: si otra prueba ya la dejó abierta, se usa esa)
+select not exists (select 1 from public.pos_sessions where status = 'abierta') hay_que_abrir \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) is null;
+\if :hay_que_abrir
+select public.pos_cash_open(:sol, '7103', 0, 0) is null;
+\endif
+-- (a) Mei abre una mesa, anota y se la pasa a Nami («era para ella»); Nami la cobra
+select public.pos_open(:mei, '7101', :tokio1, null) as o1 \gset
+select public.pos_add(:mei, '7101', :o1, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Peq', 'qty', 1))) is null;
+select public.pos_send(:mei, '7101', :o1) is null;
+select public.pos_pasar_mesa(:mei, '7101', :o1, :nami) is null;
+reset role;
+select total as t1 from public.pos_totals(:o1) \gset
+set role authenticated;
+select public.pos_pay(:nami, '7102', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t1, 'device', 'Caja')), 'REF', false, false) is null;
+-- (b) Mei abre otra mesa y anota; la cajera se la pasa a Nami (Mei se fue); Nami la cobra
+select public.pos_open(:mei, '7101', :tokio2, null) as o3 \gset
+select public.pos_add(:mei, '7101', :o3, jsonb_build_array(jsonb_build_object('dish_id', :refresco, 'variant', 'Lata', 'qty', 1))) is null;
+select public.pos_send(:mei, '7101', :o3) is null;
+select public.pos_pasar_mesa(:sol, '7103', :o3, :nami) is null;
+reset role;
+select total as t3 from public.pos_totals(:o3) \gset
+set role authenticated;
+select public.pos_pay(:nami, '7102', :o3, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t3, 'device', 'Caja')), 'REF', false, false) is null;
+reset role;
+select prueba.ok(public.log_medir(:mei) -> '21' = '[0, 10]'::jsonb, 'F2 las mesas que fueron de Mei y se pasaron no son «mesas de compañeras»');
+select prueba.ok((select bool_and((detail ->> 'de_id')::bigint = :mei and (detail ->> 'a_id')::bigint = :nami) from public.pos_log
+                  where action = 'pasar_mesa' and order_id in (:o1, :o3)), 'F2 el registro de «Pasar» guarda de quién a quién (ids)');
+-- (c) Nami abre su mesa y Mei le ayuda anotando un refresco: esa sí cuenta
+set role authenticated;
+select public.pos_open(:nami, '7102', :edo1, null) as o2 \gset
+select public.pos_add(:mei, '7101', :o2, jsonb_build_array(jsonb_build_object('dish_id', :refresco, 'variant', 'Lata', 'qty', 1))) is null;
+select public.pos_send(:nami, '7102', :o2) is null;
+reset role;
+select total as t2 from public.pos_totals(:o2) \gset
+set role authenticated;
+select public.pos_pay(:nami, '7102', :o2, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t2, 'device', 'Caja')), 'REF', false, false) is null;
+reset role;
+select prueba.ok(public.log_medir(:mei) -> '21' = '[1, 10]'::jsonb, 'F2 anotar en la mesa de una compañera sí cuenta para «Mano amiga»');
+
+-- F3 ---------------------------------------------------------------------------------------------------------------------
+-- Sin nada abierto y los logros contando desde hace un minuto: la cajera abre y cierra 5 cajas vacías
+update public.pos_orders set status = 'anulada' where status = 'abierta';
+update public.pos_sessions set status = 'cerrada', closed_at = now() - interval '1 hour' where status = 'abierta';
+update public.pos_kv set value = value || jsonb_build_object('desde', now() - interval '1 minute') where key = 'logros';
+set role authenticated;
+select public.pos_cash_open(:sol, '7103', 0, 0) is null; select public.pos_cash_close(:sol, '7103', prueba.conteo(), '') is null;
+select public.pos_cash_open(:sol, '7103', 0, 0) is null; select public.pos_cash_close(:sol, '7103', prueba.conteo(), '') is null;
+select public.pos_cash_open(:sol, '7103', 0, 0) is null; select public.pos_cash_close(:sol, '7103', prueba.conteo(), '') is null;
+select public.pos_cash_open(:sol, '7103', 0, 0) is null; select public.pos_cash_close(:sol, '7103', prueba.conteo(), '') is null;
+select public.pos_cash_open(:sol, '7103', 0, 0) is null; select public.pos_cash_close(:sol, '7103', prueba.conteo(), '') is null;
+reset role;
+select prueba.ok(public.log_medir(:sol) -> '29' = '[0, 10]'::jsonb, 'F3 cinco cajas vacías no son cierres para los logros');
+select public.log_revisar(:sol) is null;
+select prueba.ok(not exists (select 1 from public.log_ganados where employee_id = :sol and logro_id = :caja_zen),
+                 'F3 cajas vacías no dan «Caja zen»');
+-- Una caja con un cobro sí cuenta
+set role authenticated;
+select public.pos_cash_open(:sol, '7103', 0, 0) is null;
+select public.pos_open(:sol, '7103', null, 'Para llevar') as o4 \gset
+select public.pos_add(:sol, '7103', :o4, jsonb_build_array(jsonb_build_object('dish_id', :refresco, 'variant', 'Lata', 'qty', 1))) is null;
+select public.pos_send(:sol, '7103', :o4) is null;
+reset role;
+select total as t4 from public.pos_totals(:o4) \gset
+set role authenticated;
+select public.pos_pay(:sol, '7103', :o4, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t4, 'device', 'Caja')), 'REF', false, false) is null;
+select public.pos_cash_close(:sol, '7103', prueba.conteo(jsonb_build_object('efectivo_usd', :t4)), '') is null;
+reset role;
+select prueba.ok(public.log_medir(:sol) -> '29' = '[1, 10]'::jsonb, 'F3 una caja con cobros sí cuenta como cierre');
+select set_config('request.jwt.claims', '', false) is null;
+rollback;

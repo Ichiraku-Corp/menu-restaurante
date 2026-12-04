@@ -1270,8 +1270,11 @@ begin
   if o.opened_by = p_a then return; end if;
   update public.pos_orders set opened_by = p_a where id = p_order;
   insert into public.pos_log (employee_id, action, order_id, detail)
-  values (p_emp, 'pasar_mesa', p_order, jsonb_build_object('de', public.pos_emp_name(o.opened_by), 'a', public.pos_emp_name(p_a)));
+  values (p_emp, 'pasar_mesa', p_order, jsonb_build_object('de', public.pos_emp_name(o.opened_by), 'a', public.pos_emp_name(p_a),
+                                                           'de_id', o.opened_by, 'a_id', p_a));
 end $$;
+-- Para saber rápido qué mesas se pasaron (los logros de «mesas de compañeras» no cuentan las que fueron suyas)
+create index if not exists pos_log_pasar on public.pos_log (order_id) where action = 'pasar_mesa';
 
 create or replace function public.pos_bill_text(p_order bigint, p_title text) returns text
 language sql stable security definer set search_path = public as $$

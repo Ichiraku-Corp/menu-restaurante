@@ -288,9 +288,13 @@ begin
            -- lo vendido por plato, y por plato y día de turno (se cuentan una vez y cada logro lee de aquí)
            vp as materialized (select v.cat, v.nombre, v.gr, sum(v.qty) as q from v group by 1, 2, 3),
            vd as materialized (select v.fecha, v.cat, v.nombre, v.gr, sum(v.qty) as q from v group by 1, 2, 3, 4),
-           -- la carta de hoy (los platos disponibles), para «de cada plato de la carta»
+           -- la carta, para «de cada plato de la carta»: los platos disponibles y los que se vendieron en los últimos 14 días
+           -- aunque ahora estén agotados (un plato agotado un rato no sale de la carta ni deja ganar el logro con menos platos)
            carta as (select k.name as cat, d.name as nombre from public.dishes d join public.categories k on k.id = d.category_id
-                     where d.available and not coalesce(k.es_extra, false))
+                     where not coalesce(k.es_extra, false)
+                       and (d.available or d.id in (select i.dish_id from public.pos_items i
+                                                    where i.created_at > now() - interval '14 days' and i.status <> 'anulado'
+                                                      and i.dish_id is not null)))
       -- (un plato cuenta para un logro por su sección «cat», por su nombre «nombres», como en la carta, y si es grande «grande»)
       select coalesce(jsonb_object_agg(z.id, z.par), '{}'::jsonb) into v_parte from (
         select c.id, jsonb_build_array((select count(distinct v.order_id) from v), c.n) as par from c where c.tipo = 'comandas'
@@ -395,10 +399,12 @@ begin
         select c.id, jsonb_build_array((select count(*) from mias m where coalesce((m.split ->> 'n')::int, 0) >= 2), c.n)
         from c where c.tipo = 'divididas'
         union all
-        -- mesas que abrió otra en las que ella anotó platos
+        -- mesas que abrió otra en las que ella anotó platos (no cuentan las que fueron suyas y se pasaron, ni las que pasó ella)
         select c.id, jsonb_build_array((select count(distinct o.id) from public.pos_items i join public.pos_orders o on o.id = i.order_id
                where i.created_by = p_emp and i.created_at >= v_desde and i.status <> 'anulado' and i.unit_price > 0
-                 and o.status = 'cobrada' and o.kind = 'mesa' and o.opened_by <> p_emp and o.closed_at >= v_desde), c.n)
+                 and o.status = 'cobrada' and o.kind = 'mesa' and o.opened_by <> p_emp and o.closed_at >= v_desde
+                 and not exists (select 1 from public.pos_log l where l.order_id = o.id and l.action = 'pasar_mesa'
+                                   and (l.employee_id = p_emp or l.detail ->> 'de_id' = p_emp::text))), c.n)
         from c where c.tipo = 'mesas_companeras'
         union all
         select c.id, jsonb_build_array((select count(distinct t.id) from mias m join public.pos_tables t on t.id = m.table_id
@@ -515,7 +521,9 @@ begin
                     public.log_dif_ciega(s.blind_count, s.blind_expected,
                       (select rt.eur from public.pos_rates rt where rt.rate_date <= (s.closed_at at time zone 'America/Caracas')::date
                        order by rt.rate_date desc limit 1)) as dif
-             from public.pos_sessions s where s.closed_by = p_emp and s.status = 'cerrada' and s.closed_at >= v_desde)
+             from public.pos_sessions s where s.closed_by = p_emp and s.status = 'cerrada' and s.closed_at >= v_desde
+               -- solo las cajas con algún cobro: abrir y cerrar una caja vacía no cuenta como cierre
+               and exists (select 1 from public.pos_payments pp where pp.session_id = s.id and pp.amount_ref > 0))
       select coalesce(jsonb_object_agg(z.id, z.par), '{}'::jsonb) into v_parte from (
         select c.id, jsonb_build_array((select count(*) from s), c.n) as par from c where c.tipo = 'cierres'
         union all

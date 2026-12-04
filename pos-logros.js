@@ -43,6 +43,9 @@ function logroAvisoCaja() {
 }
 function logrosSigue() {
   if (LOGROS.mostrando || !LOGROS.cola.length || !U) return;
+  // Con un aviso del sistema a la vista (un error, «ábrela en Caja»…) el logro espera a que se cierre: nunca lo tapa
+  var aviso = document.getElementById("notice");
+  if (aviso && aviso.classList.contains("show")) { clearTimeout(LOGROS.espera); LOGROS.espera = setTimeout(logrosSigue, 1000); return; }
   var x = LOGROS.cola.shift(), quien = U.id, ses = SHIBU.sesion;
   var el = logroAvisoCaja(), popover = typeof el.showPopover === "function";
   // Si quedan varios en la fila, cada uno dura un poco menos (salen todos, uno detrás de otro)
@@ -79,7 +82,7 @@ function logrosSigue() {
 // Al salir la maid, lo suyo no lo ve la que entra
 function logrosSalir() {
   clearTimeout(LOGROS.t);
-  LOGROS.cola = []; LOGROS.anunciados = {}; LOGROS.mostrando = false; LOGROS.lista = null; LOGROS.at = 0; LOGROS.err = ""; LOGROS.pidiendo = null;
+  clearTimeout(LOGROS.espera); LOGROS.cola = []; LOGROS.anunciados = {}; LOGROS.mostrando = false; LOGROS.lista = null; LOGROS.at = 0; LOGROS.err = ""; LOGROS.pidiendo = null;
   LOGROS.filtro = "todos"; LOGROS.ganados = null;
   var el = $("logroAviso");
   if (el) { if (el.matches && el.matches(":popover-open")) { try { el.hidePopover(); } catch (err) { /* ya cerrado */ } } el.remove(); }
