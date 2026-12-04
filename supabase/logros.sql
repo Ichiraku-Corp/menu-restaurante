@@ -198,13 +198,6 @@ language sql stable security definer set search_path = public as $$
   where not c.pausa and (c.para = 'todas' or c.para = public.mis_grupo(p_emp))
     and not exists (select 1 from public.log_ganados g where g.employee_id = p_emp and g.logro_id = c.id) $$;
 
--- ¿Este plato cuenta para el logro? Por sección («cat»), por nombre («nombres», como en la carta) y los grandes («grande»)
-create or replace function public.log_plato_ok(p_params jsonb, p_nombres text[], p_cat text, p_nombre text, p_variant text) returns boolean
-language sql immutable set search_path = public as $$
-  select (not p_params ? 'cat' or p_cat = p_params ->> 'cat')
-     and (coalesce(cardinality(p_nombres), 0) = 0 or p_nombre = any (p_nombres))
-     and (not coalesce((p_params ->> 'grande')::boolean, false) or coalesce(p_variant, '') ilike 'gr%') $$;
-
 -- La diferencia del conteo a ciegas de un cierre, en Ref: el primer conteo del efectivo ($ y Bs, el que se guarda antes de
 -- ver lo esperado) contra lo esperado en ese momento, los Bs a la tasa de ese día. Null si no hubo conteo a ciegas o si
 -- quedó sin contar algo que tenía dinero esperado (así un cierre sin contar no gana)
@@ -284,20 +277,26 @@ begin
                     'turno_unidades', 'turno_platos', 'turno_todos', 'dias_con', 'unidades_fechas'] then
     begin
       with v as materialized (
-             select i.order_id, i.qty, i.monto, i.nombre, i.variant, i.cat, i.fecha
+             select i.order_id, i.qty, i.monto, i.nombre, i.cat, i.fecha, coalesce(i.variant, '') ilike 'gr%' as gr
              from public.mis_items_rango(p_emp, v_d0, v_hoy) i where i.cerrada >= v_desde),
            c as materialized (
-             select p.id, p.tipo, p.params, coalesce((p.params ->> 'n')::numeric, 1) as n,
+             select p.id, p.tipo, p.params, coalesce((p.params ->> 'n')::numeric, 1) as n, p.params ->> 'cat' as cat,
+                    coalesce((p.params ->> 'grande')::boolean, false) as grande,
                     array(select jsonb_array_elements_text(coalesce(p.params -> 'nombres', '[]'::jsonb))) as nombres,
                     array(select jsonb_array_elements_text(coalesce(p.params -> 'cats', '[]'::jsonb))) as cats
              from public.log_pendientes(p_emp) p),
+           -- lo vendido por plato, y por plato y día de turno (se cuentan una vez y cada logro lee de aquí)
+           vp as materialized (select v.cat, v.nombre, v.gr, sum(v.qty) as q from v group by 1, 2, 3),
+           vd as materialized (select v.fecha, v.cat, v.nombre, v.gr, sum(v.qty) as q from v group by 1, 2, 3, 4),
            -- la carta de hoy (los platos disponibles), para «de cada plato de la carta»
            carta as (select k.name as cat, d.name as nombre from public.dishes d join public.categories k on k.id = d.category_id
                      where d.available and not coalesce(k.es_extra, false))
+      -- (un plato cuenta para un logro por su sección «cat», por su nombre «nombres», como en la carta, y si es grande «grande»)
       select coalesce(jsonb_object_agg(z.id, z.par), '{}'::jsonb) into v_parte from (
         select c.id, jsonb_build_array((select count(distinct v.order_id) from v), c.n) as par from c where c.tipo = 'comandas'
         union all
-        select c.id, jsonb_build_array((select coalesce(sum(v.qty), 0) from v where public.log_plato_ok(c.params, c.nombres, v.cat, v.nombre, v.variant)), c.n)
+        select c.id, jsonb_build_array((select coalesce(sum(vp.q), 0) from vp where (c.cat is null or vp.cat = c.cat)
+               and (cardinality(c.nombres) = 0 or vp.nombre = any (c.nombres)) and (not c.grande or vp.gr)), c.n)
         from c where c.tipo = 'unidades'
         union all
         select c.id, jsonb_build_array((select coalesce(round(sum(v.monto), 2), 0) from v), coalesce((c.params ->> 'monto')::numeric, 0))
@@ -306,12 +305,13 @@ begin
         -- de cada plato de la lista (o de la carta de hoy en esas secciones): cuántos platos ya llegaron a n
         select c.id, jsonb_build_array(count(*) filter (where s.q >= c.n), count(*))
         from c cross join lateral (
-          select y.nombre, coalesce((select sum(v.qty) from v where v.nombre = y.nombre), 0) as q
+          select y.nombre, coalesce((select sum(vp.q) from vp where vp.nombre = y.nombre), 0) as q
           from (select unnest(c.nombres) as nombre union select carta.nombre from carta where carta.cat = any (c.cats)) y) s
         where c.tipo = 'cada' group by c.id, c.n
         union all
-        select c.id, jsonb_build_array(coalesce((select max(t.q) from (select sum(v.qty) as q from v
-               where public.log_plato_ok(c.params, c.nombres, v.cat, v.nombre, v.variant) group by v.order_id) t), 0), c.n)
+        -- en una sola comanda (la mejor)
+        select c.id, jsonb_build_array(coalesce((select max(t.q) from (select sum(v.qty) as q from v where (c.cat is null or v.cat = c.cat)
+               and (cardinality(c.nombres) = 0 or v.nombre = any (c.nombres)) and (not c.grande or v.gr) group by v.order_id) t), 0), c.n)
         from c where c.tipo = 'comanda_unidades'
         union all
         select c.id, jsonb_build_array(coalesce((select max(t.k) from (select count(distinct v.nombre) as k from v
@@ -322,29 +322,31 @@ begin
                where v.cat = any (c.cats) group by v.order_id) t), 0), cardinality(c.cats))
         from c where c.tipo = 'comanda_secciones'
         union all
-        select c.id, jsonb_build_array(coalesce((select max(t.q) from (select sum(v.qty) as q from v
-               where public.log_plato_ok(c.params, c.nombres, v.cat, v.nombre, v.variant) group by v.fecha) t), 0), c.n)
+        -- en un mismo turno (el mejor)
+        select c.id, jsonb_build_array(coalesce((select max(t.q) from (select sum(vd.q) as q from vd where (c.cat is null or vd.cat = c.cat)
+               and (cardinality(c.nombres) = 0 or vd.nombre = any (c.nombres)) and (not c.grande or vd.gr) group by vd.fecha) t), 0), c.n)
         from c where c.tipo = 'turno_unidades'
         union all
-        select c.id, jsonb_build_array(coalesce((select max(t.k) from (select count(distinct v.nombre) as k from v
-               where v.nombre = any (c.nombres) group by v.fecha) t), 0), cardinality(c.nombres))
+        select c.id, jsonb_build_array(coalesce((select max(t.k) from (select count(distinct vd.nombre) as k from vd
+               where vd.nombre = any (c.nombres) group by vd.fecha) t), 0), cardinality(c.nombres))
         from c where c.tipo = 'turno_platos'
         union all
         -- todos los platos de la carta de esa sección en un mismo turno
-        select c.id, jsonb_build_array(coalesce((select max(t.k) from (select count(distinct v.nombre) as k from v
-               where v.cat = c.params ->> 'cat' and v.nombre in (select carta.nombre from carta where carta.cat = c.params ->> 'cat') group by v.fecha) t), 0),
-               (select count(*) from carta where carta.cat = c.params ->> 'cat'))
+        select c.id, jsonb_build_array(coalesce((select max(t.k) from (select count(distinct vd.nombre) as k from vd
+               where vd.cat = c.cat and vd.nombre in (select carta.nombre from carta where carta.cat = c.cat) group by vd.fecha) t), 0),
+               (select count(*) from carta where carta.cat = c.cat))
         from c where c.tipo = 'turno_todos'
         union all
-        select c.id, jsonb_build_array((select count(distinct v.fecha) from v where public.log_plato_ok(c.params, c.nombres, v.cat, v.nombre, v.variant)), c.n)
+        select c.id, jsonb_build_array((select count(distinct vd.fecha) from vd where (c.cat is null or vd.cat = c.cat)
+               and (cardinality(c.nombres) = 0 or vd.nombre = any (c.nombres)) and (not c.grande or vd.gr)), c.n)
         from c where c.tipo = 'dias_con'
         union all
         -- entre dos fechas del año (las del mismo año juntas)
-        select c.id, jsonb_build_array(coalesce((select max(t.q) from (select sum(v.qty) as q from v
-               where public.log_plato_ok(c.params, c.nombres, v.cat, v.nombre, v.variant)
-                 and extract(month from v.fecha) = (c.params ->> 'mes')::int
-                 and extract(day from v.fecha) between (c.params ->> 'dia_desde')::int and (c.params ->> 'dia_hasta')::int
-               group by extract(year from v.fecha)) t), 0), c.n)
+        select c.id, jsonb_build_array(coalesce((select max(t.q) from (select sum(vd.q) as q from vd
+               where (c.cat is null or vd.cat = c.cat) and (cardinality(c.nombres) = 0 or vd.nombre = any (c.nombres)) and (not c.grande or vd.gr)
+                 and extract(month from vd.fecha) = (c.params ->> 'mes')::int
+                 and extract(day from vd.fecha) between (c.params ->> 'dia_desde')::int and (c.params ->> 'dia_hasta')::int
+               group by extract(year from vd.fecha)) t), 0), c.n)
         from c where c.tipo = 'unidades_fechas') z;
       v_res := v_res || v_parte;
     exception when others then v_res := v_res || jsonb_build_object('_falla_ventas', sqlerrm);
@@ -366,14 +368,17 @@ begin
              where o.opened_by = p_emp and o.status = 'cobrada' and not coalesce(o.premio, false) and o.closed_at >= v_desde)
       select coalesce(jsonb_object_agg(z.id, z.par), '{}'::jsonb) into v_parte from (
         -- un cliente que ella atendió vuelve otro día y lo atiende ella
-        select c.id, jsonb_build_array((select count(distinct m.customer_id) from mias m where m.customer_id is not null
-               and exists (select 1 from mias m1 where m1.customer_id = m.customer_id and m1.dia < m.dia)), c.n) as par
+        select c.id, jsonb_build_array((select count(distinct t.customer_id) from (select m.customer_id, m.dia,
+               min(m.dia) over (partition by m.customer_id) as primero from mias m where m.customer_id is not null) t where t.dia > t.primero), c.n) as par
         from c where c.tipo = 'vuelven'
         union all
         -- abrió la comanda de un cliente en su visita número n a Ichiraku (sus días con una cuenta cobrada, con toda su historia)
-        select c.id, jsonb_build_array((select count(*) from (select m.customer_id, m.dia from mias m where m.customer_id is not null group by 1, 2) m
-               where (select count(distinct public.pos_dia_turno(o.closed_at)) from public.pos_orders o
-                      where o.customer_id = m.customer_id and o.status = 'cobrada' and o.closed_at < public.mis_turno_ini(m.dia + 1)) = c.n), 1)
+        select c.id, jsonb_build_array((select count(*) from (
+                 select k.customer_id, k.dia, dense_rank() over (partition by k.customer_id order by k.dia) as num
+                 from (select distinct o.customer_id, public.pos_dia_turno(o.closed_at) as dia from public.pos_orders o
+                       where o.status = 'cobrada' and o.customer_id in (select m.customer_id from mias m where m.customer_id is not null)) k) n
+               join (select distinct m.customer_id, m.dia from mias m where m.customer_id is not null) m on m.customer_id = n.customer_id and m.dia = n.dia
+               where n.num = c.n), 1)
         from c where c.tipo = 'visita'
         union all
         -- clientes registrados desde el inicio, en una cuenta de ese mismo día que ella abrió o cobró
@@ -755,7 +760,7 @@ end $$;
 
 -- ---------------------------------------------------------------- Permisos
 revoke execute on function public.log_ajustes(), public.log_desde(), public.log_puntos(text), public.log_pendientes(bigint),
-  public.log_plato_ok(jsonb, text[], text, text, text), public.log_dif_ciega(jsonb, jsonb, numeric), public.log_cumple(jsonb, jsonb),
+  public.log_dif_ciega(jsonb, jsonb, numeric), public.log_cumple(jsonb, jsonb),
   public.log_trabajo(bigint, timestamptz), public.log_dia_inicio(), public.log_dias_llenar(), public.log_medir(bigint),
   public.log_revisar(bigint), public.log_revisar_si_toca(bigint), public.log_tablet(bigint)
   from anon, public, authenticated;
