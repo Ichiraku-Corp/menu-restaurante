@@ -74,7 +74,12 @@ const falso = () => "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__
     await p.click('#people [data-emp="1"]'); for (const k of "1111") await p.click(`#pad [data-k="${k}"]`);
     await p.waitForSelector("#tablesView:not(.hidden)");
     if (await p.isVisible("#annDlg")) await p.keyboard.press("Escape");
-    ok(await p.isVisible("#btnFull"), "y sigue arriba con la sesión abierta");
+    // Con la sesión abierta, hasta 1330 px el volumen ocupa el lugar de «pantalla completa» (diseño del 5/12: la barra no
+    // pasa a dos filas); en una pantalla más ancha se ven los dos
+    ok(await p.isVisible("#btnSon") && !(await p.isVisible("#btnFull")), "con la sesión abierta, el volumen ocupa el lugar de «pantalla completa» (1180 px)");
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
+    ok(await p.isVisible("#btnFull") && await p.isVisible("#btnSon"), "y en una pantalla ancha siguen los dos arriba");
+    await p.setViewportSize({ width: 1180, height: 900 }); await p.waitForTimeout(150);
     ok((await p.textContent("#btnUser .quien")) === "Mesera" && await p.isVisible("#btnUser .quien"), "dentro de la sesión, arriba sale el nombre de quien entró");
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(150);
     ok(await p.isVisible("#btnUser .quien") && !(await p.isVisible("#btnUser .salir")), "en el teléfono también se ve el nombre (sin «Salir»)");
