@@ -140,36 +140,44 @@
   function beep() {
     if (!soundOn) return;
     // El sonido de la casa (pos-sonido.js, Edgar 5/12): dos golpes de madera y una campana, que se oyen sobre la cocina
-    if (window.SON && SON.tocar("comanda")) return;
+    if (window.SON) {
+      if (SON.tocar("comanda")) return;
+      // El audio se durmió o se abrió antes del permiso: se despierta (con un toque previo el navegador lo deja) y suena
+      var c = SON.abrir(); if (c && c.resume) { c.resume().then(function () { SON.tocar("comanda"); }, function () { /* sin sonido */ }); return; }
+    }
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       [0, 0.22].forEach(function (d) { var o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
         g.gain.setValueAtTime(0.25, audio.currentTime + d); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + d + 0.18); o.start(audio.currentTime + d); o.stop(audio.currentTime + d + 0.2); });
     } catch (e) { /* sin sonido */ }
   }
-  $("sound").addEventListener("click", function () { soundOn = !soundOn; try { localStorage.setItem("comandas-sonido", soundOn ? "1" : ""); } catch (e) { /* sigue igual */ } this.classList.toggle("on", soundOn); this.textContent = soundOn ? "🔔 Sonido activo" : "🔔 Sonido"; if (soundOn) beep(); });
+  // El toque que desbloquea el audio no apaga el sonido aunque caiga en el botón (el botón decía «Toca la pantalla…»)
+  var toqueActiva = false;
+  $("sound").addEventListener("click", function () {
+    if (toqueActiva) { toqueActiva = false; vigilaAudio(); pintaSonido(); beep(); return; }
+    soundOn = !soundOn; try { localStorage.setItem("comandas-sonido", soundOn ? "1" : ""); } catch (e) { /* sigue igual */ } this.classList.toggle("on", soundOn); this.textContent = soundOn ? "🔔 Sonido activo" : "🔔 Sonido"; if (soundOn) { vigilaAudio(); beep(); } });
   $("full").addEventListener("click", function () { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); });
 
   // ---------------------------------------------------------------- Pantalla fija (tablet en la pared, sin nadie que la recargue)
   // Recuerda el sonido, no deja que la pantalla se apague y, si se publica una versión nueva, se recarga sola.
   // Si se recargó sola, el navegador puede no dejar sonar hasta el primer toque: el botón dice cuál es el caso
   // («Toca la pantalla para el sonido» mientras el audio está bloqueado) y cambia solo cuando el audio arranca.
-  function pintaSonido() {
-    if (!soundOn) return;
-    var c = window.SON ? SON.ctx() : audio;
-    $("sound").textContent = c && c.state === "running" ? "🔔 Sonido activo" : "🔔 Toca la pantalla para el sonido";
-  }
+  function sonando() { var c = window.SON ? SON.ctx() : audio; return !!c && c.state === "running"; }
+  function pintaSonido() { if (soundOn) $("sound").textContent = sonando() ? "🔔 Sonido activo" : "🔔 Toca la pantalla para el sonido"; }
+  // Cuando el audio arranca (o el sistema lo duerme), el botón se pinta solo
+  var vigilado = null;
+  function vigilaAudio() { var c = window.SON ? SON.abrir() : null; if (c && c !== vigilado) { vigilado = c; c.addEventListener("statechange", pintaSonido); } }
   try {
-    if (localStorage.getItem("comandas-sonido") === "1") {
-      soundOn = true; $("sound").classList.add("on");
-      var c0 = window.SON ? SON.abrir() : null; if (c0) c0.addEventListener("statechange", pintaSonido);
-      pintaSonido();
-    }
+    if (localStorage.getItem("comandas-sonido") === "1") { soundOn = true; $("sound").classList.add("on"); vigilaAudio(); pintaSonido(); }
   } catch (e) { /* sin almacenamiento */ }
+  // Antes que nada (captura en window, antes de que pos-sonido.js abra el audio): ¿este toque llega con el audio bloqueado?
+  // Entonces, si cae en el botón, solo lo activa
+  window.addEventListener("pointerdown", function () { toqueActiva = soundOn && !sonando(); }, true);
+  document.addEventListener("click", function () { toqueActiva = false; });
   // El navegador no deja sonar hasta el primer toque: cualquier toque en la pantalla lo vuelve a activar
   document.addEventListener("pointerdown", function () {
     try { if (audio && audio.state === "suspended") audio.resume(); } catch (e) { /* nada */ }
-    if (soundOn) $("sound").textContent = "🔔 Sonido activo";
+    if (soundOn) { vigilaAudio(); pintaSonido(); }
   });
   function despierta() { try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () { /* no se pudo: sigue igual */ }); } catch (e) { /* nada */ } }
   function firma(h) { return (String(h).match(/(?:comandas|monitoreo|pos-sonido)\.(?:js|css)\?v=[0-9a-f]+/g) || []).sort().join(","); }

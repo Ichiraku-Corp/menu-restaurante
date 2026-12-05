@@ -31,8 +31,9 @@ var SON = (function () {
     return ctx;
   }
   // El primer toque en cualquier parte abre el audio (política de autoplay)
-  document.addEventListener("pointerdown", abrir, true);
-  document.addEventListener("keydown", abrir, true);
+  // (en pantallas táctiles el navegador da el permiso al levantar el dedo: por eso también pointerup, touchend y click;
+  // abrir() no hace nada si el audio ya está abierto)
+  ["pointerdown", "pointerup", "touchend", "click", "keydown"].forEach(function (t) { document.addEventListener(t, abrir, true); });
   // Una nota: frecuencia, cuándo empieza, cuánto dura, volumen, forma de onda y (opcional) a qué frecuencia se desliza
   function nota(f, t, dur, vol, forma, hasta) {
     var o = ctx.createOscillator(), g = ctx.createGain();

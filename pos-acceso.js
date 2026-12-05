@@ -56,7 +56,7 @@ function lock() {
   if (typeof SR !== "undefined") SR.dudoso = null;
   U = null; pinBuf = ""; selected = null; if (typeof READY !== "undefined") READY = null; if (typeof META !== "undefined") META = null; syncFull(); show("bottomNav", false); show("orderBar", false); document.body.classList.remove("has-bar");
   ["tablesView", "orderView", "btnSon", "btnCaja", "btnUser"].forEach(function (id) { show(id, false); }); show("pin", true); show("padBox", true); show("pinSide", false);
-  drawDots(); $("pinErr").textContent = ""; pinWhoTxt();
+  drawDots(); pinErrTxt(""); pinWhoTxt();
   if (typeof waStop === "function") waStop();
   if ($("health")) $("health").classList.add("hidden");
   $("people").innerHTML = staffList.map(function (s) { return '<button type="button" data-emp="' + s.id + '">' + avatar(s.name, s.id) + "<span>" + esc(s.name) + "</span></button>"; }).join("");
@@ -74,9 +74,11 @@ $("people").addEventListener("click", function (e) {
   var s2 = staffList.find(function (s) { return String(s.id) === b.dataset.emp; });
   selected = selected && s2 && selected.id === s2.id ? null : s2;
   document.querySelectorAll("#people button").forEach(function (x) { x.classList.toggle("on", !!selected && x === b); });
-  pinBuf = ""; $("pinErr").textContent = ""; drawDots(); pinWhoTxt();
+  pinBuf = ""; pinErrTxt(""); drawDots(); pinWhoTxt();
 });
 $("pad").innerHTML = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"].map(function (k) { return '<button type="button" data-k="' + k + '">' + k + "</button>"; }).join("");
+// El error del PIN, encima de los puntos. Uno largo («Demasiados PIN equivocados…») ocupa el lugar de los puntos.
+function pinErrTxt(t) { var e = $("pinErr"); e.textContent = t || ""; e.classList.toggle("largo", (t || "").length > 34); }
 function drawDots() { $("dots").textContent = "●".repeat(pinBuf.length) + "○".repeat(Math.max(0, 4 - pinBuf.length)); }
 // Una entrada ya va hacia la base: los toques de más no la vuelven a mandar. Con la red lenta cada toque de más mandaba otra
 // entrada y cada una volvía a pedir todo (el sábado 5/12, 14 entradas en 2 s de una misma persona). Si la base no responde
@@ -87,6 +89,7 @@ $("pad").addEventListener("click", function (e) {
   var b = e.target.closest("[data-k]"); if (!b) return;
   if (!pinLibre()) return;
   var k = b.dataset.k;
+  if (k !== "✓") pinErrTxt(""); // al volver a escribir se borra: el próximo «PIN incorrecto» vuelve a temblar y a anunciarse
   if (k === "⌫") pinBuf = pinBuf.slice(0, -1);
   else if (k === "✓" || pinBuf.length < 4) { if (k !== "✓") pinBuf += k; }
   drawDots();
@@ -99,7 +102,7 @@ function setMarking(on) {
   marking = on; document.body.classList.toggle("marking", on);
   $("pinTitle").textContent = on ? "Escribe tu PIN para marcar" : "Escribe tu PIN para entrar";
   $("markMode").textContent = on ? "← Volver" : "🕘 Marcar llegada o salida";
-  selected = null; pinBuf = ""; show("padBox", true); show("pinSide", false); drawDots(); $("pinErr").textContent = ""; pinWhoTxt();
+  selected = null; pinBuf = ""; show("padBox", true); show("pinSide", false); drawDots(); pinErrTxt(""); pinWhoTxt();
   document.querySelectorAll("#people button").forEach(function (x) { x.classList.remove("on"); });
 }
 $("markMode").addEventListener("click", function () { setMarking(!marking); });
@@ -129,28 +132,28 @@ function tryPinAhora() {
   if (!emp) {
     // Solo el PIN: la base dice de quién es (sin marcar entrada si es para marcar llegada o salida)
     return q(sb.rpc("pos_pin_login", { p_pin: pin, p_entrar: !marking })).then(function (r) {
-      if (!r || !r.ok) { pinBuf = ""; drawDots(); $("pinErr").textContent = (r && r.error) || "PIN incorrecto"; if (r && r.elegir) { $("pinWho").textContent = "Toca tu nombre y vuelve a escribir tu PIN."; show("pinSide", true); } return; }
+      if (!r || !r.ok) { pinBuf = ""; drawDots(); pinErrTxt((r && r.error) || "PIN incorrecto"); if (r && r.elegir) { $("pinWho").textContent = "Toca tu nombre y vuelve a escribir tu PIN."; show("pinSide", true); } return; }
       var who = staffList.find(function (s) { return s.id === r.id; }) || { id: r.id, name: r.name };
       if (marking) { selected = who; return tryPinAhora(); }   // marcar sigue el camino de siempre, ya con la persona
       entrar(who, pin, r);
-    }).catch(function (err) { pinBuf = ""; drawDots(); $("pinErr").textContent = errMsg(err); });
+    }).catch(function (err) { pinBuf = ""; drawDots(); pinErrTxt(errMsg(err)); });
     return;
   }
   if (marking) {
     return q(sb.rpc("pos_mark_status", { p_emp: emp.id, p_pin: pin })).then(function (st) {
       pinBuf = ""; drawDots(); markWho = { id: emp.id, name: emp.name, pin: pin }; drawMark(st); $("markDlg").showModal();
-    }).catch(function (err) { pinBuf = ""; drawDots(); $("pinErr").textContent = /PIN/.test(errMsg(err)) ? "PIN incorrecto" : errMsg(err); });
+    }).catch(function (err) { pinBuf = ""; drawDots(); pinErrTxt(/PIN/.test(errMsg(err)) ? "PIN incorrecto" : errMsg(err)); });
     return;
   }
   return q(sb.rpc("pos_check_pin", { p_emp: emp.id, p_pin: pin })).then(function (r) {
-    if (!r || !r.ok) { pinBuf = ""; drawDots(); $("pinErr").textContent = (r && r.error) || "PIN incorrecto"; return; }
+    if (!r || !r.ok) { pinBuf = ""; drawDots(); pinErrTxt((r && r.error) || "PIN incorrecto"); return; }
     entrar(emp, pin, r);
   }).catch(fail);
 }
 function entrar(emp, pin, r) {
   U = { id: emp.id, name: r.name || emp.name, pin: pin, charge: !!r.can_charge };
   document.body.classList.toggle("nocharge", !U.charge);
-  show("pin", false); show("btnSon", true); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
+  show("pin", false); show("btnSon", SON.nombres.length > 0); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
   touch(); keepAwake(); syncFull(); goTables(); showAnnouncements({ id: U.id, pin: U.pin }); loadTopDishes(); loadNotas(); loadPromos(); loadMeta(); waStart();
   try { if (typeof shibuEntrar === "function") shibuEntrar(); } catch (e) { console.error(e); }
   if (typeof srPasarPendientes === "function") srPasarPendientes();   // lo anotado sin internet que quedó sin pasar a su cuenta

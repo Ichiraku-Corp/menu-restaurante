@@ -1042,12 +1042,15 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 #btnSon .ic { width:22px; height:22px; }
 #btnSon[data-nivel="silencio"] { background:var(--warn-soft); color:var(--warn); }
 #btnSon[data-nivel="bajo"] .onda2 { display:none; }
-@media (max-width: 1100px) { #btnSon:not(.hidden) ~ #btnFull { display:none !important; } }
+@media (max-width: 1330px) { #btnSon:not(.hidden) ~ #btnFull { display:none !important; } }
 /* «PIN incorrecto», encima de los puntos (abajo del teclado quedaba fuera de la pantalla en la tablet acostada) */
 #padBox { position:relative; }
 .pinerr { position:absolute; left:0; right:0; top:-12px; margin:0; text-align:center; font-size:15px; font-weight:800; color:var(--danger); pointer-events:none; }
 .pinerr:not(:empty) { animation:pinNo .32s ease-in-out; }
 .pinerr:not(:empty) + .dots { animation:pinNo .32s ease-in-out; }
+.pinerr { z-index:2; }
+.pinerr.largo:not(:empty) { background:var(--bg); border-radius:10px; }
+.pinerr.largo:not(:empty) + .dots { visibility:hidden; }
 @keyframes pinNo { 0%, 100% { transform:translateX(0); } 25% { transform:translateX(-7px); } 75% { transform:translateX(7px); } }
 /* «¡Ventaza!»: chispas de 4 puntas que saltan del aviso y se van (ligeras: solo transform y opacity) */
 .chispas-fx { position:fixed; inset:0; pointer-events:none; z-index:2147482000; }

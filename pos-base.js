@@ -5,6 +5,10 @@
 "use strict";
 var C = window.MENU_CONFIG || {};
 var $ = function (id) { return document.getElementById(id); };
+// El sonido (pos-sonido.js). Si ese archivo no cargó (sin red, un puente sin él), todo sigue igual, solo que sin sonido.
+var SON = window.SON || { tocar: function () { return false; }, abrir: function () { return null; }, ctx: function () { return null; },
+  listo: function () { return false; }, nivel: function () { return "silencio"; }, poner: function () {}, siguiente: function () { return "silencio"; },
+  alCambiar: function () {}, nombres: [] };
 function show(id, on) { $(id).classList.toggle("hidden", !on); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 // Montos como se escriben en Venezuela (revisión del 25/11: «15.000» se leía 15): con coma decimal, los puntos son de miles
@@ -53,6 +57,8 @@ function notice(msg, kind) {
     n = document.createElement("div"); n.id = "notice"; n.setAttribute("role", "alert");
     n.addEventListener("click", function (e) { if (e.target.closest("[data-nok]")) n.classList.remove("show"); });
   }
+  // El mismo aviso que ya está a la vista (p. ej. la red caída, que se repite en cada revisión) no vuelve a sonar
+  var repetido = n.classList.contains("show") && n._msg === msg && n._kind === kind;
   n._msg = msg; n._kind = kind;
   var dlg = topModal();
   if (n.parentNode !== (dlg || document.body)) {
@@ -65,7 +71,7 @@ function notice(msg, kind) {
   var h = document.querySelector("header"), hb = h ? h.getBoundingClientRect().bottom : 0;
   n.style.top = dlg ? "" : (hb > 0 ? Math.round(hb) + 8 : 10) + "px";
   n.className = "notice show " + (kind || "err") + (dlg ? " inmodal" : "");
-  if ((kind || "err") === "err") SON.tocar("error");
+  if ((kind || "err") === "err" && !repetido) SON.tocar("error");
   n.innerHTML = '<span class="nmsg">' + esc(msg) + '</span><button type="button" data-nok>Entendido</button>';
 }
 // Sonido corto de aviso (plato listo). El navegador solo deja sonar después de que alguien tocó la pantalla:

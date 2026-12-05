@@ -115,6 +115,38 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     const toque = await cocina.evaluate(() => ({ txt: document.getElementById("sound").textContent, estado: SON.ctx().state }));
     ok(/Sonido activo/.test(toque.txt) && toque.estado === "running", "un toque en la pantalla vuelve a activar el sonido de cocina (" + toque.estado + ")");
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
+  // Audio bloqueado (la tablet se recargó sola y nadie la ha tocado): el letrero «Toca la pantalla…» invita a tocar el botón,
+  // y ese toque solo activa el sonido, no lo apaga. El bloqueo del navegador se simula (en la prueba el audio siempre suena),
+  // y el desbloqueo es inmediato, el peor caso para saber si el toque llegó con el audio bloqueado.
+  try {
+    const ctx2 = await browser.newContext({ viewport: { width: 1180, height: 900 } });
+    await ctx2.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript",
+      body: "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8") }));
+    await ctx2.addInitScript(() => {
+      localStorage.setItem("comandas-sonido", "1");
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real {
+        constructor() { super(); this._s = "suspended"; }
+        get state() { return this._s; }
+        resume() { if (navigator.userActivation.isActive && this._s !== "running") { this._s = "running"; this.dispatchEvent(new Event("statechange")); } return Promise.resolve(); }
+      };
+    });
+    const bl = await ctx2.newPage(); bl.on("pageerror", (e) => errores.push(e.message));
+    await bl.goto("http://localhost:8798/comandas.html");
+    await bl.evaluate(() => { document.getElementById("email").value = "t@e.test"; document.getElementById("password").value = "x"; document.getElementById("login").requestSubmit(); });
+    await bl.waitForSelector("#app:not(.hidden)", { timeout: 5000 });
+    const est = () => bl.evaluate(() => ({ txt: document.getElementById("sound").textContent, on: document.getElementById("sound").classList.contains("on"),
+      ls: localStorage.getItem("comandas-sonido"), audio: SON.ctx() ? SON.ctx().state : "sin audio" }));
+    const e1 = await est();
+    ok(e1.on && /Toca la pantalla para el sonido/.test(e1.txt) && e1.audio === "suspended", "con el audio bloqueado el botón de cocina pide un toque (" + JSON.stringify(e1) + ")");
+    await bl.click("#sound"); await bl.waitForTimeout(300);
+    const e2 = await est();
+    ok(e2.on && e2.ls === "1" && /Sonido activo/.test(e2.txt) && e2.audio === "running", "tocar ese botón activa el sonido y no lo apaga (" + JSON.stringify(e2) + ")");
+    await bl.click("#sound"); await bl.waitForTimeout(200);
+    const e3 = await est();
+    ok(!e3.on && !e3.ls && e3.txt.trim() === "🔔 Sonido", "con el sonido ya activo, el botón sí lo apaga (" + JSON.stringify(e3) + ")");
+    await ctx2.close();
+  } catch (e) { fallos++; console.log("FALLÓ (audio bloqueado): " + e.message.split("\n")[0]); }
   ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   await browser.close(); server.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }
