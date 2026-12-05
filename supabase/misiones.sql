@@ -726,13 +726,26 @@ begin
 end $$;
 
 -- La misma medida, pero si una misión quedó mal escrita (un texto donde va un número, por ejemplo) da «sin avance» en vez
--- de fallar: esa misión no tumba a las demás ni la pantalla de la maid (tercer revisor, 25/11)
+-- de fallar: esa misión no tumba a las demás ni la pantalla de la maid (tercer revisor, 25/11).
+-- Dentro de mis_estado (ichiraku.mis_cache = '1') cada misión se mide una sola vez: mis_revisar la mide para ver si se cumplió
+-- y la pantalla reutiliza esa medida (antes se medía dos veces en cada llamada; pendientes del 5/12). La racha se mide siempre
+-- de nuevo: depende de las misiones que mis_revisar acaba de dar por cumplidas.
 create or replace function public.mis_medir_seguro(p_emp bigint, p_fecha date, p_tipo text, p_params jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
+declare usa boolean := coalesce(current_setting('ichiraku.mis_cache', true), '') = '1' and p_tipo <> 'racha'; k text; c jsonb; r jsonb;
 begin
-  return public.mis_medir(p_emp, p_fecha, p_tipo, p_params);
-exception when others then
-  return jsonb_build_object('actual', 0, 'meta', 1, 'error', true);
+  if usa then
+    k := md5(concat_ws('|', p_emp, p_fecha, p_tipo, p_params::text));
+    c := coalesce(nullif(current_setting('ichiraku.mis_medidas', true), '')::jsonb, '{}'::jsonb);
+    if c ? k then return c -> k; end if;
+  end if;
+  begin
+    r := public.mis_medir(p_emp, p_fecha, p_tipo, p_params);
+  exception when others then
+    r := jsonb_build_object('actual', 0, 'meta', 1, 'error', true);
+  end;
+  if usa then perform set_config('ichiraku.mis_medidas', (c || jsonb_build_object(k, r))::text, true); end if;
+  return r;
 end $$;
 
 -- Devuelve las misiones nuevas cumplidas, o -1 si no pudo revisar (otra tablet estaba revisando a esta maid)
@@ -1553,6 +1566,7 @@ end $$;
 create or replace function public.mis_estado(p_emp bigint, p_pin text) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare f date := public.mis_hoy(); aj jsonb := public.mis_ajustes(); juega boolean; est jsonb; lim jsonb; niv int; extra_id bigint; cupon boolean; lg jsonb;
+  res jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   juega := public.mis_juega(p_emp);
@@ -1562,6 +1576,8 @@ begin
   -- Sin esperar candados: si otra llamada ya está revisando a esta maid (otra tablet, o entradas repetidas con la red lenta),
   -- esta se salta la revisión y la hace la próxima (30 s). Antes hacían fila y la base las cortaba a los 8 s (sábado 5/12).
   perform set_config('ichiraku.mis_sin_espera', '1', true);
+  -- Cada misión se mide una sola vez en esta llamada (ver mis_medir_seguro); se apaga al final
+  perform set_config('ichiraku.mis_cache', '1', true); perform set_config('ichiraku.mis_medidas', '', true);
   -- Cada paso por su cuenta: si uno falla (una misión mal configurada, por ejemplo), la tablet igual muestra lo demás
   begin perform public.mis_asignar(f); exception when others then null; end;
   begin perform public.mis_pendientes_revisar(p_emp); exception when others then null; end;   -- lo que el cierre no alcanzó
@@ -1578,7 +1594,7 @@ begin
   lim := public.tienda_limites(p_emp, f);
   extra_id := case when public.mis_mejora('ventana') is not null then public.tienda_vitrina_extra(f) end;
   cupon := not coalesce((lim ->> 'regalo')::boolean, false) and exists (select 1 from public.com_activas(p_emp, f) x where x.efecto = 'cupon');
-  return jsonb_build_object(
+  res := jsonb_build_object(
     'juega', true, 'activo', true, 'fecha', f, 'tipo_dia', public.mis_tipo_dia(f),
     'nombre', (select name from public.employees where id = p_emp),
     'saludo_hoy', exists (select 1 from public.mis_saludos where employee_id = p_emp and fecha = f),
@@ -1629,6 +1645,8 @@ begin
     'juegos', jsonb_build_object('activo', coalesce((aj ->> 'juegos')::boolean, true), 'tope_dia', public.jgo_tope(p_emp),
                                  'ganado_hoy', public.jgo_ganado_hoy(p_emp)),
     'logros', lg);
+  perform set_config('ichiraku.mis_cache', '', true); perform set_config('ichiraku.mis_medidas', '', true);
+  return res;
 end $$;
 
 -- La tablet avisa que ya mostró la bienvenida de hoy y las celebraciones

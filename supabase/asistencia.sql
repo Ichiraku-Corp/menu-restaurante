@@ -165,8 +165,10 @@ begin
       d := d + 1;
     end loop;
     select count(*) into nouni from public.uniform_checks where employee_id = e.id and not ok and day between m0 and m1;
-    select coalesce(sum(i.qty * i.unit_price), 0) into sales from public.pos_items i join public.pos_orders o on o.id = i.order_id
-      where o.opened_by = e.id and i.status <> 'anulado' and o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date between m0 and m1;
+    -- Ventas del mes con la regla de «Mis ventas», las misiones y los Tops (mis_items_rango): por día de turno (lo cobrado a
+    -- las 00:30 del día 1 es del mes anterior), toda la mesa para quien la abrió, sin anulados, cortesías, Yummy ni consumo del
+    -- personal, y con el descuento repartido entre los platos (pendientes del 5/12, H6; antes, día de calendario y otra regla)
+    select coalesce(sum(x.monto), 0) into sales from public.mis_items_rango(e.id, m0, m1) x;
     reasons := '[]'::jsonb;
     if late > coalesce((rules ->> 'max_late')::int, 999) then reasons := reasons || to_jsonb(late || ' llegadas tarde'); end if;
     if absent > coalesce((rules ->> 'max_absent')::int, 999) then reasons := reasons || to_jsonb(absent || ' faltas'); end if;

@@ -1168,7 +1168,8 @@ end $$;
 -- El descuento es sobre el subtotal (sin el servicio): se guarda como mucho el subtotal (auditoría del 3/12, D10; antes se guardaba
 -- lo escrito, por ejemplo Ref 11 para regalar una cuenta de Ref 10 + 1 de servicio, y la caja, el correo y los indicadores
 -- decían Ref 11 aunque se descontaron Ref 10). Si después se anulan platos, en todas partes cuenta el descuento aplicado
--- (pos_totals), que nunca pasa del subtotal.
+-- (pos_totals), que nunca pasa del subtotal. Sin nada enviado todavía (los platos siguen en el carrito de la tablet) se guardaba
+-- Ref 0 sin avisar y se cobraba la cuenta completa: ahora pide enviarlos primero (auditoría del fin de semana, A2; Edgar, 5/12).
 create or replace function public.pos_discount(p_emp bigint, p_pin text, p_order bigint, p_amount numeric, p_reason text)
 returns void language plpgsql security definer set search_path = public as $$
 declare sub numeric; amt numeric;
@@ -1180,6 +1181,9 @@ begin
   perform 1 from public.pos_orders where id = p_order and status = 'abierta' for update;
   if not found then raise exception 'El pedido ya está cerrado'; end if;
   select t.subtotal into sub from public.pos_totals(p_order) t;
+  if p_amount > 0 and coalesce(sub, 0) <= 0 then
+    raise exception 'Todavía no hay platos enviados en esta cuenta: envíalos primero y después pon el descuento.';
+  end if;
   amt := round(least(p_amount, greatest(coalesce(sub, 0), 0)), 2);
   update public.pos_orders set discount = amt, discount_reason = case when amt > 0 then trim(coalesce(p_reason, '')) else '' end, discount_by = p_emp
   where id = p_order and status = 'abierta';

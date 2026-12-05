@@ -586,12 +586,22 @@ $("precuenta").addEventListener("click", function () {
     cur.data.precuenta_at = new Date().toISOString(); return loadOrder();
   }).catch(fail).then(function () { billBusy = false; });
 });
+// El descuento va sobre lo enviado a cocina, sin el servicio (A2, 5/12): la ventanita dice hasta cuánto y, si se escribió más,
+// avisa cuánto se aplicó (así se regala una cuenta entera sin sacar la cuenta). Con nada enviado, la base pide enviarlo primero.
 $("discount").addEventListener("click", function () {
-  ask({ title: "Descuento (Ref)", help: "Monto en Ref sobre el subtotal. 0 para quitarlo.", value: cur.data.totals.discount || "", type: "number" }).then(function (a) {
+  var sub = num(cur.data.totals.subtotal), carrito = cur.cart.length > 0;
+  ask({ title: "Descuento (Ref)", help: "Sobre lo enviado a cocina, sin el servicio: hasta " + ref(sub) + ". 0 para quitarlo." +
+    (carrito ? " Lo que está en el carrito todavía no cuenta: envíalo primero." : ""), value: cur.data.totals.discount || "", type: "number" }).then(function (a) {
     if (a === null) return;
     var amount = num(a);
     return (amount > 0 ? ask({ title: "Motivo del descuento", help: "Quedará en el cierre de caja.", value: cur.data.discount_reason || "", required: 3 }) : Promise.resolve(""))
-      .then(function (reason) { if (reason === null) return; return rpc("pos_discount", { p_order: cur.order, p_amount: amount, p_reason: reason }).then(loadOrder); });
+      .then(function (reason) {
+        if (reason === null) return;
+        return rpc("pos_discount", { p_order: cur.order, p_amount: amount, p_reason: reason }).then(loadOrder).then(function () {
+          var ap = num(cur.data && cur.data.totals.discount);
+          if (amount > 0 && ap + 0.004 < amount) toast("Se aplicó " + ref(ap) + ": el descuento no pasa de lo enviado a cocina (sin el servicio)");
+        });
+      });
   }).catch(fail);
 });
 $("cancel").addEventListener("click", function () {
