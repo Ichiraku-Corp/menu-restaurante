@@ -7,10 +7,12 @@
 --      (el sábado 5/12, 14 entradas seguidas de una misma persona hicieron fila y la base las cortó a los 8 s). La espera
 --      de verdad, con dos conexiones, se probó aparte (sin arreglo: cortada; con arreglo: 0,19 s); aquí se comprueba que
 --      mis_estado pide no esperar.
---   F5 el tope de «A cuenta» cuenta solo las comidas (Edgar, 5/12): un adelanto de sueldo no le quita espacio; lo que se le
---      descuenta o abona cubre primero los adelantos
+--   F5 el tope de «A cuenta» cuenta solo las comidas (Edgar, 5/12): un adelanto de sueldo no le quita espacio. Lo que abona en
+--      caja baja primero sus comidas; lo que se le descuenta del bono o de la quincena cubre primero sus adelantos (F5b)
 --   F6 los Tops (día, semana y mes; líder del cierre; resumen semanal; liquidación) cuentan con la regla de «Mis ventas» y las
 --      misiones (Edgar, 5/12): sin las comidas del personal «a cuenta» ni Yummy
+--   F7 el PIN se guarda con bcrypt costo 4 (las tablets lo revisan en cada llamada; con costo 8 eran ~20 ms de servidor cada
+--      vez): los nuevos así, y los de costo 8 se vuelven a guardar al acertar, sin anotarse como «PIN cambiado»
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
@@ -205,5 +207,51 @@ select prueba.ok(not exists (select 1 from jsonb_array_elements(public.pos_ranki
                              where (x ->> 'sales')::numeric <> (select round(coalesce(sum(m.monto), 0), 2) from public.mis_items_rango((x ->> 'id')::bigint, :'hoy', :'hoy') m))
                  and jsonb_array_length(public.pos_ranking(:'hoy', :'hoy')) > 0,
                  'F6 en los Tops cada una tiene lo mismo que en «Mis ventas» y las misiones');
+
+-- F7 ---------------------------------------------------------------------------------------------------------------------
+-- Una persona con el PIN guardado con costo 8 (como todas en producción hasta el 5/12)
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Zoe Finde', 'Maid', false, extensions.crypt('7105', extensions.gen_salt('bf', 8)));
+select (select id from public.employees where name = 'Zoe Finde') zoe \gset
+select prueba.ok((select pos_pin_hash like '$2a$08$%' from public.employees where id = :zoe), 'F7 (empieza con el PIN en costo 8)');
+-- (cada llamada en su propia sentencia: lo que cambia la función se ve en la sentencia siguiente)
+select public.pos_pin_probar(:zoe, '9999') as r_mal \gset
+select prueba.ok(:'r_mal' = 'mal' and (select pos_pin_hash like '$2a$08$%' from public.employees where id = :zoe), 'F7 un PIN equivocado no cambia nada');
+select public.pos_pin_probar(:zoe, '7105') as r_ok \gset
+select prueba.ok(:'r_ok' = 'ok' and (select pos_pin_hash like '$2a$04$%' from public.employees where id = :zoe),
+                 'F7 al acertar, su PIN queda guardado en el formato rápido (costo 4)');
+select prueba.ok(public.pos_pin_probar(:zoe, '7105') = 'ok' and public.pos_pin_probar(:zoe, '7106') = 'mal',
+                 'F7 y sigue siendo el mismo PIN: el bueno entra y uno equivocado no');
+select prueba.ok(not exists (select 1 from public.audit_log where tbl = 'employees' and row_id = :'zoe' and new_data ->> 'pos_pin' = 'PIN cambiado'),
+                 'F7 la auditoría no lo anota como «PIN cambiado»');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) is null;
+select public.pos_pin_login('7105', false) as login \gset
+reset role;
+select prueba.ok((:'login'::jsonb ->> 'ok')::boolean and (:'login'::jsonb ->> 'id')::bigint = :zoe, 'F7 entrar solo con el PIN sigue funcionando');
+select prueba.ok((select prosrc like '%gen_salt(''bf'', 4)%' from pg_proc where oid = 'public.pos_set_pin(bigint, text)'::regprocedure),
+                 'F7 los PIN nuevos se guardan con costo 4');
+
+-- F5b (revisión de Fable, 5/12): qué paga qué en el tope de «A cuenta»
+insert into public.employees (name, job_title, pos_can_charge) values ('Rin Finde', 'Maid', false);
+select (select id from public.employees where name = 'Rin Finde') rin \gset
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, order_id, note, created_by, created_at) values
+  (:rin, 'saldo_inicial', 52.60, null, 'prueba', 'prueba', now() - interval '60 minutes'),
+  (:rin, 'adelanto', 50, null, 'prueba', 'prueba', now() - interval '50 minutes'),
+  (:rin, 'consumo', 40, :o5, 'prueba', 'prueba', now() - interval '40 minutes'),
+  (:rin, 'ajuste', -40, :o5, 'Devolución', 'prueba', now() - interval '35 minutes');
+select prueba.ok(public.pos_tab_comidas(:rin) = 52.60 and public.pos_tab_balance(:rin) = 102.60,
+                 'F5b la devolución de una comida a cuenta baja sus comidas, no su adelanto');
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by, created_at) values (:rin, 'abono', -30, 'prueba', 'prueba', now() - interval '30 minutes');
+select prueba.ok(public.pos_tab_comidas(:rin) = 22.60 and public.pos_tab_balance(:rin) = 72.60,
+                 'F5b lo que abona en caja baja primero sus comidas (abonar le libera el tope)');
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, period, note, created_by, created_at) values (:rin, 'descuento_nomina', -60, date '2026-12-01', 'prueba', 'prueba', now() - interval '20 minutes');
+select prueba.ok(public.pos_tab_comidas(:rin) = 12.60 and public.pos_tab_balance(:rin) = 12.60,
+                 'F5b lo que se le descuenta de la quincena cubre primero el adelanto (50) y después sus comidas (10)');
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, period, note, created_by, created_at) values (:rin, 'no_alcanzo', 50, date '2026-12-01', 'prueba', 'prueba', now() - interval '10 minutes');
+select prueba.ok(public.pos_tab_comidas(:rin) = 12.60 and public.pos_tab_balance(:rin) = 62.60,
+                 'F5b lo que no alcanzó en la quincena vuelve primero al adelanto que esa quincena le había descontado');
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by, created_at) values (:rin, 'abono', -70, 'prueba', 'prueba', now() - interval '5 minutes');
+select prueba.ok(public.pos_tab_comidas(:rin) = -7.40 and public.pos_tab_balance(:rin) = -7.40,
+                 'F5b un abono que pasa lo que debe cubre comidas, después el adelanto, y lo demás queda a su favor');
 select set_config('request.jwt.claims', '', false) is null;
 rollback;

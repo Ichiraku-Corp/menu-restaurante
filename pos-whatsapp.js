@@ -4,10 +4,19 @@
 // Pedidos por aceptar, reservas y chats. Si el SQL de WhatsApp aún no está instalado, todo esto se queda oculto.
 var WA = { on: null, data: null, tab: "orders", conv: null, seen: {}, timer: null };
 var PAY_WA = { pago_movil: "Pago móvil", zelle: "Zelle", binance: "Binance", paypal: "PayPal", efectivo: "Efectivo al recibir" };
-function waStart() { if (WA.on === false) return; waPoll(); clearInterval(WA.timer); WA.timer = setInterval(function () { if (U && !document.hidden) waPoll(); }, 8000); }
+// Cada 20 s, y cada 5 s con la ventana de WhatsApp abierta: la caja ve lo nuevo sin cargar el servidor (5/12: era cada 8 s
+// en todas las tablets, y cada vuelta revisa el PIN)
+function waStart() {
+  if (WA.on === false) return; waPoll(); clearInterval(WA.timer);
+  WA.timer = setInterval(function () {
+    var abierta = $("waDlg") && $("waDlg").open;
+    if (U && !document.hidden && (abierta || Date.now() - (WA.at || 0) >= 20000)) waPoll();
+  }, 5000);
+}
 function waStop() { clearInterval(WA.timer); show("btnWa", false); }
 function waPoll() {
   if (!U) return Promise.resolve();
+  WA.at = Date.now();
   return rpc("wa_pending").then(function (d) {
     WA.on = true; WA.data = d; show("btnWa", true);
     var n = d.orders.length + d.reservations.length, unread = num(d.unread);

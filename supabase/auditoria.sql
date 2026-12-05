@@ -35,7 +35,9 @@ begin
   -- No se guardan secretos: el PIN se anota solo como «cambió»
   if o ? 'pos_pin_hash' then o := o - 'pos_pin_hash' || jsonb_build_object('pos_pin', case when o ->> 'pos_pin_hash' is null then 'sin PIN' else 'con PIN' end); end if;
   if n ? 'pos_pin_hash' then n := n - 'pos_pin_hash' || jsonb_build_object('pos_pin', case when n ->> 'pos_pin_hash' is null then 'sin PIN'
-                                   when tg_op = 'UPDATE' and old.pos_pin_hash is distinct from new.pos_pin_hash then 'PIN cambiado' else 'con PIN' end); end if;
+                                   when tg_op = 'UPDATE' and old.pos_pin_hash is distinct from new.pos_pin_hash
+                                        and coalesce(current_setting('ichiraku.pin_rehash', true), '') <> '1' then 'PIN cambiado'
+                                   else 'con PIN' end); end if;   -- (el mismo PIN guardado en el formato rápido no es un cambio: 5/12)
   -- En cambios, solo los campos que cambiaron (y nada si lo único que cambió es la hora de actualización)
   if tg_op = 'UPDATE' then
     for k in select jsonb_object_keys(n) loop

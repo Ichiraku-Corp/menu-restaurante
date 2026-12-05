@@ -45,7 +45,8 @@ function logrosSigue() {
   if (LOGROS.mostrando || !LOGROS.cola.length || !U) return;
   // Con un aviso del sistema a la vista (un error, «ábrela en Caja»…) el logro espera a que se cierre: nunca lo tapa
   var aviso = document.getElementById("notice");
-  if (aviso && aviso.classList.contains("show")) { clearTimeout(LOGROS.espera); LOGROS.espera = setTimeout(logrosSigue, 1000); return; }
+  // (uno escondido dentro de una ventana que se cerró no cuenta: no se ve)
+  if (aviso && aviso.classList.contains("show") && aviso.getClientRects().length) { clearTimeout(LOGROS.espera); LOGROS.espera = setTimeout(logrosSigue, 1000); return; }
   var x = LOGROS.cola.shift(), quien = U.id, ses = SHIBU.sesion;
   var el = logroAvisoCaja(), popover = typeof el.showPopover === "function";
   // Si quedan varios en la fila, cada uno dura un poco menos (salen todos, uno detrás de otro)

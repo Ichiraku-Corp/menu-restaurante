@@ -81,7 +81,7 @@ function drawDots() { $("dots").textContent = "●".repeat(pinBuf.length) + "○
 // Una entrada ya va hacia la base: los toques de más no la vuelven a mandar. Con la red lenta cada toque de más mandaba otra
 // entrada y cada una volvía a pedir todo (el sábado 5/12, 14 entradas en 2 s de una misma persona). Si la base no responde
 // en 12 s se puede volver a intentar.
-var pinEnCamino = 0;
+var pinEnCamino = 0, pinVuelta = 0;
 function pinLibre() { return !pinEnCamino || Date.now() - pinEnCamino > 12000; }
 $("pad").addEventListener("click", function (e) {
   var b = e.target.closest("[data-k]"); if (!b) return;
@@ -120,7 +120,8 @@ $("markClose").addEventListener("click", function () { $("markDlg").close(); mar
 function tryPin() {
   if (!pinLibre()) return;
   pinEnCamino = Date.now();
-  var fin = function () { pinEnCamino = 0; };
+  // (si la base tardó más de 12 s y se volvió a intentar, la respuesta tardía de la primera no libera el teclado)
+  var mia = ++pinVuelta, fin = function () { if (mia === pinVuelta) pinEnCamino = 0; };
   Promise.resolve(tryPinAhora()).then(fin, fin);
 }
 function tryPinAhora() {

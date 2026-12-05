@@ -17,7 +17,7 @@ var ORIGEN_TXT = { extra_facil: "🗒️ Libreta de pedidos", extra_dificil: "�
                    sorpresa: "🥠 Galleta de la fortuna", cambio: "🔄 Cambiada", mapa: "📋 De la carta del menú" };
 var INSIGNIA_IC = { estrella: "⭐", ramen: "🍜", taiyaki: "🐟" };
 var MIS_PLATA = ["ventas", "promedio", "primera", "vs_ayer", "vs_semana", "top_ventas", "equipo_meta"];
-var SHIBU_REVISA_MS = 30000;
+var SHIBU_REVISA_MS = 60000;   // cada minuto (5/12: era cada 30 s; después de vender se revisa a los 2,5 s igual)
 
 function shibuQuieto() { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
 function shibuFrases() {

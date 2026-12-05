@@ -320,6 +320,17 @@ begin
   end if;
   select exists (select 1 from public.employees e where e.id = p_emp and e.active and e.pos_pin_hash is not null
                  and e.pos_pin_hash = extensions.crypt(coalesce(p_pin, ''), e.pos_pin_hash)) into ok;
+  -- El PIN en el formato rápido (bcrypt costo 4; 5/12): cada llamada de las tablets revisa el PIN y con costo 8 eran ~20 ms de
+  -- servidor cada vez (el freno de un PIN de 4 cifras son los topes de intentos, no el costo). Al acertar se vuelve a guardar el
+  -- mismo PIN, sin esperar si otra llamada tiene a esa persona y sin anotarlo como «PIN cambiado» en la auditoría.
+  if ok and h !~ '^\$2[abxy]?\$04\$' then
+    perform 1 from public.employees where id = p_emp and pos_pin_hash = h for update skip locked;
+    if found then
+      perform set_config('ichiraku.pin_rehash', '1', true);
+      update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 4)) where id = p_emp and pos_pin_hash = h;
+      perform set_config('ichiraku.pin_rehash', '', true);
+    end if;
+  end if;
   if n is not null then
     if ok then perform setval(n, 1, false), setval(u, 1, false);   -- acertó: vuelve a cero
     else
@@ -375,16 +386,31 @@ language sql stable security definer set search_path = public as $$
   select coalesce(sum(amount_ref), 0) from public.pos_tab_moves where employee_id = p_emp
 $$;
 -- Lo que cuenta para el tope de «A cuenta» (Edgar, 5/12: «el tope cuenta solo las comidas»): su deuda sin los adelantos de
--- sueldo que todavía no se le descontaron. Se recorre su cuenta en orden: lo que abona o se le descuenta (abonos, descuentos
--- del bono del servicio o de la quincena) cubre primero sus adelantos y después lo demás. Lo anulado no cuenta, ni su anulación.
+-- sueldo que todavía no se le descontaron. Se recorre su cuenta en orden:
+-- · lo que abona en caja baja primero sus comidas (abonar siempre le libera el tope) y lo que sobre, sus adelantos;
+-- · la devolución de una comida a cuenta (ajuste con su pedido) baja sus comidas;
+-- · lo que se le descuenta del bono del servicio o de la quincena (o un ajuste) cubre primero sus adelantos;
+-- · lo que «no alcanzó» en una quincena vuelve primero a los adelantos que esa quincena le había descontado.
+-- Lo anulado no cuenta, ni su anulación. Siempre: comidas + adelantos pendientes = lo que debe (pos_tab_balance).
 create or replace function public.pos_tab_comidas(p_emp bigint) returns numeric
 language plpgsql stable security definer set search_path = public as $$
-declare m record; adel numeric := 0; resto numeric := 0; cubre numeric;
+declare m record; adel numeric := 0; resto numeric := 0; desc_adel numeric := 0; c numeric; a numeric;
 begin
-  for m in select kind, amount_ref from public.pos_tab_moves
+  for m in select kind, amount_ref, order_id from public.pos_tab_moves
            where employee_id = p_emp and voided_at is null and kind <> 'anulacion' order by created_at, id loop
     if m.kind = 'adelanto' then adel := adel + m.amount_ref;
-    elsif m.amount_ref < 0 then cubre := least(adel, -m.amount_ref); adel := adel - cubre; resto := resto + m.amount_ref + cubre;
+    elsif m.kind = 'no_alcanzo' then
+      c := least(desc_adel, m.amount_ref); desc_adel := desc_adel - c; adel := adel + c; resto := resto + m.amount_ref - c;
+    elsif m.amount_ref < 0 and m.kind = 'ajuste' and m.order_id is not null then
+      resto := resto + m.amount_ref;
+    elsif m.amount_ref < 0 and m.kind = 'abono' then
+      a := -m.amount_ref;
+      c := least(greatest(resto, 0), a); resto := resto - c; a := a - c;
+      c := least(adel, a); adel := adel - c; a := a - c;
+      resto := resto - a;
+    elsif m.amount_ref < 0 then
+      c := least(adel, -m.amount_ref); adel := adel - c; resto := resto + m.amount_ref + c;
+      if m.kind = 'descuento_nomina' then desc_adel := desc_adel + c; end if;
     else resto := resto + m.amount_ref;
     end if;
   end loop;
@@ -1560,7 +1586,7 @@ begin
       end if;
       -- (el tope cuenta lo que debe sin los adelantos de sueldo pendientes: pos_tab_comidas)
       if public.pos_tab_comidas(p.tab_employee_id) + ref > (select tab_limit from public.employees where id = p.tab_employee_id) + 0.009 then
-        raise exception '% llegaría a Ref % de deuda y su tope es Ref %: que abone primero', public.pos_emp_name(p.tab_employee_id),
+        raise exception '% llegaría a Ref % de deuda en comidas y su tope es Ref %: que abone primero', public.pos_emp_name(p.tab_employee_id),
           public.pos_money(public.pos_tab_comidas(p.tab_employee_id) + ref), public.pos_money((select tab_limit from public.employees where id = p.tab_employee_id));
       end if;
     else p.tab_employee_id := null;
@@ -2666,7 +2692,7 @@ begin
   if exists (select 1 from public.employees where id <> p_emp and pos_pin_hash is not null and pos_pin_hash = extensions.crypt(p_pin, pos_pin_hash)) then
     raise exception 'Ese PIN ya lo usa otra persona: elige otro';
   end if;
-  update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 8)) where id = p_emp;
+  update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 4)) where id = p_emp;   -- costo 4 (5/12)
   -- PIN nuevo: su contador de PIN equivocados seguidos empieza de cero (así el dueño la desbloquea)
   if found then
     perform public.pos_pin_contador(p_emp);
