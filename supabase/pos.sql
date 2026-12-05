@@ -374,6 +374,22 @@ create or replace function public.pos_tab_balance(p_emp bigint) returns numeric
 language sql stable security definer set search_path = public as $$
   select coalesce(sum(amount_ref), 0) from public.pos_tab_moves where employee_id = p_emp
 $$;
+-- Lo que cuenta para el tope de «A cuenta» (Edgar, 5/12: «el tope cuenta solo las comidas»): su deuda sin los adelantos de
+-- sueldo que todavía no se le descontaron. Se recorre su cuenta en orden: lo que abona o se le descuenta (abonos, descuentos
+-- del bono del servicio o de la quincena) cubre primero sus adelantos y después lo demás. Lo anulado no cuenta, ni su anulación.
+create or replace function public.pos_tab_comidas(p_emp bigint) returns numeric
+language plpgsql stable security definer set search_path = public as $$
+declare m record; adel numeric := 0; resto numeric := 0; cubre numeric;
+begin
+  for m in select kind, amount_ref from public.pos_tab_moves
+           where employee_id = p_emp and voided_at is null and kind <> 'anulacion' order by created_at, id loop
+    if m.kind = 'adelanto' then adel := adel + m.amount_ref;
+    elsif m.amount_ref < 0 then cubre := least(adel, -m.amount_ref); adel := adel - cubre; resto := resto + m.amount_ref + cubre;
+    else resto := resto + m.amount_ref;
+    end if;
+  end loop;
+  return resto;
+end $$;
 
 create or replace function public.pos_emp_name(p_emp bigint) returns text
 language sql stable security definer set search_path = public as $$
@@ -1539,9 +1555,10 @@ begin
       if p.tab_employee_id is null or not exists (select 1 from public.employees where id = p.tab_employee_id and active) then
         raise exception 'Elige a qué empleado se carga la cuenta';
       end if;
-      if public.pos_tab_balance(p.tab_employee_id) + ref > (select tab_limit from public.employees where id = p.tab_employee_id) + 0.009 then
+      -- (el tope cuenta lo que debe sin los adelantos de sueldo pendientes: pos_tab_comidas)
+      if public.pos_tab_comidas(p.tab_employee_id) + ref > (select tab_limit from public.employees where id = p.tab_employee_id) + 0.009 then
         raise exception '% llegaría a Ref % de deuda y su tope es Ref %: que abone primero', public.pos_emp_name(p.tab_employee_id),
-          public.pos_money(public.pos_tab_balance(p.tab_employee_id) + ref), public.pos_money((select tab_limit from public.employees where id = p.tab_employee_id));
+          public.pos_money(public.pos_tab_comidas(p.tab_employee_id) + ref), public.pos_money((select tab_limit from public.employees where id = p.tab_employee_id));
       end if;
     else p.tab_employee_id := null;
     end if;
@@ -2467,7 +2484,8 @@ language plpgsql volatile security definer set search_path = public as $$
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   return (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', public.pos_emp_name(e.id), 'full_name', e.name,
-           'balance', public.pos_tab_balance(e.id), 'limit', e.tab_limit) order by public.pos_tab_balance(e.id) desc, e.name), '[]'::jsonb)
+           'balance', public.pos_tab_balance(e.id), 'comidas', public.pos_tab_comidas(e.id), 'limit', e.tab_limit)
+           order by public.pos_tab_balance(e.id) desc, e.name), '[]'::jsonb)
           from public.employees e where e.active or public.pos_tab_balance(e.id) <> 0);
 end $$;
 revoke execute on function public.pos_tabs_list(bigint, text) from anon, public;
@@ -3403,6 +3421,7 @@ revoke execute on function public.pos_give_change(bigint, numeric, text, numeric
 revoke execute on function public.pos_change_to_tip(bigint, numeric, text, text, numeric, bigint, bigint, int) from anon, public, authenticated;
 -- Ayudantes internos: los usan otras funciones; ningún equipo los llama directo.
 revoke execute on function public.pos_tab_balance(bigint) from anon, public, authenticated;
+revoke execute on function public.pos_tab_comidas(bigint) from anon, public, authenticated;
 revoke execute on function public.pos_emp_name(bigint) from anon, public, authenticated;
 revoke execute on function public.pos_order_label(bigint) from anon, public, authenticated;
 revoke execute on function public.pos_split(bigint) from anon, public, authenticated;

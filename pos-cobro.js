@@ -140,7 +140,7 @@ function drawPays() {
       : '<b class="mname">' + logo(m[0]) + m[1] + "</b>";
     var extra = p.method === "cuenta"
       ? '<select class="tabsel" aria-label="Empleado"><option value="">¿A quién se carga?</option>' + TABS.filter(function (x) { return x.id; }).map(function (x) {
-          var left = num(x.limit) - num(x.balance);
+          var left = num(x.limit) - num(x.comidas != null ? x.comidas : x.balance);   // el tope no cuenta los adelantos de sueldo (5/12)
           return '<option value="' + x.id + '"' + (Number(p.tab_employee_id) === x.id ? " selected" : "") + (left <= 0 ? " disabled" : "") + ">" + esc(x.name) + " · debe " + ref(x.balance) + (left <= 0 ? " (tope)" : " · le quedan " + ref(left)) + "</option>"; }).join("") + "</select>"
       : null;
     return '<div class="pay' + (p.tip ? " tip" : "") + '" data-i="' + i + '">' + head +

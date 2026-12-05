@@ -7,6 +7,8 @@
 --      (el sábado 5/12, 14 entradas seguidas de una misma persona hicieron fila y la base las cortó a los 8 s). La espera
 --      de verdad, con dos conexiones, se probó aparte (sin arreglo: cortada; con arreglo: 0,19 s); aquí se comprueba que
 --      mis_estado pide no esperar.
+--   F5 el tope de «A cuenta» cuenta solo las comidas (Edgar, 5/12): un adelanto de sueldo no le quita espacio; lo que se le
+--      descuenta o abona cubre primero los adelantos
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
@@ -132,5 +134,54 @@ select (public.mis_estado(:mei, '7101') ->> 'juega') as juega \gset
 reset role;
 select prueba.ok(:'juega' = 'true' and current_setting('ichiraku.mis_sin_espera', true) = '1',
                  'F4 mis_estado revisa sin esperar candados (si otra llamada revisa a esa maid, se salta)');
+
+-- F5 ---------------------------------------------------------------------------------------------------------------------
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Luz Finde', 'Maid', false, extensions.crypt('7104', extensions.gen_salt('bf')));
+select (select id from public.employees where name = 'Luz Finde') luz \gset
+update public.employees set tab_limit = 100 where id = :luz;
+-- Luz ya debe Ref 52,60 de sus comidas
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by, created_at) values (:luz, 'saldo_inicial', 52.60, 'prueba', 'prueba', now() - interval '2 days');
+set role authenticated;
+select public.pos_cash_open(:sol, '7103', 100, 0) is null;
+-- La cajera le da un adelanto de sueldo de $50 con el botón nuevo
+select public.pos_cash_out(:sol, '7103', 'efectivo_usd', 50, 'x', null, :luz) is null;
+reset role;
+select prueba.ok(public.pos_tab_balance(:luz) = 102.60 and public.pos_tab_comidas(:luz) = 52.60,
+                 'F5 después del adelanto debe Ref 102,60, pero para el tope cuentan Ref 52,60 (sus comidas)');
+-- Come un Teuchi pequeño y lo carga a su cuenta: entra
+set role authenticated;
+select public.pos_open(:luz, '7104', null, 'Comida de Luz') as o5 \gset
+select public.pos_add(:luz, '7104', :o5, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Peq', 'qty', 1))) is null;
+select public.pos_send(:luz, '7104', :o5) is null;
+reset role;
+select total as t5 from public.pos_totals(:o5) \gset
+set role authenticated;
+select public.pos_pay(:sol, '7103', :o5, jsonb_build_array(jsonb_build_object('method', 'cuenta', 'amount', :t5, 'tab_employee_id', :luz, 'device', 'Caja')), 'REF', false, false) is null;
+select (select x from jsonb_array_elements(public.pos_tabs_list(:sol, '7103')) x where (x ->> 'id')::bigint = :luz) as fila \gset
+reset role;
+select prueba.ok((select status from public.pos_orders where id = :o5) = 'cobrada', 'F5 con el adelanto, su comida a cuenta entra (antes se rechazaba y trababa el cierre)');
+select prueba.ok((:'fila'::jsonb ->> 'balance')::numeric = 102.60 + :t5 and (:'fila'::jsonb ->> 'comidas')::numeric = 52.60 + :t5,
+                 'F5 la lista de la tablet trae lo que debe y lo que cuenta para el tope');
+-- La liquidación le descuenta Ref 60 del bono: cubre primero el adelanto (50) y después Ref 10 de comidas
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by) values (:luz, 'descuento_bono', -60, 'prueba', 'prueba');
+select prueba.ok(public.pos_tab_comidas(:luz) = 52.60 + :t5 - 10 and public.pos_tab_balance(:luz) = public.pos_tab_comidas(:luz),
+                 'F5 lo descontado cubre primero el adelanto: después solo queda deuda de comidas');
+-- Un adelanto anulado no cuenta, ni su anulación
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by, voided_at) values (:luz, 'adelanto', 30, 'prueba', 'prueba', now()) returning id as anulado \gset
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, voids_id, note, created_by) values (:luz, 'anulacion', -30, :anulado, 'prueba', 'prueba');
+select prueba.ok(public.pos_tab_comidas(:luz) = 52.60 + :t5 - 10, 'F5 un adelanto anulado no cambia lo que cuenta para el tope');
+-- El tope sigue frenando las comidas: con tope Ref 55, otra comida de Ref 8 ya no entra
+update public.employees set tab_limit = 55 where id = :luz;
+set role authenticated;
+select public.pos_open(:luz, '7104', null, 'Otra comida de Luz') as o6 \gset
+select public.pos_add(:luz, '7104', :o6, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Peq', 'qty', 1))) is null;
+select public.pos_send(:luz, '7104', :o6) is null;
+reset role;
+select total as t6 from public.pos_totals(:o6) \gset
+set role authenticated;
+select prueba.falla(format('select public.pos_pay(%s, %L, %s, %L::jsonb, %L, false, false)', :sol, '7103', :o6,
+                           jsonb_build_array(jsonb_build_object('method', 'cuenta', 'amount', :t6, 'tab_employee_id', :luz, 'device', 'Caja')), 'REF'),
+                    'llegaría a Ref', 'F5 el tope sigue frenando las comidas de más');
+reset role;
 select set_config('request.jwt.claims', '', false) is null;
 rollback;
