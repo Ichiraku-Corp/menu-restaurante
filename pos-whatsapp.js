@@ -10,7 +10,7 @@ function waStart() {
   if (WA.on === false) return; waPoll(); clearInterval(WA.timer);
   WA.timer = setInterval(function () {
     var abierta = $("waDlg") && $("waDlg").open;
-    if (U && !document.hidden && (abierta || Date.now() - (WA.at || 0) >= 20000)) waPoll();
+    if (U && !document.hidden && (abierta || Date.now() - (WA.at || 0) >= 19000)) waPoll();
   }, 5000);
 }
 function waStop() { clearInterval(WA.timer); show("btnWa", false); }

@@ -144,7 +144,7 @@ function vmAbre(cont) {
 }
 function vmAlDia() {
   if (!$("vmSlots") || VM.ocupada || VM.t) return;
-  // Solo si cambió algo (premios, saldo o compras): así no parpadean las fotos cada 30 s
+  // Solo si cambió algo (premios, saldo o compras): así no parpadean las fotos cada minuto
   var firma = vmFirma();
   if (firma === VM.firma) return;
   VM.firma = firma;

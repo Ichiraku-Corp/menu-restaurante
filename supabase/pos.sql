@@ -20,6 +20,9 @@ alter table public.staff add constraint staff_role_check
   check (role in ('dueño', 'admin', 'cajero', 'cocina', 'sala', 'impresora'));
 
 alter table public.employees add column if not exists pos_pin_hash text;
+-- La versión del PIN que ven las tablets para entrar sin internet (pos_staff): al volver a guardar el mismo PIN en el formato
+-- rápido (pos_pin_probar, 5/12) se conserva la de antes; un PIN nuevo (pos_set_pin) la borra y vale la de su hash
+alter table public.employees add column if not exists pos_pin_v text;
 alter table public.gestion_settings add column if not exists service_pct numeric(5,2) not null default 10
   check (service_pct between 0 and 100);
 
@@ -324,10 +327,12 @@ begin
   -- servidor cada vez (el freno de un PIN de 4 cifras son los topes de intentos, no el costo). Al acertar se vuelve a guardar el
   -- mismo PIN, sin esperar si otra llamada tiene a esa persona y sin anotarlo como «PIN cambiado» en la auditoría.
   if ok and h !~ '^\$2[abxy]?\$04\$' then
-    perform 1 from public.employees where id = p_emp and pos_pin_hash = h for update skip locked;
+    perform 1 from public.employees where id = p_emp and pos_pin_hash = h for no key update skip locked;
     if found then
       perform set_config('ichiraku.pin_rehash', '1', true);
-      update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 4)) where id = p_emp and pos_pin_hash = h;
+      -- (la versión que ven las tablets no cambia: su copia para entrar sin internet sigue valiendo)
+      update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 4)), pos_pin_v = coalesce(pos_pin_v, left(md5(h), 8))
+       where id = p_emp and pos_pin_hash = h;
       perform set_config('ichiraku.pin_rehash', '', true);
     end if;
   end if;
@@ -390,17 +395,19 @@ $$;
 -- · lo que abona en caja baja primero sus comidas (abonar siempre le libera el tope) y lo que sobre, sus adelantos;
 -- · la devolución de una comida a cuenta (ajuste con su pedido) baja sus comidas;
 -- · lo que se le descuenta del bono del servicio o de la quincena (o un ajuste) cubre primero sus adelantos;
--- · lo que «no alcanzó» en una quincena vuelve primero a los adelantos que esa quincena le había descontado.
+-- · lo que «no alcanzó» en una quincena vuelve primero a los adelantos que esa misma quincena le había descontado.
 -- Lo anulado no cuenta, ni su anulación. Siempre: comidas + adelantos pendientes = lo que debe (pos_tab_balance).
 create or replace function public.pos_tab_comidas(p_emp bigint) returns numeric
 language plpgsql stable security definer set search_path = public as $$
-declare m record; adel numeric := 0; resto numeric := 0; desc_adel numeric := 0; c numeric; a numeric;
+declare m record; adel numeric := 0; resto numeric := 0; desc_adel numeric := 0; desc_q date; q date; c numeric; a numeric;
 begin
-  for m in select kind, amount_ref, order_id from public.pos_tab_moves
+  for m in select kind, amount_ref, order_id, coalesce(period, public.nom_q0((created_at at time zone 'America/Caracas')::date)) as q
+           from public.pos_tab_moves
            where employee_id = p_emp and voided_at is null and kind <> 'anulacion' order by created_at, id loop
     if m.kind = 'adelanto' then adel := adel + m.amount_ref;
-    elsif m.kind = 'no_alcanzo' then
-      c := least(desc_adel, m.amount_ref); desc_adel := desc_adel - c; adel := adel + c; resto := resto + m.amount_ref - c;
+    elsif m.kind = 'no_alcanzo' then   -- (solo lo que descontó de adelantos esa misma quincena)
+      c := case when m.q is not distinct from desc_q then least(desc_adel, m.amount_ref) else 0 end;
+      desc_adel := desc_adel - c; adel := adel + c; resto := resto + m.amount_ref - c;
     elsif m.amount_ref < 0 and m.kind = 'ajuste' and m.order_id is not null then
       resto := resto + m.amount_ref;
     elsif m.amount_ref < 0 and m.kind = 'abono' then
@@ -410,7 +417,10 @@ begin
       resto := resto - a;
     elsif m.amount_ref < 0 then
       c := least(adel, -m.amount_ref); adel := adel - c; resto := resto + m.amount_ref + c;
-      if m.kind = 'descuento_nomina' then desc_adel := desc_adel + c; end if;
+      if m.kind = 'descuento_nomina' then
+        if m.q is distinct from desc_q then desc_q := m.q; desc_adel := 0; end if;
+        desc_adel := desc_adel + c;
+      end if;
     else resto := resto + m.amount_ref;
     end if;
   end loop;
@@ -659,12 +669,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------------------------------------------------------------- Lectura
--- pin_v: versión del PIN (cambia cada vez que se le pone PIN, aunque sea el mismo; no dice nada del PIN). La tablet borra
+-- pin_v: versión del PIN (cambia cada vez que se le pone PIN, aunque sea el mismo; no dice nada del PIN; volver a guardarlo en el
+-- formato rápido no la cambia: pos_pin_v). La tablet borra
 -- la copia que guarda para entrar sin internet de quien ya no sale aquí o tiene otra versión.
 drop function if exists public.pos_staff();
 create or replace function public.pos_staff() returns table (id bigint, name text, can_charge boolean, pin_v text)
 language sql stable security definer set search_path = public as $$
-  select e.id, public.pos_emp_name(e.id), e.pos_can_charge, left(md5(e.pos_pin_hash), 8) from public.employees e
+  select e.id, public.pos_emp_name(e.id), e.pos_can_charge, coalesce(e.pos_pin_v, left(md5(e.pos_pin_hash), 8)) from public.employees e
   where public.pos_is_device() and e.active and e.pos_pin_hash is not null order by 2
 $$;
 
@@ -2687,12 +2698,12 @@ create or replace function public.pos_set_pin(p_emp bigint, p_pin text) returns 
 language plpgsql security definer set search_path = public, extensions as $$
 begin
   if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
-  if p_pin is null or p_pin = '' then update public.employees set pos_pin_hash = null where id = p_emp; return; end if;
+  if p_pin is null or p_pin = '' then update public.employees set pos_pin_hash = null, pos_pin_v = null where id = p_emp; return; end if;
   if p_pin !~ '^[0-9]{4}$' then raise exception 'El PIN debe tener 4 dígitos'; end if;
   if exists (select 1 from public.employees where id <> p_emp and pos_pin_hash is not null and pos_pin_hash = extensions.crypt(p_pin, pos_pin_hash)) then
     raise exception 'Ese PIN ya lo usa otra persona: elige otro';
   end if;
-  update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 4)) where id = p_emp;   -- costo 4 (5/12)
+  update public.employees set pos_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 4)), pos_pin_v = null where id = p_emp;   -- costo 4 (5/12)
   -- PIN nuevo: su contador de PIN equivocados seguidos empieza de cero (así el dueño la desbloquea)
   if found then
     perform public.pos_pin_contador(p_emp);

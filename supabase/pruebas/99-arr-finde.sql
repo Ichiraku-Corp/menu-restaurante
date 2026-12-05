@@ -253,5 +253,40 @@ select prueba.ok(public.pos_tab_comidas(:rin) = 12.60 and public.pos_tab_balance
 insert into public.pos_tab_moves (employee_id, kind, amount_ref, note, created_by, created_at) values (:rin, 'abono', -70, 'prueba', 'prueba', now() - interval '5 minutes');
 select prueba.ok(public.pos_tab_comidas(:rin) = -7.40 and public.pos_tab_balance(:rin) = -7.40,
                  'F5b un abono que pasa lo que debe cubre comidas, después el adelanto, y lo demás queda a su favor');
+
+-- F5c (segunda revisión de Fable): lo que no alcanzó vuelve a los adelantos solo si los descontó esa misma quincena
+insert into public.employees (name, job_title, pos_can_charge) values ('Kai Finde', 'Maid', false);
+select (select id from public.employees where name = 'Kai Finde') kai \gset
+insert into public.pos_tab_moves (employee_id, kind, amount_ref, period, note, created_by, created_at) values
+  (:kai, 'adelanto', 50, null, 'prueba', 'prueba', now() - interval '60 minutes'),
+  (:kai, 'descuento_nomina', -50, date '2026-11-16', 'prueba', 'prueba', now() - interval '50 minutes'),
+  (:kai, 'consumo', 30, null, 'prueba', 'prueba', now() - interval '40 minutes'),
+  (:kai, 'descuento_nomina', -30, date '2026-12-01', 'prueba', 'prueba', now() - interval '30 minutes'),
+  (:kai, 'no_alcanzo', 30, date '2026-12-01', 'prueba', 'prueba', now() - interval '20 minutes');
+select prueba.ok(public.pos_tab_comidas(:kai) = 30 and public.pos_tab_balance(:kai) = 30,
+                 'F5c lo que no alcanzó en una quincena que no descontó adelantos vuelve a las comidas (el adelanto ya se pagó antes)');
+
+-- F7b (segunda revisión de Fable): volver a guardar el mismo PIN no borra la copia para entrar sin internet de las tablets
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Sol Copia', 'Maid', false, extensions.crypt('7107', extensions.gen_salt('bf', 8)));
+select (select id from public.employees where name = 'Sol Copia') solc \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) is null;
+select pin_v as v0 from public.pos_staff() where id = :solc \gset
+reset role;
+select public.pos_pin_probar(:solc, '7107') as r7 \gset
+set role authenticated;
+select pin_v as v1 from public.pos_staff() where id = :solc \gset
+reset role;
+select prueba.ok(:'r7' = 'ok' and (select pos_pin_hash like '$2a$04$%' from public.employees where id = :solc) and :'v0' = :'v1',
+                 'F7b al volver a guardar el mismo PIN en el formato rápido, la versión que ven las tablets no cambia');
+select set_config('request.jwt.claims', '{"role":"service_role"}', false) is null;
+select public.pos_set_pin(:solc, '7108');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) is null;
+select pin_v as v2 from public.pos_staff() where id = :solc \gset
+reset role;
+select prueba.ok(:'v2' <> :'v1' and (select new_data ->> 'pos_pin' from public.audit_log where tbl = 'employees' and row_id = :'solc' order by id desc limit 1) = 'PIN cambiado'
+                 and not exists (select 1 from public.audit_log where tbl = 'employees' and row_id = :'solc' and (new_data ? 'pos_pin_v' or old_data ? 'pos_pin_v')),
+                 'F7b un PIN nuevo sí cambia la versión y se anota «PIN cambiado» (sin la versión en la auditoría)');
 select set_config('request.jwt.claims', '', false) is null;
 rollback;

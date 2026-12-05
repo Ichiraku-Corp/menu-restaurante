@@ -6,7 +6,7 @@
 -- Cuentan desde que se instalaron (pos_kv 'logros' → desde, se guarda una sola vez): nada de antes, todas empiezan en cero.
 -- Los misteriosos se ven como «???» con su pista hasta ganarlos; ahí se revela el nombre. Los 4 de puntualidad (101 a 104)
 -- esperan las marcas de asistencia: quedan en el catálogo, pero no se miden, no se dan y no se muestran.
--- Cuándo se miden: cuando la tablet de la maid pregunta por su estado (mis_estado, cada 30 s), como mucho cada 2 minutos
+-- Cuándo se miden: cuando la tablet de la maid pregunta por su estado (mis_estado, cada minuto), como mucho cada 2 minutos
 -- por persona (log_revisar_si_toca). Nunca al cobrar ni al cerrar la caja: lo de ese momento lo recoge la siguiente vuelta.
 -- La tablet anuncia cada logro nuevo (solo en la tablet de esa maid) y lo marca visto (log_visto). Todo por funciones con
 -- PIN (pos_auth), como el resto de Shibu.
@@ -698,7 +698,7 @@ begin
   return nuevos;
 end $$;
 
--- Lo mismo, pero como mucho una vez cada «revisar_seg» segundos por persona (2 minutos): la tablet pregunta cada 30 s
+-- Lo mismo, pero como mucho una vez cada «revisar_seg» segundos por persona (2 minutos): la tablet pregunta cada minuto
 create or replace function public.log_revisar_si_toca(p_emp bigint) returns int
 language plpgsql security definer set search_path = public as $$
 declare seg int := coalesce(case when (public.log_ajustes() ->> 'revisar_seg') ~ '^\d{1,6}$' then (public.log_ajustes() ->> 'revisar_seg')::int end, 120);
@@ -708,7 +708,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- Para la tablet
--- Lo que va en mis_estado (cada 30 s): cuántos ganó de cuántos (los de su grupo, sin los de pausa) y los nuevos que la
+-- Lo que va en mis_estado (cada minuto): cuántos ganó de cuántos (los de su grupo, sin los de pausa) y los nuevos que la
 -- tablet todavía no anunció. Null si los logros están apagados o no juega (la tablet no muestra la sección).
 create or replace function public.log_tablet(p_emp bigint) returns jsonb
 language plpgsql security definer set search_path = public as $$

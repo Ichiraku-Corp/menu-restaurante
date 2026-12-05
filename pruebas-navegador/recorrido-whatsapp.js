@@ -91,7 +91,7 @@ const ORDER = { id: 41, status: "por_aceptar", kind: "delivery", zone: "Centro",
     ok(true, "al entrar aparece el botón WhatsApp");
     ok(!(await page.isVisible("#waBadge")), "sin nada pendiente no hay número");
 
-    // Llega un pedido y una reserva (la caja consulta cada 8 s)
+    // Llega un pedido y una reserva (la caja consulta cada 20 s)
     await S((o) => { window.__W.orders.push(o); window.__W.reservations.push({ id: 7, name: "Hinata", people: 4, reserved_for: new Date(Date.now() + 864e5).toISOString(), area: "Edo", notes: "Cumpleaños", phone: "584149999999" }); }, ORDER);
     await page.waitForSelector("#waBanner", { timeout: 25000 });   // la tablet revisa WhatsApp cada 20 s (5/12)
     ok(/1 pedido por aceptar/.test(await page.textContent("#banners")), "aparece el aviso «WhatsApp: 1 pedido por aceptar»");

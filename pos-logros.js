@@ -15,7 +15,7 @@ var LOGRO_DESTELLO = '<svg viewBox="0 0 12 12" aria-hidden="true"><path fill="#f
 function logroPts(n) { n = Number(n) || 0; return "+" + n + (n === 1 ? " pt" : " pts"); }
 
 // ---- El aviso «LOGRO DESBLOQUEADO»
-// Llega lo nuevo de la base (cada 30 s): los que su tablet todavía no anunció van a la fila
+// Llega lo nuevo de la base (cada minuto): los que su tablet todavía no anunció van a la fila
 function logrosLlegan(e) {
   var lg = e && e.logros;
   if (!lg) return;

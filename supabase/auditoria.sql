@@ -38,6 +38,7 @@ begin
                                    when tg_op = 'UPDATE' and old.pos_pin_hash is distinct from new.pos_pin_hash
                                         and coalesce(current_setting('ichiraku.pin_rehash', true), '') <> '1' then 'PIN cambiado'
                                    else 'con PIN' end); end if;   -- (el mismo PIN guardado en el formato rápido no es un cambio: 5/12)
+  o := o - 'pos_pin_v'; n := n - 'pos_pin_v';   -- (la versión del PIN que ven las tablets: no es un dato, 5/12)
   -- En cambios, solo los campos que cambiaron (y nada si lo único que cambió es la hora de actualización)
   if tg_op = 'UPDATE' then
     for k in select jsonb_object_keys(n) loop

@@ -770,7 +770,7 @@ end $$;
 
 -- Al cobrar un pedido: se revisan las misiones de quienes anotaron, abrieron o cobraron ese pedido.
 -- Nunca frena un cobro (revisión del 25/11): cualquier problema se ignora, no espera candados de otras tablets y tiene
--- un tope de 1 segundo. Las demás maids (equipo, bandera) se revisan solas en su tablet cada 30 s y al cerrar la caja.
+-- un tope de 1 segundo. Las demás maids (equipo, bandera) se revisan solas en su tablet cada minuto y al cerrar la caja.
 -- Cada maid va por su cuenta: si la revisión de una falla, las demás igual reciben lo suyo (tercer revisor, 25/11).
 create or replace function public.mis_tras_cobro() returns trigger
 language plpgsql security definer set search_path = public as $$
