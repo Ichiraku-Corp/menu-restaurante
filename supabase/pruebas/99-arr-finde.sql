@@ -3,6 +3,10 @@
 --      disponibles y los que se vendieron en los últimos 14 días
 --   F2 «Mano amiga» (mesas de compañeras) no cuenta una mesa que fue suya y se pasó, ni una que pasó ella
 --   F3 abrir y cerrar una caja vacía no cuenta para los logros de caja («Diez cierres», «Caja zen»…)
+--   F4 mis_estado no espera el candado de las misiones de una maid: si otra llamada la está revisando, se salta la revisión
+--      (el sábado 5/12, 14 entradas seguidas de una misma persona hicieron fila y la base las cortó a los 8 s). La espera
+--      de verdad, con dos conexiones, se probó aparte (sin arreglo: cortada; con arreglo: 0,19 s); aquí se comprueba que
+--      mis_estado pide no esperar.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
@@ -51,13 +55,12 @@ select prueba.ok(not exists (select 1 from public.log_ganados where employee_id 
 update public.dishes set available = true where name in ('Kisame', 'Rengoku', 'Teuchi', 'Tonkotsu', 'Chilly D Ace');
 
 -- F2 ---------------------------------------------------------------------------------------------------------------------
--- (la caja abierta para cobrar: si otra prueba ya la dejó abierta, se usa esa)
-select not exists (select 1 from public.pos_sessions where status = 'abierta') hay_que_abrir \gset
+-- (una caja de hoy para cobrar: lo que otra prueba dejó abierto, quizás de otro día, se cierra dentro de esta transacción)
+update public.pos_orders set status = 'anulada' where status = 'abierta';
+update public.pos_sessions set status = 'cerrada', closed_at = now() - interval '1 hour' where status = 'abierta';
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) is null;
-\if :hay_que_abrir
 select public.pos_cash_open(:sol, '7103', 0, 0) is null;
-\endif
 -- (a) Mei abre una mesa, anota y se la pasa a Nami («era para ella»); Nami la cobra
 select public.pos_open(:mei, '7101', :tokio1, null) as o1 \gset
 select public.pos_add(:mei, '7101', :o1, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Peq', 'qty', 1))) is null;
@@ -121,5 +124,13 @@ select public.pos_pay(:sol, '7103', :o4, jsonb_build_array(jsonb_build_object('m
 select public.pos_cash_close(:sol, '7103', prueba.conteo(jsonb_build_object('efectivo_usd', :t4)), '') is null;
 reset role;
 select prueba.ok(public.log_medir(:sol) -> '29' = '[1, 10]'::jsonb, 'F3 una caja con cobros sí cuenta como cierre');
+
+-- F4 ---------------------------------------------------------------------------------------------------------------------
+select prueba.ok(coalesce(current_setting('ichiraku.mis_sin_espera', true), '') <> '1', 'F4 (antes de mis_estado los candados esperan)');
+set role authenticated;
+select (public.mis_estado(:mei, '7101') ->> 'juega') as juega \gset
+reset role;
+select prueba.ok(:'juega' = 'true' and current_setting('ichiraku.mis_sin_espera', true) = '1',
+                 'F4 mis_estado revisa sin esperar candados (si otra llamada revisa a esa maid, se salta)');
 select set_config('request.jwt.claims', '', false) is null;
 rollback;

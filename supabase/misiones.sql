@@ -1559,6 +1559,9 @@ begin
   if not juega or not coalesce((aj ->> 'activo')::boolean, true) then
     return jsonb_build_object('juega', false, 'activo', coalesce((aj ->> 'activo')::boolean, true));
   end if;
+  -- Sin esperar candados: si otra llamada ya está revisando a esta maid (otra tablet, o entradas repetidas con la red lenta),
+  -- esta se salta la revisión y la hace la próxima (30 s). Antes hacían fila y la base las cortaba a los 8 s (sábado 5/12).
+  perform set_config('ichiraku.mis_sin_espera', '1', true);
   -- Cada paso por su cuenta: si uno falla (una misión mal configurada, por ejemplo), la tablet igual muestra lo demás
   begin perform public.mis_asignar(f); exception when others then null; end;
   begin perform public.mis_pendientes_revisar(p_emp); exception when others then null; end;   -- lo que el cierre no alcanzó

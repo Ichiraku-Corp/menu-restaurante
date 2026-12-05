@@ -78,8 +78,14 @@ $("people").addEventListener("click", function (e) {
 });
 $("pad").innerHTML = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"].map(function (k) { return '<button type="button" data-k="' + k + '">' + k + "</button>"; }).join("");
 function drawDots() { $("dots").textContent = "●".repeat(pinBuf.length) + "○".repeat(Math.max(0, 4 - pinBuf.length)); }
+// Una entrada ya va hacia la base: los toques de más no la vuelven a mandar. Con la red lenta cada toque de más mandaba otra
+// entrada y cada una volvía a pedir todo (el sábado 5/12, 14 entradas en 2 s de una misma persona). Si la base no responde
+// en 12 s se puede volver a intentar.
+var pinEnCamino = 0;
+function pinLibre() { return !pinEnCamino || Date.now() - pinEnCamino > 12000; }
 $("pad").addEventListener("click", function (e) {
   var b = e.target.closest("[data-k]"); if (!b) return;
+  if (!pinLibre()) return;
   var k = b.dataset.k;
   if (k === "⌫") pinBuf = pinBuf.slice(0, -1);
   else if (k === "✓" || pinBuf.length < 4) { if (k !== "✓") pinBuf += k; }
@@ -112,24 +118,30 @@ $("markOpts").addEventListener("click", function (e) {
 });
 $("markClose").addEventListener("click", function () { $("markDlg").close(); markWho = null; setMarking(false); });
 function tryPin() {
+  if (!pinLibre()) return;
+  pinEnCamino = Date.now();
+  var fin = function () { pinEnCamino = 0; };
+  Promise.resolve(tryPinAhora()).then(fin, fin);
+}
+function tryPinAhora() {
   var emp = selected, pin = pinBuf;
   if (!emp) {
     // Solo el PIN: la base dice de quién es (sin marcar entrada si es para marcar llegada o salida)
-    q(sb.rpc("pos_pin_login", { p_pin: pin, p_entrar: !marking })).then(function (r) {
+    return q(sb.rpc("pos_pin_login", { p_pin: pin, p_entrar: !marking })).then(function (r) {
       if (!r || !r.ok) { pinBuf = ""; drawDots(); $("pinErr").textContent = (r && r.error) || "PIN incorrecto"; if (r && r.elegir) { $("pinWho").textContent = "Toca tu nombre y vuelve a escribir tu PIN."; show("pinSide", true); } return; }
       var who = staffList.find(function (s) { return s.id === r.id; }) || { id: r.id, name: r.name };
-      if (marking) { selected = who; tryPin(); return; }   // marcar sigue el camino de siempre, ya con la persona
+      if (marking) { selected = who; return tryPinAhora(); }   // marcar sigue el camino de siempre, ya con la persona
       entrar(who, pin, r);
     }).catch(function (err) { pinBuf = ""; drawDots(); $("pinErr").textContent = errMsg(err); });
     return;
   }
   if (marking) {
-    q(sb.rpc("pos_mark_status", { p_emp: emp.id, p_pin: pin })).then(function (st) {
+    return q(sb.rpc("pos_mark_status", { p_emp: emp.id, p_pin: pin })).then(function (st) {
       pinBuf = ""; drawDots(); markWho = { id: emp.id, name: emp.name, pin: pin }; drawMark(st); $("markDlg").showModal();
     }).catch(function (err) { pinBuf = ""; drawDots(); $("pinErr").textContent = /PIN/.test(errMsg(err)) ? "PIN incorrecto" : errMsg(err); });
     return;
   }
-  q(sb.rpc("pos_check_pin", { p_emp: emp.id, p_pin: pin })).then(function (r) {
+  return q(sb.rpc("pos_check_pin", { p_emp: emp.id, p_pin: pin })).then(function (r) {
     if (!r || !r.ok) { pinBuf = ""; drawDots(); $("pinErr").textContent = (r && r.error) || "PIN incorrecto"; return; }
     entrar(emp, pin, r);
   }).catch(fail);
