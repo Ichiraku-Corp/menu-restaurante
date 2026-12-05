@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=5c39192a3e">
+<link rel="stylesheet" href="pos.css?v=ff4e6915c6">
 <link rel="stylesheet" href="shibu.css?v=6d8e74ccca">
 <link rel="stylesheet" href="tienda.css?v=f96bb99590">
 <link rel="stylesheet" href="juegos.css?v=d0f1cb4f6d">
@@ -23,17 +23,18 @@
 <script src="monitoreo.js?v=becf3892de"></script>
 <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
 <script src="reporte-cierre.js?v=d337300430"></script>
-<script src="pos-base.js?v=e2e353e3e5" defer></script>
-<script src="pos-acceso.js?v=a96a599f41" defer></script>
-<script src="pos-mesas.js?v=30b31a122c" defer></script>
+<script src="pos-sonido.js?v=efeb8bb3a4" defer></script>
+<script src="pos-base.js?v=7a34f64a8a" defer></script>
+<script src="pos-acceso.js?v=c52c8ac787" defer></script>
+<script src="pos-mesas.js?v=7eca11ddeb" defer></script>
 <script src="pos-pedido.js?v=5249938c96" defer></script>
-<script src="pos-cobro.js?v=f29830ffc2" defer></script>
-<script src="pos-whatsapp.js?v=783246d499" defer></script>
+<script src="pos-cobro.js?v=11c6fe72fc" defer></script>
+<script src="pos-whatsapp.js?v=e7d98ee863" defer></script>
 <script src="pos-sinred.js?v=7ace357165" defer></script>
 <script src="pos-caja.js?v=534ef24ec0" defer></script>
 <script src="pos-juegos.js?v=415d483d79" defer></script>
-<script src="pos-shibu.js?v=268e44f344" defer></script>
-<script src="pos-logros.js?v=c234255526" defer></script>
+<script src="pos-shibu.js?v=4a74d10835" defer></script>
+<script src="pos-logros.js?v=fb0737a89c" defer></script>
 <script src="pos-tienda.js?v=d5efc2ea16" defer></script>
 </head>
 <body>
@@ -43,6 +44,7 @@
   <button type="button" class="health hidden" id="health" title="Estado: internet, laptop de caja e impresora" aria-label="Estado de la conexión">
     <span data-h="net"><i></i><b>Internet</b></span><span data-h="lap"><i></i><b>Laptop</b></span><span data-h="prn"><i></i><b>Impresora</b></span></button>
   <span class="grow"></span>
+  <button id="btnSon" class="hidden" type="button" data-sin-brillo></button>
   <button id="btnFull" class="hidden" aria-label="Pantalla completa" title="Pantalla completa"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button id="btnWa" class="hidden" title="Pedidos, reservas y chats de WhatsApp">WhatsApp <span id="waBadge" class="wabadge hidden"></span></button>
   <button id="btnShibu" class="hidden" type="button" title="Mi perfil: misiones, ventas, Top maid y expendedora"></button>
@@ -69,9 +71,9 @@
     <div class="row between"><h2 id="pinTitle" style="margin:0">Escribe tu PIN para entrar</h2><button type="button" id="markMode" class="markbtn">🕘 Marcar llegada o salida</button></div>
     <div class="pinwrap">
       <div id="padBox">
+        <p id="pinErr" class="pinerr" role="alert"></p>
         <p class="dots n" id="dots"></p>
         <div class="pad" id="pad"></div>
-        <p id="pinErr" class="muted" style="text-align:center;color:var(--danger)"></p>
       </div>
       <div class="pinside hidden" id="pinSide">
         <p class="muted" id="pinWho">No hace falta tocar tu nombre: el PIN dice quién eres. Si la tablet te lo pide, tócalo aquí.</p>

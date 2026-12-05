@@ -28,11 +28,7 @@ function waPoll() {
     if ($("waDlg").open) waDraw();
   }).catch(function (e) { if (/wa_pending|does not exist|schema cache/i.test(errMsg(e))) { WA.on = false; waStop(); } });
 }
-function waBeep() {
-  try { var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
-    o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = 0.15; o.start();
-    o.frequency.setValueAtTime(660, a.currentTime + 0.18); o.stop(a.currentTime + 0.4); } catch (e) {}
-}
+function waBeep() { SON.tocar("whatsapp"); }
 // Pide a la función que envíe ya los avisos que acaba de dejar caja (si falla, salen con el próximo mensaje).
 function waFlush() { try { sb.functions.invoke("whatsapp", { body: { action: "flush" } }).catch(function () {}); } catch (e) {} }
 function waOpen(tab) { if (tab) WA.tab = tab; WA.conv = null; $("waDlg").showModal(); waDraw(); waPoll(); }

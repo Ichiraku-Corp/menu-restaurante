@@ -221,6 +221,8 @@ function updatePaySums() {
     var a = document.activeElement; payReveal(a && a.closest ? a.closest("#payLines .pay") : null);
   } else if (foot) payFootH = foot.offsetHeight;
 }
+// «¡Ventaza!» (Edgar, 5/12): una cuenta de Ref 100 o más se celebra con chispas y un arpegio al cobrarla
+var VENTAZA_REF = 100;
 $("paySplit").addEventListener("click", function () {
   var id = cur.order, x = PARTES[id], t = cur.data.totals, pagado = num(t.paid), falta = num(t.total) - pagado;
   // Si ya pagó alguien desde que se dividió (o antes de dividir), se pregunta por las personas que faltan
@@ -352,7 +354,10 @@ function doPay(partial) {
       toast((payPerson ? pname(payPerson) + " pagó " : "Abono de ") + ref(r.paid) + " · falta " + ref(r.rest)); return loadOrder();
     }
     var ch = r && r.change;
-    toast(num(r.total) > 0.009 ? "Cobrado " + ref(r.total) + (ch ? (ch.currency === "PROPINA" ? " · " : " · Vuelto ") + chgTxt(ch) : "") : "Cuenta cerrada en Ref 0");
+    var grande = num(r.total) >= VENTAZA_REF;
+    SON.tocar(grande ? "ventaza" : "cobro");
+    if (grande) setTimeout(function () { chispas($("toast"), 9); }, 120);
+    toast(num(r.total) > 0.009 ? (grande ? "¡Ventaza! " : "") + "Cobrado " + ref(r.total) + (ch ? (ch.currency === "PROPINA" ? " · " : " · Vuelto ") + chgTxt(ch) : "") : "Cuenta cerrada en Ref 0");
     chgAlert(ch);
     goTables();
   }).catch(function (e) {

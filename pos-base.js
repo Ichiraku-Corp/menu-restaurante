@@ -65,37 +65,32 @@ function notice(msg, kind) {
   var h = document.querySelector("header"), hb = h ? h.getBoundingClientRect().bottom : 0;
   n.style.top = dlg ? "" : (hb > 0 ? Math.round(hb) + 8 : 10) + "px";
   n.className = "notice show " + (kind || "err") + (dlg ? " inmodal" : "");
+  if ((kind || "err") === "err") SON.tocar("error");
   n.innerHTML = '<span class="nmsg">' + esc(msg) + '</span><button type="button" data-nok>Entendido</button>';
 }
 // Sonido corto de aviso (plato listo). El navegador solo deja sonar después de que alguien tocó la pantalla:
 // el primer toque (el PIN) prepara el audio.
-var AUDIO = null;
-document.addEventListener("pointerdown", function () {
-  try { if (!AUDIO) AUDIO = new (window.AudioContext || window.webkitAudioContext)(); if (AUDIO.state === "suspended") AUDIO.resume(); } catch (e) { AUDIO = null; }
-}, true);
+// (el audio lo abre pos-sonido.js con el primer toque; todo suena por SON, con el volumen de cada equipo)
 function chime() {
   try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) { /* sin vibración */ }
-  if (!AUDIO) return;
-  try {
-    [880, 1318.5].forEach(function (f, i) {
-      var o = AUDIO.createOscillator(), g = AUDIO.createGain(), t = AUDIO.currentTime + i * 0.18;
-      o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(AUDIO.destination);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
-      o.start(t); o.stop(t + 0.45);
-    });
-  } catch (e) { /* sin sonido: queda el aviso en pantalla */ }
+  SON.tocar("listo");
 }
-// Campanita (Edgar, 25/11, página «Animaciones y sonidos», sonido D): suena cuando un pedido sale a cocina, en caja y en sala
-function campanita() {
-  if (!AUDIO) return;
-  try {
-    [[880, 0.36, 1.3], [2429, 0.14, 0.7], [4752, 0.07, 0.35]].forEach(function (p) {
-      var o = AUDIO.createOscillator(), g = AUDIO.createGain(), t = AUDIO.currentTime;
-      o.type = "sine"; o.frequency.value = p[0]; o.connect(g); g.connect(AUDIO.destination);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p[1], t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + p[2]);
-      o.start(t); o.stop(t + p[2] + 0.03);
-    });
-  } catch (e) { /* sin sonido: queda el aviso en pantalla */ }
+// Campanita (Edgar, 25/11, sonido D): suena cuando un pedido sale a cocina, en caja y en sala
+function campanita() { SON.tocar("enviado"); }
+// Chispas de 4 puntas (las del aviso de logro) que saltan desde un elemento: para celebrar sin tapar nada ni frenar el toque.
+// Pocas (8), solo transform y opacity (ligero en las Fire), se quitan solas en 0,9 s y no salen con «reducir movimiento».
+function chispas(el, n) {
+  if (BRILLO_QUIETO || !el) return;
+  var r = el.getBoundingClientRect(); if (r.width < 4) return;
+  var caja = document.createElement("div"); caja.className = "chispas-fx"; caja.setAttribute("aria-hidden", "true");
+  var C = ["#FFC928", "#EA5BA6", "#2FB2E8", "#FFFFFF"]; n = n || 8;
+  for (var i = 0; i < n; i++) {
+    var c = document.createElement("i"), ang = Math.PI * (1 + (i + 0.5) / n), d = 46 + (i % 3) * 22;
+    c.style.cssText = "left:" + (r.left + r.width * (0.12 + 0.76 * i / (n - 1))) + "px;top:" + (r.top + r.height / 2) + "px;--dx:" + Math.round(Math.cos(ang) * d * 0.6) + "px;--dy:" + Math.round(Math.sin(ang) * d) + "px;--c:" + C[i % 4] + ";animation-delay:" + (i % 4) * 45 + "ms";
+    caja.appendChild(c);
+  }
+  (topModal() || document.body).appendChild(caja);
+  setTimeout(function () { caja.remove(); }, 1100);
 }
 // Brillo al tocar un botón (Edgar, 25/11, opción 5: «solo ese»). Se dibuja encima del botón, en su mismo lugar y con sus
 // mismas esquinas, sin cambiar su estilo; dentro de una ventana (dialog) va en la ventana para quedar por encima.

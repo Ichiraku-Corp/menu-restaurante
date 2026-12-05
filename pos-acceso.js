@@ -2,7 +2,7 @@
 "use strict";
 // ---------------------------------------------------------------- Dispositivo y PIN
 function deviceLogin() {
-  U = null; ["pin", "tablesView", "orderView", "btnCaja", "btnUser"].forEach(function (id) { show(id, false); }); show("device", true);
+  U = null; ["pin", "tablesView", "orderView", "btnSon", "btnCaja", "btnUser"].forEach(function (id) { show(id, false); }); show("device", true);
 }
 // Nombre de este equipo («Caja», «Tablet Edo»…): se guarda en el equipo y va en cada cobro
 function devName() { try { return localStorage.getItem("pos-equipo") || ""; } catch (e) { return ""; } }
@@ -55,7 +55,7 @@ function lock() {
   try { if (typeof shibuSalir === "function") shibuSalir(); } catch (e) { console.error(e); }   // Shibu nunca frena el salir
   if (typeof SR !== "undefined") SR.dudoso = null;
   U = null; pinBuf = ""; selected = null; if (typeof READY !== "undefined") READY = null; if (typeof META !== "undefined") META = null; syncFull(); show("bottomNav", false); show("orderBar", false); document.body.classList.remove("has-bar");
-  ["tablesView", "orderView", "btnCaja", "btnUser"].forEach(function (id) { show(id, false); }); show("pin", true); show("padBox", true); show("pinSide", false);
+  ["tablesView", "orderView", "btnSon", "btnCaja", "btnUser"].forEach(function (id) { show(id, false); }); show("pin", true); show("padBox", true); show("pinSide", false);
   drawDots(); $("pinErr").textContent = ""; pinWhoTxt();
   if (typeof waStop === "function") waStop();
   if ($("health")) $("health").classList.add("hidden");
@@ -150,7 +150,7 @@ function tryPinAhora() {
 function entrar(emp, pin, r) {
   U = { id: emp.id, name: r.name || emp.name, pin: pin, charge: !!r.can_charge };
   document.body.classList.toggle("nocharge", !U.charge);
-  show("pin", false); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
+  show("pin", false); show("btnSon", true); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
   touch(); keepAwake(); syncFull(); goTables(); showAnnouncements({ id: U.id, pin: U.pin }); loadTopDishes(); loadNotas(); loadPromos(); loadMeta(); waStart();
   try { if (typeof shibuEntrar === "function") shibuEntrar(); } catch (e) { console.error(e); }
   if (typeof srPasarPendientes === "function") srPasarPendientes();   // lo anotado sin internet que quedó sin pasar a su cuenta

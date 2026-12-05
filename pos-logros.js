@@ -52,6 +52,7 @@ function logrosSigue() {
   // Si quedan varios en la fila, cada uno dura un poco menos (salen todos, uno detrás de otro)
   var ms = LOGROS.cola.length >= 3 ? 2800 : 4000, r = LOGRO_RAREZA[x.rareza] ? x.rareza : "comun";
   LOGROS.mostrando = true;
+  SON.tocar("logro", { rareza: r });
   el.className = "logro-aviso r-" + r;
   el.innerHTML = '<div class="la-tarjeta"><span class="la-copa">' + LOGRO_COPA + "</span>" +
     '<span class="la-txt"><small>LOGRO DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +

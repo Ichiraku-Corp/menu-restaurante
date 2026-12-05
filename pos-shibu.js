@@ -416,6 +416,7 @@ function shibuBienvenida() {
 function shibuCelebra() {
   var e = SHIBU.est; if (!e || !(e.nuevos || []).length) return;
   e.nuevos.forEach(function (x) { SHIBU.celebrados[x.id] = true; });
+  SON.tocar("mision");
   var nuevos = e.nuevos, pts = nuevos.reduce(function (s, x) { return s + (x.puntos || 0) + (x.comodin || 0); }, 0);
   var com = nuevos.reduce(function (s, x) { return s + (x.comodin || 0); }, 0);
   // Los avisos de avance que quedaban ya no hacen falta: ahora celebra

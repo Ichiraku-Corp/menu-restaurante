@@ -106,7 +106,14 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     await cocina.route(/comandas\.html\?act=/, (r) => r.request().isNavigationRequest() ? r.continue() : r.fulfill({ contentType: "text/html; charset=utf-8", body: htmlNuevo }));
     await Promise.all([cocina.waitForURL(/comandas\.html\?act=/, { timeout: 5000 }), cocina.evaluate(() => window.revisarVersion())]);
     await cocina.waitForTimeout(600);
-    ok(/act=/.test(cocina.url()) && /Sonido activo/.test(await cocina.textContent("#sound")), "con una versión nueva la pantalla de cocina se recarga sola y sigue con el sonido activo");
+    // Recargada sola no hay toque: el botón dice la verdad del audio («Toca la pantalla…» si el navegador lo bloquea)
+    const tras = await cocina.evaluate(() => { const b = document.getElementById("sound"), c = window.SON && SON.ctx(); return { txt: b.textContent, on: b.classList.contains("on"), estado: c ? c.state : "sin audio" }; });
+    ok(/act=/.test(cocina.url()) && tras.on && tras.estado !== "sin audio" && (tras.estado === "running" ? /Sonido activo/ : /Toca la pantalla para el sonido/).test(tras.txt),
+      "con una versión nueva la pantalla de cocina se recarga sola, recuerda el sonido y dice si hace falta un toque (audio " + tras.estado + ": «" + tras.txt + "»)");
+    // (la sesión falsa de la prueba no sobrevive a la recarga: el toque cae en la pantalla de entrada, que también vale)
+    await cocina.mouse.click(10, 10); await cocina.waitForTimeout(300);
+    const toque = await cocina.evaluate(() => ({ txt: document.getElementById("sound").textContent, estado: SON.ctx().state }));
+    ok(/Sonido activo/.test(toque.txt) && toque.estado === "running", "un toque en la pantalla vuelve a activar el sonido de cocina (" + toque.estado + ")");
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]); }
   ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   await browser.close(); server.close();

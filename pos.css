@@ -1033,3 +1033,26 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
   #cashBody .arqueo td:last-child > .seepay { vertical-align:middle; }
   #cashBody .arqueo td:last-child > [data-leido], #cashBody .arqueo td:last-child > .cdiff { margin:0 0 0 10px; }
 }
+
+/* ---- Sonido y avisos (auditoría de diseño, aprobada por Edgar el 5/12) */
+/* Botón de volumen en la barra: Alto · Bajo · Silencio (un toque cambia). En silencio se pone ámbar para que se note. Con la
+   sesión abierta, en la tablet, ocupa el lugar de «pantalla completa» (que sigue en la pantalla del PIN): la barra no crece y
+   «· Salir» se sigue viendo. */
+#btnSon { width:46px; min-width:46px; padding:0; }
+#btnSon .ic { width:22px; height:22px; }
+#btnSon[data-nivel="silencio"] { background:var(--warn-soft); color:var(--warn); }
+#btnSon[data-nivel="bajo"] .onda2 { display:none; }
+@media (max-width: 1100px) { #btnSon:not(.hidden) ~ #btnFull { display:none !important; } }
+/* «PIN incorrecto», encima de los puntos (abajo del teclado quedaba fuera de la pantalla en la tablet acostada) */
+#padBox { position:relative; }
+.pinerr { position:absolute; left:0; right:0; top:-12px; margin:0; text-align:center; font-size:15px; font-weight:800; color:var(--danger); pointer-events:none; }
+.pinerr:not(:empty) { animation:pinNo .32s ease-in-out; }
+.pinerr:not(:empty) + .dots { animation:pinNo .32s ease-in-out; }
+@keyframes pinNo { 0%, 100% { transform:translateX(0); } 25% { transform:translateX(-7px); } 75% { transform:translateX(7px); } }
+/* «¡Ventaza!»: chispas de 4 puntas que saltan del aviso y se van (ligeras: solo transform y opacity) */
+.chispas-fx { position:fixed; inset:0; pointer-events:none; z-index:2147482000; }
+.chispas-fx i { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; background:var(--c); opacity:0;
+  clip-path:polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter:drop-shadow(0 0 1.5px #1B2D6B) drop-shadow(0 0 1.5px #1B2D6B); animation:chispaSalta .8s cubic-bezier(.2,.8,.3,1) forwards; }
+@keyframes chispaSalta { 0% { opacity:0; transform:translate(0, 0) scale(.3) rotate(0); } 25% { opacity:1; } 100% { opacity:0; transform:translate(var(--dx), var(--dy)) scale(1.15) rotate(120deg); } }
+@media (prefers-reduced-motion: reduce) { .chispas-fx { display:none; } .pinerr:not(:empty), .pinerr:not(:empty) + .dots { animation:none; } }

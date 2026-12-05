@@ -118,7 +118,7 @@ function readyNoteOn(n) {
   var h = document.querySelector("header");
   if (h && window.innerWidth > 860) {
     var r = h.getBoundingClientRect(), der = r.right;
-    ["btnFull", "btnWa", "btnShibu", "btnCaja", "btnUser"].forEach(function (id) { var b = $(id); if (b && b.offsetParent) der = Math.min(der, b.getBoundingClientRect().left); });
+    ["btnFull", "btnSon", "btnWa", "btnShibu", "btnCaja", "btnUser"].forEach(function (id) { var b = $(id); if (b && b.offsetParent) der = Math.min(der, b.getBoundingClientRect().left); });
     n.style.top = Math.max(0, Math.round(r.top)) + "px"; n.style.height = Math.round(r.height) + "px"; n.style.width = Math.max(320, Math.round(der) - 10) + "px";
   } else { n.style.top = n.style.height = n.style.width = ""; document.body.classList.add("rn-on"); }
   n.classList.add("show");

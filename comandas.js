@@ -139,6 +139,8 @@
   // ---------------------------------------------------------------- Sonido y pantalla completa
   function beep() {
     if (!soundOn) return;
+    // El sonido de la casa (pos-sonido.js, Edgar 5/12): dos golpes de madera y una campana, que se oyen sobre la cocina
+    if (window.SON && SON.tocar("comanda")) return;
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       [0, 0.22].forEach(function (d) { var o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
@@ -150,11 +152,27 @@
 
   // ---------------------------------------------------------------- Pantalla fija (tablet en la pared, sin nadie que la recargue)
   // Recuerda el sonido, no deja que la pantalla se apague y, si se publica una versión nueva, se recarga sola.
-  try { if (localStorage.getItem("comandas-sonido") === "1") { soundOn = true; $("sound").classList.add("on"); $("sound").textContent = "🔔 Sonido activo"; } } catch (e) { /* sin almacenamiento */ }
+  // Si se recargó sola, el navegador puede no dejar sonar hasta el primer toque: el botón dice cuál es el caso
+  // («Toca la pantalla para el sonido» mientras el audio está bloqueado) y cambia solo cuando el audio arranca.
+  function pintaSonido() {
+    if (!soundOn) return;
+    var c = window.SON ? SON.ctx() : audio;
+    $("sound").textContent = c && c.state === "running" ? "🔔 Sonido activo" : "🔔 Toca la pantalla para el sonido";
+  }
+  try {
+    if (localStorage.getItem("comandas-sonido") === "1") {
+      soundOn = true; $("sound").classList.add("on");
+      var c0 = window.SON ? SON.abrir() : null; if (c0) c0.addEventListener("statechange", pintaSonido);
+      pintaSonido();
+    }
+  } catch (e) { /* sin almacenamiento */ }
   // El navegador no deja sonar hasta el primer toque: cualquier toque en la pantalla lo vuelve a activar
-  document.addEventListener("pointerdown", function () { try { if (audio && audio.state === "suspended") audio.resume(); } catch (e) { /* nada */ } });
+  document.addEventListener("pointerdown", function () {
+    try { if (audio && audio.state === "suspended") audio.resume(); } catch (e) { /* nada */ }
+    if (soundOn) $("sound").textContent = "🔔 Sonido activo";
+  });
   function despierta() { try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () { /* no se pudo: sigue igual */ }); } catch (e) { /* nada */ } }
-  function firma(h) { return (String(h).match(/(?:comandas|monitoreo)\.(?:js|css)\?v=[0-9a-f]+/g) || []).sort().join(","); }
+  function firma(h) { return (String(h).match(/(?:comandas|monitoreo|pos-sonido)\.(?:js|css)\?v=[0-9a-f]+/g) || []).sort().join(","); }
   var FIRMA = firma(document.documentElement.innerHTML);
   function revisarVersion() {
     fetch(location.pathname + "?act=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (h) {
