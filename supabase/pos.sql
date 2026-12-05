@@ -568,17 +568,20 @@ end $$;
 -- solo pedidos cobrados y sin anulaciones.
 -- Ventas en Ref con IVA, sin el 10 % de servicio.
 -- Tops de ventas (día, semana y mes en la tablet, el cierre y el resumen semanal): solo el personal activo. Días del turno (D6).
+-- Lo vendido por cada mesera con la misma regla de «Mis ventas» y las misiones (mis_items_rango; Edgar, 5/12): toda la mesa
+-- cuenta para quien la abrió, sin las comidas del personal («a cuenta»), Yummy, premios ni cortesías, y con el descuento
+-- repartido; por día de turno. Quien ya no trabaja no sale en los Tops (dueño, 28/11). (plpgsql: mis_items_rango está en
+-- misiones.sql, que se instala después)
 create or replace function public.pos_ranking(p_from date, p_to date) returns jsonb
-language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x.opened_by, 'name', public.pos_emp_name(x.opened_by), 'sales', x.sales, 'items', x.items, 'orders', x.orders)
-                  order by x.sales desc, x.items desc), '[]'::jsonb)
-  from (select o.opened_by, round(sum(i.qty * i.unit_price), 2) sales, sum(i.qty) items, count(distinct i.order_id) orders
-        from public.pos_items i join public.pos_orders o on o.id = i.order_id
-        join public.employees e on e.id = o.opened_by and e.active   -- quien ya no trabaja no sale en los Tops (dueño, 28/11)
-        where o.status = 'cobrada' and not o.premio and i.status <> 'anulado' and o.opened_by is not null
-          and o.closed_at >= public.pos_turno_desde(p_from) and o.closed_at < public.pos_turno_desde(p_to + 1)
-        group by o.opened_by) x
-$$;
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'name', public.pos_emp_name(x.id), 'sales', x.sales, 'items', x.items, 'orders', x.orders)
+                          order by x.sales desc, x.items desc), '[]'::jsonb)
+          from (select e.id, round(sum(m.monto), 2) sales, sum(m.qty) items, count(distinct m.order_id) orders
+                from public.employees e cross join lateral public.mis_items_rango(e.id, p_from, p_to) m
+                where e.active
+                group by e.id) x);
+end $$;
 
 create or replace function public.pos_tops() returns jsonb
 language plpgsql stable security definer set search_path = public as $$

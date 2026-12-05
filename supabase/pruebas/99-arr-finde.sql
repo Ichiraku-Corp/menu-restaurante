@@ -9,6 +9,8 @@
 --      mis_estado pide no esperar.
 --   F5 el tope de «A cuenta» cuenta solo las comidas (Edgar, 5/12): un adelanto de sueldo no le quita espacio; lo que se le
 --      descuenta o abona cubre primero los adelantos
+--   F6 los Tops (día, semana y mes; líder del cierre; resumen semanal; liquidación) cuentan con la regla de «Mis ventas» y las
+--      misiones (Edgar, 5/12): sin las comidas del personal «a cuenta» ni Yummy
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
@@ -183,5 +185,25 @@ select prueba.falla(format('select public.pos_pay(%s, %L, %s, %L::jsonb, %L, fal
                            jsonb_build_array(jsonb_build_object('method', 'cuenta', 'amount', :t6, 'tab_employee_id', :luz, 'device', 'Caja')), 'REF'),
                     'llegaría a Ref', 'F5 el tope sigue frenando las comidas de más');
 reset role;
+
+-- F6 ---------------------------------------------------------------------------------------------------------------------
+select coalesce((select (x ->> 'sales')::numeric from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) x where (x ->> 'id')::bigint = :nami), 0) as s0 \gset
+-- Nami: una mesa de Ref 20, una comida del personal «a cuenta» de Ref 8 y un pedido de Yummy de Ref 12, cobrados hoy
+insert into public.pos_orders (label, kind, status, opened_by, opened_at, closed_by, closed_at)
+values ('Mesa F6', 'mesa', 'cobrada', :nami, now() - interval '40 minutes', :nami, now() - interval '10 minutes') returning id as f6a \gset
+insert into public.pos_items (order_id, name, qty, unit_price, status, created_by) values (:f6a, 'Plato F6', 2, 10, 'enviado', :nami);
+insert into public.pos_orders (label, kind, status, opened_by, opened_at, closed_by, closed_at)
+values ('Comida de Luz', 'llevar', 'cobrada', :nami, now() - interval '40 minutes', :nami, now() - interval '10 minutes') returning id as f6b \gset
+insert into public.pos_items (order_id, name, qty, unit_price, status, created_by) values (:f6b, 'Comida F6', 1, 8, 'enviado', :nami);
+insert into public.pos_payments (order_id, method, currency, amount, amount_ref, tab_employee_id) values (:f6b, 'cuenta', 'REF', 8, 8, :luz);
+insert into public.pos_orders (label, kind, channel, status, opened_by, opened_at, closed_by, closed_at)
+values ('Yummy F6', 'delivery', 'yummy', 'cobrada', :nami, now() - interval '40 minutes', :nami, now() - interval '10 minutes') returning id as f6c \gset
+insert into public.pos_items (order_id, name, qty, unit_price, status, created_by) values (:f6c, 'Yummy F6', 1, 12, 'enviado', :nami);
+select prueba.ok((select (x ->> 'sales')::numeric from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) x where (x ->> 'id')::bigint = :nami) = :s0 + 20,
+                 'F6 en los Tops a Nami le suma la mesa (Ref 20), no la comida del personal «a cuenta» ni el pedido de Yummy');
+select prueba.ok(not exists (select 1 from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) x
+                             where (x ->> 'sales')::numeric <> (select round(coalesce(sum(m.monto), 0), 2) from public.mis_items_rango((x ->> 'id')::bigint, :'hoy', :'hoy') m))
+                 and jsonb_array_length(public.pos_ranking(:'hoy', :'hoy')) > 0,
+                 'F6 en los Tops cada una tiene lo mismo que en «Mis ventas» y las misiones');
 select set_config('request.jwt.claims', '', false) is null;
 rollback;

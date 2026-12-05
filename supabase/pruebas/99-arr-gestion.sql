@@ -167,6 +167,7 @@ rollback;
 begin;
 insert into public.employees (name, job_title) values ('Mei', 'Maid') returning id as mei \gset
 -- Turno del último día del mes pasado (5 p. m.) que se cierra a las 00:15 del día 1; Mei vende Ref 50 por Yummy a las 10 p. m.
+-- y Ref 50 en una mesa a las 10:30 p. m.
 select (date_trunc('month', now() at time zone 'America/Caracas') - interval '1 day')::date as fin \gset
 insert into public.pos_sessions (opened_by, opened_at, status, closed_at)
   values (:caja, (:'fin'::date + time '17:00') at time zone 'America/Caracas', 'cerrada', (:'fin'::date + 1 + time '00:15') at time zone 'America/Caracas') returning id as sm \gset
@@ -176,6 +177,13 @@ insert into public.pos_orders (kind, label, status, opened_by, opened_at, closed
 insert into public.pos_items (order_id, name, qty, unit_price, status, created_by) values (:om, 'Gyozas', 10, 5, 'enviado', :mei);
 insert into public.pos_payments (order_id, method, currency, amount, amount_ref, created_by, session_id, created_at)
   values (:om, 'yummy', 'REF', 50, 50, :caja, :sm, (:'fin'::date + time '22:00') at time zone 'America/Caracas');
+-- y Ref 50 en una mesa a las 10:30 p. m. (desde el 5/12 los Tops cuentan como «Mis ventas»: Yummy no entra en los Tops)
+insert into public.pos_orders (kind, label, status, opened_by, opened_at, closed_by, closed_at, session_id, service_pct)
+  values ('mesa', 'Mesa de Mei', 'cobrada', :mei, (:'fin'::date + time '22:00') at time zone 'America/Caracas', :caja,
+          (:'fin'::date + time '22:30') at time zone 'America/Caracas', :sm, 0) returning id as om2 \gset
+insert into public.pos_items (order_id, name, qty, unit_price, status, created_by) values (:om2, 'Gyozas', 10, 5, 'enviado', :mei);
+insert into public.pos_payments (order_id, method, currency, amount, amount_ref, created_by, session_id, created_at)
+  values (:om2, 'efectivo_usd', 'REF', 50, 50, :caja, :sm, (:'fin'::date + time '22:30') at time zone 'America/Caracas');
 select public.pos_session_report(:sm) as rep \gset
 select prueba.ok(:'rep'::jsonb -> 'tops' -> 'day' @> jsonb_build_array(jsonb_build_object('id', :mei, 'sales', 50))
   and :'rep'::jsonb -> 'tops' -> 'month' @> jsonb_build_array(jsonb_build_object('id', :mei, 'sales', 50)),
