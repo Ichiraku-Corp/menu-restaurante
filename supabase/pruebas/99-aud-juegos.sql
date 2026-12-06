@@ -117,8 +117,8 @@ select max((k ->> 'nivel')::int) as max0, count(distinct k ->> 'id') as dist0
 from generate_series(0, 59) d cross join lateral jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 0) -> 'catalogo') k \gset
 select max((k ->> 'nivel')::int) as max2, count(*) filter (where (k ->> 'nivel')::int = 3) as de3
 from generate_series(0, 59) d cross join lateral jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 2) -> 'catalogo') k \gset
-select prueba.ok(:max0 <= 1 and :dist0 = 17 and :max2 = 3 and :de3 > 0,
-  'E11: en 60 días, con nivel 0 le salen solo cartas de nivel 0 y 1 (las 17) y con nivel 2, hasta las de nivel 3, nunca la de nivel 4 (antes salían de todas): nivel máximo con nivel 0, ' || :max0);
+select prueba.ok(:max0 <= 1 and :dist0 = 16 and :max2 = 3 and :de3 > 0,
+  'E11: en 60 días, con nivel 0 le salen solo cartas de nivel 0 y 1 (las 16: sin el Monedero de fichas desde el 6/12) y con nivel 2, hasta las de nivel 3, nunca la de nivel 4 (antes salían de todas): nivel máximo con nivel 0, ' || :max0);
 select prueba.ok((select bool_and(jsonb_array_length(public.com_estado(:zoe, :'hoy'::date + d, n) -> 'catalogo') = 3)
                   from generate_series(0, 9) d, unnest(array[0, 2, 5]) n),
   'E11: siguen siendo 3 cartas por día');

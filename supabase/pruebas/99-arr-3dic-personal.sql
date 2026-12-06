@@ -357,7 +357,7 @@ insert into public.tienda_canjes (employee_id, nombre, puntos, estado, at) value
   (:mei, 'Premio P5', 3, 'entregado', (:'s'::date + time '05:00') at time zone 'America/Caracas');
 select prueba.ok(public.mis_hoy() = public.pos_dia_turno(now()) and public.jgo_ganado_hoy(:mei) = 1
   and (public.tienda_limites(:mei, :'s') ->> 'canjes_hoy')::int = 1,
-  'P5: el tope de los juegos y los premios del día de la máquina se reinician a las 6 a. m., no a medianoche');
+  'P5: lo ganado jugando y los premios del día de la máquina se reinician a las 6 a. m., no a medianoche');
 rollback;
 
 -- ================================================================ P6: un nivel de estrellas ganado no se pierde

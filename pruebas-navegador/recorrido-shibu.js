@@ -10,7 +10,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(ROOT,decodeURIComponent(q.
 const CAP=process.env.CAPTURA_SHIBU||"";if(CAP)fs.mkdirSync(CAP,{recursive:true});
 // Las funciones de misiones y tienda, falsas, con estado en window.__MIS (la base de verdad se prueba en supabase/pruebas/99-misiones.sql)
 const FALSO_MIS=`(function(){ var R=window.__R,S=window.__S;
-  var M=window.__MIS={saludo:{},nuevos:{},puntos:{1:8,2:12},fichas:{1:1,2:0},canjes:[],marcar:[],seq:50,top:null,topVisto:[],
+  var M=window.__MIS={saludo:{},nuevos:{},puntos:{1:8,2:12},canjes:[],marcar:[],seq:50,top:null,topVisto:[],
     misiones:[{nivel:1,texto:'Vende 3 postres',puntos:1,tipo:'unidades',actual:1,meta:3,hecha:false},
               {nivel:2,texto:'Comanda promedio de $18 o más (mínimo 8 comandas)',puntos:2,tipo:'promedio',actual:14.5,meta:18,hecha:false},
               {nivel:3,texto:'Equipo: el local pasa la meta del día por 20 %',puntos:3,tipo:'equipo_meta',actual:310,meta:540,hecha:false,equipo:true},
@@ -35,8 +35,8 @@ const FALSO_MIS=`(function(){ var R=window.__R,S=window.__S;
                 {id:22,nombre:'Regalo para una compañera',texto:'Le regalas 3 puntos a otra maid',icono:'🎁',efecto:'regalo',nivel:0,puntos:4,dias:null,bloqueo:null,elige:'companera'}]}};
   function quien(a){ var e=S.staff.find(function(x){return x.id===a.p_emp}); if(!e||e.pin!==a.p_pin) throw {message:'PIN incorrecto. Vuelve a entrar.'}; return e; }
   R.mis_estado=function(a){ var e=quien(a); return {juega:true,activo:true,fecha:'2026-11-24',tipo_dia:'normales',nombre:e.name,saludo_hoy:!!M.saludo[e.id],
-    misiones:M.misiones,nuevos:M.nuevos[e.id]||[],puntos:M.puntos[e.id]||0,fichas:M.fichas[e.id]||0,tienda:M.tienda,
-    canjes:M.canjes.filter(function(c){return c.emp===e.id;}),juegos:{activo:true,tope_dia:3,ganado_hoy:0},grupo:'meseras',
+    misiones:M.misiones,nuevos:M.nuevos[e.id]||[],puntos:M.puntos[e.id]||0,tienda:M.tienda,
+    canjes:M.canjes.filter(function(c){return c.emp===e.id;}),juegos:{activo:true},grupo:'meseras',
     estrellas:M.estrellas,regalo:false,canjes_hoy:M.canjes.filter(function(c){return c.emp===e.id;}).length,canjes_dia:2,premium_nivel:2,mejoras:M.mejoras,comodines:M.comodines,
     ranking:[{puesto:1,nombre:'Sakura',puntos:34,yo:false,estrellas:12,corona:M.coronaSakura,logros:12},{puesto:2,nombre:e.name,puntos:20,yo:true,estrellas:7,logros:3},{puesto:3,nombre:'Hana',puntos:18,yo:false,estrellas:3,logros:5},{puesto:4,nombre:'Yumi',puntos:9,yo:false,estrellas:1,logros:2}],
     premios_top:[10,6,3],campeona:{mes:'2026-10-01',nombre:'Sakura'},top_premio:M.top&&M.topVisto.indexOf(M.top.id)<0?M.top:null,
@@ -112,9 +112,9 @@ ok((await M()).marcar.some(x=>x.emp===1&&x.saludo===true),"al cerrar, la base an
 ok(await p.isVisible("#btnShibu")&&/Mi perfil/.test(await p.textContent("#btnShibu"))&&/★ 0\/4/.test(await p.textContent("#btnShibu"))&&/8 pts/.test(await p.textContent("#btnShibu")),
   "arriba, en la barra principal, queda el botón «Mi perfil» con su avance y sus puntos");
 // 2) Al cumplir una misión, Shibu celebra (una sola vez)
-await p.evaluate(()=>{window.__MIS.misiones[0].hecha=true;window.__MIS.misiones[0].actual=3;window.__MIS.nuevos[1]=[{id:9,nivel:1,texto:'Vende 3 postres',puntos:1}];window.__MIS.puntos[1]=9;window.__MIS.fichas[1]=2;});
+await p.evaluate(()=>{window.__MIS.misiones[0].hecha=true;window.__MIS.misiones[0].actual=3;window.__MIS.nuevos[1]=[{id:9,nivel:1,texto:'Vende 3 postres',puntos:1}];window.__MIS.puntos[1]=9;});
 await p.evaluate(()=>shibuPoll(false));await p.waitForSelector("#shibuDlg[open] .shibu-fiesta",{timeout:4000});await p.waitForTimeout(1600);
-ok(/¡Misión cumplida!/.test(await p.textContent("#shibuBody"))&&/\+1\s*punto · \+1\s*ficha/.test(await p.textContent(".fiesta-premio")),"al cumplir una misión sale Shibu celebrando con sus puntos y su ficha");
+ok(/¡Misión cumplida!/.test(await p.textContent("#shibuBody"))&&/^\s*\+1\s*punto\s*$/.test(await p.textContent(".fiesta-premio")),"al cumplir una misión sale Shibu celebrando con sus puntos (ya no da ficha: una sola moneda, 6/12)");
 const misionOk=fr.mision.map(x=>x.replace(/\bnovata\b/gi,"Mesera"));
 await p.waitForFunction(l=>l.indexOf(document.getElementById("shibuTxt").textContent)>=0,misionOk,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
 ok(misionOk.indexOf(await p.textContent("#shibuTxt"))>=0,"la frase de la celebración también sale del archivo de frases");
@@ -145,7 +145,8 @@ ok(await p.evaluate(()=>{const d=document.getElementById("perfilDlg").getBoundin
   &&(await p.$$eval("#perfilLado .hub-tab .ht-txt b",l=>l.map(x=>x.textContent))).join(",")==="Hoy,Mis ventas,Top maid,Logros,Expendedora,Jugar",
   "«Mi perfil» cubre la pantalla y tiene sus secciones: Hoy, Mis ventas, Top maid, Logros, Expendedora y Jugar");
 ok(/Mesera/.test(await p.textContent("#perfilLado .carnet"))&&/2\.º del Top maid/.test(await p.textContent("#perfilLado .carnet"))&&/9\s*puntos/.test(await p.textContent("#perfilLado .perfil-saldos"))
-  &&/2\s*fichas/.test(await p.textContent("#perfilLado .perfil-saldos")),"el carnet de la maid muestra su nombre, su puesto en el Top maid, sus puntos y sus fichas");
+  &&!/ficha/i.test(await p.textContent("#perfilLado .perfil-saldos"))&&/1 punto por jugada/.test(await p.textContent("#perfilJugar")),
+  "el carnet de la maid muestra su nombre, su puesto en el Top maid y sus puntos (sin fichas), y «Jugar» dice «1 punto por jugada»");
 ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.contains("marco-bronce"))&&/7\s*estrellas/.test(await p.textContent("#perfilLado .carnet-estrellas"))
   &&/Nivel 1 · Debut/.test(await p.textContent("#perfilLado .carnet-estrellas"))&&/Faltan 8 para Idol del local/.test(await p.textContent("#perfilLado .carnet-estrellas"))
   &&await p.evaluate(()=>document.querySelector("#perfilLado .ce-barra i").style.width)==="20%",

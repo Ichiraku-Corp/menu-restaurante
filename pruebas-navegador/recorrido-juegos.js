@@ -1,7 +1,9 @@
-// Juegos con fichas (pos-juegos.js): tragamonedas, ruleta y blackjack con el Supabase falso, que decide lo que sale
-// (la prueba lo fuerza con window.__JGO). Revisa que la animación termine justo en lo que dijo el servidor, que las
-// fichas y los puntos se pongan al día, el aviso de «sin fichas», el tope del día, los juegos apagados, «reducir
-// movimiento», el teléfono y que no haya errores de JavaScript. Lo que dice Shibu tiene que salir de data/shibu.json.
+// Juegos del personal con una sola moneda (pos-juegos.js): cada jugada cuesta 1 punto y lo que se gana vuelve a esos
+// mismos puntos, sin tope por día. Tragamonedas, ruleta y blackjack con el Supabase falso, que decide lo que sale (la
+// prueba lo fuerza con window.__JGO). Revisa que la animación termine justo en lo que dijo el servidor, que el punto se
+// cobre al empezar la jugada pero el premio se vea recién cuando termina, que los puntos se pongan al día, el aviso de
+// «sin puntos», que no haya tope por día, los juegos apagados, «reducir movimiento», el teléfono y que no haya errores de
+// JavaScript. Lo que dice Shibu tiene que salir de data/shibu.json.
 // Uso: node pruebas-navegador/recorrido-juegos.js   (CAPTURA_JUEGOS=carpeta guarda capturas a 1280×800)
 "use strict";
 const fs=require("fs"),path=require("path"),http=require("http"),{chromium}=require("playwright");
@@ -17,7 +19,13 @@ const pin=async c=>{for(const k of c)await p.click(`#pad [data-k="${k}"]`);};
 const foto=async n=>{if(CAP)await p.screenshot({path:path.join(CAP,n)});};
 const txt=s=>p.textContent(s);
 const libre=id=>p.waitForFunction(i=>!document.getElementById(i).classList.contains("girando"),id,{timeout:15000});
-const cont=async()=>(await txt("#jgoFichas"))+" · "+(await txt("#jgoPuntos"))+" · "+(await txt("#jgoHoy"));
+// Los puntos: lo que dice la cabecera (y si su píldora está en cero) y lo que tiene la base
+const saldo=()=>p.evaluate(()=>({cab:document.getElementById("jgoPuntos").textContent,cero:document.getElementById("jgoPuntosBox").classList.contains("cero"),
+  base:window.__S.jgo.puntos,jugadas:window.__S.jgo.jugadas}));
+const cont=async()=>{const s=await saldo();return s.cab+(s.cero?" en cero":"")+" · la base: "+s.base+" puntos y "+s.jugadas+" jugadas";};
+// Mientras gira: apenas cambian los puntos de arriba (o si termina antes), cómo está todo en ese momento
+const enGiro=(vista,res,desde)=>p.waitForFunction(([v,r,d])=>{const g=document.getElementById(v).classList.contains("girando"),c=document.getElementById("jgoPuntos").textContent;
+  return c!==d||!g?{gira:g,cab:c,res:document.getElementById(r).textContent,hub:document.getElementById("jgoHubN").textContent,base:window.__S.jgo.puntos}:false;},[vista,res,desde],{timeout:4000}).then(h=>h.jsonValue(),()=>({}));
 const burbuja=re=>p.waitForFunction(s=>new RegExp(s).test(document.getElementById("jgoBub").textContent),re.source,{timeout:8000}).then(()=>true,()=>false);
 const FR=JSON.parse(fs.readFileSync(path.join(ROOT,"data/shibu.json"),"utf8"));
 // ¿El globito dice una frase de Shibu de esa lista, y Shibu sale con la pose que Edgar eligió para esa frase?
@@ -36,10 +44,18 @@ try{
 await p.goto("http://localhost:8796/pos.html");await p.fill("#devEmail","a@b.c");await p.fill("#devPass","x");await p.click("#device button");
 await pin("2222");await p.waitForSelector("#tablesView:not(.hidden)");await p.waitForTimeout(300);
 if(await p.isVisible("#annDlg"))await p.keyboard.press("Escape");
-// ---- Abrir: cabecera con fichas y lo ganado hoy; tres tarjetas; la cara de Shibu (data/shibu.json → «imagen»)
+// ---- Abrir: la cabecera dice sus puntos en la píldora dorada y que cada jugada cuesta 1 (ya no hay fichas ni «Hoy
+//      ganaste»); tres tarjetas; la cara de Shibu (data/shibu.json → «imagen»)
 await p.evaluate(()=>abrirJuegos());await p.waitForSelector("#jgoDlg[open]");
-await p.waitForFunction(()=>/Fichas: 3/.test(document.getElementById("jgoFichas").textContent));
-ok(/Fichas: 3/.test(await txt("#jgoFichas"))&&(await txt("#jgoHoy"))==="Hoy ganaste 0 de 3 puntos jugando","al abrir, la cabecera dice «Fichas: 3» y «Hoy ganaste 0 de 3 puntos jugando» ("+await cont()+")");
+await p.waitForFunction(()=>/Puntos: 3/.test(document.getElementById("jgoPuntos").textContent));
+const cab=await p.evaluate(()=>({pts:document.getElementById("jgoPuntos").textContent,cero:document.getElementById("jgoPuntosBox").classList.contains("cero"),
+  oro:getComputedStyle(document.getElementById("jgoPuntosBox")).backgroundColor,todo:document.querySelector("#jgoDlg .jgo-cont").textContent.replace(/\s+/g," ").trim(),
+  viejos:["jgoFichas","jgoFichasBox","jgoHoy","jgoPips"].filter(i=>document.getElementById(i))}));
+ok(cab.pts==="Puntos: 3"&&!cab.cero&&cab.oro==="rgb(255, 201, 40)"&&cab.todo==="Puntos: 3 Cada jugada cuesta 1 punto"&&!cab.viejos.length,
+  "al abrir, la cabecera dice «Puntos: 3» en la píldora dorada y «Cada jugada cuesta 1 punto», sin fichas ni lo ganado hoy («"+cab.todo+"»"+(cab.viejos.length?"; siguen "+cab.viejos.join(", "):"")+")");
+ok(await p.evaluate(()=>[...document.querySelectorAll("#jgoMenu .carta-costo")].map(x=>x.title).join()==="Cuesta 1 punto,Cuesta 1 punto,Cuesta 1 punto"&&!/ficha/i.test(document.getElementById("jgoDlg").textContent))&&
+  (await txt("#jgoMenu .jgo-nota"))==="Cada jugada cuesta 1 de tus puntos y lo que ganas vuelve a ellos. Las misiones del día te dan más. Lo que sale en cada jugada lo decide el sistema.",
+  "cada carta «Cuesta 1 punto», la nota dice que cada jugada cuesta 1 de sus puntos y que lo ganado vuelve a ellos, y la ventana ya no habla de fichas");
 ok((await p.$$eval("#jgoMenu [data-jgo] b",x=>x.map(y=>y.textContent))).join(",")==="Tragamonedas,Ruleta,Blackjack","tres tarjetas grandes: Tragamonedas, Ruleta y Blackjack");
 const cara=()=>p.evaluate(()=>{const i=document.querySelector("#jgoDlg .shibu-img"),c=document.querySelector("#jgoDlg .shibu-badge");
   return {img:!i.hidden&&i.complete&&i.naturalWidth>0,src:i.getAttribute("src")||"",circulo:getComputedStyle(c).display!=="none"&&!c.hidden,texto:c.textContent,color:getComputedStyle(c).backgroundColor};});
@@ -55,36 +71,39 @@ await p.waitForFunction(()=>{const i=document.querySelector("#jgoDlg .shibu-img"
 k=await cara();
 ok(k.img&&k.src==="assets/pos-192.png"&&!k.circulo,"con «imagen» en data/shibu.json sale su imagen y el círculo se esconde");
 await p.evaluate(()=>{delete SHIBU.frases.imagen;});await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());
-await p.waitForFunction(()=>/Fichas: 3/.test(document.getElementById("jgoFichas").textContent));
+await p.waitForFunction(()=>/Puntos: 3/.test(document.getElementById("jgoPuntos").textContent));
 k=await cara();
 ok(!k.img&&k.circulo&&k.texto==="Shibu"&&k.color==="rgb(224, 138, 60)","sin «imagen» vuelve el círculo naranja con su nombre (y no se pide ningún archivo)");
 await p.evaluate(i=>{SHIBU.frases.imagen=i;SHIBU.frases.poses_frases=SHIBU.frases._pf;},FR_IMG);
 // ---- Tragamonedas con premio forzado (dos iguales = 1 punto): paran uno tras otro en lo que dijo el servidor
 await ir(null,"slot");
-ok(await p.isVisible("#jgoSlot")&&/3 iguales = 3 puntos · 2 iguales = 1 punto/.test(await txt("#jgoSlot .jgo-premios"))&&(await txt("#jgoGirar"))==="Girar (1 ficha)","la tragamonedas muestra sus premios y «Girar (1 ficha)»");
+ok(await p.isVisible("#jgoSlot")&&/3 iguales = 3 puntos · 2 iguales = 1 punto/.test(await txt("#jgoSlot .jgo-premios"))&&(await txt("#jgoGirar"))==="Girar (1 punto)","la tragamonedas muestra sus premios y «Girar (1 punto)»");
 await p.evaluate(()=>{window.__JGO={carretes:["ramen","ramen","sushi"]};window.__paros=[];
   new MutationObserver(ms=>ms.forEach(m=>{if(m.target.classList.contains("jgo-carrete")&&m.target.dataset.sym)window.__paros.push(performance.now());})).observe(document.getElementById("jgoCarretes"),{attributes:true,subtree:true,attributeFilter:["data-sym"]});});
 await p.click("#jgoGirar");
 ok(await p.evaluate(()=>document.getElementById("jgoSlot").classList.contains("girando")&&document.getElementById("jgoGirar").disabled&&document.querySelectorAll("#jgoCarretes .gira").length===3),"al tocar «Girar» giran los tres carretes y el botón se apaga");
+// Mientras giran, la base ya cobró el punto y pagó el premio (3 − 1 + 1), pero arriba se ve lo que le quedó al pagar la
+// jugada y abajo todavía nada
+let gira=await enGiro("jgoSlot","jgoSlotRes","Puntos: 3");
+ok(gira.gira&&gira.cab==="Puntos: 2"&&!gira.res&&gira.base===3,"el punto se cobra al girar («"+gira.cab+"»), pero el premio no se ve antes de que paren (la base ya tiene "+gira.base+"; abajo: «"+(gira.res||"")+"»)");
 ok(await dice("juego_suerte"),"mientras gira, Shibu dice una de sus frases de «suerte»: «"+(await txt("#jgoBub"))+"»");
-await p.waitForTimeout(150);
-ok(/Fichas: 2/.test(await txt("#jgoFichas"))&&/Hoy ganaste 0 de 3/.test(await txt("#jgoHoy"))&&!(await txt("#jgoSlotRes")),"la ficha se gasta al girar, pero el premio no se ve antes de que paren ("+await cont()+")");
 await libre("jgoSlot");
-const centro=await p.$$eval("#jgoCarretes .jgo-carrete",cs=>cs.map(c=>c.dataset.sym+":"+(c.querySelector(".centro")||{}).textContent));
-ok(centro.join(",")==="ramen:🍜,ramen:🍜,sushi:🍣","los carretes paran justo en lo que dijo el servidor: "+centro.join(", "));
+const centro=await p.$$eval("#jgoCarretes .jgo-carrete",cs=>cs.map(c=>c.dataset.sym+":"+((c.querySelector(".centro use")||{getAttribute:()=>""}).getAttribute("href"))));
+ok(centro.join(",")==="ramen:#js-ramen,ramen:#js-ramen,sushi:#js-sushi","los carretes paran justo en lo que dijo el servidor: "+centro.join(", "));
 const paros=await p.evaluate(()=>window.__paros),gaps=paros.slice(1).map((x,i)=>Math.round(x-paros[i]));
 ok(paros.length===3&&gaps.every(g=>g>=480&&g<=760),"paran uno tras otro, unos 0,6 s entre cada uno ("+gaps.join(" ms y ")+" ms)");
 ok(/¡Ganaste! \+1 punto/.test(await txt("#jgoSlotRes"))&&await p.evaluate(()=>[...document.querySelectorAll("#jgoCarretes .jgo-carrete")].map(c=>c.classList.contains("gana")).join()==="true,true,false"),
   "muestra el premio («"+(await txt("#jgoSlotRes"))+"») y resalta los dos ramen");
 ok(await p.evaluate(()=>!!document.querySelector("#jgoSlot .jgo-confeti")),"festeja con confeti");
-ok(/Fichas: 2/.test(await txt("#jgoFichas"))&&/Puntos: 1/.test(await txt("#jgoPuntos"))&&(await txt("#jgoHoy"))==="Hoy ganaste 1 de 3 puntos jugando","las fichas y los puntos se ponen al día ("+await cont()+")");
+let s=await saldo();
+ok(s.cab==="Puntos: 3"&&s.base===3&&s.jugadas===1,"al parar, el premio vuelve a sus puntos: 3 − 1 + 1 ("+await cont()+")");
 ok(await dice("juego_gana"),"con premio, Shibu dice una de sus frases de «gana»: «"+(await txt("#jgoBub"))+"»");
 await p.waitForTimeout(300);await foto("tragamonedas.png");
 // ---- Ruleta: una rueda de premios de 15 casillas (12 con la cara de Shibu, x1, x2 y x3); sale una casilla de Shibu
 await ir("jgoSlot","rul");
-ok(!(await p.isDisabled("#jgoRulGirar"))&&await p.locator("#jgoRueda .r-cas").count()===15&&await p.locator("#jgoRueda .r-cara").count()===12
+ok(!(await p.isDisabled("#jgoRulGirar"))&&await p.locator("#jgoRueda .r-cas").count()===15&&await p.locator('#jgoRueda use[href="#js-shibu"]').count()===12
   &&(await p.$$eval("#jgoRueda .r-mult",l=>l.map(x=>x.textContent))).join()==="x3,x1,x2","la ruleta es una rueda de 15 casillas: 12 con Shibu y x1, x2 y x3; «Girar» listo sin apostar");
-ok(/x1 = 1 punto · x2 = 2 puntos · x3 = 3 puntos · Shibu = nada/.test(await txt("#jgoRulPremios")),"la ruleta muestra sus premios: «"+(await txt("#jgoRulPremios"))+"»");
+ok(/x1 = 1 punto · x2 = 2 puntos · x3 = 3 puntos · Shibu = nada/.test(await txt("#jgoRulPremios"))&&(await txt("#jgoRulGirar"))==="Girar (1 punto)","la ruleta muestra sus premios: «"+(await txt("#jgoRulPremios"))+"» y «Girar (1 punto)»");
 await p.evaluate(()=>{window.__JGO={casilla:3};});
 await p.click("#jgoRulGirar");
 ok(await p.evaluate(()=>document.getElementById("jgoRul").classList.contains("girando")&&document.getElementById("jgoRulGirar").disabled),"mientras gira no se puede volver a girar");
@@ -92,15 +111,16 @@ ok(await dice("juego_suerte"),"mientras gira, Shibu dice una de sus frases de «
 await libre("jgoRul");
 let bajo=await bajoFlecha();
 ok(bajo.k===3&&bajo.resto<0.02,"la rueda frena con la casilla que dijo el servidor justo bajo la flecha (casilla "+bajo.k+")");
-ok(/Salió Shibu: sin premio esta vez/.test(await txt("#jgoRulRes"))&&(await txt("#jgoHubN"))==="🐶"&&await p.evaluate(()=>document.querySelectorAll("#jgoRueda .r-cas")[3].classList.contains("sale")),
+ok(/Salió Shibu: sin premio esta vez/.test(await txt("#jgoRulRes"))&&(await txt("#jgoHubN"))===""&&await p.evaluate(()=>document.getElementById("jgoHubShibu").getAttribute("visibility")==="visible"&&document.getElementById("jgoHubEst").getAttribute("visibility")==="hidden")&&await p.evaluate(()=>document.querySelectorAll("#jgoRueda .r-cas")[3].classList.contains("sale")),
   "dice «"+(await txt("#jgoRulRes"))+"», el centro muestra a Shibu y la casilla queda marcada");
 ok(await dice("juego_pierde"),"sin premio, Shibu dice una de sus frases de «pierde»: «"+(await txt("#jgoBub"))+"»");
-ok(/Fichas: 1/.test(await txt("#jgoFichas"))&&/Puntos: 1/.test(await txt("#jgoPuntos"))&&/Hoy ganaste 1 de 3/.test(await txt("#jgoHoy")),"salió Shibu: gasta la ficha y los puntos no cambian ("+await cont()+")");
+s=await saldo();
+ok(s.cab==="Puntos: 2"&&s.base===2&&s.jugadas===2,"salió Shibu: se fue el punto de la jugada y no hay premio ("+await cont()+")");
 await p.waitForTimeout(600);await foto("ruleta.png");
 // ---- Blackjack con mazo fijo: 5♠ 6♥ contra 10♣ y la tapada 7♦; pide (9♣ → 20) y se planta: gana
 await ir("jgoRul","bj");
-ok(await p.isVisible("#jgoRepartir")&&(await txt("#jgoRepartir"))==="Repartir (1 ficha)"&&!(await p.isVisible("#jgoPedir")),"el blackjack empieza con «Repartir (1 ficha)»");
-ok(/ganar = 1 punto · blackjack = 2 puntos · empate = te devuelve la ficha/.test(await txt("#jgoBj .jgo-premios")),"el blackjack muestra sus premios");
+ok(await p.isVisible("#jgoRepartir")&&(await txt("#jgoRepartir"))==="Repartir (1 punto)"&&!(await p.isVisible("#jgoPedir")),"el blackjack empieza con «Repartir (1 punto)»");
+ok(/ganar = 1 punto · blackjack = 2 puntos · empate = te devuelve el punto/.test(await txt("#jgoBj .jgo-premios")),"el blackjack muestra sus premios: «"+(await txt("#jgoBj .jgo-premios"))+"»");
 await p.evaluate(()=>{window.__JGO={mazo:["5♠","10♣","6♥","7♦","9♣"]};});
 await p.click("#jgoRepartir");
 const animando=await p.waitForFunction(()=>{const c=document.querySelector("#jgoBjJ .jgo-carta");return c?c.getAnimations().length>0:false;},null,{polling:"raf",timeout:3000}).then(()=>true,()=>false);
@@ -109,41 +129,78 @@ const mesa=()=>p.evaluate(()=>({j:[...document.querySelectorAll("#jgoBjJ .jgo-ca
 let m=await mesa();
 ok(animando&&m.j==="5♠ 6♥"&&m.c==="10♣ tapada","se reparten con animación dos cartas a cada uno y la segunda del crupier boca abajo ("+m.j+" / "+m.c+")");
 ok((await txt("#jgoBjTotJ"))==="11"&&(await txt("#jgoBjTotC"))==="?"&&await p.isVisible("#jgoPedir")&&await p.isVisible("#jgoPlantarse")&&!(await p.isDisabled("#jgoPedir")),"total 11, el del crupier oculto, y se puede «Pedir» o «Plantarse»");
-ok(/Fichas: 0/.test(await txt("#jgoFichas")),"la ficha de la mano ya se gastó");
+s=await saldo();
+ok(s.cab==="Puntos: 1"&&s.base===1&&s.jugadas===3,"el punto de la mano ya se cobró ("+await cont()+")");
 await p.click("#jgoPedir");await libre("jgoBj");m=await mesa();
-ok(m.j==="5♠ 6♥ 9♣"&&(await txt("#jgoBjTotJ"))==="20"&&m.c==="10♣ tapada","«Pedir» trae otra carta (9♣ → 20) y la del crupier sigue boca abajo");
+ok(m.j==="5♠ 6♥ 9♣"&&(await txt("#jgoBjTotJ"))==="20"&&m.c==="10♣ tapada"&&(await txt("#jgoPuntos"))==="Puntos: 1","«Pedir» trae otra carta (9♣ → 20), no cobra otro punto y la del crupier sigue boca abajo");
 await p.click("#jgoPlantarse");
-const volteo=await p.waitForFunction(()=>{const c=document.querySelectorAll("#jgoBjC .jgo-carta")[1];if(!c||c.classList.contains("tapada"))return false;return {anim:c.querySelector(".jgo-carta-in").getAnimations().length};},null,{polling:"raf",timeout:4000}).then(h=>h.jsonValue(),()=>({anim:0}));
+const volteo=await p.waitForFunction(()=>{const c=document.querySelectorAll("#jgoBjC .jgo-carta")[1];if(!c||c.classList.contains("tapada"))return false;
+  return {anim:c.querySelector(".jgo-carta-in").getAnimations().length,cab:document.getElementById("jgoPuntos").textContent,res:document.getElementById("jgoBjRes").textContent};},null,{polling:"raf",timeout:4000}).then(h=>h.jsonValue(),()=>({anim:0}));
 await libre("jgoBj");m=await mesa();
 ok(m.c==="10♣ 7♦"&&volteo.anim>0&&(await txt("#jgoBjTotC"))==="17","al plantarse, la carta del crupier se voltea con animación (7♦ → 17)");
+ok(volteo.cab==="Puntos: 1"&&!volteo.res,"mientras se voltea, arriba siguen los puntos de antes («"+volteo.cab+"») y todavía no se dice quién ganó (la base ya tiene 2)");
 ok(/¡Ganaste la mano! \+1 punto/.test(await txt("#jgoBjRes"))&&await dice("juego_gana"),"20 contra 17: «"+(await txt("#jgoBjRes"))+"» y Shibu: «"+(await txt("#jgoBub"))+"»");
-ok(/Fichas: 0/.test(await txt("#jgoFichas"))&&/Puntos: 2/.test(await txt("#jgoPuntos"))&&(await txt("#jgoHoy"))==="Hoy ganaste 2 de 3 puntos jugando","fichas y puntos al día ("+await cont()+")");
-ok(await p.isVisible("#jgoOtra")&&/^Otra mano/.test(await txt("#jgoOtra"))&&!(await p.isVisible("#jgoPedir"))&&!(await p.isVisible("#jgoPlantarse")),"al terminar la mano se ofrece «Otra mano»");
+s=await saldo();
+ok(s.cab==="Puntos: 2"&&s.base===2&&s.jugadas===3,"con la mano terminada, el premio vuelve a sus puntos: 1 + 1 ("+await cont()+")");
+ok(await p.isVisible("#jgoOtra")&&(await txt("#jgoOtra"))==="Otra mano (1 punto)"&&!(await p.isVisible("#jgoPedir"))&&!(await p.isVisible("#jgoPlantarse")),"al terminar la mano se ofrece «Otra mano (1 punto)»");
 ok(await p.evaluate(()=>window.__jgoLlamadas.every(a=>a.p_emp===2&&a.p_pin==="2222")),"cada jugada va con el empleado y su PIN");
 await p.waitForTimeout(300);await foto("blackjack.png");
-// ---- Sin fichas: el servidor lo rechaza y Shibu lo dice; todo sigue usable
+// ---- Sin puntos: el servidor rechaza la jugada sin cobrar nada y Shibu lo dice; todo sigue usable. Primero sin que la
+//      tablet lo sepa (los gastó en otra parte: arriba todavía dice 2), después ya sabiéndolo: ahí no gira en vano
+await p.evaluate(()=>{window.__S.jgo.puntos=0;});
 await ir("jgoBj","slot");
-await p.click("#jgoGirar");
+const SIN="No tienes puntos para jugar: cada jugada cuesta 1 punto y las misiones te dan más";
 const aviso=id=>p.waitForFunction(i=>document.getElementById(i).classList.contains("aviso"),id,{timeout:8000}).then(()=>true,()=>false);
-ok(await aviso("jgoSlotRes")&&/No tienes fichas: cumple una misión para ganar una/.test(await txt("#jgoSlotRes"))&&await dice("sin_fichas"),
-  "sin fichas: debajo dice «"+(await txt("#jgoSlotRes"))+"» y Shibu: «"+(await txt("#jgoBub"))+"»");
+const jugadas0=(await saldo()).jugadas;
+await p.click("#jgoGirar");
+ok(await aviso("jgoSlotRes")&&(await txt("#jgoSlotRes"))===SIN&&await dice("sin_puntos"),
+  "sin puntos: debajo dice «"+(await txt("#jgoSlotRes"))+"» y Shibu, con su pose: «"+(await txt("#jgoBub"))+"»");
 await libre("jgoSlot");
-ok(await p.evaluate(()=>document.getElementById("jgoBub").classList.contains("info"))&&!(await p.isDisabled("#jgoGirar"))&&
-  (await p.$$eval("#jgoCarretes .jgo-carrete",cs=>cs.map(c=>c.dataset.sym).join()))==="ramen,ramen,sushi","el aviso no sale como error, los carretes no se movieron y se puede seguir usando");
+await p.waitForFunction(()=>document.getElementById("jgoPuntos").textContent==="Puntos: 0",null,{timeout:5000}).catch(()=>{});
+s=await saldo();
+ok(s.cab==="Puntos: 0"&&s.cero&&(await p.evaluate(()=>getComputedStyle(document.getElementById("jgoPuntosBox")).backgroundColor))==="rgb(255, 255, 255)"&&s.base===0&&s.jugadas===jugadas0,
+  "no se cobró nada y arriba queda al día, con la píldora en blanco ("+await cont()+")");
+ok(await p.evaluate(()=>document.getElementById("jgoBub").classList.contains("info"))&&!(await p.isDisabled("#jgoGirar")),"el aviso no sale como error y se puede seguir usando");
 ok(await p.evaluate(()=>!document.getElementById("notice")||!document.getElementById("notice").classList.contains("show")),"no aparece el aviso grande de error (no hace falta tocar «Entendido»)");
-// ---- x3 con el tope casi lleno: paga 3, pero solo suma lo que faltaba para el tope; después, el aviso del tope
-await p.evaluate(()=>{window.__S.jgo.fichas=2;});
-await ir("jgoSlot","rul");
-await p.evaluate(()=>{window.__JGO={casilla:0};});
-await p.click("#jgoRulGirar");await libre("jgoRul");
-bajo=await bajoFlecha();
-ok(bajo.k===0&&/¡x3! \+1 punto \(llegaste al tope de hoy\)/.test(await txt("#jgoRulRes"))&&(await txt("#jgoHubN"))==="x3"&&(await txt("#jgoHoy"))==="Hoy ganaste 3 de 3 puntos jugando",
-  "salió x3: el servidor paga lo que falta para el tope y abajo lo dice: «"+(await txt("#jgoRulRes"))+"» ("+await cont()+")");
-ok(await dice("tope"),"el tope recortó el premio: Shibu dice una de sus frases del «tope»: «"+(await txt("#jgoBub"))+"»");
+// Ya sabiendo que tiene 0, los carretes no se mueven (igual le pregunta al servidor, que es el que decide)
+await p.waitForFunction(()=>[...document.querySelectorAll("#jgoCarretes .jgo-carrete")].every(c=>c.dataset.sym),null,{timeout:5000});
+const quietos=await p.$$eval("#jgoCarretes .jgo-carrete",cs=>cs.map(c=>c.dataset.sym).join()),llamadas=await p.evaluate(()=>window.__jgoLlamadas.length);
+await p.evaluate(()=>{window.__giros=0;window.__obsGiros=new MutationObserver(ms=>ms.forEach(m=>{if(m.target.classList.contains("gira"))window.__giros++;}));
+  window.__obsGiros.observe(document.getElementById("jgoCarretes"),{attributes:true,subtree:true,attributeFilter:["class"]});});
+await p.click("#jgoGirar");
+ok(await aviso("jgoSlotRes")&&(await txt("#jgoSlotRes"))===SIN&&await dice("sin_puntos"),"otra vez sin puntos: el mismo aviso debajo y Shibu: «"+(await txt("#jgoBub"))+"»");
+await libre("jgoSlot");
+const otra=await p.evaluate(()=>{window.__obsGiros.disconnect();return {giros:window.__giros,llamadas:window.__jgoLlamadas.length,syms:[...document.querySelectorAll("#jgoCarretes .jgo-carrete")].map(c=>c.dataset.sym).join()};});
+s=await saldo();
+ok(otra.giros===0&&otra.syms===quietos&&otra.llamadas===llamadas+1&&s.base===0&&s.jugadas===jugadas0&&!(await p.isDisabled("#jgoGirar")),
+  "ya sabiendo que tiene 0, los carretes no se mueven ("+otra.syms+"), igual decide el servidor y se puede seguir usando");
+// Al volver a abrir sin puntos, Shibu lo dice al saludar
+await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());
+await p.waitForFunction(()=>!/Un momento/.test(document.getElementById("jgoBub").textContent),null,{timeout:5000}).catch(()=>{});
+ok(await dice("sin_puntos")&&(await saldo()).cero,"al abrir sin puntos, Shibu lo dice al saludar: «"+(await txt("#jgoBub"))+"»");
+// ---- Sin tope por día: ya ganó 2 puntos jugando hoy y cada x3 igual paga sus 3 puntos enteros (sin notita del tope);
+//      después se puede seguir jugando. Mientras la rueda gira, arriba ya se cobró el punto y el premio todavía no se ve.
+await p.evaluate(()=>{window.__S.jgo.puntos=1;window.__JGO={casilla:0};});
+await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForFunction(()=>/Puntos: 1/.test(document.getElementById("jgoPuntos").textContent));
+await elige("rul");
 await p.click("#jgoRulGirar");
-ok(await aviso("jgoRulRes")&&/Ya ganaste el tope de hoy \(3 puntos\)\. ¡Vuelve mañana!/.test(await txt("#jgoRulRes"))&&await dice("tope"),
-  "con el tope lleno no se juega: debajo dice «"+(await txt("#jgoRulRes"))+"» y Shibu: «"+(await txt("#jgoBub"))+"»");
-ok(!(await p.isDisabled("#jgoRulGirar"))&&/Fichas: 1/.test(await txt("#jgoFichas")),"la ficha no se gastó y se puede seguir usando la ventana");
+gira=await enGiro("jgoRul","jgoRulRes","Puntos: 1");
+ok(gira.gira&&gira.cab==="Puntos: 0"&&!gira.res&&gira.hub==="?"&&gira.base===3,"mientras gira la rueda, arriba ya se cobró el punto («"+gira.cab+"») y el x3 todavía no se ve (la base ya tiene "+gira.base+")");
+await libre("jgoRul");
+bajo=await bajoFlecha();s=await saldo();
+ok(bajo.k===0&&(await txt("#jgoRulRes"))==="¡x3! +3 puntos"&&!(await p.$("#jgoRulRes small"))&&(await txt("#jgoHubN"))==="x3"&&s.cab==="Puntos: 3"&&s.base===3,
+  "salió x3 con 2 puntos ya ganados hoy jugando: paga sus 3 puntos enteros, sin notita del tope: «"+(await txt("#jgoRulRes"))+"» ("+await cont()+")");
+ok(await dice("juego_gana"),"Shibu lo comenta con una de sus frases de «gana» (ya no hay frases del tope): «"+(await txt("#jgoBub"))+"»");
+await p.click("#jgoRulGirar");await libre("jgoRul");
+s=await saldo();
+ok((await bajoFlecha()).k===0&&(await txt("#jgoRulRes"))==="¡x3! +3 puntos"&&s.cab==="Puntos: 5"&&s.base===5,
+  "otro x3: otra vez +3 enteros, con 8 puntos ganados hoy jugando («"+(await txt("#jgoRulRes"))+"», "+await cont()+")");
+const jugadas1=s.jugadas;
+await p.evaluate(()=>{window.__JGO={casilla:5};});
+await p.click("#jgoRulGirar");await libre("jgoRul");
+s=await saldo();
+ok(!(await p.evaluate(()=>document.getElementById("jgoRulRes").classList.contains("aviso")))&&(await bajoFlecha()).k===5&&(await txt("#jgoRulRes"))==="¡x1! +1 punto"&&
+  s.cab==="Puntos: 5"&&s.base===5&&s.jugadas===jugadas1+1&&!(await p.isDisabled("#jgoRulGirar")),"y se puede seguir jugando: la jugada siguiente pasa y paga lo suyo («"+(await txt("#jgoRulRes"))+"», "+await cont()+")");
 // ---- Juegos apagados
 await p.evaluate(()=>{window.__S.jgo.activo=false;});
 await p.click("#jgoCerrar");
@@ -152,36 +209,38 @@ await p.evaluate(()=>abrirJuegos());
 await p.waitForFunction(()=>!document.getElementById("jgoApagado").classList.contains("hidden"));
 ok(/Los juegos están apagados por hoy/.test(await txt("#jgoApagado"))&&/Los juegos están apagados por hoy/.test(await txt("#jgoBub"))&&
   await p.evaluate(()=>[...document.querySelectorAll("#jgoMenu [data-jgo]")].every(x=>x.disabled)),"con los juegos apagados se avisa «Los juegos están apagados por hoy» y no se puede jugar");
-// ---- Reducir movimiento: el resultado sale de una vez, sin girar
-await p.evaluate(()=>{Object.assign(window.__S.jgo,{activo:true,ganado_hoy:0,fichas:1});window.__JGO={carretes:["estrella","estrella","estrella"]};});
+// ---- Reducir movimiento: el resultado sale de una vez, sin girar (con su último punto: tres estrellas pagan 3)
+await p.evaluate(()=>{Object.assign(window.__S.jgo,{activo:true,puntos:1});window.__JGO={carretes:["estrella","estrella","estrella"]};});
 await p.emulateMedia({reducedMotion:"reduce"});
-await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForFunction(()=>/Fichas: 1/.test(document.getElementById("jgoFichas").textContent));
+await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForFunction(()=>/Puntos: 1/.test(document.getElementById("jgoPuntos").textContent));
 await ir(null,"slot");
 const t1=Date.now();await p.click("#jgoGirar");await libre("jgoSlot");const dt=Date.now()-t1;
 ok(dt<1000&&(await p.$$eval("#jgoCarretes .jgo-carrete",cs=>cs.map(c=>c.dataset.sym).join()))==="estrella,estrella,estrella"&&/\+3 puntos/.test(await txt("#jgoSlotRes"))&&
-  await p.evaluate(()=>!document.querySelector("#jgoSlot .jgo-confeti")),"con «reducir movimiento» el resultado sale sin girar ni confeti ("+dt+" ms)");
+  await p.evaluate(()=>!document.querySelector("#jgoSlot .jgo-confeti"))&&(await txt("#jgoPuntos"))==="Puntos: 3","con «reducir movimiento» el resultado y los puntos (1 − 1 + 3) salen sin girar ni confeti ("+dt+" ms)");
 ok(await dice("juego_mayor"),"tres iguales: Shibu dice una de sus frases del premio mayor: «"+(await txt("#jgoBub"))+"»");
 await p.emulateMedia({reducedMotion:"no-preference"});
-// ---- Empate en el blackjack (17 contra 17): vuelve la ficha y Shibu tiene frases propias para el empate
-await p.evaluate(()=>{Object.assign(window.__S.jgo,{ganado_hoy:0,fichas:1});window.__JGO={mazo:["10♠","10♣","7♥","7♦"]};});
+// ---- Empate en el blackjack (17 contra 17): vuelve el punto de la mano y Shibu tiene frases propias para el empate
+await p.evaluate(()=>{window.__JGO={mazo:["10♠","10♣","7♥","7♦"]};});
 await ir("jgoSlot","bj");
 await p.click(await p.isVisible("#jgoOtra")?"#jgoOtra":"#jgoRepartir");await libre("jgoBj");
+const enMano=await saldo();
 await p.click("#jgoPlantarse");await libre("jgoBj");
-ok(/Empate: te devolvemos la ficha/.test(await txt("#jgoBjRes"))&&await dice("juego_empate")&&/Fichas: 1/.test(await txt("#jgoFichas")),
-  "17 contra 17: «"+(await txt("#jgoBjRes"))+"», la ficha vuelve ("+(await txt("#jgoFichas"))+") y Shibu: «"+(await txt("#jgoBub"))+"»");
+s=await saldo();
+ok((await txt("#jgoBjRes"))==="Empate: te devolvemos el punto"&&await dice("juego_empate")&&enMano.cab==="Puntos: 2"&&s.cab==="Puntos: 3"&&s.base===3,
+  "17 contra 17: «"+(await txt("#jgoBjRes"))+"»: el punto que se cobró al repartir ("+enMano.cab+") vuelve ("+s.cab+") y Shibu: «"+(await txt("#jgoBub"))+"»");
 await p.click("#jgoBj [data-volver]");await elige("slot");
 // ---- Ruleta con premio: sale x2 → +2 puntos, confeti y Shibu contento
-await p.evaluate(()=>{Object.assign(window.__S.jgo,{ganado_hoy:0,fichas:2});window.__JGO={casilla:10};});
+await p.evaluate(()=>{window.__JGO={casilla:10};});
 await ir("jgoSlot","rul");
 await p.click("#jgoRulGirar");await libre("jgoRul");
-ok((await bajoFlecha()).k===10&&/¡x2! \+2 puntos/.test(await txt("#jgoRulRes"))&&(await txt("#jgoHubN"))==="x2"&&await dice("juego_gana")&&await p.evaluate(()=>!!document.querySelector("#jgoRul .jgo-confeti")),
-  "salió x2: «"+(await txt("#jgoRulRes"))+"», confeti y Shibu: «"+(await txt("#jgoBub"))+"»");
+ok((await bajoFlecha()).k===10&&/¡x2! \+2 puntos/.test(await txt("#jgoRulRes"))&&(await txt("#jgoHubN"))==="x2"&&await dice("juego_gana")&&await p.evaluate(()=>!!document.querySelector("#jgoRul .jgo-confeti"))&&
+  (await txt("#jgoPuntos"))==="Puntos: 4","salió x2: «"+(await txt("#jgoRulRes"))+"», confeti, Shibu: «"+(await txt("#jgoBub"))+"» y sus puntos quedan en 3 − 1 + 2 ("+await cont()+")");
 await p.waitForTimeout(700);await foto("ruleta-gana.png");
 await p.click("#jgoRul [data-volver]");await elige("slot");
 // ---- Tamaños (Edgar, 28/11: pantalla completa sin deslizar y Shibu grande): en la tablet, la Fire acostada y de pie y el
 //      teléfono de pie y acostado, la ventana llena la pantalla, cada vista cabe entera sin desplazar, nada se sale a lo
 //      ancho, los botones miden 44 px o más y la imagen de Shibu mide al menos 110 px de alto
-await p.evaluate(()=>{Object.assign(window.__S.jgo,{ganado_hoy:0,fichas:3});});
+await p.evaluate(()=>{window.__S.jgo.puntos=3;});
 const medir=()=>p.evaluate(()=>{const d=document.getElementById("jgoDlg"),r=d.getBoundingClientRect(),chicos=[...d.querySelectorAll("button")].filter(x=>x.offsetParent).map(x=>x.getBoundingClientRect()).filter(q=>q.width<44||q.height<44);
   const i=d.querySelector(".shibu-img"),ir=i&&!i.hidden?i.getBoundingClientRect():{height:0};
   return {ancho:d.scrollWidth<=d.clientWidth+1&&r.left>=-1&&r.right<=innerWidth+1,chicos:chicos.length,cabe:d.scrollHeight<=d.clientHeight+1,

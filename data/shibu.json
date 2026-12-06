@@ -83,13 +83,9 @@
       "serio-01-cara-de-nada",
       "serio-02-por-encima-de-las-gafas"
     ],
-    "sin_fichas": [
+    "sin_puntos": [
       "serio-02-por-encima-de-las-gafas",
       "rabieta-04-tu"
-    ],
-    "tope": [
-      "serio-03-alto",
-      "serio-03-alto"
     ]
   },
   "manana": [
@@ -114,7 +110,7 @@
     "Una menos. Quedan las difíciles. Grrr.",
     "Así se vende. Aunque yo lo habría hecho mejor.",
     "Hmph. Hasta yo estoy impresionado. Un poco.",
-    "Toma tu ficha."
+    "Toma tus puntos. No los juegues todos."
   ],
   "dia_completo": [
     "Las tres. Grrr... me obligas a estar orgulloso. Bórralo.",
@@ -131,7 +127,7 @@
   ],
   "juego_hola": [
     "Hmph. ¿Vienes a jugar? Rápido, que hay mesas.",
-    "Mmm. Tienes fichas. No las pierdas todas.",
+    "Mmm. Tienes puntos. No los pierdas todos.",
     "Esto no es un casino. Bueno... un poco.",
     "Juega. Pero las mesas primero, novata.",
     "Grrr... ¿otra vez por aquí?"
@@ -141,7 +137,7 @@
     "Hmph. Que sea rápido.",
     "Grrr. No me mires a mí. Mira el juego.",
     "Shhh. Estoy contando mis monedas.",
-    "Una ficha menos. A ver si vale la pena."
+    "Un punto menos. A ver si vale la pena."
   ],
   "juego_gana": [
     "Ganaste. La casa está triste. Yo también.",
@@ -156,20 +152,16 @@
   "juego_pierde": [
     "Perdiste. La casa siempre gana. Yo soy la casa.",
     "Mmm. Hoy no. Las mesas pagan mejor que este juego.",
-    "Se fue la ficha. Cumple otra misión. Grrr.",
+    "Se fue el punto. Cumple otra misión. Grrr.",
     "Ni un hueso. Otra vez será, novata."
   ],
   "juego_empate": [
     "Empate. Hmph. Ni tú ni yo.",
-    "Empate. Toma tu ficha. No te acostumbres.",
+    "Empate. Toma tu punto. No te acostumbres.",
     "Mmm. Empate. Nadie gana. Como los lunes."
   ],
-  "sin_fichas": [
-    "¿Sin fichas? Las fichas se ganan con misiones.",
+  "sin_puntos": [
+    "¿Sin puntos? Los puntos se ganan con misiones.",
     "Primero trabaja. Después juegas."
-  ],
-  "tope": [
-    "Ya ganaste suficiente hoy. Vuelve mañana.",
-    "Hasta aquí por hoy. Esto no es un casino, novata."
   ]
 }

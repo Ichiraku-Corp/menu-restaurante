@@ -1,9 +1,9 @@
 -- ============================================================================
 -- Misiones de Shibu (pedido de Edgar, 24/11/2026)
 -- Cada día Shibu da 3 misiones a las meseras y cajeras: fácil (1 punto), media (2) y difícil (3).
--- El sistema las mide solo con lo que cada una anota y cobra. Cada misión cumplida da sus puntos (para la
--- tienda de premios: la maid compra y el premio sale a cocina) y 1 ficha para los juegos. Jugando se ganan como máximo
--- 3 puntos al día.
+-- El sistema las mide solo con lo que cada una anota y cobra. Cada misión cumplida da sus puntos, que sirven para la
+-- tienda de premios (la maid compra y el premio sale a cocina) y para los juegos: una sola moneda (Edgar, 3/12 y 6/12).
+-- Cada jugada cuesta 1 punto y lo que se gana vuelve al mismo saldo, sin tope por día. Las fichas de antes ya no se usan.
 -- Las tablets solo llegan aquí por funciones con PIN (pos_auth); Gestión, con can_manage.
 -- ============================================================================
 
@@ -269,12 +269,12 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
   (11, 'Comandera nueva', 'Cambia una misión de hoy por otra del mismo nivel', '🧾', 'cambio', 0, 2, null, 31),
   (12, 'Carta del menú', 'Mañana eliges tu misión media entre 3', '📋', 'mapa', 1, 3, null, 32),
   (13, 'Batería portátil', 'Si un día no cumples, tu racha no se corta (vale para un día, desde ayer hasta 6 días después)', '🔋', 'reloj', 2, 5, null, 33),
-  (14, 'Paraguas', 'Si un día no cumples ninguna misión, igual ganas 1 punto y 1 ficha', '☂️', 'paraguas', null, 4, 5, 34),
+  (14, 'Paraguas', 'Si un día no cumples ninguna misión, igual ganas 1 punto', '☂️', 'paraguas', null, 4, 5, 34),
   (15, 'Segunda oportunidad', 'La misión que quedó a menos del 20 % de la meta al cerrar la caja cuenta como cumplida', '🔁', 'segunda', null, 6, null, 35),
   (16, 'Monedero de fichas', 'Te da 3 fichas para jugar', '👛', 'fichas3', 0, 3, null, 41),
   (17, 'Funda con trébol', 'La ruleta gana 1 de cada 3 veces (normal: 1 de cada 5)', '🍀', 'trebol', 1, 7, 3, 42),
   (18, 'Pase de arcade', 'Hoy puedes ganar hasta 5 puntos jugando, en vez de 3', '🎟️', 'tope5', 3, 2, 1, 43),
-  (19, 'Omamori de la suerte', 'Si pierdes tu próxima jugada, te devuelve la ficha', '🧿', 'ficha_dorada', 0, 1, null, 44),
+  (19, 'Omamori de la suerte', 'Si pierdes tu próxima jugada, te devuelve el punto', '🧿', 'ficha_dorada', 0, 1, null, 44),
   (20, 'Espejito de bolsillo', 'En tu próxima mano de blackjack ves la carta tapada del crupier', '🪞', 'carta', 1, 2, null, 45),
   (21, 'Foto de equipo', 'Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 punto (la compra una, ganan todas)', '📸', 'bandera', 0, 1, 1, 51),
   (22, 'Cupcake para una amiga', 'Le regalas 3 puntos a otra maid', '🧁', 'regalo', 2, 4, null, 52),
@@ -661,7 +661,7 @@ begin
   end loop;
 end $$;
 
--- Revisa las misiones de una persona y anota las que cumplió (cada una una sola vez): puntos + 1 ficha. Con comodines:
+-- Revisa las misiones de una persona y anota las que cumplió (cada una una sola vez): sus puntos. Con comodines:
 -- también sus misiones propias, lo que suman (×2, ×3, +1), la Hora feliz y la Bandera del equipo.
 -- p_cierre = true al cerrar la caja (ahí se miden las que solo se saben al final del día).
 -- Candados de las misiones. Dentro de un cobro o de un cierre de caja nunca se espera (revisión del 25/11): si otra
@@ -772,7 +772,6 @@ begin
         on conflict do nothing returning id into lid;
       if lid is not null then
         insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, d.puntos, 'mision', lid);
-        insert into public.mis_fichas (employee_id, delta, motivo, ref_id) values (p_emp, 1, 'mision', lid);
         perform public.com_premiar(p_emp, p_fecha, d.nivel, d.puntos, lid);   -- comodines: ×2, ×3 y +1 (van aparte)
         nuevos := nuevos + 1;
       end if;
@@ -854,7 +853,7 @@ create trigger mis_tras_cierre after update of status on public.pos_sessions
   for each row when (new.status = 'cerrada' and old.status is distinct from 'cerrada') execute function public.mis_tras_cierre();
 
 -- ---------------------------------------------------------------- Para la tablet
--- Todo lo que la tablet muestra: misiones con su avance, puntos, fichas, tienda y misiones recién cumplidas (para celebrar).
+-- Todo lo que la tablet muestra: misiones con su avance, puntos, tienda y misiones recién cumplidas (para celebrar).
 -- ---------------------------------------------------------------- Estrellas de los clientes (Edgar, 25/11)
 -- Cada opinión de 4 o 5 estrellas suma 1 estrella a cada maid que atendió la mesa (las mismas del recibo: «Te atendieron
 -- Mei y Nami»); una de 1 o 2 resta 1; una de 3 no cambia nada. El total puede bajar, pero un nivel ganado no se pierde:
@@ -1217,6 +1216,7 @@ $$;
 -- Reglas (pos_kv 'misiones' → comodines): 2 activos a la vez, 3 comprados por semana, los que duplican se suman
 -- (×2 y ×2 = ×4), pero una misión nunca vale más de ×3 (com_efecto; auditoría 30/11, E10), y el Regalo y el Duelo, uno
 -- por semana cada uno. El mismo comodín no se tiene dos veces activo.
+-- Una sola moneda (6/12): el Monedero de fichas (fichas3) y el Pase de arcade (tope5) ya no están en la máquina.
 -- Los que se usan al comprarlos (fichas, regalo, premio sorpresa, insignia, ficha de cambio) y el Reloj de arena, que
 -- solo guarda la racha, no ocupan lugar entre los activos.
 create or replace function public.mis_nivel(p_emp bigint, p_fecha date) returns int
@@ -1224,7 +1224,7 @@ language sql stable security definer set search_path = public as $$
   select coalesce((public.mis_estrellas(p_emp, p_fecha) ->> 'nivel')::int, 0) $$;
 create or replace function public.com_listo(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('x2_todo', 'x2_hoy', 'x3_proxima', 'x2_dificil', 'x2_finde', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil',
-                      'doble_media', 'sorpresa', 'cambio', 'mapa', 'reloj', 'fichas3', 'trebol', 'tope5', 'ficha_dorada', 'carta', 'bandera',
+                      'doble_media', 'sorpresa', 'cambio', 'mapa', 'reloj', 'trebol', 'ficha_dorada', 'carta', 'bandera',
                       'regalo', 'duelo', 'cupon', 'premio_sorpresa', 'insignia') $$;
 create or replace function public.com_instantaneo(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('fichas3', 'regalo', 'premio_sorpresa', 'insignia', 'cambio', 'reloj') $$;
@@ -1616,7 +1616,7 @@ begin
                 from public.mis_logros l
                 left join public.mis_personal p on p.employee_id = l.employee_id and p.fecha = l.fecha and p.slot = l.nivel and l.nivel >= 10
                 where l.employee_id = p_emp and not l.visto), '[]'::jsonb),
-    'puntos', public.mis_saldo(p_emp), 'fichas', public.mis_fichas_saldo(p_emp),
+    'puntos', public.mis_saldo(p_emp),
     -- La máquina de esta semana: precio en puntos (carta × 2; con el Cupón, 30 % menos), ventana (y la extra de nivel 2),
     -- unidades que quedan, por qué no se puede pedir y en qué nivel se abre
     'tienda', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nombre', t.nombre, 'puntos', public.tienda_puntos(t.id),
@@ -1644,8 +1644,7 @@ begin
                    from public.mis_top_premios t where t.employee_id = p_emp and not t.visto order by t.mes desc limit 1),
     'campeona', (select jsonb_build_object('mes', t.mes, 'nombre', t.nombre) from public.mis_top_premios t
                  where t.mes = (date_trunc('month', f) - interval '1 month')::date and t.puesto = 1 order by t.nombre limit 1),
-    'juegos', jsonb_build_object('activo', coalesce((aj ->> 'juegos')::boolean, true), 'tope_dia', public.jgo_tope(p_emp),
-                                 'ganado_hoy', public.jgo_ganado_hoy(p_emp)),
+    'juegos', jsonb_build_object('activo', coalesce((aj ->> 'juegos')::boolean, true)),
     'logros', lg);
   perform set_config('ichiraku.mis_cache', '', true); perform set_config('ichiraku.mis_medidas', '', true);
   return res;
@@ -1771,17 +1770,14 @@ begin
     v_hasta := case when dow = 7 then f else v_desde + 1 end;
   elsif k.efecto in ('doble_media', 'mapa') then v_desde := f + 1; v_hasta := f + 1;
   elsif k.efecto = 'reloj' then v_desde := f - 1; v_hasta := f + 6;
-  elsif k.efecto in ('fichas3', 'regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
+  elsif k.efecto in ('regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
   end if;
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, usado, usado_at, datos)
   values (p_emp, k.id, k.efecto, k.puntos, v_desde, v_hasta, v_usado, case when v_usado then now() end, dat) returning id into cid;
   if k.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -k.puntos, 'comodin_compra', cid); end if;
   quien := coalesce(public.pos_emp_name(p_emp), 'Una compañera');
   -- Lo que pasa al comprarlo
-  if k.efecto = 'fichas3' then
-    insert into public.mis_fichas (employee_id, delta, motivo, ref_id) values (p_emp, 3, 'comodin', cid);
-    msg := '+3 fichas para jugar';
-  elsif k.efecto = 'regalo' then
+  if k.efecto = 'regalo' then
     insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (otra, 3, 'regalo', cid);
     insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎁', quien || ' te regaló 3 puntos');
     msg := 'Le regalaste 3 puntos a ' || coalesce(public.pos_emp_name(otra), 'tu compañera');
@@ -1812,7 +1808,7 @@ begin
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'icono', k.icono, 'mensaje', msg,
-                            'puntos', public.mis_saldo(p_emp), 'fichas', public.mis_fichas_saldo(p_emp), 'premio', ent, 'mision', mis);
+                            'puntos', public.mis_saldo(p_emp), 'premio', ent, 'mision', mis);
 end $$;
 
 -- Mapa de Shibu: el día que vale, la maid elige su misión media entre 3 (o se queda con la suya: p_catalogo null)
@@ -1842,12 +1838,11 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- Juegos (el resultado lo decide la base, nunca la tablet)
--- Tope del día jugando: con el comodín «Tope abierto», 2 más
-create or replace function public.jgo_tope(p_emp bigint) returns int
-language sql stable security definer set search_path = public as $$
-  select coalesce((public.mis_ajustes() ->> 'tope_juegos')::int, 3)
-       + case when exists (select 1 from public.com_activas(p_emp, public.mis_hoy()) x where x.efecto = 'tope5') then 2 else 0 end $$;
--- Ficha dorada (comodín): se gasta en la próxima jugada; si perdió, le devuelve la ficha
+-- Una sola moneda (Edgar, 3/12 y 6/12): cada jugada cuesta 1 punto del saldo de la máquina y el premio vuelve ahí.
+-- Ya no hay tope de lo que se gana en el día, ni fichas (jgo_tope y jgo_gastar_ficha eran de entonces).
+drop function if exists public.jgo_tope(bigint);
+drop function if exists public.jgo_gastar_ficha(bigint, text);
+-- Omamori de la suerte (comodín ficha_dorada): se gasta en la próxima jugada; si perdió, le devuelve el punto
 create or replace function public.jgo_dorada(p_emp bigint, p_perdio boolean) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare cid bigint;
@@ -1856,38 +1851,43 @@ begin
   if cid is null then return false; end if;
   update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('perdio', p_perdio) where id = cid and not usado;
   if not found then return false; end if;   -- otra jugada la gastó al mismo tiempo
-  if p_perdio then insert into public.mis_fichas (employee_id, delta, motivo, ref_id) values (p_emp, 1, 'ficha_dorada', cid); end if;
+  if p_perdio then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, 1, 'omamori', cid); end if;
   return p_perdio;
 end $$;
--- Gasta 1 ficha. Frena si los juegos están apagados, si ya ganó el tope de hoy o si no tiene fichas.
-create or replace function public.jgo_gastar_ficha(p_emp bigint, p_juego text) returns void
+-- Cobra la jugada: 1 punto. Frena si los juegos están apagados o si no le alcanzan los puntos. Devuelve los puntos que le
+-- quedan (la tablet los muestra mientras gira; el premio se ve al terminar).
+create or replace function public.jgo_cobrar(p_emp bigint, p_juego text) returns int
 language plpgsql security definer set search_path = public as $$
-declare aj jsonb := public.mis_ajustes(); tope int := public.jgo_tope(p_emp);
+declare aj jsonb := public.mis_ajustes();
 begin
   if not public.mis_juega(p_emp) then raise exception 'Los juegos son para las meseras y cajeras'; end if;
   if not coalesce((aj ->> 'juegos')::boolean, true) then raise exception 'Los juegos están apagados por hoy'; end if;
-  perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);
-  if public.jgo_ganado_hoy(p_emp) >= tope then raise exception 'Ya ganaste el tope de hoy (% puntos). ¡Vuelve mañana!', tope; end if;
-  if public.mis_fichas_saldo(p_emp) < 1 then raise exception 'No tienes fichas: cumple una misión para ganar una'; end if;
-  insert into public.mis_fichas (employee_id, delta, motivo) values (p_emp, -1, 'juego:' || p_juego);
+  perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- dos jugadas a la vez no gastan el mismo punto
+  if public.mis_saldo(p_emp) < 1 then raise exception 'No tienes puntos para jugar: cada jugada cuesta 1 punto y las misiones te dan más'; end if;
+  insert into public.mis_puntos (employee_id, delta, motivo) values (p_emp, -1, 'jugada:' || p_juego);
+  return public.mis_saldo(p_emp);
 end $$;
 
--- Anota el premio sin pasar el tope del día; devuelve lo que de verdad ganó
+-- Anota el premio (vuelve al saldo de la máquina) y lo devuelve
 create or replace function public.jgo_pagar(p_emp bigint, p_juego text, p_premio int, p_partida bigint) returns int
 language plpgsql security definer set search_path = public as $$
-declare tope int := public.jgo_tope(p_emp); gana int;
+declare gana int := greatest(coalesce(p_premio, 0), 0);
 begin
-  gana := greatest(least(coalesce(p_premio, 0), tope - public.jgo_ganado_hoy(p_emp)), 0);
   if gana > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, gana, 'juego:' || p_juego, p_partida); end if;
   update public.jgo_partidas set premio = gana where id = p_partida;
   return gana;
 end $$;
 
+-- Lo que la tablet muestra arriba: sus puntos, y cuántas jugadas lleva (con eso sabe si una jugada sin respuesta llegó)
 create or replace function public.jgo_contadores(p_emp bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('fichas', public.mis_fichas_saldo(p_emp), 'puntos', public.mis_saldo(p_emp), 'ganado_hoy', public.jgo_ganado_hoy(p_emp),
-                            'tope_dia', public.jgo_tope(p_emp))
+  select jsonb_build_object('puntos', public.mis_saldo(p_emp), 'jugadas', (select count(*) from public.jgo_partidas where employee_id = p_emp))
 $$;
+
+-- Las fichas que quedaban se cambian por puntos, 1 por 1 (una sola vez: después de esto ninguna tiene fichas)
+with q as (select employee_id, sum(delta)::int n from public.mis_fichas group by employee_id having sum(delta) > 0),
+     p as (insert into public.mis_puntos (employee_id, delta, motivo) select employee_id, n, 'fichas_a_puntos' from q returning employee_id, delta)
+insert into public.mis_fichas (employee_id, delta, motivo) select employee_id, -delta, 'fichas_a_puntos' from p;
 
 create or replace function public.jgo_estado(p_emp bigint, p_pin text) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
@@ -1901,22 +1901,22 @@ end $$;
 create or replace function public.jgo_tragamonedas(p_emp bigint, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare simb text[] := array['shibu', 'ramen', 'sushi', 'taiyaki', 'dango', 'estrella']; r text[]; premio int; pid bigint; gana int; msg text; dorada boolean;
+        quedan int;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  perform public.jgo_gastar_ficha(p_emp, 'tragamonedas');
+  quedan := public.jgo_cobrar(p_emp, 'tragamonedas');
   r := array[simb[1 + floor(random() * 6)::int], simb[1 + floor(random() * 6)::int], simb[1 + floor(random() * 6)::int]];
   premio := case when r[1] = r[2] and r[2] = r[3] then 3 when r[1] = r[2] or r[2] = r[3] or r[1] = r[3] then 1 else 0 end;
   insert into public.jgo_partidas (employee_id, juego, resultado) values (p_emp, 'tragamonedas', jsonb_build_object('carretes', to_jsonb(r))) returning id into pid;
   gana := public.jgo_pagar(p_emp, 'tragamonedas', premio, pid);
-  -- Lo que salió (premio) y lo que de verdad suma (gana): con el tope casi lleno, tres iguales pueden sumar menos de 3
-  msg := case when premio = 0 then 'Sin premio esta vez'
-              when gana = 0 then 'Ganaste, pero ya llegaste al tope de hoy'
-              else case when premio = 3 and r[1] = 'shibu' then '¡Tres Shibu!' when premio = 3 then '¡Tres iguales!' else '¡Dos iguales!' end
-                   || ' +' || gana || ' punto' || case when gana > 1 then 's' else '' end
-                   || case when gana < premio then ' (llegaste al tope de hoy)' else '' end end;
+  msg := case when gana = 0 then 'Sin premio esta vez'
+              else case when gana = 3 and r[1] = 'shibu' then '¡Tres Shibu!' when gana = 3 then '¡Tres iguales!' else '¡Dos iguales!' end
+                   || ' +' || gana || ' punto' || case when gana > 1 then 's' else '' end end;
   dorada := public.jgo_dorada(p_emp, premio = 0);
-  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió la ficha'; end if;
-  return jsonb_build_object('carretes', to_jsonb(r), 'premio', gana, 'al_tope', gana < premio, 'mensaje', msg, 'dorada', dorada) || public.jgo_contadores(p_emp);
+  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió el punto'; end if;
+  -- puntos_jugando: lo que le quedó al pagar la jugada (la tablet lo muestra mientras giran los carretes)
+  return jsonb_build_object('carretes', to_jsonb(r), 'premio', gana, 'mensaje', msg, 'dorada', dorada, 'puntos_jugando', quedan)
+         || public.jgo_contadores(p_emp);
 end $$;
 
 -- Ruleta (pedido de Edgar, 24/11): una rueda de premios de 15 casillas. 12 tienen la cara de Shibu (sin premio) y 3
@@ -1932,26 +1932,24 @@ language sql stable security definer set search_path = public as $$
 drop function if exists public.jgo_ruleta(bigint, text, text);   -- la de casino (con apuesta) que hubo en la prueba
 create or replace function public.jgo_ruleta(p_emp bigint, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare c int[] := public.jgo_casillas(p_emp); k int; premio int; pid bigint; gana int; msg text; dorada boolean;
+declare c int[] := public.jgo_casillas(p_emp); k int; premio int; pid bigint; gana int; msg text; dorada boolean; quedan int;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  perform public.jgo_gastar_ficha(p_emp, 'ruleta');
+  quedan := public.jgo_cobrar(p_emp, 'ruleta');
   k := floor(random() * array_length(c, 1))::int;   -- la casilla (0 = la de arriba), todas con la misma probabilidad
   premio := c[k + 1];
   insert into public.jgo_partidas (employee_id, juego, resultado) values (p_emp, 'ruleta', jsonb_build_object('casilla', k, 'mult', premio))
   returning id into pid;
   gana := public.jgo_pagar(p_emp, 'ruleta', premio, pid);
-  msg := case when premio = 0 then 'Salió Shibu: sin premio esta vez'
-              when gana = 0 then '¡x' || premio || '! Pero ya llegaste al tope de hoy'
-              else '¡x' || premio || '! +' || gana || ' punto' || case when gana > 1 then 's' else '' end
-                   || case when gana < premio then ' (llegaste al tope de hoy)' else '' end end;
+  msg := case when gana = 0 then 'Salió Shibu: sin premio esta vez'
+              else '¡x' || premio || '! +' || gana || ' punto' || case when gana > 1 then 's' else '' end end;
   dorada := public.jgo_dorada(p_emp, premio = 0);
-  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió la ficha'; end if;
-  return jsonb_build_object('casilla', k, 'mult', premio, 'premio', gana, 'al_tope', gana < premio, 'mensaje', msg, 'dorada', dorada,
-                            'casillas', to_jsonb(c)) || public.jgo_contadores(p_emp);
+  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió el punto'; end if;
+  return jsonb_build_object('casilla', k, 'mult', premio, 'premio', gana, 'mensaje', msg, 'dorada', dorada,
+                            'casillas', to_jsonb(c), 'puntos_jugando', quedan) || public.jgo_contadores(p_emp);
 end $$;
 
--- Blackjack: el crupier se planta en 17. Ganar = 1 punto, blackjack = 2, empate = devuelve la ficha.
+-- Blackjack: el crupier se planta en 17. Ganar = 1 punto, blackjack = 2, empate = devuelve el punto de la jugada.
 create or replace function public.jgo_bj_total(p_cartas jsonb) returns int language plpgsql immutable set search_path = public as $$
 declare t int := 0; ases int := 0; c text; r text;
 begin
@@ -1974,9 +1972,7 @@ begin
       'crupier', case when fin or espia then c else jsonb_build_array(c -> 0, null) end, 'espia', espia,
       'dorada', coalesce((p.resultado ->> 'dorada')::boolean, false),
       'estado', coalesce(p.resultado ->> 'final', 'jugando'), 'premio', p.premio)
-    || case when fin then jsonb_build_object('total_crupier', public.jgo_bj_total(c),
-         -- ganó, pero el tope del día recortó el premio (otros juegos lo llenaron mientras la mano seguía abierta)
-         'al_tope', p.premio < case p.resultado ->> 'final' when 'blackjack' then 2 when 'gano' then 1 else 0 end) else '{}'::jsonb end;
+    || case when fin then jsonb_build_object('total_crupier', public.jgo_bj_total(c)) else '{}'::jsonb end;
 end $$;
 
 -- Termina la mano: juega el crupier (si hace falta), decide y paga
@@ -1995,34 +1991,32 @@ begin
     end if;
   end if;
   premio := case fin when 'blackjack' then 2 when 'gano' then 1 else 0 end;
-  dorada := public.jgo_dorada(p.employee_id, fin = 'perdio');   -- la Ficha dorada devuelve la ficha si perdió
+  dorada := public.jgo_dorada(p.employee_id, fin = 'perdio');   -- el Omamori devuelve el punto si perdió
   update public.jgo_partidas set estado = 'terminada', mazo = null,
     resultado = p.resultado || jsonb_build_object('jugador', j, 'crupier', c, 'final', fin, 'dorada', dorada) where id = p_id;
-  if fin = 'empate' then insert into public.mis_fichas (employee_id, delta, motivo, ref_id) values (p.employee_id, 1, 'empate', p_id); end if;
+  if fin = 'empate' then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p.employee_id, 1, 'empate', p_id); end if;
   perform public.jgo_pagar(p.employee_id, 'blackjack', premio, p_id);
 end $$;
 
 create or replace function public.jgo_bj_mensaje(p_estado text, p_premio int) returns text language sql immutable set search_path = public as $$
-  select case p_estado when 'blackjack' then case when p_premio > 1 then '¡Blackjack! +' || p_premio || ' puntos'
-                                                  when p_premio = 1 then '¡Blackjack! +1 punto (llegaste al tope de hoy)'
-                                                  else '¡Blackjack! (ya llegaste al tope de hoy)' end
-                       when 'gano' then case when p_premio > 0 then '¡Le ganaste al crupier! +1 punto' else 'Ganaste (ya llegaste al tope de hoy)' end
-                       when 'empate' then 'Empate: vuelve tu ficha' when 'perdio' then 'Ganó la casa: sin premio esta vez'
+  select case p_estado when 'blackjack' then '¡Blackjack! +' || p_premio || ' punto' || case when p_premio = 1 then '' else 's' end
+                       when 'gano' then '¡Le ganaste al crupier! +' || p_premio || ' punto' || case when p_premio = 1 then '' else 's' end
+                       when 'empate' then 'Empate: vuelve tu punto' when 'perdio' then 'Ganó la casa: sin premio esta vez'
                        else '¿Pides otra carta o te plantas?' end
 $$;
 
 create or replace function public.jgo_bj_empezar(p_emp bigint, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare mazo jsonb; j jsonb; c jsonb; pid bigint; v jsonb; carta bigint;
+declare mazo jsonb; j jsonb; c jsonb; pid bigint; v jsonb; carta bigint; quedan int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- dos toques a la vez no reparten dos manos
   if exists (select 1 from public.jgo_partidas where employee_id = p_emp and juego = 'blackjack' and estado = 'jugando') then
     select id into pid from public.jgo_partidas where employee_id = p_emp and juego = 'blackjack' and estado = 'jugando' order by id desc limit 1;
     v := public.jgo_bj_vista(pid);
-    return v || jsonb_build_object('mensaje', 'Termina esta mano primero') || public.jgo_contadores(p_emp);
+    return v || jsonb_build_object('mensaje', 'Termina esta mano primero', 'puntos_jugando', public.mis_saldo(p_emp)) || public.jgo_contadores(p_emp);
   end if;
-  perform public.jgo_gastar_ficha(p_emp, 'blackjack');
+  quedan := public.jgo_cobrar(p_emp, 'blackjack');
   select jsonb_agg(r.v || s.p order by random()) into mazo
   from unnest(array['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']) as r(v) cross join unnest(array['♠', '♥', '♦', '♣']) as s(p);
   j := jsonb_build_array(mazo -> 0, mazo -> 2); c := jsonb_build_array(mazo -> 1, mazo -> 3);
@@ -2041,7 +2035,8 @@ begin
   end if;
   v := public.jgo_bj_vista(pid);
   return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió la ficha' else '' end) || public.jgo_contadores(p_emp);
+                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el punto' else '' end,
+                                 'puntos_jugando', quedan) || public.jgo_contadores(p_emp);
 end $$;
 
 -- p_cartas: cuántas cartas ve la tablet en la mano de la maid. Si no coincide con la mano de verdad (un «Pedir» llegó pero
@@ -2050,10 +2045,11 @@ end $$;
 drop function if exists public.jgo_bj_accion(bigint, text, bigint, text);
 create or replace function public.jgo_bj_accion(p_emp bigint, p_pin text, p_id bigint, p_accion text, p_cartas int default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare p record; j jsonb; v jsonb;
+declare p record; j jsonb; v jsonb; antes int;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- el mismo de las otras jugadas: el tope del día no se pasa
+  perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- el mismo de las otras jugadas: una a la vez por persona
+  antes := public.mis_saldo(p_emp);   -- «Pedir» y «Plantarse» no cobran: lo que tenía antes de que la mano pague
   select * into p from public.jgo_partidas where id = p_id and employee_id = p_emp and juego = 'blackjack' for update;
   if p.id is null then raise exception 'Mano no encontrada'; end if;
   if p.estado = 'jugando' and p_cartas is not null and p_cartas <> jsonb_array_length(p.resultado -> 'jugador') then
@@ -2071,7 +2067,8 @@ begin
   end if;
   v := public.jgo_bj_vista(p.id);
   return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió la ficha' else '' end) || public.jgo_contadores(p_emp);
+                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el punto' else '' end,
+                                 'puntos_jugando', antes) || public.jgo_contadores(p_emp);
 end $$;
 
 -- ---------------------------------------------------------------- Gestión
@@ -2245,7 +2242,7 @@ drop function if exists public.com_sorteo(bigint, date);
 revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), public.mis_saldo(bigint), public.mis_fichas_saldo(bigint),
   public.jgo_ganado_hoy(bigint), public.mis_items(bigint, date), public.mis_items_rango(bigint, date, date), public.mis_comandas(bigint, date), public.mis_venta_dia(bigint, date),
   public.mis_trabajo(bigint, date), public.mis_medir(bigint, date, text, jsonb), public.mis_medir_seguro(bigint, date, text, jsonb), public.mis_asignar(date), public.mis_revisar(bigint, date, boolean),
-  public.mis_tras_cobro(), public.mis_tras_cierre(), public.jgo_gastar_ficha(bigint, text), public.jgo_pagar(bigint, text, int, bigint),
+  public.mis_tras_cobro(), public.mis_tras_cierre(), public.jgo_cobrar(bigint, text), public.jgo_pagar(bigint, text, int, bigint),
   public.jgo_contadores(bigint), public.jgo_bj_vista(bigint), public.jgo_bj_terminar(bigint, text), public.jgo_ruleta_casillas(),
   public.mis_grupo(bigint), public.mis_azar(date, bigint), public.mis_hay_promo(date), public.mis_ranking(date, bigint),
   public.mis_ranking_filas(date), public.mis_top_revisar(date),
@@ -2262,7 +2259,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.com_efecto(bigint, date, int, boolean), public.com_premiar(bigint, date, int, int, bigint), public.com_hora_feliz(bigint, date),
   public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),
   public.tienda_vitrina_extra(date), public.tienda_entregar(bigint, text, bigint, int, boolean, text, boolean), public.tienda_sorpresa(bigint, text, int),
-  public.jgo_tope(bigint), public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean),
+  public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean),
   public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta(),
   public.mis_params_dia(jsonb, date), public.mis_texto_dia(text, jsonb, date),
   public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int),

@@ -9,7 +9,7 @@
 //  E9  las misiones de cobrar de la cajera (25, 35 y 45 cuentas)
 //  E15 la cajera ve en el Top maid que ella no entra
 //  E10 la máquina dice que juntas las cartas no pasan de ×3 (y el botón MANTÉN sigue a la vista)
-//  E12 una jugada sin respuesta se suelta a tiempo y dice si la ficha se gastó; cerrar la ventana también la suelta
+//  E12 una jugada sin respuesta se suelta a tiempo y dice si llegó (si se cobró su punto); cerrar la ventana también la suelta
 //  E13 la Foto de equipo pide pasar la meta del día por 10 %
 // Uso: node pruebas-navegador/aud-juegos.js
 //   CAPTURA=carpeta guarda las capturas <ID>-despues.png; con MODO=antes y RAIZ=otra/copia (la de producción) solo guarda
@@ -247,10 +247,10 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   // La base «se cuelga» a pedido: «nunca» (la jugada no llegó) o «llega» (la jugada se hizo, pero la respuesta se perdió)
   await p.evaluate(()=>{const o=sb.rpc.bind(sb);window.__rpcOrig=o;sb.rpc=function(n,a){const f=window.__CUELGA;
     if(f&&new RegExp(f.re).test(n)){if(f.modo==="llega")o(n,a);return new Promise(function(){});}return o(n,a);};});
-  // (sin premio en las jugadas que sí llegan: así el tope del día no se llena)
+  // (sin premio en las jugadas que sí llegan: así los puntos de arriba solo cambian por el punto que se cobró)
   await p.evaluate(()=>{window.__JGO={carretes:["ramen","sushi","dango"],casilla:3};});
   if(!ANTES)await p.evaluate(()=>{JGO_ESPERA_MS=1500;});
-  await p.evaluate(()=>abrirJuegos());await p.waitForSelector("#jgoDlg[open]");await p.waitForFunction(()=>/Fichas: 3/.test(document.getElementById("jgoFichas").textContent));
+  await p.evaluate(()=>abrirJuegos());await p.waitForSelector("#jgoDlg[open]");await p.waitForFunction(()=>/Puntos: 3/.test(document.getElementById("jgoPuntos").textContent));
   await p.click('#jgoMenu [data-jgo="slot"]');await p.waitForSelector("#jgoSlot:not(.hidden)");await p.waitForTimeout(400);
   await p.evaluate(()=>{window.__CUELGA={re:"^jgo_tragamonedas$",modo:"nunca"};});
   await p.click("#jgoGirar");
@@ -258,16 +258,17 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   await foto(p,"E12");
   if(ANTES){await ctx.close();}else{   // (antes, la tragamonedas se queda trabada: no se puede seguir)
   const st=()=>p.evaluate(()=>({gira:document.getElementById("jgoSlot").classList.contains("girando"),off:document.getElementById("jgoGirar").disabled,
-    res:document.getElementById("jgoSlotRes").textContent,bub:document.getElementById("jgoBub").textContent,fichas:document.getElementById("jgoFichas").textContent}));
+    res:document.getElementById("jgoSlotRes").textContent,bub:document.getElementById("jgoBub").textContent,puntos:document.getElementById("jgoPuntos").textContent,
+    base:window.__S.jgo.puntos,jugadas:window.__S.jgo.jugadas}));
   let s=await st();
-  ok(!s.gira&&!s.off&&/No se gastó la ficha: puedes volver a jugar\./.test(s.res)&&/Fichas: 3/.test(s.fichas),
-    "E12: sin respuesta a tiempo la tragamonedas se suelta, revisa en la base y dice «No se gastó la ficha: puedes volver a jugar.» ("+s.res+" · "+s.fichas+")");
-  // La jugada sí llegó a la base, pero la respuesta se perdió: lo dice y los contadores quedan al día
+  ok(!s.gira&&!s.off&&s.res==="No llegó: no se cobró el punto. Puedes volver a jugar."&&s.bub===s.res&&s.puntos==="Puntos: 3"&&s.base===3&&s.jugadas===0,
+    "E12: sin respuesta a tiempo la tragamonedas se suelta, revisa en la base y dice «No llegó: no se cobró el punto. Puedes volver a jugar.» ("+s.res+" · "+s.puntos+")");
+  // La jugada sí llegó a la base, pero la respuesta se perdió: lo dice y los puntos de arriba quedan al día
   await p.evaluate(()=>{window.__CUELGA={re:"^jgo_tragamonedas$",modo:"llega"};});
   await p.click("#jgoGirar");await p.waitForTimeout(2500);
   s=await st();
-  ok(!s.gira&&!s.off&&/Sí se gastó la ficha: la jugada llegó\. Mira tus puntos arriba\./.test(s.res)&&/Fichas: 2/.test(s.fichas),
-    "E12: si la jugada sí llegó, dice «Sí se gastó la ficha…» y las fichas quedan al día ("+s.fichas+")");
+  ok(!s.gira&&!s.off&&s.res==="Sí llegó: se cobró el punto de la jugada. Mira tus puntos arriba."&&s.puntos==="Puntos: 2"&&s.base===2&&s.jugadas===1,
+    "E12: si la jugada sí llegó, dice «Sí llegó: se cobró el punto de la jugada…» y los puntos de arriba quedan al día ("+s.puntos+")");
   // Cerrar la ventana con una jugada esperando la suelta: al volver a abrir, se puede jugar
   await p.click('#jgoSlot [data-volver]');await p.click('#jgoMenu [data-jgo="rul"]');await p.waitForSelector("#jgoRul:not(.hidden)");await p.waitForTimeout(400);
   await p.evaluate(()=>{JGO_ESPERA_MS=60000;window.__CUELGA={re:"^jgo_ruleta$",modo:"nunca"};});
@@ -278,8 +279,8 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   ok(antesCerrar&&!(await p.isDisabled("#jgoRulGirar"))&&!(await p.evaluate(()=>JGO.ocupado)),"E12: cerrar la ventana suelta la ruleta que esperaba: al volver a abrir se puede girar");
   await p.click("#jgoRulGirar");await p.waitForFunction(()=>!document.getElementById("jgoRul").classList.contains("girando"),null,{timeout:15000});
   ok(/Salió Shibu|¡x[123]!/.test(await texto(p,"#jgoRulRes")),"E12: y la siguiente jugada sale normal ("+await texto(p,"#jgoRulRes")+")");
-  // Blackjack: un «Pedir» sin respuesta suelta la mesa y la mano sigue donde quedó
-  await p.evaluate(()=>{JGO_ESPERA_MS=1500;window.__S.jgo.fichas=2;window.__S.jgo.ganado_hoy=0;window.__JGO={mazo:["5♠","10♣","6♥","7♦","9♣"]};});
+  // Blackjack: un «Pedir» sin respuesta suelta la mesa y la mano sigue donde quedó (2 puntos: para repartir y para «Otra mano»)
+  await p.evaluate(()=>{JGO_ESPERA_MS=1500;window.__S.jgo.puntos=2;window.__JGO={mazo:["5♠","10♣","6♥","7♦","9♣"]};});
   await p.click('#jgoRul [data-volver]');await p.click('#jgoMenu [data-jgo="bj"]');await p.waitForSelector("#jgoBj:not(.hidden)");await p.waitForTimeout(300);
   await p.click(await p.isVisible("#jgoOtra")?"#jgoOtra":"#jgoRepartir");await p.waitForFunction(()=>!document.getElementById("jgoBj").classList.contains("girando"),null,{timeout:15000});
   await p.evaluate(()=>{window.__CUELGA={re:"^jgo_bj_accion$",modo:"nunca"};});
@@ -289,12 +290,14 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   await p.evaluate(()=>{window.__CUELGA=null;});
   await p.click("#jgoPedir");await p.waitForFunction(()=>!document.getElementById("jgoBj").classList.contains("girando"),null,{timeout:15000});
   ok((await p.$$eval("#jgoBjJ .jgo-carta",l=>l.length))===3,"E12: al volver a tocar «Pedir» la mano sigue (llega la tercera carta)");
-  // Un «Repartir» que sí llegó a la base pero cuya respuesta se perdió: dice que la ficha se gastó y cómo ver la mano
+  // Un «Repartir» que sí llegó a la base pero cuya respuesta se perdió: dice que se cobró el punto y cómo ver la mano
+  // (20 contra 17: con la mano ganada vuelve a 2 puntos; la que se reparte sin respuesta cobra 1)
   await p.click("#jgoPlantarse");await p.waitForFunction(()=>!document.getElementById("jgoBj").classList.contains("girando"),null,{timeout:15000});
   await p.evaluate(()=>{window.__CUELGA={re:"^jgo_bj_empezar$",modo:"llega"};});
   await p.click("#jgoOtra");await p.waitForTimeout(2500);
-  ok(!(await p.evaluate(()=>JGO.ocupado))&&/Sí se gastó la ficha: la jugada llegó\. Mira tus puntos arriba\. Si tu mano quedó abierta, «Repartir» te la muestra\./.test(await texto(p,"#jgoBjRes")),
-    "E12: un «Repartir» sin respuesta suelta la mesa y dice que la ficha se gastó y que «Repartir» muestra la mano («"+await texto(p,"#jgoBjRes")+"»)");
+  ok(!(await p.evaluate(()=>JGO.ocupado))&&(await texto(p,"#jgoBjRes"))==="Sí llegó: se cobró el punto de la jugada. Mira tus puntos arriba. Si tu mano quedó abierta, «Otra mano» te la muestra sin cobrar otro punto."&&
+    (await texto(p,"#jgoPuntos"))==="Puntos: 1"&&(await p.evaluate(()=>window.__S.jgo.puntos))===1,
+    "E12: un «Otra mano» sin respuesta suelta la mesa y dice que se cobró el punto y que el botón que se ve («Otra mano») muestra la mano sin cobrar otra vez («"+await texto(p,"#jgoBjRes")+"» · "+await texto(p,"#jgoPuntos")+")");
   await p.evaluate(()=>{window.__CUELGA=null;});
   ok(err.length===0,"E12: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();

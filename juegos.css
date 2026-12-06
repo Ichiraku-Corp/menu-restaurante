@@ -1,4 +1,4 @@
-/* Juegos del personal con fichas (pos-juegos.js): tragamonedas, ruleta y blackjack, en el estilo «Pop dulce» de la
+/* Juegos del personal (pos-juegos.js): tragamonedas, ruleta y blackjack, en el estilo «Pop dulce» de la
    marca: crema con puntos, contornos Azul Noche tipo sticker y Rosa, Celeste y Oro. Usa los colores de pos.css (--ink es
    el Azul Noche, --accent el Rosa, --bg la Crema); aquí solo se suman los que no estaban. Con «reducir movimiento» no hay
    giros ni confeti (pos.css ya apaga las animaciones y pos-juegos.js no anima). */
@@ -6,20 +6,20 @@
   width:min(1000px, calc(100vw - 20px)); padding:16px 20px 20px;
   background:var(--bg) radial-gradient(rgba(234,91,166,.13) 1.3px, transparent 1.7px) 0 0 / 20px 20px; }
 
-/* ---- Cabecera: fichas, puntos y lo ganado hoy */
+/* ---- Cabecera: sus puntos (una sola moneda, 6/12) y lo que cuesta cada jugada */
 .jgo-top { display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; }
 .jgo-top h2 { margin:0; font-size:24px; font-weight:900; letter-spacing:-.01em; }
 .jgo-cont { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; flex:1 1 auto; }
 .jgo-pill { display:inline-flex; align-items:center; gap:7px; min-height:38px; padding:4px 14px; border-radius:999px; background:#fff; border:2px solid var(--ink);
   box-shadow:2px 3px 0 var(--ink); color:var(--ink); font-weight:800; font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.jgo-fichas { background:var(--jgo-oro); }
-.jgo-fichas.cero { background:#fff; color:var(--muted); }
-.jgo-moneda { width:20px; height:20px; flex:none; border-radius:50%; border:2px solid var(--ink);
-  background:radial-gradient(circle at 50% 50%, transparent 0 4px, rgba(27,45,107,.35) 4px 5.5px, transparent 5.5px), radial-gradient(circle at 35% 30%, #FFF3B8, var(--jgo-oro) 55%, #E5A900); }
+.jgo-saldo { background:var(--jgo-oro); }
+.jgo-saldo.cero { background:#fff; color:var(--muted); }
+/* La moneda de los juegos es el punto: dorada con su estrella, como en el carnet */
+.jgo-moneda { display:inline-grid; place-items:center; width:20px; height:20px; flex:none; border-radius:50%; border:2px solid var(--ink);
+  background:radial-gradient(circle at 35% 30%, #FFF3B8, var(--jgo-oro) 55%, #E5A900); font-style:normal; }
+.jgo-moneda::after { content:"★"; font-size:11px; font-weight:900; line-height:1; color:var(--ink); }
+.carta-costo .jgo-moneda::after { font-size:10px; }
 .jgo-hoy { display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--ink); }
-.jgo-pips { display:inline-flex; gap:4px; }
-.jgo-pips i { width:14px; height:14px; border-radius:50%; border:2px solid var(--ink); background:#fff; }
-.jgo-pips i.on { background:var(--accent); }
 .jgo-cerrar { margin-left:auto; border-radius:999px; border-color:var(--ink); background:#fff; }
 
 /* ---- Shibu: su imagen (data/shibu.json → «imagen») o, mientras no esté, un círculo naranja con su nombre; y su globito */
@@ -44,7 +44,7 @@
 .shibu-bub.pop { animation:jgoPop .32s ease-out; }
 @keyframes jgoPop { from { transform:scale(.95); } }
 
-/* ---- Menú: tres «cartas de uso» (pedido de Edgar): cada juego es una carta coleccionable que se usa con 1 ficha */
+/* ---- Menú: tres «cartas de uso» (pedido de Edgar): cada juego es una carta coleccionable que se usa con 1 punto */
 .jgo-apagado { margin:0 0 12px; padding:10px 14px; border:2px solid var(--ink); border-radius:16px; background:var(--imo-t); color:var(--ink); font-weight:800; text-align:center; }
 .jgo-cards { display:grid; grid-template-columns:repeat(3, minmax(0, 262px)); justify-content:center; gap:30px; padding:8px 4px 6px; }
 .carta { --c1:#F9C3DD; --c2:var(--accent); --c3:#BF3A83; position:relative; overflow:hidden; display:flex; flex-direction:column; gap:7px;
@@ -88,7 +88,8 @@ button.carta:disabled { filter:grayscale(.9); opacity:.55; box-shadow:2px 3px 0 
   animation:maqLuz .8s steps(2, end) infinite; }
 @keyframes maqLuz { 50% { background-position:6px 0; } }
 .maq-ventana { display:flex; gap:3px; padding:4px; border:2px solid var(--ink); border-radius:8px; background:#fff; }
-.maq-ventana i { font-style:normal; font-size:22px; line-height:1; flex:1; height:36px; display:grid; place-items:center; border-radius:5px; background:#FAF6F0; }
+.maq-ventana i { font-style:normal; line-height:1; flex:1; height:36px; display:grid; place-items:center; border-radius:5px; background:#FAF6F0; }
+.maq-ventana svg { display:block; width:30px; height:30px; }
 .maq-boca { display:block; height:8px; margin:7px 16px 0; border-radius:4px; background:var(--ink); }
 .maq-palanca { position:relative; z-index:1; flex:none; width:8px; height:46px; margin:-30px 0 0 -1px; border:2px solid var(--ink); border-radius:4px; background:#C9CFDA; }
 .maq-palanca::before { content:""; position:absolute; left:50%; top:-14px; width:16px; height:16px; margin-left:-8px; border-radius:50%; border:2px solid var(--ink);
@@ -130,7 +131,7 @@ button.carta:disabled { filter:grayscale(.9); opacity:.55; box-shadow:2px 3px 0 
 .jgo-res.gana b { color:var(--ink); }
 .jgo-res.empate span { background:#DDF2FC; }
 .jgo-res.pista span { border-style:dashed; box-shadow:none; background:transparent; font-weight:700; }
-.jgo-res.aviso span { background:#DDF2FC; font-size:16px; }   /* sin fichas o con el tope lleno: lo dice el servidor */
+.jgo-res.aviso span { background:#DDF2FC; font-size:16px; }   /* sin puntos para jugar: lo dice el servidor */
 .jgo-jugar { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:14px; }
 .jgo-jugar button { min-width:230px; font-size:19px; }
 @keyframes jgoBrinco { 0% { transform:scale(.6); } 55% { transform:scale(1.12); } 80% { transform:scale(.96); } 100% { transform:none; } }
@@ -150,7 +151,8 @@ button.carta:disabled { filter:grayscale(.9); opacity:.55; box-shadow:2px 3px 0 
 .jgo-carrete::after { content:""; position:absolute; inset:0; pointer-events:none;
   background:linear-gradient(#fff 0, rgba(255,255,255,.7) 15%, rgba(255,255,255,0) 33%, rgba(255,255,255,0) 67%, rgba(255,255,255,.7) 85%, #fff 100%); }
 .jgo-tira { position:absolute; inset:0; }
-.jgo-sim { position:absolute; left:0; right:0; top:0; height:var(--fila); display:grid; place-items:center; font-size:calc(var(--fila) * .6); line-height:1; will-change:transform; }
+.jgo-sim { position:absolute; left:0; right:0; top:0; height:var(--fila); display:grid; place-items:center; will-change:transform; }
+.jgo-sim .jgo-ico { display:block; width:calc(var(--fila) * .88); height:calc(var(--fila) * .88); }   /* el sticker (sprite #jgoIconos) */
 .jgo-carrete.gira .jgo-tira { filter:blur(1.4px); }
 .jgo-carrete.tope { animation:jgoTope .26s ease-out; }
 @keyframes jgoTope { 35% { translate:0 6px; } }
@@ -162,23 +164,33 @@ button.carta:disabled { filter:grayscale(.9); opacity:.55; box-shadow:2px 3px 0 
 .jgo-carretes::before { left:-4px; border-left:14px solid var(--jgo-oro); border-right:0; }
 .jgo-carretes::after { right:-4px; border-right:14px solid var(--jgo-oro); border-left:0; }
 
-/* ---- Ruleta: una rueda de premios grande al centro; la flecha de arriba marca la casilla que sale. Las casillas de
-   premio van en Oro; las de Shibu (sin premio), en rosa y celeste claritos con su cara */
-.jgo-rueda { width:min(340px, 100%); aspect-ratio:208 / 216; margin:0 auto; }
-.jgo-rueda svg { display:block; width:100%; height:100%; overflow:visible; filter:drop-shadow(4px 5px 0 var(--ink)); }
+/* ---- Ruleta: una rueda de feria grande al centro (Edgar, 6/12: «iconos más vistosos»); la flecha de arriba marca la
+   casilla que sale y salta con cada casilla que pasa. Las casillas de premio van en Oro con sus monedas; las de Shibu (sin
+   premio), en rosa y celeste con brillo y su sticker. Los focos del borde parpadean mientras gira. */
+.jgo-rueda { width:min(340px, 100%); aspect-ratio:224 / 236; margin:0 auto; }
+.jgo-rueda > svg { display:block; width:100%; height:100%; overflow:visible; filter:drop-shadow(4px 5px 0 var(--ink)); }
 .jgo-rueda .r-borde { fill:var(--ink); }
+.jgo-rueda .r-oro { fill:none; stroke:var(--jgo-oro); stroke-width:2.2; }
 .jgo-rueda .r-cas { stroke:var(--ink); stroke-width:1.4; }
-.jgo-rueda .c-a { fill:#FCE3EF; }
-.jgo-rueda .c-b { fill:#DDF2FC; }
-.jgo-rueda .c-premio { fill:var(--jgo-oro); }
+.jgo-rueda .c-a { fill:url(#jr-a); }
+.jgo-rueda .c-b { fill:url(#jr-b); }
+.jgo-rueda .c-premio { fill:url(#jr-p); }
 .jgo-rueda .r-cas.sale { stroke:var(--accent); stroke-width:4; stroke-linejoin:round; }
-.jgo-rueda .r-shibu { fill:var(--shibu, #E08A3C); stroke:var(--ink); stroke-width:1.4; }
-.jgo-rueda .r-cara { font-size:14px; text-anchor:middle; dominant-baseline:central; }
-.jgo-rueda .r-mult { fill:var(--ink); font-family:var(--font); font-size:19px; font-weight:900; text-anchor:middle; dominant-baseline:central; }
-.jgo-rueda .r-centro { fill:#fff; stroke:var(--ink); stroke-width:3; }
-.jgo-rueda .r-hubn { fill:var(--ink); font-family:var(--font); font-size:22px; font-weight:900; text-anchor:middle; dominant-baseline:central; }
+.jgo-rueda .r-mult { fill:#fff; stroke:var(--ink); stroke-width:5; paint-order:stroke; stroke-linejoin:round; font-family:var(--font); font-size:21px; font-weight:900;
+  text-anchor:middle; dominant-baseline:central; }
+.jgo-rueda .r-foco { stroke:var(--ink); stroke-width:1.3; }
+.jgo-rueda .f-a { fill:#FFE066; }
+.jgo-rueda .f-b { fill:#fff; }
+.jgo-rueda.gira .f-a { animation:jgoFocoA .3s steps(1) infinite; }
+.jgo-rueda.gira .f-b { animation:jgoFocoB .3s steps(1) infinite; }
+@keyframes jgoFocoA { 50% { fill:#fff; } }
+@keyframes jgoFocoB { 50% { fill:#FFE066; } }
+.jgo-rueda .r-centro { fill:url(#jr-c); stroke:var(--ink); stroke-width:3; }
+.jgo-rueda .r-hubn { fill:var(--ink); stroke:#fff; stroke-width:5; paint-order:stroke; stroke-linejoin:round; font-family:var(--font); font-size:24px; font-weight:900;
+  text-anchor:middle; dominant-baseline:central; }
 .jgo-rueda .r-hubn.gana { fill:var(--accent); }
-.jgo-rueda .r-flecha { fill:var(--accent); stroke:var(--ink); stroke-width:2.5; stroke-linejoin:round; }
+.jgo-rueda .r-flecha { fill:url(#jr-f); stroke:var(--ink); stroke-width:2.6; stroke-linejoin:round; }
+.jgo-rueda .r-brillo { fill:#fff; opacity:.85; }
 
 /* ---- Blackjack: mesa Azul Noche con las cartas */
 .jgo-mesa { position:relative; overflow:hidden; display:grid; gap:6px; padding:14px 18px 16px; border:3px solid var(--ink); border-radius:28px;

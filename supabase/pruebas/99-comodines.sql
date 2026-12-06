@@ -1,6 +1,6 @@
 -- Comodines y mejoras por nivel (Edgar, 25/11, página «Niveles y comodines»): se compran con puntos en la máquina, cada
 -- uno desde un nivel de estrellas; reglas de 2 activos y 3 por semana; los que duplican se suman; misiones propias
--- (pergaminos, ficha de cambio, mapa), juegos (trébol, tope, ficha dorada, carta), equipo (bandera, regalo, duelo),
+-- (pergaminos, ficha de cambio, mapa), juegos (trébol, Omamori, carta), equipo (bandera, regalo, duelo),
 -- la máquina (cupón, premio sorpresa) y las mejoras de nivel (ventana extra, un premio más al día, corona).
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -56,11 +56,12 @@ select prueba.ok((select count(*) from public.com_catalogo) = 31 and (select cou
 set role authenticated;
 select public.mis_estado(:mei, '8101') as e0 \gset
 reset role;
-select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'comodines' -> 'catalogo') = 25
-  and (select count(*) from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where k ->> 'bloqueo' is null) = 10
+select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'comodines' -> 'catalogo') = 23
+  and not exists (select 1 from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where (k ->> 'id')::int in (16, 18))
+  and (select count(*) from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where k ->> 'bloqueo' is null) = 9
   and (select k ->> 'bloqueo' from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where (k ->> 'id')::int = 1) = 'nivel'
   and (:'e0'::jsonb -> 'mejoras' ->> 'ventana')::int = 2 and (:'e0'::jsonb -> 'mejoras' ->> 'premium')::int = 2,
-  'sin estrellas ve los 25: 10 abiertos desde el inicio y los demás con candado de nivel; y en qué nivel abre cada mejora');
+  'sin estrellas ve 23 (sin el Monedero de fichas ni el Pase de arcade: una sola moneda, 6/12): 9 abiertos desde el inicio y los demás con candado de nivel; y en qué nivel abre cada mejora');
 select prueba.falla(format('select public.com_comprar(%s, %L, 1)', :mei, '8101'), 'se abre con el nivel 3', 'la Diadema no se compra sin el nivel 3 de estrellas');
 select prueba.falla(format('select public.com_comprar(%s, %L, 14)', :mei, '8101'), 'no está en la máquina', 'el Paraguas (rechazado) no se vende');
 
@@ -92,11 +93,12 @@ select prueba.ok((select (m ->> 'comodin')::int from jsonb_array_elements(:'e1':
 -- 3) Reglas: 2 activos, no el mismo dos veces, los instantáneos no ocupan lugar, 3 por semana
 select prueba.falla(format('select public.com_comprar(%s, %L, 2)', :mei, '8101'), 'ya tienes esta carta activa', 'la misma Taza no se compra dos veces mientras dura');
 select prueba.falla(format('select public.com_comprar(%s, %L, 3)', :mei, '8101'), 'ya tienes 2 cartas activas', 'con 2 activos no se compra otro (la Campanita)');
-select public.mis_fichas_saldo(:mei) f0 \gset
 set role authenticated;
-select public.com_comprar(:mei, '8101', 16) as r3 \gset
+select public.com_comprar(:mei, '8101', 11, '{"nivel": 3}') as r3 \gset
 reset role;
-select prueba.ok(public.mis_fichas_saldo(:mei) = :f0 + 3, 'la Bolsa de fichas no ocupa lugar: da 3 fichas al momento');
+select prueba.ok((select usado from public.com_compras where id = (:'r3'::jsonb ->> 'id')::bigint) and (:'r3'::jsonb ->> 'mensaje') like 'Tu nueva misión:%',
+  'la Comandera nueva no ocupa lugar: se usa al momento aunque ya tenga 2 cartas activas');
+select prueba.falla(format('select public.com_comprar(%s, %L, 16)', :mei, '8101'), 'no está en la máquina', 'el Monedero de fichas ya no se vende (una sola moneda, 6/12)');
 select prueba.falla(format('select public.com_comprar(%s, %L, 19)', :mei, '8101'), 'ya compraste 3 cartas esta semana', 'el cuarto comodín de la semana no sale');
 
 -- Desde aquí: todas con el nivel 5 de estrellas y reglas más amplias (las reglas por defecto ya se probaron); los regalos
@@ -225,37 +227,36 @@ select public.mis_revisar(:nami, :'hoy');
 select prueba.ok((select coalesce(sum(delta), 0) from public.mis_puntos where employee_id = :nami and motivo = 'hora_feliz:' || :'hoy') = 3,
   'la Hora feliz da +1 por cada comanda de Ref 25 o más de 3 a 5 p. m., hasta 3 (no cuenta la de las 6 ni la chica)');
 
--- 11) Juegos: Trébol (la ruleta gana 1 de cada 3), Tope abierto (5), Ficha dorada (devuelve la ficha) y Carta bajo la manga
-select prueba.ok(array_length(public.jgo_casillas(:luz), 1) = 15 and public.jgo_tope(:luz) = 3, 'sin comodines, la ruleta tiene 15 casillas y el tope es 3');
+-- 11) Juegos: Trébol (la ruleta gana 1 de cada 3), Omamori (devuelve el punto) y Espejito (carta). Sin tope por día, el
+--     Pase de arcade ya no se vende (una sola moneda, 6/12)
+select prueba.ok(array_length(public.jgo_casillas(:luz), 1) = 15, 'sin comodines, la ruleta tiene 15 casillas');
 set role authenticated;
 select public.com_comprar(:luz, '8103', 17);
-select public.com_comprar(:luz, '8103', 18);
 select public.jgo_estado(:luz, '8103') as je \gset
 reset role;
 select prueba.ok(jsonb_array_length(:'je'::jsonb -> 'casillas') = 9 and (select count(*) from jsonb_array_elements_text(:'je'::jsonb -> 'casillas') c where c::int > 0) = 3
-  and (:'je'::jsonb ->> 'tope_dia')::int = 5,
-  'con el Trébol la rueda tiene 9 casillas y 3 premios (1 de cada 3); con el Tope abierto puede ganar 5 hoy');
+  and (:'je'::jsonb ->> 'puntos')::int = public.mis_saldo(:luz) and not (:'je'::jsonb ? 'fichas') and not (:'je'::jsonb ? 'tope_dia'),
+  'con el Trébol la rueda tiene 9 casillas y 3 premios (1 de cada 3); los juegos muestran sus puntos, sin fichas ni tope');
+select prueba.falla(format('select public.com_comprar(%s, %L, 18)', :luz, '8103'), 'no está en la máquina', 'el Pase de arcade ya no se vende: sin tope no sirve');
 select prueba.ok(exists (select 1 from public.com_activas(:luz, :'hoy'::date + 2) x where x.efecto = 'trebol')
-  and not exists (select 1 from public.com_activas(:luz, :'hoy'::date + 3) x where x.efecto = 'trebol')
-  and not exists (select 1 from public.com_activas(:luz, :'hoy'::date + 1) x where x.efecto = 'tope5'),
-  'el Trébol dura 3 días (Edgar, 25/11: hoy, mañana y pasado); el Tope abierto, solo hoy');
-insert into public.mis_fichas (employee_id, delta, motivo) values (:luz, 10, 'prueba');
+  and not exists (select 1 from public.com_activas(:luz, :'hoy'::date + 3) x where x.efecto = 'trebol'),
+  'el Trébol dura 3 días (Edgar, 25/11: hoy, mañana y pasado)');
 set role authenticated;
 select public.com_comprar(:luz, '8103', 19);
 reset role;
-select public.mis_fichas_saldo(:luz) as lf0 \gset
+select public.mis_saldo(:luz) as lp0 \gset
 select public.jgo_dorada(:luz, true) as dor \gset
-select prueba.ok(:'dor'::boolean and public.mis_fichas_saldo(:luz) = :lf0 + 1
+select prueba.ok(:'dor'::boolean and public.mis_saldo(:luz) = :lp0 + 1
   and (select usado from public.com_compras where employee_id = :luz and efecto = 'ficha_dorada') and not public.jgo_dorada(:luz, true),
-  'la Ficha dorada: si la jugada pierde, le devuelve la ficha y se gasta (una sola vez)');
+  'el Omamori: si la jugada pierde, le devuelve el punto y se gasta (una sola vez)');
 set role authenticated;
 select public.com_comprar(:luz, '8103', 19);
 select public.jgo_tragamonedas(:luz, '8103') as tg \gset
 reset role;
 select prueba.ok((:'tg'::jsonb ->> 'dorada')::boolean = ((:'tg'::jsonb ->> 'premio')::int = 0)
-  and ((:'tg'::jsonb ->> 'dorada')::boolean is false or :'tg'::jsonb ->> 'mensaje' like '%Omamori de la suerte te devolvió la ficha%')
+  and ((:'tg'::jsonb ->> 'dorada')::boolean is false or :'tg'::jsonb ->> 'mensaje' like '%Omamori de la suerte te devolvió el punto%')
   and not exists (select 1 from public.com_compras where employee_id = :luz and efecto = 'ficha_dorada' and not usado),
-  'en el tragamonedas la Ficha dorada se gasta en la jugada y avisa si devolvió la ficha');
+  'en el tragamonedas el Omamori se gasta en la jugada y avisa si devolvió el punto');
 set role authenticated;
 select public.com_comprar(:luz, '8103', 20);
 select public.jgo_bj_empezar(:luz, '8103') as bj \gset
@@ -376,9 +377,9 @@ select prueba.ok(cardinality(public.com_sorteo(:rin, :'hoy', 0)) = 3 and (select
   and (select count(distinct public.com_sorteo(:rin, :'hoy'::date + d, 0)) from generate_series(0, 6) d) >= 5
   and (select count(distinct public.com_sorteo(e, :'hoy', 0)) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e) >= 4,
   'cada maid tiene su sorteo de 3 comodines distintos, el mismo todo el día y otro al día siguiente');
-select prueba.ok((select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x) = 17
-  and (select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 4)) x) = 25,
-  'el sorteo sale de los comodines de su nivel o del siguiente (en 90 días, con nivel 0 le salen los 17 de nivel 0 y 1; con nivel 4, los 25)');
+select prueba.ok((select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x) = 16
+  and (select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 4)) x) = 23,
+  'el sorteo sale de los comodines de su nivel o del siguiente (en 90 días, con nivel 0 le salen los 16 de nivel 0 y 1; con nivel 4, los 23: sin el Monedero ni el Pase de arcade)');
 set role authenticated;
 select public.mis_estado(:rin, '8106') as es \gset
 reset role;

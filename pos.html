@@ -14,9 +14,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
 <link rel="stylesheet" href="pos.css?v=8416ccc32c">
-<link rel="stylesheet" href="shibu.css?v=6d8e74ccca">
+<link rel="stylesheet" href="shibu.css?v=bf2b9d8ea7">
 <link rel="stylesheet" href="tienda.css?v=f96bb99590">
-<link rel="stylesheet" href="juegos.css?v=d0f1cb4f6d">
+<link rel="stylesheet" href="juegos.css?v=ed9ae6eab9">
 <link rel="stylesheet" href="logros.css?v=b9806bb5ca">
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
@@ -32,8 +32,8 @@
 <script src="pos-whatsapp.js?v=e7d98ee863" defer></script>
 <script src="pos-sinred.js?v=7ace357165" defer></script>
 <script src="pos-caja.js?v=534ef24ec0" defer></script>
-<script src="pos-juegos.js?v=415d483d79" defer></script>
-<script src="pos-shibu.js?v=d6f125b4ec" defer></script>
+<script src="pos-juegos.js?v=b7ec101107" defer></script>
+<script src="pos-shibu.js?v=aee8ef1c17" defer></script>
 <script src="pos-logros.js?v=fb0737a89c" defer></script>
 <script src="pos-tienda.js?v=d5efc2ea16" defer></script>
 </head>
@@ -378,15 +378,14 @@
   <div id="cashBody"></div>
 </dialog>
 
-<!-- Juegos del personal con fichas (pos-juegos.js y juegos.css): tragamonedas, ruleta y blackjack. Lo que sale lo decide
-     el servidor; la tablet solo lo anima. Se abre con abrirJuegos(). -->
+<!-- Juegos del personal (pos-juegos.js y juegos.css): tragamonedas, ruleta y blackjack. Cada jugada cuesta 1 punto (una
+     sola moneda, 6/12). Lo que sale lo decide el servidor; la tablet solo lo anima. Se abre con abrirJuegos(). -->
 <dialog id="jgoDlg" aria-labelledby="jgoTit">
   <div class="jgo-top">
     <h2 id="jgoTit">Juegos</h2>
     <div class="jgo-cont">
-      <span class="jgo-pill jgo-fichas" id="jgoFichasBox"><i class="jgo-moneda" aria-hidden="true"></i><span id="jgoFichas">Fichas: –</span></span>
-      <span class="jgo-pill"><span id="jgoPuntos">Puntos: –</span></span>
-      <span class="jgo-hoy"><span id="jgoHoy">Hoy ganaste 0 de 3 puntos jugando</span><span class="jgo-pips" id="jgoPips" aria-hidden="true"></span></span>
+      <span class="jgo-pill jgo-saldo" id="jgoPuntosBox"><i class="jgo-moneda" aria-hidden="true"></i><span id="jgoPuntos">Puntos: –</span></span>
+      <span class="jgo-hoy">Cada jugada cuesta 1 punto</span>
     </div>
     <button type="button" class="jgo-cerrar xcerrar" id="jgoCerrar">Cerrar</button>
   </div>
@@ -400,15 +399,15 @@
     <p class="jgo-apagado hidden" id="jgoApagado" role="status">Los juegos están apagados por hoy</p>
     <div class="jgo-escena"><div class="jgo-cards">
       <button type="button" class="jgo-card carta" data-jgo="slot">
-        <span class="carta-cab"><b>Tragamonedas</b><span class="carta-costo" title="Usa 1 ficha"><i class="jgo-moneda" aria-hidden="true"></i>1</span></span>
-        <span class="carta-arte arte-slot" aria-hidden="true"><span class="maq"><span class="maq-luz"></span><span class="maq-ventana"><i>🍜</i><i>🐶</i><i>🍣</i></span><span class="maq-boca"></span></span><span class="maq-palanca"></span></span>
+        <span class="carta-cab"><b>Tragamonedas</b><span class="carta-costo" title="Cuesta 1 punto"><i class="jgo-moneda" aria-hidden="true"></i>1</span></span>
+        <span class="carta-arte arte-slot" aria-hidden="true"><span class="maq"><span class="maq-luz"></span><span class="maq-ventana"><i><svg viewBox="0 0 100 100"><use href="#js-ramen"/></svg></i><i><svg viewBox="0 0 100 100"><use href="#js-shibu"/></svg></i><i><svg viewBox="0 0 100 100"><use href="#js-sushi"/></svg></i></span><span class="maq-boca"></span></span><span class="maq-palanca"></span></span>
         <span class="carta-tipo">Carta de suerte</span>
         <span class="carta-texto">Gira los tres carretes y junta símbolos iguales.</span>
         <span class="carta-premios"><span><em>3 iguales</em><strong>+3</strong></span><span><em>2 iguales</em><strong>+1</strong></span></span>
         <span class="carta-usar">Usar carta</span>
       </button>
       <button type="button" class="jgo-card carta" data-jgo="rul">
-        <span class="carta-cab"><b>Ruleta</b><span class="carta-costo" title="Usa 1 ficha"><i class="jgo-moneda" aria-hidden="true"></i>1</span></span>
+        <span class="carta-cab"><b>Ruleta</b><span class="carta-costo" title="Cuesta 1 punto"><i class="jgo-moneda" aria-hidden="true"></i>1</span></span>
         <span class="carta-arte arte-rul" aria-hidden="true"><span class="rue"><span class="rue-disco"></span><span class="rue-centro">x3</span></span><span class="rue-flecha"></span></span>
         <span class="carta-tipo">Carta de suerte</span>
         <span class="carta-texto">Gira la rueda de premios. Si sale Shibu, no hay premio.</span>
@@ -416,7 +415,7 @@
         <span class="carta-usar">Usar carta</span>
       </button>
       <button type="button" class="jgo-card carta" data-jgo="bj">
-        <span class="carta-cab"><b>Blackjack</b><span class="carta-costo" title="Usa 1 ficha"><i class="jgo-moneda" aria-hidden="true"></i>1</span></span>
+        <span class="carta-cab"><b>Blackjack</b><span class="carta-costo" title="Cuesta 1 punto"><i class="jgo-moneda" aria-hidden="true"></i>1</span></span>
         <span class="carta-arte arte-bj" aria-hidden="true"><span class="naipe">A<em>&#x2660;&#xFE0E;</em></span><span class="naipe roja">K<em>&#x2665;&#xFE0E;</em></span><span class="fichita"></span></span>
         <span class="carta-tipo">Carta de estrategia</span>
         <span class="carta-texto">Acércate a 21 sin pasarte y gánale al crupier.</span>
@@ -424,7 +423,7 @@
         <span class="carta-usar">Usar carta</span>
       </button>
     </div></div>
-    <p class="jgo-nota">Las fichas se ganan cumpliendo las misiones del día. Lo que sale en cada jugada lo decide el sistema.</p>
+    <p class="jgo-nota">Cada jugada cuesta 1 de tus puntos y lo que ganas vuelve a ellos. Las misiones del día te dan más. Lo que sale en cada jugada lo decide el sistema.</p>
   </div>
   <!-- Tragamonedas -->
   <section class="jgo-vista hidden" id="jgoSlot" aria-labelledby="jgoSlotTit">
@@ -432,7 +431,7 @@
       <p class="jgo-premios"><b>Premios:</b> 3 iguales = 3 puntos · 2 iguales = 1 punto</p></div>
     <div class="jgo-escena"><div class="jgo-maquina" id="jgoMaquina"><div class="jgo-carretes" id="jgoCarretes" role="group" aria-label="Carretes"></div></div></div>
     <p class="jgo-res" id="jgoSlotRes" aria-live="polite"></p>
-    <div class="jgo-jugar"><button type="button" class="primary big" id="jgoGirar">Girar (1 ficha)</button></div>
+    <div class="jgo-jugar"><button type="button" class="primary big" id="jgoGirar">Girar (1 punto)</button></div>
   </section>
   <!-- Ruleta -->
   <section class="jgo-vista hidden" id="jgoRul" aria-labelledby="jgoRulTit">
@@ -440,12 +439,12 @@
       <p class="jgo-premios" id="jgoRulPremios"><b>Premios:</b> x1 = 1 punto · x2 = 2 puntos · x3 = 3 puntos · Shibu = nada</p></div>
     <div class="jgo-escena"><div class="jgo-rueda" id="jgoRuedaBox"></div></div>
     <p class="jgo-res" id="jgoRulRes" aria-live="polite"></p>
-    <div class="jgo-jugar"><button type="button" class="primary big" id="jgoRulGirar">Girar (1 ficha)</button></div>
+    <div class="jgo-jugar"><button type="button" class="primary big" id="jgoRulGirar">Girar (1 punto)</button></div>
   </section>
   <!-- Blackjack -->
   <section class="jgo-vista hidden" id="jgoBj" aria-labelledby="jgoBjTit">
     <div class="jgo-vhead"><button type="button" class="jgo-volver" data-volver>Volver</button><h3 id="jgoBjTit">Blackjack</h3>
-      <p class="jgo-premios"><b>Premios:</b> ganar = 1 punto · blackjack = 2 puntos · empate = te devuelve la ficha</p></div>
+      <p class="jgo-premios"><b>Premios:</b> ganar = 1 punto · blackjack = 2 puntos · empate = te devuelve el punto</p></div>
     <div class="jgo-escena"><div class="jgo-mesa" id="jgoMesa">
       <div class="jgo-mazo" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="jgo-mano"><p class="jgo-mano-tit">Crupier <b id="jgoBjTotC"></b></p><div class="jgo-cartas" id="jgoBjC"></div></div>
@@ -453,13 +452,121 @@
       <div class="jgo-mano"><p class="jgo-mano-tit">Tú <b id="jgoBjTotJ"></b></p><div class="jgo-cartas" id="jgoBjJ"></div></div>
     </div></div>
     <div class="jgo-jugar">
-      <button type="button" class="primary big" id="jgoRepartir">Repartir (1 ficha)</button>
+      <button type="button" class="primary big" id="jgoRepartir">Repartir (1 punto)</button>
       <button type="button" class="primary big hidden" id="jgoPedir">Pedir</button>
       <button type="button" class="big hidden" id="jgoPlantarse">Plantarse</button>
-      <button type="button" class="primary big hidden" id="jgoOtra">Otra mano (1 ficha)</button>
+      <button type="button" class="primary big hidden" id="jgoOtra">Otra mano (1 punto)</button>
     </div>
   </section>
 </dialog>
+<!-- Íconos de los juegos (Edgar, 6/12: «que no sean emojis»): stickers con la paleta de la marca, como los dibujos de la
+     carta (assets/secciones). Los usan los carretes, la rueda y las cartas del menú con <use href="#js-…">. -->
+<svg id="jgoIconos" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="jg-oro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1A6"/><stop offset=".45" stop-color="#FFC928"/><stop offset="1" stop-color="#F0A10A"/></linearGradient>
+<linearGradient id="jg-tazon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBA65A"/><stop offset=".6" stop-color="#F38C32"/><stop offset="1" stop-color="#DC6C16"/></linearGradient>
+<linearGradient id="jg-arroz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E7ECF7"/></linearGradient>
+<linearGradient id="jg-salmon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFAA8C"/><stop offset="1" stop-color="#F06A44"/></linearGradient>
+<linearGradient id="jg-taiyaki" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD37A"/><stop offset=".55" stop-color="#F2A93B"/><stop offset="1" stop-color="#D98120"/></linearGradient>
+<radialGradient id="jg-rosa" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#FFE0EE"/><stop offset=".5" stop-color="#F7A3C8"/><stop offset="1" stop-color="#EC6EA0"/></radialGradient>
+<radialGradient id="jg-blanca" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#FFF6E6"/><stop offset="1" stop-color="#F1DDBD"/></radialGradient>
+<radialGradient id="jg-verde" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#E6F6D3"/><stop offset=".5" stop-color="#A9D98C"/><stop offset="1" stop-color="#74B95C"/></radialGradient>
+<radialGradient id="jg-cielo" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#E9F8FE"/><stop offset=".7" stop-color="#A9E0F7"/><stop offset="1" stop-color="#5FC6EE"/></radialGradient>
+<radialGradient id="jg-moneda" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#FFF3B8"/><stop offset=".55" stop-color="#FFC928"/><stop offset="1" stop-color="#E39A06"/></radialGradient>
+<clipPath id="js-clip-shibu"><circle cx="50" cy="50" r="38.2"/></clipPath>
+<path id="js-chispa" d="M0 -10 Q1.6 -1.6 10 0 Q1.6 1.6 0 10 Q-1.6 1.6 -10 0 Q-1.6 -1.6 0 -10 Z"/>
+<g id="js-s-ramen"><path d="M10 52 H90 Q88 80 63 87 H37 Q12 80 10 52 Z"/><ellipse cx="50" cy="52" rx="40" ry="10.5"/><rect x="37" y="84" width="26" height="9" rx="3"/><path d="M59 15 L84 45 M66 11 L90 40"/><rect x="63" y="29" width="13" height="21" rx="2" transform="rotate(14 69.5 39.5)"/></g>
+<g id="js-s-sushi"><path d="M17 64 Q17 50 33 49 H67 Q83 50 83 64 Q83 79 67 80 H33 Q17 79 17 64 Z"/><path d="M11 52 Q11 36 31 33 Q55 28 77 33 Q92 37 89 49 Q87 56 75 56 Q51 58 28 57 Q11 57 11 52 Z"/></g>
+<g id="js-s-taiyaki"><path d="M46 29 Q50 18 61 20 Q66 23 63 31 Z M48 71 Q52 82 61 80 Q65 77 63 69 Z"/><path d="M11 52 C11 36 25 27 44 27 C58 27 67 33 72 40 L85 30 C90 27 94 30 92 35 L88 50 L92 65 C94 70 90 73 85 70 L72 60 C67 67 58 73 44 73 C25 73 11 66 11 52 Z"/></g>
+<g id="js-s-dango"><path d="M16 84 L84 16"/><circle cx="33" cy="67" r="15.5"/><circle cx="50" cy="50" r="15.5"/><circle cx="67" cy="33" r="15.5"/></g>
+<g id="js-s-estrella"><path d="M50 6 Q57 43 94 50 Q57 57 50 94 Q43 57 6 50 Q43 43 50 6 Z"/></g>
+<g id="js-s-shibu"><circle cx="50" cy="50" r="40"/></g>
+<g id="js-s-moneda"><circle cx="50" cy="50" r="40"/></g>
+<symbol id="js-ramen" viewBox="0 0 100 100">
+ <use href="#js-s-ramen" transform="translate(2.5 3.5)" fill="#1B2D6B" stroke="#1B2D6B" stroke-width="12" stroke-linejoin="round" stroke-linecap="round" opacity=".16"/>
+ <use href="#js-s-ramen" fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+ <path d="M59 15 L84 45 M66 11 L90 40" stroke="#1B2D6B" stroke-width="7.5" stroke-linecap="round"/>
+ <path d="M59 15 L84 45 M66 11 L90 40" stroke="#D9A066" stroke-width="3.4" stroke-linecap="round"/>
+ <path d="M10 52 H90 Q88 80 63 87 H37 Q12 80 10 52 Z" fill="url(#jg-tazon)" stroke="#1B2D6B" stroke-width="3.6" stroke-linejoin="round"/>
+ <path d="M18 67 q5.4 -5 10.8 0 t10.8 0 t10.8 0 t10.8 0 t10.8 0 t10.8 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+ <path d="M24 78 Q50 86 76 78" fill="none" stroke="#C25A0E" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
+ <rect x="37" y="84" width="26" height="9" rx="3" fill="#DC6C16" stroke="#1B2D6B" stroke-width="3.6" stroke-linejoin="round"/>
+ <ellipse cx="50" cy="52" rx="40" ry="10.5" fill="#FFD9A6" stroke="#1B2D6B" stroke-width="3.6"/>
+ <path d="M21 53 q4 -4.5 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0" fill="none" stroke="#F5C842" stroke-width="3.4" stroke-linecap="round"/>
+ <path d="M27 57.5 q4 -3.6 8 0 t8 0 t8 0 t8 0 t8 0" fill="none" stroke="#EBB12A" stroke-width="2.6" stroke-linecap="round"/>
+ <rect x="63" y="29" width="13" height="21" rx="2" transform="rotate(14 69.5 39.5)" fill="#2E4B3C" stroke="#1B2D6B" stroke-width="3.4" stroke-linejoin="round"/>
+ <ellipse cx="33" cy="48" rx="11.5" ry="6.8" fill="#fff" stroke="#1B2D6B" stroke-width="2.8"/>
+ <ellipse cx="34" cy="48.2" rx="5.8" ry="3.8" fill="#F7A21B"/>
+ <circle cx="54" cy="46.5" r="7.6" fill="#fff" stroke="#1B2D6B" stroke-width="2.8"/>
+ <path d="M54 46.5 m-2.5 0 a2.5 2.5 0 1 1 2.5 2.5 a5 5 0 1 0 -5 -5" fill="none" stroke="#EA5BA6" stroke-width="2.2" stroke-linecap="round"/>
+ <path d="M22 60 Q28 63 36 63" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".7"/>
+ <use href="#js-chispa" transform="translate(17 22) scale(.85)" fill="#FFC928" stroke="#1B2D6B" stroke-width="2.6" stroke-linejoin="round"/>
+</symbol>
+<symbol id="js-sushi" viewBox="0 0 100 100">
+ <use href="#js-s-sushi" transform="translate(2.5 3.5)" fill="#1B2D6B" stroke="#1B2D6B" stroke-width="12" stroke-linejoin="round" opacity=".16"/>
+ <use href="#js-s-sushi" fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round"/>
+ <path d="M17 64 Q17 50 33 49 H67 Q83 50 83 64 Q83 79 67 80 H33 Q17 79 17 64 Z" fill="url(#jg-arroz)" stroke="#1B2D6B" stroke-width="3.6" stroke-linejoin="round"/>
+ <path d="M28 70 q2.4 -2.4 4.8 0 M42 74 q2.4 -2.4 4.8 0 M56 71 q2.4 -2.4 4.8 0 M69 67 q2.4 -2.4 4.8 0 M35 63 q2.4 -2.4 4.8 0 M62 62 q2.4 -2.4 4.8 0" fill="none" stroke="#C9D2E6" stroke-width="2.2" stroke-linecap="round"/>
+ <path d="M11 52 Q11 36 31 33 Q55 28 77 33 Q92 37 89 49 Q87 56 75 56 Q51 58 28 57 Q11 57 11 52 Z" fill="url(#jg-salmon)" stroke="#1B2D6B" stroke-width="3.6" stroke-linejoin="round"/>
+ <path d="M29 35 Q24 45 29 56 M46 31.5 Q41 44 46 57 M63 31 Q58 43 63 56 M77 34 Q73 43 77 55" fill="none" stroke="#FFE1D6" stroke-width="3.2" stroke-linecap="round"/>
+ <path d="M19 42 Q26 36 38 34.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".85"/>
+ <use href="#js-chispa" transform="translate(84 20) scale(.85)" fill="#FFC928" stroke="#1B2D6B" stroke-width="2.6" stroke-linejoin="round"/>
+</symbol>
+<symbol id="js-taiyaki" viewBox="0 0 100 100">
+ <use href="#js-s-taiyaki" transform="translate(2.5 3.5)" fill="#1B2D6B" stroke="#1B2D6B" stroke-width="12" stroke-linejoin="round" opacity=".16"/>
+ <use href="#js-s-taiyaki" fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round"/>
+ <path d="M46 29 Q50 18 61 20 Q66 23 63 31 Z M48 71 Q52 82 61 80 Q65 77 63 69 Z" fill="#E99A30" stroke="#1B2D6B" stroke-width="3" stroke-linejoin="round"/>
+ <path d="M11 52 C11 36 25 27 44 27 C58 27 67 33 72 40 L85 30 C90 27 94 30 92 35 L88 50 L92 65 C94 70 90 73 85 70 L72 60 C67 67 58 73 44 73 C25 73 11 66 11 52 Z" fill="url(#jg-taiyaki)" stroke="#1B2D6B" stroke-width="3.6" stroke-linejoin="round"/>
+ <path d="M37 34 Q30 52 37 67" fill="none" stroke="#1B2D6B" stroke-width="2.6" stroke-linecap="round"/>
+ <path d="M45 39 q3.6 4 7.2 0 M54.5 39 q3.6 4 7.2 0 M43.5 48 q3.6 4 7.2 0 M53 48 q3.6 4 7.2 0 M62.5 48 q3.6 4 7.2 0 M45 57 q3.6 4 7.2 0 M54.5 57 q3.6 4 7.2 0" fill="none" stroke="#C0661A" stroke-width="2.3" stroke-linecap="round"/>
+ <path d="M79 39 L85 48 M79 61 L85 52" fill="none" stroke="#C0661A" stroke-width="2.3" stroke-linecap="round"/>
+ <path d="M19 39 Q26 32 37 30.5" fill="none" stroke="#FFF0C8" stroke-width="3" stroke-linecap="round"/>
+ <circle cx="24.5" cy="45" r="5.4" fill="#fff" stroke="#1B2D6B" stroke-width="2.4"/>
+ <circle cx="25.6" cy="45.6" r="2.7" fill="#1B2D6B"/><circle cx="26.6" cy="44.4" r="1" fill="#fff"/>
+ <ellipse cx="24" cy="54.5" rx="3.6" ry="2.1" fill="#F48FB1" opacity=".8"/>
+ <path d="M12.5 55.5 q4 2.4 7.5 -0.6" fill="none" stroke="#1B2D6B" stroke-width="2.2" stroke-linecap="round"/>
+ <use href="#js-chispa" transform="translate(84 15) scale(.8)" fill="#FFC928" stroke="#1B2D6B" stroke-width="2.6" stroke-linejoin="round"/>
+</symbol>
+<symbol id="js-dango" viewBox="0 0 100 100">
+ <use href="#js-s-dango" transform="translate(2.5 3.5)" fill="#1B2D6B" stroke="#1B2D6B" stroke-width="12" stroke-linejoin="round" stroke-linecap="round" opacity=".16"/>
+ <use href="#js-s-dango" fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+ <path d="M16 84 L84 16" stroke="#1B2D6B" stroke-width="7.5" stroke-linecap="round"/>
+ <path d="M16 84 L84 16" stroke="#D9A066" stroke-width="3.4" stroke-linecap="round"/>
+ <circle cx="33" cy="67" r="15.5" fill="url(#jg-verde)" stroke="#1B2D6B" stroke-width="3.6"/>
+ <circle cx="50" cy="50" r="15.5" fill="url(#jg-blanca)" stroke="#1B2D6B" stroke-width="3.6"/>
+ <circle cx="67" cy="33" r="15.5" fill="url(#jg-rosa)" stroke="#1B2D6B" stroke-width="3.6"/>
+ <ellipse cx="27.5" cy="61" rx="4" ry="2.5" transform="rotate(-35 27.5 61)" fill="#fff" opacity=".85"/>
+ <ellipse cx="61.5" cy="27" rx="4" ry="2.5" transform="rotate(-35 61.5 27)" fill="#fff" opacity=".85"/>
+ <circle cx="45.6" cy="49.6" r="1.8" fill="#1B2D6B"/><circle cx="54.4" cy="49.6" r="1.8" fill="#1B2D6B"/>
+ <path d="M47.6 53.6 q2.4 2.4 4.8 0" fill="none" stroke="#1B2D6B" stroke-width="1.9" stroke-linecap="round"/>
+ <ellipse cx="42.6" cy="54" rx="2.7" ry="1.6" fill="#F48FB1" opacity=".85"/><ellipse cx="57.4" cy="54" rx="2.7" ry="1.6" fill="#F48FB1" opacity=".85"/>
+ <use href="#js-chispa" transform="translate(20 22) scale(.8)" fill="#FFC928" stroke="#1B2D6B" stroke-width="2.6" stroke-linejoin="round"/>
+</symbol>
+<symbol id="js-estrella" viewBox="0 0 100 100">
+ <use href="#js-s-estrella" transform="translate(2.5 3.5)" fill="#1B2D6B" stroke="#1B2D6B" stroke-width="12" stroke-linejoin="round" opacity=".16"/>
+ <use href="#js-s-estrella" fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round"/>
+ <path d="M50 6 Q57 43 94 50 Q57 57 50 94 Q43 57 6 50 Q43 43 50 6 Z" fill="url(#jg-oro)" stroke="#1B2D6B" stroke-width="3.8" stroke-linejoin="round"/>
+ <path d="M50 22 Q54 46 78 50 Q54 54 50 78 Q46 54 22 50 Q46 46 50 22 Z" fill="#FFE98A" opacity=".7"/>
+ <path d="M47 21 Q45.5 37 37 45.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+ <circle cx="50" cy="50" r="3.2" fill="#fff"/>
+ <use href="#js-chispa" transform="translate(80 18) scale(.75)" fill="#EA5BA6" stroke="#1B2D6B" stroke-width="2.6" stroke-linejoin="round"/>
+ <use href="#js-chispa" transform="translate(20 81) scale(.6)" fill="#2FB2E8" stroke="#1B2D6B" stroke-width="3" stroke-linejoin="round"/>
+</symbol>
+<symbol id="js-shibu" viewBox="0 0 100 100">
+ <use href="#js-s-shibu" transform="translate(2.5 3.5)" fill="#1B2D6B" stroke="#1B2D6B" stroke-width="12" opacity=".16"/>
+ <use href="#js-s-shibu" fill="#fff" stroke="#fff" stroke-width="12"/>
+ <circle cx="50" cy="50" r="40" fill="url(#jg-cielo)"/>
+ <image class="js-cara" href="assets/shibu/cara.webp" x="13" y="14" width="74" height="74" clip-path="url(#js-clip-shibu)" preserveAspectRatio="xMidYMid meet"/>
+ <circle cx="50" cy="50" r="40" fill="none" stroke="#1B2D6B" stroke-width="3.6"/>
+</symbol>
+<symbol id="js-moneda" viewBox="0 0 100 100">
+ <use href="#js-s-moneda" transform="translate(2 3)" fill="#1B2D6B" stroke="#1B2D6B" stroke-width="10" opacity=".18"/>
+ <use href="#js-s-moneda" fill="#fff" stroke="#fff" stroke-width="10"/>
+ <circle cx="50" cy="50" r="40" fill="url(#jg-moneda)" stroke="#1B2D6B" stroke-width="5"/>
+ <circle cx="50" cy="50" r="29" fill="none" stroke="#C98A05" stroke-width="3" opacity=".6"/>
+ <path d="M50 27 L56.5 41.5 L72 43 L60 53.5 L63.5 69 L50 61 L36.5 69 L40 53.5 L28 43 L43.5 41.5 Z" fill="#1B2D6B"/>
+ <path d="M27 36 Q33 24 46 21" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+</symbol>
+</defs></svg>
 
 <!-- Teléfono: navegación abajo y barra del pedido -->
 <nav id="bottomNav" class="bottombar hidden" aria-label="Navegación">

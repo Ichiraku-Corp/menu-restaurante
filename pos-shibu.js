@@ -179,8 +179,8 @@ function shibuCuentaEn(el, desde, hasta, ms) {
     if (k < 1) el._cuenta = requestAnimationFrame(paso);
   })(t0);
 }
-// Los puntos y la ficha de la celebración vuelan hasta la chapita y el número sube contando
-function shibuVuela(r0, pts, fichas) {
+// Los puntos de la celebración vuelan hasta la chapita y el número sube contando
+function shibuVuela(r0, pts) {
   var chip = $("btnShibu"), e = SHIBU.est || {}, ses = SHIBU.sesion;
   var desde = SHIBU.chipPts == null ? (e.puntos || 0) : SHIBU.chipPts;
   // Si todavía queda otra celebración, la chapita sube solo lo de esta; si no, llega al saldo de la base
@@ -188,11 +188,11 @@ function shibuVuela(r0, pts, fichas) {
   function suma() { if (!shibuVigente(ses)) return; SHIBU.retener = sigue; SHIBU.chipPts = hasta; shibuChip(); shibuCuentaEn(chip.querySelector(".chip-pts"), desde, hasta); }
   var r1 = chip && !chip.classList.contains("hidden") ? chip.getBoundingClientRect() : null;
   if (shibuQuieto() || !r1 || !r1.width || !r0 || !document.body.animate) { suma(); return; }
-  var n = Math.max(2, Math.min(7, pts + fichas)), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
+  var n = Math.max(2, Math.min(7, pts)), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
   var x1 = r1.left + Math.min(20, r1.width / 2), y1 = r1.top + r1.height / 2, llegaron = 0;
   for (var i = 0; i < n; i++) (function (i) {
     var m = document.createElement("i");
-    m.className = "shibu-moneda" + (i < fichas ? " ficha" : "");
+    m.className = "shibu-moneda";
     document.body.appendChild(m);
     var jx = (Math.random() - 0.5) * 80, jy = (Math.random() - 0.5) * 24;
     var mx = (x0 + x1) / 2 + jx, my = Math.min(y0, y1) - 50 - Math.random() * 70;
@@ -404,7 +404,7 @@ function shibuBienvenida() {
       "</span><span>este mes " + ((e.estrellas.mes || 0) > 0 ? "+" : "") + (e.estrellas.mes || 0) + "</span>" +
       (e.estrellas.nivel ? "<span>Nivel " + e.estrellas.nivel + " · " + esc(e.estrellas.nombre || "") + "</span>" : "") + "</p>" : "") +
     '<div id="shibuMis">' + shibuTarjetas(e.misiones || [], { desde: function () { return 0; } }) + shibuMapaHtml(e) + "</div>" +
-    '<p class="muted shibu-pie">Cada misión da sus puntos para la tienda y 1 ficha para jugar.</p>';
+    '<p class="muted shibu-pie">Cada misión da sus puntos: para la expendedora o para jugar (1 punto por jugada).</p>';
   $("shibuOk").textContent = "¡A trabajar!";
   $("shibuDlg").dataset.modo = "saludo";
   $("shibuDlg").showModal();
@@ -439,13 +439,12 @@ function shibuCelebra() {
     '<div class="shibu-fiesta"><div class="fiesta-titulo">' + (todas ? "¡Las 3 misiones de hoy!" : nuevos.length > 1 ? "¡Misiones cumplidas!" : "¡Misión cumplida!") + "</div>" +
     shibuTarjetas(lista, { sellar: true, sello0: sello0, desde: function (x) { var d = SHIBU.desde[x._id]; return d == null ? 60 : d; } }) +
     '<div class="fiesta-premio" style="animation-delay:' + tPremio.toFixed(2) + 's"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + pts + "</b> punto" + (pts === 1 ? "" : "s") +
-    " · <b>+" + nuevos.length + "</b> ficha" + (nuevos.length === 1 ? "" : "s") +
     (com ? ' <small class="fiesta-com">(+' + com + " de tus cartas)</small>" : "") + "</div></div>";
   $("shibuOk").textContent = "Seguir";
   var d = $("shibuDlg");
   d.dataset.modo = "fiesta";
   d.dataset.ids = nuevos.map(function (x) { return x.id; }).join(",");
-  d.dataset.pts = pts; d.dataset.fichas = nuevos.length;
+  d.dataset.pts = pts;
   d.showModal();
   $("shibuBody").scrollTop = 0;
   shibuLlena($("shibuBody"));
@@ -467,12 +466,12 @@ $("shibuDlg").addEventListener("close", function () {
     var ids = (d.dataset.ids || "").split(",").filter(Boolean).map(Number);
     rpc("mis_marcar", { p_saludo: false, p_logros: ids }).catch(function () {});
     if (SHIBU.est) SHIBU.est.nuevos = [];
-    shibuVuela(r, Number(d.dataset.pts) || 0, Number(d.dataset.fichas) || 0);
+    shibuVuela(r, Number(d.dataset.pts) || 0);
   } else if (modo === "top") {
     var id = Number(d.dataset.top);
     SHIBU.topVisto[id] = true;
     rpc("mis_top_visto", { p_id: id }).catch(function () {});
-    shibuVuela(r, Number(d.dataset.pts) || 0, 0);
+    shibuVuela(r, Number(d.dataset.pts) || 0);
   }
   shibuCuandoLibre(shibuSiguiente);
   shibuAvisosSigue();
@@ -553,14 +552,14 @@ function shibuVentasPide(siempre) {
 function shibuHubLado() {
   var e = SHIBU.est; if (!e) return;
   var nombre = String(e.nombre || (U && U.name) || ""), mio = (e.ranking || []).filter(function (x) { return x.yo; })[0];
-  var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0, fch = e.fichas || 0;
+  var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false, v = HUB.ventas;
   var info = { hoy: "★ " + hechas + "/" + m.length, ventas: v && v.hoy ? ref(v.hoy.monto) + " hoy" : "", top: mio ? mio.puesto + ".º del mes" : "",
                logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "punto", "puntos") };
   var tabs = HUB_TABS.filter(function (t) { return t.id !== "logros" || (e.logros && typeof logrosPanel === "function"); });
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
-  var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, fch, info, HUB.tab, hayJuegos, es.total, es.mes, es.nivel, e.mejoras,
+  var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, info, HUB.tab, hayJuegos, es.total, es.mes, es.nivel, e.mejoras,
                               (e.comodines || {}).insignias, es.dias, es.dias_mejoras, tabs.length]);
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
@@ -570,8 +569,7 @@ function shibuHubLado() {
       '<div class="carnet-fila"><span class="carnet-ava' + (mio && mio.puesto <= 3 ? " p" + mio.puesto : "") + '" aria-hidden="true">' + esc(nombre.charAt(0).toUpperCase() || "?") + "</span>" +
         '<div class="carnet-quien"><b>' + esc(nombre) + "</b><span>" + (e.grupo === "cajeras" ? "Cajera" : "Maid") +
           (mio ? " · " + mio.puesto + ".º del Top maid" : "") + "</span></div></div>" +
-      '<div class="perfil-saldos"><span class="pts"><i class="carnet-ico" aria-hidden="true">★</i><b id="hubPts">' + pts + "</b> punto" + (pts === 1 ? "" : "s") + "</span>" +
-        '<span class="fch"><i class="jgo-moneda" aria-hidden="true"></i><b>' + fch + "</b> ficha" + (fch === 1 ? "" : "s") + "</span></div>" +
+      '<div class="perfil-saldos"><span class="pts"><i class="carnet-ico" aria-hidden="true">★</i><b id="hubPts">' + pts + "</b> punto" + (pts === 1 ? "" : "s") + "</span></div>" +
       shibuEstrellasCarnet(es) + shibuInsigniasHtml(e) +
     "</div>" +
     '<nav class="hub-nav" aria-label="Secciones de mi perfil">' + tabs.map(function (t) {
@@ -580,7 +578,7 @@ function shibuHubLado() {
         shibuIc(HUB_IC[t.id]) + '<span class="ht-txt"><b>' + t.txt + "</b><small>" + esc(info[t.id]) + "</small></span></button>";
     }).join("") +
       (hayJuegos ? '<button type="button" class="hub-tab jugar" id="perfilJugar">' + shibuIc(HUB_IC.jugar) + '<span class="ht-txt"><b>Jugar</b><small>' +
-        shibuS(fch, "ficha", "fichas") + "</small></span></button>" : "") +
+        "1 punto por jugada</small></span></button>" : "") +
     "</nav>" +
     (HUB.tab !== "tienda" && SHIBU.frases && SHIBU.frases.poses && SHIBU.frases.poses.perfil ? '<div class="hub-shibu" aria-hidden="true">' + shibuPose("perfil") + "</div>" : "");
   // En el teléfono las secciones van en una tira que se desliza: la elegida queda a la vista
@@ -644,7 +642,7 @@ function shibuEstrellasCarnet(es) {
 function shibuHubPanel(soloSiCambio) {
   var e = SHIBU.est, p = $("perfilBody"); if (!e || !p) return;
   var tab = HUB.tab;
-  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, e.fichas, (e.juegos || {}).activo, e.comodines])
+  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines])
     : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top])
     : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
     : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma() : "");
@@ -670,18 +668,18 @@ function shibuHubCab(titulo, sub) {
 
 // ---- Hoy: sus misiones, atajos a la expendedora y a los juegos, y sus últimos premios
 function shibuHubHoy(e) {
-  var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0, fch = e.fichas || 0;
+  var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false;
   var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
-  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus puntos y 1 ficha." : "") +
+  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus puntos." : "") +
     shibuTarjetas(m) + shibuMapaHtml(e) + shibuComodinesHoy(e) +
     '<div class="hub-atajos">' +
       '<button type="button" class="hub-atajo tienda" data-hub="tienda" data-vmodo="premios">' + shibuIc(HUB_IC.tienda) +
-        "<span><b>Expendedora</b><small>Tienes " + shibuS(pts, "punto", "puntos") + " para premios</small></span></button>" +
+        "<span><b>Expendedora</b><small>Tienes " + shibuS(pts, "punto", "puntos") + "</small></span></button>" +
       ((e.comodines || {}).catalogo ? '<button type="button" class="hub-atajo comodines" data-hub="tienda" data-vmodo="comodines">' + shibuIc(HUB_IC.tienda) +
         "<span><b>Cartas</b><small>" + shibuS(((e.comodines || {}).activos || []).length, "activa", "activas") + "</small></span></button>" : "") +
       (hayJuegos ? '<button type="button" class="hub-atajo jugar" id="perfilJugar2">' + shibuIc(HUB_IC.jugar) +
-        "<span><b>Jugar</b><small>Tienes " + shibuS(fch, "ficha", "fichas") + "</small></span></button>" : "") +
+        "<span><b>Jugar</b><small>Cada jugada cuesta 1 punto</small></span></button>" : "") +
     "</div>" +
     ((e.canjes || []).length ? '<h3 class="hub-sub">Mis premios</h3><div class="hub-premios">' + e.canjes.map(function (c) {
       return '<div class="canje-row ' + esc(c.estado) + '"><span>' + esc(c.nombre) + " · " + (c.regalo ? "gratis" : c.puntos + " pts") + "</span><b>" + esc(est[c.estado] || c.estado) + "</b></div>";
@@ -1051,7 +1049,7 @@ function shibuTabMaids(box) {
   if (juega) {
     var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length;
     html += '<div class="card maids-dia"><div class="perfil-top">' + shibuCara("media") + '<div class="perfil-quien"><b>Tu día con Shibu</b><div class="perfil-saldos">' +
-      "<span>★ " + hechas + " de " + m.length + ' misiones</span><span class="pts"><b>' + (e.puntos || 0) + "</b> puntos</span><span><b>" + (e.fichas || 0) + "</b> fichas</span></div></div></div>" +
+      "<span>★ " + hechas + " de " + m.length + ' misiones</span><span class="pts"><b>' + (e.puntos || 0) + "</b> puntos</span></div></div></div>" +
       '<div class="row" style="margin-top:10px"><button type="button" class="primary" id="maidsPerfil">Mi perfil</button>' +
       '<button type="button" id="maidsVentas">Mis ventas</button><button type="button" id="maidsTienda">Expendedora</button>' +
       (typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false ? '<button type="button" id="maidsJugar">Jugar</button>' : "") + "</div></div>";

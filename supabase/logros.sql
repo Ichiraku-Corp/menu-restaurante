@@ -98,7 +98,7 @@ insert into public.log_catalogo (id, nombre, rareza, puntos, condicion, pista, m
   (23, 'Meta cumplida', 'comun', 1, 'El local pasa la meta del día en 10 turnos que trabajaste.', 'Cuando gana el equipo, ganas tú.', true, 'todas', false, 'meta_turnos', '{"n": 10}'),
   (24, 'Recluta de Shibu', 'comun', 1, 'Cumple 8 misiones.', '', false, 'todas', false, 'misiones', '{"n": 8}'),
   (25, 'Sin miedo', 'comun', 1, 'Cumple 2 misiones difíciles.', '', false, 'todas', false, 'misiones', '{"n": 2, "nivel": 3}'),
-  (26, 'Diez fichas', 'comun', 1, 'Juega 10 partidas.', '', false, 'todas', false, 'partidas', '{"n": 10}'),
+  (26, 'Diez jugadas', 'comun', 1, 'Juega 10 partidas.', '', false, 'todas', false, 'partidas', '{"n": 10}'),
   (27, 'Tres antojos', 'comun', 1, 'Canjea 3 premios en la máquina.', '', false, 'todas', false, 'canjes', '{"n": 3}'),
   (28, 'Tres comodines', 'comun', 1, 'Compra 3 comodines.', 'La máquina guarda más que comida.', true, 'todas', false, 'comodines', '{"n": 3}'),
   (29, 'Diez cierres', 'comun', 1, 'Cierra 10 cajas.', '', false, 'cajeras', false, 'cierres', '{"n": 10}'),

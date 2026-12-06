@@ -178,60 +178,58 @@
     pos_top_dishes:function(){ return menu.dishes.filter(function(d){return d.name==='Gyozas'||d.name==='Imo mochi';}).map(function(d){return d.id;}); },
     pos_lan_token:function(){ return {token:'llave-de-prueba', ips:['192.168.0.122'], port:8080}; }
   };
-  // ---- Juegos (fichas) ---------------------------------------------------------------------------------------------
-  // Tragamonedas, ruleta y blackjack del personal (pos-juegos.js). El estado vive en S.jgo y empieza con 3 fichas.
+  // ---- Juegos (una sola moneda: puntos) -----------------------------------------------------------------------------
+  // Tragamonedas, ruleta y blackjack del personal (pos-juegos.js). El estado vive en S.jgo y empieza con 3 puntos: cada
+  // jugada cuesta 1 y el premio vuelve al mismo saldo, sin tope por día (Edgar, 3/12 y 6/12).
   // Una prueba fuerza lo que sale con window.__JGO: {carretes:['ramen','ramen','sushi']}, {casilla:10} o
   // {mazo:['5♠','10♣','6♥','7♦','9♣']} (se reparte jugador, crupier, jugador, crupier y luego en orden); sin eso, al azar.
   // Premios como los del servidor: tragamonedas 3 iguales = 3 y 2 iguales = 1; ruleta: rueda de 15 casillas (x3 en la 0,
-  // x1 en la 5, x2 en la 10 y Shibu en las demás); blackjack ganar = 1, blackjack = 2 y empate devuelve la ficha.
-  // Tope: 3 puntos al día por jugar.
-  S.jgo={fichas:3,puntos:0,ganado_hoy:0,tope_dia:3,activo:true,manos:{}};
+  // x1 en la 5, x2 en la 10 y Shibu en las demás); blackjack ganar = 1, blackjack = 2 y empate devuelve el punto.
+  // Cada respuesta trae puntos_jugando: lo que le quedó al pagar la jugada (lo que la tablet muestra mientras gira).
+  S.jgo={puntos:3,jugadas:0,activo:true,manos:{}};
   (function(){
     var SIM=['shibu','ramen','sushi','taiyaki','dango','estrella'], CASILLAS=[3,0,0,0,0,1,0,0,0,0,2,0,0,0,0];
     var RANGOS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'], PALOS=['♠','♥','♦','♣'];
     function forzado(k){ return window.__JGO&&window.__JGO[k]!=null?window.__JGO[k]:null; }
-    function cuenta(o){ var J=S.jgo; return Object.assign(o,{fichas:J.fichas,puntos:J.puntos,ganado_hoy:J.ganado_hoy,tope_dia:J.tope_dia}); }
+    function cuenta(o){ var J=S.jgo; return Object.assign(o,{puntos:J.puntos,jugadas:J.jugadas}); }
     function cobra(a){ var J=S.jgo; auth(a); (window.__jgoLlamadas=window.__jgoLlamadas||[]).push(a);
       if(!J.activo) throw {message:'Los juegos están apagados por hoy'};
-      if(J.ganado_hoy>=J.tope_dia) throw {message:'Ya ganaste el tope de hoy ('+J.tope_dia+' puntos). ¡Vuelve mañana!'};
-      if(J.fichas<1) throw {message:'No tienes fichas: cumple una misión para ganar una'};
-      J.fichas--; }
-    function paga(n){ var J=S.jgo; n=Math.max(0,Math.min(n,J.tope_dia-J.ganado_hoy)); J.puntos+=n; J.ganado_hoy+=n; return n; }
+      if(J.puntos<1) throw {message:'No tienes puntos para jugar: cada jugada cuesta 1 punto y las misiones te dan más'};
+      J.puntos--; J.jugadas++; return J.puntos; }
+    function paga(n){ S.jgo.puntos+=n; return n; }
     function pts(n){ return n+(n===1?' punto':' puntos'); }
-    // Los mensajes, iguales a los de misiones.sql: «base» es lo que salió y «p» lo que suma de verdad (con el tope)
-    function suma(nombre,base,p){ return nombre+' +'+pts(p)+(p<base?' (llegaste al tope de hoy)':''); }
+    // Los mensajes, iguales a los de misiones.sql
     function valor(c){ var r=c.slice(0,-1); return r==='A'?11:(r==='J'||r==='Q'||r==='K')?10:+r; }
     function total(m){ var t=0,ases=0; m.forEach(function(c){ var v=valor(c); t+=v; if(v===11) ases++; }); while(t>21&&ases){ t-=10; ases--; } return t; }
     function baraja(){ var d=[]; PALOS.forEach(function(p){ RANGOS.forEach(function(r){ d.push(r+p); }); });
       for(var i=d.length-1;i>0;i--){ var k=Math.floor(Math.random()*(i+1)), x=d[i]; d[i]=d[k]; d[k]=x; } return d; }
     function saca(m){ if(!m.mazo.length) m.mazo=baraja(); return m.mazo.shift(); }
     function termina(m,estado){ var p=0; m.estado=estado;
-      if(estado==='blackjack') p=paga(2); else if(estado==='gano') p=paga(1); else if(estado==='empate') S.jgo.fichas++;
-      m.premio=p; m.al_tope=p<(estado==='blackjack'?2:estado==='gano'?1:0); m.mensaje=estado==='blackjack'?(p?suma('¡Blackjack!',2,p):'¡Blackjack! (ya llegaste al tope de hoy)'):
-        estado==='gano'?(p?'¡Le ganaste al crupier! +1 punto':'Ganaste (ya llegaste al tope de hoy)'):estado==='empate'?'Empate: vuelve tu ficha':'Ganó la casa: sin premio esta vez'; }
+      if(estado==='blackjack') p=paga(2); else if(estado==='gano') p=paga(1); else if(estado==='empate') S.jgo.puntos++;
+      m.premio=p; m.mensaje=estado==='blackjack'?'¡Blackjack! +'+pts(p):estado==='gano'?'¡Le ganaste al crupier! +'+pts(p):
+        estado==='empate'?'Empate: vuelve tu punto':'Ganó la casa: sin premio esta vez'; }
     function crupierJuega(m){ var tj=total(m.j); while(total(m.c)<17) m.c.push(saca(m)); var tc=total(m.c); termina(m,tc>21||tj>tc?'gano':tj===tc?'empate':'perdio'); }
-    function mano(m){ var fin=m.estado!=='jugando', o={id:m.id,jugador:m.j.slice(),crupier:fin?m.c.slice():[m.c[0],null],total:total(m.j),estado:m.estado,premio:m.premio||0,
-      mensaje:m.mensaje||'¿Pides otra carta o te plantas?'}; if(fin){ o.total_crupier=total(m.c); o.al_tope=m.al_tope; } return cuenta(o); }
+    function mano(m,quedan){ var fin=m.estado!=='jugando', o={id:m.id,jugador:m.j.slice(),crupier:fin?m.c.slice():[m.c[0],null],total:total(m.j),estado:m.estado,premio:m.premio||0,
+      mensaje:m.mensaje||'¿Pides otra carta o te plantas?',puntos_jugando:quedan}; if(fin) o.total_crupier=total(m.c); return cuenta(o); }
     Object.assign(R,{
       jgo_estado:function(a){ auth(a); return cuenta({activo:S.jgo.activo,mensaje:'',casillas:CASILLAS.slice()}); },
-      jgo_tragamonedas:function(a){ cobra(a); var c=forzado('carretes')||[0,1,2].map(function(){ return SIM[Math.floor(Math.random()*SIM.length)]; });
-        var iguales=c[0]===c[1]&&c[1]===c[2]?3:c[0]===c[1]||c[1]===c[2]||c[0]===c[2]?2:0, base=iguales===3?3:iguales===2?1:0, p=paga(base);
-        return cuenta({carretes:c.slice(),premio:p,al_tope:p<base,mensaje:!base?'Sin premio esta vez':!p?'Ganaste, pero ya llegaste al tope de hoy':
-          suma(iguales===3?(c[0]==='shibu'?'¡Tres Shibu!':'¡Tres iguales!'):'¡Dos iguales!',base,p)}); },
-      jgo_ruleta:function(a){ cobra(a); var k=forzado('casilla'); k=k==null?Math.floor(Math.random()*CASILLAS.length):+k; var base=CASILLAS[k], p=paga(base);
-        return cuenta({casilla:k,mult:base,premio:p,al_tope:p<base,mensaje:!base?'Salió Shibu: sin premio esta vez':!p?'¡x'+base+'! Pero ya llegaste al tope de hoy':
-          suma('¡x'+base+'!',base,p)}); },
-      jgo_bj_empezar:function(a){ cobra(a); var f=forzado('mazo'), m={id:++id,emp:a.p_emp,mazo:f?f.slice():baraja(),j:[],c:[],estado:'jugando'};
+      jgo_tragamonedas:function(a){ var quedan=cobra(a), c=forzado('carretes')||[0,1,2].map(function(){ return SIM[Math.floor(Math.random()*SIM.length)]; });
+        var iguales=c[0]===c[1]&&c[1]===c[2]?3:c[0]===c[1]||c[1]===c[2]||c[0]===c[2]?2:0, p=paga(iguales===3?3:iguales===2?1:0);
+        return cuenta({carretes:c.slice(),premio:p,puntos_jugando:quedan,mensaje:!p?'Sin premio esta vez':
+          (iguales===3?(c[0]==='shibu'?'¡Tres Shibu!':'¡Tres iguales!'):'¡Dos iguales!')+' +'+pts(p)}); },
+      jgo_ruleta:function(a){ var quedan=cobra(a), k=forzado('casilla'); k=k==null?Math.floor(Math.random()*CASILLAS.length):+k; var base=CASILLAS[k], p=paga(base);
+        return cuenta({casilla:k,mult:base,premio:p,puntos_jugando:quedan,mensaje:!p?'Salió Shibu: sin premio esta vez':'¡x'+base+'! +'+pts(p)}); },
+      jgo_bj_empezar:function(a){ var quedan=cobra(a), f=forzado('mazo'), m={id:++id,emp:a.p_emp,mazo:f?f.slice():baraja(),j:[],c:[],estado:'jugando'};
         m.j.push(saca(m)); m.c.push(saca(m)); m.j.push(saca(m)); m.c.push(saca(m)); S.jgo.manos[m.id]=m;
-        var nj=total(m.j)===21, nc=total(m.c)===21; if(nj||nc) termina(m,nj&&nc?'empate':nj?'blackjack':'perdio'); return mano(m); },
-      jgo_bj_accion:function(a){ auth(a); var m=S.jgo.manos[a.p_id]; if(!m||m.emp!==a.p_emp) throw {message:'Esa mano ya no está: reparte otra'};
+        var nj=total(m.j)===21, nc=total(m.c)===21; if(nj||nc) termina(m,nj&&nc?'empate':nj?'blackjack':'perdio'); return mano(m,quedan); },
+      jgo_bj_accion:function(a){ auth(a); var m=S.jgo.manos[a.p_id], antes=S.jgo.puntos; if(!m||m.emp!==a.p_emp) throw {message:'Esa mano ya no está: reparte otra'};
         if(m.estado!=='jugando') throw {message:'Esa mano ya terminó'};
         if(a.p_accion==='pedir'){ m.j.push(saca(m)); var t=total(m.j); if(t>21) termina(m,'perdio'); else if(t===21) crupierJuega(m); }
         else if(a.p_accion==='plantarse') crupierJuega(m); else throw {message:'Esa jugada no existe'};
-        return mano(m); }
+        return mano(m,antes); }
     });
   })();
-  // ---- fin de Juegos (fichas) ---------------------------------------------------------------------------------------
+  // ---- fin de Juegos (una sola moneda) ------------------------------------------------------------------------------
   window.__R=R;   // las pruebas pueden añadir funciones (p. ej. las de WhatsApp)
   function Q(t){ this.t=t; } Q.prototype.select=function(){return this}; Q.prototype.order=function(){return this};
   Q.prototype.then=function(res,rej){ if(window.__OFFLINE) return Promise.resolve({data:null,error:{message:'TypeError: Failed to fetch'}}).then(res,rej); var d=this.t==='categories'?menu.categories:menu.dishes; return Promise.resolve({data:JSON.parse(JSON.stringify(d)),error:null}).then(res,rej); };

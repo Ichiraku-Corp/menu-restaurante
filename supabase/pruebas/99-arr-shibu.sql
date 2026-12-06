@@ -20,7 +20,6 @@ select (select id from public.employees where name = 'Mei Arreglo') mei, (select
 update public.employees set juega_misiones = false where id not in (:mei, :nami, :luz, :sol);
 insert into public.pos_sessions (opened_by) select :luz where not exists (select 1 from public.pos_sessions where status = 'abierta');
 insert into public.mis_puntos (employee_id, delta, motivo) select e, 100, 'prueba' from unnest(array[:mei, :nami, :luz, :sol]::bigint[]) e;
-insert into public.mis_fichas (employee_id, delta, motivo) select e, 10, 'prueba' from unnest(array[:mei, :nami, :luz, :sol]::bigint[]) e;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 -- Las cartas sin sorteo ni topes (las reglas se prueban en 99-comodines.sql); la hora límite del reto, abierta (se prueba en 3)
@@ -215,7 +214,7 @@ select prueba.ok((select nombre = 'Espejito de bolsillo' and icono = '🪞' and 
                          and nivel = 3 and puntos = 9 and dias = 4 from public.com_catalogo where id = 20)
   and (select nombre = 'Foto de equipo' and icono = '📸' from public.com_catalogo where id = 21),
   's9: al volver a aplicar misiones.sql, las cartas toman su nombre, texto e ícono aprobados (nivel, puntos y días quedan como los puso Gestión)');
--- El Omamori de la suerte (la ficha dorada) dice su nombre al devolver la ficha
+-- El Omamori de la suerte (la ficha dorada) dice su nombre al devolver el punto (una sola moneda, 6/12)
 set role authenticated;
 select public.com_comprar(:nami, '9102', 19);
 select public.jgo_bj_empezar(:nami, '9102') as bj2 \gset
@@ -226,8 +225,8 @@ update public.com_compras set usado = false where employee_id = :nami and efecto
 set role authenticated;
 select public.jgo_bj_accion(:nami, '9102', :bj2id, 'plantarse', 2) as m6 \gset
 reset role;
-select prueba.ok(:'m6'::jsonb ->> 'estado' = 'perdio' and :'m6'::jsonb ->> 'mensaje' like '%El Omamori de la suerte te devolvió la ficha%',
-  's9: al perder, el aviso dice «El Omamori de la suerte te devolvió la ficha» (no «la ficha dorada»)');
+select prueba.ok(:'m6'::jsonb ->> 'estado' = 'perdio' and :'m6'::jsonb ->> 'mensaje' like '%El Omamori de la suerte te devolvió el punto%',
+  's9: al perder, el aviso dice «El Omamori de la suerte te devolvió el punto» (no «la ficha dorada»)');
 
 -- ---------------------------------------------------------------- i17) Las misiones de opiniones, en pausa (seguridad r7)
 -- Ayer Mei tenía la misión de una opinión de 5 estrellas y la de que la nombren; escaneó el QR de su propio recibo y se calificó
@@ -285,7 +284,7 @@ update public.pos_orders set customer_id = :cli where id in (:c1, :c2);
 select prueba.ok((public.mis_medir(:luz, :'hoy', 'cobradas_datos', '{"pct": 90, "minimo": 3}') ->> 'actual')::int = 1
   and (public.mis_medir(:luz, :'hoy', 'cobradas_datos', '{"pct": 90, "minimo": 4}') ->> 'actual')::int = 0,
   'e3: con los datos en las 3 cuentas se cumple; pide un mínimo de cuentas');
--- La cajera las cumple como las demás: puntos y ficha
+-- La cajera las cumple como las demás: sus puntos
 delete from public.mis_dia where fecha = :'hoy' and grupo = 'cajeras';
 insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos) values
   (:'hoy', 'cajeras', 1, 'Cobra 3 cuentas en el turno', 'cobradas', '{"n": 3}', 1),

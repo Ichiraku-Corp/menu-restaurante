@@ -49,8 +49,8 @@ set role authenticated;
 select public.pos_pay(:caja, '6666', :o1, jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', :t1, 'device', 'Caja')), 'REF', false, false);
 reset role;
 select prueba.ok((select count(*) from public.mis_logros where employee_id = :mesera and fecha = :'hoy') = 2
-  and public.mis_saldo(:mesera) = 3 and public.mis_fichas_saldo(:mesera) = 2,
-  'al cobrar se anotan sus 2 misiones cumplidas: 1 + 2 = 3 puntos y 2 fichas');
+  and public.mis_saldo(:mesera) = 3 and public.mis_fichas_saldo(:mesera) = 0,
+  'al cobrar se anotan sus 2 misiones cumplidas: 1 + 2 = 3 puntos (y ya no dan fichas: una sola moneda)');
 select prueba.ok(not exists (select 1 from public.mis_logros where employee_id = :mesera and nivel = 3),
   'la misión «sin anulaciones» espera al cierre de caja');
 select prueba.ok(not exists (select 1 from public.mis_logros where employee_id = :caja), 'la cajera no gana misiones por lo que anotó la mesera');
@@ -67,9 +67,9 @@ set role authenticated;
 select public.mis_estado(:mesera, '5555') as est \gset
 reset role;
 select prueba.ok((:'est'::jsonb ->> 'juega')::boolean and jsonb_array_length(:'est'::jsonb -> 'misiones') = 3
-  and jsonb_array_length(:'est'::jsonb -> 'nuevos') = 2 and (:'est'::jsonb ->> 'puntos')::int = 3 and (:'est'::jsonb ->> 'fichas')::int = 2
-  and not (:'est'::jsonb ->> 'saludo_hoy')::boolean,
-  'la tablet ve las 3 misiones, las 2 recién cumplidas para celebrar, sus puntos y fichas');
+  and jsonb_array_length(:'est'::jsonb -> 'nuevos') = 2 and (:'est'::jsonb ->> 'puntos')::int = 3 and not (:'est'::jsonb ? 'fichas')
+  and not (:'est'::jsonb -> 'juegos' ? 'tope_dia') and not (:'est'::jsonb ->> 'saludo_hoy')::boolean,
+  'la tablet ve las 3 misiones, las 2 recién cumplidas para celebrar y sus puntos (sin fichas ni tope de juegos)');
 select prueba.ok((:'est'::jsonb -> 'misiones' -> 1 ->> 'actual')::numeric >= 1 and (:'est'::jsonb -> 'misiones' -> 1 ->> 'meta')::numeric = 1,
   'cada misión trae cuánto lleva y cuánto pide');
 select array(select id from public.mis_logros where employee_id = :mesera)::text as vistos \gset
@@ -141,14 +141,18 @@ update public.pos_sessions set status = 'abierta' where id = :sesion;
 set session_replication_role = default;
 select prueba.ok(public.mis_saldo(:mesera) = 6, 'si no pudo comprar, no pierde sus puntos');
 
--- 6) Juegos: gastan 1 ficha, el resultado lo decide la base y no se pasa del tope de 3 puntos al día
+-- 6) Juegos con una sola moneda (Edgar, 3/12 y 6/12): cada jugada cuesta 1 punto del saldo de la máquina, el resultado lo
+-- decide la base y el premio vuelve al mismo saldo, sin tope por día
 set role authenticated;
 select public.jgo_tragamonedas(:mesera, '5555') as tm \gset
 reset role;
-select prueba.ok(public.mis_fichas_saldo(:mesera) = 1 and jsonb_array_length(:'tm'::jsonb -> 'carretes') = 3
-  and (:'tm'::jsonb ->> 'premio')::int in (0, 1, 3) and (:'tm'::jsonb ->> 'fichas')::int = 1,
-  'la tragamonedas gasta 1 ficha y devuelve 3 símbolos y su premio');
-select prueba.ok(public.mis_saldo(:mesera) = 6 + (:'tm'::jsonb ->> 'premio')::int, 'el premio de la tragamonedas suma a sus puntos');
+select prueba.ok(jsonb_array_length(:'tm'::jsonb -> 'carretes') = 3 and (:'tm'::jsonb ->> 'premio')::int in (0, 1, 3)
+  and (:'tm'::jsonb ->> 'puntos_jugando')::int = 5 and (:'tm'::jsonb ->> 'puntos')::int = 5 + (:'tm'::jsonb ->> 'premio')::int
+  and (:'tm'::jsonb ->> 'jugadas')::int = 1 and not (:'tm'::jsonb ? 'fichas') and not (:'tm'::jsonb ? 'tope_dia'),
+  'la tragamonedas cobra 1 punto (le quedan 5 mientras gira) y devuelve 3 símbolos y su premio');
+select prueba.ok(public.mis_saldo(:mesera) = 5 + (:'tm'::jsonb ->> 'premio')::int
+  and (select count(*) from public.mis_puntos where employee_id = :mesera and motivo = 'jugada:tragamonedas' and delta = -1) = 1,
+  'el premio de la tragamonedas vuelve a sus puntos');
 set role authenticated;
 select public.jgo_ruleta(:mesera, '5555') as ru \gset
 reset role;
@@ -157,21 +161,23 @@ select prueba.ok((select count(*) = 15 and count(*) filter (where m > 0) * 100 /
   'la rueda tiene 15 casillas: x1, x2 y x3 pagan (3 de 15 = 20 %) y las otras 12 son Shibu');
 select prueba.ok((:'ru'::jsonb ->> 'casilla')::int between 0 and 14
   and (:'ru'::jsonb ->> 'mult')::int = (public.jgo_ruleta_casillas())[(:'ru'::jsonb ->> 'casilla')::int + 1]
-  and ((:'ru'::jsonb ->> 'premio')::int = (:'ru'::jsonb ->> 'mult')::int or (:'ru'::jsonb ->> 'al_tope')::boolean),
+  and (:'ru'::jsonb ->> 'premio')::int = (:'ru'::jsonb ->> 'mult')::int and (:'ru'::jsonb ->> 'jugadas')::int = 2,
   'la ruleta paga lo de la casilla que salió (x1, x2, x3 o nada con Shibu)');
--- (lo que pagaron los juegos de arriba depende del azar: se borra para que aquí pese solo la falta de fichas)
-delete from public.mis_puntos where employee_id = :mesera and motivo like 'juego:%';
+-- Sin puntos no se juega, y no se cobra
+insert into public.mis_puntos (employee_id, delta, motivo) select :mesera, -public.mis_saldo(:mesera), 'prueba';
 set role authenticated;
-select prueba.falla(format('select public.jgo_tragamonedas(%s, %L)', :mesera, '5555'), 'No tienes fichas', 'sin fichas no se juega');
+select prueba.falla(format('select public.jgo_tragamonedas(%s, %L)', :mesera, '5555'), 'No tienes puntos para jugar', 'sin puntos no se juega');
+select prueba.falla(format('select public.jgo_bj_empezar(%s, %L)', :mesera, '5555'), 'No tienes puntos para jugar', 'sin puntos no se reparte');
 reset role;
--- Tope: con 3 puntos ganados hoy jugando, ya no se juega aunque tenga fichas
-insert into public.mis_fichas (employee_id, delta, motivo) values (:mesera, 2, 'prueba');
-insert into public.mis_puntos (employee_id, delta, motivo) values (:mesera, 3 - public.jgo_ganado_hoy(:mesera), 'juego:prueba');
+select prueba.ok(public.mis_saldo(:mesera) = 0 and (select count(*) from public.jgo_partidas where employee_id = :mesera) = 2,
+  'si no puede jugar, no pierde nada ni queda una jugada anotada');
+-- Sin tope: con 3 puntos ganados hoy jugando, se sigue jugando
+insert into public.mis_puntos (employee_id, delta, motivo) values (:mesera, 5, 'prueba'), (:mesera, 3, 'juego:prueba');
 set role authenticated;
-select prueba.falla(format('select public.jgo_tragamonedas(%s, %L)', :mesera, '5555'), 'tope de hoy', 'al llegar a 3 puntos jugando, se acaba el juego por hoy');
+select public.jgo_tragamonedas(:mesera, '5555') as tm2 \gset
 reset role;
-select prueba.ok(public.mis_fichas_saldo(:mesera) = 2, 'si no puede jugar, no pierde la ficha');
-delete from public.mis_puntos where employee_id = :mesera and motivo like 'juego:%';
+select prueba.ok(public.jgo_ganado_hoy(:mesera) >= 3 and (:'tm2'::jsonb ->> 'puntos')::int = 7 + (:'tm2'::jsonb ->> 'premio')::int,
+  'sin tope por día: con 3 puntos ganados hoy jugando, se sigue jugando');
 -- Blackjack: una mano completa
 set role authenticated;
 select public.jgo_bj_empezar(:mesera, '5555') as bj \gset
@@ -188,21 +194,33 @@ select prueba.ok(:'bj2'::jsonb ->> 'estado' in ('gano', 'perdio', 'empate', 'bla
   and (:'bj2'::jsonb ->> 'premio')::int = case :'bj2'::jsonb ->> 'estado' when 'gano' then 1 when 'blackjack' then 2 else 0 end,
   'al plantarse se ve la mano del crupier y el premio va con el resultado');
 select prueba.ok(not exists (select 1 from public.jgo_partidas where mazo is not null and estado = 'terminada'), 'al terminar la mano el mazo se borra');
--- Una mano ganadora que termina cuando el tope ya se llenó con otros juegos: no suma y lo avisa (al_tope)
-delete from public.mis_puntos where employee_id = :mesera and motivo like 'juego:%';
+-- Un empate devuelve el punto de la jugada (no es premio: sin confeti en la tablet)
 set role authenticated;
 select public.jgo_bj_empezar(:mesera, '5555') as bj3 \gset
 reset role;
 update public.jgo_partidas set estado = 'jugando', premio = 0, mazo = '["2♣", "3♣"]'::jsonb,
-  resultado = '{"jugador": ["10♠", "10♥"], "crupier": ["10♦", "7♣"]}'::jsonb where id = (:'bj3'::jsonb ->> 'id')::bigint;
-delete from public.mis_puntos where employee_id = :mesera and motivo like 'juego:%';   -- por si el reparto ya pagó algo
-insert into public.mis_puntos (employee_id, delta, motivo) values (:mesera, 3, 'juego:prueba');
+  resultado = '{"jugador": ["10♠", "7♥"], "crupier": ["10♦", "7♣"]}'::jsonb where id = (:'bj3'::jsonb ->> 'id')::bigint;
+select public.mis_saldo(:mesera) as s0 \gset
 set role authenticated;
 select public.jgo_bj_accion(:mesera, '5555', (:'bj3'::jsonb ->> 'id')::bigint, 'plantarse') as bj4 \gset
 reset role;
-select prueba.ok(:'bj4'::jsonb ->> 'estado' = 'gano' and (:'bj4'::jsonb ->> 'premio')::int = 0 and (:'bj4'::jsonb ->> 'al_tope')::boolean
-  and :'bj4'::jsonb ->> 'mensaje' = 'Ganaste (ya llegaste al tope de hoy)' and public.jgo_ganado_hoy(:mesera) = 3,
-  'si el tope se llenó mientras la mano seguía abierta, ganar no suma y se avisa');
+select prueba.ok(:'bj4'::jsonb ->> 'estado' = 'empate' and (:'bj4'::jsonb ->> 'premio')::int = 0 and :'bj4'::jsonb ->> 'mensaje' = 'Empate: vuelve tu punto'
+  and public.mis_saldo(:mesera) = :s0 + 1 and (:'bj4'::jsonb ->> 'puntos_jugando')::int = :s0 and (:'bj4'::jsonb ->> 'puntos')::int = :s0 + 1,
+  'el empate del blackjack devuelve el punto de la jugada');
+-- Ganar paga 1 punto aunque ya haya ganado mucho jugando hoy (antes, el tope del día lo cortaba)
+insert into public.mis_puntos (employee_id, delta, motivo) values (:mesera, 10, 'juego:prueba');
+set role authenticated;
+select public.jgo_bj_empezar(:mesera, '5555') as bj5 \gset
+reset role;
+update public.jgo_partidas set estado = 'jugando', premio = 0, mazo = '["2♣", "3♣"]'::jsonb,
+  resultado = '{"jugador": ["10♠", "10♥"], "crupier": ["10♦", "7♣"]}'::jsonb where id = (:'bj5'::jsonb ->> 'id')::bigint;
+select public.mis_saldo(:mesera) as s1 \gset
+set role authenticated;
+select public.jgo_bj_accion(:mesera, '5555', (:'bj5'::jsonb ->> 'id')::bigint, 'plantarse') as bj6 \gset
+reset role;
+select prueba.ok(:'bj6'::jsonb ->> 'estado' = 'gano' and (:'bj6'::jsonb ->> 'premio')::int = 1 and public.mis_saldo(:mesera) = :s1 + 1
+  and :'bj6'::jsonb ->> 'mensaje' = '¡Le ganaste al crupier! +1 punto' and not (:'bj6'::jsonb ? 'al_tope'),
+  'sin tope por día: ganar al blackjack paga 1 punto aunque ya haya ganado mucho jugando hoy');
 delete from public.mis_puntos where employee_id = :mesera and motivo like 'juego:%';
 
 -- 7) Al cerrar la caja se dan las misiones del final del día (aquí: sin anulaciones)
