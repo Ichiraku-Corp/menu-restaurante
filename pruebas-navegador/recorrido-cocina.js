@@ -38,6 +38,15 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     await cocina.fill("#email", "t@e.test"); await cocina.fill("#password", "x"); await cocina.click("#login button");
     await cocina.waitForSelector(".card", { timeout: 5000 });
     ok(/bien doradas/.test(await cocina.textContent("#board")), "la comanda llega a cocina con su nota");
+    // Una comanda que pasa a rojo (20 min) suena una vez con «demora» (paleta del 5/12); sin repetirse cada segundo
+    await cocina.evaluate(() => { window.__son = []; const t = SON.tocar; SON.tocar = function (n, o) { window.__son.push(n); return t(n, o); }; });
+    // (el primer segundo después de dibujar toma como base las que ya estaban en rojo: esas no suenan)
+    await cocina.click("#sound"); await cocina.waitForTimeout(1300);
+    await cocina.evaluate(() => { window.__son = []; document.querySelector(".card [data-since]").dataset.since = new Date(Date.now() - 21 * 60000).toISOString(); });
+    await cocina.waitForTimeout(2300);
+    const dem = await cocina.evaluate(() => ({ son: window.__son.filter((n) => n === "demora").length, roja: !!document.querySelector(".card.bad") }));
+    ok(dem.son === 1, "una comanda que pasa a rojo suena una vez («demora»), no cada segundo (" + JSON.stringify(dem) + ")");
+    await cocina.click("#sound"); await cocina.waitForTimeout(150);
     ok(/\d+:\d\d/.test(await cocina.textContent(".card .t")), "la comanda muestra su tiempo");
     await cocina.click(".card .item"); await cocina.waitForTimeout(300);
     ok(await cocina.locator(".card").count() === 0, "al tocar el plato sale de la pantalla");

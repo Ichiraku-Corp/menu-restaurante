@@ -12,6 +12,7 @@
   var STATION = 0, SAVED = 0, seq = 0, applied = 0;
   try { SAVED = STATION = Number(localStorage.getItem("comandas-estacion")) || 0; } catch (e) { /* sin almacenamiento: todas */ }
   function setStation(id) {
+    demoras = null;   // las tarjetas de la otra estación que ya estaban en rojo no suenan al cambiar
     STATION = SAVED = id || 0; known = {}; first = true;
     try { if (STATION) localStorage.setItem("comandas-estacion", String(STATION)); else localStorage.removeItem("comandas-estacion"); } catch (e) { /* sigue igual */ }
     load();
@@ -118,6 +119,20 @@
       el.textContent = mmss(s);
       card.classList.toggle("warn", m >= WARN_MIN && m < BAD_MIN); card.classList.toggle("bad", m >= BAD_MIN);
     });
+    avisaDemoras();
+  }
+  // Una comanda que pasa a rojo (20 min) suena una vez, con dos golpes graves distintos de «llegó comanda» (paleta del 5/12,
+  // «demora»). Las que ya estaban en rojo al abrir la pantalla o al cambiar de estación no suenan.
+  var demoras = null;
+  function avisaDemoras() {
+    if (!data) return;
+    var ahora = {}, nueva = false;
+    document.querySelectorAll(".card.bad[data-order]").forEach(function (c) {
+      var t = c.querySelector("[data-since]"), k = c.dataset.order + "|" + (t ? t.dataset.since : "");
+      ahora[k] = 1; if (demoras && !demoras[k]) nueva = true;
+    });
+    demoras = ahora;
+    if (nueva && soundOn && window.SON) SON.tocar("demora");
   }
 
   // ---------------------------------------------------------------- Marcar listo / deshacer
