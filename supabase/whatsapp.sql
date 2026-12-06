@@ -843,6 +843,20 @@ begin
   return jsonb_build_object('id', oid, 'ventana_hasta', cv.last_in_at + interval '24 hours');
 end $$;
 
+-- ---------------------------------------------------------------- Perfil del WhatsApp
+-- Foto y «Info» del perfil (Edgar, 6/12: «una foto de perfil con la foto de nex»). La foto es una imagen de assets/ del
+-- sitio; la función «whatsapp» la sube a Meta cuando se le pide «perfil» y anota en perfil_aplicado lo que quedó puesto,
+-- para no subir dos veces lo mismo.
+alter table public.wa_settings add column if not exists perfil_foto text not null default '';
+alter table public.wa_settings add column if not exists perfil_info text not null default '';
+alter table public.wa_settings add column if not exists perfil_aplicado jsonb not null default '{}'::jsonb;
+create or replace function public.wa_perfil() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('foto', perfil_foto, 'info', perfil_info, 'aplicado', perfil_aplicado) from public.wa_settings where id = 1 $$;
+create or replace function public.wa_perfil_hecho(p_aplicado jsonb) returns void
+language sql security definer set search_path = public as $$
+  update public.wa_settings set perfil_aplicado = coalesce(p_aplicado, '{}'::jsonb) where id = 1 $$;
+
 -- ---------------------------------------------------------------- Permisos de las funciones
 do $$
 declare f text;
@@ -858,7 +872,7 @@ begin
                            'wa_order_submit(bigint)', 'wa_reservation_create(bigint, text, integer, timestamptz, text, text)',
                            'wa_outbox_next(integer)', 'wa_outbox_done(bigint, boolean, text, text)',
                            'wa_set_step(bigint, text, jsonb)', 'wa_state(bigint)', 'wa_handoff(bigint)', 'wa_order_cancel(bigint)',
-                           'wa_zone_search(text)', 'wa_es_dueno(bigint)'] loop
+                           'wa_zone_search(text)', 'wa_es_dueno(bigint)', 'wa_perfil()', 'wa_perfil_hecho(jsonb)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

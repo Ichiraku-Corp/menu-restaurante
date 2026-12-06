@@ -8,6 +8,8 @@
 // Cualquiera puede pedir «enviar la cola» ({"action": "flush"}): no lleva datos ni devuelve nada de nadie, solo hace
 // salir lo que ya está en wa_outbox (lo dejan la caja, el bot y la conversación del dueño con Claude), como la función
 // «correo». La base la pide al dejar un mensaje para el dueño (wa_avisar). Ver las capturas de pago pide sesión de caja.
+// «perfil» ({"action": "perfil"}) pone en el WhatsApp la foto y la «Info» que dice la base (wa_settings): también sin sesión,
+// porque solo aplica lo que ya guardó alguien autorizado, y la foto solo puede salir del propio sitio (assets/…).
 //
 // Precios, agotados, mínimos y reglas viven en la base de datos (supabase/whatsapp.sql): aquí solo se conversa.
 //
@@ -479,6 +481,42 @@ export async function flushOutbox(db: Db, wa: Wa): Promise<{ sent: number; faile
   return { sent, failed };
 }
 
+// ---------------------------------------------------------------- Perfil del WhatsApp (foto e «Info»)
+export const SITIO = "https://ichiraku-corp.github.io/menu-restaurante/";
+const APP_META = "1677345090710756";   // la app «Ichiraku» de Meta (no es secreto; WHATSAPP_APP_ID la cambia)
+export async function aplicarPerfil(db: Db, env: Record<string, string>, f: typeof fetch = fetch): Promise<Json> {
+  const { data: p, error } = await db.rpc("wa_perfil", {});
+  if (error) throw new Error(error.message);
+  const hecho: Record<string, string> = { ...(p?.aplicado ?? {}) }, cambios: Record<string, unknown> = {};
+  const ver = env.WHATSAPP_API_VERSION || "v23.0", auth = { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` };
+  const foto = String(p?.foto ?? ""), info = String(p?.info ?? "").trim();
+  if (foto && foto !== hecho.foto) {
+    if (!/^assets\/[a-z0-9_\/-]+\.(jpe?g|png)$/i.test(foto) || foto.includes("..")) return { ok: false, error: "La foto tiene que ser una imagen de assets/ del sitio" };
+    const img = await f(SITIO + foto);
+    if (!img.ok) { await img.body?.cancel(); return { ok: false, error: `No se pudo traer la foto del sitio (${img.status})` }; }
+    const bytes = new Uint8Array(await img.arrayBuffer()), tipo = /\.png$/i.test(foto) ? "image/png" : "image/jpeg";
+    // Subida reanudable de Meta: abre la subida en la app, manda los bytes y devuelve el «handle» de la foto
+    const ses = await f(`https://graph.facebook.com/${ver}/${env.WHATSAPP_APP_ID || APP_META}/uploads?file_name=${encodeURIComponent(foto.split("/").pop() ?? "foto")}` +
+      `&file_length=${bytes.length}&file_type=${tipo}`, { method: "POST", headers: auth });
+    const sj = await ses.json().catch(() => ({}));
+    if (!ses.ok || !sj.id) return { ok: false, error: "Meta no abrió la subida: " + (sj.error?.message ?? ses.status) };
+    const up = await f(`https://graph.facebook.com/${ver}/${sj.id}`, { method: "POST", headers: { Authorization: `OAuth ${env.WHATSAPP_TOKEN}`, file_offset: "0" }, body: bytes });
+    const uj = await up.json().catch(() => ({}));
+    if (!up.ok || !uj.h) return { ok: false, error: "Meta no recibió la foto: " + (uj.error?.message ?? up.status) };
+    cambios.profile_picture_handle = uj.h;
+  }
+  if (info && info !== hecho.info) cambios.about = cut(info, 139);
+  if (!Object.keys(cambios).length) return { ok: true, nada: true };
+  const res = await f(`https://graph.facebook.com/${ver}/${env.WHATSAPP_PHONE_NUMBER_ID}/whatsapp_business_profile`, { method: "POST",
+    headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", ...cambios }) });
+  const rj = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, error: "Meta no cambió el perfil: " + (rj.error?.message ?? res.status) };
+  if (cambios.profile_picture_handle) hecho.foto = foto;
+  if (cambios.about) hecho.info = info;
+  await db.rpc("wa_perfil_hecho", { p_aplicado: hecho });
+  return { ok: true, foto: !!cambios.profile_picture_handle, info: !!cambios.about };
+}
+
 // ---------------------------------------------------------------- Cliente de la API de Meta
 export function metaClient(env: Record<string, string>): Wa {
   const url = `https://graph.facebook.com/${env.WHATSAPP_API_VERSION || "v23.0"}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
@@ -558,6 +596,8 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps?: { 
   try { body = JSON.parse(raw || "{}"); } catch { return json({ error: "JSON no válido" }, 400); }
   // Enviar la cola: sin sesión (solo hace salir lo pendiente, ver arriba)
   if (body.action === "flush") return json(await flushOutbox(db, wa));
+  // Perfil del WhatsApp: sin sesión (solo aplica lo que dice la base, ver arriba)
+  if (body.action === "perfil") return json(await aplicarPerfil(db, env, deps?.fetch ?? fetch));
 
   // Lo demás, solo con la sesión de un equipo autorizado de la caja
   let allowed = deps?.staffOk ?? false;

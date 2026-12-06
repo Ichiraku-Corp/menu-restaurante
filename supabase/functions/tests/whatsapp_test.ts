@@ -3,7 +3,7 @@
 // Ejecutar:  PGHOST=localhost PGUSER=postgres PGPASSWORD=… deno test -A supabase/functions/tests/whatsapp_test.ts
 // Sin PGHOST solo corren las pruebas que no usan base de datos.
 import postgres from "npm:postgres@3.4.7";
-import { Bot, type Db, flushOutbox, handler, hoursText, openDays, parseWebhook, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
+import { aplicarPerfil, Bot, type Db, flushOutbox, handler, hoursText, openDays, parseWebhook, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -51,6 +51,38 @@ Deno.test("enviar la cola se puede pedir sin sesión (solo hace salir lo pendien
   const rara = await handler(new Request("https://x/whatsapp", { method: "POST", body: "{no es json" }), {}, { db, wa: {} as Wa, staffOk: false });
   eq(rara.status, 400, "un cuerpo que no es JSON se rechaza");
   await rara.body?.cancel();
+});
+
+Deno.test("perfil del WhatsApp: sube la foto del sitio a Meta y la pone; no repite lo ya puesto ni trae fotos de otro lado", async () => {
+  let estado: Record<string, unknown> = { foto: "assets/nex/perfil-whatsapp.jpg", info: "Nex · supervisora", aplicado: {} };
+  const guardado: unknown[] = [];
+  const db: Db = { rpc: (fn: string, a?: Record<string, unknown>) => {
+    if (fn === "wa_perfil") return Promise.resolve({ data: estado, error: null });
+    if (fn === "wa_perfil_hecho") { guardado.push(a?.p_aplicado); estado = { ...estado, aplicado: a?.p_aplicado }; }
+    return Promise.resolve({ data: null, error: null });
+  } };
+  const llamadas: { url: string; init?: RequestInit }[] = [];
+  const f = ((u: string | URL | Request, init?: RequestInit) => {
+    const url = String(u); llamadas.push({ url, init });
+    if (url === SITIO + "assets/nex/perfil-whatsapp.jpg") return Promise.resolve(new Response(new Uint8Array([1, 2, 3, 4])));
+    if (url.includes("/1677345090710756/uploads?")) return Promise.resolve(new Response(JSON.stringify({ id: "upload:abc?sig=xyz" })));
+    if (url.endsWith("/upload:abc?sig=xyz")) return Promise.resolve(new Response(JSON.stringify({ h: "2:HANDLE" })));
+    if (url.endsWith("/555/whatsapp_business_profile")) return Promise.resolve(new Response(JSON.stringify({ success: true })));
+    return Promise.resolve(new Response("{}", { status: 404 }));
+  }) as typeof fetch;
+  const env = { WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "555" };
+  eq(await aplicarPerfil(db, env, f), { ok: true, foto: true, info: true }, "sube la foto y pone la «Info»");
+  const perfil = llamadas.find((x) => x.url.endsWith("/whatsapp_business_profile"));
+  eq(JSON.parse(String(perfil?.init?.body)), { messaging_product: "whatsapp", profile_picture_handle: "2:HANDLE", about: "Nex · supervisora" }, "con el «handle» de la subida");
+  assert(llamadas.some((x) => x.url.includes("file_length=4") && x.url.includes("file_type=image/jpeg")), "la subida dice el tamaño y el tipo");
+  eq(guardado, [{ foto: "assets/nex/perfil-whatsapp.jpg", info: "Nex · supervisora" }], "anota lo que quedó puesto");
+  const n = llamadas.length;
+  eq(await aplicarPerfil(db, env, f), { ok: true, nada: true }, "si ya está puesto, no vuelve a subir nada");
+  estado = { foto: "https://otro.sitio/x.jpg", info: "", aplicado: {} };
+  eq((await aplicarPerfil(db, env, f)).ok, false, "una foto de otro sitio no se trae");
+  estado = { foto: "assets/../secreto.jpg", info: "", aplicado: {} };
+  eq((await aplicarPerfil(db, env, f)).ok, false, "ni una ruta que se sale de assets/");
+  eq(llamadas.length, n, "y en esos casos no se llama a Meta ni al sitio");
 });
 
 Deno.test("lectura del webhook: texto, botón, lista, ubicación, imagen, anuncio y estados", () => {

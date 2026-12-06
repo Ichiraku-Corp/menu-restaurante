@@ -207,8 +207,10 @@ set role authenticated;
 select public.pos_void(:sol, '8202', :i_hoy, 'Se fue el cliente') \g /dev/null
 select public.pos_void(:sol, '8202', :i_ayer, 'Se fue el cliente') \g /dev/null
 reset role;
-update public.pos_sessions set opened_at = now() - interval '30 hours' where id = :s1;   -- la caja de ayer quedó abierta
-update public.pos_orders set opened_at = now() - interval '29 hours' where id = :o_ayer;
+-- La caja y el pedido «de ayer» van dentro del turno anterior a cualquier hora que se corra la prueba (con «hace 30 y 29 horas»,
+-- entre las 11:00 y las 12:00 de Caracas la caja caía antes de las 6 a. m. y el pedido después: quedaban en turnos distintos)
+update public.pos_sessions set opened_at = public.pos_turno_desde(public.pos_dia_turno(now()) - 1) + interval '1 hour' where id = :s1;   -- la caja de ayer quedó abierta
+update public.pos_orders set opened_at = public.pos_turno_desde(public.pos_dia_turno(now()) - 1) + interval '2 hours' where id = :o_ayer;
 set role authenticated;
 select coalesce(prueba.d3_intentar(format('select public.pos_tab_pay(%s, %L, %s, %L, %L)', :sol, '8202', :mei, '[{"method":"efectivo_usd","amount":5}]', 'Caja')), '') as d4_abono \gset
 select coalesce(prueba.d3_intentar(format('select public.pos_cash_out(%s, %L, %L, %s, %L)', :sol, '8202', 'efectivo_usd', 20, 'Pago delivery semanal')), '') as d4_salida \gset
