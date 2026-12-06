@@ -4,7 +4,8 @@
 \set QUIET 1
 begin;
 update public.gestion_settings set iva_pct = 16 where id = 1;
-select (now() at time zone 'America/Caracas')::date - 1 as ayer \gset
+-- «ayer» es el día de turno anterior, como el panel (de madrugada, el turno de hoy todavía es el de ayer: auditoría A6)
+select public.pos_dia_turno(now()) - 1 as ayer \gset
 -- Ayer, el mismo día de la semana del año pasado (364 días antes) y otro día de la semana
 insert into public.daily_sales (sale_date, total, service_amount, by_method, tickets, source) values
   (:'ayer', 232, 20, '{"debito": 150, "pago_movil": 50, "efectivo": 32, "nota": "x"}', 4, 'pos'),

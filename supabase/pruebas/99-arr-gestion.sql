@@ -144,7 +144,7 @@ select public.pos_cash_close(:caja, '1111', prueba.conteo(jsonb_build_object('ef
 reset role;
 select prueba.ok(:'st' = 'cerrada' and (select stock_qty from public.ingredients where id = :refresco) = 7
   and exists (select 1 from public.inventory_movements where ingredient_id = :refresco and kind = 'conteo' and employee_id = :caja)
-  and (select source from public.daily_sales where sale_date = :'hoy') = 'pos',
+  and (select source from public.daily_sales where sale_date = public.pos_dia_turno(now())) = 'pos',   -- día de turno (de madrugada, el de ayer)
   'la caja se cierra desde un equipo con la cuenta «cajero» (antes: «Sin permiso»), con el conteo de afuera y las ventas del día');
 insert into public.pos_sessions (opened_by, opening_usd, opening_bs) values (:caja, 0, 0) returning id as s2 \gset
 set local role authenticated;

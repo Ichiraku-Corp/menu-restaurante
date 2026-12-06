@@ -67,8 +67,8 @@ select prueba.ok((select (expected ->> 'yummy')::numeric from public.pos_session
       = (select coalesce(sum(amount), 0) from public.pos_payments where session_id = :ses and method = 'efectivo_usd'),
   'Yummy queda aparte: no se suma al efectivo esperado en la gaveta');
 -- Ventas del día en Gestión: Yummy con su propia línea
-select public.pos_sync_day((now() at time zone 'America/Caracas')::date);
-select prueba.ok((select (by_method ->> 'yummy')::numeric from public.daily_sales where sale_date = (now() at time zone 'America/Caracas')::date) >= round(:t1::numeric, 2),
+select public.pos_sync_day(public.pos_dia_turno(now()));   -- el día de turno (de madrugada, el de ayer: auditoría A6)
+select prueba.ok((select (by_method ->> 'yummy')::numeric from public.daily_sales where sale_date = public.pos_dia_turno(now())) >= round(:t1::numeric, 2),
   'en las ventas del día Yummy tiene su propia línea (para el total del mes en Gestión)');
 select set_config('request.jwt.claims', '', false);
 rollback;

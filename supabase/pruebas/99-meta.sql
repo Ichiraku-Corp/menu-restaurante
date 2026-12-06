@@ -1,15 +1,16 @@
 -- Meta del día: promedio del mismo día de la semana (8 semanas, solo días con ventas) contra lo cobrado hoy
 \set ON_ERROR_STOP 1
 \set QUIET 1
+-- «hoy» es el día de turno, como la meta (de madrugada sigue siendo el de ayer: auditoría A6)
 select (select id from public.employees where name = 'Cajera Prueba') caja, (select id from public.employees where name = 'Mesera Prueba') mesera,
-       (now() at time zone 'America/Caracas')::date hoy \gset
+       public.pos_dia_turno(now()) hoy \gset
 -- Mismo día de la semana: hace 1, 2, 4 semanas (400, 500, 600) y uno cerrado (0); otro día y uno de hace 9 semanas no cuentan
 insert into public.daily_sales (sale_date, total, source) values
   (:'hoy'::date - 7, 400, 'prueba'), (:'hoy'::date - 14, 500, 'prueba'), (:'hoy'::date - 21, 0, 'prueba'), (:'hoy'::date - 28, 600, 'prueba'),
   (:'hoy'::date - 1, 9999, 'prueba'), (:'hoy'::date - 63, 10000, 'prueba')
 on conflict (sale_date) do update set total = excluded.total, source = excluded.source;
 select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) as vendido from public.pos_orders o cross join lateral public.pos_totals(o.id) t
- where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date = :'hoy'::date \gset
+ where o.status = 'cobrada' and o.closed_at >= public.pos_turno_desde(:'hoy'::date) and o.closed_at < public.pos_turno_desde(:'hoy'::date + 1) \gset
 
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);

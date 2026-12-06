@@ -1,16 +1,17 @@
 -- Resumen del mes para el contador: ventas por día (POS y Syth), cobros por método, gastos y nómina pagada
 \set ON_ERROR_STOP 1
 \set QUIET 1
+-- «hoy» es el día de turno, como el Excel (de madrugada, el de ayer: auditoría A6)
 select (select id from public.employees where name = 'Cajera Prueba') caja, (select id from public.employees where name = 'Mesera Prueba') mesera,
-       (now() at time zone 'America/Caracas')::date hoy \gset
+       public.pos_dia_turno(now()) hoy \gset
 select date_trunc('month', :'hoy'::date)::date m0, date_trunc('month', :'hoy'::date)::date + case when extract(day from :'hoy'::date) >= 16 then 15 else 0 end q0 \gset
 select case when :'hoy'::date = :'m0'::date then :'m0'::date + 1 else :'m0'::date end dsyth \gset
 -- Lo esperado de hoy, calculado aparte
 select coalesce(sum(t.subtotal - t.discount), 0) ventas, coalesce(sum(t.service), 0) serv, count(*) n
   from public.pos_orders o cross join lateral public.pos_totals(o.id) t
- where o.status = 'cobrada' and (o.closed_at at time zone 'America/Caracas')::date = :'hoy'::date \gset
+ where o.status = 'cobrada' and o.closed_at >= public.pos_turno_desde(:'hoy'::date) and o.closed_at < public.pos_turno_desde(:'hoy'::date + 1) \gset
 select coalesce(sum(p.amount_ref), 0) cobrado from public.pos_payments p join public.pos_orders o on o.id = p.order_id
- where o.status = 'cobrada' and not p.is_tip and (o.closed_at at time zone 'America/Caracas')::date = :'hoy'::date \gset
+ where o.status = 'cobrada' and not p.is_tip and o.closed_at >= public.pos_turno_desde(:'hoy'::date) and o.closed_at < public.pos_turno_desde(:'hoy'::date + 1) \gset
 -- Un día de Syth, gastos (fijo, del mes y del mes pasado), una salida de caja con foto y un pago de nómina
 insert into public.daily_sales (sale_date, total, service_amount, source) values (:'dsyth', 812.4, 60.1, 'syth')
   on conflict (sale_date) do update set total = excluded.total, service_amount = excluded.service_amount, source = excluded.source;

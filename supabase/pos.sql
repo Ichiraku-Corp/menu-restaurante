@@ -589,14 +589,17 @@ language sql immutable as $$
   from (select least(greatest(coalesce(w, 48), 1), 200) as w) a
 $$;
 
--- Siguiente número de orden del día (hora de Caracas).
+-- Siguiente número de orden del día de turno (desde las 6 a. m. de Caracas, como el cierre y los reportes; D6): pasada la
+-- medianoche sigue la numeración de la noche en vez de volver a 1 (pendientes del 5/12: un pedido de las 00:05 salía
+-- «ORDEN #1» y en la pantalla de pedidos listos podía cruzarse con otro de la misma noche).
 create or replace function public.pos_next_number() returns int
 language plpgsql volatile security definer set search_path = public as $$
+declare d date := public.pos_dia_turno(now());
 begin
   -- Dos pedidos abiertos a la vez no se llevan el mismo número (es el que el cliente busca en la pantalla de pedidos listos)
   perform pg_advisory_xact_lock(hashtext('pos_next_number'));
   return (select coalesce(max(day_number), 0) + 1 from public.pos_orders
-          where (opened_at at time zone 'America/Caracas')::date = (now() at time zone 'America/Caracas')::date);
+          where opened_at >= public.pos_turno_desde(d) and opened_at < public.pos_turno_desde(d + 1));
 end $$;
 
 -- ---------------------------------------------------------------- Mejores vendedores (incentivos)

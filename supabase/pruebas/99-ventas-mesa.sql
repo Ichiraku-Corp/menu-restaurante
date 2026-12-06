@@ -36,8 +36,8 @@ reset role;
 select prueba.ok((select coalesce(sum(monto), 0) from public.mis_items_rango(:mei, :'dia_turno', :'dia_turno')) = 10.50,
   'la mesa de Mei cuenta entera para ella: Ref 10,50, aunque Nami anotó el refresco');
 select prueba.ok(not exists (select 1 from public.mis_items_rango(:nami, :'dia_turno', :'dia_turno')), 'a Nami no se le cuenta lo que anotó en la mesa de Mei');
-select prueba.ok((select (x ->> 'sales')::numeric from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) x where (x ->> 'id')::bigint = :mei) = 10.50
-  and not exists (select 1 from jsonb_array_elements(public.pos_ranking(:'hoy', :'hoy')) x where (x ->> 'id')::bigint = :nami),
+select prueba.ok((select (x ->> 'sales')::numeric from jsonb_array_elements(public.pos_ranking(:'dia_turno', :'dia_turno')) x where (x ->> 'id')::bigint = :mei) = 10.50
+  and not exists (select 1 from jsonb_array_elements(public.pos_ranking(:'dia_turno', :'dia_turno')) x where (x ->> 'id')::bigint = :nami),
   'en los Tops y en los mejores vendedores del cierre la mesa también es de Mei');
 
 -- 2) Nami abre una mesa para la clienta de Mei y se la pasa; Mei no puede quitársela, y no se pasa a quien ya no trabaja

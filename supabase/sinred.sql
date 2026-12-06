@@ -71,7 +71,7 @@ begin
   if not exists (select 1 from public.employees where id = emp) then emp := null; end if;
   -- El número del día de un pedido nuevo es el de la fecha en que se mandó a cocina (un corte que pasa la medianoche no
   -- repite el número de hoy); mismo candado que pos_next_number
-  dia := (at at time zone 'America/Caracas')::date;
+  dia := public.pos_dia_turno(at);   -- el número de orden sigue el día de turno, como pos_next_number
 
   -- 1) ¿A qué pedido va? Uno que ya existía, uno creado antes sin internet, o uno nuevo.
   if nullif(o ->> 'id', '') is not null then
@@ -89,7 +89,7 @@ begin
       perform pg_advisory_xact_lock(hashtext('pos_next_number'));
       insert into public.pos_orders (kind, table_id, service_pct, opened_by, opened_at, day_number)
       values ('mesa', (o ->> 'table_id')::bigint, coalesce(svc, 10), emp, at,
-              (select coalesce(max(x.day_number), 0) + 1 from public.pos_orders x where (x.opened_at at time zone 'America/Caracas')::date = dia)) returning id into oid;
+              (select coalesce(max(x.day_number), 0) + 1 from public.pos_orders x where x.opened_at >= public.pos_turno_desde(dia) and x.opened_at < public.pos_turno_desde(dia + 1))) returning id into oid;
     end if;
   end if;
   if oid is null then
@@ -101,7 +101,7 @@ begin
             left(coalesce(o ->> 'phone', ''), 30), left(coalesce(o ->> 'address', ''), 200),
             case when o ->> 'kind' = 'delivery' and coalesce(o ->> 'delivery_fee', '') ~ '^[0-9]+(\.[0-9]+)?$' then least((o ->> 'delivery_fee')::numeric, 100) else 0 end,
             case when o ->> 'kind' = 'delivery' and o ->> 'channel' = 'yummy' then 'yummy' else 'propio' end,
-            0, emp, at, (select coalesce(max(x.day_number), 0) + 1 from public.pos_orders x where (x.opened_at at time zone 'America/Caracas')::date = dia)) returning id into oid;
+            0, emp, at, (select coalesce(max(x.day_number), 0) + 1 from public.pos_orders x where x.opened_at >= public.pos_turno_desde(dia) and x.opened_at < public.pos_turno_desde(dia + 1))) returning id into oid;
   end if;
 
   if exists (select 1 from public.pos_items where order_id = oid and envio = uid) then

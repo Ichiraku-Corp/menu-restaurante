@@ -7,6 +7,7 @@
 --      transacción) vuelve a medir de verdad
 --   P3 (H6) Rendimiento del mes: las ventas por persona van por día de turno y con la regla de «Mis ventas» y los Tops (lo
 --      cobrado a las 00:30 del día 1 es del mes anterior; su propia comida «a cuenta» no cuenta)
+--   P4 el número de orden («ORDEN #») sigue el día de turno: pasada la medianoche no vuelve a 1, con o sin internet
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
@@ -87,6 +88,24 @@ select (select (x ->> 'sales')::numeric from jsonb_array_elements(public.perf_mo
 reset role;
 \echo P3 · mayo :mayo · junio :junio
 select prueba.ok(:mayo = 30 and :junio = 40, 'P3 Rendimiento del mes: ventas por día de turno y con la regla de «Mis ventas» (mayo ' || :mayo || ' = 10 + 20 de las 00:30; junio ' || :junio || '; su comida a cuenta no cuenta)');
+
+-- ============================================================================ P4
+insert into public.staff (email, role) values ('puente@prueba.test', 'impresora') on conflict do nothing;
+select public.pos_turno_desde(public.pos_dia_turno(now())) as t0 \gset
+insert into public.pos_orders (kind, label, status, opened_by, opened_at, day_number) values
+  ('llevar', 'Zoe', 'anulada', :luz, :'t0'::timestamptz + interval '1 minute', 900),
+  ('llevar', 'Zoe', 'anulada', :luz, :'t0'::timestamptz - interval '1 minute', 5000);
+select prueba.ok(public.pos_next_number() = 901, 'P4 el siguiente número de orden cuenta todo el día de turno (desde las 6 a. m.), no el de ayer');
+insert into public.pos_orders (kind, label, status, opened_by, opened_at, day_number)
+  values ('llevar', 'Kai', 'anulada', :luz, timestamp '2026-07-10 23:30' at time zone 'America/Caracas', 77);   -- (en el pasado: el puente no acepta horas futuras)
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false) is null;
+select (public.pos_offline_sync(jsonb_build_object('uuid', 'pend-num-0010', 'at', timestamp '2026-07-11 00:10' at time zone 'America/Caracas', 'device', 'Tablet',
+  'emp', :luz, 'pin', '7301', 'order', jsonb_build_object('tmp', 'sr-pend-0010', 'kind', 'llevar', 'label', 'Rin'),
+  'items', jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'name', 'Teuchi', 'qty', 1)))) ->> 'order_id')::bigint as onoche \gset
+reset role;
+select prueba.ok((select day_number from public.pos_orders where id = :onoche) = 78,
+  'P4 sin internet, un pedido de las 00:10 sigue la numeración de esa noche (78), no vuelve a 1');
 
 select set_config('request.jwt.claims', '', false) is null;
 rollback;

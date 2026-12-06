@@ -125,7 +125,7 @@ select prueba.ok(exists (select 1 from jsonb_array_elements(public.pos_session_r
   'el reporte del cierre (correo) trae los premios aparte y no los cuenta como pedidos');
 select public.pos_sync_day(:'hoy');
 select prueba.ok((select tickets from public.daily_sales where sale_date = :'hoy') = (select count(*) from public.pos_orders where status = 'cobrada' and not premio
-                  and (closed_at at time zone 'America/Caracas')::date = :'hoy'),
+                  and closed_at >= public.pos_turno_desde(:'hoy') and closed_at < public.pos_turno_desde(:'hoy'::date + 1)),   -- por día de turno (A6)
   'en las ventas del día el premio no cuenta como ticket (no baja el ticket promedio)');
 -- Con la caja cerrada no se compra (el premio tiene que quedar en el registro de una caja)
 -- (la caja se marca cerrada sin disparar los triggers: las misiones del cierre se prueban en el punto 7)

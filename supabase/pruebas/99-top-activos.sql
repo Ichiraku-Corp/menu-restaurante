@@ -3,7 +3,8 @@
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
-select (now() at time zone 'America/Caracas')::date as hoy \gset
+-- «hoy» es el día de turno, como los Tops (de madrugada, el de ayer: auditoría A6)
+select public.pos_dia_turno(now()) as hoy \gset
 insert into public.employees (name, job_title) values ('Baja Prueba', 'Maid') returning id as baja \gset
 -- La mesa es de quien la abre (3/12): toda la mesa cuenta para ella
 insert into public.pos_orders (label, status, closed_at, opened_by) values ('Top activos', 'cobrada', now(), :baja) returning id as o \gset
