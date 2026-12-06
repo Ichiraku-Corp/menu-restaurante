@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1UvXm+b4vh6HFdSlbCuXh3LoVPw2LI9A7AwRFQ1TOEA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-4V8IIJTcj7i1veV+2uj+11T3E9CDVemUcSfMpVEUjH8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -3470,7 +3470,7 @@
         aviso = '<div class="cmp-aviso"><b>' + (l.cambio_pct > 0 ? "Sube " : "Baja ") + nf3.format(Math.abs(l.cambio_pct)) + " %</b> (más del " + nf3.format(p.limite_pct) + " %)." +
           (pierden.length ? " Pierden margen: " + pierden.slice(0, 4).map(function (x) { return esc(x.plato + (x.tamano ? " " + x.tamano : "")) + " " + nf3.format(x.margen_antes) + " % → " + nf3.format(x.margen_despues) + " %"; }).join("; ") + (pierden.length > 4 ? " y " + (pierden.length - 4) + " más" : "") + "."
             : pl.length ? " Ningún plato pierde margen." : "") +
-          '<label class="row" style="margin-top:6px"><input type="checkbox" data-aprobar="' + i + '"' + (CMP.lineas[i] && CMP.lineas[i].aprobar ? " checked" : "") + "> Aprobar el precio nuevo ahora (si no, queda pendiente en Insumos)</label></div>";
+          '<label class="row" style="margin-top:6px;flex-wrap:nowrap;align-items:flex-start;gap:8px"><input type="checkbox" style="flex:none;width:auto;margin-top:3px" data-aprobar="' + i + '"' + (CMP.lineas[i] && CMP.lineas[i].aprobar ? " checked" : "") + "><span>Aprobar el precio nuevo ahora (si no, queda pendiente en Insumos)</span></label></div>";
       }
       return '<div class="cmp-pv">' + cab + '<span class="det">' + esc(det + precio) + "</span>" + aviso + "</div>";
     }).join("");
