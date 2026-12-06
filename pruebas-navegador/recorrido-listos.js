@@ -60,7 +60,8 @@ async function esperar(page, fn, arg, ms = 8000) { const t = Date.now(); while (
     }
     // El globo se turna cada 8 s (frases aprobadas el 29 y 30/11): después de Dango le toca a Imo y luego a Miso, cada una con su dibujo y sin tapar ningún número
     await page.setViewportSize({ width: 1280, height: 720 });
-    const turno = async (img) => { await esperar(page, (x) => document.querySelector(".maidmoto").getAttribute("src") === "assets/maids/" + x + ".webp" && !document.querySelector(".dango").classList.contains("cambia"), img, 20000);
+    const turno = async (img) => { await esperar(page, (x) => document.querySelector(".maidmoto").getAttribute("src") === "assets/maids/" + x + ".webp" && !document.querySelector(".dango").classList.contains("cambia")
+      && document.querySelector(".maidmoto").complete && document.querySelector(".maidmoto").naturalWidth > 0, img, 20000);   // (con su dibujo ya cargado: con la máquina ocupada tardaba)
       return page.evaluate(() => { const i = document.querySelector(".maidmoto"), b = document.getElementById("readyBub").getBoundingClientRect(), m = i.getBoundingClientRect();
         const choca = (a, c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top;
         return { texto: document.getElementById("readyBub").textContent, cargada: i.complete && i.naturalWidth > 0,
