@@ -4,7 +4,7 @@
 //  · Cada 2 segundos pide a Supabase los trabajos de impresión pendientes (comandas,
 //    precuentas, recibos, cierres) y los manda a la impresora que toca por la red
 //    (ESC/POS, puerto 9100).
-//  · Cada 30 minutos lee la tasa del euro del BCV y la guarda para la caja.
+//  · Cada 30 minutos lee la tasa del euro del BCV y la guarda para la caja (y la del dólar, para las facturas de compra en Bs).
 //  · Si hay cámaras en config.json: cuando Nex (o el dueño) pide una foto, la toma del grabador
 //    de la red del local y la sube al bucket privado «camaras» (la clave del grabador nunca sale de aquí).
 //
@@ -547,6 +547,11 @@ function parseBcv(html) {
   if (!m) throw new Error("No encontré la tasa del euro en la página del BCV");
   const rate = Number(m[1].replace(/\./g, "").replace(",", "."));
   if (!(rate > 0)) throw new Error("Tasa del BCV no válida: " + m[1]);
+  // El dólar (para pasar a Ref las facturas de compra en bolívares): si no aparece, sigue solo con el euro
+  const u = html.match(/id=["']dolar["'][\s\S]{0,800}?<strong[^>]*>\s*([\d.,]+)\s*<\/strong>/i)
+    || html.match(/>\s*USD\s*<[\s\S]{0,500}?<strong[^>]*>\s*([\d.,]+)\s*<\/strong>/i);
+  const usdN = u ? Number(u[1].replace(/\./g, "").replace(",", ".")) : NaN;
+  const usd = usdN > 0 ? usdN : null;
   let date = null;
   const d1 = html.match(/Fecha Valor[\s\S]{0,300}?content="(\d{4}-\d{2}-\d{2})/i);
   if (d1) date = d1[1];
@@ -554,7 +559,7 @@ function parseBcv(html) {
     const d2 = html.match(/Fecha Valor:?[\s\S]{0,200}?(\d{1,2})\s+(\w+)\s+(\d{4})/i);
     if (d2 && MES[d2[2].toLowerCase()]) date = `${d2[3]}-${String(MES[d2[2].toLowerCase()]).padStart(2, "0")}-${d2[1].padStart(2, "0")}`;
   }
-  return { rate, date };
+  return { rate, usd, date };
 }
 let lastRate = "";
 // Fecha en Caracas (UTC-4) y siguiente día hábil (el BCV publica en la tarde la tasa del próximo día hábil)
@@ -607,19 +612,23 @@ async function rateFromBcv() {
   try { return parseBcv(html); }
   catch (e) { try { fs.writeFileSync(path.join(DIR, "bcv-pagina.html"), html); } catch (e2) { /* nada */ } throw new Error(e.message + " (copia guardada en bcv-pagina.html)"); }
 }
-// Fuente 2 (respaldo): DolarAPI, que copia el euro oficial del BCV
+// Fuente 2 (respaldo): DolarAPI, que copia el euro y el dólar oficiales del BCV
 async function rateFromDolarApi() {
-  const r = await fetch("https://ve.dolarapi.com/v1/euros/oficial", { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30000) });
+  const [r, rd] = await Promise.all(["euros", "dolares"].map((x) =>
+    fetch(`https://ve.dolarapi.com/v1/${x}/oficial`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30000) }).catch(() => null)));
+  if (!r) throw new Error("no respondió");
   if (!r.ok) throw new Error("respondió " + r.status);
   const j = await r.json();
   const rate = Number(j.promedio || j.venta || j.compra);
   if (!(rate > 0)) throw new Error("sin tasa en la respuesta");
+  let usd = null;
+  if (rd && rd.ok) { const jd = await rd.json().catch(() => ({})); const n = Number(jd.promedio || jd.venta || jd.compra); if (n > 0) usd = Math.round(n * 10000) / 10000; }
   // Si se actualizó después de las 3 p. m. (hora de Caracas) es la tasa publicada para el próximo día hábil
   let date = null;
   const t = Date.parse(j.fechaActualizacion);
   if (t) { const day = ccsDate(t), hour = new Date(t - 4 * 3600e3).getUTCHours(), dow = new Date(day + "T12:00:00Z").getUTCDay();
     date = hour >= 15 || dow === 0 || dow === 6 ? nextBusinessDay(day) : day; }
-  return { rate: Math.round(rate * 10000) / 10000, date };
+  return { rate: Math.round(rate * 10000) / 10000, usd, date };
 }
 function errText(e) { return e.cause ? e.cause.code || e.cause.message : e.name === "TimeoutError" ? "no respondió a tiempo" : e.code || e.message; }
 let rateTimer = null;
@@ -629,10 +638,14 @@ async function updateRate() {
   let ok = false; const fails = [];
   for (const [name, fn] of [["BCV", rateFromBcv], ["DolarAPI", rateFromDolarApi]]) {
     try {
-      const { rate, date } = await fn();
-      await rpc("pos_set_rate", { p_rate: rate, p_source: name === "BCV" ? "bcv" : "bcv-dolarapi", p_date: date });
-      const key = rate + "|" + date;
-      if (key !== lastRate) log(`Tasa euro BCV: ${rate} Bs (fecha valor ${date || "hoy"}, leída de ${name})`);
+      const { rate, usd, date } = await fn();
+      const args = { p_rate: rate, p_source: name === "BCV" ? "bcv" : "bcv-dolarapi", p_date: date };
+      // Con el dólar; si la base todavía no lo recibe (versión anterior), se guarda solo el euro
+      let conUsd = !!usd;
+      if (conUsd) { try { await rpc("pos_set_rate", { ...args, p_usd: usd }); } catch (e) { conUsd = false; await rpc("pos_set_rate", args); } }
+      else await rpc("pos_set_rate", args);
+      const key = rate + "|" + (conUsd ? usd : "") + "|" + date;
+      if (key !== lastRate) log(`Tasa euro BCV: ${rate} Bs${conUsd ? ` · dólar ${usd} Bs` : ""} (fecha valor ${date || "hoy"}, leída de ${name})`);
       lastRate = key; ok = true; break;
     } catch (e) { fails.push(`${name}: ${errText(e)}`); }
   }
@@ -737,7 +750,7 @@ if (require.main === module) {
     setImmediate(async () => {
       await checkBinance(); await checkPaypal();
       for (const [n, fn] of [["BCV", rateFromBcv], ["DolarAPI", rateFromDolarApi]]) {
-        try { const x = await fn(); console.log(`Tasa ${n}: ${x.rate} (fecha valor ${x.date || "hoy"})`); } catch (e) { console.log(`Tasa ${n}: ERROR ${errText(e)}`); }
+        try { const x = await fn(); console.log(`Tasa ${n}: euro ${x.rate}${x.usd ? ` · dólar ${x.usd}` : " · sin dólar"} (fecha valor ${x.date || "hoy"})`); } catch (e) { console.log(`Tasa ${n}: ERROR ${errText(e)}`); }
       }
       console.log("Listo."); process.exit(0);
     });
