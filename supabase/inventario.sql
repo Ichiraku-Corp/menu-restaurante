@@ -208,11 +208,11 @@ begin
     delete from public.inv_compra_lineas where compra_id = cid;
     update public.inv_compras set supplier_id = sup, proveedor = left(coalesce(trim(j ->> 'proveedor'), ''), 120), rif = v_rif,
       numero = left(coalesce(trim(j ->> 'numero'), ''), 40), fecha = f, moneda = mon, tasa = v_tasa, tasa_fuente = tf,
-      leida = j, creada_por = left(coalesce(p_por, ''), 120) where id = cid;
+      leida = j, creada_por = left(coalesce(nullif(p_por, ''), auth.jwt() ->> 'email', ''), 120) where id = cid;
   else
     insert into public.inv_compras (supplier_id, proveedor, rif, numero, fecha, moneda, tasa, tasa_fuente, foto, leida, creada_por)
     values (sup, left(coalesce(trim(j ->> 'proveedor'), ''), 120), v_rif, left(coalesce(trim(j ->> 'numero'), ''), 40), f, mon, v_tasa, tf,
-            p_foto, j, left(coalesce(p_por, ''), 120))
+            p_foto, j, left(coalesce(nullif(p_por, ''), auth.jwt() ->> 'email', ''), 120))
     returning id into cid;
   end if;
   update public.inv_compras set
@@ -600,8 +600,9 @@ begin
               from (select * from public.inv_alias order by veces desc, usado_at desc limit 400) a left join public.suppliers s on s.id = a.supplier_id));
 end $$;
 
-revoke execute on function public.inv_sugerir(bigint, text), public.inv_platos_precio(bigint, numeric), public.inv_tasa_usd(date)
-  from anon, public, authenticated;
+-- Las de cálculo y las internas solo las usan las de arriba (que corren como dueño de la base): nadie más las llama
+revoke execute on function public.inv_sugerir(bigint, text), public.inv_platos_precio(bigint, numeric), public.inv_tasa_usd(date),
+  public.inv_rif(text), public.inv_norm(text), public.inv_factor_unidad(text, text) from anon, public, authenticated;
 revoke execute on function public.inv_compra_leida(text, jsonb, text), public.inv_compra_ver(bigint),
   public.inv_compra_confirmar(bigint, jsonb, boolean), public.inv_compra_descartar(bigint), public.inv_compra_anular(bigint, text),
   public.gestion_compras(integer), public.inv_catalogo_ia() from anon, public;

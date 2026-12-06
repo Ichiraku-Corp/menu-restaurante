@@ -90,7 +90,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: "Nex: herramientas sin red, con Claude y Supabase simulados"
-        run: deno test -A supabase/functions/tests/nex_test.ts supabase/functions/tests/correo_test.ts && deno check supabase/functions/correo/index.ts && deno check supabase/functions/nex/index.ts
+      - name: "Nex y la lectura de facturas: sin red, con Claude y Supabase simulados"
+        run: deno test -A supabase/functions/tests/nex_test.ts supabase/functions/tests/correo_test.ts supabase/functions/tests/factura_test.ts && deno check supabase/functions/correo/index.ts && deno check supabase/functions/nex/index.ts && deno check supabase/functions/factura/index.ts
       - name: "Seguridad de las funciones: aviso de PayPal y lo «solo dueño» de Nex"
         run: deno test -A supabase/functions/tests/seguridad_test.ts && deno check supabase/functions/paypal-ipn/index.ts
