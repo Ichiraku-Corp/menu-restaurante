@@ -48,7 +48,7 @@ function fakeDb(o: { permiso?: boolean; foto?: Uint8Array | null; guardar?: { da
       if (fn === "inv_compra_leida") return Promise.resolve({ data: o.guardar?.data ?? 41, error: o.guardar?.error ?? null });
       return Promise.resolve({ data: null, error: { message: "no simulada: " + fn } });
     },
-    storage: { from: (b: string) => ({ download: (p: string) => Promise.resolve(b === "facturas" && p === FOTO && o.foto !== null ? { data: new Blob([o.foto ?? JPG]), error: null } : { data: null, error: { message: "Object not found" } }) }) },
+    storage: { from: (b: string) => ({ download: (p: string) => Promise.resolve(b === "facturas" && p === FOTO && o.foto !== null ? { data: new Blob([new Uint8Array(o.foto ?? JPG)]), error: null } : { data: null, error: { message: "Object not found" } }) }) },
   };
   return db;
 }

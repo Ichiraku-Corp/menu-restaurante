@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-dMRguWiDeCQBB8xaaBVGCKFbZ16KE011NL9d+nNLIzU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1UvXm+b4vh6HFdSlbCuXh3LoVPw2LI9A7AwRFQ1TOEA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -82,6 +82,23 @@
   .pill.ok { background:color-mix(in srgb, var(--ok) 18%, transparent); color:var(--ok); }
   .pill.warn { background:color-mix(in srgb, var(--warn) 18%, transparent); color:var(--warn); }
   .pill.bad { background:color-mix(in srgb, var(--danger) 18%, transparent); color:var(--danger); }
+  /* Compras con factura (inventario parte 2) */
+  .cmp-l { border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:10px; background:var(--surface); }
+  .cmp-l.falta { border:2px dashed var(--accent); }
+  .cmp-cab { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px 12px; }
+  .cmp-cab .prov { grid-column:span 2; }
+  .cmp-l .grid-l { display:grid; grid-template-columns:minmax(0, 2.2fr) repeat(4, minmax(0, 1fr)); gap:8px; }
+  .cmp-l .grid-l .fct { grid-column:1 / -1; }
+  .cmp-l label { font-size:12px; }
+  .cmp-fac { font:12px ui-monospace, Menlo, monospace; color:var(--muted); letter-spacing:.02em; }
+  .cmp-aviso { background:color-mix(in srgb, var(--warn) 12%, transparent); border-radius:10px; padding:8px 10px; font-size:13px; margin-top:8px; }
+  .cmp-aviso b { color:var(--warn); }
+  .cmp-pv { border-top:1px dashed var(--line); padding:8px 0; display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:2px 10px; }
+  .cmp-pv .n { text-align:right; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .cmp-pv .det { color:var(--muted); font-size:13px; grid-column:1 / -1; }
+  .cmp-pv .cmp-aviso { grid-column:1 / -1; }
+  .cmp-tot { display:flex; justify-content:space-between; gap:10px; font-weight:900; font-size:17px; padding-top:8px; }
+  @media (max-width:640px) { .cmp-cab, .cmp-l .grid-l { grid-template-columns:repeat(2, minmax(0, 1fr)); } .cmp-l .grid-l .ins { grid-column:1 / -1; } }
   .bar { height:8px; background:var(--chip); border-radius:4px; overflow:hidden; min-width:60px; }
   .bar i { display:block; height:100%; background:var(--accent); }
   .empty { padding:24px; text-align:center; color:var(--muted); }
@@ -657,6 +674,14 @@
     <!-- Inventario -->
     <section data-panel="inventario" hidden>
       <div class="card hidden" id="invSetup"><p class="muted" style="margin:0">Para activar el <b>inventario</b>, vuelve a ejecutar <code>supabase/gestion.sql</code> en Supabase → SQL Editor.</p></div>
+      <div class="card" id="cmpCard">
+        <div class="row between"><h2 style="margin:0">Compras con factura</h2>
+          <div class="row"><button type="button" id="cmpManual">Cargar a mano</button><button type="button" class="primary" id="cmpNueva">Nueva compra con foto</button></div></div>
+        <input type="file" id="cmpFoto" accept="image/*" capture="environment" hidden>
+        <p class="muted">Toma o sube la foto de la factura: la IA la lee y tú la revisas antes de confirmar. Al confirmar sube el stock y se guarda el precio. La compra va al Excel del contador (Ganancia ya resta el costo por receta).</p>
+        <div id="cmpEstado" role="status" aria-live="polite"></div>
+        <div class="scroll" id="cmpList"><div class="empty">Cargando…</div></div>
+      </div>
       <div class="row between">
         <p class="muted" style="margin:0">Stock de cada insumo. Las ventas descuentan solas lo que usan las recetas.</p>
         <div class="row"><input type="month" id="invMonth" style="width:auto" aria-label="Mes"><button class="primary" id="addMov">+ Movimiento</button></div>
@@ -945,6 +970,13 @@
     <span class="muted" id="prepState"></span>
     <button type="button" class="primary" id="prepSave">Guardar preparación</button>
   </div>
+</dialog>
+<dialog id="cmpDlg" style="width:min(880px, calc(100vw - 24px))">
+  <div class="row between"><h2 id="cmpTitle" style="margin:0">Compra</h2><button type="button" id="cmpClose">Cerrar</button></div>
+  <div id="cmpBody"></div>
+  <p class="muted" id="cmpErr" role="alert" style="color:var(--danger)"></p>
+  <div id="cmpPrev"></div>
+  <div class="row between" style="margin-top:14px" id="cmpBtns"></div>
 </dialog>
 <div id="toast" role="status"></div>
 
@@ -1822,6 +1854,7 @@
     if (b.getAttribute("data-tab") === "historico" && S.histDays !== undefined) renderHistorico(); // los gráficos necesitan el ancho visible
     if (b.getAttribute("data-tab") === "historico") loadVentasHora();
     if (b.getAttribute("data-tab") === "gastos") loadFacturas();
+    if (b.getAttribute("data-tab") === "inventario") loadCompras();
     if (b.getAttribute("data-tab") === "avisos") loadAvisos();
     if (b.getAttribute("data-tab") === "opiniones") loadOpiniones();
     if (b.getAttribute("data-tab") === "servicio") loadMesoneros();
@@ -3228,6 +3261,256 @@
       }).join("") + "</tbody></table>" : '<div class="empty">Sin movimientos este mes.</div>';
   }
   $("invSearch").addEventListener("input", renderInventario);
+
+  // ---------------------------------------------------------------- Compras con factura (inventario parte 2)
+  // Edgar (2/12 y 6/12): la foto de la factura → la IA la lee (función «factura») → se revisa aquí y se confirma. Al confirmar
+  // sube el stock y se guarda el precio (si cambia más del % de Ajustes, se aprueba aquí mismo o queda en Insumos). La compra va
+  // solo al Excel del contador: Ganancia ya resta el costo por receta. El IGTF va a Gastos.
+  var CMP = { lista: [], c: null, lineas: [], prev: null, busy: false };
+  var EST = { borrador: ["Por revisar", "warn"], confirmada: ["Confirmada", "ok"], anulada: ["Anulada", "bad"] };
+  var MON = { Bs: "Bs", USD: "$", EUR: "€" };
+  function monTxt(m, n) { return (MON[m] || m) + " " + nf2.format(num(n)); }
+  function dmy(d) { var p = String(d || "").slice(0, 10).split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : "—"; }
+  function cmpEstado(msg, alMano) {
+    $("cmpEstado").innerHTML = msg ? '<div class="cmp-aviso" style="margin:6px 0 4px">' + esc(msg) + (alMano ? ' <button type="button" class="small" id="cmpConFoto">Cargar a mano con esta foto</button>' : "") + "</div>" : "";
+    if (alMano) $("cmpConFoto").onclick = function () { nuevaAMano(alMano); };
+  }
+  function loadCompras() {
+    if (!mfaOk) return;
+    q(sb.rpc("gestion_compras", { p_dias: 90 })).then(function (l) { CMP.lista = l || []; drawCompras(); }).catch(function (e) {
+      $("cmpList").innerHTML = '<div class="empty">' + (/gestion_compras|schema cache|function/i.test(String(e.message || e)) ? "Para usar las compras con factura, ejecuta supabase/inventario.sql en Supabase." : "No se pudo cargar: " + esc(e.message || e)) + "</div>";
+    });
+  }
+  function drawCompras() {
+    var l = CMP.lista;
+    $("cmpList").innerHTML = l.length ? '<table class="tbl"><thead><tr><th>Fecha</th><th>Proveedor</th><th class="hide-sm">Factura</th><th class="n">Total</th><th class="n">Estado</th></tr></thead><tbody>' +
+      l.map(function (c) {
+        var e = EST[c.estado] || [c.estado, ""];
+        return '<tr class="click" data-cmp="' + c.id + '"><td>' + dmy(c.fecha) + "</td><td><b>" + esc(c.proveedor || "Sin proveedor") + '</b><div class="muted">' + c.lineas + (c.lineas === 1 ? " línea" : " líneas") +
+          '</div></td><td class="hide-sm">' + esc(c.numero || "—") + '</td><td class="n">' + (c.total_ref != null ? money(c.total_ref) : c.total != null ? esc(monTxt(c.moneda, c.total)) : "—") +
+          '</td><td class="n"><span class="pill ' + e[1] + '">' + e[0] + "</span></td></tr>";
+      }).join("") + "</tbody></table>"
+      : '<div class="empty">Todavía no hay compras con factura. Toca «Nueva compra con foto» y toma la foto de la factura.</div>';
+  }
+  $("cmpList").addEventListener("click", function (e) { var tr = e.target.closest("[data-cmp]"); if (tr) abrirCompra(Number(tr.dataset.cmp)); });
+
+  // La foto: lado largo hasta 2000 px en JPG (legible para la IA y liviana), con la ruta que acepta la base (AAAA-MM/32 hex.jpg)
+  function fotoJpg(file) {
+    return new Promise(function (ok, ko) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(function (b) { if (b) ok(b); else ko(new Error("no se pudo preparar la foto")); }, "image/jpeg", 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); ko(new Error("ese archivo no es una foto que se pueda abrir")); };
+      img.src = url;
+    });
+  }
+  function rutaFactura() {
+    var d = new Date(), h = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "/" + h + ".jpg";
+  }
+  function leerConIA(ruta) {
+    return sb.functions.invoke("factura", { body: { foto: ruta } }).then(function (r) {
+      if (!r.error) return r.data;
+      var ctx = r.error.context;
+      return (ctx && typeof ctx.json === "function" ? ctx.json().catch(function () { return {}; }) : Promise.resolve({})).then(function (j) {
+        var e = new Error((j && j.error) || "la IA no pudo leer la factura"); e.dudas = j && j.dudas; throw e;
+      });
+    });
+  }
+  $("cmpNueva").addEventListener("click", function () { if (CMP.busy) return; $("cmpFoto").value = ""; $("cmpFoto").click(); });
+  $("cmpFoto").addEventListener("change", function () {
+    var f = this.files && this.files[0]; if (!f || CMP.busy) return;
+    var ruta = rutaFactura(), subida = false; CMP.busy = true; $("cmpNueva").disabled = true; cmpEstado("Preparando la foto…");
+    fotoJpg(f).then(function (b) {
+      cmpEstado("Subiendo la foto…");
+      return sb.storage.from("facturas").upload(ruta, b, { contentType: "image/jpeg", upsert: false }).then(function (r) { if (r.error) throw r.error; subida = true; });
+    }).then(function () {
+      cmpEstado("La IA está leyendo la factura. Tarda unos segundos…");
+      return leerConIA(ruta);
+    }).then(function (r) {
+      CMP.busy = false; $("cmpNueva").disabled = false; cmpEstado("");
+      toast("La IA leyó " + r.lineas + (r.lineas === 1 ? " línea" : " líneas") + ": revisa y confirma");
+      loadCompras(); abrirCompra(r.id);
+    }).catch(function (e) {
+      CMP.busy = false; $("cmpNueva").disabled = false;
+      cmpEstado("No se pudo: " + (e && e.message || e) + (e && e.dudas ? " (" + e.dudas + ")" : "") + ".", subida ? ruta : null);
+    });
+  });
+  function nuevaAMano(ruta) {
+    q(sb.rpc("inv_compra_leida", { p_foto: ruta, p_leida: {}, p_por: "" })).then(function (id) { cmpEstado(""); loadCompras(); abrirCompra(id); }).catch(fail);
+  }
+  $("cmpManual").addEventListener("click", function () { nuevaAMano(null); });
+
+  function abrirCompra(id) {
+    q(sb.rpc("inv_compra_ver", { p_id: id })).then(function (c) {
+      CMP.c = c; CMP.prev = null; $("cmpErr").textContent = "";
+      CMP.lineas = (c.lineas || []).map(function (l) {
+        return { texto: l.texto || "", cantidad: l.cantidad, unidad: l.unidad || "", precio: l.precio, iva_pct: num(l.iva_pct), total: l.total, ingredient_id: l.ingredient_id,
+          factor: l.factor, omitir: !!l.omitir, revisar: !!(l.sugerido && l.sugerido.revisar), aprobar: false,
+          qty_stock: l.qty_stock, costo_ref: l.costo_ref, cambio_pct: l.cambio_pct, insumo: l.insumo };
+      });
+      if (c.estado === "borrador" && !CMP.lineas.length) CMP.lineas.push({ texto: "", cantidad: 1, unidad: "", precio: null, iva_pct: 16, total: null, ingredient_id: null, factor: 1, omitir: false, revisar: true });
+      drawCompra(); if (!$("cmpDlg").open) $("cmpDlg").showModal();
+    }).catch(fail);
+  }
+  function insumoOpts(sel, omit) {
+    return '<option value="">— Elige el insumo —</option>' + bought().slice().sort(function (a, b) { return a.name.localeCompare(b.name, "es"); }).map(function (i) {
+      return '<option value="' + i.id + '"' + (!omit && Number(sel) === i.id ? " selected" : "") + ">" + esc(i.name) + " (" + esc(UNIT_LABEL[i.buy_unit] || i.buy_unit) + ")</option>";
+    }).join("") + '<option value="omitir"' + (omit ? " selected" : "") + ">No es inventario (flete, servicio…)</option>";
+  }
+  function lineaHtml(l, i) {
+    var g = !l.omitir && ingById(Number(l.ingredient_id)), falta = !l.omitir && (!g || l.revisar), u = g ? (UNIT_LABEL[g.buy_unit] || g.buy_unit) : "";
+    var stock = g && num(l.cantidad) > 0 && num(l.factor) > 0 ? "= " + qtyTxt(num(l.cantidad) * num(l.factor), g.buy_unit) + " al stock" : "";
+    return '<div class="cmp-l' + (falta ? " falta" : "") + '" data-i="' + i + '">' +
+      '<div class="row between"><input data-k="texto" value="' + esc(l.texto) + '" placeholder="Producto como sale en la factura" aria-label="Producto como sale en la factura" class="cmp-fac" style="flex:1">' +
+      '<button type="button" class="small danger" data-quitar="' + i + '" aria-label="Quitar línea">Quitar</button></div>' +
+      '<div class="grid-l" style="margin-top:6px">' +
+      '<div class="ins"><label>Insumo' + (falta ? ' <span class="pill warn">' + (g ? "revisa" : "¿qué insumo es?") + "</span>" : "") + '</label><select data-k="insumo" aria-label="Insumo">' + insumoOpts(l.ingredient_id, l.omitir) + "</select></div>" +
+      '<div><label>Cantidad</label><input data-k="cantidad" aria-label="Cantidad" type="number" step="0.001" min="0" inputmode="decimal" value="' + esc(l.cantidad == null ? "" : l.cantidad) + '"></div>' +
+      '<div><label>Unidad</label><input data-k="unidad" aria-label="Unidad de la factura" value="' + esc(l.unidad) + '" placeholder="KG, UND, CAJA…"></div>' +
+      '<div><label>Total sin IVA</label><input data-k="total" aria-label="Total sin IVA" type="number" step="0.01" min="0" inputmode="decimal" value="' + esc(l.total == null ? "" : l.total) + '"></div>' +
+      '<div><label>IVA</label><select data-k="iva_pct" aria-label="IVA"><option value="16"' + (l.iva_pct === 16 ? " selected" : "") + '>16 %</option><option value="8"' + (l.iva_pct === 8 ? " selected" : "") + '>8 %</option><option value="0"' + (l.iva_pct === 0 ? " selected" : "") + ">Exento</option></select></div>" +
+      (l.omitir ? "" : '<div class="fct"><label>' + (g && g.buy_unit === "unidad" ? "¿Cuántas unidades" : "¿Cuántos " + esc(u || "…")) + " trae cada " + esc(l.unidad || "unidad") + ' de la factura?</label><div class="row" style="flex-wrap:nowrap;margin:0"><input data-k="factor" aria-label="Cuántos trae cada unidad de la factura" type="number" step="0.001" min="0" inputmode="decimal" value="' +
+        esc(l.factor == null ? "" : l.factor) + '" style="max-width:140px"><span class="muted">' + esc(stock) + "</span></div></div>") +
+      "</div></div>";
+  }
+  function drawCompra() {
+    var c = CMP.c, ed = c.estado === "borrador";
+    $("cmpTitle").textContent = ed ? "Revisar la compra" : "Compra " + (EST[c.estado] || [c.estado])[0].toLowerCase();
+    $("cmpPrev").innerHTML = "";
+    var foto = c.foto ? '<button type="button" class="small" id="cmpVerFoto">Ver la foto</button>' : '<span class="muted">Sin foto</span>';
+    if (!ed) {
+      $("cmpBody").innerHTML = '<p class="muted" style="margin:8px 0">' + esc(c.proveedor || "Sin proveedor") + (c.rif ? " · RIF " + esc(c.rif) : "") + (c.numero ? " · factura " + esc(c.numero) : "") + " · " + dmy(c.fecha) +
+        (c.moneda === "Bs" && c.tasa ? " · tasa " + esc(nf2.format(c.tasa)) + " Bs por $" : "") + " · " + foto + "</p>" +
+        '<table class="tbl"><thead><tr><th>Producto</th><th class="n">Al stock</th><th class="n">Costo</th><th class="n hide-sm">Precio</th></tr></thead><tbody>' +
+        CMP.lineas.map(function (l) {
+          var g = l.insumo;
+          return "<tr><td><b>" + esc(g ? g.nombre : "No es inventario") + '</b><div class="cmp-fac">' + esc(l.texto) + '</div></td><td class="n">' + (g && l.qty_stock != null ? esc(qtyTxt(l.qty_stock, g.unidad)) : "—") +
+            '</td><td class="n">' + money(l.costo_ref) + '</td><td class="n hide-sm">' + (l.cambio_pct != null ? (num(l.cambio_pct) > 0 ? "+" : "") + esc(nf3.format(l.cambio_pct)) + " %" : "—") + "</td></tr>";
+        }).join("") + '<tr class="total"><td>Total</td><td></td><td class="n">' + money(c.total_ref) + '</td><td class="hide-sm"></td></tr></tbody></table>' +
+        (num(c.igtf_ref) > 0 ? '<p class="muted">IGTF ' + money(c.igtf_ref) + " en Gastos.</p>" : "") + (c.notas ? '<p class="muted">' + esc(c.notas) + "</p>" : "");
+      $("cmpBtns").innerHTML = c.estado === "confirmada" ? '<button type="button" class="danger" id="cmpAnular">Anular compra</button><span></span>' : "<span></span>";
+    } else {
+      var tasaBcv = c.tasa_bcv ? "BCV de ese día: " + nf2.format(c.tasa_bcv) : "Sin la tasa del BCV de ese día: escríbela";
+      $("cmpBody").innerHTML = (c.dudas ? '<div class="cmp-aviso"><b>La IA dice:</b> ' + esc(c.dudas) + "</div>" : "") +
+        '<p class="muted" style="margin:8px 0">' + foto + "</p>" +
+        '<div class="cmp-cab"><div class="prov"><label for="cmpProv">Proveedor</label><input id="cmpProv" list="cmpProvs" maxlength="120" value="' + esc(c.proveedor_ficha ? c.proveedor_ficha.nombre : c.proveedor || "") + '" autocomplete="off">' +
+        '<datalist id="cmpProvs">' + (S.suppliers || []).map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join("") + "</datalist></div>" +
+        '<div><label for="cmpRif">RIF</label><input id="cmpRif" maxlength="20" placeholder="J-12345678-9" value="' + esc(c.rif || "") + '"></div>' +
+        '<div><label for="cmpNum">Nº de factura</label><input id="cmpNum" maxlength="40" value="' + esc(c.numero || "") + '"></div>' +
+        '<div><label for="cmpFecha">Fecha de la factura</label><input id="cmpFecha" type="date" value="' + esc(c.fecha || "") + '"></div>' +
+        '<div><label for="cmpMon">Moneda</label><select id="cmpMon"><option value="Bs"' + (c.moneda === "Bs" ? " selected" : "") + '>Bolívares</option><option value="USD"' + (c.moneda === "USD" ? " selected" : "") +
+        '>Dólares</option><option value="EUR"' + (c.moneda === "EUR" ? " selected" : "") + ">Euros</option></select></div>" +
+        '<div id="cmpTasaBox"' + (c.moneda === "Bs" ? "" : " hidden") + '><label for="cmpTasa">Tasa (Bs por 1 $)</label><input id="cmpTasa" type="number" step="0.0001" min="0" inputmode="decimal" value="' + esc(c.tasa == null ? "" : c.tasa) + '">' +
+        '<div class="muted">' + esc(tasaBcv) + (c.tasa_fuente === "factura" ? " · la de la factura" : "") + "</div></div>" +
+        '<div><label for="cmpDesc">Descuento total</label><input id="cmpDesc" type="number" step="0.01" min="0" inputmode="decimal" value="' + esc(num(c.descuento) || "") + '" placeholder="0"></div>' +
+        '<div><label for="cmpIgtf">IGTF</label><input id="cmpIgtf" type="number" step="0.01" min="0" inputmode="decimal" value="' + esc(num(c.igtf) || "") + '" placeholder="0"><div class="muted">Va a Gastos, no al costo.</div></div></div>' +
+        '<div id="cmpLineas">' + CMP.lineas.map(lineaHtml).join("") + "</div>" +
+        '<div class="row" style="margin-top:10px"><button type="button" id="cmpAdd">+ Línea</button></div>';
+      $("cmpBtns").innerHTML = '<button type="button" class="danger" id="cmpDescartar">Descartar</button><button type="button" class="primary" id="cmpRevisar">Revisar</button>';
+    }
+    if ($("cmpVerFoto")) $("cmpVerFoto").onclick = function () { verFotoCompra(c); };
+  }
+  function verFotoCompra(c) {
+    sb.storage.from("facturas").createSignedUrl(c.foto, 300).then(function (r) {
+      if (r.error) throw r.error;
+      $("facTitle").textContent = "Factura" + (c.numero ? " " + c.numero : "") + (c.proveedor ? " · " + c.proveedor : "");
+      $("facImg").src = r.data.signedUrl; $("facOpen").href = r.data.signedUrl; $("facDlg").showModal();
+    }).catch(fail);
+  }
+  function datosCompra() {
+    var c = CMP.c, v = function (id) { return $(id).value.trim(); }, n = function (id) { var x = v(id); return x === "" ? null : num(x); };
+    var prov = v("cmpProv"), mismo = c.proveedor_ficha && prov === c.proveedor_ficha.nombre, mon = v("cmpMon"), tasa = mon === "Bs" ? n("cmpTasa") : null;
+    return { supplier_id: mismo ? c.supplier_id : null, proveedor: prov, rif: v("cmpRif"), numero: v("cmpNum"), fecha: v("cmpFecha") || null, moneda: mon,
+      tasa: tasa, tasa_fuente: tasa != null && c.tasa != null && tasa === num(c.tasa) ? c.tasa_fuente : "manual", descuento: n("cmpDesc") || 0, igtf: n("cmpIgtf") || 0,
+      lineas: CMP.lineas.map(function (l) {
+        return { texto: l.texto, cantidad: num(l.cantidad), unidad: l.unidad || "", precio: l.precio == null || l.precio === "" ? null : num(l.precio), iva_pct: num(l.iva_pct),
+          total: l.total == null || l.total === "" ? null : num(l.total), ingredient_id: l.omitir ? null : (Number(l.ingredient_id) || null),
+          factor: l.omitir || l.factor == null || l.factor === "" ? null : num(l.factor), omitir: !!l.omitir, aprobar: !!l.aprobar };
+      }) };
+  }
+  function cambio() { CMP.prev = null; $("cmpPrev").innerHTML = ""; $("cmpErr").textContent = ""; var b = $("cmpConfirmar"); if (b) b.outerHTML = '<button type="button" class="primary" id="cmpRevisar">Revisar</button>'; }
+  $("cmpBody").addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.id === "cmpMon") $("cmpTasaBox").hidden = t.value !== "Bs";
+    var box = t.closest("[data-i]");
+    if (box && t.dataset.k) {
+      var l = CMP.lineas[Number(box.dataset.i)], k = t.dataset.k;
+      if (k === "insumo") {
+        l.omitir = t.value === "omitir"; l.ingredient_id = l.omitir ? null : Number(t.value) || null; l.revisar = false;
+        var g = ingById(l.ingredient_id);
+        if (g && (l.factor == null || l.factor === "")) l.factor = 1;
+        box.outerHTML = lineaHtml(l, Number(box.dataset.i));
+      } else {
+        l[k] = k === "iva_pct" ? Number(t.value) : t.value;
+        if (k === "factor" || k === "cantidad") { var s = box.querySelector('[data-k="factor"] + .muted'), gg = ingById(Number(l.ingredient_id)); if (s && gg) s.textContent = num(l.cantidad) > 0 && num(l.factor) > 0 ? "= " + qtyTxt(num(l.cantidad) * num(l.factor), gg.buy_unit) + " al stock" : ""; }
+        if (k === "factor") l.revisar = false;
+      }
+    }
+    cambio();
+  });
+  $("cmpBody").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-quitar]");
+    if (b) { CMP.lineas.splice(Number(b.dataset.quitar), 1); $("cmpLineas").innerHTML = CMP.lineas.map(lineaHtml).join(""); cambio(); }
+    if (e.target.id === "cmpAdd") { CMP.lineas.push({ texto: "", cantidad: 1, unidad: "", precio: null, iva_pct: 16, total: null, ingredient_id: null, factor: 1, omitir: false, revisar: true }); $("cmpLineas").innerHTML = CMP.lineas.map(lineaHtml).join(""); cambio(); }
+  });
+  function drawPrev(p) {
+    var pv = p.lineas.map(function (l, i) {
+      var cab = "<b>" + esc(l.omitir ? "No es inventario" : l.insumo) + '</b><span class="n">' + money(l.costo_ref) + "</span>";
+      if (l.omitir) return '<div class="cmp-pv">' + cab + '<span class="det">' + esc(l.texto || "") + "</span></div>";
+      var det = "+" + qtyTxt(l.qty_stock, l.unidad) + " al stock (queda en " + qtyTxt(l.stock_despues, l.unidad) + ")";
+      var precio = l.precio_nuevo != null ? " · precio " + money(l.precio_antes) + " → " + money(l.precio_nuevo) + " por " + qtyTxt(l.paquete, l.unidad) + (l.cambio_pct != null ? " (" + (l.cambio_pct > 0 ? "+" : "") + nf3.format(l.cambio_pct) + " %)" : "") : "";
+      var aviso = "";
+      if (l.pide_aprobacion) {
+        var pl = (l.platos || []).filter(function (x) { return x.margen_despues != null; }), pierden = pl.filter(function (x) { return x.margen_despues < x.margen_antes; });
+        aviso = '<div class="cmp-aviso"><b>' + (l.cambio_pct > 0 ? "Sube " : "Baja ") + nf3.format(Math.abs(l.cambio_pct)) + " %</b> (más del " + nf3.format(p.limite_pct) + " %)." +
+          (pierden.length ? " Pierden margen: " + pierden.slice(0, 4).map(function (x) { return esc(x.plato + (x.tamano ? " " + x.tamano : "")) + " " + nf3.format(x.margen_antes) + " % → " + nf3.format(x.margen_despues) + " %"; }).join("; ") + (pierden.length > 4 ? " y " + (pierden.length - 4) + " más" : "") + "."
+            : pl.length ? " Ningún plato pierde margen." : "") +
+          '<label class="row" style="margin-top:6px"><input type="checkbox" data-aprobar="' + i + '"' + (CMP.lineas[i] && CMP.lineas[i].aprobar ? " checked" : "") + "> Aprobar el precio nuevo ahora (si no, queda pendiente en Insumos)</label></div>";
+      }
+      return '<div class="cmp-pv">' + cab + '<span class="det">' + esc(det + precio) + "</span>" + aviso + "</div>";
+    }).join("");
+    $("cmpPrev").innerHTML = '<h3 style="margin:14px 0 4px">Lo que pasará al confirmar</h3>' +
+      (p.avisos || []).map(function (a) { return '<div class="cmp-aviso">' + esc(a) + "</div>"; }).join("") + pv +
+      '<div class="cmp-tot"><span>Total' + (p.moneda === "Bs" ? '<span class="muted" style="display:block;font-size:12px;font-weight:600">' + esc(monTxt("Bs", p.total)) + " a " + esc(nf2.format(p.tasa)) + " Bs por $</span>" : "") + "</span><span>" + money(p.total_ref) + "</span></div>" +
+      (num(p.igtf_ref) > 0 ? '<p class="muted" style="margin:4px 0 0">Más IGTF ' + money(p.igtf_ref) + ", que va a Gastos.</p>" : "") +
+      (p.proveedor_nuevo ? '<p class="muted" style="margin:4px 0 0">Se crea el proveedor «' + esc(p.proveedor) + "».</p>" : "");
+  }
+  $("cmpPrev").addEventListener("change", function (e) { var t = e.target; if (t.dataset.aprobar != null && CMP.lineas[Number(t.dataset.aprobar)]) CMP.lineas[Number(t.dataset.aprobar)].aprobar = t.checked; });
+  $("cmpBtns").addEventListener("click", function (e) {
+    var id = e.target.id, c = CMP.c; if (!c || !id) return;
+    if (id === "cmpRevisar") {
+      e.target.disabled = true; $("cmpErr").textContent = "";
+      q(sb.rpc("inv_compra_confirmar", { p_id: c.id, p_datos: datosCompra(), p_probar: true })).then(function (p) {
+        CMP.prev = p; drawPrev(p); e.target.outerHTML = '<button type="button" class="primary" id="cmpConfirmar">Confirmar compra</button>';
+        $("cmpPrev").scrollIntoView({ behavior: "smooth", block: "start" });
+      }).catch(function (err) { e.target.disabled = false; $("cmpErr").textContent = err.message || String(err); });
+    }
+    if (id === "cmpConfirmar") {
+      e.target.disabled = true;
+      q(sb.rpc("inv_compra_confirmar", { p_id: c.id, p_datos: datosCompra(), p_probar: false })).then(function (r) {
+        $("cmpDlg").close();
+        var pr = r.precios || {};
+        toast("Compra confirmada: " + r.lineas + (r.lineas === 1 ? " línea" : " líneas") + (pr.pendientes ? " · " + pr.pendientes + (pr.pendientes === 1 ? " precio espera" : " precios esperan") + " aprobación en Insumos" : ""));
+        S.movsByMonth = {}; loadCompras(); return refresh();
+      }).catch(function (err) { e.target.disabled = false; $("cmpErr").textContent = err.message || String(err); });
+    }
+    if (id === "cmpDescartar") {
+      if (!confirm("¿Descartar esta compra? No se guarda nada de ella.")) return;
+      q(sb.rpc("inv_compra_descartar", { p_id: c.id })).then(function () { $("cmpDlg").close(); toast("Compra descartada"); loadCompras(); }).catch(fail);
+    }
+    if (id === "cmpAnular") {
+      var m = prompt("¿Por qué se anula? El stock vuelve atrás y su IGTF sale de Gastos. Los precios quedan como están.");
+      if (m == null) return;
+      if (!m.trim()) return toast("Escribe por qué se anula");
+      q(sb.rpc("inv_compra_anular", { p_id: c.id, p_motivo: m.trim() })).then(function () { $("cmpDlg").close(); toast("Compra anulada"); S.movsByMonth = {}; loadCompras(); return refresh(); }).catch(fail);
+    }
+  });
+  $("cmpClose").addEventListener("click", function () { $("cmpDlg").close(); });
   function movForm(ing) {
     if (!bought().length) return toast("Primero añade insumos en la pestaña Insumos");
     var i0 = ing || bought()[0];
