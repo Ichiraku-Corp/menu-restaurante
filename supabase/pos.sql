@@ -33,6 +33,9 @@ create table if not exists public.pos_rates (
   source     text not null default 'manual',
   updated_at timestamptz not null default now()
 );
+-- Dólar BCV (Bs por 1 $), lo trae la laptop junto con el euro: con él pasan a Ref las facturas de compra en bolívares
+-- (inventario.sql; decidido por Edgar el 2/12). El resto del sistema sigue con el euro.
+alter table public.pos_rates add column if not exists usd numeric(14,4) check (usd is null or (usd > 0 and usd < 1e9));
 
 create table if not exists public.pos_tables (
   id       bigint generated always as identity primary key,
@@ -1856,10 +1859,13 @@ end $$;
 -- ---------------------------------------------------------------- Tasa del día
 -- p_date: «fecha valor» del BCV (publica en la tarde la tasa del día siguiente). Solo el puente puede fijarla;
 -- desde la sala siempre es la de hoy.
+-- p_usd: el dólar BCV del mismo día (solo lo manda la laptop; si no viene, queda el que estaba).
 drop function if exists public.pos_set_rate(numeric, text, bigint, text);
-create or replace function public.pos_set_rate(p_rate numeric, p_source text default 'bcv', p_emp bigint default null, p_pin text default null, p_date date default null)
+drop function if exists public.pos_set_rate(numeric, text, bigint, text, date);
+create or replace function public.pos_set_rate(p_rate numeric, p_source text default 'bcv', p_emp bigint default null, p_pin text default null, p_date date default null,
+                                               p_usd numeric default null)
 returns void language plpgsql security definer set search_path = public as $$
-declare d date := (now() at time zone 'America/Caracas')::date; bcv numeric; mano boolean := coalesce(public.staff_role(), '') <> 'impresora';
+declare d date := (now() at time zone 'America/Caracas')::date; bcv numeric; mano boolean := coalesce(public.staff_role(), '') <> 'impresora'; usd numeric;
 begin
   if mano then perform public.pos_auth_charge(p_emp, p_pin);
   elsif p_date is not null and p_date between d - 7 and d + 7 then d := p_date; end if;
@@ -1874,10 +1880,12 @@ begin
         replace(trim_scale(round(p_rate, 4))::text, '.', ','), replace(trim_scale(bcv)::text, '.', ',');
     end if;
   end if;
-  insert into public.pos_rates (rate_date, eur, source, updated_at)
-  values (d, round(p_rate, 4), coalesce(p_source, 'manual'), now())
-  on conflict (rate_date) do update set eur = excluded.eur, source = excluded.source, updated_at = now();
-  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'tasa', jsonb_build_object('eur', p_rate, 'fuente', p_source, 'fecha', d));
+  -- El dólar solo desde la laptop y si tiene sentido junto al euro del mismo día (el euro vale entre 0,8 y 2 dólares)
+  if not mano and p_usd is not null and public.pos_num_ok(p_usd) and p_usd between p_rate * 0.5 and p_rate * 1.25 then usd := round(p_usd, 4); end if;
+  insert into public.pos_rates (rate_date, eur, usd, source, updated_at)
+  values (d, round(p_rate, 4), usd, coalesce(p_source, 'manual'), now())
+  on conflict (rate_date) do update set eur = excluded.eur, usd = coalesce(excluded.usd, pos_rates.usd), source = excluded.source, updated_at = now();
+  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'tasa', jsonb_strip_nulls(jsonb_build_object('eur', p_rate, 'usd', usd, 'fuente', p_source, 'fecha', d)));
 end $$;
 
 -- ---------------------------------------------------------------- Caja
@@ -3438,7 +3446,7 @@ begin
     'pos_set_available(bigint, text, bigint, boolean)', 'pos_find_customer(bigint, text, text)',
     'pos_set_customer(bigint, text, bigint, text, text, text, text, boolean, bigint, text)', 'pos_inventory()', 'pos_count(bigint, text, jsonb)',
     'pos_session_report(bigint)', 'pos_report_next(integer)', 'pos_report_done(bigint, boolean, text)', 'pos_ranking(date, date)', 'pos_tops()', 'pos_top_dishes(integer)', 'pos_notas(integer)',
-    'pos_cancel(bigint, text, bigint, text)', 'pos_set_rate(numeric, text, bigint, text, date)', 'pos_cash_open(bigint, text, numeric, numeric)',
+    'pos_cancel(bigint, text, bigint, text)', 'pos_set_rate(numeric, text, bigint, text, date, numeric)', 'pos_cash_open(bigint, text, numeric, numeric)',
     'pos_cash_summary(bigint)', 'pos_sync_day(date, boolean)', 'pos_cash_close(bigint, text, jsonb, text)', 'pos_print_next(int)',
     'pos_print_done(bigint, boolean, text)', 'pos_set_pin(bigint, text)', 'pos_set_split(bigint, text, bigint, jsonb)',
     'pos_split(bigint)', 'pos_split_units(bigint)', 'pos_person_name(int)', 'pos_incoming_push(jsonb)', 'pos_incoming_list(text)',

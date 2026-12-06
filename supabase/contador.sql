@@ -11,6 +11,8 @@
 --  · Los días de Syth (antes del sistema propio) solo traen el total y el servicio.
 --  · Cada día es el del turno (auditoría del 3/12, D6, decidido por Edgar): lo cobrado antes de las 6 a. m. cuenta para el día
 --    anterior, como en el cierre de caja y en Gestión.
+--  · Las compras cargadas con la foto de la factura (Gestión › Inventario, inventario.sql) van entre los gastos como «Compra con
+--    factura», en Ref y con IVA. Solo aquí: Ganancia ya resta el costo por receta (Edgar, 2/12). Su IGTF va como gasto normal.
 -- Se ejecuta después de gestion.sql, pos.sql y nomina.sql. Se puede volver a ejecutar.
 -- ============================================================================
 
@@ -59,7 +61,12 @@ begin
                'tipo', 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ')', 'clase', 'salida', 'monto', round(-p.amount_ref, 2),
                'factura', exists (select 1 from public.pos_facturas f where f.payment_id = p.id))
         -- las salidas anuladas (auditoría del 30/11, K8) no son gastos, ni los adelantos de sueldo (van aparte, D9)
-        from public.pos_payments p where p.cash_out_reason <> '' and p.anulada is null and p.tab_employee_id is null and p.created_at >= t0 and p.created_at < t1) x), '[]'::jsonb),
+        from public.pos_payments p where p.cash_out_reason <> '' and p.anulada is null and p.tab_employee_id is null and p.created_at >= t0 and p.created_at < t1
+        union all
+        select jsonb_build_object('fecha', c.fecha, 'concepto', 'Compra a ' || coalesce(s.name, c.proveedor) || case when c.numero <> '' then ' · factura ' || c.numero else '' end,
+               'tipo', 'Compra con factura', 'clase', 'compra', 'monto', c.total_ref, 'factura', c.foto is not null)
+        from public.inv_compras c left join public.suppliers s on s.id = c.supplier_id
+        where c.estado = 'confirmada' and c.fecha between m0 and m1) x), '[]'::jsonb),
     'adelantos', coalesce((select jsonb_agg(jsonb_build_object('fecha', public.pos_dia_turno(m.created_at), 'empleado', e.name, 'ref', m.amount_ref,
                    'como', case when p.id is not null then 'Salida de caja (' || public.pos_metodo_nombre(p.method) || ' ' || public.pos_money(-p.amount) || ')'
                                 else 'Anotado en Equipo › Cuentas' end, 'nota', m.note) order by m.created_at, m.id)
