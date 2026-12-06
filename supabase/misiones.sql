@@ -19,6 +19,25 @@ language sql stable security definer set search_path = public as $$
            "mejoras_dias": 30}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'misiones'), '{}'::jsonb)
 $$;
+-- Memoria de una llamada a mis_estado (Edgar, 6/12: el panel de Shibu tardaba 0,9 s y a veces 8). Dentro de mis_estado
+-- (ichiraku.mis_cache = '1') la vitrina de la semana, el costo y los puntos de cada premio y las estrellas de todas se
+-- calculaban decenas de veces cada uno; ahora se calculan una vez por llamada y se reutilizan: nada de eso cambia dentro de
+-- la llamada. Afuera de mis_estado cada función calcula como siempre. Vive solo en la transacción y mis_estado la vacía al
+-- empezar y al terminar.
+create or replace function public.mis_memo(p_clave text) returns jsonb
+language sql stable set search_path = public as $$
+  select case when coalesce(current_setting('ichiraku.mis_cache', true), '') = '1'
+              then nullif(current_setting('ichiraku.mis_memo', true), '')::jsonb -> p_clave end $$;
+create or replace function public.mis_memo_poner(p_clave text, p_valor jsonb) returns jsonb
+language plpgsql volatile set search_path = public as $$
+begin
+  if p_clave is not null and coalesce(current_setting('ichiraku.mis_cache', true), '') = '1' then
+    perform set_config('ichiraku.mis_memo', (coalesce(nullif(current_setting('ichiraku.mis_memo', true), '')::jsonb, '{}'::jsonb)
+                                             || jsonb_build_object(p_clave, coalesce(p_valor, 'null'::jsonb)))::text, true);
+  end if;
+  return p_valor;
+end $$;
+
 -- En qué nivel de estrellas se abre cada mejora (Edgar, 25/11; null = apagada): marcos bronce, plata, oro y animado; Shibu
 -- la llama por su nombre; una ventana más que rota; un premio más al día; el premio gratis; el regalo de Leyenda (llavero
 -- o pulsera) y la corona en el Top maid. La ventana premium sigue en premium_nivel.
@@ -872,24 +891,33 @@ language sql stable security definer set search_path = public as $$
 
 -- Las estrellas de cada maid: el total, las del mes (por la fecha en que el cliente respondió) y lo más alto que llegó.
 -- De las que suman, cuentan las 2 primeras de cada día (hora de Venezuela); las que restan cuentan todas.
+-- (dentro de mis_estado se calcula una vez por llamada: mis_memo)
 create or replace function public.mis_estrellas_todas(p_fecha date)
 returns table (employee_id bigint, total int, mes int, maximo int)
-language sql stable security definer set search_path = public as $$
-  with f as (
-    select x.emp, case when o.rating >= 4 then 1 when o.rating <= 2 then -1 else 0 end as d,
-           coalesce(o.answered_at, o.updated_at, o.created_at) as at, o.order_id
-    from public.opiniones o cross join lateral unnest(public.opinion_atendieron(o.order_id)) as x(emp)
-    where o.rating is not null and o.order_id is not null),
-  t as (select f.emp, f.at, f.order_id,
-               case when f.d > 0 and row_number() over (partition by f.emp, (f.at at time zone 'America/Caracas')::date, f.d > 0
-                                                       order by f.at, f.order_id) > 2 then 0 else f.d end as d
-        from f),
-  a as (select emp, d, at, sum(d) over (partition by emp order by at, order_id rows unbounded preceding) as acum from t)
-  select emp, sum(d)::int,
-         coalesce(sum(d) filter (where at >= (date_trunc('month', p_fecha)::timestamp at time zone 'America/Caracas')), 0)::int,
-         greatest(0, max(acum))::int
-  from a group by emp
-$$;
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+declare m jsonb := public.mis_memo('estrellas|' || p_fecha);
+begin
+  if m is null then
+    select coalesce(jsonb_agg(jsonb_build_object('employee_id', z.emp, 'total', z.total, 'mes', z.mes, 'maximo', z.maximo)), '[]'::jsonb) into m from (
+      with f as (
+        select x.emp, case when o.rating >= 4 then 1 when o.rating <= 2 then -1 else 0 end as d,
+               coalesce(o.answered_at, o.updated_at, o.created_at) as at, o.order_id
+        from public.opiniones o cross join lateral unnest(public.opinion_atendieron(o.order_id)) as x(emp)
+        where o.rating is not null and o.order_id is not null),
+      t as (select f.emp, f.at, f.order_id,
+                   case when f.d > 0 and row_number() over (partition by f.emp, (f.at at time zone 'America/Caracas')::date, f.d > 0
+                                                           order by f.at, f.order_id) > 2 then 0 else f.d end as d
+            from f),
+      a as (select emp, d, at, sum(d) over (partition by emp order by at, order_id rows unbounded preceding) as acum from t)
+      select emp, sum(d)::int as total,
+             coalesce(sum(d) filter (where at >= (date_trunc('month', p_fecha)::timestamp at time zone 'America/Caracas')), 0)::int as mes,
+             greatest(0, max(acum))::int as maximo
+      from a group by emp) z;
+    perform public.mis_memo_poner('estrellas|' || p_fecha, m);
+  end if;
+  return query select x.employee_id, x.total, x.mes, x.maximo from jsonb_to_recordset(m) as x(employee_id bigint, total int, mes int, maximo int);
+end $$;
 
 -- El nivel que dan las estrellas más altas a las que llegó (con los niveles de los ajustes)
 create or replace function public.mis_nivel_de(p_maximo int) returns int
@@ -1106,20 +1134,32 @@ language sql stable security definer set search_path = public as $$
     (select d.price from public.dishes d where d.id = p_dish))
 $$;
 -- Puntos de un premio: el doble de su precio en la carta, mínimo 3. Los que no son de la carta, los que se anotaron.
+-- (dentro de mis_estado se calcula una vez por premio: mis_memo)
 create or replace function public.tienda_puntos(p_item bigint) returns int
-language sql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public as $$
+declare m jsonb := public.mis_memo('puntos|' || p_item); v int;
+begin
+  if m is not null then return (m #>> '{}')::int; end if;
   select case when t.dish_id is not null and coalesce(public.tienda_precio_carta(t.dish_id, t.variant), 0) > 0
-              then greatest(3, round(2 * public.tienda_precio_carta(t.dish_id, t.variant))::int) else t.puntos end
-  from public.tienda_items t where t.id = p_item
-$$;
+              then greatest(3, round(2 * public.tienda_precio_carta(t.dish_id, t.variant))::int) else t.puntos end into v
+  from public.tienda_items t where t.id = p_item;
+  perform public.mis_memo_poner('puntos|' || p_item, to_jsonb(v));
+  return v;
+end $$;
 -- Lo que le cuesta a Ichiraku en insumos: la receta; sin receta, la meta de insumos de Gestión (35 %) sobre el precio
+-- (dentro de mis_estado se calcula una vez por premio: mis_memo)
 create or replace function public.tienda_costo(p_item bigint) returns numeric
-language sql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public as $$
+declare m jsonb := public.mis_memo('costo|' || p_item); v numeric;
+begin
+  if m is not null then return (m #>> '{}')::numeric; end if;
   select round(coalesce(public.kpi_costo_unidad(t.dish_id, t.variant),
                         coalesce((select g.meta_insumos_pct from public.gestion_settings g limit 1), 35) / 100.0
-                          * coalesce(public.tienda_precio_carta(t.dish_id, t.variant), 0)), 2)
-  from public.tienda_items t where t.id = p_item
-$$;
+                          * coalesce(public.tienda_precio_carta(t.dish_id, t.variant), 0)), 2) into v
+  from public.tienda_items t where t.id = p_item;
+  perform public.mis_memo_poner('costo|' || p_item, to_jsonb(v));
+  return v;
+end $$;
 -- La semana va de lunes a domingo; la ventana premium cambia cada 2 semanas (desde el lunes 5 de enero de 2026)
 create or replace function public.tienda_lunes(p_fecha date) returns date language sql immutable set search_path = public as $$
   select (p_fecha - (extract(isodow from p_fecha)::int - 1))::date $$;
@@ -1130,17 +1170,26 @@ create or replace function public.tienda_quincena(p_fecha date) returns date lan
 -- semana igual cambian; las más caras por punto van al final y solo salen si no hay otras. Con «+ 4» entran al sorteo los
 -- 7 premios que rotan (antes «+ 2»: Bubble Tea y Limonada rosa nunca salían; auditoría 30/11, E14). La regla nueva empieza el
 -- lunes 7/12/2026 (Edgar, 2/12): la semana del 30/11 conserva su vitrina, para que nada cambie a mitad de semana.
+-- (dentro de mis_estado se calcula una vez por semana pedida: mis_memo)
 create or replace function public.tienda_rota_orden(p_fecha date)
 returns table (item_id bigint, n bigint)
-language sql stable security definer set search_path = public as $$
-  with r as (select t.id, public.tienda_costo(t.id) / greatest(public.tienda_puntos(t.id), 1) as cpp
-             from public.tienda_items t where t.activo and t.ventana = 'rota'),
-  b as (select r.id, row_number() over (order by r.cpp, r.id) as barata from r)
-  select b.id, row_number() over (order by b.barata > greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3))
-                                                         + case when public.tienda_lunes(p_fecha) < date '2026-12-07' then 2 else 4 end,
-                                           md5(public.tienda_lunes(p_fecha)::text || '#' || b.id::text))
-  from b
-$$;
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+declare m jsonb := public.mis_memo('rota|' || p_fecha);
+begin
+  if m is null then
+    select coalesce(jsonb_agg(jsonb_build_object('item_id', z.id, 'n', z.orden)), '[]'::jsonb) into m from (
+      with r as (select t.id, public.tienda_costo(t.id) / greatest(public.tienda_puntos(t.id), 1) as cpp
+                 from public.tienda_items t where t.activo and t.ventana = 'rota'),
+      b as (select r.id, row_number() over (order by r.cpp, r.id) as barata from r)
+      select b.id, row_number() over (order by b.barata > greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3))
+                                                             + case when public.tienda_lunes(p_fecha) < date '2026-12-07' then 2 else 4 end,
+                                               md5(public.tienda_lunes(p_fecha)::text || '#' || b.id::text)) as orden
+      from b) z;
+    perform public.mis_memo_poner('rota|' || p_fecha, m);
+  end if;
+  return query select x.item_id, x.n from jsonb_to_recordset(m) as x(item_id bigint, n bigint);
+end $$;
 -- Lo que hay en la máquina esa semana: todas las fijas, 3 de las que rotan y 1 premium. La elección es la misma para
 -- todas durante la semana (sale de la fecha, no de quién mira)
 create or replace function public.tienda_vitrina(p_fecha date)
@@ -1580,6 +1629,7 @@ begin
   perform set_config('ichiraku.mis_sin_espera', '1', true);
   -- Cada misión se mide una sola vez en esta llamada (ver mis_medir_seguro); se apaga al final
   perform set_config('ichiraku.mis_cache', '1', true); perform set_config('ichiraku.mis_medidas', '', true);
+  perform set_config('ichiraku.mis_memo', '', true);   -- lo que no cambia en la llamada se calcula una vez (mis_memo)
   -- Cada paso por su cuenta: si uno falla (una misión mal configurada, por ejemplo), la tablet igual muestra lo demás
   begin perform public.mis_asignar(f); exception when others then null; end;
   begin perform public.mis_pendientes_revisar(p_emp); exception when others then null; end;   -- lo que el cierre no alcanzó
@@ -1647,6 +1697,7 @@ begin
     'juegos', jsonb_build_object('activo', coalesce((aj ->> 'juegos')::boolean, true)),
     'logros', lg);
   perform set_config('ichiraku.mis_cache', '', true); perform set_config('ichiraku.mis_medidas', '', true);
+  perform set_config('ichiraku.mis_memo', '', true);
   return res;
 end $$;
 
@@ -2263,7 +2314,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta(),
   public.mis_params_dia(jsonb, date), public.mis_texto_dia(text, jsonb, date),
   public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int),
-  public.mis_ranking_logros(bigint)
+  public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb)
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)
