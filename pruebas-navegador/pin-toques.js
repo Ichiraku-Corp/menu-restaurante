@@ -48,6 +48,11 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
   const n = await p.evaluate(() => window.__n);
   ok(await entradas() === 2, "después de equivocarse puede volver a escribir, y el PIN bueno con 6 toques de más manda una sola entrada (" + (await entradas() - 1) + ")");
   ok((n.pos_announcements || 0) === 1 && (n.pos_top_dishes || 0) === 1, "y la tablet pide todo una sola vez (" + JSON.stringify({ avisos: n.pos_announcements, platos: n.pos_top_dishes, mis_estado: n.mis_estado }) + ")");
+  // Los avisos rojos llegan a Sentry una vez y sin cifras ni nombres (Edgar, 5/12)
+  const sentry = await p.evaluate(() => { const m = []; window.Sentry = { captureMessage: (t, n) => m.push(n + " · " + t) };
+    notice("Sol no puede cobrar la cuenta de Kai en Tokio 4: faltan Ref 12,50", "err"); notice("Sol no puede cobrar la cuenta de Kai en Tokio 4: faltan Ref 12,50", "err");
+    return m; });
+  ok(sentry.length === 1 && sentry[0] === "warning · Aviso en la tablet: … no puede cobrar la cuenta de … en … #: faltan Ref #", "un aviso rojo llega a Sentry una vez y sin cifras ni nombres (" + JSON.stringify(sentry) + ")");
   ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   await browser.close(); server.close();
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }

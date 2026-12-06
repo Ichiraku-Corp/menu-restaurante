@@ -71,8 +71,20 @@ function notice(msg, kind) {
   var h = document.querySelector("header"), hb = h ? h.getBoundingClientRect().bottom : 0;
   n.style.top = dlg ? "" : (hb > 0 ? Math.round(hb) + 8 : 10) + "px";
   n.className = "notice show " + (kind || "err") + (dlg ? " inmodal" : "");
-  if ((kind || "err") === "err" && !repetido) SON.tocar("error");
+  if ((kind || "err") === "err" && !repetido) { SON.tocar("error"); avisoSentry(msg); }
   n.innerHTML = '<span class="nmsg">' + esc(msg) + '</span><button type="button" data-nok>Entendido</button>';
+}
+// Los avisos rojos llegan a Sentry como advertencia (Edgar, 5/12), una vez por aviso y sin cifras ni nombres: los números
+// pasan a «#» y las palabras con mayúscula (nombres de personas, clientes, áreas o platos) a «…», salvo las de siempre
+// («La», «No», «Ref», «Caja», «PIN»…). Así se ve en qué falla la sala sin que salga nada de nadie.
+var AVISO_OK = /^(La|El|Los|Las|Lo|No|Ni|Sin|Ya|Esta|Este|Esa|Ese|Eso|Es|Hay|Se|Si|Un|Una|Para|Con|Por|Primero|Todavía|Demasiados|Demasiadas|Escribe|Toca|Elige|Abre|Cierra|Revisa|Vuelve|Espera|Pide|Falta|Faltan|Quedan|Solo|Sin|Ref|Bs|PIN|Caja|Mesa|Cuenta|Cocina|WhatsApp|Yummy|Internet)$/;
+function avisoSentry(msg) {
+  try {
+    if (!window.Sentry || !window.Sentry.captureMessage) return;
+    var t = String(msg == null ? "" : msg).replace(/\d[\d.,]*/g, "#")
+      .replace(/[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü]*/g, function (w) { return AVISO_OK.test(w) ? w : "…"; }).slice(0, 160);
+    window.Sentry.captureMessage("Aviso en la tablet: " + t, "warning");
+  } catch (e) { /* sin monitoreo: sigue igual */ }
 }
 // Sonido corto de aviso (plato listo). El navegador solo deja sonar después de que alguien tocó la pantalla:
 // el primer toque (el PIN) prepara el audio.
