@@ -153,7 +153,7 @@ function tryPinAhora() {
 function entrar(emp, pin, r) {
   U = { id: emp.id, name: r.name || emp.name, pin: pin, charge: !!r.can_charge };
   document.body.classList.toggle("nocharge", !U.charge);
-  show("pin", false); show("btnSon", SON.nombres.length > 0); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
+  show("pin", false); show("btnSon", sonVisible()); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
   touch(); keepAwake(); syncFull(); goTables(); showAnnouncements({ id: U.id, pin: U.pin }); loadTopDishes(); loadNotas(); loadPromos(); loadMeta(); waStart();
   try { if (typeof shibuEntrar === "function") shibuEntrar(); } catch (e) { console.error(e); }
   if (typeof srPasarPendientes === "function") srPasarPendientes();   // lo anotado sin internet que quedó sin pasar a su cuenta

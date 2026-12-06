@@ -8,6 +8,8 @@
 --   P3 (H6) Rendimiento del mes: las ventas por persona van por día de turno y con la regla de «Mis ventas» y los Tops (lo
 --      cobrado a las 00:30 del día 1 es del mes anterior; su propia comida «a cuenta» no cuenta)
 --   P4 el número de orden («ORDEN #») sigue el día de turno: pasada la medianoche no vuelve a 1, con o sin internet
+--   P5 los productos de la tienda del menú cuentan para quien los anota (Edgar, 6/12) y el historial de «Mis ventas» dice lo
+--      que pagó el cliente (con servicio y delivery)
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
@@ -106,6 +108,30 @@ select (public.pos_offline_sync(jsonb_build_object('uuid', 'pend-num-0010', 'at'
 reset role;
 select prueba.ok((select day_number from public.pos_orders where id = :onoche) = 78,
   'P4 sin internet, un pedido de las 00:10 sigue la numeración de esa noche (78), no vuelve a 1');
+
+-- ============================================================================ P5
+insert into public.categories (name) select 'Tienda' where not exists (select 1 from public.categories where name = 'Tienda');
+insert into public.dishes (name, price, category_id) values ('Pulsera Pend', 3, (select id from public.categories where name = 'Tienda' order by id limit 1))
+  returning id as pulsera \gset
+insert into public.pos_orders (kind, label, status, opened_by, opened_at, closed_by, closed_at, service_pct)
+  values ('llevar', 'Zoe', 'cobrada', :rin, now() - interval '30 minutes', :luz, now(), 10) returning id as ot \gset
+insert into public.pos_items (order_id, dish_id, name, variant, qty, unit_price, status, created_by, created_at, sent_at) values
+  (:ot, :teuchi, 'Teuchi', '', 1, 10, 'enviado', :rin, now() - interval '25 minutes', now() - interval '25 minutes'),
+  (:ot, :pulsera, 'Pulsera Pend', '', 1, 3, 'enviado', :luz, now() - interval '5 minutes', now() - interval '5 minutes');
+select prueba.ok((select coalesce(sum(monto), 0) from public.mis_items_rango(:rin, public.mis_hoy(), public.mis_hoy()) where order_id = :ot) = 10
+                 and (select coalesce(sum(monto), 0) from public.mis_items_rango(:luz, public.mis_hoy(), public.mis_hoy()) where order_id = :ot) = 3,
+  'P5 la pulsera que anotó la cajera en la cuenta de la maid cuenta para la cajera (Ref 3); el resto de la cuenta, para la maid (Ref 10)');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) is null;
+select (select x from jsonb_array_elements(public.mis_ventas(:rin, '7302') -> 'comandas') x where (x ->> 'id')::bigint = :ot) as hrin,
+       (select x from jsonb_array_elements(public.mis_ventas(:luz, '7301') -> 'comandas') x where (x ->> 'id')::bigint = :ot) as hluz \gset
+reset role;
+\echo P5 · maid :hrin · cajera :hluz
+select prueba.ok((:'hrin'::jsonb ->> 'monto')::numeric = 10 and (:'hrin'::jsonb ->> 'pagado')::numeric = (select total from public.pos_totals(:ot))
+                 and (select total from public.pos_totals(:ot)) = 14.30,
+  'P5 en el historial de la maid, su cuenta dice lo que pagó el cliente: Ref 14,30 (Ref 13 + 10 % de servicio); sus ventas siguen en Ref 10');
+select prueba.ok((:'hluz'::jsonb ->> 'monto')::numeric = 3 and (:'hluz'::jsonb ->> 'pagado')::numeric = 3,
+  'P5 en el historial de la cajera, esa cuenta (que no es suya) dice solo lo de su pulsera: Ref 3');
 
 select set_config('request.jwt.claims', '', false) is null;
 rollback;

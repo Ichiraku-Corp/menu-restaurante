@@ -48,6 +48,13 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
   const n = await p.evaluate(() => window.__n);
   ok(await entradas() === 2, "después de equivocarse puede volver a escribir, y el PIN bueno con 6 toques de más manda una sola entrada (" + (await entradas() - 1) + ")");
   ok((n.pos_announcements || 0) === 1 && (n.pos_top_dishes || 0) === 1, "y la tablet pide todo una sola vez (" + JSON.stringify({ avisos: n.pos_announcements, platos: n.pos_top_dishes, mis_estado: n.mis_estado }) + ")");
+  // En la laptop de caja (equipo «Caja» en una computadora) no van la sección «Maids» ni el botón de volumen (Edgar, 6/12)
+  const lap = await p.evaluate(() => { const antes = localStorage.getItem("pos-equipo"), r = {};
+    localStorage.setItem("pos-equipo", "Caja"); r.lap = enLaptopCaja(); r.sonLap = sonVisible(); drawTables(); r.maidsLap = !!document.querySelector('#areas [data-area="Maids"]');
+    localStorage.setItem("pos-equipo", "Tablet Tokio"); r.tab = enLaptopCaja(); r.sonTab = sonVisible(); drawTables(); r.maidsTab = !!document.querySelector('#areas [data-area="Maids"]');
+    r.juega = !!(SHIBU.est && SHIBU.est.juega); localStorage.setItem("pos-equipo", antes || ""); drawTables(); return r; });
+  ok(lap.lap && !lap.sonLap && !lap.maidsLap && !lap.tab && lap.sonTab && (lap.maidsTab || !lap.juega),
+    "en la laptop de caja no salen «Maids» ni el volumen; en una tablet sí (" + JSON.stringify(lap) + ")");
   // Los avisos rojos llegan a Sentry una vez y sin cifras ni nombres (Edgar, 5/12)
   const sentry = await p.evaluate(() => { const m = []; window.Sentry = { captureMessage: (t, n) => m.push(n + " · " + t) };
     notice("Sol no puede cobrar la cuenta de Kai en Tokio 4: faltan Ref 12,50", "err"); notice("Sol no puede cobrar la cuenta de Kai en Tokio 4: faltan Ref 12,50", "err");

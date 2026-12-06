@@ -311,6 +311,8 @@ language sql stable security definer set search_path = public as $$
 -- Cada plato cuenta lo que de verdad se cobró por él: el descuento del pedido se reparte entre sus platos (en proporción a
 -- lo que vale cada uno) y los pedidos que quedan en Ref 0 (cortesías) no cuentan (auditoría 25/11, s1).
 -- Los días son de turno (P5): lo cobrado a las 00:20 es del día anterior.
+-- Los productos de la tienda del menú (categoría «Tienda»: camisa, pulsera, llavero) cuentan para quien los anota, no para
+-- quien abrió la cuenta (Edgar, 6/12: la cajera los cobra aparte o en mesas ajenas).
 create or replace function public.mis_items_rango(p_emp bigint, p_desde date, p_hasta date)
 returns table (order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
                es_extra boolean, cat text, kind text, abierta timestamptz, cerrada timestamptz, enviada timestamptz,
@@ -335,7 +337,7 @@ language sql stable security definer set search_path = public as $$
   left join public.categories c on c.id = d.category_id
   where o.status = 'cobrada'
     and o.closed_at >= public.mis_turno_ini(p_desde) and o.closed_at < public.mis_turno_ini(p_hasta + 1)
-    and o.opened_by = p_emp and i.status <> 'anulado' and i.unit_price > 0
+    and (case when c.name = 'Tienda' then i.created_by else o.opened_by end) = p_emp and i.status <> 'anulado' and i.unit_price > 0
     and coalesce(o.channel, 'propio') <> 'yummy'
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
     and dc.sub > dc.disc   -- cortesía: el descuento cubre todo el pedido
@@ -2221,8 +2223,12 @@ begin
     'platos_top', coalesce((select jsonb_agg(jsonb_build_object('nombre', nombre, 'qty', q, 'monto', m) order by q desc, m desc, nombre)
                             from (select nombre, sum(qty) q, sum(monto) m from it where fecha >= mes0 and not es_extra
                                   group by nombre order by sum(qty) desc, sum(monto) desc, nombre limit 5) p), '[]'::jsonb),
+    -- Cada cuenta del historial dice lo que pagó el cliente (con servicio y delivery; Edgar, 6/12). Si de esa cuenta solo
+    -- son suyos los productos de tienda que anotó (la cuenta es de otra persona), va lo de esos productos.
     'comandas', coalesce((select jsonb_agg(jsonb_build_object('id', c.order_id, 'fecha', c.fecha, 'cerrada', c.cerrada, 'mesa', c.mesa,
                             'numero', c.numero, 'kind', c.kind, 'monto', c.monto, 'platos', c.platos,
+                            'pagado', (select case when o.opened_by = p_emp then t.total else c.monto end
+                                       from public.pos_orders o cross join lateral public.pos_totals(o.id) t where o.id = c.order_id),
                             'detalle', (select string_agg(case when z.q = 1 then z.nombre else trim_scale(z.q)::text || '× ' || z.nombre end, ' · '
                                                           order by z.q desc, z.nombre)
                                         from (select i.nombre || case when i.variant <> '' then ' ' || i.variant else '' end nombre, sum(i.qty) q

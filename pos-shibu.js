@@ -704,7 +704,7 @@ function shibuDiaTitulo(f, hoy) {
 }
 function shibuRefCorto(n) { n = Number(n) || 0; return "Ref " + (n >= 100 ? Math.round(n) : nf2.format(n).replace(/,00$/, "")); }
 function shibuHubVentas() {
-  var v = HUB.ventas, cab = shibuHubCab("Mis ventas", "Lo que tú anotaste en comandas cobradas.");
+  var v = HUB.ventas, cab = shibuHubCab("Mis ventas", "Tus cuentas cobradas: las mesas que abriste y lo que anotaste de la tienda.");
   if (!v) {
     if (HUB.ventasErr) return cab + '<div class="hub-vacio"><b>No se pudieron cargar tus ventas.</b><span>' + esc(HUB.ventasErr) +
       '</span><button type="button" id="hubReintentar">Reintentar</button></div>';
@@ -748,15 +748,17 @@ function shibuHubVentas() {
   }).join("") + "</ol>" : '<p class="vt-nada">Cuando cobren comandas que tú anotaste, aquí salen tus platos más vendidos.</p>') + "</section></div>";
   // Sus comandas de la última semana, por día
   var coms = v.comandas || [], porDia = [], hdr = {};
-  coms.forEach(function (c) { var f = String(c.fecha).slice(0, 10); if (!hdr[f]) { hdr[f] = { f: f, l: [], t: 0 }; porDia.push(hdr[f]); } hdr[f].l.push(c); hdr[f].t += Number(c.monto) || 0; });
+  // Cada cuenta dice lo que pagó el cliente (con servicio y delivery; Edgar, 6/12); arriba, las ventas sin servicio
+  var pago = function (c) { return Number(c.pagado != null ? c.pagado : c.monto) || 0; };
+  coms.forEach(function (c) { var f = String(c.fecha).slice(0, 10); if (!hdr[f]) { hdr[f] = { f: f, l: [], t: 0 }; porDia.push(hdr[f]); } hdr[f].l.push(c); hdr[f].t += pago(c); });
   h += '<section class="vt-card vt-lista"><h3>Mis comandas <small>de los últimos 7 días</small></h3>' + (porDia.length ? porDia.map(function (g) {
     return '<h4 class="vt-dia-tit"><span>' + esc(shibuDiaTitulo(g.f, v.fecha)) + "</span><b>" + ref(g.t) + "</b></h4><ul class=\"vt-coms\">" + g.l.map(function (c) {
       return '<li><span class="vt-hora">' + new Date(c.cerrada).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }) + "</span>" +
         '<span class="vt-que"><b>' + esc(c.mesa) + (c.numero ? " <em>#" + c.numero + "</em>" : "") + "</b><small>" + esc(c.detalle || "") + "</small></span>" +
-        '<b class="vt-monto">' + ref(c.monto) + "</b></li>";
+        '<b class="vt-monto">' + ref(pago(c)) + "</b></li>";
     }).join("") + "</ul>";
   }).join("") : '<p class="vt-nada">Todavía no tienes comandas cobradas esta semana.</p>') + "</section></div>" +
-    '<p class="hub-nota">Cuentan las comandas cobradas que tú anotaste. No cuentan los premios de Ref 0, Yummy ni el consumo del personal.</p>';
+    '<p class="hub-nota">Cada cuenta dice lo que pagó el cliente, con servicio y delivery. Hoy, la semana, el mes y las barras son tus ventas sin el servicio, como en las misiones y los Tops. Cuentan las mesas que abriste y los productos de tienda que anotaste; no cuentan los premios de Ref 0, Yummy ni el consumo del personal.</p>';
   return h;
 }
 // El globito de cada barra: al pasar el dedo, al tocarla o con el teclado
@@ -1037,7 +1039,7 @@ function shibuTopPremio() {
 function shibuTabRedibuja() {
   if (U && cur.area === "Maids" && !$("tablesView").classList.contains("hidden")) shibuTabMaids($("areaBody"));
 }
-function shibuTabVisible() { return !!(U && SHIBU.est && SHIBU.est.juega); }
+function shibuTabVisible() { return !!(U && SHIBU.est && SHIBU.est.juega) && !enLaptopCaja(); }   // en la laptop de caja no va (6/12)
 function shibuTabCount() { return 0; }
 // Cuando llega su estado, la pestaña aparece (si todavía no estaba)
 function shibuBadge() {
