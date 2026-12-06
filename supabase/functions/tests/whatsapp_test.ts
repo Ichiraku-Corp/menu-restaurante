@@ -32,15 +32,25 @@ Deno.test("verificación del webhook (GET)", async () => {
   await bad.body?.cancel();
 });
 
-Deno.test("POST con firma falsa o sin sesión de caja se rechaza sin tocar la base", async () => {
+Deno.test("POST con firma falsa se rechaza sin tocar la base", async () => {
   const db: Db = { rpc: () => { throw new Error("no debía llamar a la base"); } };
   const res = await handler(new Request("https://x/whatsapp", { method: "POST", body: "{}", headers: { "x-hub-signature-256": "sha256=00" } }),
     { WHATSAPP_APP_SECRET: "s" }, { db, wa: {} as Wa });
   eq(res.status, 401, "firma no válida");
   await res.body?.cancel();
-  const res2 = await handler(new Request("https://x/whatsapp", { method: "POST", body: '{"action":"flush"}' }), {}, { db, wa: {} as Wa, staffOk: false });
-  eq(res2.status, 403, "sin sesión de caja no se puede vaciar la cola");
-  await res2.body?.cancel();
+});
+
+Deno.test("enviar la cola se puede pedir sin sesión (solo hace salir lo pendiente); lo demás pide sesión de caja", async () => {
+  const llamadas: string[] = [];
+  const db: Db = { rpc: (fn: string) => { llamadas.push(fn); return Promise.resolve({ data: [], error: null }); } };
+  const res = await handler(new Request("https://x/whatsapp", { method: "POST", body: '{"action":"flush"}' }), {}, { db, wa: {} as Wa, staffOk: false });
+  eq([res.status, await res.json(), llamadas], [200, { sent: 0, failed: 0 }, ["wa_outbox_next"]], "la cola sale sin sesión y no se toca nada más");
+  const otra = await handler(new Request("https://x/whatsapp", { method: "POST", body: '{"action":"otra"}' }), {}, { db, wa: {} as Wa, staffOk: false });
+  eq(otra.status, 403, "otra acción sin sesión se rechaza");
+  await otra.body?.cancel();
+  const rara = await handler(new Request("https://x/whatsapp", { method: "POST", body: "{no es json" }), {}, { db, wa: {} as Wa, staffOk: false });
+  eq(rara.status, 400, "un cuerpo que no es JSON se rechaza");
+  await rara.body?.cancel();
 });
 
 Deno.test("lectura del webhook: texto, botón, lista, ubicación, imagen, anuncio y estados", () => {

@@ -5,7 +5,9 @@
 //   2) guarda el mensaje (wa_ingest), y si el bot está activo en esa conversación,
 //   3) responde con botones y listas: carta, pedido paso a paso, reservas, ubicación, hablar con una persona,
 //   4) envía los avisos pendientes de wa_outbox (pedido aceptado, rechazado, en camino…).
-// La caja también llama aquí con su sesión ({"action": "flush"}) para que sus avisos salgan al momento.
+// Cualquiera puede pedir «enviar la cola» ({"action": "flush"}): no lleva datos ni devuelve nada de nadie, solo hace
+// salir lo que ya está en wa_outbox (lo dejan la caja, el bot y la conversación del dueño con Claude), como la función
+// «correo». La base la pide al dejar un mensaje para el dueño (wa_avisar). Ver las capturas de pago pide sesión de caja.
 //
 // Precios, agotados, mínimos y reglas viven en la base de datos (supabase/whatsapp.sql): aquí solo se conversa.
 //
@@ -552,7 +554,12 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps?: { 
     return new Response("ok", { status: 200 });
   }
 
-  // La caja pide enviar los avisos al momento (con la sesión de un equipo autorizado).
+  let body: Json = {};
+  try { body = JSON.parse(raw || "{}"); } catch { return json({ error: "JSON no válido" }, 400); }
+  // Enviar la cola: sin sesión (solo hace salir lo pendiente, ver arriba)
+  if (body.action === "flush") return json(await flushOutbox(db, wa));
+
+  // Lo demás, solo con la sesión de un equipo autorizado de la caja
   let allowed = deps?.staffOk ?? false;
   if (deps?.staffOk === undefined) {
     const asUser = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
@@ -560,9 +567,6 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps?: { 
     allowed = ["sala", "dueño", "admin", "cajero"].includes(String(role));
   }
   if (!allowed) return json({ error: "Sin acceso" }, 403);
-  let body: Json = {};
-  try { body = JSON.parse(raw || "{}"); } catch { return json({ error: "JSON no válido" }, 400); }
-  if (body.action === "flush") return json(await flushOutbox(db, wa));
   // Captura del pago que mandó el cliente: la caja la ve sin que la imagen pase por ningún otro sitio.
   if (body.action === "media") {
     const id = String(body.id ?? "");

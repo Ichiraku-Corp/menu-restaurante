@@ -33,7 +33,9 @@
       '<label for="waMaps">Enlace de Google Maps</label><input id="waMaps" maxlength="300">' +
       '<label for="waMenu">Enlace de la carta</label><input id="waMenu" maxlength="300">' +
       '<h3 style="margin:16px 0 6px">Horario</h3><p class="muted" style="margin:0 0 6px">Fuera de horario el bot avisa que está cerrado y toma pedidos y reservas para cuando abran.</p><div id="waHours"></div>' +
-      '<p style="margin-top:12px"><button class="primary" type="button" id="waSave">Guardar</button></p></div>' +
+      '<p style="margin-top:12px"><button class="primary" type="button" id="waSave">Guardar</button></p>' +
+      // Tu WhatsApp con Claude (Edgar, 6/12): se vincula con un código que Claude te da en su app; aquí se ve y se desvincula
+      '<h3 style="margin:18px 0 6px">Tu WhatsApp con Claude</h3><div id="waDueno"></div></div>' +
     '<div class="card"><h2>Zonas de delivery</h2><p class="muted">El cliente elige su zona en WhatsApp y el bot le da el total exacto. Desactiva una zona para dejar de ofrecerla sin borrarla.</p>' +
       '<div class="scroll" id="waZones"></div>' +
       '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><input id="waZName" placeholder="Nombre de la zona (p. ej. Centro de San Diego)" maxlength="60" style="flex:2;min-width:200px" aria-label="Nombre de la zona">' +
@@ -54,8 +56,28 @@
     });
   }
 
+  function drawDueno() {
+    var s = S.settings, vinc = !!s.owner_conv;
+    $("waDueno").innerHTML = vinc
+      ? '<p style="margin:0 0 8px">✅ <b>Vinculado.</b> Desde tu WhatsApp hablas con Claude: el bot no te contesta y la caja no ve esa conversación. ' +
+        "Lo que cambie el sistema (publicar, borrar o dinero) igual lo confirmas en la app de Claude.</p>" +
+        '<button type="button" id="waDesvincular">Desvincular</button>'
+      : '<p class="muted" style="margin:0">Sin vincular. Pídele a Claude un código en su app y escríbelo desde tu teléfono al WhatsApp del sistema ' +
+        "(vale 30 minutos y una sola vez).</p>";
+  }
+  $("waDueno").addEventListener("click", function (e) {
+    if (!e.target.closest("#waDesvincular")) return;
+    if (!confirm("¿Desvincular tu WhatsApp? Claude ya no leerá esa conversación ni te escribirá por ahí.")) return;
+    e.target.disabled = true;
+    q(sb.from("wa_settings").update({ owner_conv: null }).eq("id", 1).select()).then(function (r) {
+      if (r && r[0]) S.settings = r[0];
+      drawDueno(); toast("Tu WhatsApp quedó desvinculado");
+    }).catch(fail).then(function () { if ($("waDesvincular")) $("waDesvincular").disabled = false; });
+  });
+
   function drawSettings() {
     var s = S.settings;
+    drawDueno();
     $("waActive").checked = s.bot_active !== false;
     $("waWelcome").value = s.welcome || ""; $("waPay").value = s.payment_info || "";
     $("waMin").value = s.delivery_min != null ? s.delivery_min : 10; $("waCash").checked = !!s.allow_cash;

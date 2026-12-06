@@ -1,5 +1,5 @@
 // Recorre Gestión → WhatsApp en un navegador real: resultados por anuncio, ajustes del bot (datos de pago,
-// horario) y zonas de delivery. Usa gestion-falso.js y le añade, solo aquí, las tablas wa_* en memoria.
+// horario), tu WhatsApp con Claude (vinculado y desvincular) y zonas de delivery. Usa gestion-falso.js y le añade, solo aquí, las tablas wa_* en memoria.
 // Uso: node pruebas-navegador/recorrido-gestion-whatsapp.js   (necesita Playwright y Chromium)
 "use strict";
 const fs = require("fs");
@@ -73,6 +73,7 @@ const FAKE_WA = `
     await page.goto("http://localhost:8795/gestion.html");
     await page.waitForSelector("#app:not(.hidden)", { timeout: 8000 });
     if (await page.locator('#secs [data-sec="clientes"]').count()) await page.click('#secs [data-sec="clientes"]'); // Gestión por secciones
+    await S(() => { window.__WA.tables.wa_settings[0].owner_conv = 7; });   // Edgar ya vinculó su WhatsApp con el código
     await page.click('#tabs [data-tab="whatsapp"]');
     await page.waitForSelector("#waApp:not([hidden])", { timeout: 5000 });
     ok(true, "la pestaña WhatsApp abre en Gestión");
@@ -92,6 +93,13 @@ const FAKE_WA = `
     ok(!st.hours["1"] && st.hours["5"][1] === "22:00" && st.hours["0"][0] === "11:30", "guarda el horario: lunes cerrado, viernes hasta las 22:00");
     await page.fill('#waHours [data-day="2"] [data-to]', "10:00"); await page.click("#waSave"); await page.waitForTimeout(300);
     ok((await S(() => window.__WA.tables.wa_settings[0].hours["2"][1])) === "20:30", "no deja guardar un cierre antes de la apertura");
+
+    // Tu WhatsApp con Claude: se ve vinculado, «Guardar» no lo toca y se puede desvincular
+    ok(/Vinculado/.test(await page.textContent("#waDueno")) && await page.isVisible("#waDesvincular")
+      && (await S(() => window.__WA.tables.wa_settings[0].owner_conv)) === 7, "muestra tu WhatsApp con Claude vinculado (y «Guardar» no lo cambia)");
+    await page.click("#waDesvincular"); await page.waitForTimeout(300);
+    ok((await S(() => window.__WA.tables.wa_settings[0].owner_conv)) === null && /Sin vincular/.test(await page.textContent("#waDueno"))
+      && !(await page.isVisible("#waDesvincular")), "«Desvincular» lo suelta y dice cómo volver a vincularlo");
 
     // Zonas
     await page.fill("#waZName", "Urb. La Esmeralda"); await page.fill("#waZFee", "3,5"); await page.click("#waZAdd"); await page.waitForTimeout(300);

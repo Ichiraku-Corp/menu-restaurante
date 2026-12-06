@@ -142,6 +142,20 @@ create table if not exists public.wa_outbox (
   sent_at         timestamptz
 );
 create index if not exists wa_outbox_pending on public.wa_outbox (id) where status = 'pendiente';
+-- Un envío aparta sus mensajes por 2 minutos (claimed_at): si la caja, Meta y un aviso piden enviar la cola al mismo
+-- tiempo, ningún mensaje sale dos veces (Edgar, 6/12)
+alter table public.wa_outbox add column if not exists claimed_at timestamptz;
+
+-- Conversación del dueño (Edgar, 3/12 y 6/12: «que pudiéramos hablar por WhatsApp»): por ella Edgar habla con Claude.
+-- El bot no le contesta y las cajeras no la ven. Se vincula con un código de un solo uso que Claude le da en su app
+-- (wa_dueno_codigo): Edgar lo escribe desde su teléfono y esa conversación queda como la del dueño. Su número no va
+-- en el código ni en la base aparte de su conversación.
+alter table public.wa_settings add column if not exists owner_conv bigint references public.wa_conversations(id) on delete set null;
+alter table public.wa_settings add column if not exists owner_code text not null default '';
+alter table public.wa_settings add column if not exists owner_code_until timestamptz;
+create or replace function public.wa_es_dueno(p_conv bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select s.owner_conv = p_conv from public.wa_settings s where s.id = 1), false) $$;
 
 create table if not exists public.wa_events (
   id              bigint generated always as identity primary key,
@@ -331,6 +345,21 @@ begin
   on conflict (wa_id) do nothing
   returning id into mid;
   if mid is null then return jsonb_build_object('conversation_id', cid, 'duplicate', true); end if;
+  -- El código de vínculo que Claude le dio a Edgar (vale 30 minutos y una sola vez): esta conversación pasa a ser la suya
+  if not public.wa_es_dueno(cid) and exists (select 1 from public.wa_settings s where s.id = 1 and s.owner_code <> ''
+       and s.owner_code_until > now() and upper(coalesce(p_body, '')) ~ ('(^|[^0-9A-Z])' || s.owner_code || '([^0-9A-Z]|$)')) then
+    update public.wa_settings set owner_conv = cid, owner_code = '', owner_code_until = null where id = 1;
+    update public.wa_conversations set bot_paused = true, step = '', unread = 0 where id = cid;
+    perform public.wa_queue(cid, '✅ Listo: desde este WhatsApp hablas con Claude, el asistente del sistema de Ichiraku. ' ||
+      'Aquí te aviso y te respondo. Lo que cambie el sistema (publicar, borrar o dinero) lo confirmas en la app de Claude.', 'Claude');
+    perform public.wa_event(cid, 'dueno');
+  end if;
+  -- La conversación del dueño no pasa por el bot (y no cuenta como cliente sin leer)
+  if public.wa_es_dueno(cid) then
+    update public.wa_conversations set unread = 0 where id = cid;
+    return jsonb_build_object('conversation_id', cid, 'message_id', mid, 'duplicate', false, 'new', false,
+      'bot_paused', true, 'dueno', true, 'customer_id', conv.customer_id, 'name', conv.name);
+  end if;
   return jsonb_build_object('conversation_id', cid, 'message_id', mid, 'duplicate', false, 'new', is_new,
     'bot_paused', conv.bot_paused, 'customer_id', conv.customer_id, 'name', conv.name);
 end $$;
@@ -505,8 +534,9 @@ end $$;
 create or replace function public.wa_outbox_next(p_limit int default 20) returns jsonb
 language sql security definer set search_path = public as $$
   with picked as (
-    update public.wa_outbox o set attempts = attempts + 1
-    where o.id in (select id from public.wa_outbox where status = 'pendiente' and attempts < 5 order by id
+    update public.wa_outbox o set attempts = attempts + 1, claimed_at = now()
+    where o.id in (select id from public.wa_outbox where status = 'pendiente' and attempts < 5
+                     and (claimed_at is null or claimed_at < now() - interval '2 minutes') order by id
                    limit greatest(1, least(coalesce(p_limit, 20), 50)) for update skip locked)
     returning o.*)
   select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'conversation_id', p.conversation_id, 'phone', c.phone, 'kind', p.kind,
@@ -521,8 +551,9 @@ declare o record;
 begin
   select * into o from public.wa_outbox where id = p_id for update;
   if o.id is null or o.status <> 'pendiente' then return; end if;
+  -- Si falló, se suelta el apartado (claimed_at) para que el próximo envío lo reintente
   update public.wa_outbox set status = case when p_ok then 'enviado' when o.attempts >= 5 then 'error' else 'pendiente' end,
-    sent_at = case when p_ok then now() end, error = left(coalesce(p_error, ''), 500)
+    sent_at = case when p_ok then now() end, error = left(coalesce(p_error, ''), 500), claimed_at = case when p_ok then claimed_at end
   where id = p_id;
   if p_ok then
     perform public.wa_log_out(o.conversation_id, p_wa_id, case when o.kind = 'plantilla' then 'template' else 'text' end,
@@ -587,7 +618,7 @@ begin
                         from public.wa_orders w join public.pos_orders p on p.id = w.pos_order_id
                         where w.status = 'aceptado' and w.ready_at is null and p.status <> 'anulada'
                           and w.handled_at > now() - interval '12 hours'), '[]'::jsonb),
-    'unread', (select coalesce(sum(unread), 0) from public.wa_conversations));
+    'unread', (select coalesce(sum(unread), 0) from public.wa_conversations c where not public.wa_es_dueno(c.id)));
 end $$;
 
 -- Acepta: abre el pedido en caja (Delivery o Para llevar), carga los platos y los envía a cocina.
@@ -682,13 +713,15 @@ begin
     select jsonb_build_object('id', c.id, 'phone', c.phone, 'name', c.name, 'unread', c.unread, 'bot_paused', c.bot_paused,
       'last_msg_at', c.last_msg_at, 'in_window', coalesce(c.last_in_at > now() - interval '24 hours', false),
       'last', (select left(m.body, 80) from public.wa_messages m where m.conversation_id = c.id order by m.id desc limit 1)) x
-    from public.wa_conversations c order by c.last_msg_at desc limit greatest(1, least(coalesce(p_limit, 50), 200))) t), '[]'::jsonb);
+    from public.wa_conversations c where not public.wa_es_dueno(c.id)   -- la del dueño es privada (habla con Claude)
+    order by c.last_msg_at desc limit greatest(1, least(coalesce(p_limit, 50), 200))) t), '[]'::jsonb);
 end $$;
 
 create or replace function public.wa_thread(p_emp bigint, p_pin text, p_conv bigint) returns jsonb
 language plpgsql security definer set search_path = public as $$
 begin
   perform public.pos_auth(p_emp, p_pin);
+  if public.wa_es_dueno(p_conv) then raise exception 'Esa conversación es privada'; end if;
   update public.wa_conversations set unread = 0 where id = p_conv;
   return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'direction', direction, 'type', type, 'body', body,
     'status', status, 'sent_by', sent_by, 'created_at', created_at) order by id)
@@ -701,6 +734,7 @@ language plpgsql security definer set search_path = public as $$
 declare oid bigint;
 begin
   perform public.pos_auth(p_emp, p_pin);
+  if public.wa_es_dueno(p_conv) then raise exception 'Esa conversación es privada'; end if;
   if length(trim(coalesce(p_text, ''))) = 0 then raise exception 'Escribe el mensaje'; end if;
   if not exists (select 1 from public.wa_conversations where id = p_conv and last_in_at > now() - interval '24 hours') then
     raise exception 'Pasaron más de 24 horas desde el último mensaje del cliente: WhatsApp solo permite plantillas aprobadas';
@@ -714,6 +748,7 @@ create or replace function public.wa_set_paused(p_emp bigint, p_pin text, p_conv
 language plpgsql security definer set search_path = public as $$
 begin
   perform public.pos_auth(p_emp, p_pin);
+  if public.wa_es_dueno(p_conv) then raise exception 'Esa conversación es privada'; end if;
   update public.wa_conversations set bot_paused = coalesce(p_paused, false), step = case when coalesce(p_paused, false) then step else '' end where id = p_conv;
 end $$;
 
@@ -751,6 +786,63 @@ begin
     'sin_anuncio', (select count(*) from public.wa_conversations where referral is null and created_at >= since));
 end $$;
 
+-- ---------------------------------------------------------------- Conversación del dueño con Claude
+-- Pide a la función «whatsapp» que envíe la cola ya (como correo_avisar: no lleva datos, solo hace salir lo pendiente)
+create or replace function public.wa_avisar() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)') is null then return; end if;
+  perform net.http_post(url := 'https://krjryvtnzgwwhanmbdrn.supabase.co/functions/v1/whatsapp',
+                        body := '{"action": "flush"}'::jsonb, headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 30000);
+exception when others then null;  -- si falla el aviso, sale con el próximo mensaje o la próxima vez que la caja envíe
+end $$;
+
+-- Código de vínculo: 6 cifras, vale 30 minutos y una sola vez (Claude se lo da a Edgar en su app)
+create or replace function public.wa_dueno_codigo() returns text
+language plpgsql security definer set search_path = public as $$
+declare c text := lpad((floor(random() * 900000) + 100000)::int::text, 6, '0');
+begin
+  update public.wa_settings set owner_code = c, owner_code_until = now() + interval '30 minutes' where id = 1;
+  return c;
+end $$;
+
+-- Cómo está la conversación: vinculada, si la ventana de 24 h de WhatsApp está abierta y su último mensaje
+create or replace function public.wa_dueno_estado() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('vinculada', c.id is not null,
+    'ventana_abierta', coalesce(c.last_in_at > now() - interval '24 hours', false),
+    'ventana_hasta', c.last_in_at + interval '24 hours', 'ultimo_entrante', c.last_in_at,
+    'ultimo_id', (select max(m.id) from public.wa_messages m where m.conversation_id = c.id and m.direction = 'in'),
+    'cola', (select count(*) from public.wa_outbox o where o.conversation_id = c.id and o.status = 'pendiente'),
+    'errores', (select count(*) from public.wa_outbox o where o.conversation_id = c.id and o.status = 'error'),
+    'codigo_vigente', s.owner_code <> '' and s.owner_code_until > now())
+  from public.wa_settings s left join public.wa_conversations c on c.id = s.owner_conv where s.id = 1 $$;
+
+-- Lo que Edgar escribió después del mensaje p_desde (para el vigía de la sesión de Claude)
+create or replace function public.wa_dueno_nuevos(p_desde bigint default 0) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'at', m.created_at, 'type', m.type, 'body', m.body,
+           'payload', m.payload) order by m.id), '[]'::jsonb)
+  from (select m.* from public.wa_messages m join public.wa_settings s on s.id = 1 and s.owner_conv = m.conversation_id
+        where m.direction = 'in' and m.id > coalesce(p_desde, 0) order by m.id limit 50) m $$;
+
+-- Claude le escribe a Edgar: va a la cola y sale ya. Solo dentro de las 24 h desde el último mensaje de Edgar
+-- (WhatsApp no deja más sin una plantilla aprobada en Meta).
+create or replace function public.wa_dueno_enviar(p_texto text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cv record; oid bigint;
+begin
+  select c.* into cv from public.wa_settings s join public.wa_conversations c on c.id = s.owner_conv where s.id = 1;
+  if cv.id is null then raise exception 'Todavía no hay conversación del dueño: falta el código de vínculo'; end if;
+  if length(trim(coalesce(p_texto, ''))) = 0 then raise exception 'Mensaje vacío'; end if;
+  if not coalesce(cv.last_in_at > now() - interval '24 hours', false) then
+    raise exception 'Pasaron más de 24 horas desde el último mensaje de Edgar: WhatsApp solo deja enviar una plantilla aprobada';
+  end if;
+  oid := public.wa_queue(cv.id, left(trim(p_texto), 4000), 'Claude');
+  perform public.wa_avisar();
+  return jsonb_build_object('id', oid, 'ventana_hasta', cv.last_in_at + interval '24 hours');
+end $$;
+
 -- ---------------------------------------------------------------- Permisos de las funciones
 do $$
 declare f text;
@@ -766,7 +858,7 @@ begin
                            'wa_order_submit(bigint)', 'wa_reservation_create(bigint, text, integer, timestamptz, text, text)',
                            'wa_outbox_next(integer)', 'wa_outbox_done(bigint, boolean, text, text)',
                            'wa_set_step(bigint, text, jsonb)', 'wa_state(bigint)', 'wa_handoff(bigint)', 'wa_order_cancel(bigint)',
-                           'wa_zone_search(text)'] loop
+                           'wa_zone_search(text)', 'wa_es_dueno(bigint)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;
@@ -780,6 +872,10 @@ begin
   end loop;
   revoke execute on function public.wa_stats(integer) from anon, public;
   grant execute on function public.wa_stats(integer) to authenticated;
+  -- La sesión de Claude (por la API de administración, como dueña de la base): nadie más las llama
+  foreach f in array array['wa_avisar()', 'wa_dueno_codigo()', 'wa_dueno_estado()', 'wa_dueno_nuevos(bigint)', 'wa_dueno_enviar(text)'] loop
+    execute format('revoke execute on function public.%s from anon, public, authenticated', f);
+  end loop;
   -- La carta (sin sesión) solo puede crear carritos.
   revoke execute on function public.wa_cart_create(jsonb) from public;
   grant execute on function public.wa_cart_create(jsonb) to anon, authenticated;
