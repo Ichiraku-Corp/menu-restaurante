@@ -3,7 +3,7 @@
 // Ejecutar:  PGHOST=localhost PGUSER=postgres PGPASSWORD=… deno test -A supabase/functions/tests/whatsapp_test.ts
 // Sin PGHOST solo corren las pruebas que no usan base de datos.
 import postgres from "npm:postgres@3.4.7";
-import { aplicarPerfil, Bot, type Db, flushOutbox, handler, hoursText, openDays, parseWebhook, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
+import { aplicarPerfil, Bot, type Db, esFactura, facturaDelDueno, flushOutbox, handler, hoursText, openDays, parseWebhook, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -14,6 +14,49 @@ async function sign(raw: string, secret: string) {
 }
 
 // ---------------------------------------------------------------- Sin base de datos
+Deno.test("factura por WhatsApp: solo las fotos del dueño que dicen «factura», «compra» o «nota de entrega»", async () => {
+  assert(esFactura("Factura") && esFactura("la factura de hoy") && esFactura("compra del mercado") && esFactura("Nota de entrega 55"), "con la palabra, sí");
+  assert(!esFactura("") && !esFactura(undefined) && !esFactura("mira esto") && !esFactura("refactura"), "sin la palabra (o dentro de otra), no");
+  const llamadas: string[] = [], leidas: string[] = [];
+  const conDueno = (dueno: boolean): Db => ({ rpc: (fn: string) => { llamadas.push(fn);
+    return Promise.resolve(fn === "wa_ingest" ? { data: { conversation_id: 2, bot_paused: dueno, dueno }, error: null } : { data: null, error: null }); } });
+  const wa = { markRead: () => Promise.resolve() } as unknown as Wa;
+  const foto = { id: "wamid.1", from: "584120000000", name: "E", type: "image", text: "factura", imageId: "123456789" };
+  await new Bot(conDueno(true), wa, { bot_active: true }, new Date(), { alFactura: (id) => { leidas.push(id); return Promise.resolve(); } }).handle(foto);
+  eq(leidas, ["123456789"], "la foto del dueño con «factura» se manda a leer");
+  await new Bot(conDueno(true), wa, { bot_active: true }, new Date(), { alFactura: (id) => { leidas.push(id); return Promise.resolve(); } }).handle({ ...foto, id: "wamid.2", text: "mira esto" });
+  await new Bot(conDueno(false), wa, { bot_active: false }, new Date(), { alFactura: (id) => { leidas.push(id); return Promise.resolve(); } }).handle({ ...foto, id: "wamid.3" });
+  eq(leidas, ["123456789"], "sin la palabra, o de un cliente, no se lee como factura");
+});
+
+Deno.test("factura por WhatsApp: baja la foto, la guarda en «facturas», la hace leer y le contesta a Edgar", async () => {
+  const env = { WHATSAPP_TOKEN: "t", SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "srv" };
+  const pedidos: { url: string; init?: RequestInit }[] = [];
+  const respuesta = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+  let lectura: () => Response = () => respuesta({ id: 41, lineas: 3, dudas: "", proveedor: "Distribuidora Prueba", numero: "000123", moneda: "Bs", total: 11400 });
+  const f = ((url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url); pedidos.push({ url: u, init });
+    if (u.endsWith("/123456789")) return Promise.resolve(respuesta({ url: "https://lookaside.fbsbx.com/img", mime_type: "image/jpeg" }));
+    if (u === "https://lookaside.fbsbx.com/img") return Promise.resolve(new Response(new Uint8Array([0xff, 0xd8, 0xff, 1, 2]), { headers: { "content-type": "image/jpeg" } }));
+    if (u.endsWith("/functions/v1/factura")) return Promise.resolve(lectura());
+    return Promise.resolve(new Response("no", { status: 404 }));
+  }) as typeof fetch;
+  const textos: string[] = [], subidas: string[] = [];
+  const db = { rpc: (fn: string, a?: Record<string, unknown>) => { if (fn === "wa_dueno_enviar") textos.push(String(a?.p_texto)); return Promise.resolve({ data: null, error: null }); },
+    storage: { from: (b: string) => ({ upload: (p: string) => { subidas.push(b + ":" + p); return Promise.resolve({ error: null }); } }) } };
+  const t = await facturaDelDueno(env, db, "123456789", f, new Date("2026-12-07T02:00:00Z"));
+  assert(/^facturas:2026-12\/[0-9a-f]{32}\.jpg$/.test(subidas[0] ?? ""), "la foto se guarda con la ruta que acepta la base (mes de Caracas): " + subidas[0]);
+  const lec = pedidos.find((p) => p.url.endsWith("/functions/v1/factura"))!;
+  eq(JSON.parse(String(lec.init!.body)), { foto: subidas[0].slice("facturas:".length), por: "WhatsApp" }, "la lee la función «factura» con la llave de servicio");
+  eq(new Headers(lec.init!.headers).get("authorization"), "Bearer srv", "con la llave de servicio");
+  assert(t === textos[0] && /^🧾 Leí la factura 000123 de Distribuidora Prueba: 3 líneas · total Bs 11\.400,00\. Revísala/.test(t), "le contesta a Edgar qué leyó: " + t);
+  lectura = () => respuesta({ error: "La foto no parece una factura de compra", dudas: "Es un plato" }, 422);
+  const t2 = await facturaDelDueno(env, db, "123456789", f);
+  assert(/^🧾 No pude leer esa foto como factura: La foto no parece una factura de compra \(Es un plato\)\. La foto quedó guardada/.test(t2), "si no se puede leer, dice por qué: " + t2);
+  const t3 = await facturaDelDueno(env, db, "999", f);
+  assert(/^🧾 No pude bajar la foto de WhatsApp/.test(t3), "si Meta no la da, lo dice: " + t3);
+});
+
 Deno.test("firma de Meta: válida, alterada y ausente", async () => {
   const raw = '{"entry":[]}';
   assert(await verifySignature(raw, await sign(raw, "secreto"), "secreto"), "la firma correcta pasa");

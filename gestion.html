@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-4V8IIJTcj7i1veV+2uj+11T3E9CDVemUcSfMpVEUjH8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-UQsZBGm0QUUP0EfYj6jOoAVGzpDsTtMN/YAMOMO7aio='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -4262,8 +4262,11 @@
     });
   }
   function facWhen(t) { return new Date(t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+  function facKind(f) { return f.kind === "salida" ? "Salida de caja" : f.detalle && f.detalle.compra_id ? "Compra con factura" : "Llegó mercancía"; }
   function facWhat(f) {
     var d = f.detalle || {};
+    // Compra cargada en Gestión › Inventario (o por WhatsApp): proveedor, factura y total
+    if (d.compra_id) return "Compra a " + esc(d.proveedor || "proveedor sin nombre") + (d.numero ? " · factura " + esc(d.numero) : "") + (d.total_ref != null ? " · " + money(d.total_ref) : "");
     return f.kind === "salida" ? esc(d.motivo || "") + " · " + (d.metodo === "efectivo_bs" ? "Bs " : "$ ") + nf2.format(num(d.monto))
       : (d.insumos || []).map(function (x) { return esc(x.nombre) + " " + nf3.format(num(x.cantidad)) + " " + esc(unitOf(x.cantidad, x.unidad)); }).join(" · ") || "Mercancía";
   }
@@ -4272,7 +4275,7 @@
     FACS = list || [];
     if (!FACS.length) { $("facList").innerHTML = '<div class="empty">No hay fotos de facturas en este período.</div>'; return; }
     $("facList").innerHTML = '<table class="tbl"><thead><tr><th>Fecha</th><th>Qué</th><th>Detalle</th><th class="hide-sm">Quién</th><th></th></tr></thead><tbody>' + FACS.map(function (f, i) {
-      return "<tr><td>" + facWhen(f.at) + "</td><td>" + (f.kind === "salida" ? "Salida de caja" : "Llegó mercancía") + "</td><td>" + facWhat(f) + '</td><td class="hide-sm">' + esc(f.por || "") +
+      return "<tr><td>" + facWhen(f.at) + "</td><td>" + facKind(f) + "</td><td>" + facWhat(f) + '</td><td class="hide-sm">' + esc(f.por || "") +
         '</td><td><button type="button" class="small" data-fac="' + i + '">Ver foto</button></td></tr>';
     }).join("") + "</tbody></table>";
   }
@@ -4283,7 +4286,7 @@
     b.disabled = true;
     sb.storage.from("facturas").createSignedUrl(f.path, 300).then(function (r) {
       b.disabled = false; if (r.error) throw r.error;
-      $("facTitle").textContent = (f.kind === "salida" ? "Salida de caja" : "Llegó mercancía") + " · " + facWhen(f.at) + (f.por ? " · " + f.por : "");
+      $("facTitle").textContent = facKind(f) + " · " + facWhen(f.at) + (f.por ? " · " + f.por : "");
       $("facImg").src = r.data.signedUrl; $("facOpen").href = r.data.signedUrl; $("facDlg").showModal();
     }).catch(function (err) { b.disabled = false; fail(err); });
   });

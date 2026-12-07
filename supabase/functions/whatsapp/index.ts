@@ -193,8 +193,15 @@ class UserError extends Error {}
 const INTERNAL_ERROR = /permission denied|does not exist|syntax error|violates|null value|invalid input|column|relation|function|fetch failed|timeout|JWT|connection/i;
 
 // ---------------------------------------------------------------- Conversación
+// Una foto que Edgar manda al chat del local con la palabra «factura» (o «compra», «nota de entrega») es una factura de compra
+// (Edgar, 7/12): la IA la lee y la compra queda «por revisar» en Gestión. Sin esa palabra, la foto queda para la conversación.
+export function esFactura(texto?: string | null): boolean {
+  return /(^|[^a-záéíóúñ])(factura|compra|nota de entrega)/i.test(String(texto ?? ""));
+}
+
 export class Bot {
-  constructor(private db: Db, private wa: Wa, private ctx: Json, private now = new Date()) {}
+  constructor(private db: Db, private wa: Wa, private ctx: Json, private now = new Date(),
+              private opts: { alFactura?: (imageId: string) => Promise<void> } = {}) {}
 
   private async call(fn: string, args: Record<string, unknown>) {
     const { data, error } = await this.db.rpc(fn, args);
@@ -232,6 +239,13 @@ export class Bot {
       p_referral: msg.referral ?? null });
     if (r.duplicate) return;
     await this.wa.markRead(msg.id).catch(() => {});
+    // La factura del dueño: se responde a Meta enseguida y la lectura sigue aparte (tarda unos segundos)
+    if (r.dueno && msg.imageId && esFactura(msg.text) && this.opts.alFactura) {
+      const tarea = this.opts.alFactura(msg.imageId).catch((e) => console.error("factura por WhatsApp", e));
+      const er = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+      if (er?.waitUntil) er.waitUntil(tarea); else await tarea;
+      return;
+    }
     if (!this.ctx.bot_active || r.bot_paused) return;   // una persona atiende, o el bot está apagado
     const conv = Number(r.conversation_id), to = msg.from;
     try {
@@ -552,12 +566,46 @@ export async function fetchMedia(env: Record<string, string>, id: string, f: typ
   }
 }
 
+// ---------------------------------------------------------------- Factura que manda el dueño por WhatsApp
+type DbConFotos = Db & { storage: { from(b: string): { upload(path: string, body: Uint8Array, o: { contentType: string; upsert: boolean }): PromiseLike<{ error: { message: string } | null }> } } };
+/** Baja la foto de Meta, la guarda en el bucket «facturas», la hace leer por la función «factura» y le contesta a Edgar. */
+export async function facturaDelDueno(env: Record<string, string>, db: DbConFotos, imageId: string, f: typeof fetch = fetch, ahora = new Date()): Promise<string> {
+  const decir = async (t: string) => { await db.rpc("wa_dueno_enviar", { p_texto: t }); return t; };
+  const img = await fetchMedia(env, imageId, f);
+  if (!img) return decir("🧾 No pude bajar la foto de WhatsApp. Mándala otra vez o cárgala en Gestión › Cocina › Inventario.");
+  const bytes = new Uint8Array(await img.arrayBuffer());
+  if (!bytes.length || bytes.length > 5 * 1024 * 1024) return decir("🧾 Esa foto pesa demasiado o llegó vacía. Mándala otra vez o cárgala en Gestión › Cocina › Inventario.");
+  // Misma ruta que arma Gestión: AAAA-MM (de Caracas) / 32 letras hexadecimales .jpg
+  const ccs = new Date(ahora.getTime() - 4 * 3600e3).toISOString();
+  const ruta = ccs.slice(0, 7) + "/" + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("") + ".jpg";
+  const sub = await db.storage.from("facturas").upload(ruta, bytes, { contentType: img.headers.get("Content-Type") || "image/jpeg", upsert: false });
+  if (sub.error) return decir("🧾 No pude guardar la foto (" + sub.error.message + "). Cárgala en Gestión › Cocina › Inventario.");
+  let j: { id?: number; lineas?: number; dudas?: string; error?: string; proveedor?: string | null; numero?: string | null; moneda?: string; total?: number | null } = {};
+  try {
+    const r = await f(`${env.SUPABASE_URL}/functions/v1/factura`, {
+      method: "POST", body: JSON.stringify({ foto: ruta, por: "WhatsApp" }),
+      headers: { Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: env.SUPABASE_SERVICE_ROLE_KEY, "Content-Type": "application/json" },
+    });
+    j = await r.json().catch(() => ({ error: "la lectura no respondió bien" }));
+  } catch (e) {
+    j = { error: String((e as Error).message ?? e) };
+  }
+  if (!j.id) {
+    return decir("🧾 No pude leer esa foto como factura: " + (j.error || "error desconocido") + (j.dudas ? " (" + j.dudas + ")" : "") +
+      ". La foto quedó guardada: puedes cargarla a mano en Gestión › Cocina › Inventario.");
+  }
+  const mon: Record<string, string> = { Bs: "Bs", USD: "$", EUR: "€" };
+  const total = typeof j.total === "number" ? " · total " + (mon[String(j.moneda)] ?? "") + " " + j.total.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+  return decir("🧾 Leí la factura" + (j.numero ? " " + j.numero : "") + (j.proveedor ? " de " + j.proveedor : "") + ": " + (j.lineas ?? 0) + ((j.lineas ?? 0) === 1 ? " línea" : " líneas") + total +
+    ". Revísala y confírmala en Gestión › Cocina › Inventario › Compras con factura; nada cambia hasta que la confirmes." + (j.dudas ? "\nLa IA dice: " + j.dudas : ""));
+}
+
 // ---------------------------------------------------------------- Entrada HTTP
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-export async function handler(req: Request, env = Deno.env.toObject(), deps?: { db?: Db; wa?: Wa; now?: Date; staffOk?: boolean; fetch?: typeof fetch }): Promise<Response> {
+export async function handler(req: Request, env = Deno.env.toObject(), deps?: { db?: Db; wa?: Wa; now?: Date; staffOk?: boolean; fetch?: typeof fetch; alFactura?: (imageId: string) => Promise<void> }): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
 
@@ -584,7 +632,8 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps?: { 
     if (messages.length) {
       const { data: ctx, error } = await db.rpc("wa_context", {});
       if (error) console.error("wa_context", error.message);
-      const bot = new Bot(db, wa, ctx ?? { bot_active: false }, deps?.now);
+      const bot = new Bot(db, wa, ctx ?? { bot_active: false }, deps?.now,
+        { alFactura: deps?.alFactura ?? ((id: string) => facturaDelDueno(env, db as DbConFotos, id, deps?.fetch ?? fetch).then(() => {})) });
       // Siempre se responde 200 a Meta: si algo falla se registra, pero Meta no debe reintentar en bucle.
       for (const m of messages) await bot.handle(m).catch((e) => console.error("mensaje", m.id, e));
     }

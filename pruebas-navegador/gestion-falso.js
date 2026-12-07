@@ -141,7 +141,9 @@
     gestion_promo_borrar: function (a) { G.calls.push({ rpc: "gestion_promo_borrar", args: a }); },
     gestion_facturas: function (a) { G.calls.push({ rpc: "gestion_facturas", args: a }); var t = new Date().toISOString();
       return [{ id: 2, kind: "compra", path: "2026-11/fedcba9876543210fedcba9876543210.jpg", at: t, por: "Cajera", detalle: { insumos: [{ nombre: "Agua (botella)", cantidad: 12, unidad: "unidad" }] } },
-              { id: 1, kind: "salida", path: "2026-11/0123456789abcdef0123456789abcdef.jpg", at: t, por: "Cajera", detalle: { motivo: "Compra de hielo", monto: 5, metodo: "efectivo_usd" } }]; },
+              { id: 1, kind: "salida", path: "2026-11/0123456789abcdef0123456789abcdef.jpg", at: t, por: "Cajera", detalle: { motivo: "Compra de hielo", monto: 5, metodo: "efectivo_usd" } },
+              // Una compra confirmada en Gestión › Inventario (o llegada por WhatsApp)
+              { id: 3, kind: "compra", path: "2026-12/abcdef0123456789abcdef0123456789.jpg", at: t, por: "", detalle: { compra_id: 41, proveedor: "Distribuidora Oriente", numero: "004512", total_ref: 87.28 } }]; },
     gestion_ventas_hora: function (a) { G.calls.push({ rpc: "gestion_ventas_hora", args: a });
       var c = [], d = new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10);
       [5, 6, 7].forEach(function (dow) { for (var h = 12; h <= 21; h++) c.push({ dow: dow, hora: h, ventas: dow === 6 && h === 13 ? 85.2 : 10 + h + dow, pedidos: dow === 6 && h === 13 ? 6.5 : 2 }); });

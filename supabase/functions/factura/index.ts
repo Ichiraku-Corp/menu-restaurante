@@ -173,7 +173,7 @@ function json(body: unknown, status = 200) {
 export async function handler(req: Request, env = Deno.env.toObject(), deps: { anthropic?: Anthropic; db?: SupabaseClient } = {}): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
-  let body: { foto?: unknown };
+  let body: { foto?: unknown; por?: unknown };
   try { body = await req.json(); } catch { return json({ error: "JSON no válido" }, 400); }
   const foto = String(body.foto ?? "");
   if (!RUTA_OK.test(foto)) return json({ error: "Falta la foto de la factura" }, 400);
@@ -194,9 +194,12 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps: { a
     const r = await leerFactura(client, bytes, cat as Catalogo);
     console.log(`factura: ${foto} · ${r.modelo}${r.fallback ? " (respaldo)" : ""} · ${r.leida.lineas.length} líneas · tokens ${JSON.stringify(r.uso)}`);
     if (r.leida.es_factura === false) return json({ error: "La foto no parece una factura de compra", dudas: r.leida.dudas ?? "" }, 422);
-    const { data: id, error: eGuardar } = await db.rpc("inv_compra_leida", { p_foto: foto, p_leida: r.leida, p_por: "" });
+    // «por»: de dónde vino la foto (WhatsApp); sin eso, la base anota el correo de la sesión
+    const por = typeof body.por === "string" ? body.por.slice(0, 40) : "";
+    const { data: id, error: eGuardar } = await db.rpc("inv_compra_leida", { p_foto: foto, p_leida: r.leida, p_por: por });
     if (eGuardar) return json({ error: eGuardar.message }, 409);
-    return json({ id, lineas: r.leida.lineas.length, dudas: r.leida.dudas ?? "", modelo: r.modelo, respaldo: r.fallback, uso: r.uso });
+    return json({ id, lineas: r.leida.lineas.length, dudas: r.leida.dudas ?? "", modelo: r.modelo, respaldo: r.fallback, uso: r.uso,
+                  proveedor: r.leida.proveedor, numero: r.leida.numero, moneda: r.leida.moneda, total: r.leida.total });
   } catch (e) {
     if (e instanceof ErrorFactura) return json({ error: e.message }, e.status);
     if (e instanceof Anthropic.RateLimitError) return json({ error: "La IA está ocupada, intenta en un minuto", retry: true }, 429);
