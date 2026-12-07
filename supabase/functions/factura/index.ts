@@ -219,6 +219,11 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps: { a
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (bytes.length > 5 * 1024 * 1024) return json({ error: "La foto pesa demasiado (máximo 5 MB)" }, 400);
 
+  // Sin la clave de Claude no se puede leer: se dice claro (Gestión y WhatsApp muestran este texto), no el error del SDK
+  if (!deps.anthropic && !env.ANTHROPIC_API_KEY) {
+    console.log("factura: falta el secreto ANTHROPIC_API_KEY");
+    return json({ error: "Falta poner la clave de Claude (ANTHROPIC_API_KEY) en Supabase › Edge Functions › Secrets" }, 503);
+  }
   const client = deps.anthropic ?? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: 120_000, maxRetries: 1 });
   try {
     const r = await leerFactura(client, bytes, cat as Catalogo);

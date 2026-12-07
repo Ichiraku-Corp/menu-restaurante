@@ -194,3 +194,12 @@ Deno.test("handler: «por» solo cuenta cuando llama el servicio (WhatsApp); con
     eq(db.rpcs.find((x) => x.fn === "inv_compra_leida")!.args.p_por, esperado, "p_por");
   }
 });
+
+Deno.test("handler: sin la clave de Claude lo dice claro y no guarda nada", async () => {
+  const db = fakeDb();
+  const r = await handler(pedir({ foto: FOTO }), { SUPABASE_URL: "https://p.supabase.co" }, { db: db as unknown as SupabaseClient });
+  eq(r.status, 503, "503");
+  const j = await r.json();
+  assert(String(j.error).startsWith("Falta poner la clave de Claude (ANTHROPIC_API_KEY)") && !String(j.error).endsWith("."), "dice qué falta, sin punto final (WhatsApp agrega lo suyo)");
+  assert(!db.rpcs.some((x) => x.fn === "inv_compra_leida"), "no guarda nada");
+});
