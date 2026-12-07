@@ -7,10 +7,12 @@
 //   3) le pide a Claude que la lea: proveedor, RIF, número, fecha, moneda, tasa, totales y cada línea emparejada con un
 //      insumo del catálogo (con cuántas unidades del insumo trae cada unidad de la factura),
 //   4) guarda el borrador con inv_compra_leida. Nada se mueve hasta que Edgar revisa y confirma en Gestión.
+// La función «whatsapp» también la llama (foto que Edgar manda al chat del local), con la llave de servicio del proyecto.
 // Decidido por Edgar (2/12): Sonnet 5.5 (1 a 2 centavos de dólar por factura) hasta probar con facturas reales; la misma
 // clave de Nex. Si Claude declina leer una foto, la API la pasa sola a otro modelo (fallbacks "default").
 //
-// Secretos (Supabase → Edge Functions → Secrets): ANTHROPIC_API_KEY. Supabase ya define SUPABASE_URL y SUPABASE_ANON_KEY.
+// Secretos (Supabase → Edge Functions → Secrets): ANTHROPIC_API_KEY. Supabase ya define SUPABASE_URL, SUPABASE_ANON_KEY y
+// SUPABASE_SERVICE_ROLE_KEY.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.118.0";
@@ -165,6 +167,35 @@ export async function leerFactura(client: Anthropic, foto: Uint8Array, cat: Cata
   };
 }
 
+// ---------------------------------------------------------------- Con qué credencial se habla con la base
+// Quien llama con la llave de servicio del proyecto (la función «whatsapp») usa el cliente de servicio: en este proyecto esa
+// llave es de las nuevas («sb_secret_…»), no una sesión, y la base la rechaza si va junto a la llave pública (pasó en la
+// prueba en producción del 6/12). Cualquier otra llamada va con la sesión de quien llama, como siempre. La comparación es
+// de tiempo constante y una llave vacía o corta nunca vale.
+function igualSeguro(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] ?? 0) ^ y[i];
+  return d === 0;
+}
+export function esServicio(req: Request, env: Record<string, string | undefined>): boolean {
+  const llave = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (llave.length < 20) return false;
+  const auth = req.headers.get("Authorization") ?? "";
+  const dada = /^bearer /i.test(auth) ? auth.slice(7).trim() : "";
+  return igualSeguro(dada, llave) || igualSeguro(req.headers.get("apikey") ?? "", llave);
+}
+type CrearCliente = (url: string, key: string, opts: Record<string, unknown>) => SupabaseClient;
+export function clienteDb(req: Request, env: Record<string, string | undefined>, crear: CrearCliente = createClient as unknown as CrearCliente) {
+  const servicio = esServicio(req, env);
+  const db = servicio
+    ? crear(env.SUPABASE_URL ?? "", env.SUPABASE_SERVICE_ROLE_KEY ?? "", { auth: { persistSession: false } })
+    : crear(env.SUPABASE_URL ?? "", env.SUPABASE_ANON_KEY ?? "", {
+      global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
+    });
+  return { db, servicio };
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
@@ -178,10 +209,9 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps: { a
   const foto = String(body.foto ?? "");
   if (!RUTA_OK.test(foto)) return json({ error: "Falta la foto de la factura" }, 400);
 
-  // Todo con la sesión de quien llama: inv_catalogo_ia y el bucket «facturas» solo dejan al dueño o admin con 2FA
-  const db = deps.db ?? createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
-  });
+  // Con la sesión de quien llama (inv_catalogo_ia y el bucket «facturas» solo dejan al dueño o admin con 2FA), o con la llave
+  // de servicio si la llamada viene de la función «whatsapp»
+  const { db, servicio } = deps.db ? { db: deps.db, servicio: esServicio(req, env) } : clienteDb(req, env);
   const { data: cat, error: eCat } = await db.rpc("inv_catalogo_ia");
   if (eCat || !cat) return json({ error: "Sin permiso: entra a Gestión con la verificación en dos pasos" }, 403);
   const { data: blob, error: eFoto } = await db.storage.from("facturas").download(foto);
@@ -194,8 +224,8 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps: { a
     const r = await leerFactura(client, bytes, cat as Catalogo);
     console.log(`factura: ${foto} · ${r.modelo}${r.fallback ? " (respaldo)" : ""} · ${r.leida.lineas.length} líneas · tokens ${JSON.stringify(r.uso)}`);
     if (r.leida.es_factura === false) return json({ error: "La foto no parece una factura de compra", dudas: r.leida.dudas ?? "" }, 422);
-    // «por»: de dónde vino la foto (WhatsApp); sin eso, la base anota el correo de la sesión
-    const por = typeof body.por === "string" ? body.por.slice(0, 40) : "";
+    // «por»: de dónde vino la foto (WhatsApp), solo si llama el servicio; si no, la base anota el correo de la sesión
+    const por = servicio && typeof body.por === "string" ? body.por.slice(0, 40) : "";
     const { data: id, error: eGuardar } = await db.rpc("inv_compra_leida", { p_foto: foto, p_leida: r.leida, p_por: por });
     if (eGuardar) return json({ error: eGuardar.message }, 409);
     return json({ id, lineas: r.leida.lineas.length, dudas: r.leida.dudas ?? "", modelo: r.modelo, respaldo: r.fallback, uso: r.uso,

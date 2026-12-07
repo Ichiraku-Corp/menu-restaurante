@@ -2,7 +2,7 @@
 // Ejecutar:  deno test -A supabase/functions/tests/factura_test.ts
 import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.118.0";
-import { type Catalogo, ESQUEMA, handler, instrucciones, leerFactura, MODEL, tipoImagen } from "../factura/index.ts";
+import { type Catalogo, clienteDb, ESQUEMA, esServicio, handler, instrucciones, leerFactura, MODEL, tipoImagen } from "../factura/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -154,4 +154,43 @@ Deno.test("handler: si no es una factura no guarda nada; si la base rechaza, lo 
   f = fakeAnthropic(textoJson(LEIDA));
   r = await handler(pedir({ foto: FOTO }), {}, { db: db as unknown as SupabaseClient, anthropic: f.client });
   eq([r.status, (await r.json()).error], [409, "Esa foto ya es de la compra #7 (confirmada)"], "el error de la base");
+});
+
+// ---------------------------------------------------------------- Llamada desde la función «whatsapp» (llave de servicio)
+const LLAVE = "sb_secret_0123456789abcdefghijklmnopqrstuv";
+const ENV = { SUPABASE_URL: "https://p.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_xyz", SUPABASE_SERVICE_ROLE_KEY: LLAVE };
+const req = (h: Record<string, string>) => new Request("http://x/factura", { method: "POST", body: "{}", headers: h });
+
+Deno.test("esServicio: solo la llave de servicio exacta, en Authorization o en apikey", () => {
+  assert(esServicio(req({ Authorization: "Bearer " + LLAVE, apikey: LLAVE }), ENV), "como la manda la función whatsapp");
+  assert(esServicio(req({ Authorization: "Bearer " + LLAVE }), ENV), "solo en Authorization");
+  assert(esServicio(req({ apikey: LLAVE }), ENV), "solo en apikey");
+  assert(!esServicio(req({ Authorization: "Bearer eyJhbGciOiJFUzI1NiJ9.sesion.firma", apikey: "sb_publishable_xyz" }), ENV), "una sesión de Gestión");
+  assert(!esServicio(req({ Authorization: "Bearer " + LLAVE.slice(0, -1) + "w" }), ENV), "casi igual no vale");
+  assert(!esServicio(req({ Authorization: "Bearer " + LLAVE + "x" }), ENV), "más larga no vale");
+  assert(!esServicio(req({ Authorization: "Bearer " }), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: "" }), "sin llave configurada nunca");
+  assert(!esServicio(req({ apikey: "" }), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: "" }), "vacía con vacía tampoco");
+  assert(!esServicio(req({ Authorization: "Bearer corta" }), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: "corta" }), "una llave corta no se acepta");
+});
+
+Deno.test("clienteDb: el servicio usa su propia llave; los demás, la llave pública con su sesión", () => {
+  const hechos: { url: string; key: string; opts: Row }[] = [];
+  const crear = (url: string, key: string, opts: Record<string, unknown>) => { hechos.push({ url, key, opts }); return {} as SupabaseClient; };
+  let r = clienteDb(req({ Authorization: "Bearer " + LLAVE, apikey: LLAVE }), ENV, crear);
+  assert(r.servicio, "servicio");
+  eq([hechos[0].url, hechos[0].key, hechos[0].opts], [ENV.SUPABASE_URL, LLAVE, { auth: { persistSession: false } }], "cliente de servicio, sin pasarle cabeceras de afuera");
+  r = clienteDb(req({ Authorization: "Bearer jwt.de.edgar", apikey: "sb_publishable_xyz" }), ENV, crear);
+  assert(!r.servicio, "sesión");
+  eq([hechos[1].key, hechos[1].opts], ["sb_publishable_xyz", { global: { headers: { Authorization: "Bearer jwt.de.edgar" } }, auth: { persistSession: false } }], "con la sesión de quien llama");
+});
+
+Deno.test("handler: «por» solo cuenta cuando llama el servicio (WhatsApp); con una sesión anota la base", async () => {
+  for (const [h, esperado] of [[{ Authorization: "Bearer " + LLAVE, apikey: LLAVE }, "WhatsApp"], [{ Authorization: "Bearer jwt.de.edgar" }, ""]] as const) {
+    const db = fakeDb();
+    const { client } = fakeAnthropic(textoJson(LEIDA));
+    const r = await handler(new Request("http://x/factura", { method: "POST", body: JSON.stringify({ foto: FOTO, por: "WhatsApp" }), headers: h }), ENV,
+      { db: db as unknown as SupabaseClient, anthropic: client });
+    eq(r.status, 200, "ok");
+    eq(db.rpcs.find((x) => x.fn === "inv_compra_leida")!.args.p_por, esperado, "p_por");
+  }
 });
