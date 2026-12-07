@@ -125,6 +125,8 @@ begin
   end loop;
 end $$;
 revoke all on public.inv_alias, public.inv_compras, public.inv_compra_lineas from anon;
+-- TRUNCATE no respeta las políticas de fila (como en pos.sql): nadie desde la app lo necesita
+revoke truncate, references, trigger on public.inv_alias, public.inv_compras, public.inv_compra_lineas from anon, authenticated;
 
 -- ---------------------------------------------------------------- Emparejar una línea con un insumo
 -- 1) lo que ese proveedor llamó así antes (alias), 2) lo que otro proveedor llamó así, 3) un insumo cuyo nombre aparece
