@@ -152,13 +152,13 @@ export async function leerFactura(client: Anthropic, foto: Uint8Array, cat: Cata
   });
   if (res.stop_reason === "refusal") {
     console.log("factura: la IA declinó", JSON.stringify(res.stop_details ?? null));
-    throw new ErrorFactura("La IA no quiso leer esta foto. Cárgala a mano.");
+    throw new ErrorFactura("La IA no quiso leer esta foto: cárgala a mano");
   }
-  if (res.stop_reason === "max_tokens") throw new ErrorFactura("La factura es demasiado larga para leerla de una vez. Cárgala a mano o en dos fotos.");
+  if (res.stop_reason === "max_tokens") throw new ErrorFactura("La factura es demasiado larga para leerla de una vez: cárgala a mano o en dos fotos");
   const texto = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).pop() ?? "";
   let leida: Leida;
-  try { leida = JSON.parse(texto) as Leida; } catch { throw new ErrorFactura("La IA respondió algo que no se entiende. Intenta otra vez.", 502); }
-  if (typeof leida !== "object" || leida === null || !Array.isArray(leida.lineas)) throw new ErrorFactura("La IA respondió algo que no se entiende. Intenta otra vez.", 502);
+  try { leida = JSON.parse(texto) as Leida; } catch { throw new ErrorFactura("La IA respondió algo que no se entiende: intenta otra vez", 502); }
+  if (typeof leida !== "object" || leida === null || !Array.isArray(leida.lineas)) throw new ErrorFactura("La IA respondió algo que no se entiende: intenta otra vez", 502);
   const fallback = res.content.some((b) => b.type === "fallback");
   const u = res.usage as { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
   return {
@@ -237,12 +237,30 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps: { a
                   proveedor: r.leida.proveedor, numero: r.leida.numero, moneda: r.leida.moneda, total: r.leida.total });
   } catch (e) {
     if (e instanceof ErrorFactura) return json({ error: e.message }, e.status);
-    if (e instanceof Anthropic.RateLimitError) return json({ error: "La IA está ocupada, intenta en un minuto", retry: true }, 429);
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: "Falta configurar la clave de Claude" }, 500);
-    if (e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: "La IA tardó demasiado. Intenta otra vez.", retry: true }, 504);
-    if (e instanceof Anthropic.APIError) return json({ error: `Error de la IA (${e.status})` }, 502);
+    if (e instanceof Anthropic.APIError) return respuestaErrorIA(e);
     return json({ error: String((e as Error).message ?? e) }, 500);
   }
+}
+
+// ---------------------------------------------------------------- Cuando Claude no lee
+// El motivo exacto queda en el registro de la función (la API nunca devuelve la clave) y a Gestión y WhatsApp va un texto
+// claro, sin punto final porque cada una agrega lo suyo. Se decide por el código de la API, no por su texto en inglés (puede
+// cambiar); lo que no tiene texto propio muestra el de la API, corto, para saber qué pasó sin abrir los registros.
+export function respuestaErrorIA(e: InstanceType<typeof Anthropic.APIError>): Response {
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: "La IA tardó demasiado: intenta otra vez", retry: true }, 504);
+  if (e instanceof Anthropic.APIConnectionError) return json({ error: "No se pudo hablar con la IA: intenta otra vez", retry: true }, 504);
+  const api = (e.error ?? {}) as { error?: { type?: unknown; message?: unknown; details?: unknown } };
+  const tipo = String(e.type ?? api.error?.type ?? "");
+  const detalle = String(api.error?.message ?? e.message ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  console.log(`factura: la IA respondió ${e.status ?? "sin código"} ${tipo}${e.requestID ? " " + e.requestID : ""}` +
+    `${api.error?.details ? " " + JSON.stringify(api.error.details).slice(0, 200) : ""} · ${detalle}`);
+  if (e.status === 401) return json({ error: "La clave de Claude no sirve: crea otra en Claude Console y cámbiala en Supabase › Edge Functions › Secrets" }, 500);
+  if (e.status === 402) return json({ error: "La cuenta de Claude no tiene saldo: recarga en Claude Console › Facturación y vuelve a intentar" }, 402);
+  if (e.status === 403) return json({ error: "La clave de Claude no tiene permiso para esto: revísala en Claude Console" }, 500);
+  if (e.status === 429) return json({ error: "La IA está ocupada, intenta en un minuto", retry: true }, 429);
+  if (e.status === 529 || tipo === "overloaded_error") return json({ error: "La IA está saturada, intenta en unos minutos", retry: true }, 503);
+  const corto = detalle.slice(0, 160).replace(/[\s.]+$/, "");
+  return json({ error: `Claude no aceptó la lectura (error ${e.status ?? "sin código"}${corto ? ": " + corto : ""})` }, 502);
 }
 
 if (import.meta.main) Deno.serve((req) => handler(req));

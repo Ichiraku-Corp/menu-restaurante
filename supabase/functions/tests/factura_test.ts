@@ -203,3 +203,58 @@ Deno.test("handler: sin la clave de Claude lo dice claro y no guarda nada", asyn
   assert(String(j.error).startsWith("Falta poner la clave de Claude (ANTHROPIC_API_KEY)") && !String(j.error).endsWith("."), "dice qué falta, sin punto final (WhatsApp agrega lo suyo)");
   assert(!db.rpcs.some((x) => x.fn === "inv_compra_leida"), "no guarda nada");
 });
+
+// ---------------------------------------------------------------- Cuando la API de Claude no lee
+// Claude simulado que responde con un error de la API (o sin red), como lo manda la API: {type:"error", error:{type, message}}
+function claudeConError(status: number | null, tipo = "", mensaje = "") {
+  const fetchFn = async () => {
+    if (status === null) throw new TypeError("network down");
+    return new Response(JSON.stringify({ type: "error", error: { type: tipo, message: mensaje }, request_id: "req_prueba" }),
+      { status, headers: { "content-type": "application/json", "request-id": "req_prueba" } });
+  };
+  return new Anthropic({ apiKey: "test", fetch: fetchFn as typeof fetch, maxRetries: 0 });
+}
+
+Deno.test("handler: cuando la API no lee, dice el motivo claro, sin punto final, y no guarda nada", async () => {
+  const casos: [number | null, string, string, number, RegExp, boolean][] = [
+    [400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+      502, /^Claude no aceptó la lectura \(error 400: Your credit balance is too low/, false],
+    [401, "authentication_error", "invalid x-api-key", 500, /^La clave de Claude no sirve/, false],
+    [402, "billing_error", "Billing problem", 402, /no tiene saldo/, false],
+    [403, "permission_error", "Not allowed", 500, /no tiene permiso/, false],
+    [429, "rate_limit_error", "Too many requests", 429, /ocupada/, true],
+    [529, "overloaded_error", "Overloaded", 503, /saturada/, true],
+    [null, "", "", 504, /No se pudo hablar con la IA/, true],
+  ];
+  const logs: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
+  try {
+    for (const [status, tipo, mensaje, esperado, texto, reintento] of casos) {
+      const db = fakeDb();
+      const r = await handler(pedir({ foto: FOTO }), {}, { db: db as unknown as SupabaseClient, anthropic: claudeConError(status, tipo, mensaje) });
+      const j = await r.json();
+      eq(r.status, esperado, `estado con ${status}`);
+      assert(texto.test(String(j.error)), `texto con ${status}: ${j.error}`);
+      assert(!String(j.error).endsWith("."), `sin punto final con ${status} (WhatsApp y Gestión agregan lo suyo): ${j.error}`);
+      eq(Boolean(j.retry), reintento, `reintento con ${status}`);
+      assert(!db.rpcs.some((x) => x.fn === "inv_compra_leida"), `no guarda nada con ${status}`);
+    }
+  } finally { console.log = log; }
+  const l400 = logs.find((x) => x.includes("respondió 400")) ?? "";
+  assert(l400.includes("invalid_request_error") && l400.includes("req_prueba") && l400.includes("credit balance is too low"), "el registro guarda código, tipo, pedido y el motivo: " + l400);
+  assert(!logs.some((x) => x.includes("test")), "el registro nunca lleva la clave");
+});
+
+Deno.test("las fallas propias de la lectura tampoco llevan punto final", async () => {
+  const casos: Row[] = [
+    { stop_reason: "refusal", stop_details: null, content: [] },
+    { stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] },
+    { stop_reason: "end_turn", content: [{ type: "text", text: "no es json" }] },
+  ];
+  for (const c of casos) {
+    const r = await handler(pedir({ foto: FOTO }), {}, { db: fakeDb() as unknown as SupabaseClient, anthropic: fakeAnthropic(c).client });
+    const j = await r.json();
+    assert(r.status >= 400 && !String(j.error).endsWith("."), `${c.stop_reason}: ${j.error}`);
+  }
+});
