@@ -5,7 +5,8 @@
 //  d2 tocar una carta saca la pestaña «Vender por …» a su lado (como en Balatro; por la izquierda en la última columna);
 //     vender llama a drp_vender y la pila baja
 //  d3 abrir un pack: salen tapadas, se dan vuelta una por una y la más rara queda al final
-//  d4 el libro: las páginas que tiene (con lo que falta, el neón que tapa) y las que no («???»); cocinar: «¡Aprendiste el Té Verde!»
+//  d4 el libro (un recetario en pixel art): abre en el índice; las páginas que tiene (con lo que falta, el neón que tapa) y
+//     las que no («???»); las esquinas pasan la hoja y la cinta vuelve al índice; cocinar: «¡Aprendiste el Matcha latte!»
 //  d5 la expendedora de 4 filas (A comida, B objetos, C ingredientes, D packs) con 3 cada una; comprar un pack (se mantiene el
 //     botón) llama a drp_comprar; abajo la bandeja: vender con el botón o arrastrando la carta a la máquina
 //  d6 el aviso del drop al cobrar: arriba, dice la mesa, no tapa ningún toque, se va solo en unos 3 segundos y se marca avisado;
@@ -40,29 +41,33 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     te: ['ingrediente', 'Té', 'comun', 'feria', 1], fruta: ['ingrediente', 'Fruta', 'comun', 'feria', 1], azucar: ['ingrediente', 'Azúcar', 'comun', 'feria', 1],
     'masa-taiyaki': ['ingrediente', 'Masa de taiyaki', 'poco', 'feria', 3, null, 'taiyaki'], empanizado: ['ingrediente', 'Empanizado', 'comun', 'edo', 1],
     camaron: ['ingrediente', 'Camarón', 'poco', 'edo', 3], 'receta-gyozas': ['receta', 'Receta: Gyozas', 'poco', null, 6, null, 'pagina', 'gyozas'],
-    'receta-te-verde': ['receta', 'Receta: Té Verde', 'poco', null, 3, null, 'pagina', 'te-verde'], 'plato-luffy': ['plato', 'Luffy', 'comun', null, 78, null, 'plato', 'luffy'],
+    'receta-matcha-latte': ['receta', 'Receta: Matcha latte', 'poco', null, 3, null, 'pagina', 'matcha-latte'],
+    'plato-ramen-shoyu': ['plato', 'Ramen shoyu', 'comun', null, 78, null, 'plato', 'ramen-shoyu'],
+    leche: ['ingrediente', 'Leche', 'comun', 'feria', 1], naruto: ['ingrediente', 'Naruto', 'poco', 'tokio', 3],
     'pack-tokio': ['pack', 'Tokio pack', 'poco', 'tokio', 0, null, 'pack-tokio'], 'pack-chef': ['pack', 'Chef pack', 'poco', null, 0, null, 'pack-chef']
   };
   var INS = { te: 'Té verde', fruta: 'Mora, parchita, limón, flor de jamaica, plátano', azucar: 'Azúcar', fideos: 'Fideos de ramen', caldo: 'Caldo de cerdo, caldo de pollo' };
   var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
-    semana: 6, total: 6, libro: ['te-verde', 'luffy', 'amaterasu'], nuevos: [], legendarios: [], cartas: [] };
+    semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [] };
   function carta(item, acabado, extra) {
     var x = I[item];
     var c = { id: ++D.seq, item: item, tipo: x[0], nombre: x[1], rareza: x[2], zona: x[3], tercios: x[4], base: x[5] || null, icono: x[6] || item, receta: x[7] || null,
               acabado: acabado || '', origen: 'mesa', visto: true, at: new Date().toISOString(), en_libro: x[0] === 'receta' ? D.libro.indexOf(x[7]) >= 0 : null };
     return Object.assign(c, extra || {});
   }
-  [['fideos'], ['fideos'], ['fideos'], ['fideos'], ['caldo', 'neon'], ['huevo'], ['huevo'], ['cebollin'], ['cebollin'], ['cebollin'], ['cerdo'], ['fruta', 'dorado'],
-   ['azucar'], ['azucar'], ['te'], ['masa-taiyaki', 'especial'], ['chashu'], ['maiz'], ['caldo-eterno'], ['receta-gyozas'], ['receta-te-verde'], ['pack-tokio'], ['pack-chef']]
+  [['fideos'], ['fideos'], ['fideos'], ['fideos'], ['caldo', 'neon'], ['huevo'], ['huevo'], ['cebollin'], ['cebollin'], ['cebollin'], ['cerdo'], ['te', 'dorado'],
+   ['azucar'], ['azucar'], ['leche'], ['masa-taiyaki', 'especial'], ['chashu'], ['maiz'], ['caldo-eterno'], ['naruto'], ['receta-gyozas'], ['receta-matcha-latte'], ['pack-tokio'], ['pack-chef']]
     .forEach(function (x, i) { D.cartas.push(carta(x[0], x[1], i >= 16 && i <= 18 ? { visto: false } : null)); });
-  D.cartas.push(carta('plato-luffy', '', { rareza: 'leg', datos: { rareza: 'leg' } }));
+  D.cartas.push(carta('plato-ramen-shoyu', '', { rareza: 'leg', datos: { rareza: 'leg' } }));
   function quien(a) { var e = S.staff.find(function (x) { return x.id === a.p_emp; }); if (!e || e.pin !== a.p_pin) throw { message: 'PIN incorrecto. Vuelve a entrar.' }; return e; }
   function libre() { if (D.mesas > 0) throw { message: 'Termina tus mesas y vuelve: te queda 1 abierta' }; }
-  var REC = [['te-verde', 'Té Verde', 30, [['te', 1], ['fruta', 1], ['azucar', 1]], 2], ['jugo-natural', 'Jugo Natural', 31, [['fruta', 2], ['azucar', 1]], 2],
-             ['taiyaki', 'Taiyaki', 24, [['masa-taiyaki', 1], ['relleno-dulce', 1]], 3], ['gyozas', 'Gyozas', 4, [['masa-gyoza', 2]], 3],
-             ['luffy', 'Luffy', 12, [['fideos', 1], ['caldo', 1], ['cerdo', 1], ['huevo', 1], ['cebollin', 1], ['maiz', 1]], 5],
-             ['amaterasu', 'Amaterasu', 7, [['fideos', 1], ['pollo', 1], ['empanizado', 1], ['queso', 1], ['tocineta', 1], ['huevo', 1], ['maiz', 1]], 4]];
-  var NOM = { 'relleno-dulce': 'Relleno dulce', 'masa-gyoza': 'Masa de gyoza', pollo: 'Pollo', queso: 'Queso', tocineta: 'Tocineta' };
+  // Los platos del libro son comida japonesa en pixel art, no un calco de los platos del local (Edgar, 9/12)
+  var REC = [['matcha-latte', 'Matcha latte', null, [['te', 1], ['leche', 1], ['azucar', 1]], 2], ['onigiri', 'Onigiri', null, [['arroz', 1], ['nori', 1], ['salsas', 1]], 2],
+             ['taiyaki', 'Taiyaki', null, [['masa-taiyaki', 1], ['relleno-dulce', 1]], 3], ['gyozas', 'Gyozas', null, [['masa-gyoza', 1], ['cerdo', 1], ['verduras', 1]], 3],
+             ['ramen-shoyu', 'Ramen shoyu', null, [['fideos', 1], ['caldo', 1], ['cerdo', 1], ['naruto', 1], ['cebollin', 1]], 5],
+             ['okonomiyaki', 'Okonomiyaki', null, [['empanizado', 1], ['verduras', 1], ['tocineta', 1], ['huevo', 1], ['salsas', 1]], 4]];
+  var NOM = { 'relleno-dulce': 'Relleno dulce', 'masa-gyoza': 'Masa de gyoza', pollo: 'Pollo', queso: 'Queso', tocineta: 'Tocineta', arroz: 'Arroz', nori: 'Nori',
+              salsas: 'Salsas', verduras: 'Verduras' };
   R.mis_estado = function (a) { var e = misEstado(a);
     e.mesas_abiertas = D.mesas; e.sin_mesas = true;
     e.drops = { activo: true, nuevos: D.nuevos.filter(function (x) { return D.avisado.indexOf(x.id) < 0; }), mochila: D.cartas.length,
@@ -178,7 +183,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(m1.fideos === "×4", "los 4 fideos van en una pila ×4 (" + m1.fideos + ")");
   ok(m1.cintas === "DORADO,ESPECIAL,NEÓN", "las cintas NEÓN, DORADO y ESPECIAL (" + m1.cintas + ")");
   ok(m1.bolso === 3 && m1.libre === 1, "el bolso: el Gato, el Trébol y 1 espacio libre (de 3)");
-  ok(/Ingredientes 19/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros), "los filtros con cuántas hay (" + m1.filtros + ")");
+  ok(/Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros), "los filtros con cuántas hay (" + m1.filtros + ")");
   ok(/Vendiste 2 de 15 puntos/.test(m1.semana), "la venta de la semana: «Vendiste 2 de 15 puntos» (" + m1.semana.trim() + ")");
   ok(!m1.sale, "ninguna carta ni objeto se sale del panel");
   await foto(p, "01-mochila");
@@ -239,49 +244,67 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
 
   // ---- d4 El libro y cocinar
   await seccion(p, "libro");
-  // El libro es un libro de verdad (Edgar, 9/12): dos páginas por receta, flechas, cintas para saltar y buscador
+  // El libro es un recetario en pixel art (Edgar, 9/12: «el libro no parece un libro»): el dibujo del libro abierto de fondo,
+  // el índice en las páginas 1 y 2, dos páginas por receta, las esquinas para pasar la hoja, la cinta del índice y el buscador
   const hoja = () => p.evaluate(() => {
-    const izq = document.querySelector("#perfilBody .db-hoja.izq"), der = document.querySelector("#perfilBody .db-hoja.der");
-    const b = der && der.querySelector("[data-dcocinar]");
+    const izq = document.querySelector("#perfilBody .db-abierto > .db-hoja.izq"), der = document.querySelector("#perfilBody .db-abierto > .db-hoja.der");
+    const b = der && der.querySelector("[data-dcocinar]"), plato = izq && izq.querySelector(".db-plato img");
     return { titulo: izq && izq.querySelector("h3") ? izq.querySelector("h3").textContent : "", falta: !!(izq && izq.classList.contains("falta")),
+      indice: !!(izq && izq.classList.contains("db-ind")),
+      plato: !!plato && plato.complete && plato.naturalWidth === 48,
       iconos: der ? [...der.querySelectorAll("li img.db-ing")].filter((i) => i.complete && i.naturalWidth === 32).length : 0,
       lineas: der ? der.querySelectorAll("li").length : 0, neon: der ? der.querySelectorAll("li .neon").length : 0, no: der ? der.querySelectorAll("li .no").length : 0,
       boton: b ? b.textContent : "", off: b ? b.disabled : null,
-      prev: document.querySelector('#perfilBody .db-flecha[data-dlibro="prev"]').disabled, next: document.querySelector('#perfilBody .db-flecha[data-dlibro="next"]').disabled };
+      prev: document.querySelector('#perfilBody .db-esq[data-dlibro="prev"]').disabled, next: document.querySelector('#perfilBody .db-esq[data-dlibro="next"]').disabled };
   });
+  const libro = await p.evaluate(() => {
+    const l = document.querySelector("#perfilBody .db-libro"), r = l.getBoundingClientRect(), fondo = getComputedStyle(l, "::before");
+    return { ancho: Math.round(r.width), alto: Math.round(r.height), dibujo: /libro\.png/.test(fondo.backgroundImage), nitido: /pixelated/.test(fondo.imageRendering),
+      lista: [...document.querySelectorAll("#perfilBody .db-ind li button")].map((x) => (x.classList.contains("falta") ? "?" : "") + x.querySelector(".db-i-nom").textContent + " " + x.querySelector(".db-i-pag").textContent).join("|"),
+      cuenta: (document.querySelector("#perfilBody .db-cuenta") || {}).textContent };
+  });
+  ok(libro.dibujo && libro.nitido && libro.ancho === 760 && libro.alto === 480, "el libro es el dibujo en pixel art del recetario abierto, 4 veces más grande y sin suavizar (" + libro.ancho + " × " + libro.alto + ")");
   const h0 = await hoja();
-  const cintas = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .db-indice button")].map((x) => (x.classList.contains("falta") ? "?" : "") + x.textContent).join("|"));
-  ok(h0.titulo === "Té Verde" && h0.lineas === 3 && h0.iconos === 3 && h0.off === false && h0.prev === true && h0.next === false,
-    "el libro abre en el Té Verde: a la izquierda el plato, a la derecha lo que lleva con el dibujo de cada ingrediente (" + h0.iconos + " de " + h0.lineas + "), y «Cocinar»");
-  ok(cintas === "Té Verde|????|????|????|Luffy|Amaterasu", "abajo, una cinta por receta: las 3 que tiene y 3 por descubrir («???») (" + cintas + ")");
-  await p.click('#perfilBody .db-flecha[data-dlibro="next"]'); await p.waitForTimeout(650);
+  ok(h0.indice && h0.prev === true && h0.next === false, "abre en el índice (páginas 1 y 2): la esquina de atrás está apagada");
+  ok(libro.lista === "Matcha latte 3|???? 5|???? 7|???? 9|Ramen shoyu 11|Okonomiyaki 13" && libro.cuenta === "3 de 6 recetas",
+    "el índice: las 3 recetas que tiene con su página y 3 por descubrir («???»); «3 de 6 recetas» (" + libro.lista + ")");
+  await p.click('#perfilBody .db-ind [data-dlibro="i:0"]'); await p.waitForTimeout(700);
   const h1 = await hoja();
-  ok(h1.falta && h1.titulo === "???", "la flecha pasa la hoja: la receta 2 todavía no está en su libro («???»)");
+  ok(h1.titulo === "Matcha latte" && h1.plato && h1.lineas === 3 && h1.iconos === 3 && h1.off === false && h1.prev === false,
+    "del índice salta al Matcha latte: a la izquierda el plato en pixel art (48 × 48), a la derecha lo que lleva con el dibujo de cada ingrediente (" + h1.iconos + " de " + h1.lineas + "), y «Cocinar»");
+  await p.click('#perfilBody .db-esq[data-dlibro="next"]'); await p.waitForTimeout(150);
+  const vuelta = await p.evaluate(() => { const v = document.querySelector("#perfilBody .db-vuelta"); return v ? v.className + "|" + v.querySelectorAll(".db-cara").length : ""; });
+  await p.waitForTimeout(600);
+  const h2 = await hoja();
+  ok(vuelta === "db-vuelta der|2", "la esquina da vuelta la hoja como en un libro (una hoja con sus dos caras que gira) (" + vuelta + ")");
+  ok(h2.falta && h2.titulo === "???", "la receta 2 todavía no está en su libro («???»)");
   await foto(p, "04c-libro-falta");
-  await p.keyboard.press("ArrowRight").catch(() => {});
-  await p.click('#perfilBody .db-indice [data-dlibro="i:4"]'); await p.waitForTimeout(650);
+  await p.click('#perfilBody .db-marca'); await p.waitForTimeout(700);
+  ok((await hoja()).indice, "la cinta «Índice» vuelve al índice");
+  await p.click('#perfilBody .db-ind [data-dlibro="i:4"]'); await p.waitForTimeout(700);
   const h4 = await hoja();
-  ok(h4.titulo === "Luffy" && h4.off === false && h4.no === 0, "con la cinta salta al Luffy y se puede cocinar (el caldo eterno sirve en lugar del caldo)");
-  await p.click('#perfilBody .db-flecha[data-dlibro="next"]'); await p.waitForTimeout(650);
+  ok(h4.titulo === "Ramen shoyu" && h4.plato && h4.off === false && h4.no === 0, "salta al Ramen shoyu y se puede cocinar (el caldo eterno sirve en lugar del caldo)");
+  await foto(p, "04-libro");
+  await p.click('#perfilBody .db-esq[data-dlibro="next"]'); await p.waitForTimeout(700);
   const h5 = await hoja();
-  ok(h5.titulo === "Amaterasu" && h5.neon === 2 && h5.no === 2 && h5.off && h5.boton === "Faltan ingredientes" && h5.next === true,
-    "en el Amaterasu los 2 neón tapan 2 de los 4 que faltan y dice «Faltan ingredientes»; es la última hoja (" + h5.neon + " neón, " + h5.no + " faltan)");
-  await foto(p, "04b-libro-amaterasu");
+  ok(h5.titulo === "Okonomiyaki" && h5.neon === 2 && h5.no === 2 && h5.off && h5.boton === "Faltan 2" && h5.next === true,
+    "en el Okonomiyaki los 2 neón tapan 2 de los 4 que faltan y el botón dice «Faltan 2»; es la última hoja (" + h5.neon + " neón, " + h5.no + " faltan)");
+  await foto(p, "04b-libro-okonomiyaki");
   await p.fill("#drpLibroBuscar", "gyoza"); await p.waitForTimeout(400);
   const bq0 = await p.textContent("#drpLibroRes");
   await p.fill("#drpLibroBuscar", "fideo"); await p.waitForTimeout(700);
   const bq1 = await p.textContent("#drpLibroRes"), hb = await hoja();
-  ok(/Ninguna receta tuya/.test(bq0) && /2 recetas/.test(bq1) && hb.titulo === "Amaterasu",
-    "el buscador encuentra por ingrediente solo las recetas que tiene («gyoza»: ninguna; «fideo»: 2) (" + bq0 + " / " + bq1 + ")");
+  ok(/Ninguna receta tuya/.test(bq0) && /1 receta/.test(bq1) && hb.titulo === "Ramen shoyu",
+    "el buscador encuentra por ingrediente solo las recetas que tiene («gyoza»: ninguna; «fideo»: el ramen) (" + bq0 + " / " + bq1 + ")");
   await p.fill("#drpLibroBuscar", ""); await p.waitForTimeout(300);
-  await p.click('#perfilBody .db-indice [data-dlibro="i:0"]'); await p.waitForTimeout(650);
-  const lb = await hoja();
-  ok(lb.titulo === "Té Verde", "con la cinta vuelve al Té Verde");
-  await foto(p, "04-libro");
-  await p.evaluate(() => document.querySelector('#perfilBody [data-dcocinar="te-verde"]').click());
+  await p.click('#perfilBody .db-marca'); await p.waitForTimeout(700);
+  await foto(p, "04a-libro-indice");
+  await p.click('#perfilBody .db-ind [data-dlibro="i:0"]'); await p.waitForTimeout(700);
+  ok((await hoja()).titulo === "Matcha latte", "desde el índice vuelve al Matcha latte");
+  await p.evaluate(() => document.querySelector('#perfilBody [data-dcocinar="matcha-latte"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
   const ck = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, vale: (document.querySelector("#drpDlg .dd-sub") || {}).textContent }));
-  ok(ck.t === "¡Aprendiste el Té Verde!" && /vale 6 puntos \(dorado: el triple\)/.test(ck.vale), "cocinar: «¡Aprendiste el Té Verde!», y con la fruta dorada vale el triple (" + ck.vale + ")");
+  ok(ck.t === "¡Aprendiste el Matcha latte!" && /vale 6 puntos \(dorado: el triple\)/.test(ck.vale), "cocinar: «¡Aprendiste el Matcha latte!», y con el té dorado vale el triple (" + ck.vale + ")");
   await foto(p, "05-cocina");
   await p.click('#drpDlg [data-dboton="1"]'); await p.waitForTimeout(400);
 
