@@ -373,9 +373,13 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => { window.__DRP.quemar = true; drpCocinar("okonomiyaki"); });
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
   const qm = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent,
-    img: ((document.querySelector("#drpDlg .dd-quemado img") || {}).naturalWidth) || 0, txt: (document.querySelector("#drpDlg .dd-quemado p") || {}).textContent || "" }));
+    img: ((document.querySelector("#drpDlg .dd-quemado > img") || {}).naturalWidth) || 0, txt: (document.querySelector("#drpDlg .dd-quemado p") || {}).textContent || "",
+    shibu: (document.querySelector("#drpDlg .dd-q-shibu img") || { getAttribute: function () { return ""; } }).getAttribute("src") || "",
+    jaja: (document.querySelector("#drpDlg .dd-jaja") || {}).textContent || "" }));
   ok(qm.t === "¡Se quemó!" && /no salió nada/.test(qm.sub) && /Cocina 1 receta/.test(qm.sub) && qm.img === 48 && /50 %/.test(qm.txt) && /Sartén de chef/.test(qm.txt),
     "si se quema: «¡Se quemó!», el plato quemado en pixel art y cómo bajar lo que se quema (" + qm.sub + ")");
+  ok(/gafas-riendo/.test(qm.shibu) && qm.jaja === "¡JAJAJA!", "si se quema, sale Shibu riéndose (" + qm.shibu + ")");
+  await p.waitForTimeout(2600);   // que Shibu termine de saltar y de reírse antes de la foto
   await foto(p, "05c-se-quemo");
   await p.evaluate(() => { window.__DRP.quemar = false; }); await p.click('#drpDlg [data-dboton="0"]'); await p.waitForTimeout(400);
 

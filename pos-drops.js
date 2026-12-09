@@ -710,12 +710,13 @@ function drpCocinar(receta) {
   rpc("drp_cocinar", { p_receta: receta }).then(function (r) {
     drpQuien(quien);
     var rec = r.receta || {}, nom = rec.nombre || "", art = /s$/i.test(nom) ? "las" : "el";
-    // Se quemó (Edgar, 9/12): se gastaron las cartas y no salió nada; igual cuenta para «Cocina 1 receta»
+    // Se quemó (Edgar, 9/12): se gastaron las cartas y no salió nada; igual cuenta para «Cocina 1 receta». Y sale Shibu riéndose
     if (r.quemado) {
       SON.tocar("error");
       drpDlg("¡Se quemó!", "Se gastaron los ingredientes y no salió nada. Igual cuenta para «Cocina 1 receta».",
         '<div class="dd-quemado"><img src="assets/drops/plato-quemado.png" alt="" draggable="false"><p>Hoy se te quema el <b>' + (Number(r.quema) || 0) +
-          " %</b> de lo que cocinas. Baja con la <b>Sartén de chef</b> (en la máquina, 1 de cada 3 días) y con el <b>Gato de la suerte</b> o el <b>Olfato de chef</b> en tu bolso.</p></div>",
+          " %</b> de lo que cocinas. Baja con la <b>Sartén de chef</b> (en la máquina, 1 de cada 3 días) y con el <b>Gato de la suerte</b> o el <b>Olfato de chef</b> en tu bolso.</p>" +
+          '<span class="dd-q-shibu" aria-hidden="true"><img src="assets/shibu/grandote-03-gafas-riendo.webp" alt="" draggable="false"><b class="dd-jaja">¡JAJAJA!</b></span></div>',
         [{ txt: "Listo", si: true }]);
       if (typeof shibuPronto === "function") shibuPronto();
       return;
