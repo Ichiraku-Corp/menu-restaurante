@@ -21,6 +21,9 @@ button.drp-carta { appearance:none; }
 .drp-carta.t-plato .dc-arte { background:radial-gradient(circle at 50% 60%, #FFF4D6 0 42%, transparent 43%), #FBEFE0; }
 .drp-carta .dc-arte svg { width:60%; height:auto; max-height:80%; aspect-ratio:1; }
 .drp-carta .dc-arte img { width:84%; height:84%; object-fit:cover; border-radius:50%; border:2px solid var(--ink); }
+/* los ingredientes y la página en pixel art (18 × 18): se agrandan sin suavizar, sin el círculo de la foto del plato */
+.drp-carta .dc-arte img.dc-px { width:min(72px, 80%); height:auto; max-height:88%; aspect-ratio:1; object-fit:contain; border:0; border-radius:0;
+  image-rendering:crisp-edges; image-rendering:pixelated; }
 .drp-carta .dc-pie { padding:4px 3px 5px; display:grid; gap:3px; justify-items:center; }
 .drp-carta .dc-n { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; max-width:100%; padding:2px 6px; border-radius:6px;
   font:800 11px/1.15 Poppins, sans-serif; background:var(--c); color:#fff; overflow:hidden; overflow-wrap:anywhere; }

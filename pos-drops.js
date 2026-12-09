@@ -43,6 +43,12 @@ var DRP_SVG = {
   bolso: '<path d="M6 12h20l-2 15H8z" fill="#EA5BA6"' + DRP_KJ + '/><path d="M11 12c0-5 10-5 10 0" fill="none"' + DRP_K + '/><path d="M13 18l3 2.4 3-2.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'
 };
 function drpSvg(ico) { return '<svg viewBox="0 0 32 32" aria-hidden="true">' + (DRP_SVG[ico] || DRP_SVG.plato) + "</svg>"; }
+// Los ingredientes y la página de receta en pixel art, cada uno con su dibujo (Edgar, 9/12: assets/drops/ing-<id>.png, los
+// dibuja scripts/ingredientes-pixel.py); si llega uno que no tiene dibujo, queda el de antes
+var DRP_PIXEL = ["fideos", "cebollin", "huevo", "maiz", "tocineta", "caldo", "cerdo", "naruto", "caldo-12h", "chashu", "huevo-marinado", "caldo-eterno", "fideos-mano", "cerdo-iberico", "azucar", "fruta", "leche", "te", "relleno-dulce", "masa-taiyaki", "harina-arroz", "matcha", "mora-silvestre", "sakura-eterna", "arroz", "nori", "salsas", "pollo", "verduras", "queso", "empanizado", "camaron", "masa-gyoza", "langostino", "gyoza-artesanal", "arroz-koshihikari", "pagina"];
+function drpPixel(id) {
+  return DRP_PIXEL.indexOf(id) >= 0 ? '<img class="dc-px" src="assets/drops/ing-' + esc(id) + '.png" alt="" draggable="false" decoding="async">' : "";
+}
 // El valor en la tienda: los comunes valen un tercio de punto
 function drpValor(t) {
   t = Number(t) || 0;
@@ -84,7 +90,8 @@ function drpCarta(c, op) {
       (op.acciones || "") + "</" + cierre + ">";
   }
   var r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? c.acabado : "";
-  var arte = c.tipo === "plato" ? (drpFotoPlato((drpRecetaDe(c.receta) || {}).dish_id) || drpSvg("plato")) : drpSvg(c.tipo === "receta" ? "pagina" : c.icono);
+  var arte = c.tipo === "plato" ? (drpFotoPlato((drpRecetaDe(c.receta) || {}).dish_id) || drpSvg("plato"))
+    : c.tipo === "receta" ? (drpPixel("pagina") || drpSvg("pagina")) : (drpPixel(c.item) || drpSvg(c.icono));
   var nombre = c.tipo === "receta" ? String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre;
   var lab = (c.tipo === "receta" ? "Página de receta " : c.tipo === "plato" ? "Plato " : "") + nombre + ", " + DRP_RAREZA[r] + (a ? ", " + DRP_ACABADO[a].toLowerCase() : "") +
     (DRP_ZONA[c.zona] ? ", de " + DRP_ZONA[c.zona] : "") + (c.tercios > 0 ? ", vale " + drpValorLargo(c.tercios) : "") + (op.n > 1 ? ", tienes " + op.n : "");

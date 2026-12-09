@@ -182,6 +182,14 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/Vendiste 2 de 15 puntos/.test(m1.semana), "la venta de la semana: «Vendiste 2 de 15 puntos» (" + m1.semana.trim() + ")");
   ok(!m1.sale, "ninguna carta ni objeto se sale del panel");
   await foto(p, "01-mochila");
+  // Los ingredientes en pixel art (Edgar, 9/12): cada carta lleva su dibujo propio de 18 × 18, sin suavizar
+  const ingPx = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta.t-ingrediente")].map((c) => {
+    const im = c.querySelector(".dc-arte img.dc-px"), r = im && im.getBoundingClientRect();
+    return { ok: !!im && im.complete && im.naturalWidth === 18, src: im ? im.getAttribute("src") : "", ancho: r ? Math.round(r.width) : 0,
+      nitido: !!im && /pixelated|crisp-edges/.test(getComputedStyle(im).imageRendering) };
+  }));
+  ok(ingPx.length > 0 && ingPx.every((x) => x.ok && x.nitido && x.ancho >= 54) && new Set(ingPx.map((x) => x.src)).size === ingPx.length,
+    "los ingredientes de la mochila son pixel art, cada uno con su dibujo (" + ingPx.length + " cartas, " + (ingPx[0] || {}).ancho + " px de ancho)");
 
   // ---- d2 Vender una carta con la pestaña de al lado (como en Balatro)
   const pestana = () => p.evaluate(() => {
@@ -285,6 +293,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   }).join("\n")));
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /C2/.test(x.textContent)); s.scrollIntoView({ block: "center" }); });
   await p.waitForTimeout(300); await foto(p, "06c-ingredientes");
+  const maqPx = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.drp .drp-carta.t-ingrediente")].map((c) => {
+    const im = c.querySelector("img.dc-px"); return !!im && im.complete && im.naturalWidth === 18 && /assets\/drops\/ing-[a-z0-9-]+\.png$/.test(im.getAttribute("src"));
+  }));
+  ok(maqPx.length > 0 && maqPx.every(Boolean), "los ingredientes de la máquina también son pixel art (" + maqPx.length + ")");
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /D1/.test(x.textContent)); s.scrollIntoView(); s.click(); });
   await p.waitForTimeout(300);
   const bb = await p.$("#vmComprar"); const bx = await bb.boundingBox();
