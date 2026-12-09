@@ -419,7 +419,7 @@ create or replace function public.mis_tipo_medible(p_tipo text) returns boolean 
   select p_tipo in ('comandas', 'atendidas', 'ventas', 'unidades', 'distintos', 'secciones', 'comandas_con', 'promedio', 'primera',
                     'platos_comanda', 'vs_ayer', 'vs_semana', 'top_ventas', 'equipo_meta', 'equipo_unidades', 'sellos', 'clientes_nuevos',
                     'para_llevar', 'delivery', 'rapidas', 'express', 'sin_anulaciones', 'sin_bajas', 'proporcion', 'vuelven', 'opiniones',
-                    'nombrada', 'sin_quejas', 'racha', 'cierre_cuadrado', 'cobradas', 'cobradas_datos', 'drp_cocina')
+                    'nombrada', 'sin_quejas', 'racha', 'cierre_cuadrado', 'cobradas', 'cobradas_datos', 'drp_cocina', 'permisos_wa')
 $$;
 -- Las que solo se saben al cerrar la caja
 create or replace function public.mis_tipo_cierre(p_tipo text) returns boolean language sql immutable set search_path = public as $$
@@ -650,6 +650,11 @@ begin
     -- recetas que cocinó ese día con las cartas de su mochila (drops.sql: cada plato cocinado es una carta de la cocina)
     select count(*) into a from public.drp_cartas c
     where c.employee_id = p_emp and c.origen = 'cocina' and c.at >= dia0 and c.at < dia1;
+  when 'permisos_wa' then
+    -- clientes que ese día le dieron un permiso nuevo para las promos por WhatsApp (con teléfono) al guardar sus datos en la
+    -- comanda (pos_set_customer lo anota; volver a guardar al mismo cliente no cuenta otra vez) (la #115)
+    select count(*) into a from public.pos_log l
+    where l.employee_id = p_emp and l.action = 'cliente' and coalesce((l.detail ->> 'permiso')::boolean, false) and l.at >= dia0 and l.at < dia1;
   else a := 0; m := 1e12;  -- todavía no se puede medir
   end case;
   return jsonb_build_object('actual', coalesce(a, 0), 'meta', m);
@@ -2554,6 +2559,12 @@ insert into public.mis_catalogo (numero, texto, nivel, dias, tipo, params, para)
   (111, 'Anota los datos del cliente en 15 cuentas que cobres', 2, 'todos', 'cobradas', '{"n": 15, "cliente": true}', 'cajeras'),
   (112, 'Cobra 30 cuentas en el turno', 3, 'fuertes', 'cobradas', '{"n": 30}', 'cajeras'),
   (113, 'Datos del cliente en 9 de cada 10 cuentas que cobres (mínimo 15)', 3, 'todos', 'cobradas_datos', '{"pct": 90, "minimo": 15}', 'cajeras')
+on conflict (numero) do nothing;
+-- Juntar permisos para las promos por WhatsApp antes de mandarlas (Edgar, 9/12: el 15 % de los clientes lo había dado):
+-- todos los días es la misión fácil de las cajeras (la «frecuencia» 100 la pone primera en su sorteo), 3 permisos nuevos.
+-- Nace prendida (Edgar la aprobó); si después se apaga desde Gestión, volver a aplicar este archivo no la prende.
+insert into public.mis_catalogo (numero, texto, nivel, dias, tipo, params, activa, para) values
+  (115, 'Consigue que 3 clientes acepten las promos por WhatsApp', 1, 'todos', 'permisos_wa', '{"n": 3, "frecuencia": 100}', true, 'cajeras')
 on conflict (numero) do nothing;
 
 -- Premios de la máquina para empezar (doc «Economía de puntos y estrellas», 25/11): 2 fijas, 7 que rotan cada lunes

@@ -2803,6 +2803,7 @@ create or replace function public.pos_set_customer(p_emp bigint, p_pin text, p_o
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare d text := public.pos_doc(p_doc); cid bigint; otro bigint; por text; k text := public.phone_key(p_phone);
         tel text := left(regexp_replace(coalesce(p_phone, ''), '[^0-9+]', '', 'g'), 20); mail text := left(lower(trim(coalesce(p_email, ''))), 120);
+        antes boolean := false; tel_antes text := ''; permiso boolean := false;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Escribe el nombre del cliente'; end if;
@@ -2829,7 +2830,11 @@ begin
     insert into public.customers (doc_id, name, phone, email, registered_at, source, marketing_consent, consent_at)
     values (d, left(trim(p_name), 80), tel, mail, (now() at time zone 'America/Caracas')::date, 'pos', coalesce(p_consent, false), case when p_consent then now() end)
     returning id into cid;
+    permiso := coalesce(p_consent, false) and tel <> '';
   else
+    select marketing_consent, coalesce(phone, '') into antes, tel_antes from public.customers where id = cid;
+    -- (un permiso nuevo: el cliente no lo había dado y tiene teléfono; volver a guardarlo no cuenta otra vez)
+    permiso := coalesce(p_consent, false) and not coalesce(antes, false) and coalesce(nullif(tel, ''), tel_antes) <> '';
     update public.customers set name = left(trim(p_name), 80), doc_id = coalesce(doc_id, d),
       phone = coalesce(nullif(tel, ''), phone), email = coalesce(nullif(mail, ''), email),
       marketing_consent = marketing_consent or coalesce(p_consent, false),
@@ -2837,7 +2842,9 @@ begin
     where id = cid;
   end if;
   update public.pos_orders set customer_id = cid where id = p_order;
-  insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'cliente', p_order, jsonb_build_object('cliente', cid));
+  -- El registro dice si quien lo guardó consiguió un permiso de WhatsApp nuevo (la misión #115 de las cajeras, Edgar 9/12)
+  insert into public.pos_log (employee_id, action, order_id, detail)
+  values (p_emp, 'cliente', p_order, jsonb_build_object('cliente', cid) || case when permiso then '{"permiso": true}'::jsonb else '{}'::jsonb end);
   return jsonb_build_object('id', cid);
 end $$;
 

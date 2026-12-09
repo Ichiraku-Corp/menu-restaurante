@@ -89,7 +89,7 @@ begin
   -- 3) Para quién es: las de caja (cobrar, delivery, para llevar, cierre) para las cajeras; las de equipo, rachas, la #62 y
   --    la extra de la tienda para todas; las demás (lo que cada una anota, y la #61 de clientes nuevos) para las meseras
   update public.mis_catalogo set para = case
-      when numero in (75, 96, 97, 98, 99, 100, 108, 109, 110, 111, 112, 113) then 'cajeras'
+      when numero in (75, 96, 97, 98, 99, 100, 108, 109, 110, 111, 112, 113, 115) then 'cajeras'
       when numero in (58, 62, 86, 87, 88, 89, 90, 91, 92, 93, 101) then 'todas'
       else 'meseras' end
   where numero is not null;
@@ -107,7 +107,7 @@ begin
       76, 77, 83,
       86, 87, 88, 89, 91, 92, 94, 101,
       97, 98,
-      108, 109, 110, 112) and public.mis_tipo_medible(tipo)), updated_at = now()
+      108, 109, 110, 112, 115) and public.mis_tipo_medible(tipo)), updated_at = now()
   where numero is not null;
 
   -- 6) El plato de la semana (para las #52 y #53)

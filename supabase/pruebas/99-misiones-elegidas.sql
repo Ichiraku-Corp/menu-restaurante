@@ -9,8 +9,8 @@ select setseed(0.24);
 
 -- 1) La selección quedó como la decidió Edgar
 select prueba.ok((select value ->> 'fecha' from public.pos_kv where key = 'misiones_elegidas') = '2026-11-24'
-  and (select count(*) from public.mis_catalogo where activa) = 71,
-  'la selección de Edgar está aplicada: 71 misiones prendidas (las 78 del 30/11 menos la #15, #40, #44, #48, #54 y #55 (E2) y la #99 (E9), apagadas el 1/12)');
+  and (select count(*) from public.mis_catalogo where activa) = 72,
+  'la selección de Edgar está aplicada: 72 misiones prendidas (las 78 del 30/11 menos la #15, #40, #44, #48, #54 y #55 (E2) y la #99 (E9), apagadas el 1/12, más la #115 de los permisos de WhatsApp del 9/12)');
 select prueba.ok(not exists (select 1 from public.mis_catalogo where activa and numero in
     (4, 6, 38, 39, 49, 50, 51, 57, 66, 67, 68, 70, 71, 74, 78, 79, 80, 81, 82, 84, 85, 90, 93, 95, 96, 100)),
   'las rechazadas, las pendientes y las que esperan (semanales #70 y #71, anulación por error #80) quedan apagadas');
@@ -26,7 +26,7 @@ select prueba.ok((select texto = 'Cierra 3 comandas de $30 o más' and params ->
   'los cambios de Edgar están: 3 comandas en la #1, todos los días en la #3, nivel 1 en la #23, $18 en la #20 (1/12), 2 postres en la #29 (1/12), Gyozas en la #40, nivel 3 en la #94');
 select prueba.ok((select activa and nivel = 3 and tipo = 'equipo_meta' and params ->> 'pct' = '150' and para = 'todas' from public.mis_catalogo where numero = 101),
   'la #101 que pidió Edgar (el local pasa la meta por 50 % = 3 puntos) está prendida para todas');
-select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where activa and para = 'cajeras') = '{75,97,98,108,109,110,112}'
+select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where activa and para = 'cajeras') = '{75,97,98,108,109,110,112,115}'
   and (select array_agg(numero) from public.mis_catalogo where extra) = '{114}'
   and public.mis_ajustes() ->> 'plato_semana' = 'Tonkotsu',
   'las de caja son para las cajeras, la extra de todos los días es «Cocina 1 receta» (#114, drops 9/12) y el plato de la semana es Tonkotsu');
