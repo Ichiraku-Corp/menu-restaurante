@@ -345,26 +345,126 @@ function drpRecetaEstado(r, cu) {
   });
   return { filas: filas, ok: ok };
 }
+// El Libro de recetas es un libro de verdad (Edgar, 9/12): dos páginas abiertas por receta (a la izquierda el plato, a la
+// derecha lo que lleva, con el dibujo de cada ingrediente), flechas para pasar las hojas (o deslizar, o las flechas del
+// teclado), las cintas de abajo para saltar a una receta y un buscador por nombre o ingrediente (solo las que ya tiene).
+function drpNorm(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+function drpLibroLista() {
+  var rs = (DRP.est && DRP.est.recetas) || [], q = drpNorm(DRP.libroQ || "").trim(), out = [];
+  rs.forEach(function (r, i) {
+    if (!q) { out.push(i); return; }
+    if (!r.tiene) return;
+    var txt = drpNorm(r.nombre + " " + (r.ingredientes || []).map(function (x) { return x.nombre; }).join(" "));
+    if (txt.indexOf(q) >= 0) out.push(i);
+  });
+  return out;
+}
+function drpLibroAbierto() {
+  var rs = (DRP.est && DRP.est.recetas) || [];
+  if (!rs.length) return '<div class="db-hoja izq"><p>Tu libro todavía no tiene recetas.</p></div><div class="db-hoja der"></div>';
+  var i = Math.max(0, Math.min(rs.length - 1, DRP.libroI || 0)), r = rs[i], n1 = 2 * i + 1, n2 = 2 * i + 2;
+  if (!r.tiene) {
+    return '<section class="db-hoja izq falta" aria-label="Página ' + n1 + ': por descubrir"><div class="db-misterio" aria-hidden="true">?</div><h3>???</h3>' +
+      '<p class="db-vale">Página por descubrir</p><span class="db-num">— ' + n1 + " —</span></section>" +
+      '<section class="db-hoja der falta" aria-label="Página ' + n2 + '"><h4>¿Dónde está?</h4><p>Sale en las mesas (1 de cada 333 tiradas) o en el Chef pack de la expendedora.</p>' +
+      '<span class="db-num">— ' + n2 + " —</span></section>";
+  }
+  var est = drpRecetaEstado(r, drpCuenta()), foto = drpFotoPlato(r.dish_id);
+  return '<section class="db-hoja izq" aria-label="Página ' + n1 + ": " + esc(r.nombre) + '"><span class="db-cinta" aria-hidden="true"></span>' +
+      '<div class="db-foto">' + (foto || drpSvg("plato")) + "</div><h3>" + esc(r.nombre) + "</h3>" +
+      '<p class="db-vale">El plato vale ' + shibuS(Number(r.valor) || 0, "punto", "puntos") + "</p>" +
+      (r.cocinadas ? '<p class="db-veces">Cocinado ' + shibuS(r.cocinadas, "vez", "veces") + "</p>" : "") +
+      '<span class="db-num">— ' + n1 + " —</span></section>" +
+    '<section class="db-hoja der" aria-label="Página ' + n2 + ': lo que lleva"><h4>Lo que lleva</h4><ul>' + est.filas.map(function (f) {
+      return "<li>" + (drpPixel(f.x.item) ? drpPixel(f.x.item).replace('class="dc-px"', 'class="db-ing"') : '<span class="db-ing"></span>') +
+        '<span class="db-nom">' + esc(f.x.nombre) + (f.n > 1 ? " ×" + f.n : "") + "</span>" +
+        (f.falta > 0 ? '<span class="no">Falta' + (f.falta > 1 ? " " + f.falta : "") + "</span>" : f.neon > 0 ? '<span class="neon">Neón</span>' : '<span class="ok">✓</span>') + "</li>";
+    }).join("") + "</ul>" +
+    '<div class="dl-bot"><button type="button" data-dcocinar="' + esc(r.id) + '"' + (est.ok && !DRP.ocupada ? "" : " disabled") + ">" + (est.ok ? "Cocinar" : "Faltan ingredientes") + "</button>" +
+      '<button type="button" class="olfato" data-dmarcar="' + esc(r.id) + '" aria-pressed="' + !!r.marcada + '">' + (r.marcada ? "Marcada para el Olfato" : "Marcar para el Olfato") + "</button></div>" +
+    '<span class="db-num">— ' + n2 + " —</span></section>";
+}
+function drpLibroFlechas() {
+  var lista = drpLibroLista(), pos = lista.indexOf(DRP.libroI || 0);
+  return { prev: lista.length > 0 && pos !== 0 && (pos > 0 || lista[0] < (DRP.libroI || 0)), next: lista.length > 0 && pos !== lista.length - 1 && (pos >= 0 || lista[lista.length - 1] > (DRP.libroI || 0)) };
+}
+function drpLibroIndice() {
+  var rs = (DRP.est && DRP.est.recetas) || [], lista = drpLibroLista();
+  return rs.map(function (r, i) {
+    return '<button type="button" data-dlibro="i:' + i + '" class="' + (r.tiene ? "" : "falta") + (lista.indexOf(i) < 0 ? " fuera" : "") + '" aria-current="' + (i === (DRP.libroI || 0)) + '">' +
+      (r.tiene ? esc(r.nombre) : "???") + "</button>";
+  }).join("");
+}
 function drpLibroHtml() {
-  var rs = DRP.est.recetas || [], cu = drpCuenta(), olfato = !!(DRP.est.efectos && DRP.est.efectos.olfato);
-  return '<div class="drp-libro">' + rs.map(function (r) {
-    if (!r.tiene) {
-      return '<article class="drp-pag falta" aria-label="Página por descubrir"><h3>???</h3><p>Página por descubrir. Sale en las mesas (1 de cada 333 tiradas) o en el Pack del Chef de la expendedora.</p></article>';
-    }
-    var est = drpRecetaEstado(r, cu), foto = drpFotoPlato(r.dish_id);
-    return '<article class="drp-pag" aria-label="' + esc(r.nombre) + '">' + (foto ? '<span class="dl-foto">' + foto + "</span>" : "") +
-      "<h3>" + esc(r.nombre) + '</h3><span class="dl-vale">El plato vale ' + shibuS(Number(r.valor) || 0, "punto", "puntos") + (r.cocinadas ? " · cocinado " + shibuS(r.cocinadas, "vez", "veces") : "") + "</span>" +
-      "<ul>" + est.filas.map(function (f) {
-        return "<li><span>" + esc(f.x.nombre) + (f.n > 1 ? " ×" + f.n : "") + "</span>" +
-          (f.falta > 0 ? '<span class="no">Falta' + (f.falta > 1 ? " " + f.falta : "") + "</span>" : f.neon > 0 ? '<span class="neon">Neón</span>' : '<span class="ok">✓</span>') + "</li>";
-      }).join("") + "</ul>" +
-      '<div class="dl-bot"><button type="button" data-dcocinar="' + esc(r.id) + '"' + (est.ok && !DRP.ocupada ? "" : " disabled") + ">" + (est.ok ? "Cocinar" : "Faltan ingredientes") + "</button>" +
-        '<button type="button" class="olfato" data-dmarcar="' + esc(r.id) + '" aria-pressed="' + !!r.marcada + '">' + (r.marcada ? "Marcada para el Olfato" : "Marcar para el Olfato") + "</button></div>" +
-      "</article>";
-  }).join("") + "</div>" +
+  var rs = DRP.est.recetas || [], olfato = !!(DRP.est.efectos && DRP.est.efectos.olfato);
+  if (DRP.libroI == null || DRP.libroI >= rs.length) {   // abre en la primera receta que tiene
+    DRP.libroI = Math.max(0, rs.findIndex(function (r) { return r.tiene; }));
+  }
+  var fl = drpLibroFlechas(), lista = drpLibroLista(), q = DRP.libroQ || "";
+  return '<div class="drp-book">' +
+    '<div class="db-barra"><label class="db-buscar"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>' +
+      '<input id="drpLibroBuscar" type="search" autocomplete="off" placeholder="Buscar receta o ingrediente" aria-label="Buscar receta o ingrediente" value="' + esc(q) + '"></label>' +
+      '<span class="db-res" id="drpLibroRes" aria-live="polite">' + (q ? (lista.length ? shibuS(lista.length, "receta", "recetas") : "Ninguna receta tuya con «" + esc(q) + "»") : "") + "</span></div>" +
+    '<div class="db-libro"><button type="button" class="db-flecha" data-dlibro="prev" aria-label="Página anterior"' + (fl.prev ? "" : " disabled") + ">‹</button>" +
+      '<div class="db-abierto" id="drpLibroPag" tabindex="0" aria-roledescription="libro">' + drpLibroAbierto() + "</div>" +
+      '<button type="button" class="db-flecha" data-dlibro="next" aria-label="Página siguiente"' + (fl.next ? "" : " disabled") + ">›</button></div>" +
+    '<nav class="db-indice" id="drpLibroIndice" aria-label="Recetas del libro">' + drpLibroIndice() + "</nav></div>" +
     '<p class="hub-nota">El plato vale 1,5 veces lo que valen sus cartas. Un ingrediente raro o legendario sirve en lugar del normal y sube el valor; con uno dorado, el plato vale el triple; el neón tapa cualquier ingrediente. ' +
     (olfato ? "Tu Olfato de chef está activo: los ingredientes de la receta marcada salen más." : "Con el Olfato de chef en el bolso, los ingredientes de la receta marcada salen más.") + "</p>";
 }
+// Pasar la hoja: la de la derecha se va (o la de la izquierda, hacia atrás) y llega la nueva
+function drpLibroIr(que) {
+  var lista = drpLibroLista(), actual = DRP.libroI || 0, nuevo;
+  if (!lista.length) return;
+  if (que === "prev") nuevo = lista.filter(function (i) { return i < actual; }).pop();
+  else if (que === "next") nuevo = lista.filter(function (i) { return i > actual; })[0];
+  else nuevo = Number(String(que).replace("i:", ""));
+  if (nuevo == null || !isFinite(nuevo) || nuevo === actual) return;
+  DRP.libroI = nuevo;
+  drpLibroPinta(nuevo > actual ? "der" : "izq");
+}
+function drpLibroPinta(anim) {
+  var box = document.getElementById("drpLibroPag"); if (!box) return;
+  var fin = function () {
+    box.innerHTML = drpLibroAbierto();
+    var fl = drpLibroFlechas(), bs = document.querySelectorAll(".db-flecha");
+    if (bs[0]) bs[0].disabled = !fl.prev; if (bs[1]) bs[1].disabled = !fl.next;
+    var ind = document.getElementById("drpLibroIndice"); if (ind) ind.innerHTML = drpLibroIndice();
+  };
+  var quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!anim || quieto) { fin(); return; }
+  box.classList.remove("llega-der", "llega-izq");
+  box.classList.add("pasa-" + anim);
+  setTimeout(function () {
+    box.classList.remove("pasa-" + anim); fin(); box.classList.add("llega-" + anim);
+    setTimeout(function () { box.classList.remove("llega-" + anim); }, 280);
+  }, 220);
+}
+document.addEventListener("input", function (ev) {
+  if (!ev.target || ev.target.id !== "drpLibroBuscar") return;
+  DRP.libroQ = ev.target.value;
+  var lista = drpLibroLista(), res = document.getElementById("drpLibroRes");
+  if (res) res.textContent = DRP.libroQ ? (lista.length ? shibuS(lista.length, "receta", "recetas") : "Ninguna receta tuya con «" + DRP.libroQ + "»") : "";
+  if (lista.length && lista.indexOf(DRP.libroI || 0) < 0) DRP.libroI = lista[0];
+  drpLibroPinta("");
+});
+document.addEventListener("keydown", function (ev) {
+  if (!ev.target || !ev.target.closest || !ev.target.closest(".drp-book") || ev.target.id === "drpLibroBuscar") return;
+  if (ev.key === "ArrowLeft") { ev.preventDefault(); drpLibroIr("prev"); }
+  if (ev.key === "ArrowRight") { ev.preventDefault(); drpLibroIr("next"); }
+});
+// Deslizar el libro con el dedo también pasa las hojas
+(function () {
+  var x0 = null, y0 = 0;
+  document.addEventListener("pointerdown", function (ev) {
+    if (ev.target.closest && ev.target.closest("#drpLibroPag") && !ev.target.closest("button")) { x0 = ev.clientX; y0 = ev.clientY; } else x0 = null;
+  });
+  document.addEventListener("pointerup", function (ev) {
+    if (x0 == null) return;
+    var dx = ev.clientX - x0, dy = ev.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) drpLibroIr(dx < 0 ? "next" : "prev");
+  });
+})();
 
 // ---- Lo que hace la maid
 function drpGrupoSel() {
@@ -621,6 +721,7 @@ document.addEventListener("click", function (ev) {
     if (c.closest("#drpBandeja")) drpBandejaPinta(); else shibuHubPanel(true);
     return;
   }
+  var lb = t.closest("[data-dlibro]"); if (lb) { drpLibroIr(lb.dataset.dlibro); return; }
   var cc = t.closest("[data-dcocinar]"); if (cc) { drpCocinar(cc.dataset.dcocinar); return; }
   var mk = t.closest("[data-dmarcar]"); if (mk) { drpMarcar(mk.dataset.dmarcar); return; }
   var bo = t.closest("[data-dbolso]"); if (bo) { drpBolsoMover(bo.dataset.dbolso, bo.dataset.dentro === "1"); return; }

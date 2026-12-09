@@ -287,3 +287,77 @@ button.drp-carta { appearance:none; }
 }
 /* En el pack, solo brilla la carta que sigue (la que se toca) */
 .drp-dlg .drp-carta.dorso:not(.siguiente) { box-shadow:0 0 0 2px #fff; filter:saturate(.75); cursor:default; }
+
+
+/* ---- El Libro de recetas como un libro de verdad (Edgar, 9/12): dos páginas abiertas, flechas, cintas y buscador */
+.drp-book { margin-top:8px; }
+.db-barra { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-bottom:12px; }
+.db-buscar { display:flex; align-items:center; gap:8px; background:#fff; border:2.5px solid var(--ink); border-radius:14px; padding:6px 12px;
+  width:min(100%, 380px); box-shadow:2px 3px 0 var(--ink); color:var(--ink); }
+.db-buscar svg { width:20px; height:20px; flex:none; }
+.db-buscar input { border:0; outline:0; font:700 16px/1.3 Poppins, sans-serif; color:var(--ink); background:transparent; width:100%; min-height:30px; }
+.db-res { font:700 13px/1.3 Poppins, sans-serif; color:var(--d-muted); }
+.db-libro { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:12px; }
+.db-flecha { width:58px; height:58px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; color:var(--ink); box-shadow:2px 3px 0 var(--ink);
+  font:900 34px/1 Poppins, sans-serif; display:grid; place-items:center; padding:0 0 4px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.db-flecha:active { transform:translate(1px, 2px); box-shadow:1px 1px 0 var(--ink); }
+.db-flecha:disabled { opacity:.3; cursor:default; box-shadow:none; }
+.db-abierto { position:relative; display:grid; grid-template-columns:1fr 1fr; padding:12px; border-radius:18px; background:#1B2D6B;
+  box-shadow:4px 7px 0 rgba(27,45,107,.3), inset 0 0 0 3px #2E3F8E; perspective:1600px; outline:none; touch-action:pan-y; }
+.db-abierto:focus-visible { box-shadow:0 0 0 4px #EA5BA6, 4px 7px 0 rgba(27,45,107,.3); }
+.db-abierto::before, .db-abierto::after { content:""; position:absolute; width:22px; height:22px; background:#FFC928; border:2px solid #8A6400; z-index:2; pointer-events:none; }
+.db-abierto::before { top:-4px; left:-4px; border-radius:6px 0 10px 0; }
+.db-abierto::after { bottom:-4px; right:-4px; border-radius:10px 0 6px 0; }
+.db-hoja { position:relative; min-height:360px; padding:22px 24px 36px; display:grid; align-content:start; gap:8px; color:var(--ink);
+  background:repeating-linear-gradient(0deg, transparent 0 27px, rgba(27,45,107,.07) 27px 28px), #FFFBEF; backface-visibility:hidden; }
+.db-hoja.izq { border-radius:10px 3px 3px 10px; box-shadow:inset -16px 0 20px -16px rgba(27,45,107,.45); justify-items:center; text-align:center; }
+.db-hoja.der { border-radius:3px 10px 10px 3px; box-shadow:inset 16px 0 20px -16px rgba(27,45,107,.45); }
+.db-hoja h3 { margin:6px 0 0; font:900 28px/1.1 Poppins, sans-serif; }
+.db-hoja h4 { margin:0 0 4px; font:900 17px/1.2 Poppins, sans-serif; }
+.db-hoja p { margin:0; font:600 14px/1.4 Poppins, sans-serif; }
+.db-vale { color:var(--d-muted); font-weight:700 !important; }
+.db-veces { color:var(--d-poco); font-weight:800 !important; }
+.db-num { position:absolute; left:0; right:0; bottom:10px; text-align:center; font:700 12px/1 Poppins, sans-serif; color:#9AA0B8; }
+.db-foto { width:150px; height:150px; border-radius:50%; border:3px solid var(--ink); overflow:hidden; background:#fff; box-shadow:3px 4px 0 rgba(27,45,107,.2);
+  display:grid; place-items:center; }
+.db-foto img { width:100%; height:100%; object-fit:cover; }
+.db-foto svg { width:70%; height:auto; }
+.db-cinta { position:absolute; top:-12px; right:26px; width:18px; height:62px; background:#EA5BA6; clip-path:polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+.db-hoja ul { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.db-hoja li { display:grid; grid-template-columns:32px minmax(0, 1fr) auto; align-items:center; gap:10px; padding:4px 8px 4px 4px; border-radius:10px;
+  background:rgba(255,255,255,.75); font:700 15px/1.2 Poppins, sans-serif; }
+.db-ing { width:32px; height:32px; image-rendering:crisp-edges; image-rendering:pixelated; }
+.db-hoja li .ok { font-weight:900; color:var(--d-poco); }
+.db-hoja li .neon { font-weight:900; color:#0E86B8; }
+.db-hoja li .no { font-weight:900; color:var(--d-raro); }
+.db-hoja .dl-bot { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.db-hoja .dl-bot button { font:900 15px/1 Poppins, sans-serif; padding:12px 16px; border-radius:12px; border:2.5px solid var(--ink); box-shadow:2px 3px 0 var(--ink);
+  background:#EA5BA6; color:#fff; cursor:pointer; }
+.db-hoja .dl-bot button.olfato { background:#fff; color:var(--ink); font-size:13px; }
+.db-hoja .dl-bot button.olfato[aria-pressed="true"] { background:#2FB2E8; color:#fff; }
+.db-hoja .dl-bot button:disabled { background:#D9DBE3; color:#6B7088; cursor:default; }
+.db-hoja.falta { background:repeating-linear-gradient(45deg, rgba(27,45,107,.05) 0 10px, transparent 10px 20px), #F3F4F8; }
+.db-misterio { width:150px; height:150px; border-radius:50%; border:3px dashed #9AA0B8; display:grid; place-items:center; font:900 72px/1 Poppins, sans-serif; color:#B8BDD0; }
+.db-hoja.falta h3 { color:#8A8FA6; }
+.db-indice { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:14px; }
+.db-indice button { font:800 13px/1.2 Poppins, sans-serif; padding:7px 12px 9px; border-radius:10px 10px 4px 4px; border:2px solid var(--ink); background:#fff; color:var(--ink);
+  cursor:pointer; min-height:36px; }
+.db-indice button[aria-current="true"] { background:#EA5BA6; color:#fff; transform:translateY(-3px); }
+.db-indice button.falta { color:#8A8FA6; border-style:dashed; }
+.db-indice button.fuera { opacity:.35; }
+/* pasar la hoja */
+@keyframes drp-va-der { to { transform:rotateY(-92deg); } }
+@keyframes drp-viene-der { from { transform:rotateY(92deg); } to { transform:none; } }
+@keyframes drp-va-izq { to { transform:rotateY(92deg); } }
+@keyframes drp-viene-izq { from { transform:rotateY(-92deg); } to { transform:none; } }
+.db-abierto.pasa-der .db-hoja.der { transform-origin:left center; animation:drp-va-der .22s ease-in forwards; }
+.db-abierto.llega-der .db-hoja.izq { transform-origin:right center; animation:drp-viene-der .26s ease-out; }
+.db-abierto.pasa-izq .db-hoja.izq { transform-origin:right center; animation:drp-va-izq .22s ease-in forwards; }
+.db-abierto.llega-izq .db-hoja.der { transform-origin:left center; animation:drp-viene-izq .26s ease-out; }
+@media (max-width:760px) {
+  .db-abierto { grid-template-columns:1fr; gap:6px; }
+  .db-hoja.izq, .db-hoja.der { border-radius:10px; min-height:0; box-shadow:none; }
+  .db-flecha { width:44px; height:44px; font-size:28px; }
+  .db-libro { gap:6px; }
+}
+@media (prefers-reduced-motion: reduce) { .db-abierto .db-hoja { animation:none !important; } }

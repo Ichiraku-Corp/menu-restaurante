@@ -239,18 +239,44 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
 
   // ---- d4 El libro y cocinar
   await seccion(p, "libro");
-  const lb = await p.evaluate(() => {
-    const pag = (n) => [...document.querySelectorAll("#perfilBody .drp-pag")].find((x) => x.querySelector("h3") && x.querySelector("h3").textContent === n);
-    const ama = pag("Amaterasu"), luf = pag("Luffy");
-    return { pags: document.querySelectorAll("#perfilBody .drp-pag:not(.falta)").length, faltan: document.querySelectorAll("#perfilBody .drp-pag.falta").length,
-      te: (document.querySelector('#perfilBody [data-dcocinar="te-verde"]') || {}).disabled, luffy: (luf.querySelector("[data-dcocinar]") || {}).disabled,
-      luffyFalta: luf.querySelectorAll("li .no").length > 0, amaNeon: ama.querySelectorAll("li .neon").length, amaFalta: ama.querySelectorAll("li .no").length,
-      amaBoton: ama.querySelector("[data-dcocinar]").textContent, amaOff: ama.querySelector("[data-dcocinar]").disabled };
+  // El libro es un libro de verdad (Edgar, 9/12): dos páginas por receta, flechas, cintas para saltar y buscador
+  const hoja = () => p.evaluate(() => {
+    const izq = document.querySelector("#perfilBody .db-hoja.izq"), der = document.querySelector("#perfilBody .db-hoja.der");
+    const b = der && der.querySelector("[data-dcocinar]");
+    return { titulo: izq && izq.querySelector("h3") ? izq.querySelector("h3").textContent : "", falta: !!(izq && izq.classList.contains("falta")),
+      iconos: der ? [...der.querySelectorAll("li img.db-ing")].filter((i) => i.complete && i.naturalWidth === 32).length : 0,
+      lineas: der ? der.querySelectorAll("li").length : 0, neon: der ? der.querySelectorAll("li .neon").length : 0, no: der ? der.querySelectorAll("li .no").length : 0,
+      boton: b ? b.textContent : "", off: b ? b.disabled : null,
+      prev: document.querySelector('#perfilBody .db-flecha[data-dlibro="prev"]').disabled, next: document.querySelector('#perfilBody .db-flecha[data-dlibro="next"]').disabled };
   });
-  ok(lb.pags === 3 && lb.faltan === 3, "el libro: 3 páginas y 3 por descubrir («???»)");
-  ok(lb.te === false && lb.luffy === false && !lb.luffyFalta, "el Té Verde y el Luffy se pueden cocinar (el caldo eterno sirve en lugar del caldo)");
-  ok(lb.amaNeon === 2 && lb.amaFalta === 2 && lb.amaOff && lb.amaBoton === "Faltan ingredientes",
-    "en el Amaterasu los 2 neón tapan 2 de los 4 que faltan y dice «Faltan ingredientes» (" + lb.amaNeon + " neón, " + lb.amaFalta + " faltan)");
+  const h0 = await hoja();
+  const cintas = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .db-indice button")].map((x) => (x.classList.contains("falta") ? "?" : "") + x.textContent).join("|"));
+  ok(h0.titulo === "Té Verde" && h0.lineas === 3 && h0.iconos === 3 && h0.off === false && h0.prev === true && h0.next === false,
+    "el libro abre en el Té Verde: a la izquierda el plato, a la derecha lo que lleva con el dibujo de cada ingrediente (" + h0.iconos + " de " + h0.lineas + "), y «Cocinar»");
+  ok(cintas === "Té Verde|????|????|????|Luffy|Amaterasu", "abajo, una cinta por receta: las 3 que tiene y 3 por descubrir («???») (" + cintas + ")");
+  await p.click('#perfilBody .db-flecha[data-dlibro="next"]'); await p.waitForTimeout(650);
+  const h1 = await hoja();
+  ok(h1.falta && h1.titulo === "???", "la flecha pasa la hoja: la receta 2 todavía no está en su libro («???»)");
+  await foto(p, "04c-libro-falta");
+  await p.keyboard.press("ArrowRight").catch(() => {});
+  await p.click('#perfilBody .db-indice [data-dlibro="i:4"]'); await p.waitForTimeout(650);
+  const h4 = await hoja();
+  ok(h4.titulo === "Luffy" && h4.off === false && h4.no === 0, "con la cinta salta al Luffy y se puede cocinar (el caldo eterno sirve en lugar del caldo)");
+  await p.click('#perfilBody .db-flecha[data-dlibro="next"]'); await p.waitForTimeout(650);
+  const h5 = await hoja();
+  ok(h5.titulo === "Amaterasu" && h5.neon === 2 && h5.no === 2 && h5.off && h5.boton === "Faltan ingredientes" && h5.next === true,
+    "en el Amaterasu los 2 neón tapan 2 de los 4 que faltan y dice «Faltan ingredientes»; es la última hoja (" + h5.neon + " neón, " + h5.no + " faltan)");
+  await foto(p, "04b-libro-amaterasu");
+  await p.fill("#drpLibroBuscar", "gyoza"); await p.waitForTimeout(400);
+  const bq0 = await p.textContent("#drpLibroRes");
+  await p.fill("#drpLibroBuscar", "fideo"); await p.waitForTimeout(700);
+  const bq1 = await p.textContent("#drpLibroRes"), hb = await hoja();
+  ok(/Ninguna receta tuya/.test(bq0) && /2 recetas/.test(bq1) && hb.titulo === "Amaterasu",
+    "el buscador encuentra por ingrediente solo las recetas que tiene («gyoza»: ninguna; «fideo»: 2) (" + bq0 + " / " + bq1 + ")");
+  await p.fill("#drpLibroBuscar", ""); await p.waitForTimeout(300);
+  await p.click('#perfilBody .db-indice [data-dlibro="i:0"]'); await p.waitForTimeout(650);
+  const lb = await hoja();
+  ok(lb.titulo === "Té Verde", "con la cinta vuelve al Té Verde");
   await foto(p, "04-libro");
   await p.evaluate(() => document.querySelector('#perfilBody [data-dcocinar="te-verde"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
