@@ -171,6 +171,13 @@ function vmMensajeInicial() {
   }
   vmMensaje("ELIGE ALGO DE LA MÁQUINA"); vmGlobo("");
 }
+// Los objetos del día: cuántos caben en el bolso, cuántos se compran por semana y el tope de los que multiplican (E10)
+function vmGloboObjetos() {
+  var c = vmComInfo(), r = c.reglas || {};
+  if (!c.catalogo || !c.catalogo.length) return;
+  vmGlobo("Hoy te salieron estos " + c.catalogo.length + " objetos; mañana salen otros. En tu bolso caben " + (c.espacios || 3) +
+    " y puedes comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE);
+}
 // Abrir la tienda es abrir Mi perfil en la expendedora
 function abrirTienda() { if (typeof shibuPerfil === "function") shibuPerfil("tienda"); }
 // Mi perfil dibuja la máquina al entrar a la sección; lo nuevo de la base la pone al día sin reiniciarla
@@ -181,8 +188,8 @@ function vmAbre(cont) {
   VM.firma = vmFirma();
   vmDibuja(cont);
   vmMensajeInicial();
-  // Desde «Hoy»: «Cartas» lleva a la fila de los objetos
-  if (VM.modo === "comodines") setTimeout(function () { vmVeFila("objetos"); }, 60);
+  // Desde «Hoy»: «Cartas» lleva a la fila de los objetos y Shibu explica sus reglas
+  if (VM.modo === "comodines") { setTimeout(function () { vmVeFila("objetos"); }, 60); vmGloboObjetos(); }
   VM.modo = "premios";
   if (vmHayDrops() && typeof drpPide === "function") { drpBandejaPinta(); drpPide(false); }
 }
@@ -328,7 +335,14 @@ function vmRecibo() {
   $("vmRecibo").innerHTML = '<b class="rec-tit">MIS PREMIOS</b>' + (c.length ? "<ol>" + c.map(function (x) {
     return '<li><span>' + esc(x.nombre) + "</span><span>" + (x.regalo ? "Gratis" : x.puntos + " pts") + " · " + esc(est[x.estado] || x.estado) + "</span></li>";
   }).join("") + "</ol>" : '<p>Todavía no compras comida.</p>') +
-    (com.catalogo ? '<b class="rec-tit">MI BOLSO</b><p>' + (com.ocupados || 0) + " de " + (com.espacios || 3) + " espacios ocupados</p>" : "");
+    (com.catalogo ? vmReciboBolso(com) : "");
+}
+// Lo que lleva en el bolso (lo que sacó del bolso no cuenta): el objeto y hasta cuándo vale
+function vmReciboBolso(com) {
+  var a = (com.activos || []).filter(function (x) { return !x.fuera; });
+  return '<b class="rec-tit">MI BOLSO · ' + (com.ocupados || 0) + " DE " + (com.espacios || 3) + "</b>" + (a.length ? "<ol>" + a.slice(0, 5).map(function (x) {
+    return "<li><span>" + esc((x.icono || "") + " " + x.nombre) + "</span><span>" + esc(typeof shibuComCuando === "function" ? shibuComCuando(x) : "") + "</span></li>";
+  }).join("") + "</ol>" : "<p>Vacío: compra un objeto en la máquina.</p>");
 }
 function vmMensaje(txt, tipo) {
   var m = $("vmMsg"); if (!m) return;
@@ -379,7 +393,7 @@ function vmInfoPinta() {
     box.className = "vm-info vacio" + cls;
     box.innerHTML = "<p><b>Toca algo de la máquina para ver qué es y cuánto cuesta.</b></p>" +
       '<p class="vi-cuando">' + (c.catalogo ? "Bolso: " + (c.ocupados || 0) + " de " + (c.espacios || 3) + " espacios · objetos: " + (c.semana || 0) + " de " + (r.semana || 3) +
-        " esta semana." : "Después mantén presionado el botón rosado.") + "</p>" + avisoHtml;
+        " esta semana. " + VM_TOPE : "Después mantén presionado el botón rosado.") + "</p>" + avisoHtml;
     return;
   }
   var precio = com || drop ? t.puntos : vmRegalo() ? 0 : vmPrecio(t), falta = precio - vmPuntos();

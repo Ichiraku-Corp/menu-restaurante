@@ -87,7 +87,8 @@ async function abrir(b,w,h){
   return {ctx,p,err};
 }
 // La carta de ese id en el vidrio
-const carta=(p,id)=>p.evaluate(id=>{const l=VM.modo==="comodines"?SHIBU.est.comodines.catalogo:[];const i=l.findIndex(x=>x.id===id);
+// (la máquina tiene 4 filas: el objeto se busca en la fila «Objetos», con el índice de la máquina)
+const carta=(p,id)=>p.evaluate(id=>{const i=vmItems().findIndex(t=>t&&t.fila==="objetos"&&t.id===id);
   const s=document.querySelector('#vmSlots .vm-slot[data-i="'+i+'"]');s.scrollIntoView({block:"nearest"});s.click();return i;},id);
 const boton=p=>p.evaluate(()=>__mide("#vmComprar"));
 

@@ -70,9 +70,10 @@ async function perfil(p,tab,modo){
   if(tab&&tab!=="hoy"){await p.evaluate(([t,m])=>{if(m)VM.modo=m;document.querySelector('#perfilLado [data-hub="'+t+'"]').click();},[tab,modo||null]);await p.waitForTimeout(600);}
 }
 const texto=(p,sel)=>p.evaluate(s=>{const e=document.querySelector(s);return e?e.textContent.replace(/\s+/g," ").trim():"";},sel);
+// (la máquina tiene 4 filas: el objeto se busca en la fila «Objetos», con el índice de la máquina)
 const carta=async(p,id)=>{
-  await p.waitForFunction(id=>{const l=SHIBU.est.comodines.catalogo;const i=l.findIndex(x=>x.id===id);return !!document.querySelector('#vmSlots .vm-slot[data-i="'+i+'"]');},id,{timeout:8000});
-  return p.evaluate(id=>{const l=SHIBU.est.comodines.catalogo;const i=l.findIndex(x=>x.id===id);
+  await p.waitForFunction(id=>{const i=vmItems().findIndex(t=>t&&t.fila==="objetos"&&t.id===id);return i>=0&&!!document.querySelector('#vmSlots .vm-slot[data-i="'+i+'"]');},id,{timeout:8000});
+  return p.evaluate(id=>{const i=vmItems().findIndex(t=>t&&t.fila==="objetos"&&t.id===id);
     const s=document.querySelector('#vmSlots .vm-slot[data-i="'+i+'"]');s.scrollIntoView({block:"nearest"});s.click();return i;},id);};
 
 (async()=>{await new Promise(r=>srv.listen(PORT,r));const b=await chromium.launch();

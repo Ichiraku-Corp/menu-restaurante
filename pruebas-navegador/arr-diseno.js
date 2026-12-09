@@ -464,20 +464,25 @@ function sembrarMesas() {
             && !!premio && premio.getBBox().width <= premio.previousElementSibling.getBBox().width - 8 }; });
         if (tablet) ok(c6.premio >= 11.5 && Math.min(...c6.pts) >= 11.5 && c6.caben, "p6: " + k + ": «+10 al cerrar el mes» y los puntos del podio se leen y caben (" + JSON.stringify(c6) + ")");
         else ok(c6.caben, "p6: " + k + ": en el teléfono el premio y los puntos también caben en su lugar (" + JSON.stringify(c6) + ")");
-        // p1) En la tablet de pie la expendedora entra entera: los precios, los nombres y el botón MANTÉN a la vista, sin nada
-        // encima (antes el panel pegado abajo tapaba la segunda fila y cortaba el botón)
+        // p1) En la tablet de pie la expendedora entra entera y el botón MANTÉN se ve, sin nada encima (antes el panel pegado
+        // abajo tapaba la segunda fila y cortaba el botón). Desde los drops el vidrio se desliza por sus 4 filas: el primer
+        // estante se lee entero y nada tapa los precios ni los nombres que quedan a la vista
         if (tablet) {
           await seccion("tienda", "premios");
           const maquina = () => f.evaluate(() => { const ve = (el) => { const r = el.getBoundingClientRect(); if (r.top < -0.5 || r.left < -0.5 || r.bottom > innerHeight + 0.5 || r.right > innerWidth + 0.5) return false;
               const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === el || el.contains(t)); };
-            const v = document.querySelector("#perfilBody .vm").getBoundingClientRect(), L = (s) => [...document.querySelectorAll(s)];
+            const v = document.querySelector("#perfilBody .vm").getBoundingClientRect(), L = (s) => [...document.querySelectorAll(s)], vid = document.getElementById("vmSlots").getBoundingClientRect();
+            const vista = (el) => { const r = el.getBoundingClientRect(); return r.top >= vid.top - 0.5 && r.bottom <= vid.bottom + 0.5; };
+            const et = L("#vmSlots .vm-etiqueta").filter(vista), no = L("#vmSlots .vm-nombre").filter(vista);
             return { entera: v.top >= 0 && v.left >= 0 && v.bottom <= innerHeight + 0.5 && v.right <= innerWidth + 0.5, boton: ve(document.getElementById("vmComprar")),
-              precios: L("#vmSlots .vm-etiqueta").filter(ve).length + "/" + L("#vmSlots .vm-etiqueta").length, nombres: L("#vmSlots .vm-nombre").filter(ve).length + "/" + L("#vmSlots .vm-nombre").length }; });
+              precios: et.filter(ve).length + "/" + et.length, nombres: no.filter(ve).length + "/" + no.length,
+              primera: L("#vmSlots .vm-slot").slice(0, 3).every((s) => [".vm-etiqueta", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); })) }; });
+          const todos = (x) => { const [a, n] = x.split("/").map(Number); return n >= 3 && a === n; };
           let c1 = await maquina();
-          ok(c1.entera && c1.boton && c1.precios === "8/8" && c1.nombres === "5/5", "p1: " + k + ": la expendedora entra entera, con los 8 precios, los nombres y el botón MANTÉN a la vista y sin nada encima (" + JSON.stringify(c1) + ")");
+          ok(c1.entera && c1.boton && c1.primera && todos(c1.precios) && todos(c1.nombres), "p1: " + k + ": la expendedora entra entera, con el primer estante entero, los precios y nombres a la vista sin nada encima y el botón MANTÉN visible (" + JSON.stringify(c1) + ")");
           await f.click('#vmSlots .vm-slot[data-i="1"]'); await f.waitForTimeout(300);
           c1 = await maquina();
-          ok(c1.boton && c1.precios === "8/8" && await f.isEnabled("#vmComprar"), "p1: " + k + ": con el Taiyaki elegido el botón se prende y sigue a la vista, sin tapar ningún precio (" + JSON.stringify(c1) + ")");
+          ok(c1.boton && c1.primera && todos(c1.precios) && await f.isEnabled("#vmComprar"), "p1: " + k + ": con el Taiyaki elegido el botón se prende y sigue a la vista, sin tapar ningún precio (" + JSON.stringify(c1) + ")");
         }
       });
       await f.context().close();

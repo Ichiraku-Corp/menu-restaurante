@@ -200,15 +200,16 @@ await p.click('#perfilLado [data-hub="tienda"]');await p.waitForSelector("#perfi
 ok(await p.isVisible("#perfilDlg")&&await p.evaluate(()=>{const v=document.querySelector("#perfilBody .vm").getBoundingClientRect(),q=document.getElementById("perfilBody").getBoundingClientRect(),
     c=document.getElementById("perfilClose").getBoundingClientRect();return v.left>=q.left&&v.right<=q.right&&v.bottom<=q.bottom+1&&v.right<=c.left;}),
   "la máquina expendedora vive en su sección de Mi perfil, entera y sin tapar «Cerrar»");
-ok(await p.locator("#vmSlots .vm-slot[data-i]").count()===5&&await p.locator("#vmSlots .vm-slot.vacio").count()===3
+ok(await p.locator("#vmSlots .vm-slot[data-i]:not(.com):not(.drp)").count()===5&&await p.locator("#vmSlots .vm-slot.vacio").count()===1
+  &&/Pronto/.test(await p.textContent("#vmSlots .vm-slot.vacio"))&&await p.locator("#vmSlots .vm-slot.com").count()===3
   &&await p.locator('#vmSlots .vm-slot img[src="assets/dishes/taiyaki.webp"]').count()===1&&/9/.test(await p.textContent("#vmSaldo")),
-  "en el vidrio están los 5 premios con su foto (y 3 casillas «Pronto»); la pantalla muestra el saldo");
+  "en el vidrio están los 5 premios con su foto en los estantes A y B (la casilla que sobra dice «Pronto») y debajo los 3 objetos; la pantalla muestra el saldo");
 ok(/^Quedan 4$/.test(await p.textContent('#vmSlots .vm-slot[data-i="2"] .vm-quedan'))&&/¡Quedan 2!/.test(await p.textContent('#vmSlots .vm-slot[data-i="3"] .vm-quedan.poco'))
   &&await p.locator('#vmSlots .vm-slot[data-i="0"] .vm-quedan').count()===0,"los premios que rotan dicen cuántos quedan esta semana (en rojo si quedan 2 o menos); los fijos no");
 ok(/PREMIUM/.test(await p.textContent('#vmSlots .vm-slot[data-i="4"] .vm-cinta-premium'))&&/🔒 Nivel 2/.test(await p.textContent('#vmSlots .vm-slot[data-i="4"] .vm-bloq'))
   &&await p.evaluate(()=>document.querySelector('#vmSlots .vm-slot[data-i="4"]').classList.contains("b-nivel")),"la ventana premium lleva su cinta y el candado «Nivel 2»");
 await p.click('#vmSlots .vm-slot[data-i="4"]');await p.waitForTimeout(200);
-ok(/B1 · MILK TEA · SE ABRE CON EL NIVEL 2 DE ESTRELLAS \(15 ⭐\)/.test(await p.textContent("#vmMsg"))&&await p.isDisabled("#vmComprar"),
+ok(/B2 · MILK TEA · SE ABRE CON EL NIVEL 2 DE ESTRELLAS \(15 ⭐\)/.test(await p.textContent("#vmMsg"))&&await p.isDisabled("#vmComprar"),
   "al elegir la premium, la pantalla dice que se abre con el nivel 2 (15 ⭐) y el botón no se prende");
 await p.click('#vmSlots .vm-slot[data-i="2"]');await p.waitForTimeout(200);
 ok(/TE FALTAN 1 PTS/.test(await p.textContent("#vmMsg"))&&await p.isDisabled("#vmComprar"),"si elige algo que no le alcanza, la pantalla dice cuánto le falta y el botón no se prende");
@@ -282,29 +283,30 @@ await foto("comodines-corona.png");
 // La máquina de comodines
 await p.click('#perfilLado [data-hub="hoy"]');await p.waitForTimeout(300);
 await p.click('#perfilBody .hub-atajo.comodines');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(600);
-ok(await p.evaluate(()=>VM.modo==="comodines"&&document.querySelector('#vmModos [data-vmodo="comodines"]').getAttribute("aria-selected")==="true")
-  &&await p.locator("#vmSlots .vm-slot.com").count()===3&&/🔒 Nivel 3/.test(await p.textContent('#vmSlots .vm-slot[data-i="1"] .vm-bloq'))
-  &&await p.evaluate(()=>document.getElementById("vmVidrio").classList.contains("sorteo"))&&/Mañana salen otras/.test(await p.textContent("#vmSlots .vm-sorteo-nota"))
-  &&/MIS CARTAS/.test(await p.textContent("#vmRecibo"))&&await p.locator("#vmTeclado [data-k]").count()===6,
-  "el atajo abre la máquina en sus 3 comodines del día (grandes, con el de nivel 3 con candado) y dice que mañana salen otros");
-await p.waitForFunction(()=>/\(llevas 0\)\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
-ok(/Hoy te salieron estas 3 cartas; mañana salen otras\. Puedes tener 2 activas y comprar 3 por semana \(llevas 0\)\./.test(await p.textContent("#vmGlobo")),
-  "Shibu explica el sorteo del día y las reglas");
-await p.click('#vmSlots .vm-slot[data-i="0"]');await p.waitForTimeout(250);
-ok(/A1 · TAZA DE SHIBU · 3 PTS/.test(await p.textContent("#vmMsg"))&&await p.isEnabled("#vmComprar")&&await p.isHidden("#vmElige"),"al elegir la Taza la pantalla dice su precio y el botón se prende");
+ok(await p.evaluate(()=>{const t=document.querySelector('#vmSlots [data-fila="objetos"]').getBoundingClientRect(),v=document.getElementById("vmSlots").getBoundingClientRect();
+    return t.top>=v.top-1&&t.bottom<=v.bottom+1;})   // el vidrio bajó hasta la fila de los objetos
+  &&/C · Objetos/.test(await p.textContent('#vmSlots [data-fila="objetos"]'))
+  &&await p.locator("#vmSlots .vm-slot.com").count()===3&&/🔒 Nivel 3/.test(await p.textContent('#vmSlots .vm-slot[data-i="7"] .vm-bloq'))
+  &&/MI BOLSO/.test(await p.textContent("#vmRecibo"))&&await p.locator("#vmTeclado [data-k]").count()===7,
+  "el atajo abre la máquina en la fila de los objetos: sus 3 objetos del día (el de nivel 3 con candado), «Mi bolso» en el recibo y el teclado con los estantes A a C");
+await p.waitForFunction(()=>/máximo ×3\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
+ok(/Hoy te salieron estos 3 objetos; mañana salen otros\. En tu bolso caben 3 y puedes comprar 3 por semana \(llevas 0\)\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo")),
+  "Shibu explica los objetos del día y las reglas del bolso");
+await p.click('#vmSlots .vm-slot[data-i="6"]');await p.waitForTimeout(250);
+ok(/C1 · TAZA DE SHIBU · 3 PTS/.test(await p.textContent("#vmMsg"))&&await p.isEnabled("#vmComprar")&&await p.isHidden("#vmElige"),"al elegir la Taza la pantalla dice su precio y el botón se prende");
 ok(/Qué hace: Duplica los puntos de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&/Vale hoy\./.test(await p.textContent("#vmInfo"))
   &&/Mantén presionado el botón rosado para comprarla/.test(await p.textContent("#vmInfo"))&&await p.isVisible("#vmInfo"),
   "al tocar la carta, la tarjeta de al lado explica qué hace, cuánto dura y cómo se compra");
-ok(await p.evaluate(()=>{const c=document.querySelector('#vmSlots .vm-slot[data-i="0"]');return c.classList.contains("carta-c")&&!!c.querySelector(".cc-arte")&&/Duplica los puntos/.test(c.querySelector(".cc-texto").textContent);}),
+ok(await p.evaluate(()=>{const c=document.querySelector('#vmSlots .vm-slot[data-i="6"]');return c.classList.contains("carta-c")&&!!c.querySelector(".cc-arte")&&/Duplica los puntos/.test(c.querySelector(".cc-texto").textContent);}),
   "cada comodín es una carta con su dibujo, su nombre y lo que hace");
 await foto("comodines-maquina.png");
 await p.hover("#vmComprar");await p.mouse.down();await p.waitForTimeout(1500);await p.mouse.up();
 await p.waitForSelector("#vmHueco .vm-premio .cc-mini",{timeout:6000});await p.waitForTimeout(800);
 ok((await M()).compras[0].id===2&&JSON.stringify((await M()).compras[0].datos)==="{}"&&/¡LISTO! TAZA DE SHIBU/.test(await p.textContent("#vmMsg"))
   &&/Taza de Shibu/.test(await p.textContent("#vmRecibo")),"manteniendo el botón compra la Taza: la carta cae a la bandeja y queda en «Mis comodines»");
-ok(/✓ Comprado/.test(await p.textContent('#vmSlots .vm-slot[data-i="0"] .vm-bloq'))&&await p.evaluate(()=>document.querySelector('#vmSlots .vm-slot[data-i="0"]').classList.contains("b-comprado")),
+ok(/✓ Comprado/.test(await p.textContent('#vmSlots .vm-slot[data-i="6"] .vm-bloq'))&&await p.evaluate(()=>document.querySelector('#vmSlots .vm-slot[data-i="6"]').classList.contains("b-comprado")),
   "la Taza queda «Comprado» en su lugar hasta mañana");
-await p.click('#vmSlots .vm-slot[data-i="2"]');await p.waitForTimeout(250);
+await p.click('#vmSlots .vm-slot[data-i="8"]');await p.waitForTimeout(250);
 ok(await p.isVisible("#vmElige")&&/¿A quién le regalas\?/.test(await p.textContent("#vmElige"))&&await p.locator("#vmElige button").count()===2&&await p.isDisabled("#vmComprar"),
   "el Regalo pregunta a quién (sus compañeras) y el botón espera la respuesta");
 await p.click('#vmElige button[data-v="2"]');await p.waitForTimeout(150);
@@ -313,13 +315,11 @@ ok(/no ocupa lugar\./.test(await p.textContent("#vmInfo"))&&/Mantén presionado/
 await foto("comodines-regalo.png");
 await p.hover("#vmComprar");await p.mouse.down();await p.waitForTimeout(1500);await p.mouse.up();await p.waitForTimeout(2500);
 ok((await M()).compras[1].id===22&&(await M()).compras[1].datos.para===2,"el Regalo se compra para Nami");
-await p.click('#vmModos [data-vmodo="premios"]');await p.waitForTimeout(300);
-ok(await p.locator("#vmSlots .vm-slot.com").count()===0&&await p.locator('#vmSlots .vm-slot img[src="assets/dishes/taiyaki.webp"]').count()===1,"la pestaña «Premios» vuelve a los premios");
-await p.click('#vmModos [data-vmodo="comodines"]');await p.waitForTimeout(200);
+ok(await p.isHidden("#vmModos")&&await p.locator('#vmSlots .vm-slot img[src="assets/dishes/taiyaki.webp"]').count()===1,"ya no hay pestañas: la comida sigue en el mismo vidrio, arriba de los objetos");
 await p.click('#perfilLado [data-hub="hoy"]');await p.waitForTimeout(300);
 await p.click('#perfilBody .hub-atajo.tienda');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(400);
-ok(await p.evaluate(()=>VM.modo==="premios"&&document.querySelector('#vmModos [data-vmodo="premios"]').getAttribute("aria-selected")==="true"),
-  "el atajo «Expendedora» de «Hoy» abre siempre la vitrina de premios");
+ok(await p.evaluate(()=>VM.modo==="premios"&&document.getElementById("vmSlots").scrollTop===0),
+  "el atajo «Expendedora» de «Hoy» abre siempre la máquina arriba, en la comida");
 await p.click("#perfilClose");await p.waitForTimeout(200);
 // Celebración con lo que sumaron los comodines
 await p.evaluate(()=>{const M=window.__MIS;M.nuevos[1]=[{id:12,nivel:1,slot:11,texto:'Vende 2 bebidas',puntos:1,comodin:1,origen:'extra_facil'}];M.misiones[3].hecha=true;M.misiones[3].comodin=1;M.puntos[1]+=2;
