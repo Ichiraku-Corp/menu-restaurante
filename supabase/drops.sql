@@ -17,7 +17,7 @@ language sql stable security definer set search_path = public as $$
            "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 15, "factor_plato": 1.5,
            "pack_mesa": {"zona": 90, "chef": 6, "brillante": 3, "legendario": 1}, "cofre_pack": 20,
            "tienda_por_fila": 3, "dias_cinco": 2,
-           "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [10, 20, 35]}}'::jsonb
+           "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [30, 60, 100]}}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'drops'), '{}'::jsonb)
 $$;
 
@@ -344,7 +344,7 @@ language sql stable security definer set search_path = public as $$
        + coalesce((a -> 'mochila' ->> 'por_nivel')::int, 2) * greatest(coalesce(p_nivel, 0), 0)
        + coalesce((a -> 'mochila' ->> 'mejora')::int, 4)
          * least((select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'mochila'),
-                 jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[10, 20, 35]'::jsonb)))
+                 jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[30, 60, 100]'::jsonb)))
   from (select public.drp_ajustes() as a) z $$;
 create or replace function public.drp_pilas(p_emp bigint) returns int
 language sql stable security definer set search_path = public as $$
@@ -367,14 +367,14 @@ begin
     raise exception '%', coalesce(p_msg, 'Tu mochila está llena: vende, cocina o abre un pack para hacer espacio');
   end if;
 end $$;
--- Lo que cuesta la próxima ampliación (null si ya está al máximo): la «Mochila más grande» (10, 20 y 35 puntos) y los
--- espacios del bolso (12 y 25)
+-- Lo que cuesta la próxima ampliación (null si ya está al máximo): la «Mochila más grande» (30, 60 y 100 puntos) y los
+-- espacios del bolso (35 y 75). Edgar (9/12) las quiso caras: el triple de la primera propuesta, metas de largo plazo
 create or replace function public.drp_precio_ampliar(p_emp bigint, p_tipo text) returns int
 language sql stable security definer set search_path = public as $$
   select case when p_tipo = 'bolso' and public.com_espacios_de(p_emp) >= greatest(coalesce((public.com_reglas() ->> 'activos_max')::int, 3), 1) then null
               else (lista ->> n)::int end
-  from (select case when p_tipo = 'mochila' then coalesce(public.drp_ajustes() -> 'mochila' -> 'precios', '[10, 20, 35]'::jsonb)
-                    else coalesce(public.com_reglas() -> 'bolso_precios', '[12, 25]'::jsonb) end as lista,
+  from (select case when p_tipo = 'mochila' then coalesce(public.drp_ajustes() -> 'mochila' -> 'precios', '[30, 60, 100]'::jsonb)
+                    else coalesce(public.com_reglas() -> 'bolso_precios', '[35, 75]'::jsonb) end as lista,
                (select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = p_tipo) as n) z $$;
 
 create or replace function public.drp_dar(p_emp bigint, p_item text, p_acabado text, p_origen text, p_order bigint, p_datos jsonb default '{}'::jsonb)
@@ -727,7 +727,7 @@ begin
                  'base', coalesce((a -> 'mochila' ->> 'base')::int, 10), 'por_nivel', coalesce((a -> 'mochila' ->> 'por_nivel')::int, 2),
                  'mejora', coalesce((a -> 'mochila' ->> 'mejora')::int, 4),
                  'mejoras', (select count(*) from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'mochila'),
-                 'max_mejoras', jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[10, 20, 35]'::jsonb)),
+                 'max_mejoras', jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[30, 60, 100]'::jsonb)),
                  'precio', public.drp_precio_ampliar(p_emp, 'mochila')),
     'recetas', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'nombre', r.nombre, 'dish_id', r.dish_id,
                   'ingredientes', (select jsonb_agg(jsonb_build_object('item', i.id, 'n', (e.x ->> 'n')::int, 'nombre', i.nombre, 'icono', i.icono,

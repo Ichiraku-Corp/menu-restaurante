@@ -53,8 +53,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
     semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [], mejoras: 2, bolsoEsp: 2, ampliar: [] };
   D.dar = function (n) { M.puntos[1] += n; };
-  function precioMochila() { return D.mejoras < 3 ? [10, 20, 35][D.mejoras] : null; }
-  function precioBolso() { return D.bolsoEsp < 3 ? [12, 25][D.bolsoEsp - 1] : null; }
+  function precioMochila() { return D.mejoras < 3 ? [30, 60, 100][D.mejoras] : null; }
+  function precioBolso() { return D.bolsoEsp < 3 ? [35, 75][D.bolsoEsp - 1] : null; }
   function carta(item, acabado, extra) {
     var x = I[item];
     var c = { id: ++D.seq, item: item, tipo: x[0], nombre: x[1], rareza: x[2], zona: x[3], tercios: x[4], base: x[5] || null, icono: x[6] || item, receta: x[7] || null,
@@ -204,10 +204,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/18 de 20 espacios/.test(m1.cap), "arriba, los espacios que usa: «18 de 20 espacios» (" + m1.cap + ")");
   ok(m1.llenas === 18 && m1.libres === 2, "18 espacios con cartas (las iguales juntas) y 2 libres (" + m1.llenas + " y " + m1.libres + ")");
   ok(m1.nivel === 2 && /Nivel 2/.test(m1.nivelTxt) && /15/.test(m1.nivelTxt), "2 espacios cerrados que se abren en el nivel 2 de estrellas (" + m1.nivelTxt + ")");
-  ok(m1.mejora === 4 && /\+4/.test(m1.mejoraTxt) && /35 pts/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 35 pts (" + m1.mejoraTxt + ")");
+  ok(m1.mejora === 4 && /\+4/.test(m1.mejoraTxt) && /100 pts/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 100 pts (la 3.ª: Edgar las quiso caras) (" + m1.mejoraTxt + ")");
   ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
   ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");
-  ok(m1.bolso === "obj,obj,cerrada:+125 pts", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 25 pts (" + m1.bolso + ")");
+  ok(m1.bolso === "obj,obj,cerrada:+175 pts", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 75 pts (" + m1.bolso + ")");
   ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
     "los filtros con cuántas hay (" + m1.filtros + ")");
   ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
@@ -394,8 +394,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(ir.tab === "tienda" && ir.ve, "el espacio cerrado «+4» de la mochila lleva a la expendedora, a la fila de las mejoras (" + JSON.stringify(ir) + ")");
   const mj = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.mejora")].map((s) => s.querySelector(".vm-etiqueta").textContent + " " + s.querySelector(".vm-nombre").textContent +
     (s.querySelector(".vm-mejora img") && s.querySelector(".vm-mejora img").naturalWidth === 32 ? " px" : "")).join(" | "));
-  ok(mj === "E135 pts Mochila más grande px | E225 pts Espacio del bolso px", "la fila E: la Mochila más grande (35 pts) y el Espacio del bolso (25 pts), en pixel art (" + mj + ")");
-  await p.evaluate(() => window.__DRP.dar(40)); await poll(p); await p.waitForTimeout(400);
+  ok(mj === "E1100 pts Mochila más grande px | E275 pts Espacio del bolso px", "la fila E: la Mochila más grande (100 pts, la 3.ª) y el Espacio del bolso (75 pts), en pixel art (" + mj + ")");
+  await p.evaluate(() => window.__DRP.dar(80)); await poll(p); await p.waitForTimeout(400);
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /E1/.test(x.textContent)); s.scrollIntoView({ block: "center" }); s.click(); });
   await p.waitForTimeout(300);
   ok(/\+4 espacios en tu mochila, para siempre/.test(await p.textContent("#vmInfo")), "al elegir la Mochila más grande la tarjeta dice qué da");

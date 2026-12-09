@@ -36,8 +36,8 @@ function vmFilaItems(f) {
     return Object.assign({}, o, { id: o.slot, puntos: o.precio, bloqueo: o.comprado ? "comprado" : mesas > 0 ? "mesas" : null });
   });
 }
-// Las mejoras (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces: 10, 20 y 35 puntos) y un espacio más en
-// el bolso (empieza con 1; 12 y 25 puntos). Son para siempre; la base cobra lo que toque (drp_ampliar). Sin más para
+// Las mejoras (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces: 30, 60 y 100 puntos) y un espacio más en
+// el bolso (empieza con 1; 35 y 75 puntos). Son para siempre; la base cobra lo que toque (drp_ampliar). Sin más para
 // comprar, dicen «Al máximo».
 function vmMejoras() {
   var d = typeof DRP !== "undefined" && DRP.est ? DRP.est : null; if (!d) return [];

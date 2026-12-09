@@ -14,7 +14,7 @@ language sql stable security definer set search_path = public as $$
   select '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
            "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.30,
            "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [3, 8, 15, 30, 50],
-           "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [12, 25], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
+           "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [35, 75], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
            "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
            "mejoras_dias": 30}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'misiones'), '{}'::jsonb)
@@ -1329,7 +1329,7 @@ create or replace function public.com_instantaneo(p_efecto text) returns boolean
 -- duelo_hasta: hasta qué hora (de 0 a 24, hora de Venezuela) se puede comprar el Control de consola (auditoría 25/11, s5)
 create or replace function public.com_reglas() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select '{"activos": 1, "activos_max": 3, "bolso_precios": [12, 25], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
+  select '{"activos": 1, "activos_max": 3, "bolso_precios": [35, 75], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
          || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
 -- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
 create or replace function public.com_duelo_hasta() returns int

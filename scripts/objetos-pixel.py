@@ -34,7 +34,9 @@ CAFE = M("#5A3418", "#7A4A24", "#A06A38", "#C99158")
 TE_VERDE = M("#4E8A1E", "#6EAE2A", "#94CC44", "#C2E67A")
 FUEGO = M("#C2401A", "#E8601E", "#FF8C2A", "#FFC24A")
 FUEGO_C = M("#F08A1E", "#FFB02E", "#FFD84D", "#FFF3A8")
-GALLETA = M("#B0701C", "#DC9C38", "#F5C662", "#FFE6A0", brillo="#FFF6D8")
+GALLETA = M("#C4862C", "#E8AA48", "#F8D076", "#FFEDB4", brillo="#FFFBEA")
+PLIEGUE = M("#A8661A", "#C07A22", "#D08E32", "#E0A444", modo="plano")
+ORO_PLANO = M("#C98A00", "#F0B21C", "#FFD23A", "#FFEC8A", modo="plano")
 CIELO = M("#6CBCE8", "#94D2F4", "#BDE6FA", "#DDF3FD")
 ESPEJO = M("#4FA6D8", "#86CCF0", "#BDE6FA", "#E8F7FE", brillo="#FFFFFF")
 LINEA = M("#A8B6D2", "#B4C0D8", "#C4CEE0", "#D2DAE8")
@@ -185,19 +187,19 @@ def campana(L):
 
 
 def delantal(L):
-    # delantal de maid: el cordón rosado del cuello, el peto en forma de corazón, la cinta rosada de la cintura y la
-    # falda con volantes abajo, con la estrella dorada
-    L.mapa(["..pppppp..", ".p......p.", "p........p"], 11, 1, PAL)
-    L.pix(union(lambda T: T.poli([(7.5, 16), (24.5, 16), (28.4, 24), (3.6, 24)], BLANCO),
-                lambda T: T.elipse(16, 22.6, 12.6, 5.4, BLANCO)), BLANCO, modo="plano")
-    for k in range(9):
-        x = 4.5 + k * 2.88
-        L.elipse(x, 22.6 + 5.0 * math.sqrt(max(0, 1 - ((x - 16) / 12.6) ** 2)), 1.8, 1.8, BLANCO, borde=False,
-                 modo="plano")
-    L.poli(corazon(16, 10.2, 15.4), BLANCO, modo="plano")
-    L.rect(6, 14, 26, 17, ROSA, r=1, modo="cilh")
-    L.poli(estrella(16, 22, 5.2), ORO, centro=(15, 21), radios=(5, 5))
-    L.mapa(["w", "w"], 11, 7, PAL)
+    # el delantal de maid colgado (Edgar, 9/12: el de antes parecía un vestido): la tira del cuello, el peto, la cintura
+    # rosada con las dos tiras que cuelgan a los lados (lo que lo hace delantal), la falda con el volante rosado y la estrella
+    L.linea([(12, 6), (13, 2.5), (19, 2.5), (20, 6)], ROSA, g=1.2, modo="liso")
+    L.poli([(10, 5), (22, 5), (21, 14), (11, 14)], BLANCO, modo="plano")
+    L.poli([(9, 15), (23, 15), (27, 27), (5, 27)], BLANCO, modo="plano")
+    for k in range(8):
+        L.elipse(5.6 + k * 3.0, 27.6, 1.8, 1.6, ROSA_C, modo="plano")
+    L.linea([(7, 15.5), (3, 16.5), (2, 22)], ROSA, g=1.3, modo="liso")
+    L.linea([(25, 15.5), (29, 16.5), (30, 22)], ROSA, g=1.3, modo="liso")
+    L.rect(7, 13, 25, 16, ROSA, r=1, modo="cilh")
+    L.poli(estrella(16, 21.5, 5.4), ORO_PLANO)
+    L.mapa(["w", "w"], 11, 6, PAL)
+    L.mapa(["..w", ".w.", "..."], 15, 18, PAL)
 
 
 def abanico(L):
@@ -278,18 +280,18 @@ def agenda(L):
 
 
 def galleta(L):
-    # la galleta doblada vista de tres cuartos: una media luna gorda, la cara de afuera clara, la de adentro más oscura
-    # y el papelito de la fortuna saliendo por la boca
-    forma = set(puntos(lambda px, py: ((px - 15) / 13) ** 2 + ((py - 16.5) / 10.5) ** 2 <= 1
-                       and ((px - 16) / 9) ** 2 + ((py - 28) / 7.4) ** 2 > 1))
-    L.pix(sorted(forma), GALLETA, centro=(11, 11), radios=(15, 11))
-    L.pix([p for p in forma if p[0] + .5 > 16.5 + (p[1] + .5 - 6) * 0.42], GALLETA, centro=(11, 11), radios=(15, 11),
-          sesgo=-0.35)
-    L.linea([(16.6, 5.8), (18.4, 11), (20.6, 16), (23.4, 19.6)], GALLETA, g=1, modo="liso", sesgo=-1.4, borde=False)
-    L.poli([(18, 20.4), (30.2, 14.6), (31, 19.8), (19.2, 25)], BLANCO, modo="plano")
-    L.mapa(["......r.r", "..rr.r...", "........."], 21, 17, PAL)
-    L.mapa(["..r.rr.", "r.r....", "......."], 21, 20, PAL)
-    L.mapa(["ww", "w."], 6, 10, PAL)
+    # la galleta de la fortuna de frente (Edgar, 9/12: la de antes parecía un croissant): la media luna dorada doblada, con
+    # el hueco del doblez abajo y su borde de adentro más oscuro, el pliegue de arriba y el papelito con letras rojas
+    domo = lambda px, py: ((px - 16) / 14.2) ** 2 + ((py - 17.5) / 12) ** 2 <= 1 and py <= 25.4
+    hueco_ = lambda px, py: ((px - 16) / 5.2) ** 2 + ((py - 26.6) / 7.2) ** 2 <= 1
+    L.pix(sorted(set(puntos(lambda px, py: domo(px, py) and not hueco_(px, py)))), GALLETA, centro=(11, 10), radios=(18, 14))
+    L.pix(sorted(set(puntos(lambda px, py: domo(px, py) and not hueco_(px, py)
+                            and ((px - 16) / 6.6) ** 2 + ((py - 26.6) / 8.6) ** 2 <= 1))), PLIEGUE, borde=False)
+    L.linea([(16, 6.4), (15.6, 11), (16, 16.4)], PLIEGUE, g=1, modo="liso", borde=False)
+    L.poli([(18.6, 20.4), (21, 19.6), (30.6, 24.6), (28.6, 28.2)], BLANCO, modo="plano")
+    L.mapa(["..r.r.", "r.r..."], 22, 22, PAL)
+    L.mapa(["r", "."], 27, 25, PAL)
+    L.mapa(["ww.", "w.."], 6, 11, PAL)
 
 
 def comandera(L):
