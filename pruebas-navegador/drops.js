@@ -129,8 +129,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   R.drp_bolso_mover = function (a) { quien(a); D.mover.push(a); return { id: a.p_compra, fuera: !a.p_dentro, ocupados: 1, espacios: 3 }; };
   R.drp_lista = function (a) { quien(a); D.listas.push(a.p_order);
     var items = Object.keys(I).filter(function (k) { return I[k][0] === 'ingrediente'; }).map(function (k) { return { id: k, nombre: I[k][1], rareza: I[k][2], icono: k, zona: I[k][3] }; });
-    return { zona: 'tokio', monto: 30, tiradas: 2, completa: false, bono_mision: true, suerte: 1.35, prob: 0.27, minimo: 8, cada: 20, max_monto: 4, activo: true,
-      por_tirada: { comun: 0.189, poco: 0.0594, pack: 0.018, pagina: 0.00405, raro: 0.0027, leg: 0.00135 }, items: items.filter(function (i) { return i.zona === 'tokio'; }) }; };
+    return { zona: 'tokio', monto: 30, tiradas: 2, completa: false, suerte: 1.1, prob: 0.22, minimo: 8, cada: 20, max_monto: 4, activo: true,
+      por_tirada: { comun: 0.154, poco: 0.0484, pack: 0.011, pagina: 0.0033, raro: 0.0022, leg: 0.0011 }, items: items.filter(function (i) { return i.zona === 'tokio'; }) }; };
 })();`;
 
 (async () => {
@@ -345,8 +345,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   if (vis) {
     await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
     const li = await p.textContent("#drpDlg");
-    ok(/Lo que puede soltar esta mesa/.test(li) && /Zona Tokio/.test(li) && /2 tiradas ahora/.test(li) && /Caldo eterno/.test(li) && /1 en 741/.test(li),
-      "la lista: la zona, las tiradas que lleva, la suerte y cada ingrediente con su probabilidad");
+    ok(/Lo que puede soltar esta mesa/.test(li) && /Zona Tokio/.test(li) && /2 tiradas ahora/.test(li) && /Caldo eterno/.test(li) && /1 en 909/.test(li) && /Con la suerte de tu bolso/.test(li) && !/misión/.test(li),
+      "la lista: la zona, las tiradas que lleva, la suerte (la del bolso; la misión ya no da) y cada ingrediente con su probabilidad");
     await foto(p, "10-lista");
   }
   ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));

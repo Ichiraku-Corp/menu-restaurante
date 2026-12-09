@@ -112,13 +112,16 @@ select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[3, 8, 15, 30, 5
   and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 1 and public.mis_estrellas(:mei, :'hoy') ->> 'nombre' = 'Debut'
   and (public.mis_estrellas(:mei, :'hoy') ->> 'siguiente')::int = 8 and (public.mis_estrellas(:mei, :'hoy') ->> 'falta')::int = 5,
   'E11: niveles a las 3, 8, 15, 30 y 50 estrellas: con 3 Mei ya es Debut y le faltan 5 para Idol del local (antes 5, 15, 30, 60 y 100)');
--- El sorteo de cada día (3 cartas) sale solo de su nivel o del siguiente: con nivel 0, cartas de nivel 0 y 1
-select max((k ->> 'nivel')::int) as max0, count(distinct k ->> 'id') as dist0
+-- El sorteo de cada día (3 objetos), el mismo para todas (Edgar, 9/12): 2 de nivel 0, que compra cualquiera, y 1 de nivel 1
+-- o más (con candado para quien no llega): así no sale casi todo con candado
+select count(*) filter (where (k ->> 'nivel')::int = 0) as de0, count(*) filter (where (k ->> 'nivel')::int >= 1) as alto,
+       count(*) filter (where (k ->> 'nivel')::int >= 1 and k ->> 'bloqueo' is not distinct from 'nivel') as candado
 from generate_series(0, 59) d cross join lateral jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 0) -> 'catalogo') k \gset
-select max((k ->> 'nivel')::int) as max2, count(*) filter (where (k ->> 'nivel')::int = 3) as de3
-from generate_series(0, 59) d cross join lateral jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 2) -> 'catalogo') k \gset
-select prueba.ok(:max0 <= 1 and :dist0 = 20 and :max2 = 3 and :de3 > 0,
-  'E11: en 60 días, con nivel 0 le salen solo cartas de nivel 0 y 1 (las 20: sin el Monedero de fichas desde el 6/12 y con los 4 objetos de drops del 9/12) y con nivel 2, hasta las de nivel 3, nunca la de nivel 4 (antes salían de todas): nivel máximo con nivel 0, ' || :max0);
+select prueba.ok(:de0 = 120 and :alto = 60 and :candado = 60
+  and (select bool_and((select array_agg(k ->> 'id' order by k ->> 'id') from jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 0) -> 'catalogo') k)
+                     = (select array_agg(k ->> 'id' order by k ->> 'id') from jsonb_array_elements(public.com_estado(:zoe, :'hoy'::date + d, 4) -> 'catalogo') k))
+       from generate_series(0, 9) d),
+  'E11: cada día 2 objetos de nivel 0 y 1 de nivel 1 o más, los mismos con nivel 0 que con nivel 4; con nivel 0 solo ese uno sale con candado');
 select prueba.ok((select bool_and(jsonb_array_length(public.com_estado(:zoe, :'hoy'::date + d, n) -> 'catalogo') = 3)
                   from generate_series(0, 9) d, unnest(array[0, 2, 5]) n),
   'E11: siguen siendo 3 cartas por día');

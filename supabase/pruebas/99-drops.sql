@@ -117,16 +117,16 @@ select prueba.ok((select count(*) from public.drp_tiradas where order_id = :o1 a
   and (select count(*) from public.drp_cartas where order_id = :o1 and origen = 'cinco') = 1,
   '5 estrellas en el QR: 1 tirada más de la lista de su mesa, una sola vez aunque cambie la nota');
 
--- 4) Cofres por misión cumplida: fácil 2 tiradas, media 3 con +25 % de suerte, difícil 3 + 1 poco común asegurado
+-- 4) Cofres por misión cumplida: fácil 2 tiradas, media 3, difícil 3 + 1 poco común asegurado (la misión no da suerte, Edgar 9/12)
 insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values
   (:nami, :'hoy', 1, 'Prueba fácil', 1), (:nami, :'hoy', 2, 'Prueba media', 2), (:nami, :'hoy', 3, 'Prueba difícil', 3);
 select prueba.ok((select n = 2 and suerte = 1 from public.drp_tiradas t join public.mis_logros l on l.id = t.logro_id where l.employee_id = :nami and l.nivel = 1)
-  and (select n = 3 and suerte = 1.25 from public.drp_tiradas t join public.mis_logros l on l.id = t.logro_id where l.employee_id = :nami and l.nivel = 2)
+  and (select n = 3 and suerte = 1 from public.drp_tiradas t join public.mis_logros l on l.id = t.logro_id where l.employee_id = :nami and l.nivel = 2)
   and (select n = 4 from public.drp_tiradas t join public.mis_logros l on l.id = t.logro_id where l.employee_id = :nami and l.nivel = 3)
   and (select count(*) from public.drp_cartas c where c.employee_id = :nami and c.origen = 'cofre') between 9 and 12
   and exists (select 1 from public.drp_cartas c join public.drp_items i on i.id = c.item_id
               where c.employee_id = :nami and c.origen = 'cofre' and i.rareza = 'poco' and i.tipo = 'ingrediente'),
-  'cofres: fácil 2 tiradas, media 3 con +25 % de suerte, difícil 4 con un poco común asegurado (con base 100 %: 9 cartas y a veces un pack)');
+  'cofres: fácil 2 tiradas, media 3 (sin suerte extra: la misión no da suerte), difícil 4 con un poco común asegurado (con base 100 %: 9 cartas y a veces un pack)');
 update public.pos_kv set value = value || '{"base": 0}'::jsonb where key = 'drops';
 insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values (:sol, :'hoy', 3, 'Prueba difícil sin suerte', 3);
 select prueba.ok((select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
@@ -376,8 +376,8 @@ select prueba.ok(:'li'::jsonb ->> 'zona' = 'tokio' and (:'li'::jsonb ->> 'tirada
 -- Las probabilidades de verdad (base 20 %): 3.000 tiradas sueltan unas 600 cartas
 select jsonb_array_length(public.drp_tirar(:caja, 'edo', 3000, public.drp_prob(1), 'prueba', null, :'hoy')) as sim \gset
 select prueba.ok(:sim between 520 and 680, 'con la base de 20 %, 3.000 tiradas soltaron ' || :sim || ' cartas (se esperan unas 600)');
-select prueba.ok(public.drp_prob(1) = 0.20 and public.drp_prob(1.25) = 0.25 and public.drp_prob(1.35) = 0.27 and public.drp_prob(5) = 0.40,
-  'la suerte multiplica el 20 %: con la misión 25 %, con la misión y el Gato 27 %, y nunca más de 40 %');
+select prueba.ok(public.drp_prob(1) = 0.20 and public.drp_prob(1.1) = 0.22 and public.drp_prob(1.2) = 0.24 and public.drp_prob(5) = 0.40,
+  'la suerte multiplica el 20 %: con el Gato de la suerte 22 %, con dos 24 %, y nunca más de 40 %');
 
 -- 14) La comida de la expendedora: 3 premios por día, de los de la semana
 insert into public.tienda_items (nombre, puntos, ventana) values ('Prueba drop A', 5, 'fija'), ('Prueba drop B', 6, 'fija'), ('Prueba drop C', 7, 'fija'), ('Prueba drop D', 8, 'fija');

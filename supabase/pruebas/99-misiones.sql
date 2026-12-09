@@ -97,7 +97,7 @@ select prueba.ok(public.mis_venta_dia(:mesera, :'hoy') = round(:t1::numeric, 2),
 
 -- 5) Tienda: compra directa con sus puntos; el premio sale a cocina en Ref 0 y queda en el cierre de la caja
 insert into public.tienda_items (nombre, puntos, dish_id) values ('Taiyaki de prueba', 2, :taiyaki) returning id as premio \gset
--- Con la regla de Edgar (25/11) un premio de la carta cuesta el doble de su precio: se le dan los puntos que le falten
+-- Un premio de la carta cuesta su precio ÷ $0,30 (Edgar, 9/12; antes el doble): se le dan los puntos que le falten
 -- para que le quede 1 punto después de comprarlo
 select public.tienda_puntos(:premio) as precio_premio \gset
 insert into public.mis_puntos (employee_id, delta, motivo) select :mesera, :precio_premio + 1 - public.mis_saldo(:mesera), 'prueba'
@@ -142,18 +142,19 @@ reset role;
 set session_replication_role = replica;
 update public.pos_sessions set status = 'abierta' where id = :sesion;
 set session_replication_role = default;
-select prueba.ok(public.mis_saldo(:mesera) = 6, 'si no pudo comprar, no pierde sus puntos');
+select prueba.ok(public.mis_saldo(:mesera) = 1 + :precio_premio, 'si no pudo comprar, no pierde sus puntos');
 
 -- 6) Juegos con una sola moneda (Edgar, 3/12 y 6/12): cada jugada cuesta 1 punto del saldo de la máquina, el resultado lo
 -- decide la base y el premio vuelve al mismo saldo, sin tope por día
+select public.mis_saldo(:mesera) - 1 as tras_jugada \gset
 set role authenticated;
 select public.jgo_tragamonedas(:mesera, '5555') as tm \gset
 reset role;
 select prueba.ok(jsonb_array_length(:'tm'::jsonb -> 'carretes') = 3 and (:'tm'::jsonb ->> 'premio')::int in (0, 1, 3)
-  and (:'tm'::jsonb ->> 'puntos_jugando')::int = 5 and (:'tm'::jsonb ->> 'puntos')::int = 5 + (:'tm'::jsonb ->> 'premio')::int
+  and (:'tm'::jsonb ->> 'puntos_jugando')::int = :tras_jugada and (:'tm'::jsonb ->> 'puntos')::int = :tras_jugada + (:'tm'::jsonb ->> 'premio')::int
   and (:'tm'::jsonb ->> 'jugadas')::int = 1 and not (:'tm'::jsonb ? 'fichas') and not (:'tm'::jsonb ? 'tope_dia'),
-  'la tragamonedas cobra 1 punto (le quedan 5 mientras gira) y devuelve 3 símbolos y su premio');
-select prueba.ok(public.mis_saldo(:mesera) = 5 + (:'tm'::jsonb ->> 'premio')::int
+  'la tragamonedas cobra 1 punto (mientras gira le queda 1 menos) y devuelve 3 símbolos y su premio');
+select prueba.ok(public.mis_saldo(:mesera) = :tras_jugada + (:'tm'::jsonb ->> 'premio')::int
   and (select count(*) from public.mis_puntos where employee_id = :mesera and motivo = 'jugada:tragamonedas' and delta = -1) = 1,
   'el premio de la tragamonedas vuelve a sus puntos');
 set role authenticated;

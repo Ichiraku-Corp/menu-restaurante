@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zKqZgF3sxP9M6Bmycn9e2f9MTN94Ulgs7tXIq9dFf34='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ltOdbqBOs4j1fxvo6eTpvH9Yj/kcd3xY54iDz9zaPus='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -658,9 +658,7 @@
           <div class="grid2">
             <div><label for="drpBase">Cada tirada suelta algo (% de las veces)</label><input id="drpBase" type="number" step="0.1" min="0" max="100" inputmode="decimal"></div>
             <div><label for="drpTopeSuerte">Con toda la suerte junta, hasta (%)</label><input id="drpTopeSuerte" type="number" step="0.1" min="0" max="100" inputmode="decimal">
-              <div class="muted">La suerte sube con la misión del día y con los objetos del bolso.</div></div>
-            <div><label for="drpBono">Suerte de la misión (+%)</label><input id="drpBono" type="number" step="1" min="0" max="500" inputmode="decimal">
-              <div class="muted">Las mesas que piden el producto de la misión y los cofres de las misiones medias.</div></div>
+              <div class="muted">La suerte sube con los objetos del bolso (como el Gato de la suerte). La misión del día no da suerte.</div></div>
             <div><label for="drpMinimo">La mesa tira desde (Ref)</label><input id="drpMinimo" type="number" step="1" min="0" max="1000" inputmode="decimal"></div>
             <div><label for="drpCada">1 tirada más por cada (Ref)</label><input id="drpCada" type="number" step="1" min="1" max="1000" inputmode="decimal"></div>
             <div><label for="drpMaxMonto">Tiradas por el monto, hasta</label><input id="drpMaxMonto" type="number" step="1" min="0" max="20" inputmode="numeric">
@@ -1976,7 +1974,7 @@
   function drpLlena(a, pr) {
     var pc = function (x) { return Math.round(num(x) * 10000) / 100; };   // 0,2 → 20
     $("drpActivo").checked = a.activo !== false;
-    $("drpBase").value = pc(a.base); $("drpTopeSuerte").value = pc(a.tope_suerte); $("drpBono").value = pc(a.bono_mision);
+    $("drpBase").value = pc(a.base); $("drpTopeSuerte").value = pc(a.tope_suerte);
     $("drpMinimo").value = num(a.minimo); $("drpCada").value = num(a.cada); $("drpMaxMonto").value = num(a.max_monto); $("drpTopeDia").value = num(a.tope_tiradas_dia);
     $("drpCinco").value = num(a.dias_cinco);
     DRP_DIST.forEach(function (k) { $("drpDist_" + k).value = pc((a.dist || {})[k]); });
@@ -2013,7 +2011,7 @@
     if (Math.abs(suma - 1) > 0.001) return toast("Lo que sale en cada drop tiene que sumar 100 % (ahora suma " + nf1.format(suma * 100) + " %)");
     DRP_PACKS.forEach(function (k) { pm[k] = Math.round(v("drpPack_" + k)); });
     if (!(pm.zona + pm.chef + pm.brillante + pm.legendario > 0)) return toast("Los packs de las mesas necesitan al menos un número mayor que 0");
-    var p = { activo: $("drpActivo").checked, base: fr("drpBase"), tope_suerte: fr("drpTopeSuerte"), bono_mision: fr("drpBono"), minimo: v("drpMinimo"), cada: v("drpCada"),
+    var p = { activo: $("drpActivo").checked, base: fr("drpBase"), tope_suerte: fr("drpTopeSuerte"), minimo: v("drpMinimo"), cada: v("drpCada"),
       max_monto: Math.round(v("drpMaxMonto")), tope_tiradas_dia: Math.round(v("drpTopeDia")), dias_cinco: Math.round(v("drpCinco")), dist: dist,
       neon: Math.round(v("drpNeon")), dorado: Math.round(v("drpDorado")), especial: Math.round(v("drpEspecial")), pack_mesa: pm, cofre_pack: Math.round(v("drpCofre")),
       tope_semana: Math.round(v("drpTopeSemana")), factor_plato: v("drpFactor"), tienda_por_fila: Math.round(v("drpPorFila")) };

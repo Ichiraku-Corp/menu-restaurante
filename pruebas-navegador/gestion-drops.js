@@ -24,7 +24,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
 // Lo que devuelve la base (como drops.sql), con las maids de prueba
 const EXTRA = `(function () {
   var A = { activo: true, base: 0.2, tope_suerte: 0.4, tope_tiradas_dia: 30, minimo: 8, cada: 20, max_monto: 4,
-    dist: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, neon: 50, dorado: 100, especial: 200, bono_mision: 0.25,
+    dist: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, neon: 50, dorado: 100, especial: 200,
     tope_semana: 15, factor_plato: 1.5, pack_mesa: { zona: 90, chef: 6, brillante: 3, legendario: 1 }, cofre_pack: 20, tienda_por_fila: 3, dias_cinco: 2 };
   var P = { vende: { comun: 1, poco: 3, raro: 15, leg: 45 }, cuesta: { comun: 1, poco: 2, raro: 8, leg: 25 },
     packs: [{ id: 'pack-tokio', nombre: 'Pack Tokio', precio: 7 }, { id: 'pack-feria', nombre: 'Pack Feria', precio: 7 }, { id: 'pack-edo', nombre: 'Pack Edo', precio: 7 },
@@ -113,7 +113,7 @@ const EXTRA = `(function () {
     const aj = (await llamadas(p, "gestion_drops_ajustes"))[0] || {};
     const pa = aj.p_ajustes || {};
     ok(pa.base === 0.25 && pa.dist && pa.dist.comun === 0.69 && pa.dist.raro === 0.02 && pa.dist.leg === 0.005 && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90
-      && pa.tope_suerte === 0.4 && pa.bono_mision === 0.25, "guarda en fracciones: base 0,25, común 0,69, raro 0,02, legendario 0,005, tope 20 (" + JSON.stringify(pa).slice(0, 160) + "…)");
+      && pa.tope_suerte === 0.4 && !("bono_mision" in pa), "guarda en fracciones: base 0,25, común 0,69, raro 0,02, legendario 0,005, tope 20 (" + JSON.stringify(pa).slice(0, 160) + "…)");
     ok(/Probabilidades y topes guardados/.test(await toast(p)), "y lo confirma");
     await p.fill("#drpTopeSuerte", "10"); await p.click("#drpGuardar"); await p.waitForTimeout(200);
     ok(/no puede ser menor/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 1, "el tope con suerte no puede quedar por debajo de la probabilidad");

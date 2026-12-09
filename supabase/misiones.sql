@@ -12,7 +12,7 @@
 create or replace function public.mis_ajustes() returns jsonb
 language sql stable security definer set search_path = public as $$
   select '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
-           "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 15, "grandes_semana": 1,
+           "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.30,
            "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [3, 8, 15, 30, 50],
            "comodines": {"activos": 3, "activos_nivel": 3, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
            "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
@@ -1123,10 +1123,11 @@ end $$;
 
 -- ---------------------------------------------------------------- Economía de la expendedora (Edgar, 25/11)
 -- Doc «Economía de puntos y estrellas de las maids». Lo que eligió Edgar:
---  · Cada premio cuesta en puntos el doble de su precio en la carta (mínimo 3): 1 punto = medio dólar de carta.
+--  · Cada premio cuesta en puntos su precio en la carta entre «punto_usd» (Edgar, 9/12: 1 punto = $0,30 de carta; antes,
+--    medio dólar), mínimo 3.
 --  · Tope del mes: $60 en insumos (costo de la receta). Al llegar, la máquina «se recarga» y vuelve el día 1.
 --  · Los puntos no vencen.
--- Y además: 2 premios al día por maid, 1 premio grande (15 puntos o más) por semana, y la máquina con ventanas fijas,
+-- Y además: 2 premios al día por maid, 1 premio grande (25 puntos o más: $7,50 de carta) por semana, y la máquina con ventanas fijas,
 -- 3 que rotan cada lunes (5 unidades por semana para todas) y 1 premium que cambia cada 2 semanas y se abre con el
 -- nivel 2 de estrellas. Todo se cambia en pos_kv 'misiones' (gestion_misiones_ajustes).
 alter table public.tienda_items add column if not exists ventana text not null default 'fija';
@@ -1148,7 +1149,8 @@ language sql stable security definer set search_path = public as $$
       where d.id = p_dish and coalesce(p_variant, '') <> '' and e.x ->> 'label' = p_variant limit 1),
     (select d.price from public.dishes d where d.id = p_dish))
 $$;
--- Puntos de un premio: el doble de su precio en la carta, mínimo 3. Los que no son de la carta, los que se anotaron.
+-- Puntos de un premio: su precio en la carta entre «punto_usd» ($0,30), redondeado, mínimo 3. Los que no son de la carta,
+-- los que se anotaron.
 -- (dentro de mis_estado se calcula una vez por premio: mis_memo)
 create or replace function public.tienda_puntos(p_item bigint) returns int
 language plpgsql stable security definer set search_path = public as $$
@@ -1156,7 +1158,9 @@ declare m jsonb := public.mis_memo('puntos|' || p_item); v int;
 begin
   if m is not null then return (m #>> '{}')::int; end if;
   select case when t.dish_id is not null and coalesce(public.tienda_precio_carta(t.dish_id, t.variant), 0) > 0
-              then greatest(3, round(2 * public.tienda_precio_carta(t.dish_id, t.variant))::int) else t.puntos end into v
+              then greatest(3, round(public.tienda_precio_carta(t.dish_id, t.variant)
+                                     / greatest(coalesce((public.mis_ajustes() ->> 'punto_usd')::numeric, 0.30), 0.01))::int)
+              else t.puntos end into v
   from public.tienda_items t where t.id = p_item;
   perform public.mis_memo_poner('puntos|' || p_item, to_jsonb(v));
   return v;
@@ -1322,16 +1326,20 @@ create or replace function public.com_duelo_hasta() returns int
 language sql stable security definer set search_path = public as $$
   select case when h ~ '^\d{1,2}$' then case when h::int <= 24 then h::int else 18 end else 18 end
   from (select public.com_reglas() ->> 'duelo_hasta' as h) z $$;
--- El sorteo de la máquina (Edgar, 25/11): cada maid ve cada día sus propios comodines («vitrina» en los ajustes: 3; 0 = todos),
--- sacados de los de su nivel de estrellas (p_nivel) o del siguiente; los del siguiente salen con candado (Edgar, 1/12:
--- antes salían de todos y casi siempre con candado; auditoría 30/11, E11). No cambia en el día (salvo si sube de nivel).
+-- El sorteo de la máquina: los objetos del día («vitrina» en los ajustes: 3; 0 = todos). Edgar, 9/12: los mismos para todas
+-- (antes, cada maid veía los suyos). Salen de la fecha: todos menos uno de nivel 0, que puede comprar cualquiera, y uno de
+-- nivel 1 o más, con candado para quien no llega (así no sale casi todo con candado; auditoría 30/11, E11).
+-- No cambia en el día. p_emp y p_nivel ya no cambian el sorteo (quedan para no tocar a quien la llama).
 -- (La de antes, sin el nivel, se borra al final del archivo, cuando ya nadie la llama.)
 create or replace function public.com_sorteo(p_emp bigint, p_fecha date, p_nivel int) returns int[]
 language sql stable security definer set search_path = public as $$
-  select coalesce(array_agg(x.id order by x.o), '{}') from (
-    select k.id, md5(p_emp::text || ':' || p_fecha::text || ':' || k.id::text) o
-    from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto) and k.nivel <= coalesce(p_nivel, 0) + 1
-    order by 2 limit nullif(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0)) x $$;
+  with k as (select k.id, k.nivel, md5(p_fecha::text || ':objeto:' || k.id::text) o
+             from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)),
+       n as (select greatest(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0) as v)
+  select coalesce(array_agg(x.id order by x.p, x.o), '{}') from (
+    (select k.id, k.o, 0 as p from k where k.nivel = 0 order by k.o limit greatest((select v from n) - 1, 0))
+    union all
+    (select k.id, k.o, 1 as p from k where k.nivel >= 1 order by k.o limit least((select v from n), 1))) x $$;
 
 -- El bolso (drops, Edgar 9/12): reemplaza los «2 comodines activos». Tiene «activos» espacios (3) y uno más desde el nivel
 -- «activos_nivel» de estrellas (3). Ocupan espacio los objetos que duran (puntos dobles, misiones extra, juegos, equipo y
@@ -1720,7 +1728,7 @@ begin
                 left join public.mis_personal p on p.employee_id = l.employee_id and p.fecha = l.fecha and p.slot = l.nivel and l.nivel >= 10
                 where l.employee_id = p_emp and not l.visto), '[]'::jsonb),
     'puntos', public.mis_saldo(p_emp),
-    -- La máquina de esta semana: precio en puntos (carta × 2; con el Cupón, 30 % menos), ventana (y la extra de nivel 2),
+    -- La máquina de esta semana: precio en puntos (carta ÷ $0,30; con el Cupón, 30 % menos), ventana (y la extra de nivel 2),
     -- unidades que quedan, por qué no se puede pedir y en qué nivel se abre
     'tienda', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nombre', t.nombre, 'puntos', public.tienda_puntos(t.id),
                   'precio', case when cupon then greatest(1, round(public.tienda_puntos(t.id) * 0.7))::int else public.tienda_puntos(t.id) end,
@@ -2236,7 +2244,7 @@ begin
     nivel = coalesce(p_nivel, nivel), dias = coalesce(p_dias, dias), params = coalesce(p_params, params), updated_at = now() where id = p_id;
 end $$;
 
--- Un premio de la máquina. Los de la carta cuestan el doble de su precio (tienda_puntos); p_puntos vale para los demás.
+-- Un premio de la máquina. Los de la carta cuestan su precio ÷ $0,30 (tienda_puntos); p_puntos vale para los demás.
 -- ventana: 'fija', 'rota' (cambia cada lunes; p_por_semana unidades por semana) o 'premium' (cada 2 semanas, nivel 2)
 drop function if exists public.gestion_tienda_guardar(bigint, text, integer, bigint, text, boolean);
 create or replace function public.gestion_tienda_guardar(p_id bigint, p_nombre text, p_puntos int, p_dish bigint default null,
@@ -2269,7 +2277,7 @@ begin
                                                                           where k not in ('activo', 'juegos', 'tope_juegos', 'plato_semana', 'tope_mes_usd',
                                                                                           'canjes_dia', 'grande_puntos', 'grandes_semana', 'rota_ventanas',
                                                                                           'rota_por_semana', 'premium_nivel', 'comodines', 'mejoras',
-                                                                                          'sin_mesas', 'tienda_por_dia')));
+                                                                                          'sin_mesas', 'tienda_por_dia', 'punto_usd')));
   -- (drops, 9/12) «sin_mesas»: juegos, mochila y libro solo sin comandas propias abiertas; «tienda_por_dia»: premios por día
   if coalesce(jsonb_typeof(v -> 'sin_mesas'), 'boolean') <> 'boolean' then
     raise exception 'Revisa los ajustes: «sin_mesas» va como sí o no (true o false)'; end if;
@@ -2280,6 +2288,8 @@ begin
   if coalesce(jsonb_typeof(v -> 'plato_semana'), 'string') not in ('string', 'null') then
     raise exception 'El plato de la semana va con su nombre, entre comillas'; end if;
   if (v ->> 'tope_juegos')::int not between 0 and 10 then raise exception 'El tope de los juegos va de 0 a 10 puntos'; end if;
+  if jsonb_typeof(v -> 'punto_usd') <> 'number' or (v ->> 'punto_usd')::numeric not between 0.05 and 5 then
+    raise exception 'Revisa los ajustes: «punto_usd» (lo que vale 1 punto en dólares de carta) va de 0,05 a 5'; end if;
   if coalesce((v ->> 'tope_mes_usd')::numeric, 0) not between 0 and 1000 then raise exception 'El tope del mes va de $0 (sin tope) a $1000'; end if;
   if (v ->> 'canjes_dia')::int not between 1 and 10 then raise exception 'Los premios por día van de 1 a 10'; end if;
   if (v ->> 'grande_puntos')::int not between 1 and 1000 or (v ->> 'grandes_semana')::int not between 0 and 7 then
@@ -2531,7 +2541,7 @@ insert into public.mis_catalogo (numero, texto, nivel, dias, tipo, params, para)
 on conflict (numero) do nothing;
 
 -- Premios de la máquina para empezar (doc «Economía de puntos y estrellas», 25/11): 2 fijas, 7 que rotan cada lunes
--- (5 unidades por semana) y 2 premium. Los puntos de aquí son de referencia: los de la carta cuestan el doble de su precio.
+-- (5 unidades por semana) y 2 premium. Los puntos de aquí son de referencia: los de la carta cuestan su precio ÷ $0,30.
 insert into public.tienda_items (nombre, puntos, dish_id, variant, orden, ventana, por_semana)
 select x.nombre, x.puntos, d.id, x.variant, x.orden, x.ventana, x.por_semana
 from (values ('Refresco', 5, 'Refresco', 'Lata', 1, 'fija', null::int), ('Taiyaki', 5, 'Taiyaki', '', 2, 'fija', null),

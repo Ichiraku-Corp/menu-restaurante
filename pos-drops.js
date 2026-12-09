@@ -506,7 +506,7 @@ function drpListaAbre(orderId) {
     var zonas = l.zona ? [l.zona] : ["tokio", "feria", "edo"], items = l.items || [];
     var cuerpo = '<div class="drp-lista-resumen"><span>' + (l.zona ? "Zona " + esc(DRP_ZONA[l.zona] || l.zona) : "Para llevar: la zona se sortea") + "</span>" +
       "<span>" + (l.tiradas > 0 ? shibuS(l.tiradas, "tirada", "tiradas") + " ahora" : "Desde Ref " + esc(l.minimo) + " tira") + "</span>" +
-      "<span>Suelta algo " + pc(l.prob) + " de las veces</span>" + (l.bono_mision ? "<span>+25 % por tu misión</span>" : "") + "</div>" +
+      "<span>Suelta algo " + pc(l.prob) + " de las veces</span>" + (l.suerte > 1.001 ? "<span>Con la suerte de tu bolso</span>" : "") + "</div>" +
       zonas.map(function (z) {
         return '<div class="drp-lista-zona"><b>' + esc(DRP_ZONA[z] || z) + "</b>" + ["comun", "poco", "raro", "leg"].map(function (r) {
           var de = items.filter(function (i) { return i.zona === z && i.rareza === r; });

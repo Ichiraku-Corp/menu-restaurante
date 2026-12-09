@@ -328,13 +328,13 @@ select public.com_comprar(:sol, '8105', 24);
 select public.mis_estado(:sol, '8105') as ec \gset
 reset role;
 select prueba.ok((:'ec'::jsonb ->> 'cupon')::boolean
-  and (select (t ->> 'precio')::int = 4 and (t ->> 'puntos')::int = 5 from jsonb_array_elements(:'ec'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :taiyaki),
-  'con el Cupón la máquina muestra los precios con 30 % menos (Taiyaki: 5 → 4)');
+  and (select (t ->> 'precio')::int = 6 and (t ->> 'puntos')::int = 8 from jsonb_array_elements(:'ec'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :taiyaki),
+  'con el Cupón la máquina muestra los precios con 30 % menos (Taiyaki: 8 → 6)');
 select public.mis_saldo(:sol) as sc0 \gset
 set role authenticated;
 select public.tienda_canjear(:sol, '8105', :taiyaki) as cj \gset
 reset role;
-select prueba.ok(public.mis_saldo(:sol) = :sc0 - 4 and (:'cj'::jsonb ->> 'cupon')::boolean
+select prueba.ok(public.mis_saldo(:sol) = :sc0 - 6 and (:'cj'::jsonb ->> 'cupon')::boolean
   and (select usado from public.com_compras where employee_id = :sol and efecto = 'cupon'),
   'el premio sale con el descuento y el Cupón se gasta');
 set role authenticated;
@@ -369,9 +369,8 @@ select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 2
   'sin estrellas vuelve a 2 premios al día y la ventana extra queda cerrada');
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '8101', :extra), 'se abre con el nivel 2', 'la ventana extra no se compra sin el nivel 2');
 
--- 17) El sorteo de la máquina (Edgar, 25/11): cada maid ve cada día sus 3 comodines, sacados de los de su nivel o del
--- siguiente (Edgar, 1/12; auditoría 30/11, E11: antes de todos), y los del siguiente salen con candado; el que compra queda
--- «Comprado» hasta el sorteo de mañana
+-- 17) El sorteo de la máquina: los 3 objetos del día son los mismos para todas (Edgar, 9/12; antes, cada maid los suyos):
+-- 2 de nivel 0 y 1 de nivel 1 o más, con candado para quien no llega; el que compra queda «Comprado» hasta mañana
 update public.pos_kv set value = jsonb_set(value, '{comodines,vitrina}', '3') where key = 'misiones';
 insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Rin Comodín', 'Maid', false, extensions.crypt('8106', extensions.gen_salt('bf')));
 select id as rin from public.employees where name = 'Rin Comodín' \gset
@@ -379,11 +378,12 @@ insert into public.mis_puntos (employee_id, delta, motivo) values (:rin, 200, 'p
 select prueba.ok(cardinality(public.com_sorteo(:rin, :'hoy', 0)) = 3 and (select count(distinct x) from unnest(public.com_sorteo(:rin, :'hoy', 0)) x) = 3
   and public.com_sorteo(:rin, :'hoy', 0) = public.com_sorteo(:rin, :'hoy', 0)
   and (select count(distinct public.com_sorteo(:rin, :'hoy'::date + d, 0)) from generate_series(0, 6) d) >= 5
-  and (select count(distinct public.com_sorteo(e, :'hoy', 0)) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e) >= 4,
-  'cada maid tiene su sorteo de 3 comodines distintos, el mismo todo el día y otro al día siguiente');
-select prueba.ok((select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x) = 20
-  and (select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 4)) x) = 27,
-  'el sorteo sale de los comodines de su nivel o del siguiente (en 90 días, con nivel 0 le salen los 20 de nivel 0 y 1; con nivel 4, los 27: sin el Monedero ni el Pase de arcade y con los 4 de drops)');
+  and (select count(distinct public.com_sorteo(e, :'hoy', n)) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e, unnest(array[0, 2, 5]) n) = 1,
+  'los 3 objetos del día son distintos, los mismos para todas (con cualquier nivel), todo el día, y otros al día siguiente');
+select prueba.ok((select bool_and((select count(*) from unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x join public.com_catalogo k on k.id = x where k.nivel = 0) = 2)
+                  from generate_series(0, 29) d)
+  and (select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x) = 27,
+  'cada día 2 de nivel 0 y 1 de nivel 1 o más; en 90 días salen los 27 (sin el Monedero ni el Pase de arcade y con los 4 de drops)');
 set role authenticated;
 select public.mis_estado(:rin, '8106') as es \gset
 reset role;
