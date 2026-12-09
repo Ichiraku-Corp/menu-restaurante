@@ -196,3 +196,93 @@ class Lienzo:
                         if (vx, vy) in ((-1, 0), (0, -1)):
                             break
         return out, tipo
+
+
+# ---------------------------------------------------------------- dibujo a mano con letras
+class Capa:
+    """Un lienzo de letras (una letra = un color de una paleta) para dibujar a mano píxel por píxel:
+    figuras que rellenan con una letra, sellos (mapas), rayas, sombras y el contorno."""
+    def __init__(s, w, h):
+        s.w, s.h = w, h
+        s.g = [['.'] * w for _ in range(h)]
+    def get(s, x, y):
+        return s.g[y][x] if 0 <= x < s.w and 0 <= y < s.h else '.'
+    def put(s, x, y, c):
+        if 0 <= x < s.w and 0 <= y < s.h:
+            s.g[y][x] = c
+    def elipse(s, cx, cy, rx, ry, c, solo=None, y0=-99, y1=99):
+        for y in range(s.h):
+            for x in range(s.w):
+                if y0 <= y <= y1 and ((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 <= 1:
+                    if solo is None or s.g[y][x] in solo:
+                        s.g[y][x] = c
+    def poli(s, P, c, solo=None):
+        n = len(P)
+        for y in range(s.h):
+            for x in range(s.w):
+                px, py = x + .5, y + .5
+                d = False
+                for i in range(n):
+                    (ax, ay), (bx, by) = P[i], P[(i + 1) % n]
+                    if (ay > py) != (by > py) and px < ax + (py - ay) * (bx - ax) / (by - ay):
+                        d = not d
+                if d and (solo is None or s.g[y][x] in solo):
+                    s.g[y][x] = c
+    def rect(s, x0, y0, x1, y1, c, solo=None):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if 0 <= x < s.w and 0 <= y < s.h and (solo is None or s.g[y][x] in solo):
+                    s.g[y][x] = c
+    def mapa(s, filas, x0, y0):
+        for j, f in enumerate(filas):
+            for i, c in enumerate(f):
+                if c not in '. ':
+                    s.put(x0 + i, y0 + j, c)
+    def cambia(s, de, a, caja=None):
+        x0, y0, x1, y1 = caja or (0, 0, s.w - 1, s.h - 1)
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if s.get(x, y) in de:
+                    s.g[y][x] = a
+    def raya(s, de, vecinos, a, dirs=((0, 1), (0, -1), (1, 0), (-1, 0))):
+        """Los píxeles de «de» que tocan un píxel de «vecinos» pasan a «a» (rayas interiores)."""
+        q = []
+        for y in range(s.h):
+            for x in range(s.w):
+                if s.g[y][x] in de and any(s.get(x + dx, y + dy) in vecinos for dx, dy in dirs):
+                    q.append((x, y))
+        for x, y in q:
+            s.g[y][x] = a
+    def trazo(s, a, b, c, solo=None):
+        """Una raya de un píxel de a hasta b (sin saltos)."""
+        (x0, y0), (x1, y1) = a, b
+        n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+        for i in range(n + 1):
+            t = i / n
+            x, y = int(x0 + (x1 - x0) * t), int(y0 + (y1 - y0) * t)
+            if solo is None or s.get(x, y) in solo:
+                s.put(x, y, c)
+    def contorno(s, c='k'):
+        q = []
+        for y in range(s.h):
+            for x in range(s.w):
+                if s.g[y][x] == '.' and any(s.get(x + dx, y + dy) not in '.' + c for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0))):
+                    q.append((x, y))
+        for x, y in q:
+            s.g[y][x] = c
+    def sobre(s, otra, x0, y0):
+        for y in range(otra.h):
+            for x in range(otra.w):
+                if otra.g[y][x] != '.':
+                    s.put(x0 + x, y0 + y, otra.g[y][x])
+    def img(s, pal):
+        from PIL import Image
+        im = Image.new('RGBA', (s.w, s.h), (0, 0, 0, 0))
+        for y in range(s.h):
+            for x in range(s.w):
+                c = s.g[y][x]
+                if c != '.':
+                    im.putpixel((x, y), pal[c] + (255,))
+        return im
+    def texto(s):
+        return '\n'.join(''.join(f) for f in s.g)
