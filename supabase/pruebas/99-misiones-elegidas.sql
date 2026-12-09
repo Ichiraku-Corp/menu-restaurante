@@ -27,9 +27,9 @@ select prueba.ok((select texto = 'Cierra 3 comandas de $30 o más' and params ->
 select prueba.ok((select activa and nivel = 3 and tipo = 'equipo_meta' and params ->> 'pct' = '150' and para = 'todas' from public.mis_catalogo where numero = 101),
   'la #101 que pidió Edgar (el local pasa la meta por 50 % = 3 puntos) está prendida para todas');
 select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where activa and para = 'cajeras') = '{75,97,98,108,109,110,112}'
-  and (select array_agg(numero) from public.mis_catalogo where extra) = '{58}'
+  and (select array_agg(numero) from public.mis_catalogo where extra) = '{114}'
   and public.mis_ajustes() ->> 'plato_semana' = 'Tonkotsu',
-  'las de caja son para las cajeras, la extra de todos los días es la de la tienda (#58) y el plato de la semana es Tonkotsu');
+  'las de caja son para las cajeras, la extra de todos los días es «Cocina 1 receta» (#114, drops 9/12) y el plato de la semana es Tonkotsu');
 -- Cada tipo de día, las meseras y las cajeras tienen misión fácil, media y difícil (sin contar las que dependen de algo)
 select prueba.ok(not exists (
     select 1 from unnest(array['flojos', 'normales', 'fuertes']) t cross join unnest(array['meseras', 'cajeras']) g cross join generate_series(1, 3) n
@@ -39,14 +39,14 @@ select prueba.ok(not exists (
                         and not coalesce((k.params ->> 'semana')::boolean, false))),
   'todos los días, meseras y cajeras tienen para elegir misión fácil, media y difícil');
 
--- 2) Cada grupo recibe las suyas, más la extra de la tienda
+-- 2) Cada grupo recibe las suyas, más la extra («Cocina 1 receta» desde los drops, 9/12)
 select '2031-03-04'::date as dia \gset
 select public.mis_asignar(:'dia');
 select prueba.ok((select count(*) from public.mis_dia where fecha = :'dia' and grupo = 'meseras') = 4
   and (select count(*) from public.mis_dia where fecha = :'dia' and grupo = 'cajeras') = 4
-  and (select bool_and(d.catalogo_id = (select id from public.mis_catalogo where numero = 58) and d.puntos = 1)
+  and (select bool_and(d.catalogo_id = (select id from public.mis_catalogo where numero = 114) and d.puntos = 1)
        from public.mis_dia d where d.fecha = :'dia' and d.nivel = 0),
-  'cada día, las meseras y las cajeras tienen 3 misiones más la extra de la tienda (1 punto)');
+  'cada día, las meseras y las cajeras tienen 3 misiones más la extra «Cocina 1 receta» (1 punto)');
 select prueba.ok(not exists (select 1 from public.mis_dia d join public.mis_catalogo k on k.id = d.catalogo_id
                              where d.fecha = :'dia' and ((d.grupo = 'meseras' and k.para = 'cajeras') or (d.grupo = 'cajeras' and k.para = 'meseras'))),
   'a las meseras no les tocan misiones de caja ni a las cajeras las de mesera');
@@ -181,10 +181,10 @@ select public.mis_estado(:caja, '7272') as ec \gset
 reset role;
 select prueba.ok(:'em'::jsonb ->> 'grupo' = 'meseras' and :'ec'::jsonb ->> 'grupo' = 'cajeras'
   and jsonb_array_length(:'em'::jsonb -> 'misiones') = 4
-  and (:'em'::jsonb -> 'misiones' -> 3 ->> 'extra')::boolean and :'em'::jsonb -> 'misiones' -> 3 ->> 'texto' = 'Vende 3 artículos de la tienda del menú'
+  and (:'em'::jsonb -> 'misiones' -> 3 ->> 'extra')::boolean and :'em'::jsonb -> 'misiones' -> 3 ->> 'texto' = 'Cocina 1 receta'
   and not exists (select 1 from jsonb_array_elements(:'em'::jsonb -> 'misiones') x
                   where x ->> 'texto' in (select texto from public.mis_catalogo where para = 'cajeras')),
-  'la tablet de la maid muestra sus 3 misiones y la extra de la tienda al final, sin las de caja');
+  'la tablet de la maid muestra sus 3 misiones y la extra («Cocina 1 receta») al final, sin las de caja');
 
 -- 7) Top maid del mes: las meseras por los puntos de misiones del mes (sin juegos, sin el mes pasado y sin cajeras)
 delete from public.mis_logros where employee_id in (:maid, :caja);

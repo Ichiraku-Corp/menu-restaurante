@@ -1,11 +1,14 @@
 -- Comodines y mejoras por nivel (Edgar, 25/11, página «Niveles y comodines»): se compran con puntos en la máquina, cada
--- uno desde un nivel de estrellas; reglas de 2 activos y 3 por semana; los que duplican se suman; misiones propias
+-- uno desde un nivel de estrellas; reglas del bolso (3 espacios, drops 9/12) y 3 por semana; los que duplican se suman; misiones propias
 -- (pergaminos, ficha de cambio, mapa), juegos (trébol, Omamori, carta), equipo (bandera, regalo, duelo),
 -- la máquina (cupón, premio sorpresa) y las mejoras de nivel (ventana extra, un premio más al día, corona).
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
+-- La máquina de toda la semana, como antes (drops 9/12: la expendedora muestra 3 premios por día; eso se prueba en 99-drops.sql)
+insert into public.pos_kv (key, value) values ('misiones', '{"tienda_por_dia": 0}'::jsonb)
+on conflict (key) do update set value = public.pos_kv.value || '{"tienda_por_dia": 0}'::jsonb;
 select setseed(0.31);
 insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
   ('Mei Comodín', 'Maid', false, extensions.crypt('8101', extensions.gen_salt('bf'))),
@@ -49,19 +52,19 @@ update public.pos_kv set value = value - 'comodines' - 'mejoras' - 'estrellas_ni
 update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24}}'::jsonb where key = 'misiones';
 
 -- 1) La lista de Edgar y lo que ve la tablet
-select prueba.ok((select count(*) from public.com_catalogo) = 31 and (select count(*) from public.com_catalogo where nivel is not null) = 25
+select prueba.ok((select count(*) from public.com_catalogo) = 35 and (select count(*) from public.com_catalogo where nivel is not null) = 29
   and (select nivel = 3 and puntos = 20 and dias = 7 from public.com_catalogo where id = 1)
   and (select array_agg(id order by id) from public.com_catalogo where nivel is null) = array[14, 15, 26, 27, 28, 29],
-  'los 31 comodines: 25 en la máquina como decidió Edgar (la Diadema: nivel 3, 20 puntos, 7 días) y 6 fuera');
+  'los 35 comodines (31 de Edgar y los 4 objetos de drops del 9/12): 29 en la máquina (la Diadema: nivel 3, 20 puntos, 7 días) y 6 fuera');
 set role authenticated;
 select public.mis_estado(:mei, '8101') as e0 \gset
 reset role;
-select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'comodines' -> 'catalogo') = 23
+select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'comodines' -> 'catalogo') = 27
   and not exists (select 1 from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where (k ->> 'id')::int in (16, 18))
-  and (select count(*) from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where k ->> 'bloqueo' is null) = 9
+  and (select count(*) from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where k ->> 'bloqueo' is null) = 11
   and (select k ->> 'bloqueo' from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where (k ->> 'id')::int = 1) = 'nivel'
   and (:'e0'::jsonb -> 'mejoras' ->> 'ventana')::int = 2 and (:'e0'::jsonb -> 'mejoras' ->> 'premium')::int = 2,
-  'sin estrellas ve 23 (sin el Monedero de fichas ni el Pase de arcade: una sola moneda, 6/12): 9 abiertos desde el inicio y los demás con candado de nivel; y en qué nivel abre cada mejora');
+  'sin estrellas ve 27 (sin el Monedero de fichas ni el Pase de arcade: una sola moneda, 6/12): 11 abiertos desde el inicio (2 de drops) y los demás con candado de nivel; y en qué nivel abre cada mejora');
 select prueba.falla(format('select public.com_comprar(%s, %L, 1)', :mei, '8101'), 'se abre con el nivel 3', 'la Diadema no se compra sin el nivel 3 de estrellas');
 select prueba.falla(format('select public.com_comprar(%s, %L, 14)', :mei, '8101'), 'no está en la máquina', 'el Paraguas (rechazado) no se vende');
 
@@ -90,9 +93,10 @@ select prueba.ok((select (m ->> 'comodin')::int from jsonb_array_elements(:'e1':
   and jsonb_array_length(:'e1'::jsonb -> 'comodines' -> 'activos') = 2,
   'la tablet ve lo que sumaron los comodines, cuánto valdrán las que faltan (×2 y +1) y sus 2 comodines activos');
 
--- 3) Reglas: 2 activos, no el mismo dos veces, los instantáneos no ocupan lugar, 3 por semana
+-- 3) Reglas: el bolso de 3 (drops, 9/12), no el mismo dos veces, los de un solo uso no ocupan lugar, 3 por semana
 select prueba.falla(format('select public.com_comprar(%s, %L, 2)', :mei, '8101'), 'ya tienes esta carta activa', 'la misma Taza no se compra dos veces mientras dura');
-select prueba.falla(format('select public.com_comprar(%s, %L, 3)', :mei, '8101'), 'ya tienes 2 cartas activas', 'con 2 activos no se compra otro (la Campanita)');
+select prueba.ok(public.com_ocupados(:mei, :'hoy') = 2 and public.com_bloqueo(:mei, :'hoy', 3, 0) is null and public.com_bloqueo(:mei, :'hoy', 32, 0) is null,
+  'con la Taza y el Lazo (2 de 3 espacios del bolso) todavía entra un objeto que dura, y la Campanita (un solo uso) no ocupa lugar');
 set role authenticated;
 select public.com_comprar(:mei, '8101', 11, '{"nivel": 3}') as r3 \gset
 reset role;
@@ -377,9 +381,9 @@ select prueba.ok(cardinality(public.com_sorteo(:rin, :'hoy', 0)) = 3 and (select
   and (select count(distinct public.com_sorteo(:rin, :'hoy'::date + d, 0)) from generate_series(0, 6) d) >= 5
   and (select count(distinct public.com_sorteo(e, :'hoy', 0)) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e) >= 4,
   'cada maid tiene su sorteo de 3 comodines distintos, el mismo todo el día y otro al día siguiente');
-select prueba.ok((select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x) = 16
-  and (select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 4)) x) = 23,
-  'el sorteo sale de los comodines de su nivel o del siguiente (en 90 días, con nivel 0 le salen los 16 de nivel 0 y 1; con nivel 4, los 23: sin el Monedero ni el Pase de arcade)');
+select prueba.ok((select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x) = 20
+  and (select count(distinct x) from generate_series(0, 89) d, unnest(public.com_sorteo(:rin, :'hoy'::date + d, 4)) x) = 27,
+  'el sorteo sale de los comodines de su nivel o del siguiente (en 90 días, con nivel 0 le salen los 20 de nivel 0 y 1; con nivel 4, los 27: sin el Monedero ni el Pase de arcade y con los 4 de drops)');
 set role authenticated;
 select public.mis_estado(:rin, '8106') as es \gset
 reset role;
@@ -415,7 +419,7 @@ select prueba.falla(format('select public.com_comprar(%s, %L, 2)', :mei, '0000')
 reset role;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \gset x_
 select public.gestion_misiones() as g \gset
-select prueba.ok(jsonb_array_length(:'g'::jsonb -> 'comodines') = 31 and jsonb_array_length(:'g'::jsonb -> 'com_compras') > 10,
+select prueba.ok(jsonb_array_length(:'g'::jsonb -> 'comodines') = 35 and jsonb_array_length(:'g'::jsonb -> 'com_compras') > 10,
   'Gestión ve el catálogo de comodines y las últimas compras');
 select prueba.falla($q$select public.gestion_misiones_ajustes('{"comodines": {"activos": 2, "semana": 3, "vitrina": 40}}')$q$, 'de 0 a 30 en la vitrina',
   'en Gestión la vitrina de comodines va de 0 (todos) a 30');

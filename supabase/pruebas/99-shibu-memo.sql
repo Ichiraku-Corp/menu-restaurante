@@ -4,6 +4,9 @@
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
+-- La máquina de toda la semana, como antes (drops 9/12: la expendedora muestra 3 premios por día; eso se prueba en 99-drops.sql)
+insert into public.pos_kv (key, value) values ('misiones', '{"tienda_por_dia": 0}'::jsonb)
+on conflict (key) do update set value = public.pos_kv.value || '{"tienda_por_dia": 0}'::jsonb;
 insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
   ('Maid Memo', 'Maid nivel 1', false, extensions.crypt('5151', extensions.gen_salt('bf')));
 select (select id from public.employees where name = 'Maid Memo') maid, public.mis_hoy() hoy \gset

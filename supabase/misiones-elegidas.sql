@@ -94,14 +94,15 @@ begin
       else 'meseras' end
   where numero is not null;
 
-  -- 4) La extra de todos los días: vender artículos de la tienda del menú (la #58)
-  update public.mis_catalogo set extra = (numero = 58) where numero is not null;
+  -- 4) La extra de todos los días: «Cocina 1 receta» (la #114, de drops.sql; Edgar 9/12). Antes era vender artículos de
+  --    la tienda del menú (la #58), que se cumplió 2 veces en 14 días: queda apagada
+  update public.mis_catalogo set extra = (numero = 114) where numero is not null;
 
   -- 5) Prendidas: las aprobadas (menos las que esperan: #70, #71 y #80), si ya se pueden medir
   update public.mis_catalogo set activa = (numero in (
       1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
       26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42, 43, 45,
-      46, 47, 52, 53, 56, 58, 59, 60,
+      46, 47, 52, 53, 56, 59, 60, 114,
       61, 63, 64, 65, 69, 72, 73, 75,
       76, 77, 83,
       86, 87, 88, 89, 91, 92, 94, 101,

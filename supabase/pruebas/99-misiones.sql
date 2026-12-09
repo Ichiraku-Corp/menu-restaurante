@@ -3,6 +3,9 @@
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
+-- La máquina de toda la semana, como antes (drops 9/12: la expendedora muestra 3 premios por día; eso se prueba en 99-drops.sql)
+insert into public.pos_kv (key, value) values ('misiones', '{"tienda_por_dia": 0}'::jsonb)
+on conflict (key) do update set value = public.pos_kv.value || '{"tienda_por_dia": 0}'::jsonb;
 select setseed(0.42);
 -- Una maid y una cajera nuevas, solo para esta prueba (así no cuenta lo que vendieron otras pruebas hoy)
 insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values

@@ -14,7 +14,7 @@ language sql stable security definer set search_path = public as $$
   select '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
            "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 15, "grandes_semana": 1,
            "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [3, 8, 15, 30, 50],
-           "comodines": {"activos": 2, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
+           "comodines": {"activos": 3, "activos_nivel": 3, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
            "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
            "mejoras_dias": 30}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'misiones'), '{}'::jsonb)
@@ -59,6 +59,15 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select e.active and coalesce(e.juega_misiones, coalesce(e.job_title, '') ~* '^\s*(maid|meser|cajer)')
                    from public.employees e where e.id = p_emp), false)
 $$;
+
+-- Sus comandas abiertas (las que abrió y todavía no se cobran). Con «sin_mesas» en los ajustes (sí, si no se dice), los
+-- juegos, la mochila, el libro, los packs y el bolso se abren solo sin comandas propias abiertas (drops, Edgar 9/12).
+create or replace function public.mis_mesas_abiertas(p_emp bigint) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.pos_orders o where o.opened_by = p_emp and o.status = 'abierta' $$;
+create or replace function public.mis_sin_mesas() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((public.mis_ajustes() ->> 'sin_mesas')::boolean, true) $$;
 
 -- Meseras o cajeras: cada grupo tiene sus misiones del día (las de caja solo las puede cumplir quien cobra)
 create or replace function public.mis_grupo(p_emp bigint) returns text
@@ -234,6 +243,8 @@ create table if not exists public.com_compras (
   datos       jsonb not null default '{}'::jsonb,   -- para quién (Regalo, Duelo), qué misión salió, la insignia, el resultado…
   at          timestamptz not null default now());
 create index if not exists com_compras_emp on public.com_compras (employee_id, hasta);
+-- El bolso (drops, Edgar 9/12): «fuera» = la maid lo sacó del bolso; no hace efecto, pero sigue contando sus días
+alter table public.com_compras add column if not exists fuera boolean not null default false;
 
 -- Misiones propias de una maid: la que cambió con la Ficha de cambio o eligió con el Mapa (slot 1 a 3: reemplaza la
 -- del día de ese nivel) y las de los pergaminos (slot 11 fácil, 12 y 14 medias, 13 difícil, 15 sorpresa).
@@ -398,7 +409,7 @@ create or replace function public.mis_tipo_medible(p_tipo text) returns boolean 
   select p_tipo in ('comandas', 'atendidas', 'ventas', 'unidades', 'distintos', 'secciones', 'comandas_con', 'promedio', 'primera',
                     'platos_comanda', 'vs_ayer', 'vs_semana', 'top_ventas', 'equipo_meta', 'equipo_unidades', 'sellos', 'clientes_nuevos',
                     'para_llevar', 'delivery', 'rapidas', 'express', 'sin_anulaciones', 'sin_bajas', 'proporcion', 'vuelven', 'opiniones',
-                    'nombrada', 'sin_quejas', 'racha', 'cierre_cuadrado', 'cobradas', 'cobradas_datos')
+                    'nombrada', 'sin_quejas', 'racha', 'cierre_cuadrado', 'cobradas', 'cobradas_datos', 'drp_cocina')
 $$;
 -- Las que solo se saben al cerrar la caja
 create or replace function public.mis_tipo_cierre(p_tipo text) returns boolean language sql immutable set search_path = public as $$
@@ -625,6 +636,10 @@ begin
                  and count(*) filter (where k.cliente) * 100 >= coalesce((p_params ->> 'pct')::numeric, 90) * count(*) then 1 else 0 end
       into a from public.mis_cobradas(p_emp, p_fecha) k;
     m := 1;
+  when 'drp_cocina' then
+    -- recetas que cocinó ese día con las cartas de su mochila (drops.sql: cada plato cocinado es una carta de la cocina)
+    select count(*) into a from public.drp_cartas c
+    where c.employee_id = p_emp and c.origen = 'cocina' and c.at >= dia0 and c.at < dia1;
   else a := 0; m := 1e12;  -- todavía no se puede medir
   end case;
   return jsonb_build_object('actual', coalesce(a, 0), 'meta', m);
@@ -1209,6 +1224,25 @@ language sql stable security definer set search_path = public as $$
   select o.item_id from public.tienda_rota_orden(p_fecha) o
   where o.n = greatest(0, coalesce((public.mis_ajustes() ->> 'rota_ventanas')::int, 3)) + 1
 $$;
+-- La comida de hoy en la expendedora (drops, Edgar 9/12: 4 filas con 3 ofertas por día, iguales para todas): 3 de los
+-- premios de la semana (tienda_vitrina y la ventana extra), sorteados con la fecha; de los que se abren con un nivel de
+-- estrellas (el premium y la ventana extra) sale uno como mucho. «tienda_por_dia» en los ajustes: 3; 0 = toda la semana.
+create or replace function public.tienda_hoy(p_fecha date)
+returns table (item_id bigint, ventana text, extra boolean)
+language sql stable security definer set search_path = public as $$
+  with v as (select x.item_id, x.ventana, false as extra from public.tienda_vitrina(p_fecha) x
+             union all
+             select e.id, 'rota', true from (select public.tienda_vitrina_extra(p_fecha) as id) e
+             where e.id is not null and public.mis_mejora('ventana') is not null),
+       n as (select coalesce((public.mis_ajustes() ->> 'tienda_por_dia')::int, 3) as k),
+       r as (select v.item_id, v.ventana, v.extra, md5(p_fecha::text || '#' || v.item_id::text) as o,
+                    row_number() over (partition by (v.ventana = 'premium' or v.extra) order by md5(p_fecha::text || '#' || v.item_id::text)) as rp
+             from v)
+  select r.item_id, r.ventana, r.extra from r, n
+  where n.k <= 0
+     or r.item_id in (select r2.item_id from r r2 where not ((r2.ventana = 'premium' or r2.extra) and r2.rp > 1)
+                      order by r2.o limit greatest((select k from n), 0))
+$$;
 -- Unidades que quedan esta semana de un premio que rota (null: los demás no se acaban)
 create or replace function public.tienda_quedan(p_item bigint, p_fecha date) returns int
 language sql stable security definer set search_path = public as $$
@@ -1274,13 +1308,14 @@ language sql stable security definer set search_path = public as $$
 create or replace function public.com_listo(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('x2_todo', 'x2_hoy', 'x3_proxima', 'x2_dificil', 'x2_finde', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil',
                       'doble_media', 'sorpresa', 'cambio', 'mapa', 'reloj', 'trebol', 'ficha_dorada', 'carta', 'bandera',
-                      'regalo', 'duelo', 'cupon', 'premio_sorpresa', 'insignia') $$;
+                      'regalo', 'duelo', 'cupon', 'premio_sorpresa', 'insignia',
+                      'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol') $$;
 create or replace function public.com_instantaneo(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('fichas3', 'regalo', 'premio_sorpresa', 'insignia', 'cambio', 'reloj') $$;
 -- duelo_hasta: hasta qué hora (de 0 a 24, hora de Venezuela) se puede comprar el Control de consola (auditoría 25/11, s5)
 create or replace function public.com_reglas() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select '{"activos": 2, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
+  select '{"activos": 3, "activos_nivel": 3, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
          || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
 -- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
 create or replace function public.com_duelo_hasta() returns int
@@ -1298,15 +1333,30 @@ language sql stable security definer set search_path = public as $$
     from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto) and k.nivel <= coalesce(p_nivel, 0) + 1
     order by 2 limit nullif(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0)) x $$;
 
--- Los que valen ese día (los de una vez, mientras no se usen)
+-- El bolso (drops, Edgar 9/12): reemplaza los «2 comodines activos». Tiene «activos» espacios (3) y uno más desde el nivel
+-- «activos_nivel» de estrellas (3). Ocupan espacio los objetos que duran (puntos dobles, misiones extra, juegos, equipo y
+-- los 4 de drops); los de un solo uso (Campana, Comandera, Carta del menú, Galleta y parecidos) se usan como antes, sin
+-- ocupar. Solo lo que está en el bolso hace efecto: lo que la maid saca (fuera) sigue contando sus días.
+create or replace function public.com_ocupa(p_efecto text) returns boolean language sql immutable set search_path = public as $$
+  select p_efecto in ('x2_todo', 'x2_hoy', 'x2_dificil', 'x2_finde', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil',
+                      'trebol', 'bandera', 'duelo', 'tope5', 'paraguas', 'te', 'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol') $$;
+-- Los que se pueden sacar y volver a poner (la Foto de equipo y el Control de consola duran solo ese día y son de todas)
+create or replace function public.com_movible(p_efecto text) returns boolean language sql immutable set search_path = public as $$
+  select public.com_ocupa(p_efecto) and p_efecto not in ('bandera', 'duelo') $$;
+create or replace function public.com_espacios(p_nivel int) returns int
+language sql stable security definer set search_path = public as $$
+  select greatest(coalesce((r ->> 'activos')::int, 3), 1)
+         + case when coalesce(p_nivel, 0) >= coalesce((r ->> 'activos_nivel')::int, 3) then 1 else 0 end
+  from (select public.com_reglas() as r) z $$;
+-- Los que valen ese día (los de una vez, mientras no se usen), si están en el bolso
 create or replace function public.com_activas(p_emp bigint, p_fecha date) returns setof public.com_compras
 language sql stable security definer set search_path = public as $$
-  select * from public.com_compras where employee_id = p_emp and not usado and p_fecha between desde and hasta $$;
--- Los que ocupan lugar: comprados y sin terminar (también los que empiezan después, como el Abanico o el Mapa)
+  select * from public.com_compras where employee_id = p_emp and not usado and p_fecha between desde and hasta and not fuera $$;
+-- Los espacios del bolso ocupados: comprados, sin terminar y dentro (también los que empiezan después, como el Abanico)
 create or replace function public.com_ocupados(p_emp bigint, p_fecha date) returns int
 language sql stable security definer set search_path = public as $$
   select count(*)::int from public.com_compras
-  where employee_id = p_emp and not usado and hasta >= p_fecha and not public.com_instantaneo(efecto) $$;
+  where employee_id = p_emp and not usado and hasta >= p_fecha and public.com_ocupa(efecto) and not fuera $$;
 
 -- Las misiones de una maid ese día: las de su grupo (con la que cambió o eligió con el Mapa en su lugar) y las de los
 -- pergaminos. slot = lo que se guarda en mis_logros.nivel; nivel = 0 la extra del día, 1 fácil, 2 media, 3 difícil.
@@ -1498,7 +1548,7 @@ language sql stable security definer set search_path = public as $$
          and exists (select 1 from sem where sem.comodin_id = k.id) then 'uno_semana'
     when not public.com_instantaneo(k.efecto)
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha) then 'activo'
-    when not public.com_instantaneo(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= coalesce((select (j ->> 'activos')::int from r), 2) then 'activos'
+    when public.com_ocupa(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= public.com_espacios(p_nivel) then 'activos'
     -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5), con la hora del turno: pasada la
     -- medianoche (24, 25…) sigue siendo tarde hasta que empieza el turno siguiente (P5). Con 24, sin hora límite.
     when k.efecto = 'duelo' and p_fecha = public.mis_hoy() and public.com_duelo_hasta() < 24
@@ -1531,7 +1581,7 @@ language sql stable security definer set search_path = public as $$
     'vitrina', coalesce((public.com_reglas() ->> 'vitrina')::int, 3),
     'activos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'comodin', c.comodin_id, 'nombre', k.nombre, 'icono', k.icono, 'efecto', c.efecto,
                     'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > p_fecha, 'dias', c.hasta - greatest(c.desde, p_fecha) + 1,
-                    'ocupa', not public.com_instantaneo(c.efecto),
+                    'ocupa', public.com_ocupa(c.efecto), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto),
                     'con', case when c.efecto = 'duelo' then public.pos_emp_name((c.datos ->> 'rival')::bigint) end)
                   order by c.desde, c.hasta, c.id)
                 from public.com_compras c join public.com_catalogo k on k.id = c.comodin_id
@@ -1540,6 +1590,7 @@ language sql stable security definer set search_path = public as $$
     'semana', (select count(*) from public.com_compras c where c.employee_id = p_emp
                  and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6),
     'ocupados', public.com_ocupados(p_emp, p_fecha),
+    'espacios', public.com_espacios(p_nivel),
     'insignias', coalesce((select jsonb_agg(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia'), '[]'::jsonb),
     -- «anota»: si toma pedidos (las meseras); al Control de consola solo se reta a quien anota (s5)
     'companeras', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nombre', public.pos_emp_name(e.id), 'anota', public.mis_grupo(e.id) = 'meseras')
@@ -1616,8 +1667,8 @@ end $$;
 
 create or replace function public.mis_estado(p_emp bigint, p_pin text) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare f date := public.mis_hoy(); aj jsonb := public.mis_ajustes(); juega boolean; est jsonb; lim jsonb; niv int; extra_id bigint; cupon boolean; lg jsonb;
-  res jsonb;
+declare f date := public.mis_hoy(); aj jsonb := public.mis_ajustes(); juega boolean; est jsonb; lim jsonb; niv int; cupon boolean; lg jsonb;
+  dr jsonb; res jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   juega := public.mis_juega(p_emp);
@@ -1640,11 +1691,13 @@ begin
   -- Sus logros (logros.sql): se miden como mucho cada 2 minutos y van los nuevos que su tablet todavía no anunció. Si
   -- logros.sql no está instalado o algo falla, la tablet sigue igual, sin la sección
   begin lg := public.log_tablet(p_emp); exception when others then lg := null; end;
+  -- Los drops (drops.sql): las cartas nuevas que su tablet todavía no anunció y los legendarios de hoy. Si drops.sql no
+  -- está instalado o algo falla, la tablet sigue igual
+  begin dr := public.drp_tablet(p_emp); exception when others then dr := null; end;
   est := public.mis_estrellas(p_emp, f); niv := coalesce((est ->> 'nivel')::int, 0);
   -- Los días que lleva trabajados y los que piden los regalos de los niveles altos (el carnet le avisa cuántos faltan; E3)
   est := est || jsonb_build_object('dias', public.mis_dias_trabajados(p_emp, f), 'dias_mejoras', public.mis_mejoras_dias());
   lim := public.tienda_limites(p_emp, f);
-  extra_id := case when public.mis_mejora('ventana') is not null then public.tienda_vitrina_extra(f) end;
   cupon := not coalesce((lim ->> 'regalo')::boolean, false) and exists (select 1 from public.com_activas(p_emp, f) x where x.efecto = 'cupon');
   res := jsonb_build_object(
     'juega', true, 'activo', true, 'fecha', f, 'tipo_dia', public.mis_tipo_dia(f),
@@ -1675,8 +1728,7 @@ begin
                   'bloqueo', public.tienda_bloqueo(t.id, f, lim, est),
                   'abre', case when t.ventana = 'premium' then public.mis_mejora('premium') when v.extra then public.mis_mejora('ventana') end)
                 order by case t.ventana when 'fija' then 0 when 'rota' then 1 else 2 end, v.extra, t.orden, t.nombre)
-                from (select x.item_id, false as extra from public.tienda_vitrina(f) x
-                      union all select extra_id, true where extra_id is not null) v
+                from public.tienda_hoy(f) v
                 join public.tienda_items t on t.id = v.item_id), '[]'::jsonb),
     'cupon', cupon,
     'regalo', coalesce((lim ->> 'regalo')::boolean, false),
@@ -1695,7 +1747,10 @@ begin
     'campeona', (select jsonb_build_object('mes', t.mes, 'nombre', t.nombre) from public.mis_top_premios t
                  where t.mes = (date_trunc('month', f) - interval '1 month')::date and t.puesto = 1 order by t.nombre limit 1),
     'juegos', jsonb_build_object('activo', coalesce((aj ->> 'juegos')::boolean, true)),
-    'logros', lg);
+    -- Comandas propias abiertas: con «sin_mesas», los juegos, la mochila y el libro esperan a que las termine
+    'mesas_abiertas', public.mis_mesas_abiertas(p_emp), 'sin_mesas', public.mis_sin_mesas(),
+    'logros', lg,
+    'drops', dr);
   perform set_config('ichiraku.mis_cache', '', true); perform set_config('ichiraku.mis_medidas', '', true);
   perform set_config('ichiraku.mis_memo', '', true);
   return res;
@@ -1725,9 +1780,8 @@ begin
   if not public.mis_juega(p_emp) then raise exception 'La tienda es para las meseras y cajeras'; end if;
   select * into it from public.tienda_items where id = p_item and activo;
   if it.id is null then raise exception 'Ese premio ya no está en la tienda'; end if;
-  if not exists (select 1 from public.tienda_vitrina(f) v where v.item_id = it.id)
-     and not (public.mis_mejora('ventana') is not null and it.id = public.tienda_vitrina_extra(f)) then
-    raise exception 'Ese premio no está en la máquina esta semana'; end if;
+  if not exists (select 1 from public.tienda_hoy(f) v where v.item_id = it.id) then
+    raise exception 'Ese premio no está hoy en la máquina: mañana salen otros'; end if;
   -- Primero el de sus puntos (la tienda y los comodines los gastan de a uno), después uno para todas: las unidades de la
   -- semana y el tope del mes son de todas
   perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
@@ -1787,7 +1841,7 @@ begin
   if b = 'semana' then raise exception 'Ya compraste % cartas esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Esta carta es una por semana: vuelve el lunes'; end if;
   if b = 'activo' then raise exception 'Ya tienes esta carta activa'; end if;
-  if b = 'activos' then raise exception 'Ya tienes % cartas activas: espera a que se acabe una', public.com_reglas() ->> 'activos'; end if;
+  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un objeto o espera a que se acabe uno', public.com_espacios(niv); end if;
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
@@ -1814,7 +1868,8 @@ begin
     dat := jsonb_build_object('nivel', nv);
   end if;
   -- Cuándo vale
-  if k.efecto in ('x2_todo', 'x2_dificil', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil', 'cupon', 'trebol') then v_hasta := f + coalesce(k.dias, 1) - 1;
+  if k.efecto in ('x2_todo', 'x2_dificil', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil', 'cupon', 'trebol',
+                  'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol') then v_hasta := f + coalesce(k.dias, 1) - 1;
   elsif k.efecto in ('x3_proxima', 'ficha_dorada', 'carta') then v_hasta := f + 6;
   elsif k.efecto = 'x2_finde' then
     v_desde := case when dow >= 6 then f else f + (6 - dow) end;
@@ -1913,6 +1968,11 @@ declare aj jsonb := public.mis_ajustes();
 begin
   if not public.mis_juega(p_emp) then raise exception 'Los juegos son para las meseras y cajeras'; end if;
   if not coalesce((aj ->> 'juegos')::boolean, true) then raise exception 'Los juegos están apagados por hoy'; end if;
+  -- Solo sin mesas propias abiertas (drops, Edgar 9/12): el 44 % de las jugadas pasaba con una mesa abierta
+  if public.mis_sin_mesas() and public.mis_mesas_abiertas(p_emp) > 0 then
+    raise exception 'Termina tus mesas y vuelve: te % % abierta%', case when public.mis_mesas_abiertas(p_emp) = 1 then 'queda' else 'quedan' end,
+      public.mis_mesas_abiertas(p_emp), case when public.mis_mesas_abiertas(p_emp) = 1 then '' else 's' end;
+  end if;
   perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- dos jugadas a la vez no gastan el mismo punto
   if public.mis_saldo(p_emp) < 1 then raise exception 'No tienes puntos para jugar: cada jugada cuesta 1 punto y las misiones te dan más'; end if;
   insert into public.mis_puntos (employee_id, delta, motivo) values (p_emp, -1, 'jugada:' || p_juego);
@@ -2208,7 +2268,13 @@ begin
   v := public.mis_ajustes() || (coalesce(p_ajustes, '{}'::jsonb) - array(select k from jsonb_object_keys(coalesce(p_ajustes, '{}'::jsonb)) k
                                                                           where k not in ('activo', 'juegos', 'tope_juegos', 'plato_semana', 'tope_mes_usd',
                                                                                           'canjes_dia', 'grande_puntos', 'grandes_semana', 'rota_ventanas',
-                                                                                          'rota_por_semana', 'premium_nivel', 'comodines', 'mejoras')));
+                                                                                          'rota_por_semana', 'premium_nivel', 'comodines', 'mejoras',
+                                                                                          'sin_mesas', 'tienda_por_dia')));
+  -- (drops, 9/12) «sin_mesas»: juegos, mochila y libro solo sin comandas propias abiertas; «tienda_por_dia»: premios por día
+  if coalesce(jsonb_typeof(v -> 'sin_mesas'), 'boolean') <> 'boolean' then
+    raise exception 'Revisa los ajustes: «sin_mesas» va como sí o no (true o false)'; end if;
+  if coalesce(v ->> 'tienda_por_dia', '3') !~ '^\d{1,2}$' then
+    raise exception 'Revisa los ajustes: «tienda_por_dia» va como un número de 0 a 99 (0 = todos los de la semana)'; end if;
   if coalesce(jsonb_typeof(v -> 'activo'), 'boolean') <> 'boolean' or coalesce(jsonb_typeof(v -> 'juegos'), 'boolean') <> 'boolean' then
     raise exception 'Revisa los ajustes: «activo» y «juegos» van como sí o no (true o false)'; end if;
   if coalesce(jsonb_typeof(v -> 'plato_semana'), 'string') not in ('string', 'null') then
@@ -2314,7 +2380,9 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta(),
   public.mis_params_dia(jsonb, date), public.mis_texto_dia(text, jsonb, date),
   public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int),
-  public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb)
+  public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb),
+  public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_movible(text), public.com_espacios(int),
+  public.tienda_hoy(date)
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)

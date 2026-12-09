@@ -51,11 +51,11 @@ create or replace function prueba.lg_tiene(p_emp bigint, p_n int) returns boolea
   select exists (select 1 from public.log_ganados where employee_id = p_emp and logro_id = p_n) $$;
 
 -- ---------------------------------------------------------------- 1) El catálogo: la lista aprobada
-select prueba.ok((select count(*) from public.log_catalogo) = 101 and (select count(*) from public.log_catalogo where not pausa) = 97
+select prueba.ok((select count(*) from public.log_catalogo) = 106 and (select count(*) from public.log_catalogo where not pausa) = 102
   and (select array_agg(id order by id) from public.log_catalogo where pausa) = array[101, 102, 103, 104]
   and (select array_agg(id order by id) from public.log_catalogo where not pausa)
-      = (select array_agg(g order by g) from generate_series(1, 100) g where g not in (8, 9, 61)),
-  'catálogo: 97 activos (1 a 100 sin el 8, el 9 ni el 61) y los 4 de puntualidad (101 a 104) en pausa');
+      = (select array_agg(g order by g) from generate_series(1, 109) g where g not in (8, 9, 61, 101, 102, 103, 104)),
+  'catálogo: 97 activos (1 a 100 sin el 8, el 9 ni el 61), los 5 de drops (105 a 109, 9/12) y los 4 de puntualidad (101 a 104) en pausa');
 select prueba.ok(not exists (select 1 from public.log_catalogo where puntos is distinct from public.log_puntos(rareza))
   and (select array_agg(distinct puntos order by puntos) from public.log_catalogo) = array[1, 2, 3, 5]
   and public.log_puntos('comun') = 1 and public.log_puntos('poco') = 2 and public.log_puntos('raro') = 3 and public.log_puntos('legendario') = 5,
@@ -70,11 +70,11 @@ select prueba.ok((select (value ->> 'desde')::timestamptz from public.pos_kv whe
   and public.log_desde() = :'desde'::timestamptz, 'el inicio de los logros está guardado en pos_kv');
 
 -- ---------------------------------------------------------------- 2) Todo logro activo se puede medir
--- Cada uno de los 97 (menos «Sala de trofeos», que cuenta los demás) sale medido para una maid o para la cajera, sin fallas
+-- Cada uno de los 102 (menos «Sala de trofeos», que cuenta los demás) sale medido para una maid o para la cajera, sin fallas
 select prueba.ok((select count(*) from (select jsonb_object_keys(public.log_medir(:mei)) k union select jsonb_object_keys(public.log_medir(:sol))) z
-                   where z.k ~ '^\d+$') = 96
+                   where z.k ~ '^\d+$') = 101
   and not exists (select 1 from (select jsonb_object_keys(public.log_medir(:mei)) k union select jsonb_object_keys(public.log_medir(:sol))) z where z.k like '\_%'),
-  'los 96 logros activos que se miden (todos menos «Sala de trofeos») salen medidos, sin fallas');
+  'los 101 logros activos que se miden (todos menos «Sala de trofeos», con los 5 de drops) salen medidos, sin fallas');
 select prueba.ok((public.log_medir(:mei) ? '21') and not (public.log_medir(:mei) ? '29') and (public.log_medir(:sol) ? '29') and not (public.log_medir(:sol) ? '21')
   and not (public.log_medir(:mei) ? '101'),
   'cada grupo mide lo suyo: «Mano amiga» es de las meseras y «Diez cierres» de las cajeras; los de pausa no se miden');
@@ -240,12 +240,12 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 select public.log_lista(:nami, '7102') as lista, public.mis_estado(:nami, '7102') as est, public.log_lista(:sol, '7103') as lista_caja \gset
 reset role;
-select prueba.ok((:'lista'::jsonb ->> 'total')::int = 87 and (:'lista_caja'::jsonb ->> 'total')::int = 89
-  and jsonb_array_length(:'lista'::jsonb -> 'lista') = 87
+select prueba.ok((:'lista'::jsonb ->> 'total')::int = 92 and (:'lista_caja'::jsonb ->> 'total')::int = 94
+  and jsonb_array_length(:'lista'::jsonb -> 'lista') = 92
   and not exists (select 1 from jsonb_array_elements(:'lista'::jsonb -> 'lista') x where (x ->> 'n')::int in (29, 62, 101, 102, 103, 104))
   and exists (select 1 from jsonb_array_elements(:'lista_caja'::jsonb -> 'lista') x where (x ->> 'n')::int = 29)
   and not exists (select 1 from jsonb_array_elements(:'lista_caja'::jsonb -> 'lista') x where (x ->> 'n')::int in (21, 91, 101)),
-  'la maid ve sus 87 (sin los de caja ni los de pausa) y la cajera sus 89 (sin los de meseras)');
+  'la maid ve sus 92 (sin los de caja ni los de pausa; con los 5 de drops) y la cajera sus 94 (sin los de meseras)');
 -- Un misterioso sin ganar: «???» y su pista; nada de lo que pide
 select prueba.ok((select x ->> 'nombre' is null and x ->> 'texto' is null and x ->> 'pista' = 'Lo dulce también suma.' and not (x ? 'meta') and not (x ? 'actual')
                   from jsonb_array_elements(:'lista'::jsonb -> 'lista') x where (x ->> 'n')::int = 5)
@@ -260,7 +260,7 @@ select prueba.ok((select (x ->> 'ganado')::boolean and x ->> 'nombre' = 'Giro do
        from jsonb_array_elements(:'lista'::jsonb -> 'lista') x where (x ->> 'n')::int = 50),
   'un misterioso ganado revela su nombre y lo que pedía (con la fecha); uno visible muestra cuánto lleva (9 de 25 misiones)');
 select prueba.ok((:'est'::jsonb -> 'logros' ->> 'ganados')::int = (select count(*) from public.log_ganados where employee_id = :nami)
-  and (:'est'::jsonb -> 'logros' ->> 'total')::int = 87
+  and (:'est'::jsonb -> 'logros' ->> 'total')::int = 92
   and jsonb_array_length(:'est'::jsonb -> 'logros' -> 'nuevos') = (select count(*) from public.log_ganados where employee_id = :nami)
   and (select (x ->> 'puntos')::int = 2 and x ->> 'rareza' = 'poco' from jsonb_array_elements(:'est'::jsonb -> 'logros' -> 'nuevos') x where (x ->> 'n')::int = 55)
   and (select (r ->> 'logros')::int from jsonb_array_elements(:'est'::jsonb -> 'ranking') r where (r ->> 'yo')::boolean)

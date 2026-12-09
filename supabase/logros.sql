@@ -175,7 +175,13 @@ insert into public.log_catalogo (id, nombre, rareza, puntos, condicion, pista, m
   (101, 'A tiempo', 'comun', 1, 'Llega a tiempo en 15 turnos.', '', false, 'todas', true, 'asistencia', '{"n": 15, "que": "a_tiempo"}'),
   (102, 'Recarga completa', 'comun', 1, 'Marca la salida y el regreso de tu descanso en 15 turnos.', 'Hasta las heroínas recargan energía.', true, 'todas', true, 'asistencia', '{"n": 15, "que": "descanso"}'),
   (103, 'Tren bala', 'poco', 2, '40 turnos seguidos sin llegar tarde.', '', false, 'todas', true, 'asistencia', '{"n": 40, "que": "racha_puntual"}'),
-  (104, 'Trimestre puntual', 'raro', 3, '3 meses seguidos sin llegar tarde ni faltar (mínimo 18 turnos cada mes).', '', false, 'todas', true, 'asistencia', '{"meses": 3, "minimo": 18, "que": "trimestre"}')
+  (104, 'Trimestre puntual', 'raro', 3, '3 meses seguidos sin llegar tarde ni faltar (mínimo 18 turnos cada mes).', '', false, 'todas', true, 'asistencia', '{"meses": 3, "minimo": 18, "que": "trimestre"}'),
+  -- Drops de las mesas (Edgar, 9/12; drops.sql)
+  (105, 'Primera receta', 'comun', 1, 'Cocina tu primera receta del libro.', '', false, 'todas', false, 'drp_cocinadas', '{"n": 1}'),
+  (106, 'Libro completo', 'raro', 3, 'Completa el libro de recetas: todas sus páginas.', '', false, 'todas', false, 'drp_libro', '{}'),
+  (107, 'Primer pack', 'comun', 1, 'Abre tu primer pack de cartas.', '', false, 'todas', false, 'drp_packs', '{"n": 1}'),
+  (108, 'Primer raro', 'poco', 2, 'Consigue tu primer ingrediente raro (o legendario).', '', false, 'todas', false, 'drp_rareza', '{"n": 1, "rarezas": ["raro", "leg"]}'),
+  (109, 'Cien drops', 'poco', 2, 'Recibe 100 cartas de tus mesas y cofres.', '', false, 'todas', false, 'drp_cartas', '{"n": 100}')
 
 on conflict (id) do update set nombre = excluded.nombre, rareza = excluded.rareza, puntos = excluded.puntos, condicion = excluded.condicion,
   pista = excluded.pista, misterioso = excluded.misterioso, para = excluded.para, pausa = excluded.pausa, tipo = excluded.tipo,
@@ -662,6 +668,36 @@ begin
         from c where c.tipo = 'meta_seguidos') z;
       v_res := v_res || v_parte;
     exception when others then v_res := v_res || jsonb_build_object('_falla_turnos', sqlerrm);
+    end;
+  end if;
+
+  -- 10) Drops (drops.sql): recetas cocinadas, el libro completo, packs abiertos, el primer raro y las cartas recibidas
+  if v_tipos && array['drp_cocinadas', 'drp_libro', 'drp_packs', 'drp_rareza', 'drp_cartas'] then
+    begin
+      with c as materialized (select p.id, p.tipo, p.params, coalesce((p.params ->> 'n')::numeric, 1) as n,
+                                     array(select jsonb_array_elements_text(coalesce(p.params -> 'rarezas', '[]'::jsonb))) as rarezas
+                              from public.log_pendientes(p_emp) p),
+           k as materialized (select x.item_id, x.origen, i.tipo, i.rareza from public.drp_cartas x join public.drp_items i on i.id = x.item_id
+                              where x.employee_id = p_emp and x.at >= v_desde and x.estado <> 'anulada')
+      select coalesce(jsonb_object_agg(z.id, z.par), '{}'::jsonb) into v_parte from (
+        select c.id, jsonb_build_array((select count(*) from k where k.origen = 'cocina'), c.n) as par from c where c.tipo = 'drp_cocinadas'
+        union all
+        select c.id, jsonb_build_array((select count(*) from public.drp_libro l join public.drp_recetas r on r.id = l.receta_id and r.activa
+                                        where l.employee_id = p_emp),
+                                       greatest((select count(*) from public.drp_recetas r where r.activa), 1))
+        from c where c.tipo = 'drp_libro'
+        union all
+        -- packs abiertos: sus cartas salen con origen «pack» (se cuentan los packs, no las cartas)
+        select c.id, jsonb_build_array((select count(distinct x.datos ->> 'pack') from public.drp_cartas x
+                                        where x.employee_id = p_emp and x.origen = 'pack' and x.at >= v_desde), c.n)
+        from c where c.tipo = 'drp_packs'
+        union all
+        select c.id, jsonb_build_array((select count(*) from k where k.tipo = 'ingrediente' and k.rareza = any (c.rarezas)), c.n)
+        from c where c.tipo = 'drp_rareza'
+        union all
+        select c.id, jsonb_build_array((select count(*) from k where k.origen in ('mesa', 'cinco', 'cofre')), c.n) from c where c.tipo = 'drp_cartas') z;
+      v_res := v_res || v_parte;
+    exception when others then v_res := v_res || jsonb_build_object('_falla_drops', sqlerrm);
     end;
   end if;
   return v_res;
