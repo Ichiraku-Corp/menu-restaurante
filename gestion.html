@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-UQsZBGm0QUUP0EfYj6jOoAVGzpDsTtMN/YAMOMO7aio='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zKqZgF3sxP9M6Bmycn9e2f9MTN94Ulgs7tXIq9dFf34='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -374,6 +374,17 @@
   .kpi.main { background:repeating-linear-gradient(-45deg, rgba(255,255,255,.16) 0 10px, transparent 10px 20px), var(--accent-txt); }
   button.primary, .opfil button.on, #plTagQuick button.on { background:var(--accent-txt); }
   .opfil button.on, #plTagQuick button.on { border-color:var(--accent-txt); }
+  /* Equipo › Misiones › Drops: el color de cada rareza, como en la tablet (blanco, verde, rojo y morado) */
+  .drp-r { display:inline-block; font-weight:800; font-size:12.5px; line-height:1.3; padding:2px 8px; border-radius:7px; border:1.5px solid #1B2D6B; background:#fff; color:#1B2D6B; white-space:nowrap; }
+  .drp-r.r-poco { background:#2E9E5B; border-color:#2E9E5B; color:#fff; }
+  .drp-r.r-raro { background:#E03A3A; border-color:#E03A3A; color:#fff; }
+  .drp-r.r-leg { background:#7B3FD0; border-color:#7B3FD0; color:#fff; }
+  .drp-r.a-neon { box-shadow:0 0 0 2px #2FB2E8, 0 0 7px #EA5BA6; }
+  .drp-r.a-dorado { background:linear-gradient(140deg,#FFF6CF,#FFD95A 50%,#F5B800); border-color:#B07D00; color:#4A3600; }
+  .drp-r.a-especial { background:linear-gradient(90deg,#FF4D6D,#FFC928,#2FB2E8,#7B3FD0); border-color:#7B3FD0; color:#fff; }
+  .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:0 12px; }
+  @media (max-width:560px) { .grid3 { grid-template-columns:1fr 1fr; } }
+  #drpPrecios input { max-width:120px; }
 </style>
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
@@ -439,6 +450,7 @@
       <button data-tab="servicio">Servicio y bonos</button>
       <button data-tab="cuentas">Cuentas</button>
       <button data-tab="avisos">Avisos</button>
+      <button data-tab="misiones">Misiones</button>
       <button data-tab="clientes">Clientes</button>
       <button data-tab="opiniones">Opiniones</button>
       <button data-tab="whatsapp">WhatsApp</button>
@@ -620,6 +632,84 @@
         </div>
       </div>
       <div class="card"><h2>Avisos publicados</h2><div id="annList"><p class="muted">Cargando…</p></div></div>
+    </section>
+
+    <!-- Equipo › Misiones: los drops de las mesas (supabase/drops.sql) -->
+    <section data-panel="misiones" hidden>
+      <div class="card hidden" id="drpSetup"><p class="muted" style="margin:0">Para usar esta sección hay que ejecutar <code>supabase/drops.sql</code>.</p></div>
+      <div id="drpMain">
+        <div class="card">
+          <div class="row between"><h2 style="margin:0">Drops de las mesas</h2>
+            <label style="margin:0">Desde <select id="drpDesde" style="width:auto"><option value="lunes">el lunes</option><option value="14">hace 14 días</option><option value="mes">el día 1 del mes</option></select></label></div>
+          <p class="muted">Lo que soltaron las mesas de cada maid, lo que cocinó y el botín que vendió (esos puntos se gastan en la expendedora). <span id="drpDesdeTxt"></span></p>
+          <div class="kpis" id="drpKpis"></div>
+          <div class="scroll" id="drpMaids" style="margin-top:12px"><p class="muted">Cargando…</p></div>
+        </div>
+        <div class="card">
+          <h2>Lo más raro</h2>
+          <p class="muted">Raros, legendarios, packs, páginas del libro y cartas neón, doradas o especiales, con la comanda que los dio.</p>
+          <div class="scroll" id="drpUltimos"></div>
+        </div>
+        <div class="card" id="drpAjustes">
+          <h2>Probabilidades y topes</h2>
+          <p class="muted">Valen para todas las maids desde que se guardan. Conviene revisarlos con los datos reales a las dos semanas.</p>
+          <label class="row" style="color:var(--text);font-size:15px"><input type="checkbox" id="drpActivo"> Drops encendidos (apagados, las mesas no sueltan nada y la mochila espera)</label>
+          <h3>Al cobrar una mesa</h3>
+          <div class="grid2">
+            <div><label for="drpBase">Cada tirada suelta algo (% de las veces)</label><input id="drpBase" type="number" step="0.1" min="0" max="100" inputmode="decimal"></div>
+            <div><label for="drpTopeSuerte">Con toda la suerte junta, hasta (%)</label><input id="drpTopeSuerte" type="number" step="0.1" min="0" max="100" inputmode="decimal">
+              <div class="muted">La suerte sube con la misión del día y con los objetos del bolso.</div></div>
+            <div><label for="drpBono">Suerte de la misión (+%)</label><input id="drpBono" type="number" step="1" min="0" max="500" inputmode="decimal">
+              <div class="muted">Las mesas que piden el producto de la misión y los cofres de las misiones medias.</div></div>
+            <div><label for="drpMinimo">La mesa tira desde (Ref)</label><input id="drpMinimo" type="number" step="1" min="0" max="1000" inputmode="decimal"></div>
+            <div><label for="drpCada">1 tirada más por cada (Ref)</label><input id="drpCada" type="number" step="1" min="1" max="1000" inputmode="decimal"></div>
+            <div><label for="drpMaxMonto">Tiradas por el monto, hasta</label><input id="drpMaxMonto" type="number" step="1" min="0" max="20" inputmode="numeric">
+              <div class="muted">Aparte suman 1 la comanda completa y 1 las 5 estrellas del cliente.</div></div>
+            <div><label for="drpTopeDia">Tiradas por día de cada maid, hasta</label><input id="drpTopeDia" type="number" step="1" min="0" max="200" inputmode="numeric"></div>
+            <div><label for="drpCinco">Las 5 estrellas cuentan hasta (días después)</label><input id="drpCinco" type="number" step="1" min="0" max="30" inputmode="numeric"></div>
+          </div>
+          <h3>Qué sale en cada drop (%)</h3>
+          <div class="grid3">
+            <div><label for="drpDist_comun">Común</label><input id="drpDist_comun" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
+            <div><label for="drpDist_poco">Poco común</label><input id="drpDist_poco" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
+            <div><label for="drpDist_pack">Pack</label><input id="drpDist_pack" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
+            <div><label for="drpDist_pagina">Página del libro</label><input id="drpDist_pagina" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
+            <div><label for="drpDist_raro">Raro</label><input id="drpDist_raro" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
+            <div><label for="drpDist_leg">Legendario</label><input id="drpDist_leg" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
+          </div>
+          <p class="muted" id="drpDistSuma" aria-live="polite"></p>
+          <h3>Cartas neón, doradas y especiales: 1 de cada…</h3>
+          <div class="grid3">
+            <div><label for="drpNeon">Neón (tapa cualquier ingrediente)</label><input id="drpNeon" type="number" step="1" min="1" max="100000" inputmode="numeric"></div>
+            <div><label for="drpDorado">Dorado (el plato vale el triple)</label><input id="drpDorado" type="number" step="1" min="1" max="100000" inputmode="numeric"></div>
+            <div><label for="drpEspecial">Especial (se vuelve legendario)</label><input id="drpEspecial" type="number" step="1" min="1" max="100000" inputmode="numeric"></div>
+          </div>
+          <h3>Packs que sueltan las mesas</h3>
+          <p class="muted" style="margin:0">Son proporciones: 90, 6, 3 y 1 quiere decir que de cada 100 packs, 90 son de la zona de la mesa.</p>
+          <div class="grid2">
+            <div><label for="drpPack_zona">De la zona</label><input id="drpPack_zona" type="number" step="1" min="0" max="1000" inputmode="numeric"></div>
+            <div><label for="drpPack_chef">Del Chef (trae páginas)</label><input id="drpPack_chef" type="number" step="1" min="0" max="1000" inputmode="numeric"></div>
+            <div><label for="drpPack_brillante">Brillante</label><input id="drpPack_brillante" type="number" step="1" min="0" max="1000" inputmode="numeric"></div>
+            <div><label for="drpPack_legendario">Legendario</label><input id="drpPack_legendario" type="number" step="1" min="0" max="1000" inputmode="numeric"></div>
+            <div><label for="drpCofre">Cofres de misión: 1 de cada … trae un pack</label><input id="drpCofre" type="number" step="1" min="1" max="1000" inputmode="numeric"></div>
+          </div>
+          <h3>Venta y expendedora</h3>
+          <div class="grid2">
+            <div><label for="drpTopeSemana">Botín que vende cada maid por semana, hasta (puntos)</label><input id="drpTopeSemana" type="number" step="1" min="0" max="1000" inputmode="numeric">
+              <div class="muted">La venta que pasa el tope se hace igual y esa maid ya no vende más hasta el lunes.</div></div>
+            <div><label for="drpFactor">El plato cocinado vale (× lo que valen sus cartas)</label><input id="drpFactor" type="number" step="0.1" min="1" max="5" inputmode="decimal"></div>
+            <div><label for="drpPorFila">Packs en la máquina cada día</label><input id="drpPorFila" type="number" step="1" min="0" max="6" inputmode="numeric"></div>
+          </div>
+          <p style="margin-top:14px"><button type="button" class="primary" id="drpGuardar">Guardar probabilidades y topes</button></p>
+        </div>
+        <div class="card">
+          <h2>Precios</h2>
+          <p class="muted">Lo que vale cada carta al venderla y lo que cuesta en la expendedora. Los ingredientes valen lo mismo dentro de su rareza; al venderla también se puede escribir 1/3 o 2 1/3.
+            Las páginas y los platos no cambian aquí: valen según su receta.</p>
+          <div class="scroll" id="drpPrecios"></div>
+          <p style="margin-top:14px"><button type="button" class="primary" id="drpPreciosGuardar">Guardar precios</button></p>
+        </div>
+      </div>
     </section>
 
     <section data-panel="servicio" hidden>
@@ -1821,11 +1911,137 @@
       .then(function () { toast("Ajustes de opiniones guardados"); return refresh(); }).then(loadOpiniones).catch(fail);
   });
 
+  // ---------------------------------------------------------------- Equipo › Misiones: los drops de las mesas (drops.sql)
+  // El resumen por maid desde el lunes (o 14 días, o el mes), lo más raro con su comanda, las probabilidades y topes y los precios
+  var DRP = { d: null, lleno: false };
+  var DRP_RAREZA = { comun: "Común", poco: "Poco común", raro: "Raro", leg: "Legendario" }, DRP_DIST = ["comun", "poco", "pack", "pagina", "raro", "leg"];
+  var DRP_ACABADO = { neon: "neón", dorado: "dorado", especial: "especial" }, DRP_PACKS = ["zona", "chef", "brillante", "legendario"];
+  var DRP_ORIGEN = { mesa: "Mesa", cinco: "5 estrellas", cofre: "Cofre de misión" }, DRP_ESTADO = { mochila: "En la mochila", vendida: "Vendida", usada: "Usada", anulada: "Anulada" };
+  // Puntos en tercios: 7 → «2 1/3»; y al revés, lo que se escribe («1/3», «2 1/3», «5» o «0,33») → tercios
+  function drpPts(t) { t = Math.round(num(t)); var e = Math.floor(t / 3), r = t % 3; return (e || !r ? String(e) : "") + (r ? (e ? " " : "") + r + "/3" : ""); }
+  function drpLeePts(s) {
+    s = String(s == null ? "" : s).trim().replace(",", ".");
+    var m = s.match(/^(\d+)?\s*(?:(\d)\/3)?$/);
+    if (m && (m[1] || m[2])) return num(m[1] || 0) * 3 + num(m[2] || 0);
+    var n = parseFloat(s); return isFinite(n) ? Math.round(n * 3) : NaN;
+  }
+  function drpDesdeFecha() {
+    var v = $("drpDesde").value, h = hoyCcs();
+    if (v === "mes") return h.slice(0, 8) + "01";
+    if (v === "14") { var d = new Date(h + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 13); return d.toISOString().slice(0, 10); }
+    return null;   // el lunes de esta semana (lo decide la base)
+  }
+  function loadDrops() {
+    if (!mfaOk) return;
+    return sb.rpc("gestion_drops", { p_desde: drpDesdeFecha() }).then(function (r) {
+      var falta = !!r.error && /Could not find the function|does not exist/i.test(r.error.message || "");
+      show("drpSetup", falta); show("drpMain", !falta);
+      if (falta) return;
+      if (r.error) throw r.error;
+      DRP.d = r.data || {}; drawDrops();
+    }).catch(fail);
+  }
+  function drawDrops() {
+    var d = DRP.d || {}, a = d.ajustes || {}, ms = d.maids || [], tope = num(a.tope_semana) * 3;
+    var s = function (k) { return ms.reduce(function (x, m) { return x + num(m[k]); }, 0); };
+    var fc = d.desde ? fechaCorta(d.desde) : "";
+    $("drpDesdeTxt").textContent = (fc ? "Desde el " + fc + (/\.$/.test(fc) ? "" : ".") : "") + (a.activo === false ? " Los drops están apagados." : "");
+    $("drpKpis").innerHTML =
+      '<div class="kpi"><span>Tiradas</span><b>' + nf0.format(s("tiradas")) + "</b></div>" +
+      '<div class="kpi"><span>Drops</span><b>' + nf0.format(s("drops")) + "</b><span>cartas que soltaron</span></div>" +
+      '<div class="kpi"><span>Raros y legendarios</span><b>' + nf0.format(s("raros") + s("legendarios")) + "</b><span>" + nf0.format(s("legendarios")) + (s("legendarios") === 1 ? " legendario" : " legendarios") + "</span></div>" +
+      '<div class="kpi"><span>Recetas cocinadas</span><b>' + nf0.format(s("cocinadas")) + "</b></div>" +
+      '<div class="kpi"><span>Botín vendido</span><b>' + nf0.format(s("vendido")) + " pts</b><span>gastaron " + nf0.format(s("gastado")) + " pts en la máquina</span></div>";
+    $("drpMaids").innerHTML = ms.length ? '<table class="tbl"><thead><tr><th>Maid</th><th class="n">Tiradas</th><th class="n">Drops</th><th class="n">Raros</th>' +
+      '<th class="n">Legend.</th><th class="n">Packs</th><th class="n">Cocinó</th><th class="n">Vendió</th><th class="n">Esta semana</th><th class="n">Gastó</th>' +
+      '<th class="n">Mochila</th><th class="n">Libro</th></tr></thead><tbody>' + ms.map(function (m) {
+        var sem = num(m.semana), lleno = tope > 0 && sem >= tope;
+        return "<tr><td>" + esc(m.nombre) + '</td><td class="n">' + num(m.tiradas) + '</td><td class="n">' + num(m.drops) + '</td><td class="n">' + num(m.raros) +
+          '</td><td class="n">' + num(m.legendarios) + '</td><td class="n">' + num(m.packs) + '</td><td class="n">' + num(m.cocinadas) + '</td><td class="n">' + num(m.vendido) +
+          ' pts</td><td class="n"' + (lleno ? ' title="Llegó al tope: vuelve a vender el lunes"' : "") + ">" + drpPts(sem) + " de " + num(a.tope_semana) + (lleno ? " ✓" : "") +
+          '</td><td class="n">' + num(m.gastado) + ' pts</td><td class="n">' + num(m.mochila) + '</td><td class="n">' + num(m.libro) + " de " + num(d.recetas || 6) + "</td></tr>";
+      }).join("") + "</tbody></table>" : '<div class="empty">Ninguna maid juega las misiones todavía.</div>';
+    var u = d.ultimos || [];
+    $("drpUltimos").innerHTML = u.length ? '<table class="tbl"><thead><tr><th>Cuándo</th><th>Maid</th><th>Carta</th><th>De dónde</th><th>Ahora</th></tr></thead><tbody>' +
+      u.map(function (x) {
+        var nom = x.tipo === "receta" ? "Página: " + String(x.nombre || "").replace(/^Receta:\s*/, "") : x.nombre;
+        return "<tr><td>" + esc(new Date(x.at).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })) +
+          "</td><td>" + esc(x.quien) + '</td><td><span class="drp-r r-' + esc(DRP_RAREZA[x.rareza] ? x.rareza : "comun") + (DRP_ACABADO[x.acabado] ? " a-" + x.acabado : "") + '">' +
+          esc(nom + (DRP_ACABADO[x.acabado] ? " · " + DRP_ACABADO[x.acabado] : "")) + "</span></td><td>" + esc((DRP_ORIGEN[x.origen] || x.origen) + (x.order_id ? " · comanda " + x.order_id : "")) +
+          "</td><td>" + esc(DRP_ESTADO[x.estado] || x.estado) + "</td></tr>";
+      }).join("") + "</tbody></table>" : '<div class="empty">Todavía nada raro en estos días.</div>';
+    if (!DRP.lleno) { drpLlena(a, d.precios || {}); DRP.lleno = true; }
+  }
+  // Los formularios se llenan al entrar y después de guardar (cambiar «Desde» no borra lo que se está escribiendo)
+  function drpLlena(a, pr) {
+    var pc = function (x) { return Math.round(num(x) * 10000) / 100; };   // 0,2 → 20
+    $("drpActivo").checked = a.activo !== false;
+    $("drpBase").value = pc(a.base); $("drpTopeSuerte").value = pc(a.tope_suerte); $("drpBono").value = pc(a.bono_mision);
+    $("drpMinimo").value = num(a.minimo); $("drpCada").value = num(a.cada); $("drpMaxMonto").value = num(a.max_monto); $("drpTopeDia").value = num(a.tope_tiradas_dia);
+    $("drpCinco").value = num(a.dias_cinco);
+    DRP_DIST.forEach(function (k) { $("drpDist_" + k).value = pc((a.dist || {})[k]); });
+    $("drpNeon").value = num(a.neon); $("drpDorado").value = num(a.dorado); $("drpEspecial").value = num(a.especial);
+    DRP_PACKS.forEach(function (k) { $("drpPack_" + k).value = num((a.pack_mesa || {})[k]); });
+    $("drpCofre").value = num(a.cofre_pack); $("drpTopeSemana").value = num(a.tope_semana); $("drpFactor").value = num(a.factor_plato); $("drpPorFila").value = num(a.tienda_por_fila);
+    drpSuma();
+    var ve = pr.vende || {}, cu = pr.cuesta || {};
+    $("drpPrecios").innerHTML = '<table class="tbl"><thead><tr><th>Ingredientes</th><th>Vale al venderla (pts)</th><th>Cuesta en la máquina (pts)</th></tr></thead><tbody>' +
+      ["comun", "poco", "raro", "leg"].map(function (k) {
+        return '<tr><td><span class="drp-r r-' + k + '">' + DRP_RAREZA[k] + '</span></td><td><input id="drpVende_' + k + '" type="text" inputmode="decimal" value="' +
+          esc(ve[k] != null ? drpPts(ve[k]) : "") + '" aria-label="' + DRP_RAREZA[k] + ': vale al venderla"></td><td><input id="drpCuesta_' + k +
+          '" type="number" min="1" max="1000" step="1" inputmode="numeric" value="' + esc(cu[k] != null ? cu[k] : "") + '" aria-label="' + DRP_RAREZA[k] + ': cuesta en la máquina"></td></tr>';
+      }).join("") + '</tbody></table><table class="tbl" style="margin-top:12px"><thead><tr><th>Pack</th><th>Cuesta en la máquina (pts)</th></tr></thead><tbody>' +
+      (pr.packs || []).map(function (x) {
+        return "<tr><td>" + esc(x.nombre) + '</td><td><input data-drppack="' + esc(x.id) + '" type="number" min="1" max="1000" step="1" inputmode="numeric" value="' +
+          esc(x.precio != null ? x.precio : "") + '" aria-label="' + esc(x.nombre) + ': cuesta en la máquina"></td></tr>';
+      }).join("") + "</tbody></table>";
+  }
+  // Lo que sale tiene que sumar 100 %; abajo, cuánto es eso por tirada (1 en 500, 1 en 1.000…)
+  function drpSuma() {
+    var t = 0, b = num($("drpBase").value) / 100, uno = function (p) { return p > 0 ? "1 en " + nf0.format(Math.round(1 / p)) : "nunca"; };
+    var d = function (k) { return num($("drpDist_" + k).value) / 100 * b; };
+    DRP_DIST.forEach(function (k) { t += num($("drpDist_" + k).value); });
+    $("drpDistSuma").innerHTML = (Math.abs(t - 100) <= 0.1 ? "Suman 100 %." : '<b style="color:var(--danger)">Suman ' + nf1.format(t) + " %: tienen que sumar 100.</b>") +
+      " Por tirada: algo " + nf1.format(b * 100) + " % · pack " + uno(d("pack")) + " · página " + uno(d("pagina")) + " · raro " + uno(d("raro")) + " · legendario " + uno(d("leg")) + ".";
+  }
+  $("drpAjustes").addEventListener("input", function (e) { if (/^drp(Dist_|Base$)/.test(e.target.id || "")) drpSuma(); });
+  $("drpDesde").addEventListener("change", loadDrops);
+  $("drpGuardar").addEventListener("click", function () {
+    var v = function (id) { return num($(id).value); }, fr = function (id) { return Math.round(v(id) * 100) / 10000; };
+    var dist = {}, suma = 0, pm = {};
+    DRP_DIST.forEach(function (k) { dist[k] = Math.round(v("drpDist_" + k) * 1000) / 100000; suma += dist[k]; });
+    if (Math.abs(suma - 1) > 0.001) return toast("Lo que sale en cada drop tiene que sumar 100 % (ahora suma " + nf1.format(suma * 100) + " %)");
+    DRP_PACKS.forEach(function (k) { pm[k] = Math.round(v("drpPack_" + k)); });
+    if (!(pm.zona + pm.chef + pm.brillante + pm.legendario > 0)) return toast("Los packs de las mesas necesitan al menos un número mayor que 0");
+    var p = { activo: $("drpActivo").checked, base: fr("drpBase"), tope_suerte: fr("drpTopeSuerte"), bono_mision: fr("drpBono"), minimo: v("drpMinimo"), cada: v("drpCada"),
+      max_monto: Math.round(v("drpMaxMonto")), tope_tiradas_dia: Math.round(v("drpTopeDia")), dias_cinco: Math.round(v("drpCinco")), dist: dist,
+      neon: Math.round(v("drpNeon")), dorado: Math.round(v("drpDorado")), especial: Math.round(v("drpEspecial")), pack_mesa: pm, cofre_pack: Math.round(v("drpCofre")),
+      tope_semana: Math.round(v("drpTopeSemana")), factor_plato: v("drpFactor"), tienda_por_fila: Math.round(v("drpPorFila")) };
+    if (p.tope_suerte < p.base) return toast("El tope con toda la suerte no puede ser menor que lo que suelta cada tirada");
+    q(sb.rpc("gestion_drops_ajustes", { p_ajustes: p })).then(function (aj) { DRP.d.ajustes = aj; DRP.lleno = false; drawDrops(); toast("Probabilidades y topes guardados"); }).catch(fail);
+  });
+  $("drpPreciosGuardar").addEventListener("click", function () {
+    var vende = {}, cuesta = {}, packs = [], malo = "";
+    ["comun", "poco", "raro", "leg"].forEach(function (k) {
+      var t = drpLeePts($("drpVende_" + k).value), c = Number($("drpCuesta_" + k).value);
+      if (!(t >= 0 && t <= 300)) malo = malo || "Revisa lo que vale al venderla (" + DRP_RAREZA[k].toLowerCase() + "): por ejemplo 1/3, 1 o 5";
+      if (!(c >= 1 && c <= 1000 && c === Math.round(c))) malo = malo || "Revisa lo que cuesta en la máquina (" + DRP_RAREZA[k].toLowerCase() + "): un número entero de 1 a 1000";
+      vende[k] = t; cuesta[k] = c;
+    });
+    document.querySelectorAll("#drpPrecios [data-drppack]").forEach(function (i) {
+      var c = Number(i.value); if (!(c >= 1 && c <= 1000 && c === Math.round(c))) malo = malo || "Revisa el precio de los packs: un número entero de 1 a 1000";
+      packs.push({ id: i.dataset.drppack, precio: c });
+    });
+    if (malo) return toast(malo);
+    q(sb.rpc("gestion_drops_precios", { p_precios: { vende: vende, cuesta: cuesta, packs: packs } }))
+      .then(function (pr) { DRP.d.precios = pr; DRP.lleno = false; drawDrops(); toast("Precios guardados"); }).catch(fail);
+  });
+
   // ---------------------------------------------------------------- Pestañas
   // Cada pestaña pertenece a una sección; la barra de abajo muestra solo las de la sección elegida
   var TAB_SEC = { inicio: "inicio", ventas: "dinero", historico: "dinero", resumen: "dinero", gastos: "dinero",
     platos: "carta", recetas: "carta", promos: "carta", insumos: "cocina", inventario: "cocina", estaciones: "cocina",
-    nomina: "equipo", asistencia: "equipo", servicio: "equipo", cuentas: "equipo", avisos: "equipo",
+    nomina: "equipo", asistencia: "equipo", servicio: "equipo", cuentas: "equipo", avisos: "equipo", misiones: "equipo",
     clientes: "clientes", opiniones: "clientes", whatsapp: "clientes", general: "ajustes", areas: "ajustes", importar: "ajustes" };
   var SEC_LAST = {};
   function syncSecs(tab) {
@@ -1856,6 +2072,7 @@
     if (b.getAttribute("data-tab") === "gastos") loadFacturas();
     if (b.getAttribute("data-tab") === "inventario") loadCompras();
     if (b.getAttribute("data-tab") === "avisos") loadAvisos();
+    if (b.getAttribute("data-tab") === "misiones") loadDrops();
     if (b.getAttribute("data-tab") === "opiniones") loadOpiniones();
     if (b.getAttribute("data-tab") === "servicio") loadMesoneros();
     if (b.getAttribute("data-tab") === "ventas") loadPagos();

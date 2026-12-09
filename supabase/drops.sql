@@ -992,6 +992,7 @@ begin
   t0 := public.mis_turno_ini(d0);
   return jsonb_build_object(
     'ajustes', public.drp_ajustes(), 'precios', public.drp_precios(), 'desde', d0, 'hoy', f,
+    'recetas', (select count(*) from public.drp_recetas),
     'maids', coalesce((select jsonb_agg(z.j order by z.j ->> 'nombre') from (
        select jsonb_build_object('id', e.id, 'nombre', public.pos_emp_name(e.id),
          'tiradas', (select coalesce(sum(t.n), 0) from public.drp_tiradas t where t.employee_id = e.id and t.fecha >= d0),
