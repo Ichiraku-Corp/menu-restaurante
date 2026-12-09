@@ -67,7 +67,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     e.mesas_abiertas = D.mesas; e.sin_mesas = true;
     e.drops = { activo: true, nuevos: D.nuevos.filter(function (x) { return D.avisado.indexOf(x.id) < 0; }), mochila: D.cartas.length,
                 sin_ver: D.cartas.filter(function (c) { return !c.visto; }).length, legendarios: D.legendarios };
-    e.comodines = Object.assign({}, e.comodines, { espacios: 3, ocupados: 2 });
+    // (lo mismo que el bolso de drp_estado: el Gato de la suerte y el Trébol de packs)
+    e.comodines = Object.assign({}, e.comodines, { espacios: 3, ocupados: 2, activos: [
+      { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', efecto: 'drp_suerte', dias: 2, empieza: false, ocupa: true, fuera: false },
+      { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false }] });
     return e; };
   R.drp_estado = function (a) { quien(a); D.pedidos = (D.pedidos || 0) + 1;
     return { juega: true, activo: true, fecha: '2026-12-09', mesas_abiertas: D.mesas, sin_mesas: true, puntos: M.puntos[1],
@@ -249,6 +252,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(vm.filas === "A · Comida | B · Objetos | C · Ingredientes | D · Packs", "la máquina tiene 4 filas de arriba hacia abajo (" + vm.filas + ")");
   ok(vm.cods === "A1,A2,A3,B1,B2,B3,C1,C2,C3,D1,D2,D3", "3 ofertas por fila: A1 a D3 (" + vm.cods + ")");
   ok(vm.bandeja > 5, "abajo, la bandeja con sus cartas para vender (" + vm.bandeja + " pilas)");
+  const rec = await p.textContent("#vmRecibo");
+  ok(/MI BOLSO · 2 DE 3/.test(rec) && /Gato de la suerte/.test(rec) && /Trébol de packs/.test(rec), "el recibo de la máquina dice qué lleva en el bolso (" + rec.replace(/\s+/g, " ").trim() + ")");
   await foto(p, "06-expendedora");
   // Cada oferta, al deslizar el vidrio hasta ella, muestra su nombre y su etiqueta (código y precio) dentro del vidrio y sin que la carta las tape
   const tapadas = await p.evaluate(async () => {
