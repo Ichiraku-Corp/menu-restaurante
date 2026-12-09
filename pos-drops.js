@@ -716,7 +716,7 @@ function drpCocinar(receta) {
       drpDlg("¡Se quemó!", "Se gastaron los ingredientes y no salió nada. Igual cuenta para «Cocina 1 receta».",
         '<div class="dd-quemado"><img src="assets/drops/plato-quemado.png" alt="" draggable="false"><p>Hoy se te quema el <b>' + (Number(r.quema) || 0) +
           " %</b> de lo que cocinas. Baja con la <b>Sartén de chef</b> (en la máquina, 1 de cada 3 días) y con el <b>Gato de la suerte</b> o el <b>Olfato de chef</b> en tu bolso.</p>" +
-          '<span class="dd-q-shibu" aria-hidden="true"><img src="assets/shibu/grandote-03-gafas-riendo.webp" alt="" draggable="false"><b class="dd-jaja">¡JAJAJA!</b></span></div>',
+          '<span class="dd-q-shibu" aria-hidden="true"><img src="assets/shibu/pequeno-10-gafas-riendo.webp" alt="" draggable="false"><b class="dd-jaja">¡JAJAJA!</b></span></div>',
         [{ txt: "Listo", si: true }]);
       if (typeof shibuPronto === "function") shibuPronto();
       return;
