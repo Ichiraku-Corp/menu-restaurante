@@ -45,7 +45,7 @@ var DRP_SVG = {
 function drpSvg(ico) { return '<svg viewBox="0 0 32 32" aria-hidden="true">' + (DRP_SVG[ico] || DRP_SVG.plato) + "</svg>"; }
 // Los ingredientes y la página de receta en pixel art, cada uno con su dibujo (Edgar, 9/12: assets/drops/ing-<id>.png, los
 // dibuja scripts/ingredientes-pixel.py); si llega uno que no tiene dibujo, queda el de antes
-var DRP_PIXEL = ["fideos", "cebollin", "huevo", "maiz", "tocineta", "caldo", "cerdo", "naruto", "caldo-12h", "chashu", "huevo-marinado", "caldo-eterno", "fideos-mano", "cerdo-iberico", "azucar", "fruta", "leche", "te", "relleno-dulce", "masa-taiyaki", "harina-arroz", "matcha", "mora-silvestre", "sakura-eterna", "arroz", "nori", "salsas", "pollo", "verduras", "queso", "empanizado", "camaron", "masa-gyoza", "langostino", "gyoza-artesanal", "arroz-koshihikari", "pagina"];
+var DRP_PIXEL = ["fideos", "cebollin", "huevo", "maiz", "tocineta", "caldo", "cerdo", "naruto", "caldo-12h", "chashu", "huevo-marinado", "caldo-eterno", "fideos-mano", "cerdo-iberico", "azucar", "fruta", "leche", "te", "relleno-dulce", "masa-taiyaki", "harina-arroz", "matcha", "mora-silvestre", "sakura-eterna", "arroz", "nori", "salsas", "pollo", "verduras", "queso", "empanizado", "camaron", "masa-gyoza", "camaron-tempura", "gyoza-artesanal", "arroz-koshihikari", "pagina"];
 function drpPixel(id) {
   return DRP_PIXEL.indexOf(id) >= 0 ? '<img class="dc-px" src="assets/drops/ing-' + esc(id) + '.png" alt="" draggable="false" decoding="async">' : "";
 }
