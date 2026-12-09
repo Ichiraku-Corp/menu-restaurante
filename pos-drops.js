@@ -96,9 +96,11 @@ function drpCarta(c, op) {
     (op.n > 1 ? '<span class="dc-cant">×' + op.n + "</span>" : "") + (op.nuevo ? '<span class="dc-nuevo">NUEVA</span>' : "") + (op.acciones || "") +
     "</" + cierre + ">";
 }
+// El pack es un sobre en pixel art (assets/drops, scripts/packs-pixel.py); su nombre se ve abajo cuando es una carta de la mochila
 function drpPackHtml(item, precio) {
   var cls = String(item || "").replace(/^pack-/, "");
-  return '<span class="drp-pack p-' + esc(cls) + '"><span class="dp-pt">PACK</span><b>' + esc(DRP_PACK_TXT[item] || "Pack") + "</b>" +
+  return '<span class="drp-pack p-' + esc(cls) + '"><img src="assets/drops/pack-' + esc(cls) + '.png" alt="" draggable="false" decoding="async">' +
+    '<b class="dp-nom">Pack ' + esc(DRP_PACK_TXT[item] || "") + "</b>" +
     (precio != null ? '<span class="dp-pc">' + precio + (precio === 1 ? " pt" : " pts") + "</span>" : "") + "</span>";
 }
 function drpNombreChip(c) {

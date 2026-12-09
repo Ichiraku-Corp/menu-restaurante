@@ -53,24 +53,21 @@ button.drp-carta { appearance:none; }
 .drp-carta.vendiendo { animation:drpVende .55s ease-in forwards; pointer-events:none; }
 @keyframes drpVende { 40% { transform:translateY(-26px) scale(1.04); } 100% { transform:translateY(-90px) scale(.3); opacity:0; } }
 
-/* ---- El pack (sobre) */
-.drp-pack { position:relative; aspect-ratio:3/4; border-radius:12px; border:2.5px solid var(--ink); box-shadow:3px 4px 0 var(--ink); display:grid; align-content:center;
-  justify-items:center; gap:3px; overflow:hidden; color:#fff; text-align:center; padding:6px; }
-.drp-pack::before { content:""; position:absolute; left:0; right:0; top:0; height:12px; background:repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 6px, transparent 6px 12px); }
-.drp-pack .dp-pt { font:900 10px/1 Poppins, sans-serif; letter-spacing:.24em; opacity:.85; }
-.drp-pack b { font:900 16px/1.05 Poppins, sans-serif; padding:0 4px; text-shadow:0 2px 0 rgba(0,0,0,.25); }
-.drp-pack .dp-pc { font:800 10.5px/1 Poppins, sans-serif; padding:3px 7px; border-radius:999px; background:rgba(255,255,255,.92); color:var(--ink); margin-top:4px; }
-.drp-pack.p-tokio { background:repeating-linear-gradient(0deg, transparent 0 14px, rgba(47,178,232,.35) 14px 16px), repeating-linear-gradient(90deg, transparent 0 22px, rgba(234,91,166,.35) 22px 24px), #1B2D6B; }
-.drp-pack.p-feria { background:conic-gradient(from 180deg at 50% 0, #EA5BA6 0 30deg, #FFC928 30deg 60deg, #2FB2E8 60deg 90deg, transparent 90deg) 0 0 / 32px 18px repeat-x, #F7B6D6; color:var(--ink); }
-.drp-pack.p-feria b, .drp-pack.p-chef b { text-shadow:none; }
-.drp-pack.p-edo { background:radial-gradient(circle at 80% 16%, #FFE7EE 0 9px, transparent 10px), repeating-linear-gradient(160deg, rgba(255,255,255,.18) 0 6px, transparent 6px 14px), #3E9B5E; }
-.drp-pack.p-chef { background:repeating-linear-gradient(90deg, rgba(27,45,107,.08) 0 2px, transparent 2px 10px), #FAF0DC; color:var(--ink); }
-.drp-pack.p-brillante { background:conic-gradient(from 30deg, #FF4D6D, #FFC928, #5CE65C, #2FB2E8, #7B3FD0, #EA5BA6, #FF4D6D); }
-.drp-pack.p-legendario { background:radial-gradient(circle at 50% 35%, rgba(255,201,40,.55), transparent 55%), linear-gradient(160deg,#3A1478,#7B3FD0);
-  border-color:#FFC928; box-shadow:0 0 0 2px var(--ink), 3px 4px 0 var(--ink), 0 0 18px rgba(255,201,40,.6); }
-.drp-pack.p-legendario b { font-size:13px; }
+/* ---- El pack (sobre): pixel art de 30 × 40 (scripts/packs-pixel.py), agrandado sin suavizar; el nombre, abajo en la mochila */
+.drp-pack { position:relative; display:block; aspect-ratio:3/4; }
+.drp-pack img { display:block; width:100%; height:100%; object-fit:contain; image-rendering:crisp-edges; image-rendering:pixelated;
+  filter:drop-shadow(2px 3px 0 rgba(27,45,107,.35)); -webkit-user-drag:none; user-select:none; }
+.drp-pack.p-legendario img { filter:drop-shadow(2px 3px 0 rgba(27,45,107,.35)) drop-shadow(0 0 8px rgba(255,201,40,.55)); }
+.drp-pack.p-brillante img { filter:drop-shadow(2px 3px 0 rgba(27,45,107,.35)) drop-shadow(0 0 7px rgba(234,91,166,.45)); }
+.drp-pack .dp-nom { display:none; font:800 12px/1.25 Poppins, sans-serif; padding:2px 7px; border-radius:6px; background:var(--d-poco); color:#fff; white-space:nowrap; }
+.drp-pack.p-brillante .dp-nom { background:var(--d-raro); }
+.drp-pack.p-legendario .dp-nom { background:var(--d-leg); }
+.drp-pack .dp-pc { position:absolute; top:-6px; right:-6px; font:800 10.5px/1 Poppins, sans-serif; padding:3px 7px; border-radius:999px; background:#fff; color:var(--ink);
+  box-shadow:0 0 0 2px var(--ink); }
 .drp-carta.t-pack { padding:0; border:0; background:none; box-shadow:none; }
-.drp-carta.t-pack .drp-pack { width:100%; height:100%; }
+.drp-carta.t-pack .drp-pack { width:100%; height:100%; aspect-ratio:auto; display:grid; grid-template-rows:minmax(0, 1fr) auto; justify-items:center; align-items:end; gap:5px; }
+.drp-carta.t-pack .drp-pack img { min-height:0; }
+.drp-carta.t-pack .drp-pack .dp-nom { display:block; }
 .drp-carta.t-pack.sel { box-shadow:none; }
 
 /* ---- Botones de la carta elegida: una pestaña que sale por el borde derecho (como en Balatro); si ahí se sale del panel, por el izquierdo */
@@ -240,14 +237,6 @@ button.drp-carta { appearance:none; }
 .vi-ico.vi-drp .drp-carta, .vi-ico.vi-drp .drp-pack { width:52px; }
 .vi-ico.vi-drp .drp-carta .dc-pie { display:none; }
 .vi-ico.vi-drp .drp-carta { padding:3px; border-width:2px; box-shadow:2px 2px 0 var(--ink); }
-/* El nombre del pack se achica con el pack: en la máquina (82 px) y en el ícono del panel (52 px) no se corta */
-.vm-vidrio.filas .vm-slot.drp .drp-pack { padding:4px 3px; }
-.vm-vidrio.filas .vm-slot.drp .drp-pack b { font-size:13px; padding:0; }
-.vm-vidrio.filas .vm-slot.drp .drp-pack.p-legendario b { font-size:11px; }
-.vi-ico.vi-drp .drp-pack { padding:3px 2px; border-width:2px; box-shadow:2px 2px 0 var(--ink); }
-.vi-ico.vi-drp .drp-pack::before { height:7px; }
-.vi-ico.vi-drp .drp-pack .dp-pt { font-size:6.5px; letter-spacing:.12em; }
-.vi-ico.vi-drp .drp-pack b { font-size:8.5px; padding:0; }
 .vi-ico.vi-drp .drp-pack .dp-pc { display:none; }
 .cc-mini.drp-mini { width:74px; background:none; border:0; box-shadow:none; }
 .cc-mini.drp-mini .drp-carta .dc-pie { display:none; }
@@ -263,9 +252,7 @@ button.drp-carta { appearance:none; }
   .vm-vidrio.filas .vm-estantes { grid-template-columns:repeat(3, minmax(0, 1fr)); max-height:none; }
   .vm-vidrio.filas .vm-slot { height:150px; }
   .vm-vidrio.filas .vm-slot.com.carta-c, .vm-vidrio.filas .vm-slot.drp { height:190px; }
-  .vm-vidrio.filas .vm-slot.drp .drp-pack b { font-size:11px; }
   .vm-marca-pt { display:none; }   /* (en el teléfono el letrero cabe en una línea) */
-  .vm-vidrio.filas .vm-slot.drp .drp-pack.p-legendario b { font-size:9.5px; }
   .hub-vm.con-bandeja > .vm-sala { height:auto; }
   .vm-ir-vender { display:none; }
   .drp-bandeja-caja .drp-bandeja { margin:0 10px 16px; }

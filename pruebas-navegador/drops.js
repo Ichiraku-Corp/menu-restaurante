@@ -211,6 +211,13 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   // ---- d3 Abrir un pack
   await p.evaluate(() => document.querySelector('#perfilBody [data-dfiltro="packs"]').click()); await p.waitForTimeout(300);
   await p.evaluate(() => document.querySelector("#perfilBody .drp-carta.t-pack").click()); await p.waitForTimeout(250);
+  const px = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta.t-pack")].map((c) => {
+    const i = c.querySelector(".drp-pack img"), n = c.querySelector(".dp-nom");
+    return { src: i ? i.getAttribute("src") : "", ok: !!i && i.complete && i.naturalWidth === 30 && i.naturalHeight === 40, nom: n ? n.textContent : "", ve: !!n && n.offsetHeight > 0 };
+  }));
+  ok(px.length === 2 && px.every((x) => x.ok && x.ve) && px.map((x) => x.nom).join(",") === "Pack Tokio,Pack del Chef" && /assets\/drops\/pack-tokio\.png/.test(px[0].src),
+    "los packs de la mochila son pixel art (30 × 40) con su nombre abajo (" + px.map((x) => x.nom).join(", ") + ")");
+  await foto(p, "03a-packs");
   await p.evaluate(() => document.querySelector('#perfilBody [data-daccion="abrir"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
   ok((await p.$$("#drpDlg .drp-carta.dorso")).length === 5, "el pack sale con sus 5 cartas tapadas");
