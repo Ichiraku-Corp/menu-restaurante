@@ -16,7 +16,8 @@ language sql stable security definer set search_path = public as $$
            "dist": {"comun": 0.70, "poco": 0.22, "pack": 0.05, "pagina": 0.015, "raro": 0.01, "leg": 0.005},
            "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 15, "factor_plato": 1.5,
            "pack_mesa": {"zona": 90, "chef": 6, "brillante": 3, "legendario": 1}, "cofre_pack": 20,
-           "tienda_por_fila": 3, "dias_cinco": 2}'::jsonb
+           "tienda_por_fila": 3, "dias_cinco": 2,
+           "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [10, 20, 35]}}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'drops'), '{}'::jsonb)
 $$;
 
@@ -60,7 +61,7 @@ create table if not exists public.drp_cartas (
   origen      text not null check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba')),
   order_id    bigint references public.pos_orders(id) on delete set null,
   tirada_id   bigint,
-  estado      text not null default 'mochila' check (estado in ('mochila', 'vendida', 'usada', 'anulada')),
+  estado      text not null default 'mochila' check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida')),
   visto       boolean not null default false,
   datos       jsonb not null default '{}'::jsonb,
   at          timestamptz not null default now(),
@@ -334,18 +335,65 @@ begin
 end $$;
 
 -- Una carta nueva en la mochila (devuelve lo que la tablet muestra)
+-- ---------------------------------------------------------------- La mochila tiene espacios (Edgar, 9/12)
+-- Empieza con 10; +2 en cada nivel de estrellas y +4 por cada «Mochila más grande» de la expendedora (hasta 3). Las cartas
+-- iguales van juntas en un espacio (mismo objeto, acabado, valor y rareza). Si una mesa suelta algo que no cabe, se pierde.
+create or replace function public.drp_espacios(p_emp bigint, p_nivel int) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((a -> 'mochila' ->> 'base')::int, 10)
+       + coalesce((a -> 'mochila' ->> 'por_nivel')::int, 2) * greatest(coalesce(p_nivel, 0), 0)
+       + coalesce((a -> 'mochila' ->> 'mejora')::int, 4)
+         * least((select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'mochila'),
+                 jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[10, 20, 35]'::jsonb)))
+  from (select public.drp_ajustes() as a) z $$;
+create or replace function public.drp_pilas(p_emp bigint) returns int
+language sql stable security definer set search_path = public as $$
+  select count(distinct (c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')))::int
+  from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila' $$;
+-- ¿Cabe una carta más? Sí, si ya tiene una igual (va a esa pila) o si le queda un espacio libre
+create or replace function public.drp_cabe(p_emp bigint, p_item text, p_acabado text, p_tercios int, p_rareza text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila' and c.item_id = p_item
+                   and c.acabado = coalesce(p_acabado, '') and c.tercios = coalesce(p_tercios, 0)
+                   and coalesce(c.datos ->> 'rareza', '') = coalesce(p_rareza, ''))
+      or public.drp_pilas(p_emp) < public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) $$;
+-- Después de algo que hizo la maid (abrir un pack, cocinar, activar): si ahora usa más espacios de los que tiene (y más que
+-- antes), no se hace y se le pide que haga espacio
+create or replace function public.drp_revisar_espacio(p_emp bigint, p_antes int, p_msg text) returns void
+language plpgsql stable security definer set search_path = public as $$
+declare ahora int := public.drp_pilas(p_emp); cap int := public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy()));
+begin
+  if ahora > cap and ahora > coalesce(p_antes, 0) then
+    raise exception '%', coalesce(p_msg, 'Tu mochila está llena: vende, cocina o abre un pack para hacer espacio');
+  end if;
+end $$;
+-- Lo que cuesta la próxima ampliación (null si ya está al máximo): la «Mochila más grande» (10, 20 y 35 puntos) y los
+-- espacios del bolso (12 y 25)
+create or replace function public.drp_precio_ampliar(p_emp bigint, p_tipo text) returns int
+language sql stable security definer set search_path = public as $$
+  select case when p_tipo = 'bolso' and public.com_espacios_de(p_emp) >= greatest(coalesce((public.com_reglas() ->> 'activos_max')::int, 3), 1) then null
+              else (lista ->> n)::int end
+  from (select case when p_tipo = 'mochila' then coalesce(public.drp_ajustes() -> 'mochila' -> 'precios', '[10, 20, 35]'::jsonb)
+                    else coalesce(public.com_reglas() -> 'bolso_precios', '[12, 25]'::jsonb) end as lista,
+               (select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = p_tipo) as n) z $$;
+
 create or replace function public.drp_dar(p_emp bigint, p_item text, p_acabado text, p_origen text, p_order bigint, p_datos jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare it public.drp_items; cid bigint;
+declare it public.drp_items; cid bigint; t int; perdida boolean := false;
 begin
   select * into it from public.drp_items where id = p_item;
   if it.id is null then return null; end if;
-  insert into public.drp_cartas (employee_id, item_id, acabado, tercios, origen, order_id, datos)
-  values (p_emp, it.id, coalesce(p_acabado, ''), case when it.tipo = 'pack' then 0 else it.tercios end, p_origen, p_order, coalesce(p_datos, '{}'::jsonb))
+  t := case when it.tipo = 'pack' then 0 else it.tercios end;
+  -- lo que sueltan las mesas, las 5 estrellas y los cofres se pierde si no cabe (lo demás lo revisa quien lo da)
+  if p_origen in ('mesa', 'cinco', 'cofre') then
+    perdida := not public.drp_cabe(p_emp, it.id, coalesce(p_acabado, ''), t, coalesce(p_datos ->> 'rareza', ''));
+  end if;
+  insert into public.drp_cartas (employee_id, item_id, acabado, tercios, origen, order_id, datos, estado)
+  values (p_emp, it.id, coalesce(p_acabado, ''), t, p_origen, p_order, coalesce(p_datos, '{}'::jsonb), case when perdida then 'perdida' else 'mochila' end)
   returning id into cid;
   return jsonb_build_object('id', cid, 'item', it.id, 'tipo', it.tipo, 'nombre', it.nombre, 'rareza', it.rareza, 'zona', it.zona,
-                            'acabado', coalesce(p_acabado, ''), 'icono', it.icono);
+                            'acabado', coalesce(p_acabado, ''), 'icono', it.icono, 'perdida', perdida);
 end $$;
 
 -- Las tiradas: n veces, con probabilidad p de que suelte algo. Devuelve las cartas que salieron.
@@ -520,6 +568,9 @@ create trigger drp_tras_anular after update of status on public.pos_orders
 
 -- avisado: la tablet ya mostró el aviso de 3 segundos; visto: la maid ya la vio en la mochila
 alter table public.drp_cartas add column if not exists avisado boolean not null default false;
+-- Si la mochila está llena, lo que suelta una mesa se pierde (Edgar, 9/12): la carta queda «perdida» y el aviso lo dice
+alter table public.drp_cartas drop constraint if exists drp_cartas_estado_check;
+alter table public.drp_cartas add constraint drp_cartas_estado_check check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida'));
 create index if not exists drp_cartas_at on public.drp_cartas (at);
 
 -- Las 4 cosas nuevas del bolso, en la fila de objetos de la expendedora (documento aprobado): 3 días cada una
@@ -630,7 +681,7 @@ language sql stable security definer set search_path = public as $$
     'activo', coalesce((public.drp_ajustes() ->> 'activo')::boolean, false),
     -- lo que soltaron sus mesas, sus 5 estrellas y sus cofres y que su tablet todavía no anunció (el aviso de 3 segundos)
     'nuevos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'item', c.item_id, 'tipo', i.tipo, 'nombre', i.nombre, 'rareza', i.rareza,
-                  'zona', i.zona, 'acabado', c.acabado, 'icono', i.icono, 'origen', c.origen, 'order_id', c.order_id,
+                  'zona', i.zona, 'acabado', c.acabado, 'icono', i.icono, 'origen', c.origen, 'order_id', c.order_id, 'perdida', c.estado = 'perdida',
                   'mesa', (select t.area || ' ' || t.number from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = c.order_id))
                   order by c.id)
                 from (select x.* from public.drp_cartas x
@@ -644,7 +695,7 @@ language sql stable security definer set search_path = public as $$
                   'acabado', c.acabado, 'at', c.at) order by c.at)
                 from public.drp_cartas c join public.drp_items i on i.id = c.item_id
                 where c.at >= public.mis_turno_ini(public.mis_hoy()) and i.rareza = 'leg' and i.tipo = 'ingrediente'
-                  and c.origen in ('mesa', 'cinco', 'cofre', 'pack') and c.estado <> 'anulada'), '[]'::jsonb))
+                  and c.origen in ('mesa', 'cinco', 'cofre', 'pack') and c.estado not in ('anulada', 'perdida')), '[]'::jsonb))
 $$;
 
 -- ---------------------------------------------------------------- Funciones de la tablet
@@ -672,6 +723,12 @@ begin
                  'minimo', a -> 'minimo', 'cada', a -> 'cada', 'max_monto', a -> 'max_monto'),
     'suerte', 1 + coalesce((b ->> 'suerte')::numeric, 0), 'efectos', b,
     'cartas', public.drp_mochila(p_emp),
+    'mochila', jsonb_build_object('espacios', public.drp_espacios(p_emp, niv), 'usados', public.drp_pilas(p_emp), 'nivel', niv,
+                 'base', coalesce((a -> 'mochila' ->> 'base')::int, 10), 'por_nivel', coalesce((a -> 'mochila' ->> 'por_nivel')::int, 2),
+                 'mejora', coalesce((a -> 'mochila' ->> 'mejora')::int, 4),
+                 'mejoras', (select count(*) from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'mochila'),
+                 'max_mejoras', jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[10, 20, 35]'::jsonb)),
+                 'precio', public.drp_precio_ampliar(p_emp, 'mochila')),
     'recetas', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'nombre', r.nombre, 'dish_id', r.dish_id,
                   'ingredientes', (select jsonb_agg(jsonb_build_object('item', i.id, 'n', (e.x ->> 'n')::int, 'nombre', i.nombre, 'icono', i.icono,
                                                       'zona', i.zona, 'rareza', i.rareza, 'insumos', i.insumos) order by e.o)
@@ -683,7 +740,8 @@ begin
                   order by r.orden)
                 from public.drp_recetas r left join public.drp_libro l on l.employee_id = p_emp and l.receta_id = r.id
                 where r.activa), '[]'::jsonb),
-    'bolso', jsonb_build_object('espacios', public.com_espacios(niv), 'ocupados', public.com_ocupados(p_emp, f),
+    'bolso', jsonb_build_object('espacios', public.com_espacios_de(p_emp), 'ocupados', public.com_ocupados(p_emp, f),
+                'max', greatest(coalesce((public.com_reglas() ->> 'activos_max')::int, 3), 1), 'precio', public.drp_precio_ampliar(p_emp, 'bolso'),
                 'objetos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'comodin', c.comodin_id, 'nombre', k.nombre, 'icono', k.icono,
                               'texto', k.texto, 'efecto', c.efecto, 'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > f,
                               'dias', c.hasta - greatest(c.desde, f) + 1, 'fuera', c.fuera, 'movible', public.com_movible(c.efecto))
@@ -744,11 +802,12 @@ end $$;
 -- Activar una carta: una página pasa al libro; un especial se vuelve una copia de un legendario al azar
 create or replace function public.drp_activar(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare c public.drp_cartas; it public.drp_items; leg text; nueva jsonb;
+declare c public.drp_cartas; it public.drp_items; leg text; nueva jsonb; antes int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
   perform pg_advisory_xact_lock(hashtext('mochila'), p_emp::int);
+  antes := public.drp_pilas(p_emp);
   select * into c from public.drp_cartas where id = p_carta and employee_id = p_emp for update;
   if c.id is null or c.estado <> 'mochila' then raise exception 'Esa carta ya no está en tu mochila'; end if;
   select * into it from public.drp_items where id = c.item_id;
@@ -768,6 +827,7 @@ begin
     update public.drp_cartas set estado = 'usada', usado_at = now(), visto = true, avisado = true where id = c.id;
     nueva := public.drp_dar(p_emp, leg, '', 'especial', null, jsonb_build_object('de', c.id, 'de_item', c.item_id));
     update public.drp_cartas set visto = true, avisado = true where id = (nueva ->> 'id')::bigint;
+    perform public.drp_revisar_espacio(p_emp, antes, 'Tu mochila está llena: haz espacio para la carta nueva y vuelve a activarlo');
     return jsonb_build_object('carta', nueva);
   end if;
   raise exception 'Esta carta no se activa: se vende o se usa para cocinar';
@@ -779,10 +839,11 @@ end $$;
 create or replace function public.drp_cocinar(p_emp bigint, p_pin text, p_receta text, p_cartas bigint[] default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); r public.drp_recetas; falta jsonb; usar bigint[] := '{}'; x record; k text; need int; slots int;
-  tot int; dorado boolean; rz text; pts int; plato jsonb; primera boolean; neon_n int; msg text;
+  tot int; dorado boolean; rz text; pts int; plato jsonb; primera boolean; neon_n int; msg text; antes int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
+  antes := public.drp_pilas(p_emp);
   select * into r from public.drp_recetas where id = p_receta and activa;
   if r.id is null then raise exception 'Esa receta no existe'; end if;
   if not exists (select 1 from public.drp_libro where employee_id = p_emp and receta_id = r.id) then
@@ -842,6 +903,7 @@ begin
                           jsonb_build_object('rareza', rz, 'receta', r.id, 'cartas', to_jsonb(usar)));
   update public.drp_cartas set tercios = pts * 3, visto = true, avisado = true where id = (plato ->> 'id')::bigint;
   update public.drp_cartas set datos = datos || jsonb_build_object('plato', (plato ->> 'id')::bigint) where id = any (usar);
+  perform public.drp_revisar_espacio(p_emp, antes, 'Tu mochila está llena: haz espacio para el plato (vende una carta) y vuelve a cocinar');
   -- La misión extra «Cocina 1 receta» se revisa ahora (si algo falla, la da la revisión siguiente)
   begin perform public.mis_revisar(p_emp, f, false); exception when others then null; end;
   return jsonb_build_object('plato', plato || jsonb_build_object('rareza', rz, 'tercios', pts * 3), 'vale', pts, 'primera', primera,
@@ -855,11 +917,12 @@ end $$;
 -- Abrir un pack: sus cartas pasan a la mochila y se dan vuelta una por una, la más rara al final
 create or replace function public.drp_abrir(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare c public.drp_cartas; it public.drp_items; sale jsonb := '[]'::jsonb; i int; r numeric; k text; brilla int; dat jsonb;
+declare c public.drp_cartas; it public.drp_items; sale jsonb := '[]'::jsonb; i int; r numeric; k text; brilla int; dat jsonb; antes int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
   perform pg_advisory_xact_lock(hashtext('mochila'), p_emp::int);
+  antes := public.drp_pilas(p_emp);
   select * into c from public.drp_cartas where id = p_carta and employee_id = p_emp for update;
   if c.id is null or c.estado <> 'mochila' then raise exception 'Ese pack ya no está en tu mochila'; end if;
   select * into it from public.drp_items where id = c.item_id;
@@ -900,6 +963,7 @@ begin
     raise exception 'Ese pack no se puede abrir';
   end if;
   update public.drp_cartas set avisado = true where employee_id = p_emp and estado = 'mochila' and origen = 'pack' and (datos ->> 'pack')::bigint = c.id;
+  perform public.drp_revisar_espacio(p_emp, antes, 'No te caben las cartas del pack: haz espacio en tu mochila y vuelve a abrirlo');
   select coalesce(jsonb_agg(e order by public.drp_rango(e ->> 'rareza')
                                      + case when e ->> 'tipo' = 'receta' then 0.6 when coalesce(e ->> 'acabado', '') <> '' then 0.5 else 0 end,
                                    (e ->> 'id')::bigint), '[]'::jsonb)
@@ -922,11 +986,34 @@ begin
   if exists (select 1 from public.drp_compras where employee_id = p_emp and fecha = f and fila = p_fila and slot = p_slot) then
     raise exception 'Ya la compraste hoy: mañana salen otras'; end if;
   if public.mis_saldo(p_emp) < v.precio then raise exception 'Te faltan % puntos para %', v.precio - public.mis_saldo(p_emp), it.nombre; end if;
+  if not public.drp_cabe(p_emp, it.id, '', case when it.tipo = 'pack' then 0 else it.tercios end, '') then
+    raise exception 'Tu mochila está llena: vende, cocina o abre un pack para hacer espacio'; end if;
   insert into public.drp_compras (employee_id, fecha, fila, slot, ref, puntos) values (p_emp, f, p_fila, p_slot, v.ref, v.precio) returning id into cid;
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -v.precio, 'drop_compra', cid);
   c := public.drp_dar(p_emp, v.ref, '', 'tienda', null, jsonb_build_object('compra', cid));
   update public.drp_cartas set visto = true, avisado = true where id = (c ->> 'id')::bigint;
   return jsonb_build_object('carta', c, 'puntos', public.mis_saldo(p_emp));
+end $$;
+
+-- Ampliar para siempre en la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces) o un espacio
+-- más en el bolso (empieza con 1, hasta 3). Cada vez cuesta más.
+create or replace function public.drp_ampliar(p_emp bigint, p_pin text, p_tipo text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare precio int; aid bigint;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if not public.mis_juega(p_emp) then raise exception 'La expendedora es para las meseras y cajeras'; end if;
+  perform public.drp_libre(p_emp);
+  if coalesce(p_tipo, '') not in ('mochila', 'bolso') then raise exception 'Eso no se amplía'; end if;
+  perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
+  precio := public.drp_precio_ampliar(p_emp, p_tipo);
+  if precio is null then
+    raise exception '%', case when p_tipo = 'mochila' then 'Tu mochila ya está al máximo' else 'Tu bolso ya tiene todos sus espacios' end; end if;
+  if public.mis_saldo(p_emp) < precio then raise exception 'Te faltan % puntos', precio - public.mis_saldo(p_emp); end if;
+  insert into public.mis_ampliaciones (employee_id, tipo, puntos) values (p_emp, p_tipo, precio) returning id into aid;
+  insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -precio, 'ampliacion', aid);
+  return jsonb_build_object('tipo', p_tipo, 'pagado', precio, 'puntos', public.mis_saldo(p_emp), 'precio', public.drp_precio_ampliar(p_emp, p_tipo),
+    'espacios', case when p_tipo = 'mochila' then public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) else public.com_espacios_de(p_emp) end);
 end $$;
 
 -- Marcar la receta del libro que el Olfato de chef favorece (una a la vez; null = ninguna)
@@ -955,12 +1042,12 @@ begin
   if not public.com_movible(c.efecto) then raise exception 'Ese objeto no se saca del bolso'; end if;
   niv := public.mis_nivel(p_emp, f);
   if coalesce(p_dentro, true) and c.fuera then
-    if public.com_ocupados(p_emp, f) >= public.com_espacios(niv) then raise exception 'Tu bolso está lleno: saca otro objeto primero'; end if;
+    if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tu bolso está lleno: saca otro objeto primero'; end if;
     update public.com_compras set fuera = false where id = c.id;
   elsif not coalesce(p_dentro, true) and not c.fuera then
     update public.com_compras set fuera = true where id = c.id;
   end if;
-  return jsonb_build_object('id', c.id, 'fuera', not coalesce(p_dentro, true), 'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios(niv));
+  return jsonb_build_object('id', c.id, 'fuera', not coalesce(p_dentro, true), 'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp));
 end $$;
 
 -- La lista de una mesa (al tocar «Drops» en la mesa): su zona, las tiradas que lleva, la suerte y lo que puede soltar.
@@ -1125,7 +1212,8 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_mesa_cobrada(bigint), public.drp_tras_cobro(), public.drp_tras_opinion(), public.drp_tras_logro(), public.drp_tras_anular(),
   public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint),
-  public.drp_precios()
+  public.drp_precios(), public.drp_espacios(bigint, int), public.drp_pilas(bigint), public.drp_cabe(bigint, text, text, int, text),
+  public.drp_revisar_espacio(bigint, int, text), public.drp_precio_ampliar(bigint, text)
   from anon, public, authenticated;
 do $$
 declare t text;
@@ -1141,7 +1229,7 @@ begin
   foreach f in array array['drp_estado(bigint, text)', 'drp_visto(bigint, text, bigint[], boolean)', 'drp_vender(bigint, text, bigint)',
                            'drp_activar(bigint, text, bigint)', 'drp_cocinar(bigint, text, text, bigint[])', 'drp_abrir(bigint, text, bigint)',
                            'drp_comprar(bigint, text, text, integer)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
-                           'drp_lista(bigint, text, bigint, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
+                           'drp_lista(bigint, text, bigint, text)', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
                            'gestion_drops_precios(jsonb)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);

@@ -14,7 +14,7 @@ language sql stable security definer set search_path = public as $$
   select '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
            "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.30,
            "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [3, 8, 15, 30, 50],
-           "comodines": {"activos": 3, "activos_nivel": 3, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
+           "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [12, 25], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
            "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
            "mejoras_dias": 30}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'misiones'), '{}'::jsonb)
@@ -245,6 +245,16 @@ create table if not exists public.com_compras (
 create index if not exists com_compras_emp on public.com_compras (employee_id, hasta);
 -- El bolso (drops, Edgar 9/12): «fuera» = la maid lo sacó del bolso; no hace efecto, pero sigue contando sus días
 alter table public.com_compras add column if not exists fuera boolean not null default false;
+-- Lo que la maid amplía para siempre en la expendedora (Edgar, 9/12): los espacios del bolso (empieza con 1 y se compran
+-- hasta 3) y la «Mochila más grande» de los drops (+4 espacios cada una, hasta 3 veces)
+create table if not exists public.mis_ampliaciones (
+  id          bigserial primary key,
+  employee_id bigint not null references public.employees(id) on delete cascade,
+  tipo        text not null check (tipo in ('bolso', 'mochila')),
+  puntos      int not null default 0,
+  at          timestamptz not null default now());
+create index if not exists mis_ampliaciones_emp on public.mis_ampliaciones (employee_id, tipo);
+alter table public.mis_ampliaciones enable row level security;
 
 -- Misiones propias de una maid: la que cambió con la Ficha de cambio o eligió con el Mapa (slot 1 a 3: reemplaza la
 -- del día de ese nivel) y las de los pergaminos (slot 11 fácil, 12 y 14 medias, 13 difícil, 15 sorpresa).
@@ -1319,7 +1329,7 @@ create or replace function public.com_instantaneo(p_efecto text) returns boolean
 -- duelo_hasta: hasta qué hora (de 0 a 24, hora de Venezuela) se puede comprar el Control de consola (auditoría 25/11, s5)
 create or replace function public.com_reglas() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select '{"activos": 3, "activos_nivel": 3, "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
+  select '{"activos": 1, "activos_max": 3, "bolso_precios": [12, 25], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
          || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
 -- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
 create or replace function public.com_duelo_hasta() returns int
@@ -1341,8 +1351,8 @@ language sql stable security definer set search_path = public as $$
     union all
     (select k.id, k.o, 1 as p from k where k.nivel >= 1 order by k.o limit least((select v from n), 1))) x $$;
 
--- El bolso (drops, Edgar 9/12): reemplaza los «2 comodines activos». Tiene «activos» espacios (3) y uno más desde el nivel
--- «activos_nivel» de estrellas (3). Ocupan espacio los objetos que duran (puntos dobles, misiones extra, juegos, equipo y
+-- El bolso (drops, Edgar 9/12): reemplaza los «2 comodines activos». Empieza con «activos» espacios (1) y los demás se
+-- compran en la expendedora hasta «activos_max» (3): ver com_espacios_de. Ocupan espacio los objetos que duran (puntos dobles, misiones extra, juegos, equipo y
 -- los 4 de drops); los de un solo uso (Campana, Comandera, Carta del menú, Galleta y parecidos) se usan como antes, sin
 -- ocupar. Solo lo que está en el bolso hace efecto: lo que la maid saca (fuera) sigue contando sus días.
 create or replace function public.com_ocupa(p_efecto text) returns boolean language sql immutable set search_path = public as $$
@@ -1351,10 +1361,16 @@ create or replace function public.com_ocupa(p_efecto text) returns boolean langu
 -- Los que se pueden sacar y volver a poner (la Foto de equipo y el Control de consola duran solo ese día y son de todas)
 create or replace function public.com_movible(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select public.com_ocupa(p_efecto) and p_efecto not in ('bandera', 'duelo') $$;
+-- Los espacios del bolso (Edgar, 9/12): empieza con 1 y cada espacio más se compra en la expendedora, hasta 3. (El nivel
+-- ya no suma un espacio.) com_espacios(nivel) queda solo por compatibilidad: devuelve el de base.
 create or replace function public.com_espacios(p_nivel int) returns int
 language sql stable security definer set search_path = public as $$
-  select greatest(coalesce((r ->> 'activos')::int, 3), 1)
-         + case when coalesce(p_nivel, 0) >= coalesce((r ->> 'activos_nivel')::int, 3) then 1 else 0 end
+  select greatest(coalesce((r ->> 'activos')::int, 1), 1) from (select public.com_reglas() as r) z $$;
+create or replace function public.com_espacios_de(p_emp bigint) returns int
+language sql stable security definer set search_path = public as $$
+  select least(greatest(coalesce((r ->> 'activos_max')::int, 3), 1),
+               greatest(coalesce((r ->> 'activos')::int, 1), 1)
+               + (select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'bolso'))
   from (select public.com_reglas() as r) z $$;
 -- Los que valen ese día (los de una vez, mientras no se usen), si están en el bolso
 create or replace function public.com_activas(p_emp bigint, p_fecha date) returns setof public.com_compras
@@ -1556,7 +1572,7 @@ language sql stable security definer set search_path = public as $$
          and exists (select 1 from sem where sem.comodin_id = k.id) then 'uno_semana'
     when not public.com_instantaneo(k.efecto)
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha) then 'activo'
-    when public.com_ocupa(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= public.com_espacios(p_nivel) then 'activos'
+    when public.com_ocupa(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= public.com_espacios_de(p_emp) then 'activos'
     -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5), con la hora del turno: pasada la
     -- medianoche (24, 25…) sigue siendo tarde hasta que empieza el turno siguiente (P5). Con 24, sin hora límite.
     when k.efecto = 'duelo' and p_fecha = public.mis_hoy() and public.com_duelo_hasta() < 24
@@ -1598,7 +1614,7 @@ language sql stable security definer set search_path = public as $$
     'semana', (select count(*) from public.com_compras c where c.employee_id = p_emp
                  and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6),
     'ocupados', public.com_ocupados(p_emp, p_fecha),
-    'espacios', public.com_espacios(p_nivel),
+    'espacios', public.com_espacios_de(p_emp),
     'insignias', coalesce((select jsonb_agg(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia'), '[]'::jsonb),
     -- «anota»: si toma pedidos (las meseras); al Control de consola solo se reta a quien anota (s5)
     'companeras', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nombre', public.pos_emp_name(e.id), 'anota', public.mis_grupo(e.id) = 'meseras')
@@ -1849,7 +1865,7 @@ begin
   if b = 'semana' then raise exception 'Ya compraste % cartas esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Esta carta es una por semana: vuelve el lunes'; end if;
   if b = 'activo' then raise exception 'Ya tienes esta carta activa'; end if;
-  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un objeto o espera a que se acabe uno', public.com_espacios(niv); end if;
+  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un objeto o espera a que se acabe uno', public.com_espacios_de(p_emp); end if;
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
@@ -2391,7 +2407,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_params_dia(jsonb, date), public.mis_texto_dia(text, jsonb, date),
   public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int),
   public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb),
-  public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_movible(text), public.com_espacios(int),
+  public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_movible(text), public.com_espacios(int), public.com_espacios_de(bigint),
   public.tienda_hoy(date)
   from anon, public, authenticated;
 
@@ -2401,7 +2417,7 @@ declare t text;
 begin
   foreach t in array array['mis_catalogo', 'mis_dia', 'mis_logros', 'mis_saludos', 'mis_puntos', 'mis_fichas', 'tienda_items', 'tienda_canjes',
                            'jgo_partidas', 'com_catalogo', 'com_compras', 'mis_personal', 'com_avisos', 'mis_top_premios', 'mis_pendientes',
-                           'mis_estrellas_max', 'mis_cierres'] loop
+                           'mis_estrellas_max', 'mis_cierres', 'mis_ampliaciones'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;

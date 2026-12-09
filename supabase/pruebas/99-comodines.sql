@@ -1,5 +1,5 @@
 -- Comodines y mejoras por nivel (Edgar, 25/11, página «Niveles y comodines»): se compran con puntos en la máquina, cada
--- uno desde un nivel de estrellas; reglas del bolso (3 espacios, drops 9/12) y 3 por semana; los que duplican se suman; misiones propias
+-- uno desde un nivel de estrellas; reglas del bolso (aquí con 3 espacios; drops 9/12) y 3 por semana; los que duplican se suman; misiones propias
 -- (pergaminos, ficha de cambio, mapa), juegos (trébol, Omamori, carta), equipo (bandera, regalo, duelo),
 -- la máquina (cupón, premio sorpresa) y las mejoras de nivel (ventana extra, un premio más al día, corona).
 -- Todo en una transacción que se deshace al final.
@@ -49,7 +49,8 @@ insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on confl
 update public.pos_kv set value = value - 'comodines' - 'mejoras' - 'estrellas_niveles' where key = 'misiones';
 -- La máquina con todos los comodines (vitrina 0); el sorteo de 3 por maid se prueba al final (17)
 -- (sin la hora límite del Control de consola, para que la prueba corra a cualquier hora: esa hora se prueba en 99-arr-shibu.sql)
-update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24}}'::jsonb where key = 'misiones';
+-- El bolso con 3 espacios, como antes (drops 9/12: ahora empieza con 1 y se compran hasta 3; eso se prueba en 99-drops.sql)
+update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24, "activos": 3}}'::jsonb where key = 'misiones';
 
 -- 1) La lista de Edgar y lo que ve la tablet
 select prueba.ok((select count(*) from public.com_catalogo) = 35 and (select count(*) from public.com_catalogo where nivel is not null) = 29
@@ -107,7 +108,7 @@ select prueba.falla(format('select public.com_comprar(%s, %L, 19)', :mei, '8101'
 
 -- Desde aquí: todas con el nivel 5 de estrellas y reglas más amplias (las reglas por defecto ya se probaron); los regalos
 -- de nivel 4 y 5 sin pedir días trabajados (los 30 días se prueban en 99-aud-juegos.sql, E3)
-update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "mejoras_dias": 0, "comodines": {"activos": 10, "semana": 20, "suman": true, "uno_semana": [22, 23], "vitrina": 0, "duelo_hasta": 24}}'::jsonb
+update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "mejoras_dias": 0, "comodines": {"activos": 10, "activos_max": 10, "semana": 20, "suman": true, "uno_semana": [22, 23], "vitrina": 0, "duelo_hasta": 24}}'::jsonb
 where key = 'misiones';
 
 -- 4) Diadema (×2, 7 días) + Campanita (×3 a la próxima): se suman, pero una misión nunca pasa de ×3 (Edgar, 1/12;

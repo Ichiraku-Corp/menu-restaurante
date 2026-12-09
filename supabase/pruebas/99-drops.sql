@@ -24,9 +24,10 @@ select (select id from public.employees where name = 'Mei Drop') mei, (select id
 insert into public.pos_sessions (opened_by) select :caja where not exists (select 1 from public.pos_sessions where status = 'abierta');
 insert into public.mis_puntos (employee_id, delta, motivo) select e, 100, 'prueba' from unnest(array[:mei, :nami, :luz]::bigint[]) e;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
--- Drops con base 100 % (cada tirada suelta algo) para poder contar; las probabilidades de verdad se prueban al final
-insert into public.pos_kv (key, value) values ('drops', '{"base": 1, "tope_suerte": 1}'::jsonb)
-on conflict (key) do update set value = '{"base": 1, "tope_suerte": 1}'::jsonb;
+-- Drops con base 100 % (cada tirada suelta algo) para poder contar; las probabilidades de verdad se prueban al final. La
+-- mochila con lugar de sobra: sus espacios se prueban en 12c
+insert into public.pos_kv (key, value) values ('drops', '{"base": 1, "tope_suerte": 1, "mochila": {"base": 200}}'::jsonb)
+on conflict (key) do update set value = '{"base": 1, "tope_suerte": 1, "mochila": {"base": 200}}'::jsonb;
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 update public.pos_kv set value = value - 'comodines' - 'sin_mesas' - 'tienda_por_dia' - 'mejoras' where key = 'misiones';
 -- Un pedido abierto de una maid: un plato de cada sección pedida, a Ref p_precio cada uno (sin mesa: para llevar)
@@ -151,13 +152,15 @@ select prueba.ok((:'m1'::jsonb -> 'drops' ->> 'activo')::boolean and jsonb_array
   'mis_estado trae lo que soltaron sus mesas y todavía no se anunció (con la mesa, «Tokio 1») y sus mesas abiertas');
 select prueba.ok((:'e1'::jsonb ->> 'activo')::boolean
   and jsonb_array_length(:'e1'::jsonb -> 'cartas') = (select count(*) from public.drp_cartas where employee_id = :mei and estado = 'mochila')
-  and (:'e1'::jsonb -> 'semana' ->> 'tope')::int = 45 and (:'e1'::jsonb -> 'bolso' ->> 'espacios')::int = 3
+  and (:'e1'::jsonb -> 'semana' ->> 'tope')::int = 45 and (:'e1'::jsonb -> 'bolso' ->> 'espacios')::int = 1
+  and (:'e1'::jsonb -> 'bolso' ->> 'max')::int = 3 and (:'e1'::jsonb -> 'bolso' ->> 'precio')::int = 12
+  and (:'e1'::jsonb -> 'mochila' ->> 'usados')::int = public.drp_pilas(:mei) and (:'e1'::jsonb -> 'mochila' ->> 'precio')::int = 10
   and jsonb_array_length(:'e1'::jsonb -> 'expendedora' -> 'ingredientes') = 3 and jsonb_array_length(:'e1'::jsonb -> 'expendedora' -> 'packs') = 3
   and (select jsonb_object_agg(r ->> 'id', (r ->> 'valor')::int) from jsonb_array_elements(:'e1'::jsonb -> 'recetas') r)
       = '{"ramen-shoyu": 6, "ramen-miso": 4, "yakisoba": 3, "onigiri": 2, "maki-roll": 3, "oyakodon": 2, "katsudon": 3, "gyozas": 4, "karaage": 2,
           "ebi-tempura": 3, "okonomiyaki": 3, "taiyaki": 3, "dango": 4, "mochi-fresa": 4, "matcha-latte": 2, "purin": 2}'::jsonb
   and (:'e1'::jsonb -> 'libro' ->> 'total')::int = 16 and (:'e1'::jsonb -> 'libro' ->> 'paginas')::int = 0,
-  'la mochila: sus cartas, el tope de la semana (45 tercios = 15 puntos), 3 espacios en el bolso, 3 ingredientes y 3 packs en la expendedora y las 16 recetas con lo que vale cada plato');
+  'la mochila: sus cartas y sus espacios, el tope de la semana (45 tercios = 15 puntos), el bolso con 1 espacio (el 2.º cuesta 12 puntos), 3 ingredientes y 3 packs en la expendedora y las 16 recetas con lo que vale cada plato');
 set role authenticated;
 select public.drp_visto(:mei, '8301', array(select (x ->> 'id')::bigint from jsonb_array_elements(:'m1'::jsonb -> 'drops' -> 'nuevos') x), true);
 reset role;
@@ -341,12 +344,25 @@ select public.drp_vender(:sol, '8306', :w1) is not null as vendio \gset
 reset role;
 select prueba.ok(:'jugo' and :'vendio', 'con «sin_mesas» apagado se juega igual; al cobrar su mesa ya puede vender');
 
--- 12) El bolso: 3 espacios (4 desde el nivel 3); los de un solo uso no ocupan; sacar uno deja lugar, pero ya no hace efecto
+-- 12) El bolso (Edgar, 9/12): empieza con 1 espacio y cada espacio más se compra en la expendedora (12 y 25 puntos), hasta
+--     3; el nivel ya no suma. Los de un solo uso no ocupan; sacar uno deja lugar, pero ya no hace efecto
 update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "semana": 10, "duelo_hasta": 24}}'::jsonb where key = 'misiones';
-select prueba.ok(public.com_espacios(0) = 3 and public.com_espacios(2) = 3 and public.com_espacios(3) = 4
+insert into public.mis_puntos (employee_id, delta, motivo) values (:luz, 60, 'prueba');
+select public.mis_saldo(:luz) b0 \gset
+select prueba.ok(public.com_espacios_de(:luz) = 1 and public.drp_precio_ampliar(:luz, 'bolso') = 12
   and public.com_ocupa('drp_suerte') and public.com_ocupa('x2_hoy') and not public.com_ocupa('x3_proxima') and not public.com_ocupa('mapa')
   and not public.com_ocupa('sorpresa') and not public.com_ocupa('cambio') and public.com_movible('drp_trebol') and not public.com_movible('bandera'),
-  'el bolso: 3 espacios y 4 desde el nivel 3; ocupan los que duran, no los de un solo uso (Campana, Carta del menú, Galleta, Comandera)');
+  'el bolso empieza con 1 espacio (el nivel ya no suma) y el 2.º cuesta 12 puntos; ocupan los que duran, no los de un solo uso (Campana, Carta del menú, Galleta, Comandera)');
+set role authenticated;
+select public.drp_ampliar(:luz, '8303', 'bolso') am1 \gset
+select public.drp_ampliar(:luz, '8303', 'bolso') am2 \gset
+select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'bolso'), 'ya tiene todos sus espacios', 'el bolso llega hasta 3 espacios');
+select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'cofre'), 'no se amplía', 'solo se amplían la mochila y el bolso');
+reset role;
+select prueba.ok((:'am1'::jsonb ->> 'espacios')::int = 2 and (:'am1'::jsonb ->> 'pagado')::int = 12 and (:'am2'::jsonb ->> 'espacios')::int = 3
+  and (:'am2'::jsonb ->> 'pagado')::int = 25 and :'am2'::jsonb -> 'precio' = 'null'::jsonb and public.mis_saldo(:luz) = :b0 - 37
+  and (select count(*) from public.mis_ampliaciones where employee_id = :luz and tipo = 'bolso') = 2,
+  'comprar espacios del bolso: el 2.º cuesta 12 y el 3.º 25 (se descuentan de sus puntos), y ahí se acaba');
 set role authenticated;
 select public.com_comprar(:luz, '8303', 32) g1 \gset
 select public.com_comprar(:luz, '8303', 33) is not null, public.com_comprar(:luz, '8303', 2) is not null;
@@ -364,6 +380,46 @@ select prueba.ok(:'coletero' and coalesce((public.drp_bolso(:luz, :'hoy') ->> 's
   and (select fuera and hasta = :'hoy'::date + 2 from public.com_compras where id = (:'g1'::jsonb ->> 'id')::bigint)
   and public.com_ocupados(:luz, :'hoy') = 3,
   'el Gato afuera ya no da suerte, pero sigue contando sus días; su lugar lo ocupó el Coletero');
+
+-- 12c) La mochila tiene espacios (Edgar, 9/12): 10 al empezar (las cartas iguales van juntas), +2 por nivel y +4 por cada
+--      «Mochila más grande» (10, 20 y 35 puntos, hasta 3). Lo que suelta una mesa y no cabe se pierde (el aviso lo dice);
+--      comprar o abrir un pack que no cabe no se hace
+update public.pos_kv set value = value || '{"mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [10, 20, 35]}}'::jsonb where key = 'drops';
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Kiki Drop', 'Maid', false, extensions.crypt('8307', extensions.gen_salt('bf')));
+select id as kiki from public.employees where name = 'Kiki Drop' \gset
+insert into public.mis_puntos (employee_id, delta, motivo) values (:kiki, 100, 'prueba');
+select prueba.ok(public.drp_espacios(:kiki, 0) = 10 and public.drp_espacios(:kiki, 2) = 14 and public.drp_pilas(:kiki) = 0,
+  'la mochila empieza con 10 espacios y suma 2 en cada nivel (en el nivel 2, 14)');
+select count(pg_temp.carta(:kiki, x)) from unnest(array['arroz', 'nori', 'salsas', 'pollo', 'verduras', 'queso', 'empanizado', 'camaron', 'masa-gyoza', 'camaron-tempura']) x;
+select pg_temp.carta(:kiki, 'arroz') is not null;
+select prueba.ok(public.drp_pilas(:kiki) = 10 and (select count(*) from public.drp_cartas where employee_id = :kiki and estado = 'mochila') = 11,
+  '10 cartas distintas y otro arroz: 11 cartas en 10 espacios (los 2 arroces van juntos)');
+select public.drp_dar(:kiki, 'fideos', '', 'mesa', null) d1, public.drp_dar(:kiki, 'arroz', '', 'mesa', null) d2 \gset
+select prueba.ok((:'d1'::jsonb ->> 'perdida')::boolean and not (:'d2'::jsonb ->> 'perdida')::boolean
+  and (select estado from public.drp_cartas where id = (:'d1'::jsonb ->> 'id')::bigint) = 'perdida'
+  and exists (select 1 from jsonb_array_elements(public.drp_tablet(:kiki) -> 'nuevos') n where (n ->> 'perdida')::boolean and n ->> 'item' = 'fideos'),
+  'con la mochila llena, los fideos que suelta una mesa se pierden (y el aviso lo dice); otro arroz sí entra en su pila');
+set role authenticated;
+select prueba.falla(format('select public.drp_comprar(%s, %L, %L, 1)', :kiki, '8307', 'packs'), 'tu mochila está llena', 'con la mochila llena no se compra algo que no cabe');
+reset role;
+select pg_temp.carta(:kiki, 'pack-tokio') pk \gset
+set role authenticated;
+select prueba.falla(format('select public.drp_abrir(%s, %L, %s)', :kiki, '8307', :pk), 'no te caben las cartas del pack', 'un pack cuyas cartas no caben no se abre');
+select public.drp_ampliar(:kiki, '8307', 'mochila') m1 \gset
+select public.drp_ampliar(:kiki, '8307', 'mochila') m2 \gset
+select public.drp_abrir(:kiki, '8307', :pk) ab \gset
+select public.drp_ampliar(:kiki, '8307', 'mochila') m3 \gset
+select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :kiki, '8307', 'mochila'), 'ya está al máximo', 'la Mochila más grande se compra hasta 3 veces');
+select public.drp_estado(:kiki, '8307') ek \gset
+reset role;
+select prueba.ok((select estado from public.drp_cartas where id = :pk) = 'usada' and jsonb_array_length(:'ab'::jsonb -> 'cartas') = 5
+  and (:'m1'::jsonb ->> 'pagado')::int = 10 and (:'m1'::jsonb ->> 'espacios')::int = 14 and (:'m2'::jsonb ->> 'pagado')::int = 20
+  and (:'m2'::jsonb ->> 'espacios')::int = 18 and (:'m3'::jsonb ->> 'pagado')::int = 35 and (:'m3'::jsonb ->> 'espacios')::int = 22
+  and public.mis_saldo(:kiki) = 100 - 65
+  and (:'ek'::jsonb -> 'mochila' ->> 'espacios')::int = 22 and (:'ek'::jsonb -> 'mochila' ->> 'usados')::int = public.drp_pilas(:kiki)
+  and (:'ek'::jsonb -> 'mochila' ->> 'mejoras')::int = 3 and :'ek'::jsonb -> 'mochila' -> 'precio' = 'null'::jsonb,
+  'la Mochila más grande da +4 espacios (10, 20 y 35 puntos): con 18 espacios el pack ya se abre; con la 3.ª tiene 22 y ahí se acaba');
+update public.pos_kv set value = value || '{"mochila": {"base": 200}}'::jsonb where key = 'drops';
 
 -- 12b) Las reglas del 9/12: el Dessert pack trae solo postres y bebidas; una mesa de Edo suelta solo lo de Edo; los
 --      nombres nuevos y el Camarón tempura (ya no hay Langostino)
