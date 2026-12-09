@@ -88,6 +88,7 @@ function shibuSalir() {
   // Lo de una maid no lo ve la siguiente que entra
   HUB.ventas = null; HUB.ventasAt = 0; HUB.ventasErr = ""; HUB.pidiendo = null; HUB.firma = ""; HUB.firmaLado = "";
   if (typeof logrosSalir === "function") logrosSalir();
+  if (typeof drpSalir === "function") drpSalir();   // su mochila y sus avisos de drops tampoco
   if ($("perfilLado")) $("perfilLado").innerHTML = "";
   ["shibuDlg", "perfilDlg"].forEach(function (id) { var d = $(id); if (d && d.open) d.close(); });
 }
@@ -124,6 +125,7 @@ function shibuPoll(alEntrar) {
     shibuChip(); shibuBadge();
     if (!e || !e.juega) return;
     if (typeof logrosLlegan === "function") logrosLlegan(e);   // los logros nuevos: «LOGRO DESBLOQUEADO» en su tablet
+    if (typeof drpLlegan === "function") drpLlegan(e);   // lo que soltaron sus mesas: el aviso del drop (pos-drops.js)
     if (alEntrar && !e.saludo_hoy && !SHIBU.saludado) shibuCuandoLibre(shibuBienvenida);
     else if ((e.nuevos || []).length || shibuTopPendiente(e)) shibuCuandoLibre(shibuSiguiente);
     shibuHubAlDia();
@@ -489,11 +491,15 @@ var HUB_IC = {
   top: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.2a2.8 2.8 0 0 0 3 3.6M16 6h2.8a2.8 2.8 0 0 1-3 3.6M12 13v4M8.5 21h7M10 17h4v4h-4z"/>',
   tienda: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8 6.5h5M8 9.5h5M8 12.5h5M16 6.5v6M8.5 17.5h7"/>',
   logros: '<path d="M8.5 2.5h7l-2 6.2M8.5 2.5l2.4 6.2"/><circle cx="12" cy="15" r="6.2"/><path d="M12 11.6l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
+  mochila: '<path d="M5.5 9h13l-1.3 11.5H6.8z"/><path d="M9 9V7.5a3 3 0 0 1 6 0V9"/><path d="M9.5 13.5h5"/>',
+  libro: '<path d="M12 6.5c-2-1.6-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/>',
   jugar: '<rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4M15.2 11.6h.01M17.8 13.6h.01"/>'
 };
 // Logros (Edgar, 3/12) va después del Top maid; solo sale si la base manda los logros (logros.sql instalado y encendido)
+// Mochila y Libro (drops, Edgar 9/12) van antes de la Expendedora; solo salen si la base manda los drops prendidos
 var HUB_TABS = [{ id: "hoy", txt: "Hoy" }, { id: "ventas", txt: "Mis ventas" }, { id: "top", txt: "Top maid" }, { id: "logros", txt: "Logros" },
-                { id: "tienda", txt: "Expendedora" }];
+                { id: "mochila", txt: "Mochila" }, { id: "libro", txt: "Libro" }, { id: "tienda", txt: "Expendedora" }];
+function shibuHayDrops(e) { return !!(e && e.drops && e.drops.activo && typeof drpPanel === "function"); }
 function shibuIc(d) {
   return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
 }
@@ -514,6 +520,7 @@ function shibuPerfil(tab) {
   rpc("mis_estado").then(function (e) { if (!shibuVigente(ses)) return; SHIBU.est = e; shibuChip(); if (d.open) shibuHubAlDia(); }).catch(function () {});
   shibuVentasPide(true);
   if (HUB.tab === "logros" && typeof logrosPide === "function") logrosPide(false);
+  if (shibuHayDrops(SHIBU.est) && typeof drpPide === "function") drpPide(true);
 }
 function shibuPerfilDibuja() { shibuHubLado(); shibuHubPanel(false); }
 // Lo nuevo de la base (cada 30 s o al abrir): el carnet siempre; la sección, solo si cambió algo (la máquina no se reinicia)
@@ -530,6 +537,7 @@ function shibuHubVe(tab) {
   shibuHubLado(); shibuHubPanel(false);
   if (tab === "ventas") shibuVentasPide(false);
   if (tab === "logros" && typeof logrosPide === "function") logrosPide(false);
+  if ((tab === "mochila" || tab === "libro" || tab === "tienda") && typeof drpPide === "function" && shibuHayDrops(SHIBU.est)) { if (typeof DRP !== "undefined") DRP.sel = null; drpPide(false); }
   // Con teclado, el foco sigue en la sección elegida (al tocar con el dedo no queda el anillo)
   var b = document.querySelector('#perfilLado [data-hub="' + tab + '"]'); if (b && HUB.teclado) b.focus();
 }
@@ -555,8 +563,12 @@ function shibuHubLado() {
   var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false, v = HUB.ventas;
   var info = { hoy: "★ " + hechas + "/" + m.length, ventas: v && v.hoy ? ref(v.hoy.monto) + " hoy" : "", top: mio ? mio.puesto + ".º del mes" : "",
-               logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "punto", "puntos") };
-  var tabs = HUB_TABS.filter(function (t) { return t.id !== "logros" || (e.logros && typeof logrosPanel === "function"); });
+               logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "punto", "puntos"),
+               mochila: shibuHayDrops(e) ? drpInfo(e, "mochila") : "", libro: shibuHayDrops(e) ? drpInfo(e, "libro") : "" };
+  var tabs = HUB_TABS.filter(function (t) {
+    if (t.id === "mochila" || t.id === "libro") return shibuHayDrops(e);
+    return t.id !== "logros" || (e.logros && typeof logrosPanel === "function");
+  });
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
   var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, info, HUB.tab, hayJuegos, es.total, es.mes, es.nivel, e.mejoras,
@@ -642,10 +654,11 @@ function shibuEstrellasCarnet(es) {
 function shibuHubPanel(soloSiCambio) {
   var e = SHIBU.est, p = $("perfilBody"); if (!e || !p) return;
   var tab = HUB.tab;
-  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines])
+  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios])
     : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top])
     : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
-    : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma() : "");
+    : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma()
+    : (tab === "mochila" || tab === "libro") && typeof drpFirma === "function" ? drpFirma(tab) : "");
   if (soloSiCambio && firma === HUB.firma) return;
   HUB.firma = firma;
   var y = soloSiCambio ? p.scrollTop : 0;
@@ -657,10 +670,13 @@ function shibuHubPanel(soloSiCambio) {
     return;
   }
   if (tab === "logros" && !(e.logros && typeof logrosPanel === "function")) { HUB.tab = tab = "hoy"; p.className = "hub-panel hoy"; }   // (la base dejó de mandar los logros)
-  p.innerHTML = tab === "hoy" ? shibuHubHoy(e) : tab === "ventas" ? shibuHubVentas() : tab === "logros" ? logrosPanel() : shibuHubTop(e);
+  if ((tab === "mochila" || tab === "libro") && !shibuHayDrops(e)) { HUB.tab = tab = "hoy"; p.className = "hub-panel hoy"; }   // (los drops se apagaron)
+  p.innerHTML = tab === "hoy" ? shibuHubHoy(e) : tab === "ventas" ? shibuHubVentas() : tab === "logros" ? logrosPanel()
+    : tab === "mochila" || tab === "libro" ? drpPanel(tab) : shibuHubTop(e);
   p.scrollTop = y;
   if (tab === "hoy") shibuLlena(p);
   if (tab === "top") { shibuOlimpoAjusta(p); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { shibuOlimpoAjusta(p); }); }
+  if (tab === "mochila" && typeof drpUbicaAcciones === "function") drpUbicaAcciones(p);
 }
 function shibuHubCab(titulo, sub) {
   return '<div class="hub-cab"><h2>' + titulo + "</h2>" + (sub ? "<p>" + sub + "</p>" : "") + "</div>";
@@ -672,6 +688,7 @@ function shibuHubHoy(e) {
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false;
   var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
   return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus puntos." : "") +
+    (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +
     shibuTarjetas(m) + shibuMapaHtml(e) + shibuComodinesHoy(e) +
     '<div class="hub-atajos">' +
       '<button type="button" class="hub-atajo tienda" data-hub="tienda" data-vmodo="premios">' + shibuIc(HUB_IC.tienda) +

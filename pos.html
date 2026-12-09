@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="tienda.css?v=f96bb99590">
 <link rel="stylesheet" href="juegos.css?v=ed9ae6eab9">
 <link rel="stylesheet" href="logros.css?v=b9806bb5ca">
+<link rel="stylesheet" href="drops.css">
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
 <script src="monitoreo.js?v=becf3892de"></script>
@@ -36,6 +37,7 @@
 <script src="pos-shibu.js?v=aee8ef1c17" defer></script>
 <script src="pos-logros.js?v=fb0737a89c" defer></script>
 <script src="pos-tienda.js?v=d5efc2ea16" defer></script>
+<script src="pos-drops.js" defer></script>
 </head>
 <body>
 <header>
@@ -110,7 +112,7 @@
         <div class="dishes" id="dishes"></div>
       </div>
       <div class="ticket card" style="margin-top:10px">
-        <div class="meta"><b id="orderMeta"></b><span class="by"><span class="muted" id="orderBy"></span><button type="button" class="pasar-chip hidden" id="pasar" title="Pasar la mesa a otra mesera">Pasar</button></span></div>
+        <div class="meta"><b id="orderMeta"></b><span class="by"><span class="muted" id="orderBy"></span><button type="button" class="pasar-chip hidden" id="pasar" title="Pasar la mesa a otra mesera">Pasar</button><button type="button" class="pasar-chip hidden" id="drpListaBtn" title="Lo que puede soltar esta mesa">🎁 Drops</button></span></div>
         <button type="button" id="served" class="readybtn hidden">🍜 <span id="servedTxt"></span></button>
         <div class="lines" id="lines"></div>
         <div id="totals" class="totals"></div>
@@ -263,6 +265,8 @@
 <!-- Misiones de Shibu: bienvenida y celebración (pos-shibu.js) -->
 <dialog id="shibuDlg"><div id="shibuBody"></div><p style="text-align:right;margin:12px 0 0"><button type="button" class="primary big" id="shibuOk" autofocus>¡A trabajar!</button></p></dialog>
 <dialog id="perfilDlg" class="hub" aria-label="Mi perfil"><button type="button" class="hub-cerrar xcerrar" id="perfilClose">Cerrar</button><div class="hub-marco"><aside class="hub-lado" id="perfilLado"></aside><section class="hub-panel" id="perfilBody"></section></div></dialog>
+<!-- Drops de las mesas (Edgar, 9/12): lo que salió de un pack o de la cocina, una página nueva, la lista de la mesa -->
+<dialog id="drpDlg" class="drp-dlg" aria-label="Drops"></dialog>
 <dialog id="annDlg">
   <h2 id="annTitle">Avisos para ti</h2>
   <div id="annBody"></div>

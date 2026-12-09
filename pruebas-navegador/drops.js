@@ -1,0 +1,362 @@
+// Drops de las mesas (Edgar, 9/12; fase 1) en la tablet, con el Supabase falso y las funciones falsas de recorrido-shibu.js
+// más las de drops de aquí:
+//  d1 Mi perfil trae «Mochila» y «Libro» (antes de la Expendedora); la mochila: el bolso con 3 espacios, las cartas en pilas
+//     (×4), las cintas NEÓN, DORADO y ESPECIAL, los filtros y la venta de la semana
+//  d2 tocar una carta saca la pestaña «Vender por …» a su lado (como en Balatro; por la izquierda en la última columna);
+//     vender llama a drp_vender y la pila baja
+//  d3 abrir un pack: salen tapadas, se dan vuelta una por una y la más rara queda al final
+//  d4 el libro: las páginas que tiene (con lo que falta, el neón que tapa) y las que no («???»); cocinar: «¡Aprendiste el Té Verde!»
+//  d5 la expendedora de 4 filas (A comida, B objetos, C ingredientes, D packs) con 3 cada una; comprar un pack (se mantiene el
+//     botón) llama a drp_comprar; abajo la bandeja: vender con el botón o arrastrando la carta a la máquina
+//  d6 el aviso del drop al cobrar: arriba, dice la mesa, no tapa ningún toque, se va solo en unos 3 segundos y se marca avisado;
+//     el legendario sale morado
+//  d7 con una mesa propia abierta: «Termina tus mesas y vuelve» en la mochila y en Jugar
+//  d8 la lista de la mesa desde el ticket («🎁 Drops»)
+//  y sin errores de JavaScript. Saca las capturas para la aprobación (CAPTURAS=carpeta).
+// Uso: node pruebas-navegador/drops.js (puerto 8964; RAIZ=otra/carpeta prueba otra copia)
+"use strict";
+const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
+const ROOT = process.env.RAIZ ? path.resolve(process.env.RAIZ) : path.join(__dirname, "..");
+const CAPT = process.env.CAPTURAS ? path.resolve(process.env.CAPTURAS) : null;
+let fallos = 0;
+function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
+const T = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
+            ".webp": "image/webp", ".woff2": "font/woff2", ".jpg": "image/jpeg" };
+const srv = http.createServer((q, r) => {
+  const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0]));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { "Content-Type": T[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r);
+});
+const FALSO_MIS = (fs.readFileSync(path.join(ROOT, "pruebas-navegador/recorrido-shibu.js"), "utf8").match(/const FALSO_MIS=`([\s\S]*?)`;\n/) || [])[1];
+if (!FALSO_MIS) { console.log("FALLÓ: no encontré las funciones falsas de recorrido-shibu.js"); process.exit(1); }
+const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
+// Las funciones falsas de drops (como drops.sql, con datos fijos)
+const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__MIS, misEstado = R.mis_estado;
+  M.puntos[1] = 34; M.tienda = M.tienda.slice(0, 3);
+  var I = {
+    fideos: ['ingrediente', 'Fideos', 'comun', 'tokio', 1], cebollin: ['ingrediente', 'Cebollín', 'comun', 'tokio', 1], huevo: ['ingrediente', 'Huevo', 'comun', 'tokio', 1],
+    maiz: ['ingrediente', 'Maíz', 'comun', 'tokio', 1], caldo: ['ingrediente', 'Caldo', 'poco', 'tokio', 3], cerdo: ['ingrediente', 'Cerdo', 'poco', 'tokio', 3],
+    chashu: ['ingrediente', 'Chashu flameado', 'raro', 'tokio', 15, 'cerdo', 'cerdo'], 'caldo-eterno': ['ingrediente', 'Caldo eterno', 'leg', 'tokio', 45, 'caldo', 'caldo'],
+    te: ['ingrediente', 'Té', 'comun', 'feria', 1], fruta: ['ingrediente', 'Fruta', 'comun', 'feria', 1], azucar: ['ingrediente', 'Azúcar', 'comun', 'feria', 1],
+    'masa-taiyaki': ['ingrediente', 'Masa de taiyaki', 'poco', 'feria', 3, null, 'taiyaki'], empanizado: ['ingrediente', 'Empanizado', 'comun', 'edo', 1],
+    camaron: ['ingrediente', 'Camarón', 'poco', 'edo', 3], 'receta-gyozas': ['receta', 'Receta: Gyozas', 'poco', null, 6, null, 'pagina', 'gyozas'],
+    'receta-te-verde': ['receta', 'Receta: Té Verde', 'poco', null, 3, null, 'pagina', 'te-verde'], 'plato-luffy': ['plato', 'Luffy', 'comun', null, 78, null, 'plato', 'luffy'],
+    'pack-tokio': ['pack', 'Pack Tokio', 'poco', 'tokio', 0, null, 'pack-tokio'], 'pack-chef': ['pack', 'Pack del Chef', 'poco', null, 0, null, 'pack-chef']
+  };
+  var INS = { te: 'Té verde', fruta: 'Mora, parchita, limón, flor de jamaica, plátano', azucar: 'Azúcar', fideos: 'Fideos de ramen', caldo: 'Caldo de cerdo, caldo de pollo' };
+  var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
+    semana: 6, total: 6, libro: ['te-verde', 'luffy', 'amaterasu'], nuevos: [], legendarios: [], cartas: [] };
+  function carta(item, acabado, extra) {
+    var x = I[item];
+    var c = { id: ++D.seq, item: item, tipo: x[0], nombre: x[1], rareza: x[2], zona: x[3], tercios: x[4], base: x[5] || null, icono: x[6] || item, receta: x[7] || null,
+              acabado: acabado || '', origen: 'mesa', visto: true, at: new Date().toISOString(), en_libro: x[0] === 'receta' ? D.libro.indexOf(x[7]) >= 0 : null };
+    return Object.assign(c, extra || {});
+  }
+  [['fideos'], ['fideos'], ['fideos'], ['fideos'], ['caldo', 'neon'], ['huevo'], ['huevo'], ['cebollin'], ['cebollin'], ['cebollin'], ['cerdo'], ['fruta', 'dorado'],
+   ['azucar'], ['azucar'], ['te'], ['masa-taiyaki', 'especial'], ['chashu'], ['maiz'], ['caldo-eterno'], ['receta-gyozas'], ['receta-te-verde'], ['pack-tokio'], ['pack-chef']]
+    .forEach(function (x, i) { D.cartas.push(carta(x[0], x[1], i >= 16 && i <= 18 ? { visto: false } : null)); });
+  D.cartas.push(carta('plato-luffy', '', { rareza: 'leg', datos: { rareza: 'leg' } }));
+  function quien(a) { var e = S.staff.find(function (x) { return x.id === a.p_emp; }); if (!e || e.pin !== a.p_pin) throw { message: 'PIN incorrecto. Vuelve a entrar.' }; return e; }
+  function libre() { if (D.mesas > 0) throw { message: 'Termina tus mesas y vuelve: te queda 1 abierta' }; }
+  var REC = [['te-verde', 'Té Verde', 30, [['te', 1], ['fruta', 1], ['azucar', 1]], 2], ['jugo-natural', 'Jugo Natural', 31, [['fruta', 2], ['azucar', 1]], 2],
+             ['taiyaki', 'Taiyaki', 24, [['masa-taiyaki', 1], ['relleno-dulce', 1]], 3], ['gyozas', 'Gyozas', 4, [['masa-gyoza', 2]], 3],
+             ['luffy', 'Luffy', 12, [['fideos', 1], ['caldo', 1], ['cerdo', 1], ['huevo', 1], ['cebollin', 1], ['maiz', 1]], 5],
+             ['amaterasu', 'Amaterasu', 7, [['fideos', 1], ['pollo', 1], ['empanizado', 1], ['queso', 1], ['tocineta', 1], ['huevo', 1], ['maiz', 1]], 4]];
+  var NOM = { 'relleno-dulce': 'Relleno dulce', 'masa-gyoza': 'Masa de gyoza', pollo: 'Pollo', queso: 'Queso', tocineta: 'Tocineta' };
+  R.mis_estado = function (a) { var e = misEstado(a);
+    e.mesas_abiertas = D.mesas; e.sin_mesas = true;
+    e.drops = { activo: true, nuevos: D.nuevos.filter(function (x) { return D.avisado.indexOf(x.id) < 0; }), mochila: D.cartas.length,
+                sin_ver: D.cartas.filter(function (c) { return !c.visto; }).length, legendarios: D.legendarios };
+    e.comodines = Object.assign({}, e.comodines, { espacios: 3, ocupados: 2 });
+    return e; };
+  R.drp_estado = function (a) { quien(a); D.pedidos = (D.pedidos || 0) + 1;
+    return { juega: true, activo: true, fecha: '2026-12-09', mesas_abiertas: D.mesas, sin_mesas: true, puntos: M.puntos[1],
+      semana: { tercios: D.semana, tope: 45, cerrada: D.semana >= 45, abre: '2026-12-14' }, guardado: D.total % 3,
+      ajustes: { base: 0.2, tope_suerte: 0.4, factor_plato: 1.5, tope_semana: 15 }, suerte: 1.1, efectos: { suerte: 0.1, bolsillo: false, olfato: false, trebol: true },
+      cartas: D.cartas,
+      recetas: REC.map(function (r) { return { id: r[0], nombre: r[1], dish_id: r[2], valor: r[4], tiene: D.libro.indexOf(r[0]) >= 0, marcada: D.marcadas[D.marcadas.length - 1] === r[0],
+        cocinadas: D.cocinadas.filter(function (x) { return x === r[0]; }).length,
+        ingredientes: r[3].map(function (x) { return { item: x[0], n: x[1], nombre: (I[x[0]] || [])[1] || NOM[x[0]] || x[0], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) }; }),
+      bolso: { espacios: 3, ocupados: 2, objetos: [
+        { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Suerte +10 %: tus mesas sueltan algo 22 de cada 100 veces en vez de 20', efecto: 'drp_suerte', dias: 2, empieza: false, fuera: false, movible: true },
+        { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', texto: 'Packs: 1 de cada 15 drops en vez de 1 de cada 20', efecto: 'drp_trebol', dias: 1, empieza: false, fuera: false, movible: true }] },
+      expendedora: {
+        ingredientes: [{ slot: 1, ref: 'empanizado', precio: 1, nombre: 'Empanizado', tipo: 'ingrediente', rareza: 'comun', zona: 'edo', icono: 'empanizado', tercios: 1, comprado: false },
+                       { slot: 2, ref: 'cerdo', precio: 2, nombre: 'Cerdo', tipo: 'ingrediente', rareza: 'poco', zona: 'tokio', icono: 'cerdo', tercios: 3, comprado: false },
+                       { slot: 3, ref: 'chashu', precio: 8, nombre: 'Chashu flameado', tipo: 'ingrediente', rareza: 'raro', zona: 'tokio', icono: 'cerdo', tercios: 15, comprado: false }],
+        packs: [{ slot: 1, ref: 'pack-brillante', precio: 12, nombre: 'Pack Brillante', tipo: 'pack', rareza: 'raro', comprado: D.compras.some(function (x) { return x.p_fila === 'packs' && x.p_slot === 1; }) },
+                { slot: 2, ref: 'pack-feria', precio: 7, nombre: 'Pack Feria', tipo: 'pack', rareza: 'poco', zona: 'feria', comprado: false },
+                { slot: 3, ref: 'pack-chef', precio: 9, nombre: 'Pack del Chef', tipo: 'pack', rareza: 'poco', comprado: false }] },
+      libro: { paginas: D.libro.length, total: 6 } }; };
+  R.drp_visto = function (a) { quien(a); if (a.p_aviso) D.avisado = D.avisado.concat(a.p_ids); else { D.visto = D.visto.concat(a.p_ids);
+    D.cartas.forEach(function (c) { if (a.p_ids.indexOf(c.id) >= 0) c.visto = true; }); } return null; };
+  R.drp_vender = function (a) { var e = quien(a); libre(); var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
+    if (!c) throw { message: 'Esa carta ya no está en tu mochila' };
+    D.cartas = D.cartas.filter(function (x) { return x !== c; }); D.vendidas.push(c.id);
+    var antes = D.total; D.total += c.tercios; D.semana += c.tercios; var g = Math.floor(D.total / 3) - Math.floor(antes / 3); M.puntos[e.id] += g;
+    return { carta: c.id, nombre: c.nombre, tercios: c.tercios, ganados: g, puntos: M.puntos[e.id], guardado: D.total % 3, semana: D.semana, tope: 45, cerrada: D.semana >= 45 }; };
+  R.drp_abrir = function (a) { quien(a); libre(); var c = D.cartas.find(function (x) { return x.id === a.p_carta && x.tipo === 'pack'; });
+    if (!c) throw { message: 'Ese pack ya no está en tu mochila' };
+    D.cartas = D.cartas.filter(function (x) { return x !== c; }); D.abiertos.push(c.id);
+    var n = [carta('fideos'), carta('huevo', 'neon'), carta('maiz'), carta('cerdo'), carta('chashu')];
+    n.forEach(function (x) { x.origen = 'pack'; x.visto = false; D.cartas.push(x); });
+    return { pack: c.item, nombre: c.nombre, cartas: n }; };
+  R.drp_activar = function (a) { quien(a); libre(); var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
+    D.cartas = D.cartas.filter(function (x) { return x !== c; });
+    if (c.tipo === 'receta') { D.libro.push(c.receta); return { libro: c.receta, receta: { id: c.receta, nombre: c.nombre.replace('Receta: ', ''), dish_id: 4 }, paginas: D.libro.length, total: 6 }; }
+    var n = carta('caldo-eterno'); n.origen = 'especial'; D.cartas.push(n); return { carta: n }; };
+  R.drp_cocinar = function (a) { quien(a); libre(); var r = REC.find(function (x) { return x[0] === a.p_receta; });
+    D.cocinadas.push(r[0]);
+    var usar = [];
+    r[3].forEach(function (x) { for (var k = 0; k < x[1]; k++) { var c = D.cartas.find(function (y) { return y.tipo === 'ingrediente' && usar.indexOf(y) < 0 && (y.item === x[0] || y.base === x[0]) && y.acabado !== 'neon' && y.acabado !== 'especial'; })
+      || D.cartas.find(function (y) { return y.tipo === 'ingrediente' && usar.indexOf(y) < 0 && y.acabado === 'neon'; }); if (c) usar.push(c); } });
+    D.cartas = D.cartas.filter(function (x) { return usar.indexOf(x) < 0; });
+    var dorado = usar.some(function (x) { return x.acabado === 'dorado'; }), vale = r[4] * (dorado ? 3 : 1);
+    var p = { id: ++D.seq, item: 'plato-' + r[0], tipo: 'plato', nombre: r[1], rareza: 'comun', acabado: dorado ? 'dorado' : '', icono: 'plato', receta: r[0], tercios: vale * 3, visto: true, origen: 'cocina' };
+    D.cartas.push(p);
+    return { plato: p, vale: vale, primera: D.cocinadas.filter(function (x) { return x === r[0]; }).length === 1,
+      receta: { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) },
+      usadas: usar.map(function (x) { return x.id; }), puntos: M.puntos[1] }; };
+  R.drp_comprar = function (a) { var e = quien(a); libre(); D.compras.push(a);
+    var precio = a.p_fila === 'packs' ? [12, 7, 9][a.p_slot - 1] : [1, 2, 8][a.p_slot - 1];
+    if (M.puntos[e.id] < precio) throw { message: 'Te faltan puntos' }; M.puntos[e.id] -= precio;
+    var c = a.p_fila === 'packs' ? carta('pack-tokio') : carta('cerdo'); c.origen = 'tienda'; D.cartas.push(c);
+    return { carta: c, puntos: M.puntos[e.id] }; };
+  R.drp_marcar = function (a) { quien(a); D.marcadas.push(a.p_receta); return { marcada: a.p_receta }; };
+  R.drp_bolso_mover = function (a) { quien(a); D.mover.push(a); return { id: a.p_compra, fuera: !a.p_dentro, ocupados: 1, espacios: 3 }; };
+  R.drp_lista = function (a) { quien(a); D.listas.push(a.p_order);
+    var items = Object.keys(I).filter(function (k) { return I[k][0] === 'ingrediente'; }).map(function (k) { return { id: k, nombre: I[k][1], rareza: I[k][2], icono: k, zona: I[k][3] }; });
+    return { zona: 'tokio', monto: 30, tiradas: 2, completa: false, bono_mision: true, suerte: 1.35, prob: 0.27, minimo: 8, cada: 20, max_monto: 4, activo: true,
+      por_tirada: { comun: 0.189, poco: 0.0594, pack: 0.018, pagina: 0.00405, raro: 0.0027, leg: 0.00135 }, items: items.filter(function (i) { return i.zona === 'tokio'; }) }; };
+})();`;
+
+(async () => {
+  await new Promise((r) => srv.listen(8964, r));
+  const b = await chromium.launch();
+  const abrir = async (w, h, opc) => {
+    const ctx = await b.newContext(Object.assign({ viewport: { width: w, height: h }, hasTouch: true, isMobile: Math.min(w, h) < 600, deviceScaleFactor: CAPT ? 2 : 1 }, opc || {}));
+    const p = await ctx.newPage(); p.err = []; p.on("pageerror", (e) => p.err.push(e.message));
+    await p.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript",
+      body: "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(ROOT, "pruebas-navegador/supabase-falso.js"), "utf8") + "\n" + FALSO_MIS + "\n" + EXTRA }));
+    await p.route("**/vendor/sentry-*/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+    await p.goto("http://localhost:8964/pos.html");
+    await p.fill("#devEmail", "a@b.c"); await p.fill("#devPass", "x"); await p.click("#device button");
+    for (const c of "1111") await p.click(`#pad [data-k="${c}"]`);
+    await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(300);
+    if (await p.isVisible("#annDlg")) await p.keyboard.press("Escape");
+    await p.waitForSelector("#shibuDlg[open]", { timeout: 6000 }).catch(() => {});
+    if (await p.isVisible("#shibuDlg")) await p.evaluate(() => document.getElementById("shibuOk").click());
+    await p.waitForTimeout(300);
+    return p;
+  };
+  const letras = (p) => p.evaluate(() => document.fonts.ready.then(() => true));
+  const perfil = async (p) => { await p.evaluate(() => document.getElementById("btnShibu").click()); await p.waitForSelector("#perfilDlg[open]"); await p.waitForTimeout(700); await letras(p); };
+  const seccion = async (p, t) => { await p.evaluate((t) => document.querySelector('#perfilLado [data-hub="' + t + '"]').click(), t); await p.waitForTimeout(700); await letras(p); };
+  const foto = async (p, n) => { if (CAPT) { fs.mkdirSync(CAPT, { recursive: true }); await p.screenshot({ path: path.join(CAPT, n + ".png") }); } };
+  const poll = (p) => p.evaluate(() => shibuPoll(false)).then(() => p.waitForTimeout(500));
+
+  const p = await abrir(1280, 800);
+  // ---- d1 Mi perfil: Mochila y Libro
+  await perfil(p);
+  const tabs = await p.$$eval("#perfilLado [data-hub]", (bs) => bs.map((x) => x.dataset.hub));
+  ok(tabs.join(",") === "hoy,ventas,top,logros,mochila,libro,tienda", "Mi perfil trae Mochila y Libro antes de la Expendedora (" + tabs.join(",") + ")");
+  ok(/Nuevo/.test(await p.textContent('#perfilLado [data-hub="mochila"]')), "la pestaña Mochila dice «Nuevo» si hay cartas sin ver");
+  await seccion(p, "mochila");
+  const m1 = await p.evaluate(() => {
+    const cs = [...document.querySelectorAll("#perfilBody .drp-carta")];
+    const fid = cs.find((c) => /Fideos/.test(c.textContent));
+    return { n: cs.length, fideos: fid && fid.querySelector(".dc-cant") ? fid.querySelector(".dc-cant").textContent : "",
+      cintas: [...document.querySelectorAll("#perfilBody .dc-cinta")].map((x) => x.textContent).sort().join(","),
+      bolso: document.querySelectorAll("#perfilBody .drp-obj").length, libre: document.querySelectorAll("#perfilBody .drp-obj.libre").length,
+      filtros: [...document.querySelectorAll("#perfilBody [data-dfiltro]")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | "),
+      semana: (document.querySelector("#perfilBody .drp-semana") || {}).textContent || "",
+      sale: [...document.querySelectorAll("#perfilBody .drp-carta, #perfilBody .drp-obj")].some((x) => { const r = x.getBoundingClientRect(), pr = document.getElementById("perfilBody").getBoundingClientRect(); return r.left < pr.left - 1 || r.right > pr.right + 1; }) };
+  });
+  ok(m1.fideos === "×4", "los 4 fideos van en una pila ×4 (" + m1.fideos + ")");
+  ok(m1.cintas === "DORADO,ESPECIAL,NEÓN", "las cintas NEÓN, DORADO y ESPECIAL (" + m1.cintas + ")");
+  ok(m1.bolso === 3 && m1.libre === 1, "el bolso: el Gato, el Trébol y 1 espacio libre (de 3)");
+  ok(/Ingredientes 19/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros), "los filtros con cuántas hay (" + m1.filtros + ")");
+  ok(/Vendiste 2 de 15 puntos/.test(m1.semana), "la venta de la semana: «Vendiste 2 de 15 puntos» (" + m1.semana.trim() + ")");
+  ok(!m1.sale, "ninguna carta ni objeto se sale del panel");
+  await foto(p, "01-mochila");
+
+  // ---- d2 Vender una carta con la pestaña de al lado (como en Balatro)
+  const pestana = () => p.evaluate(() => {
+    const c = document.querySelector("#perfilBody .drp-carta.sel"), a = c && c.querySelector(".drp-acciones");
+    if (!a) return null;
+    const r = a.getBoundingClientRect(), cr = c.getBoundingClientRect(), f = document.querySelector("#perfilBody .drp-filtros").getBoundingClientRect(),
+      pb = document.getElementById("perfilBody").getBoundingClientRect();
+    return { txt: a.querySelector("button").textContent, izq: a.classList.contains("izq"), lado: r.left > cr.left + cr.width / 2 ? "der" : r.right < cr.right - cr.width / 2 ? "izq" : "medio",
+      tapa: r.top < f.bottom, sale: r.left < pb.left - 1 || r.right > pb.right + 1 };
+  });
+  // La carta de la última columna (el azúcar): la pestaña sale por la izquierda para no salirse del panel
+  await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta")].find((c) => /Azúcar/.test(c.textContent)).click());
+  await p.waitForTimeout(300);
+  const az = await pestana();
+  ok(az && az.izq && az.lado === "izq" && !az.sale, "en la última columna la pestaña sale por la izquierda y no se sale del panel (" + JSON.stringify(az) + ")");
+  await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta")].find((c) => /Fideos/.test(c.textContent)).click());
+  await p.waitForTimeout(300);
+  const fi = await pestana();
+  ok(fi && fi.txt === "Vender por 1/3 pt" && fi.lado === "der", "al tocar los fideos sale «Vender por 1/3 pt» al lado de la carta, como en Balatro (" + (fi && fi.txt) + ")");
+  ok(fi && !fi.tapa && !fi.sale, "la pestaña no tapa los filtros ni se sale del panel");
+  await foto(p, "02-vender");
+  await p.evaluate(() => document.querySelector('#perfilBody .drp-carta.sel [data-daccion="vender"]').click());
+  await p.waitForTimeout(1200);
+  const v2 = await p.evaluate(() => ({ vendidas: window.__DRP.vendidas.length, pila: ([...document.querySelectorAll("#perfilBody .drp-carta")].find((c) => /Fideos/.test(c.textContent)) || {}).textContent || "" }));
+  ok(v2.vendidas === 1 && /×3/.test(v2.pila), "vender llama a drp_vender y la pila baja a ×3");
+
+  // ---- d3 Abrir un pack
+  await p.evaluate(() => document.querySelector('#perfilBody [data-dfiltro="packs"]').click()); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector("#perfilBody .drp-carta.t-pack").click()); await p.waitForTimeout(250);
+  await p.evaluate(() => document.querySelector('#perfilBody [data-daccion="abrir"]').click());
+  await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
+  ok((await p.$$("#drpDlg .drp-carta.dorso")).length === 5, "el pack sale con sus 5 cartas tapadas");
+  for (let i = 0; i < 3; i++) { await p.click("#drpDlg .drp-carta.dorso.siguiente"); await p.waitForTimeout(350); }
+  await foto(p, "03-pack");
+  for (let i = 0; i < 2; i++) { await p.click("#drpDlg .drp-carta.dorso.siguiente"); await p.waitForTimeout(350); }
+  const pk = await p.evaluate(() => ({ tapadas: document.querySelectorAll("#drpDlg .drp-carta.dorso").length, ultima: (document.querySelector("#drpDlg .drp-carta.ultima .dc-n") || {}).textContent,
+    listo: [...document.querySelectorAll("#drpDlg [data-dboton]")].map((x) => x.textContent).join(",") }));
+  ok(pk.tapadas === 0 && pk.ultima === "Chashu flameado" && pk.listo === "Listo", "se dan vuelta una por una y la más rara (el chashu) queda al final");
+  await p.click('#drpDlg [data-dboton="0"]'); await p.waitForTimeout(500);
+
+  // ---- d4 El libro y cocinar
+  await seccion(p, "libro");
+  const lb = await p.evaluate(() => {
+    const pag = (n) => [...document.querySelectorAll("#perfilBody .drp-pag")].find((x) => x.querySelector("h3") && x.querySelector("h3").textContent === n);
+    const ama = pag("Amaterasu"), luf = pag("Luffy");
+    return { pags: document.querySelectorAll("#perfilBody .drp-pag:not(.falta)").length, faltan: document.querySelectorAll("#perfilBody .drp-pag.falta").length,
+      te: (document.querySelector('#perfilBody [data-dcocinar="te-verde"]') || {}).disabled, luffy: (luf.querySelector("[data-dcocinar]") || {}).disabled,
+      luffyFalta: luf.querySelectorAll("li .no").length > 0, amaNeon: ama.querySelectorAll("li .neon").length, amaFalta: ama.querySelectorAll("li .no").length,
+      amaBoton: ama.querySelector("[data-dcocinar]").textContent, amaOff: ama.querySelector("[data-dcocinar]").disabled };
+  });
+  ok(lb.pags === 3 && lb.faltan === 3, "el libro: 3 páginas y 3 por descubrir («???»)");
+  ok(lb.te === false && lb.luffy === false && !lb.luffyFalta, "el Té Verde y el Luffy se pueden cocinar (el caldo eterno sirve en lugar del caldo)");
+  ok(lb.amaNeon === 2 && lb.amaFalta === 2 && lb.amaOff && lb.amaBoton === "Faltan ingredientes",
+    "en el Amaterasu los 2 neón tapan 2 de los 4 que faltan y dice «Faltan ingredientes» (" + lb.amaNeon + " neón, " + lb.amaFalta + " faltan)");
+  await foto(p, "04-libro");
+  await p.evaluate(() => document.querySelector('#perfilBody [data-dcocinar="te-verde"]').click());
+  await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
+  const ck = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, vale: (document.querySelector("#drpDlg .dd-sub") || {}).textContent }));
+  ok(ck.t === "¡Aprendiste el Té Verde!" && /vale 6 puntos \(dorado: el triple\)/.test(ck.vale), "cocinar: «¡Aprendiste el Té Verde!», y con la fruta dorada vale el triple (" + ck.vale + ")");
+  await foto(p, "05-cocina");
+  await p.click('#drpDlg [data-dboton="1"]'); await p.waitForTimeout(400);
+
+  // ---- d5 La expendedora de 4 filas y la bandeja
+  await seccion(p, "tienda"); await p.waitForTimeout(600);
+  const vm = await p.evaluate(() => ({ filas: [...document.querySelectorAll("#vmSlots .vm-fila-tit")].map((x) => x.firstChild.textContent.trim()).join(" | "),
+    cods: [...document.querySelectorAll("#vmSlots .vm-slot")].map((s) => (s.querySelector(".vm-etiqueta b, .cc-cab b") || {}).textContent).join(","),
+    bandeja: document.querySelectorAll("#drpBandeja .drp-carta").length }));
+  ok(vm.filas === "A · Comida | B · Objetos | C · Ingredientes | D · Packs", "la máquina tiene 4 filas de arriba hacia abajo (" + vm.filas + ")");
+  ok(vm.cods === "A1,A2,A3,B1,B2,B3,C1,C2,C3,D1,D2,D3", "3 ofertas por fila: A1 a D3 (" + vm.cods + ")");
+  ok(vm.bandeja > 5, "abajo, la bandeja con sus cartas para vender (" + vm.bandeja + " pilas)");
+  await foto(p, "06-expendedora");
+  // Cada oferta, al deslizar el vidrio hasta ella, muestra su nombre y su etiqueta (código y precio) dentro del vidrio y sin que la carta las tape
+  const tapadas = await p.evaluate(async () => {
+    const mal = [], cruza = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    for (const s of document.querySelectorAll("#vmSlots .vm-slot:not(.vacio)")) {
+      if (!s.querySelector(".vm-etiqueta")) continue;
+      s.scrollIntoView({ block: "center" }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const cod = s.querySelector(".vm-etiqueta b").textContent, arte = s.querySelector(".vm-prod > *"), vr = (s.closest(".vm-estantes") || s.parentNode).getBoundingClientRect();
+      for (const sel of [".vm-etiqueta", ".vm-nombre"]) {
+        const el = s.querySelector(sel); if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (arte && cruza(arte.getBoundingClientRect(), r)) mal.push(cod + sel + " tapada");
+        if (r.top < vr.top - 1 || r.bottom > vr.bottom + 1) mal.push(cod + sel + " fuera del vidrio");
+      }
+    }
+    return mal;
+  });
+  ok(tapadas.length === 0, "cada oferta muestra su nombre y su etiqueta sin que la carta las tape" + (tapadas.length ? ": " + tapadas.join(" | ") : ""));
+  if (process.env.DEPURA) console.log(await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.drp")].map((s) => {
+    const a = s.querySelector(".vm-prod > *").getBoundingClientRect(), v = s.querySelector(".vm-prod").getBoundingClientRect();
+    return s.querySelector(".vm-etiqueta b").textContent + " prod " + Math.round(v.width) + "x" + Math.round(v.height) + " arte " + Math.round(a.width) + "x" + Math.round(a.height);
+  }).join("\n")));
+  await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /C2/.test(x.textContent)); s.scrollIntoView({ block: "center" }); });
+  await p.waitForTimeout(300); await foto(p, "06c-ingredientes");
+  await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /D1/.test(x.textContent)); s.scrollIntoView(); s.click(); });
+  await p.waitForTimeout(300);
+  const bb = await p.$("#vmComprar"); const bx = await bb.boundingBox();
+  await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
+  await p.waitForTimeout(2600);
+  const cp = await p.evaluate(() => ({ compras: JSON.stringify(window.__DRP.compras.map((x) => [x.p_fila, x.p_slot])), msg: document.getElementById("vmMsg").textContent }));
+  ok(cp.compras === '[["packs",1]]' && /VA A TU MOCHILA/.test(cp.msg), "mantener el botón con el D1 compra el Pack Brillante (drp_comprar packs 1) y va a la mochila (" + cp.msg + ")");
+  // La bandeja: «Vender cartas ↓» baja hasta ella; tocar una carta saca su pestaña «Vender» entera (no la corta la fila)
+  await p.evaluate(() => document.getElementById("vmIrVender").click()); await p.waitForTimeout(700);
+  await p.evaluate(() => document.querySelectorAll("#drpBandeja .drp-carta")[1].click()); await p.waitForTimeout(400);
+  const bj = await p.evaluate(() => {
+    const a = document.querySelector("#drpBandeja .drp-carta.sel .drp-acciones"), f = document.getElementById("drpBandejaCartas");
+    if (!a) return null;
+    const r = a.getBoundingClientRect(), fr = f.getBoundingClientRect(), pb = document.getElementById("perfilBody").getBoundingClientRect();
+    return { txt: a.textContent, entera: r.top >= fr.top - 1 && r.bottom <= fr.bottom + 1 && r.left >= fr.left - 1 && r.right <= fr.right + 1, ve: r.top >= pb.top && r.bottom <= pb.bottom };
+  });
+  ok(bj && /Vender por/.test(bj.txt) && bj.entera && bj.ve, "en la bandeja la pestaña «Vender» sale entera y a la vista (" + JSON.stringify(bj) + ")");
+  await foto(p, "06b-bandeja");
+  await p.evaluate(() => document.querySelector("#drpBandeja .drp-carta.sel").click()); await p.waitForTimeout(300);
+  // Arrastrar una carta de la bandeja a la máquina la vende
+  const antes = await p.evaluate(() => window.__DRP.vendidas.length);
+  const c0 = await (await p.$("#drpBandeja .drp-carta")).boundingBox(), sala = await (await p.$("#perfilBody .vm-sala")).boundingBox();
+  await p.mouse.move(c0.x + c0.width / 2, c0.y + c0.height / 2); await p.mouse.down();
+  for (let k = 1; k <= 8; k++) { await p.mouse.move(c0.x + c0.width / 2, c0.y + c0.height / 2 - k * 40); await p.waitForTimeout(30); }
+  await p.mouse.move(sala.x + sala.width / 2, sala.y + sala.height / 3); await p.mouse.up();
+  await p.waitForTimeout(1300);
+  ok((await p.evaluate(() => window.__DRP.vendidas.length)) === antes + 1, "arrastrar una carta de la bandeja a la máquina la vende");
+  await p.evaluate(() => document.getElementById("perfilClose").click()); await p.waitForTimeout(400);
+
+  // ---- d6 El aviso del drop
+  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8001, item: "caldo", tipo: "ingrediente", nombre: "Caldo", rareza: "poco", zona: "tokio", acabado: "", icono: "caldo", origen: "mesa", order_id: 77, mesa: "Tokio 3" },
+    { id: 8002, item: "fideos", tipo: "ingrediente", nombre: "Fideos", rareza: "comun", zona: "tokio", acabado: "neon", icono: "fideos", origen: "mesa", order_id: 77, mesa: "Tokio 3" }]; });
+  await poll(p);
+  await p.waitForTimeout(500);
+  const av = await p.evaluate(() => { const el = document.getElementById("drpAviso"), r = el && el.getBoundingClientRect();
+    return { ve: !!el && el.classList.contains("ve"), txt: el ? el.textContent : "", pe: el ? getComputedStyle(el).pointerEvents : "", arriba: r ? r.top < 60 : false }; });
+  ok(av.ve && /Tokio 3 soltó 2 cartas/.test(av.txt) && /Caldo/.test(av.txt), "al cobrar sale el aviso arriba: «¡Tokio 3 soltó 2 cartas!» con sus nombres (" + av.txt + ")");
+  ok(av.pe === "none" && av.arriba, "el aviso no recibe toques (no tapa la comanda) y va arriba");
+  await foto(p, "07-aviso");
+  await p.waitForTimeout(3600);
+  const av2 = await p.evaluate(() => ({ ve: document.getElementById("drpAviso").classList.contains("ve"), avisado: window.__DRP.avisado.slice().sort().join(",") }));
+  ok(!av2.ve && av2.avisado === "8001,8002", "se va solo en unos 3 segundos y la base lo marca avisado");
+  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8003, item: "caldo-eterno", tipo: "ingrediente", nombre: "Caldo eterno", rareza: "leg", zona: "tokio", acabado: "", icono: "caldo", origen: "mesa", order_id: 78, mesa: "Edo 2" }]; });
+  await poll(p); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.getElementById("drpAviso").classList.contains("leg")), "un legendario sale en el aviso morado");
+  await foto(p, "08-legendario");
+  await p.waitForTimeout(4800);
+
+  // ---- d7 Con una mesa propia abierta
+  await p.evaluate(() => { window.__DRP.mesas = 1; }); await poll(p);
+  await perfil(p); await seccion(p, "mochila");
+  ok(/Termina tus mesas y vuelve/.test(await p.textContent("#perfilBody")), "con una mesa abierta la mochila dice «Termina tus mesas y vuelve»");
+  await foto(p, "09-bloqueo");
+  await p.evaluate(() => document.getElementById("perfilJugar").click()); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.getElementById("drpDlg").open && !document.getElementById("jgoDlg").open && /Termina tus mesas/.test(document.getElementById("drpDlg").textContent)),
+    "y Jugar también espera: sale el aviso y no se abren los juegos");
+  await p.evaluate(() => { document.getElementById("drpDlg").close(); document.getElementById("perfilDlg").close(); window.__DRP.mesas = 0; });
+  await poll(p);
+
+  // ---- d8 La lista de la mesa desde el ticket
+  await p.click("#tablesView [data-table]");
+  await p.waitForSelector("#orderView:not(.hidden)", { timeout: 8000 }); await p.waitForTimeout(400);
+  const vis = await p.isVisible("#drpListaBtn");
+  ok(vis, "en la comanda sale «🎁 Drops» junto a «Pasar»");
+  if (vis) {
+    await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
+    const li = await p.textContent("#drpDlg");
+    ok(/Lo que puede soltar esta mesa/.test(li) && /Zona Tokio/.test(li) && /2 tiradas ahora/.test(li) && /Caldo eterno/.test(li) && /1 en 741/.test(li),
+      "la lista: la zona, las tiradas que lleva, la suerte y cada ingrediente con su probabilidad");
+    await foto(p, "10-lista");
+  }
+  ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));
+
+  // ---- El teléfono de pie: la mochila y la expendedora caben
+  const t = await abrir(390, 844);
+  await perfil(t); await seccion(t, "mochila");
+  const sale = await t.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  ok(!sale, "en el teléfono la mochila no se sale de la pantalla");
+  await foto(t, "11-telefono-mochila");
+  await seccion(t, "tienda"); await t.waitForTimeout(500);
+  await foto(t, "12-telefono-expendedora");
+  ok(t.err.length === 0, "en el teléfono, sin errores de JavaScript" + (t.err.length ? ": " + t.err.join(" | ") : ""));
+
+  await b.close(); srv.close();
+  console.log(fallos ? fallos + " FALLARON" : "TODAS LAS PRUEBAS DE DROPS EN LA TABLET PASARON");
+  process.exit(fallos ? 1 : 0);
+})().catch((e) => { console.log("FALLÓ: " + e.message); process.exit(1); });

@@ -435,6 +435,8 @@ function drawTicket() {
   $("move").classList.toggle("hidden", d.kind !== "mesa");
   // Pasar la mesa (solo mesas, como «Mover»): quien la tiene o quien cobra (el servidor también lo exige)
   show("pasar", d.kind === "mesa" && !!U && (U.charge || pasarDueno() === U.id));
+  // Lo que puede soltar la mesa (drops, Edgar 9/12): la lista con sus probabilidades
+  show("drpListaBtn", !!U && typeof drpActivo === "function" && drpActivo() && (d.kind === "mesa" || d.kind === "llevar"));
   $("splitBtn").disabled = !hasItems || pending > 0;
   label("splitBtn", "users", splitN(d) ? "Dividida entre " + splitN(d) + " · cambiar" : "Dividir por persona");
   label("moreBtn", "dots", "Más opciones" + (splitN(d) ? " · dividida entre " + splitN(d) : "") + (num(d.totals.discount) ? " · con descuento" : ""));

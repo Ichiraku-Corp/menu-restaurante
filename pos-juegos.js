@@ -85,6 +85,8 @@ function jgoColaYa() { clearTimeout(jgoColaT); jgoColaT = 0; while (JGO_COLA.len
 // ---------------------------------------------------------------- Ventana, contadores y Shibu
 function abrirJuegos() {
   if (!U) return;
+  // Solo sin mesas propias abiertas (drops, Edgar 9/12; la base también lo frena en jgo_cobrar)
+  if (typeof drpJuegosBloqueados === "function" && drpJuegosBloqueados()) return;
   if (JGO.emp !== U.id) jgoReiniciar();
   JGO.emp = U.id;
   var d = $("jgoDlg");

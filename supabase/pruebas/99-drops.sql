@@ -428,7 +428,18 @@ select prueba.falla($q$select public.gestion_drops_ajustes('{"dist": {"comun": 0
   'tiene que sumar 1', 'la «dist» tiene que sumar 1');
 select prueba.falla($q$select public.gestion_drops_ajustes('{"base": 2}')$q$, 'de 0 a 1', 'la base va de 0 a 1');
 select public.gestion_drops_ajustes('{"tope_semana": 20, "cualquier_cosa": 1}') ga \gset
+-- los precios: por rareza (venta en tercios y expendedora en puntos) y cada pack; un valor malo no cambia nada
+select prueba.falla($q$select public.gestion_drops_precios('{"vende": {"comun": 2}, "cuesta": {"raro": 0}}')$q$, 'expendedora (raro)', 'la expendedora no regala: de 1 punto para arriba');
+select prueba.falla($q$select public.gestion_drops_precios('{"vende": {"poco": 1.5}}')$q$, 'en tercios', 'lo que vale al venderlo va en tercios enteros');
+select prueba.falla($q$select public.gestion_drops_precios('{"packs": [{"id": "pack-nada", "precio": 5}]}')$q$, 'no existe', 'un pack que no existe no se toca');
+select public.gestion_drops_precios('{"vende": {"comun": 2}, "cuesta": {"raro": 9}, "packs": [{"id": "pack-tokio", "precio": 8}]}') gp \gset
 reset role;
+select prueba.ok((select tercios from public.drp_items where id = 'fideos') = 2 and (select tercios from public.drp_items where id = 'nori') = 2
+  and (select precio from public.drp_items where id = 'chashu') = 9 and (select precio from public.drp_items where id = 'pack-tokio') = 8
+  and (select precio from public.drp_items where id = 'pack-feria') = 7 and (select tercios from public.drp_items where id = 'caldo') = 3
+  and (:'gp'::jsonb -> 'vende' ->> 'comun')::int = 2 and (:'gp'::jsonb -> 'packs' -> 0 ->> 'precio')::int = 8
+  and (:'gd'::jsonb -> 'precios' -> 'vende' ->> 'leg')::int = 45,
+  'Gestión cambia los precios por rareza y el de cada pack (lo demás queda igual) y los ve en el resumen');
 select prueba.ok((select (m ->> 'drops')::int > 0 and (m ->> 'cocinadas')::int = 4 from jsonb_array_elements(:'gd'::jsonb -> 'maids') m where (m ->> 'id')::bigint = :mei)
   and jsonb_array_length(:'gd'::jsonb -> 'ultimos') > 0
   and (public.drp_ajustes() ->> 'tope_semana')::int = 20 and not (public.drp_ajustes() ? 'cualquier_cosa'),
@@ -436,6 +447,7 @@ select prueba.ok((select (m ->> 'drops')::int > 0 and (m ->> 'cocinadas')::int =
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 set role authenticated;
 select prueba.falla('select public.gestion_drops()', 'sin permiso', 'la tablet no entra a Gestión');
+select prueba.falla($q$select public.gestion_drops_precios('{"vende": {"comun": 30}}')$q$, 'sin permiso', 'ni cambia los precios');
 reset role;
 
 -- 18) Drops apagados, quién juega y permisos
@@ -458,7 +470,9 @@ select prueba.ok(not has_function_privilege('anon', 'public.drp_dar(bigint, text
   and has_function_privilege('authenticated', 'public.drp_vender(bigint, text, bigint)', 'execute')
   and has_function_privilege('authenticated', 'public.drp_estado(bigint, text)', 'execute')
   and not has_table_privilege('authenticated', 'public.drp_cartas', 'select')
-  and not has_function_privilege('authenticated', 'public.mis_mesas_abiertas(bigint)', 'execute'),
+  and not has_function_privilege('authenticated', 'public.mis_mesas_abiertas(bigint)', 'execute')
+  and not has_function_privilege('authenticated', 'public.drp_precios()', 'execute')
+  and has_function_privilege('authenticated', 'public.gestion_drops_precios(jsonb)', 'execute'),
   'permisos: nadie da cartas ni tira desde afuera; la tablet solo llama a las funciones con PIN; las tablas no se leen directo');
 rollback;
 \echo 'TODAS LAS PRUEBAS DE DROPS PASARON'

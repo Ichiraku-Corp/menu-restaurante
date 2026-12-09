@@ -158,7 +158,7 @@ insert into public.drp_items (id, tipo, nombre, rareza, zona, tercios, base, ico
   ('gyoza-artesanal', 'ingrediente', 'Masa de gyoza artesanal', 'raro', 'edo', 15, 'masa-gyoza', 'gyoza', 'Versión premium de la masa de gyoza', 60),
   ('arroz-koshihikari', 'ingrediente', 'Arroz koshihikari', 'leg', 'edo', 45, 'arroz', 'arroz', 'Versión premium del arroz', 61)
 on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona,
-  tercios = excluded.tercios, base = excluded.base, icono = excluded.icono, insumos = excluded.insumos, orden = excluded.orden;
+  base = excluded.base, icono = excluded.icono, insumos = excluded.insumos, orden = excluded.orden;   -- (el valor de venta se cambia en Gestión: no se pisa)
 
 -- Ingredientes sueltos en la expendedora: el precio en puntos (un poco más de lo que se paga al venderlos)
 update public.drp_items set precio = case rareza when 'comun' then 1 when 'poco' then 2 when 'raro' then 8 else 25 end
@@ -190,8 +190,8 @@ insert into public.drp_items (id, tipo, nombre, rareza, zona, precio, icono, ord
   ('pack-chef', 'pack', 'Pack del Chef', 'poco', null, 9, 'pack-chef', 303),
   ('pack-brillante', 'pack', 'Pack Brillante', 'raro', null, 12, 'pack-brillante', 304),
   ('pack-legendario', 'pack', 'Pack Legendario', 'leg', null, 15, 'pack-legendario', 305)
-on conflict (id) do update set nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona, precio = excluded.precio,
-  icono = excluded.icono, orden = excluded.orden;
+on conflict (id) do update set nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona,
+  icono = excluded.icono, orden = excluded.orden;   -- (el precio se cambia en Gestión: no se pisa)
 
 -- La receta que la maid marcó en su libro (para el Olfato de chef)
 alter table public.drp_libro add column if not exists marcada boolean not null default false;
@@ -653,7 +653,10 @@ begin
                  'minimo', a -> 'minimo', 'cada', a -> 'cada', 'max_monto', a -> 'max_monto', 'bono_mision', a -> 'bono_mision'),
     'suerte', 1 + coalesce((b ->> 'suerte')::numeric, 0), 'efectos', b,
     'cartas', public.drp_mochila(p_emp),
-    'recetas', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'nombre', r.nombre, 'dish_id', r.dish_id, 'ingredientes', r.ingredientes,
+    'recetas', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'nombre', r.nombre, 'dish_id', r.dish_id,
+                  'ingredientes', (select jsonb_agg(jsonb_build_object('item', i.id, 'n', (e.x ->> 'n')::int, 'nombre', i.nombre, 'icono', i.icono,
+                                                      'zona', i.zona, 'rareza', i.rareza, 'insumos', i.insumos) order by e.o)
+                                   from jsonb_array_elements(r.ingredientes) with ordinality e(x, o) join public.drp_items i on i.id = e.x ->> 'item'),
                   'tiene', l.receta_id is not null, 'marcada', coalesce(l.marcada, false),
                   'valor', public.drp_valor_plato((select sum((e ->> 'n')::int * i.tercios)::int from jsonb_array_elements(r.ingredientes) e
                                                    join public.drp_items i on i.id = e ->> 'item'), false),
@@ -988,7 +991,7 @@ begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   t0 := public.mis_turno_ini(d0);
   return jsonb_build_object(
-    'ajustes', public.drp_ajustes(), 'desde', d0, 'hoy', f,
+    'ajustes', public.drp_ajustes(), 'precios', public.drp_precios(), 'desde', d0, 'hoy', f,
     'maids', coalesce((select jsonb_agg(z.j order by z.j ->> 'nombre') from (
        select jsonb_build_object('id', e.id, 'nombre', public.pos_emp_name(e.id),
          'tiradas', (select coalesce(sum(t.n), 0) from public.drp_tiradas t where t.employee_id = e.id and t.fecha >= d0),
@@ -1014,6 +1017,50 @@ begin
                         and (y.rareza in ('raro', 'leg') or y.tipo in ('pack', 'receta') or x.acabado <> '')
                       order by x.at desc limit 40) c
                 join public.drp_items i on i.id = c.item_id), '[]'::jsonb));
+end $$;
+
+-- Los precios: los ingredientes valen lo mismo dentro de su rareza (al venderlos, en tercios de punto, y en la expendedora, en
+-- puntos); cada pack tiene el suyo
+create or replace function public.drp_precios() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'vende', coalesce((select jsonb_object_agg(x.rareza, x.t) from (select rareza, max(tercios) t from public.drp_items where tipo = 'ingrediente' group by rareza) x), '{}'::jsonb),
+    'cuesta', coalesce((select jsonb_object_agg(x.rareza, x.p) from (select rareza, max(precio) p from public.drp_items where tipo = 'ingrediente' group by rareza) x), '{}'::jsonb),
+    'packs', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'precio', precio) order by orden) from public.drp_items where tipo = 'pack'), '[]'::jsonb))
+$$;
+
+-- Guardar los precios: {"vende": {"comun": 1, ...} (tercios), "cuesta": {"comun": 1, ...} (puntos), "packs": [{"id": "pack-tokio", "precio": 7}, ...]}.
+-- Solo cambia lo que viene; todo junto o nada.
+create or replace function public.gestion_drops_precios(p_precios jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r text; v jsonb; x jsonb; n numeric;
+  nom jsonb := '{"comun": "común", "poco": "poco común", "raro": "raro", "leg": "legendario"}';
+begin
+  if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  if jsonb_typeof(coalesce(p_precios, '{}'::jsonb)) <> 'object' then raise exception 'Revisa los precios'; end if;
+  foreach r in array array['comun', 'poco', 'raro', 'leg'] loop
+    v := p_precios -> 'vende' -> r;
+    if v is not null then
+      n := case when jsonb_typeof(v) = 'number' then (v #>> '{}')::numeric end;
+      if n is null or n <> trunc(n) or n < 0 or n > 300 then
+        raise exception 'Revisa lo que vale al venderlo (%): de 0 a 100 puntos, en tercios', nom ->> r; end if;
+      update public.drp_items set tercios = n::int where tipo = 'ingrediente' and rareza = r;
+    end if;
+    v := p_precios -> 'cuesta' -> r;
+    if v is not null then
+      n := case when jsonb_typeof(v) = 'number' then (v #>> '{}')::numeric end;
+      if n is null or n <> trunc(n) or n < 1 or n > 1000 then
+        raise exception 'Revisa lo que cuesta en la expendedora (%): un número entero de 1 a 1000 puntos', nom ->> r; end if;
+      update public.drp_items set precio = n::int where tipo = 'ingrediente' and rareza = r;
+    end if;
+  end loop;
+  for x in select * from jsonb_array_elements(case when jsonb_typeof(p_precios -> 'packs') = 'array' then p_precios -> 'packs' else '[]'::jsonb end) loop
+    n := case when jsonb_typeof(x -> 'precio') = 'number' then (x ->> 'precio')::numeric end;
+    if n is null or n <> trunc(n) or n < 1 or n > 1000 then raise exception 'Revisa el precio de los packs: un número entero de 1 a 1000 puntos'; end if;
+    if not exists (select 1 from public.drp_items where id = x ->> 'id' and tipo = 'pack') then raise exception 'Ese pack no existe'; end if;
+    update public.drp_items set precio = n::int where id = x ->> 'id' and tipo = 'pack';
+  end loop;
+  return public.drp_precios();
 end $$;
 
 -- Guardar los ajustes (solo las claves que existen, con sus límites). La «dist» tiene que sumar 1.
@@ -1057,7 +1104,8 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
   public.drp_mesa_cobrada(bigint), public.drp_tras_cobro(), public.drp_tras_opinion(), public.drp_tras_logro(), public.drp_tras_anular(),
   public.drp_rango(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
-  public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint)
+  public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint),
+  public.drp_precios()
   from anon, public, authenticated;
 do $$
 declare t text;
@@ -1073,7 +1121,8 @@ begin
   foreach f in array array['drp_estado(bigint, text)', 'drp_visto(bigint, text, bigint[], boolean)', 'drp_vender(bigint, text, bigint)',
                            'drp_activar(bigint, text, bigint)', 'drp_cocinar(bigint, text, text, bigint[])', 'drp_abrir(bigint, text, bigint)',
                            'drp_comprar(bigint, text, text, integer)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
-                           'drp_lista(bigint, text, bigint, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)'] loop
+                           'drp_lista(bigint, text, bigint, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
+                           'gestion_drops_precios(jsonb)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);
   end loop;

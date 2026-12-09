@@ -10,6 +10,7 @@
 //   ventaza   (caja)  las monedas y un arpegio: una venta grande
 //   mision    (perfil) tres notas que suben y el golpe del sello
 //   logro     (perfil) arpegio con brillo; más largo cuanto más raro el logro
+//   drop      (sala)  campanita corta al cobrar: lo que soltó la mesa; lo raro y lo legendario, más largo
 //   error            dos notas que bajan, suaves: «eso no se pudo»
 //   comanda   (cocina) dos golpes de madera y una campana: «llegó comanda»      · fuerte, corta el ruido de la cocina
 //   demora    (cocina) un golpe grave: «esa comanda lleva rato»
@@ -56,6 +57,13 @@ var SON = (function () {
     cobro: function (t) { nota(1568, t, 0.07, 0.2, "triangle"); nota(2093, t + 0.075, 0.28, 0.22, "triangle"); },
     ventaza: function (t) { PALETA.cobro(t); [784, 988, 1175, 1568].forEach(function (f, i) { nota(f, t + 0.3 + i * 0.075, 0.3, 0.2); }); nota(3136, t + 0.62, 0.5, 0.06); },
     mision: function (t) { [659, 784, 1047].forEach(function (f, i) { nota(f, t + i * 0.1, 0.24, 0.26, "triangle"); }); golpe(180, t + 0.36, 0.09, 0.9); nota(98, t + 0.36, 0.14, 0.3); },
+    // Un drop de la mesa: una campanita corta; lo raro suena más largo y lo legendario con un brillo propio
+    drop: function (t, o) {
+      var r = (o && o.rareza) || "comun";
+      if (r === "leg") { [523, 784, 1047, 1568, 2093].forEach(function (f, i) { nota(f, t + i * 0.09, 0.5, 0.22, "triangle"); }); nota(3136, t + 0.5, 0.9, 0.08); return; }
+      if (r === "raro") { [659, 988, 1319].forEach(function (f, i) { nota(f, t + i * 0.08, 0.36, 0.24, "triangle"); }); return; }
+      nota(r === "poco" ? 1175 : 988, t, 0.16, 0.22, "triangle"); nota(r === "poco" ? 1568 : 1319, t + 0.09, 0.26, 0.2, "triangle");
+    },
     logro: function (t, o) {
       var r = (o && o.rareza) || "comun", N = r === "legendario" ? [523, 659, 784, 1047, 1319, 1568] : r === "raro" ? [523, 659, 784, 1047, 1319] : r === "poco" ? [523, 659, 784, 1047] : [523, 659, 784];
       N.forEach(function (f, i) { nota(f, t + i * 0.085, 0.34, 0.24); nota(f * 2, t + i * 0.085, 0.16, 0.05); });
