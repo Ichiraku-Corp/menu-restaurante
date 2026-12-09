@@ -350,7 +350,9 @@ function drpRecetaEstado(r, cu) {
 // son el índice; después, dos páginas por receta: a la izquierda el plato, a la derecha lo que lleva. Las hojas se pasan
 // con las esquinas de abajo (o deslizando, o con las flechas del teclado) y se dan vuelta como una hoja de verdad; la cinta
 // «Índice» vuelve al principio. El buscador encuentra por nombre o ingrediente, solo entre las recetas que ya tiene.
-var DRP_PLATOS_PX = ["ramen-shoyu", "matcha-latte", "okonomiyaki"];   // las recetas que ya tienen su dibujo en pixel art (assets/drops/plato-<id>.png)
+// Los 16 platos del libro, cada uno con su dibujo en pixel art (assets/drops/plato-<id>.png y su versión dorada)
+var DRP_PLATOS_PX = ["ramen-shoyu", "ramen-miso", "yakisoba", "onigiri", "maki-roll", "oyakodon", "katsudon", "gyozas", "karaage", "ebi-tempura",
+                     "okonomiyaki", "taiyaki", "dango", "mochi-fresa", "matcha-latte", "purin"];
 function drpNorm(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
 // El dibujo del plato (si ya lo tiene) o, si no, la foto o el ícono de siempre. cls: la clase de la imagen; acabado: «dorado»
 function drpPlatoImg(r, cls, acabado) {

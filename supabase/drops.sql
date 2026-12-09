@@ -1,8 +1,8 @@
 -- ============================================================================
 -- Drops de las mesas · Fase 1 (aprobada por el dueño en la app el 9/12/2026; diseño en el documento «Sistema de drops de
 -- las mesas — Fase 1»). Cada comanda cobrada suelta cartas en la mochila de la maid que abrió la mesa: ingredientes de la
--- lista de su zona (Tokio, Feria o Edo), páginas del libro de recetas y packs. Con las cartas se cocinan las recetas reales
--- del menú, se venden por puntos (tope semanal) y se abren packs. Va después de misiones.sql (usa mis_*, com_*, tienda_*).
+-- lista de su zona (Tokio, Feria o Edo), páginas del libro de recetas y packs. Con las cartas se cocinan platos de comida
+-- japonesa (los del libro, no un calco de los del menú del local), se venden por puntos (tope semanal) y se abren packs. Va después de misiones.sql (usa mis_*, com_*, tienda_*).
 -- Nunca frena un cobro, una opinión ni una misión: todo lo de drops que falle se ignora.
 -- ============================================================================
 
@@ -38,7 +38,8 @@ create table if not exists public.drp_items (
   activo    boolean not null default true);
 alter table public.drp_items enable row level security;
 
--- Recetas del juego: las reales del menú, simplificadas a sus ingredientes de juego (recipe_items)
+-- Recetas del juego: platos de comida japonesa con los ingredientes del juego (Edgar, 9/12: «no son un calco de los
+-- mismos platos de acá»; los platos del local solo están en la expendedora)
 create table if not exists public.drp_recetas (
   id           text primary key,
   nombre       text not null,
@@ -164,23 +165,45 @@ on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, r
 update public.drp_items set precio = case rareza when 'comun' then 1 when 'poco' then 2 when 'raro' then 8 else 25 end
 where tipo = 'ingrediente' and precio is null;
 
-insert into public.drp_recetas (id, nombre, dish_id, ingredientes, orden) values
-  ('te-verde', 'Té Verde', (select id from public.dishes where lower(name) = 'té verde' order by id limit 1), '[{"item": "te", "n": 1}, {"item": "fruta", "n": 1}, {"item": "azucar", "n": 1}]', 1),
-  ('jugo-natural', 'Jugo Natural', (select id from public.dishes where lower(name) = 'jugo natural' order by id limit 1), '[{"item": "fruta", "n": 2}, {"item": "azucar", "n": 1}]', 2),
-  ('taiyaki', 'Taiyaki', (select id from public.dishes where lower(name) = 'taiyaki' order by id limit 1), '[{"item": "masa-taiyaki", "n": 1}, {"item": "relleno-dulce", "n": 1}]', 3),
-  ('gyozas', 'Gyozas', (select id from public.dishes where lower(name) = 'gyozas' order by id limit 1), '[{"item": "masa-gyoza", "n": 2}]', 4),
-  ('luffy', 'Luffy', (select id from public.dishes where lower(name) = 'luffy' order by id limit 1), '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "huevo", "n": 1}, {"item": "cebollin", "n": 1}, {"item": "maiz", "n": 1}]', 5),
-  ('amaterasu', 'Amaterasu', (select id from public.dishes where lower(name) = 'amaterasu' order by id limit 1), '[{"item": "fideos", "n": 1}, {"item": "pollo", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "queso", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "huevo", "n": 1}, {"item": "maiz", "n": 1}]', 6)
-on conflict (id) do update set nombre = excluded.nombre, dish_id = coalesce(excluded.dish_id, public.drp_recetas.dish_id),
-  ingredientes = excluded.ingredientes, orden = excluded.orden;
+-- Los 16 platos del libro (Edgar los aprobó el 9/12): ramen y fideos, arroz y sushi, fritos, y dulces y bebidas. Entre todos
+-- usan los 24 ingredientes normales (los premium sirven en lugar de su normal).
+insert into public.drp_recetas (id, nombre, dish_id, ingredientes, orden)
+select x.id, x.nombre, null, x.ing::jsonb, x.orden from (values
+  ('ramen-shoyu', 'Ramen shoyu', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "naruto", "n": 1}, {"item": "cebollin", "n": 1}]', 1),
+  ('ramen-miso', 'Ramen de miso', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "maiz", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "huevo", "n": 1}]', 2),
+  ('yakisoba', 'Yakisoba', '[{"item": "fideos", "n": 1}, {"item": "verduras", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "salsas", "n": 1}]', 3),
+  ('onigiri', 'Onigiri', '[{"item": "arroz", "n": 1}, {"item": "nori", "n": 1}, {"item": "salsas", "n": 1}]', 4),
+  ('maki-roll', 'Maki roll', '[{"item": "arroz", "n": 1}, {"item": "nori", "n": 1}, {"item": "camaron", "n": 1}, {"item": "queso", "n": 1}]', 5),
+  ('oyakodon', 'Oyakodon', '[{"item": "arroz", "n": 1}, {"item": "pollo", "n": 1}, {"item": "huevo", "n": 1}, {"item": "cebollin", "n": 1}]', 6),
+  ('katsudon', 'Katsudon', '[{"item": "arroz", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "huevo", "n": 1}, {"item": "empanizado", "n": 1}]', 7),
+  ('gyozas', 'Gyozas', '[{"item": "masa-gyoza", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "verduras", "n": 1}]', 8),
+  ('karaage', 'Karaage', '[{"item": "pollo", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "salsas", "n": 1}]', 9),
+  ('ebi-tempura', 'Ebi tempura', '[{"item": "camaron", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "verduras", "n": 1}]', 10),
+  ('okonomiyaki', 'Okonomiyaki', '[{"item": "empanizado", "n": 1}, {"item": "verduras", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "huevo", "n": 1}, {"item": "salsas", "n": 1}]', 11),
+  ('taiyaki', 'Taiyaki', '[{"item": "masa-taiyaki", "n": 1}, {"item": "relleno-dulce", "n": 1}]', 12),
+  ('dango', 'Dango', '[{"item": "harina-arroz", "n": 1}, {"item": "azucar", "n": 1}, {"item": "relleno-dulce", "n": 1}]', 13),
+  ('mochi-fresa', 'Mochi de fresa', '[{"item": "harina-arroz", "n": 1}, {"item": "fruta", "n": 1}, {"item": "relleno-dulce", "n": 1}]', 14),
+  ('matcha-latte', 'Matcha latte', '[{"item": "te", "n": 1}, {"item": "leche", "n": 1}, {"item": "azucar", "n": 1}]', 15),
+  ('purin', 'Purin', '[{"item": "huevo", "n": 1}, {"item": "leche", "n": 1}, {"item": "azucar", "n": 1}]', 16)) x(id, nombre, ing, orden)
+on conflict (id) do update set nombre = excluded.nombre, dish_id = null, ingredientes = excluded.ingredientes, orden = excluded.orden, activa = true;
+-- Las 4 recetas de antes que eran platos del menú (Té Verde, Jugo Natural, Luffy y Amaterasu) se van: si alguien ya las tenía
+-- en el libro o en la mochila, quedan apagadas en vez de borrarse
+update public.drp_recetas set activa = false where id in ('te-verde', 'jugo-natural', 'luffy', 'amaterasu');
+delete from public.drp_items i where i.receta in ('te-verde', 'jugo-natural', 'luffy', 'amaterasu')
+  and not exists (select 1 from public.drp_cartas c where c.item_id = i.id);
+delete from public.drp_recetas r where r.id in ('te-verde', 'jugo-natural', 'luffy', 'amaterasu')
+  and not exists (select 1 from public.drp_libro l where l.receta_id = r.id)
+  and not exists (select 1 from public.drp_items i where i.receta = r.id);
 
--- Cada receta tiene su página (para el libro) y su plato (lo que se cocina). Página repetida: se vende por la mitad.
+-- Cada receta tiene su página (para el libro) y su plato (lo que se cocina). Página repetida: se vende; vale más la receta
+-- que lleva más ingredientes (2 o 3: 1 punto; 4: 2 puntos; 5: 3 puntos).
 insert into public.drp_items (id, tipo, nombre, rareza, tercios, receta, icono, orden)
-select 'receta-' || r.id, 'receta', 'Receta: ' || r.nombre, 'poco', x.t, r.id, 'pagina', 100 + r.orden
-from public.drp_recetas r join (values ('te-verde', 3), ('jugo-natural', 3), ('taiyaki', 6), ('gyozas', 6), ('luffy', 12), ('amaterasu', 12)) x(id, t) on x.id = r.id
+select 'receta-' || r.id, 'receta', 'Receta: ' || r.nombre, 'poco',
+       case when jsonb_array_length(r.ingredientes) >= 5 then 9 when jsonb_array_length(r.ingredientes) = 4 then 6 else 3 end, r.id, 'pagina', 100 + r.orden
+from public.drp_recetas r where r.activa
 on conflict (id) do update set nombre = excluded.nombre, tercios = excluded.tercios, receta = excluded.receta, orden = excluded.orden;
 insert into public.drp_items (id, tipo, nombre, rareza, receta, icono, orden)
-select 'plato-' || r.id, 'plato', r.nombre, 'comun', r.id, 'plato', 200 + r.orden from public.drp_recetas r
+select 'plato-' || r.id, 'plato', r.nombre, 'comun', r.id, 'plato', 200 + r.orden from public.drp_recetas r where r.activa
 on conflict (id) do update set nombre = excluded.nombre, receta = excluded.receta, orden = excluded.orden;
 
 insert into public.drp_items (id, tipo, nombre, rareza, zona, precio, icono, orden) values
@@ -1004,7 +1027,7 @@ begin
          'gastado', (select coalesce(sum(x.puntos), 0) from public.drp_compras x where x.employee_id = e.id and x.fecha >= d0),
          'semana', public.drp_semana(e.id, f),
          'mochila', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.estado = 'mochila'),
-         'libro', (select count(*) from public.drp_libro l where l.employee_id = e.id)) as j
+         'libro', (select count(*) from public.drp_libro l join public.drp_recetas r on r.id = l.receta_id and r.activa where l.employee_id = e.id)) as j
        from public.employees e where public.mis_juega(e.id)) z), '[]'::jsonb),
     -- raros, legendarios, packs y páginas de los últimos días (con la mesa que los dio)
     'ultimos', coalesce((select jsonb_agg(jsonb_build_object('quien', public.pos_emp_name(c.employee_id), 'nombre', i.nombre, 'rareza', i.rareza,
