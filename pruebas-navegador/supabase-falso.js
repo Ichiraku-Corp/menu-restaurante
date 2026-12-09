@@ -125,6 +125,10 @@
     pos_open_delivery:function(a){ auth(a); var o={id:++id,kind:'delivery',table_id:null,label:a.p_name,phone:a.p_phone,address:a.p_address,delivery_fee:a.p_fee,channel:a.p_channel||'propio',status:'abierta',service_pct:0,opened_at:new Date().toISOString()}; S.orders.push(o); return o.id; },
     pos_set_delivery:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.label=a.p_name; o.phone=a.p_phone; o.address=a.p_address; o.delivery_fee=a.p_fee; if(a.p_channel) o.channel=a.p_channel; },
     pos_set_available:function(a){ auth(a); menu.dishes.find(function(d){return d.id===a.p_dish}).available=a.p_available; },
+    // Sabores agotados (como pos.sql): solo los que el plato tiene, en su orden; todos = NINGUNO (el plato entero agotado)
+    pos_set_options_out:function(a){ auth(a); var d=menu.dishes.find(function(x){return x.id===a.p_dish}); if(!(d.options||[]).length) throw {message:d.name+' no tiene sabores para elegir'};
+      var fuera=d.options.filter(function(o){return (a.p_out||[]).indexOf(o)>=0}), ninguno=fuera.length>=d.options.length; d.available=!ninguno; d.options_out=ninguno?[]:fuera;
+      (S.sabores=S.sabores||[]).push({dish:d.id,out:(a.p_out||[]).slice()}); return {available:!ninguno,options_out:d.options_out}; },
     pos_inventory:function(){ return [{id:1,name:'Fideos',unit:'kg',stock:10,min:3},{id:2,name:'Cerdo',unit:'kg',stock:1,min:2}]; },
     pos_count:function(a){ auth(a); window.__count=a.p_counts; return a.p_counts.length; },
     pos_move:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.table_id=a.p_table; },

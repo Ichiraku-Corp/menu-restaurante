@@ -35,6 +35,13 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     const coc = impreso.find((t) => t.includes("SIN INTERNET")) || "";
     ok(/Feria 4/.test(coc) && /2 Gyozas/.test(coc) && />> sin salsa/.test(coc), "la comanda de cocina lleva mesa, plato y nota, marcada SIN INTERNET");
     ok(impreso.some((t) => /ORDEN SIN INTERNET/.test(t)), "también sale la copia de caja");
+    // Para llevar y delivery terminan con «PARA LLEVAR» en grande, como las del sistema (Edgar, 9/12); la mesa no
+    const at = new Date().toISOString();
+    const cl = P.srComandas(Object.assign({}, entry, { at, order: Object.assign({}, entry.order, { kind: "llevar", table_id: null, label: "Para llevar: Ana" }) }));
+    const cd = P.srComandas(Object.assign({}, entry, { at, order: Object.assign({}, entry.order, { kind: "delivery", table_id: null, label: "Yummy: Kai" }) }));
+    ok(/\n=\n~\^PARA LLEVAR$/.test(cl.cocina) && /~\^PARA LLEVAR$/.test(cd.cocina) && !/PARA LLEVAR/.test(cl.caja),
+      "sin internet, la comanda de cocina de un para llevar o delivery también termina con PARA LLEVAR (la copia de caja no)");
+    ok(!/PARA LLEVAR/.test(P.srComandas(Object.assign({}, entry, { at })).cocina), "la de una mesa no");
     const r2 = await call("/api/sinred/enviar", { method: "POST", body: JSON.stringify(entry) });
     ok(r2.body.repetido && impreso.length === 2, "si la tablet reintenta el mismo envío, no se imprime dos veces");
     const saved = fs.readFileSync(path.join(dir, "sin-internet.jsonl"), "utf8").trim().split("\n");

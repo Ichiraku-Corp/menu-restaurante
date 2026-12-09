@@ -1089,7 +1089,9 @@ function srComandas(e) {
   }).join("\n");
   const hora = srHora(e.at), hhmm = hora.slice(-5);
   return {
-    cocina: "^" + e.order.label + "\n" + (e.added ? "^+ AGREGADO\n" : "") + "~SIN INTERNET\n" + hora + "  " + (e.emp_name || "") + "\n=\n" + lines + "\n=",
+    // Para llevar y delivery terminan con «PARA LLEVAR» en grande, como las del sistema (Edgar, 9/12)
+    cocina: "^" + e.order.label + "\n" + (e.added ? "^+ AGREGADO\n" : "") + "~SIN INTERNET\n" + hora + "  " + (e.emp_name || "") + "\n=\n" + lines + "\n=" +
+      (e.order.kind === "llevar" || e.order.kind === "delivery" ? "\n~^PARA LLEVAR" : ""),
     caja: "^ORDEN SIN INTERNET" + (e.added ? " (+ agregado)" : "") + "\n^" + e.order.label + "\nHora: " + hhmm + "   Maid: " + (e.emp_name || "") + "\n=\n" + lines + "\n=",
   };
 }

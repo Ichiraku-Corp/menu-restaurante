@@ -225,6 +225,7 @@ begin
     end if;
     opt := left(trim(coalesce(it.option, '')), 40);
     if opt <> '' and not (opt = any (d.options)) then raise exception 'Opción no válida para %', d.name; end if;
+    if opt <> '' and opt = any (coalesce(d.options_out, '{}')) then raise exception '% de % está agotado: elige otro', opt, d.name; end if;
     ppct := (select x.percent from public.promo_de(d.id) x);
     if ppct is not null then price := round(price * (1 - ppct / 100), 2); end if;
     out := out || jsonb_build_object('dish_id', d.id, 'name', d.name, 'variant', coalesce(it.variant, ''), 'option', opt,

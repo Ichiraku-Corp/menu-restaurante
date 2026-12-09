@@ -179,14 +179,16 @@ function drawMenu() {
   var list = term ? MENU.dishes.filter(function (d) { return d.name.toLowerCase().indexOf(term) >= 0; })
     : cur.cat === "top" ? tops : MENU.dishes.filter(function (d) { return d.category_id === cur.cat; });
   $("dishes").innerHTML = list.map(function (d) {
-    // la foto va en un platito del color de la maid de su categoría
-    var img = '<span class="plate">' + (d.photo_url && /^(assets\/|data:image\/|https:\/\/)/.test(d.photo_url) ? '<img src="' + esc(d.photo_url) + '" alt="" loading="lazy">'
-      : emojiOf(d) ? '<span class="ph emo" aria-hidden="true">' + esc(emojiOf(d)) + "</span>" : '<span class="ph">' + esc((isExtra(d) ? extraLabel(d) : d.name).charAt(0)) + "</span>") + "</span>";
-    var pr = d.available && promoOf(d);
+    var img = platoImg(d), pr = d.available && promoOf(d);
     return '<button type="button" data-dish="' + d.id + '" data-maid="' + maidOf(d.category_id) + '"' + (platoBlanco(d.category_id) ? ' data-plato="blanco"' : "") + (d.available ? "" : " disabled") + (pr ? ' class="haspromo"' : "") + ">" + img + '<span class="tx"><b>' + esc(d.name) + "</b>" +
       "<span>" + (d.available ? (variantsOf(d) ? "desde " : "") + ref(minPrice(d)) : "Agotado") + "</span>" +
       (pr ? '<em class="promo">' + esc(promoTxt(pr)) + "</em>" : "") + "</span></button>";
   }).join("") || '<p class="muted">Sin resultados.</p>';
+}
+// La foto del plato en un platito del color de la maid de su categoría (también en «Platos agotados» de la caja)
+function platoImg(d) {
+  return '<span class="plate">' + (d.photo_url && /^(assets\/|data:image\/|https:\/\/)/.test(d.photo_url) ? '<img src="' + esc(d.photo_url) + '" alt="" loading="lazy">'
+    : emojiOf(d) ? '<span class="ph emo" aria-hidden="true">' + esc(emojiOf(d)) + "</span>" : '<span class="ph">' + esc((isExtra(d) ? extraLabel(d) : d.name).charAt(0)) + "</span>") + "</span>";
 }
 $("search").addEventListener("input", drawMenu);
 // Secciones que no caben: en la caja (pantalla ancha) van en dos filas; en la tablet se deslizan y un degradado a la
@@ -319,7 +321,13 @@ function pickDish(d) {
   var vs = variantsOf(d), ops = d.options || [], xs = takesExtras(d) ? extrasMenu() : [];
   $("dishTitle").textContent = d.name;
   $("dishVariants").innerHTML = vs ? '<div class="muted">Tamaño' + (promoOf(d) ? " · " + esc(promoTxt(promoOf(d))) : "") + '</div><div class="chips">' + vs.map(function (v) { return '<button type="button" data-v="' + esc(v.label) + '">' + esc(v.label) + " · " + ref(promoPrice(d, num(v.price))) + "</button>"; }).join("") + "</div>" : "";
-  $("dishOptions").innerHTML = ops.length ? '<div class="muted">Elige una opción</div><div class="chips">' + ops.map(function (o) { return '<button type="button" data-o="' + esc(o) + '">' + esc(o) + "</button>"; }).join("") + "</div>" : "";
+  // Los sabores que hoy no hay (la caja los marca en «Platos agotados») salen tachados y no se pueden elegir
+  var sinOp = d.options_out || [];
+  $("dishOptions").innerHTML = ops.length ? '<div class="muted">Elige una opción</div><div class="chips">' + ops.map(function (o) {
+    var no = sinOp.indexOf(o) >= 0;
+    return no ? '<button type="button" data-o="' + esc(o) + '" class="agotado" disabled aria-label="' + esc(o) + ', agotado"><span class="tach">' + esc(o) + "</span><small>agotado</small></button>"
+      : '<button type="button" data-o="' + esc(o) + '">' + esc(o) + "</button>";
+  }).join("") + "</div>" : "";
   $("dishExtras").innerHTML = xs.length ? '<div class="muted">Extras <small>(uno por plato)</small></div><div class="chips xchips">' + xs.map(function (x) {
     return '<button type="button" data-x="' + x.id + '">' + (emojiOf(x) ? '<span class="emo" aria-hidden="true">' + esc(emojiOf(x)) + "</span> " : "") + esc(extraLabel(x)) + " <small>+" + esc(ref(priceOf(x, ""))) + "</small></button>"; }).join("") + "</div>" : "";
   if (vs && vs.length === 1) pick.variant = vs[0].label;
@@ -339,13 +347,14 @@ $("dishExtras").addEventListener("click", function (e) {
   markPick();
 });
 $("dishVariants").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (b) { pick.variant = b.dataset.v; markPick(); } });
-$("dishOptions").addEventListener("click", function (e) { var b = e.target.closest("[data-o]"); if (b) { pick.option = b.dataset.o; markPick(); } });
+$("dishOptions").addEventListener("click", function (e) { var b = e.target.closest("[data-o]"); if (b && !b.disabled) { pick.option = b.dataset.o; markPick(); } });
 $("qMinus").addEventListener("click", function () { pick.qty = Math.max(1, pick.qty - 1); $("qVal").textContent = pick.qty; });
 $("qPlus").addEventListener("click", function () { pick.qty = Math.min(50, pick.qty + 1); $("qVal").textContent = pick.qty; });
 $("dishCancel").addEventListener("click", function () { $("dishDlg").close(); });
 $("dishAdd").addEventListener("click", function () {
   if (variantsOf(pick.dish) && !pick.variant) return toast("Elige el tamaño", true);
-  if ((pick.dish.options || []).length && !pick.option) return toast("Elige una opción (" + pick.dish.options.join(" / ") + ")", true);
+  if ((pick.dish.options || []).length && !pick.option) return toast("Elige una opción (" + pick.dish.options.filter(function (o) { return (pick.dish.options_out || []).indexOf(o) < 0; }).join(" / ") + ")", true);
+  if ((pick.dish.options_out || []).indexOf(pick.option) >= 0) return toast(pick.option + " está agotado: elige otro", true);
   pick.notes = $("dishNote").value.trim(); addToCart(pick); $("dishDlg").close();
 });
 function addToCart(p) {

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vRPU/uHXQKNXx5paAlHX7ZzzSULvPmBm/t8uPKQvKfg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vvdlHos6k3bq18qiJeWysD0YKryqMNjQHLeLCY14E9Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -246,6 +246,10 @@
     font-weight: 900; font-size: 14px; display: grid; place-items: center; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
   .chip.tag { background: var(--imo-t); }
   .chip.promo { background: var(--pink-deep); color: #fff; }
+  /* Un sabor que hoy no hay (Edgar, 9/12): tachado en la tarjeta y sin poder elegirse en la ficha */
+  .chip.off { text-decoration: line-through; opacity: .55; border-style: dashed; }
+  .line small.agot { color: var(--pink-deep); font-weight: 800; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .promobar { max-width: 720px; margin: 14px auto 0; padding: 0 16px; display: grid; gap: 10px; }
   .promobar div { background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); padding: 10px 14px; font-size: 14px; color: var(--text); }
   .promobar b { color: var(--pink-deep); }
@@ -291,6 +295,8 @@
   .pills input:checked + span { background: var(--m); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
   .pills input:checked + span small { color: var(--ink); }
   .pills input:focus-visible + span { outline: 3px solid var(--sky); }
+  .pills input:disabled + span { cursor: not-allowed; opacity: .5; text-decoration: line-through; border-style: dashed; box-shadow: none; }
+  .pills input:disabled + span small { text-decoration: none; display: inline-block; color: var(--pink-deep); font-weight: 800; }
   .note { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 14px; border: 2px solid var(--ink); color: var(--text); background: #fff; }
   .note:focus { border-color: var(--pink); outline: none; }
   .row { display: flex; align-items: center; gap: 12px; }
@@ -693,7 +699,7 @@
           ((opts.length || tags.length || (d.available && promoOf(d))) ? '<div class="chips">' +
             (d.available && promoOf(d) ? '<span class="chip promo">' + esc(promoOf(d).name) + " -" + pct(promoOf(d).percent) + " %</span>" : "") +
             tags.map(tagHtml).join("") +
-            opts.map(function (t) { return '<span class="chip">' + esc(t) + "</span>"; }).join("") + "</div>" : "") +
+            opts.map(function (t) { return sinOpc(d, t) ? '<span class="chip off" title="Agotado hoy">' + esc(t) + '<span class="sr"> (agotado)</span></span>' : '<span class="chip">' + esc(t) + "</span>"; }).join("") + "</div>" : "") +
           // Precios (en Ref y su equivalente en Bs) y el «+» a la derecha
           '<div class="buy' + (variants(d).length > 1 ? " varios" : "") + '"><div class="pcol"><div class="prices' + (RATE && d.available ? " bs" : "") + '">' + priceHtml(d) + (d.available ? "" : '<span class="soldout">Agotado</span>') +
           "</div></div>" +
@@ -841,8 +847,10 @@
       var d = DISHES[l.id] || { name: "?" };
       if (i === porQuitar) return '<div class="line quitar"><div class="what"><b>¿Quitar ' + esc(d.name) + " de tu pedido?</b></div>" +
         '<div class="confirma"><button type="button" class="si" data-quitar="' + i + '">Quitar</button><button type="button" data-dejar="' + i + '">Dejarlo</button></div></div>';
+      // lo que se agotó después de añadirlo: se avisa aquí (el servidor no lo acepta al enviar)
+      var agot = d.available === false ? "Agotado hoy: quítalo de tu pedido" : l.o && sinOpc(d, l.o) ? l.o + " está agotado hoy: quítalo y elige otro sabor" : "";
       return '<div class="line"><div class="what"><b>' + esc(d.name) + "</b>" +
-        (lineDesc(l) ? "<small>" + esc(lineDesc(l)) + "</small>" : "") + "</div>" +
+        (lineDesc(l) ? "<small>" + esc(lineDesc(l)) + "</small>" : "") + (agot ? '<small class="agot">' + esc(agot) + "</small>" : "") + "</div>" +
         '<div class="stepper"><button type="button" data-dec="' + i + '" aria-label="Quitar uno">−</button><span>' + l.q +
         '</span><button type="button" data-inc="' + i + '" aria-label="Añadir uno">+</button></div>' +
         '<div class="amt">' + esc(fmt(lineTotal(l))) + "</div></div>";
@@ -943,6 +951,8 @@
     dlg.addEventListener("click", function (e) { if (e.target === dlg || e.target.closest("[data-close]")) closeSheet(dlg); });
   });
 
+  // ¿Ese sabor hoy no hay? (la caja lo marca en «Platos agotados»; el servidor tampoco lo acepta)
+  function sinOpc(d, o) { return (d.options_out || []).indexOf(o) >= 0; }
   function chosen(name) { var el = document.querySelector('#dsBody input[name="' + name + '"]:checked'); return el ? el.value : ""; }
   function updateDishPrice() {
     var d = current; if (!d) return;
@@ -969,7 +979,10 @@
           esc(x.label) + "<small>" + esc(fmt(promoPrice(d, Number(x.price) || 0))) + "</small></span></label>";
       }).join("") + "</div>" : (v.length === 1 ? '<input type="radio" name="v" value="' + esc(v[0].label) + '" checked hidden>' : "")) +
       (opts.length ? "<h4>" + (opts.length > 1 ? "Elige una opción" : "Opción") + "</h4><div class=\"pills\">" + opts.map(function (o) {
-        return '<label><input type="radio" name="o" value="' + esc(o) + '"' + (opts.length === 1 ? " checked" : "") + "><span>" + esc(o) + "</span></label>";
+        // los sabores que hoy no hay salen tachados y no se eligen; si queda uno solo, ya va marcado
+        var no = sinOpc(d, o), quedan = opts.filter(function (x) { return !sinOpc(d, x); });
+        return '<label><input type="radio" name="o" value="' + esc(o) + '"' + (no ? " disabled" : quedan.length === 1 ? " checked" : "") + "><span>" + esc(o) +
+          (no ? "<small>agotado</small>" : "") + "</span></label>";
       }).join("") + "</div>" : "") +
       (d.available ? '<h4>Nota (opcional)</h4><input class="note" id="dsNote" maxlength="80" placeholder="Ej.: sin cebolla, poco hielo…">' : "") +
       '<div style="height:8px"></div>';
@@ -987,6 +1000,7 @@
     var d = current; if (!d || !d.available) return;
     var o = chosen("o");
     if ((d.options || []).length && !o) { $("dsWarn").textContent = "Elige una opción para continuar."; return; }
+    if (sinOpc(d, o)) { $("dsWarn").textContent = o + " está agotado hoy: elige otra opción."; return; }
     var note = ($("dsNote") && $("dsNote").value.trim()) || "";
     addLine({ id: d.id, v: chosen("v"), o: o, n: note, q: qty });
     closeSheet($("dishSheet"));
@@ -1036,7 +1050,7 @@
       .then(function (x) { return x.ok ? x.json() : []; }).catch(function () { return []; });
     return Promise.all([
       fetchJson(base + "categories?select=id,name,subtitle,position&order=position", h),
-      fetchJson(base + "dishes?select=id,category_id,name,subtitle,description,price,variants,options,photo_url,tags,available,position&order=position", h),
+      fetchJson(base + "dishes?select=id,category_id,name,subtitle,description,price,variants,options,options_out,photo_url,tags,available,position&order=position", h),
       tasa, promos
     ]).then(function (r) {
       // Los productos «solo-caja» (envases y bolsa para llevar) no salen en la carta pública

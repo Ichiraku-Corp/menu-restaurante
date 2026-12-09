@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ltOdbqBOs4j1fxvo6eTpvH9Yj/kcd3xY54iDz9zaPus='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-k2/UuRPIehV262jBc82TVtCbZya0rZBskvpRkfvAxTs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -301,6 +301,7 @@
   .cat-title + .dish-row { border-top:0; }
   .pl-thumb { width:52px; height:52px; border-radius:10px; object-fit:cover; background:var(--chip); flex:none; }
   .dish-row .name { font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dish-row .name .pl-sin { font-weight:700; font-size:12px; color:var(--warn, #a85a00); margin-left:6px; }
   .dish-row .grow { flex:1; min-width:0; }
   .dish-row .avl { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); margin:0; }
   .dish-row .prices { display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
@@ -3961,7 +3962,10 @@
         var vs = Array.isArray(d.variants) && d.variants.length ? d.variants : null;
         html += '<div class="dish-row" data-pl="' + d.id + '">' +
           (d.photo_url ? '<img class="pl-thumb" src="' + esc(d.photo_url) + '" alt="" loading="lazy">' : '<div class="pl-thumb"></div>') +
-          '<div class="grow"><div class="name">' + esc(d.name) + '</div><div class="row" style="gap:10px;margin-top:2px">' +
+          '<div class="grow"><div class="name">' + esc(d.name) +
+          // los sabores que la caja marcó que hoy no hay (Edgar, 9/12); al ponerlo «Disponible» aquí, vuelven todos
+          (d.available && (d.options_out || []).length ? ' <small class="pl-sin">No hay: ' + esc(d.options_out.join(", ")) + "</small>" : "") +
+          '</div><div class="row" style="gap:10px;margin-top:2px">' +
           '<label class="avl"><input type="checkbox" class="avail" role="switch"' + (d.available ? " checked" : "") + '><span class="si">Disponible</span><span class="no">Agotado</span></label>' +
           '<button type="button" class="small edit">Editar</button></div></div><div class="prices">' +
           (vs ? vs.map(function (v, i) {
@@ -4003,11 +4007,12 @@
         });
         patch = { variants: vars, price: Math.min.apply(null, vars.map(function (v) { return Number(v.price); })) };
       } else patch = { price: p };
-    } else if (e.target.classList.contains("avail")) patch = { available: e.target.checked };
+    } else if (e.target.classList.contains("avail")) patch = e.target.checked ? { available: true, options_out: [] } : { available: false };
     else return;
     plCola[d.id] = (plCola[d.id] || Promise.resolve()).then(function () {
       return q(sb.from("dishes").update(patch).eq("id", d.id)).then(function () {
         Object.assign(d, patch);
+        if (patch.available) { var sn = row.querySelector(".pl-sin"); if (sn) sn.remove(); }
         toast("available" in patch ? d.name + (patch.available ? ": disponible" : ": agotado") : "Precio guardado: " + d.name);
         if ("price" in patch) { plRefreshInfo(row, d, plSoldMap()); renderRecetas(); renderResumen(); }
       }).catch(fail);
