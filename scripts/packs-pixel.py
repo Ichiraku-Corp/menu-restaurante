@@ -3,7 +3,7 @@
 # ilustrar, ten de referencia a Balatro»). Sobre con bordes dentados y la ilustración ocupando todo el frente; el nombre
 # va metido en el dibujo de cada uno, en un lugar distinto («el nombre de los packs viene integrado en el diseño de cada
 # paquete, no en un mismo lugar»):
-#   TOKIO PACK: una calle de Tokio de noche, solo letreros de neón de comida; el nombre es el letrero grande de arriba
+#   TOKIO PACK: un tazón de ramen de neón gigante sobre la ciudad de noche; «TOKIO» arriba en neón y «PACK» en el tazón
 #   EDO PACK: salón de casa japonesa con paredes de bambú; «EDO» escrito en el pergamino y «PACK» en su sello rojo
 #   DESSERT PACK: un parfait con fresas; «DESSERT» en la cinta de regalo y «PACK» en la etiqueta que cuelga
 #   CHEF PACK: solo la cabeza de Shibu con sus lentes; «CHEF» gigante detrás de sus orejas y «PACK» en la cinta de llamas
@@ -614,140 +614,93 @@ def il_chef(v):
         destello(v, x, y)
 
 
-# ------------------------------------------------------------------ TOKIO PACK: solo letreros de neón de comida, de noche
-# (Edgar, 9/12: «que solo sean los letreros neón y ya, no con maids»). Una calle de Tokio de noche: el letrero grande
-# «TOKIO PACK» cruzado arriba y los de comida colgados de los edificios (ramen, bubble tea, onigiri, pescado, dango y
-# farolito), con su reflejo en el piso mojado.
-SIMBOLOS = {
-    "ramen": ["#..#..#....",
-              ".#..#..#...",
-              "#..#..#..##",
-              "........##.",
-              "###########",
-              "#.##.##.#.#",
-              ".#.......#.",
-              "..#######.."],
-    "boba": ["....#..",
-             "...#...",
-             "#######",
-             "#.....#",
-             ".#...#.",
-             ".#.#.#.",
-             ".##.##.",
-             "..###.."],
-    "onigiri": ["....#....",
-                "...#.#...",
-                "..#...#..",
-                ".#.....#.",
-                "#.#####.#",
-                "#.#####.#",
-                "#########"],
-    "pez": ["...#......",
-            ".#####..#.",
-            "#.#...###.",
-            "#.....###.",
-            ".#####..#.",
-            "...#......"],
-    "dango": ["......#",
-              ".##.##.",
-              "#..#..#",
-              ".##.##.",
-              "#......"],
-    "farol": [".###.",
-              "#####",
-              "#...#",
-              "#####",
-              "#...#",
-              "#####",
-              ".###."],
-}
+# ------------------------------------------------------------------ TOKIO PACK: un tazón de ramen de neón gigante
+# (Edgar, 9/12: «lo importante es que tenga colores neón del Tokio nocturno»; eligió esta de 6 ideas). Un tazón de ramen
+# hecho de tubos de neón, con su vapor y los palillos, flotando sobre la ciudad de noche. «TOKIO» va arriba en neón y
+# «PACK» en el tazón.
+NEON = {k: hx(v) for k, v in {"rosa": "#FF3D9A", "cian": "#36E8FF", "amarillo": "#FFE14D", "violeta": "#8A4DFF",
+                               "verde": "#5DFF9A", "blanco": "#F4F0FF"}.items()}
 
 
-def tubo(v, x0, y0, filas, color, halo=True):
-    """Un dibujo hecho de tubo de neón: núcleo casi blanco, el tubo del color y el halo alrededor."""
-    t = {(x0 + i, y0 + j) for j, f in enumerate(filas) for i, ch in enumerate(f) if ch == "#"}
+def _pon(v, x, y, c):
+    if 0 <= x < v.width and 0 <= y < v.height:
+        v.putpixel((x, y), c + (255,))
+
+
+def tubo_neon(v, pts, color, halo=True, nucleo=.32):
+    """Un trazo de tubo de neón: el halo alrededor y el tubo casi blanco por dentro."""
+    pts = {(round(x), round(y)) for (x, y) in pts}
     if halo:
-        for (x, y) in t:
+        for (x, y) in pts:
             for dx in (-2, -1, 0, 1, 2):
                 for dy in (-2, -1, 0, 1, 2):
                     d = abs(dx) + abs(dy)
-                    if 0 < d <= 2 and (x + dx, y + dy) not in t:
-                        mezclar(v, x + dx, y + dy, color, .2 if d == 1 else .07)
-    for (x, y) in t:
-        if 0 <= x < v.width and 0 <= y < v.height:
-            v.putpixel((x, y), mezcla(color, (255, 255, 255), .3) + (255,))
-    return t
+                    if 0 < d <= 2 and (x + dx, y + dy) not in pts:
+                        mezclar(v, x + dx, y + dy, color, .22 if d == 1 else .08)
+    for (x, y) in pts:
+        _pon(v, x, y, mezcla(color, (255, 255, 255), nucleo))
 
 
-def caja_letrero(v, x0, y0, x1, y1, marco="#3A2E6E"):
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1):
-            if 0 <= x < v.width and 0 <= y < v.height:
-                borde = x in (x0, x1) or y in (y0, y1)
-                v.putpixel((x, y), (hx(marco) if borde else hx("#0D0A22")) + (255,))
+def _linea(a, b):
+    n = int(max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 2) + 1
+    return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
+
+
+def _arco(cx, cy, rx, ry, a0=0, a1=2 * math.pi):
+    n = int(max(rx, ry) * 8) + 8
+    return [(cx + rx * math.cos(a0 + (a1 - a0) * i / n), cy + ry * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+
+
+def _letras(x, y, palabra, f, sep=1):
+    pts = []
+    for c in palabra:
+        for j, fila in enumerate(f[c]):
+            for i, ch in enumerate(fila):
+                if ch == "#":
+                    pts.append((x + i, y + j))
+        x += len(f[c][0]) + sep
+    return pts
 
 
 def il_tokio(v):
     w, h = v.size
-    degradado(v, (0, 0, w - 1, h - 1), [hx("#06061A"), hx("#0E0C2E"), hx("#1C1244"), hx("#2C1858")])
-    rnd = random.Random(11)
-    for _ in range(12):
-        v.putpixel((rnd.randrange(14, 40), rnd.randrange(18, 30)), hx("#C8C8F0") + (255,))
-    # los edificios a los lados de la calle, con ventanas, y la calle que se va al fondo
-    for x in range(w):
-        for y in range(h):
-            borde_i = 17 - (y - 18) * .22 if y >= 18 else 17
-            borde_d = 36 + (y - 18) * .22 if y >= 18 else 36
-            if x <= borde_i or x >= borde_d:
-                c = hx("#141032") if x <= borde_i else hx("#18123A")
-                if (x % 5 == 2) and (y % 6 in (2, 3)) and rnd.random() < .5:
-                    c = hx(rnd.choice(("#3A2E6E", "#5A3A8A", "#FFD27A", "#2E3E7A")))
-                v.putpixel((x, y), c + (255,))
-    for y in range(34, 47):   # edificios del fondo, más chicos
-        for x in range(18, 36):
-            if y >= 38 - (3 if 22 <= x <= 26 else 0) - (5 if 29 <= x <= 33 else 0):
-                c = hx("#120E2C")
-                if x % 3 == 0 and y % 3 == 1 and rnd.random() < .45:
-                    c = hx(rnd.choice(("#FFD27A", "#FF9AC8", "#9EE6FF")))
-                v.putpixel((x, y), c + (255,))
-    # el piso mojado de la calle
-    for y in range(47, h):
+    rnd = random.Random(1)
+    degradado(v, (0, 0, w - 1, h - 1), [hx("#05051A"), hx("#0C0A2C"), hx("#1A1042"), hx("#2C1458")])
+    for _ in range(14):
+        _pon(v, rnd.randrange(w), rnd.randrange(30), hx("#D8D8FF"))
+    for y in range(30, h):   # el resplandor rosado sobre la ciudad
         for x in range(w):
-            v.putpixel((x, y), (hx("#0E0B24") if (x + y) % 2 else hx("#120E2E")) + (255,))
-    for x in range(w):
-        v.putpixel((x, 47), hx("#2A2050") + (255,))
-    # el letrero grande con el nombre, cruzado arriba de la calle
-    caja_letrero(v, 1, 1, 52, 16, marco="#5A4AA0")
-    caja_letrero(v, 2, 2, 51, 15, marco="#241C4E")
-    for (x, y) in ((2, 2), (51, 2), (2, 15), (51, 15)):
-        v.putpixel((x, y), hx("#9A8AE0") + (255,))
-    x = 4
-    for c in "TOKIO":
-        tubo(v, x, 3, F57[c], hx("#FF4FA3"))
-        x += len(F57[c][0]) + 2
-    x = 36
-    for c in "PACK":
-        tubo(v, x, 9, F35[c], hx("#4FE3FF"))
-        x += 4
-    # los letreros de comida, colgados de los edificios
-    for (x0, y0, x1, y1, sim, col, sx, sy) in (
-            (1, 19, 15, 31, "ramen", "#FF4FA3", 3, 21),
-            (39, 19, 51, 32, "boba", "#FFE14D", 42, 21),
-            (2, 34, 14, 43, "onigiri", "#4FE3FF", 4, 35),
-            (40, 35, 52, 43, "pez", "#6BFF8A", 41, 36),
-            (20, 25, 28, 31, "dango", "#FF9AC8", 21, 26),
-            (29, 22, 35, 32, "farol", "#FF9A3C", 30, 24)):
-        caja_letrero(v, x0, y0, x1, y1)
-        tubo(v, sx, sy, SIMBOLOS[sim], hx(col))
-        cxr = (x0 + x1) / 2   # el reflejo en el piso mojado: rayitas verticales que se cortan y se apagan
-        for x in range(x0 + 2, x1 - 1, 2):
-            for y in range(49 + (x % 3), h, 1):
-                if (y + x // 2) % 4 != 3:
-                    mezclar(v, x + (1 if (y // 4) % 2 and abs(x - cxr) < 3 else 0), y, hx(col), max(0, .38 - (y - 49) * .025))
-    for (x0, y0, x1) in ((8, 17, 8), (45, 17, 45), (24, 17, 24), (32, 17, 32)):
-        for y in range(y0, y0 + 2):
-            v.putpixel((x0, y), hx("#4A3A7A") + (255,))
-    v.putpixel((24, 24), hx("#4A3A7A") + (255,)); v.putpixel((32, 21), hx("#4A3A7A") + (255,))
+            mezclar(v, x, y, hx("#7A2A8A"), max(0, .45 - abs(y - 50) / 40))
+    # la ciudad de noche, con ventanas de colores
+    x = 0
+    while x < w:
+        a = rnd.randrange(4, 8); alto = rnd.randrange(6, 18)
+        for xx in range(x, min(w, x + a)):
+            for y in range(56 - alto, h):
+                c = hx("#0E0A26") if (xx + (x // a)) % 2 else hx("#120D30")
+                if (xx - x) % 2 == 1 and (y - 56) % 3 == 0 and rnd.random() < .38:
+                    c = hx(rnd.choice(("#FF7AC0", "#7AE8FF", "#FFE07A", "#B08AFF")))
+                _pon(v, xx, y, c)
+        x += a
+    # el vapor
+    for k, x0 in enumerate((19, 27, 35)):
+        tubo_neon(v, [(x0 + 2 * math.sin((y + k * 3) / 2.2), y) for y in range(12, 22)], NEON["violeta"])
+    # el tazón: borde, cuerpo y base
+    tubo_neon(v, _arco(27, 27, 20, 4), NEON["rosa"])
+    tubo_neon(v, _arco(27, 27, 20, 17, 0, math.pi), NEON["rosa"])
+    tubo_neon(v, _linea((19, 46), (35, 46)), NEON["rosa"])
+    # adentro: los fideos, el naruto, el huevo y el alga
+    for fila in (26, 28):
+        tubo_neon(v, [(x, fila + (1 if (x // 2) % 2 else 0)) for x in range(12, 30)], NEON["amarillo"], halo=False)
+    tubo_neon(v, _arco(36, 26.5, 3, 1.6), NEON["rosa"], halo=False); _pon(v, 36, 26, NEON["blanco"])
+    tubo_neon(v, _arco(29, 25, 2.6, 1.4), NEON["amarillo"], halo=False); _pon(v, 29, 25, hx("#FFB02E"))
+    tubo_neon(v, _linea((42, 22), (42, 27)), NEON["verde"], halo=False); tubo_neon(v, _linea((43, 22), (43, 27)), NEON["verde"], halo=False)
+    # los palillos levantando fideos
+    tubo_neon(v, _linea((30, 10), (40, 24)), NEON["cian"]); tubo_neon(v, _linea((33, 9), (42, 23)), NEON["cian"])
+    tubo_neon(v, [(37 + math.sin(y) * .8, y) for y in range(17, 25)], NEON["amarillo"], halo=False)
+    # el nombre: «TOKIO» arriba y «PACK» en el tazón
+    tubo_neon(v, _letras(9, 1, "TOKIO", F57, 2), NEON["rosa"])
+    tubo_neon(v, _letras(20, 35, "PACK", F35, 1), NEON["cian"])
 
 
 PACKS = {
