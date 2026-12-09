@@ -11,6 +11,9 @@
 //   mision    (perfil) tres notas que suben y el golpe del sello
 //   logro     (perfil) arpegio con brillo; más largo cuanto más raro el logro
 //   drop      (sala)  campanita corta al cobrar: lo que soltó la mesa; lo raro y lo legendario, más largo
+//   ruleta    (perfil) tics de la ruleta de cocinar, que frenan con la aguja
+//   horno     (perfil) el «¡ding!» del horno: el plato salió
+//   quemado   (perfil) un chisporroteo y tres notas que caen: el plato se quemó
 //   error            dos notas que bajan, suaves: «eso no se pudo»
 //   comanda   (cocina) dos golpes de madera y una campana: «llegó comanda»      · fuerte, corta el ruido de la cocina
 //   demora    (cocina) un golpe grave: «esa comanda lleva rato»
@@ -50,6 +53,14 @@ var SON = (function () {
     s.buffer = buf; fl.type = "bandpass"; fl.frequency.value = f; fl.Q.value = 6; g.gain.value = vol;
     s.connect(fl); fl.connect(g); g.connect(salida); s.start(t);
   }
+  // Un chisporroteo (aceite, algo que se quema): ruido agudo con chasquidos sueltos que se apaga
+  function chisporroteo(t, dur, vol) {
+    var n = Math.max(1, Math.floor(ctx.sampleRate * dur)), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.006 ? 1 : 0.22) * Math.pow(1 - i / n, 1.4);
+    var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; fl.type = "highpass"; fl.frequency.value = 2600; g.gain.value = vol;
+    s.connect(fl); fl.connect(g); g.connect(salida); s.start(t);
+  }
   var PALETA = {
     listo: function (t) { nota(880, t, 0.4, 0.4); nota(1318.5, t + 0.18, 0.42, 0.4); },
     enviado: function (t) { nota(880, t, 1.3, 0.36); nota(2429, t, 0.7, 0.14); nota(4752, t, 0.35, 0.07); },
@@ -71,6 +82,18 @@ var SON = (function () {
       if (r === "legendario") [2637, 3136, 3951].forEach(function (f, i) { nota(f, fin + 0.12 + i * 0.09, 0.3, 0.05); });
     },
     error: function (t) { nota(330, t, 0.13, 0.22, "triangle"); nota(247, t + 0.14, 0.2, 0.22, "triangle"); },
+    // La ruleta de cocinar (Edgar, 9/12): un tic de madera en cada clavija que pasa la aguja (los tiempos los da la ruleta)
+    ruleta: function (t, o) { (o.tics || []).forEach(function (s) { golpe(2300, t + s, 0.025, 0.6); nota(760, t + s, 0.035, 0.05, "triangle"); }); },
+    // Salió el plato: el «¡ding!» del horno (el clic del reloj y una campana con su brillo, que suena largo)
+    horno: function (t) {
+      golpe(3200, t, 0.02, 0.7);
+      nota(1760, t + 0.03, 1.5, 0.3); nota(3520, t + 0.03, 0.8, 0.08); nota(4858, t + 0.03, 0.45, 0.05); nota(9504, t + 0.03, 0.2, 0.02);
+    },
+    // Se quemó el plato: el chisporroteo y tres notas que caen
+    quemado: function (t) {
+      chisporroteo(t, 0.8, 0.5);
+      nota(392, t + 0.02, 0.2, 0.22, "triangle", 370); nota(349, t + 0.23, 0.2, 0.22, "triangle", 330); nota(311, t + 0.45, 0.6, 0.24, "triangle", 247);
+    },
     comanda: function (t) { [0, 0.16].forEach(function (d) { golpe(1100, t + d, 0.06, 1.6); nota(1100, t + d, 0.06, 0.25, "square"); }); nota(1175, t + 0.34, 0.7, 0.45); nota(2350, t + 0.34, 0.4, 0.12); },
     demora: function (t) { nota(196, t, 0.3, 0.4, "triangle"); nota(196, t + 0.36, 0.3, 0.4, "triangle"); }
   };

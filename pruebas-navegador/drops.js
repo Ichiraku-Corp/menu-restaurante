@@ -174,8 +174,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await new Promise((r) => srv.listen(8964, r));
   const b = await chromium.launch();
   const abrir = async (w, h, opc) => {
-    const ctx = await b.newContext(Object.assign({ viewport: { width: w, height: h }, hasTouch: true, isMobile: Math.min(w, h) < 600, deviceScaleFactor: CAPT ? 2 : 1 }, opc || {}));
-    const p = await ctx.newPage(); p.err = []; p.on("pageerror", (e) => p.err.push(e.message));
+    // VIDEO=carpeta: graba la tablet (para mostrar un efecto con su sonido); el momento de cada efecto queda en momentos.json
+    const vid = process.env.VIDEO && w === 1280 ? { recordVideo: { dir: path.resolve(process.env.VIDEO), size: { width: w, height: h } } } : {};
+    const ctx = await b.newContext(Object.assign({ viewport: { width: w, height: h }, hasTouch: true, isMobile: Math.min(w, h) < 600, deviceScaleFactor: CAPT ? 2 : 1 }, vid, opc || {}));
+    const p = await ctx.newPage(); p.err = []; p.on("pageerror", (e) => p.err.push(e.message)); p.t0 = Date.now();
     await p.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript",
       body: "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(ROOT, "pruebas-navegador/supabase-falso.js"), "utf8") + "\n" + FALSO_MIS + "\n" + EXTRA }));
     await p.route("**/vendor/sentry-*/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
@@ -358,10 +360,33 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
              px: [...h.querySelectorAll(".db-desb img.obj-px")].filter((i) => i.naturalWidth === 32).length }; });
   ok(qd.quema === "Se quema el 50 %" && qd.desb === "Si te sale, desbloquea Delantal estrella y Libreta de pedidos" && qd.px === 2,
     "la hoja de la receta dice «Se quema el 50 %» y qué objetos desbloquea si le sale (con su dibujo) (" + qd.quema + " · " + qd.desb + ")");
-  await p.evaluate(() => document.querySelector('#perfilBody [data-dcocinar="matcha-latte"]').click());
-  await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
+  // Cocinar (Edgar, 9/12): primero la ruleta con las dos chances juntas; la aguja da la vuelta y frena en lo que salió
+  const mom = {}, momento = (k) => { if (process.env.VIDEO) { mom[k] = (Date.now() - p.t0) / 1000; fs.writeFileSync(path.join(path.resolve(process.env.VIDEO), "momentos.json"), JSON.stringify(mom)); } };
+  const aguja = () => p.evaluate(() => { const g = document.querySelector("#drpDlg .dd-aguja"), m = g && /rotate\(([-\d.]+)/.exec(g.getAttribute("transform") || ""); return m ? Number(m[1]) : null; });
+  momento("listo");
+  await p.evaluate(() => { window.__son = []; var t0 = SON.tocar;
+    SON.tocar = function (n, o) { var r = t0.call(SON, n, o); window.__son.push(n + ":" + r + ":" + (SON.listo() ? "audio" : "sin-audio")); return r; };
+    document.querySelector('#perfilBody [data-dcocinar="matcha-latte"]').click(); });
+  await p.waitForSelector("#drpDlg[open] .dd-ruleta"); await p.waitForTimeout(350);
+  const r1 = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, figs: document.querySelectorAll("#drpDlg .dd-ruleta").length,
+    arcos: document.querySelectorAll("#drpDlg .dd-ruleta .ok, #drpDlg .dd-ruleta .mal").length, botones: document.querySelectorAll("#drpDlg .dd-bot button").length,
+    ley: [...document.querySelectorAll("#drpDlg .dd-leyenda span")].map((x) => x.textContent).join(" | ") }));
+  const a1 = await aguja(); await p.waitForTimeout(250); const a2 = await aguja();
+  ok(r1.t === "Cocinando Matcha latte…" && r1.figs === 1 && r1.arcos === 2 && r1.ley === "Sale 50 % | Se quema 50 %" && r1.botones === 0 && a1 !== null && a2 !== a1,
+    "cocinar: sale la ruleta con las dos chances juntas (verde sale, rojo se quema) y la aguja gira (" + r1.ley + " · " + a1 + "° → " + a2 + "°)");
+  await foto(p, "05a-ruleta");
+  await p.waitForFunction(() => document.querySelector("#drpDlg .dd-ruleta-caja.listo"), null, { timeout: 6000 });
+  const a3 = await aguja(), sl = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: document.querySelector("#drpDlg .dd-sub").textContent,
+    sello: document.querySelector("#drpDlg .dd-sello").textContent }));
+  mom.listo_ang = a3; momento("listo_fin");
+  ok(sl.t === "¡Te salió!" && sl.sub === "Saliendo del horno…" && sl.sello === "¡LISTO!" && a3 > 0 && a3 < 180, "si sale, la aguja frena en el verde y sale el sello «¡LISTO!» (" + a3 + "°)");
+  await p.waitForTimeout(450); await foto(p, "05a2-listo");
+  await p.waitForFunction(() => /Aprendiste/.test(document.querySelector("#drpDlg h2").textContent), null, { timeout: 4000 }); await p.waitForTimeout(400);
   const ck = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, vale: (document.querySelector("#drpDlg .dd-sub") || {}).textContent }));
-  ok(ck.t === "¡Aprendiste el Matcha latte!" && /vale 6 puntos \(dorado: el triple\)/.test(ck.vale), "cocinar: «¡Aprendiste el Matcha latte!», y con el té dorado vale el triple (" + ck.vale + ")");
+  ok(ck.t === "¡Aprendiste el Matcha latte!" && /vale 6 puntos \(dorado: el triple\)/.test(ck.vale), "después: «¡Aprendiste el Matcha latte!», y con el té dorado vale el triple (" + ck.vale + ")");
+  const sn = await p.evaluate(() => window.__son.filter((x) => /^(ruleta|horno|quemado):/.test(x)));
+  ok(sn.join(",") === "ruleta:true:audio,horno:true:audio" || sn.join(",") === "ruleta:false:sin-audio,horno:false:sin-audio",
+    "suenan los tics de la ruleta y el «¡ding!» del horno (" + sn.join(", ") + ")");
   await foto(p, "05-cocina");
   await p.waitForTimeout(1300);
   const ob = await p.evaluate(() => { const a = document.getElementById("logroAviso"); return a ? { t: a.textContent, px: !!a.querySelector("img.obj-px"), obj: a.classList.contains("obj") } : null; });
@@ -369,17 +394,24 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     "la receta nueva desbloquea objetos: sale el aviso «OBJETO DESBLOQUEADO» (como el de los logros) con el dibujo del objeto (" + (ob && ob.t) + ")");
   await foto(p, "05b-objeto-desbloqueado");
   await p.click('#drpDlg [data-dboton="1"]'); await p.waitForTimeout(400);
-  // Si se quema: se gastan las cartas y no sale nada (la ventana lo dice, con el plato quemado)
-  await p.evaluate(() => { window.__DRP.quemar = true; drpCocinar("okonomiyaki"); });
-  await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
-  const qm = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent,
-    img: ((document.querySelector("#drpDlg .dd-quemado > img") || {}).naturalWidth) || 0, txt: (document.querySelector("#drpDlg .dd-quemado p") || {}).textContent || "",
+  // Si se quema: la aguja frena en el rojo; el plato quemado, el sello y Shibu riéndose, sin la explicación larga
+  momento("quemado");
+  await p.evaluate(() => { window.__DRP.quemar = true; window.__son = []; drpCocinar("okonomiyaki"); });
+  await p.waitForFunction(() => /Se quemó/.test((document.querySelector("#drpDlg h2") || {}).textContent || ""), null, { timeout: 6000 });
+  const a4 = await aguja(); mom.quemado_ang = a4; momento("quemado_fin");
+  await p.waitForTimeout(1700);   // que Shibu termine de saltar y de reírse
+  const qm = await p.evaluate(() => ({ sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent, caja: !!document.querySelector("#drpDlg .dd-ruleta-caja.quemado"),
+    img: ((document.querySelector("#drpDlg .dd-r-plato img") || {}).naturalWidth) || 0, plato: ((document.querySelector("#drpDlg .dd-r-plato img") || {}).getAttribute || (() => ""))
+      .call(document.querySelector("#drpDlg .dd-r-plato img"), "src") || "", parrafo: !!document.querySelector("#drpDlg .dd-ruleta-caja p:not(.dd-leyenda)"),
+    sello: (document.querySelector("#drpDlg .dd-sello") || {}).textContent || "", botones: [...document.querySelectorAll("#drpDlg .dd-bot button")].map((x) => x.textContent).join(","),
     shibu: (document.querySelector("#drpDlg .dd-q-shibu img") || { getAttribute: function () { return ""; } }).getAttribute("src") || "",
     jaja: (document.querySelector("#drpDlg .dd-jaja") || {}).textContent || "" }));
-  ok(qm.t === "¡Se quemó!" && /no salió nada/.test(qm.sub) && /Cocina 1 receta/.test(qm.sub) && qm.img === 48 && /50 %/.test(qm.txt) && /Sartén de chef/.test(qm.txt),
-    "si se quema: «¡Se quemó!», el plato quemado en pixel art y cómo bajar lo que se quema (" + qm.sub + ")");
+  ok(qm.caja && /no salió nada/.test(qm.sub) && /Cocina 1 receta/.test(qm.sub) && /plato-quemado/.test(qm.plato) && qm.img === 48 && !qm.parrafo && qm.sello === "¡SE QUEMÓ!" &&
+    a4 >= 180 && a4 < 360 && qm.botones === "Listo", "si se quema: la aguja frena en el rojo, «¡Se quemó!», el plato quemado y el sello, sin la explicación larga (" + a4 + "°)");
   ok(/gafas-riendo/.test(qm.shibu) && qm.jaja === "¡JAJAJA!", "si se quema, sale Shibu riéndose (" + qm.shibu + ")");
-  await p.waitForTimeout(2600);   // que Shibu termine de saltar y de reírse antes de la foto
+  const son = await p.evaluate(() => window.__son.filter((x) => /^(ruleta|horno|quemado):/.test(x)));
+  ok(son.join(",") === "ruleta:true:audio,quemado:true:audio" || son.join(",") === "ruleta:false:sin-audio,quemado:false:sin-audio",
+    "si se quema suenan la ruleta y el chisporroteo con las notas que caen (" + son.join(", ") + ")");
   await foto(p, "05c-se-quemo");
   await p.evaluate(() => { window.__DRP.quemar = false; }); await p.click('#drpDlg [data-dboton="0"]'); await p.waitForTimeout(400);
 

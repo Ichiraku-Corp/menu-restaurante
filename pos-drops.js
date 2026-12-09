@@ -709,24 +709,81 @@ function drpCocinar(receta) {
   if ($("perfilDlg").open && HUB.tab === "libro") shibuHubPanel(true);
   rpc("drp_cocinar", { p_receta: receta }).then(function (r) {
     drpQuien(quien);
-    var rec = r.receta || {}, nom = rec.nombre || "", art = /s$/i.test(nom) ? "las" : "el";
-    // Se quemó (Edgar, 9/12): se gastaron las cartas y no salió nada; igual cuenta para «Cocina 1 receta». Y sale Shibu riéndose
-    if (r.quemado) {
-      SON.tocar("error");
-      drpDlg("¡Se quemó!", "Se gastaron los ingredientes y no salió nada. Igual cuenta para «Cocina 1 receta».",
-        '<div class="dd-quemado"><img src="assets/drops/plato-quemado.png" alt="" draggable="false"><p>Hoy se te quema el <b>' + (Number(r.quema) || 0) +
-          " %</b> de lo que cocinas. Baja con la <b>Sartén de chef</b> (en la máquina, 1 de cada 3 días) y con el <b>Gato de la suerte</b> o el <b>Olfato de chef</b> en tu bolso.</p>" +
-          '<span class="dd-q-shibu" aria-hidden="true"><img src="assets/shibu/pequeno-10-gafas-riendo.webp" alt="" draggable="false"><b class="dd-jaja">¡JAJAJA!</b></span></div>',
-        [{ txt: "Listo", si: true }]);
-      if (typeof shibuPronto === "function") shibuPronto();
-      return;
-    }
-    var foto = drpPlatoImg(rec, "dd-plato-px", (r.plato || {}).acabado);
+    var rec = r.receta || {}, pq = Math.max(0, Math.min(100, Math.round(Number(r.quema) || 0)));
+    // Primero la ruleta (Edgar, 9/12); al frenar, lo que salió
+    drpRuleta(rec, pq, !!r.quemado, function () {
+      if (!U || U.id !== quien) return;
+      if (r.quemado) drpRuletaQuemado(rec, pq); else drpRuletaListo(r, quien);
+    });
+    // La misión «Cocina 1 receta» ya se revisó en la base: la celebración sale en la próxima revisión
+    if (typeof shibuPronto === "function") shibuPronto();
+  }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
+}
+// ---- La ruleta de cocinar (Edgar, 9/12): las dos chances juntas en un círculo (verde: sale; rojo: se quema) y una aguja
+// que da una vuelta entera y frena en lo que ya decidió la base. Tics mientras gira; si sale, el «¡ding!» del horno y la
+// ventana del plato; si se quema, el chisporroteo, el plato quemado y Shibu riéndose. Sin la explicación larga.
+var DRP_RULETA_MS = 2400;
+function drpQuieto() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+function drpRuletaHtml(rec, pq) {
+  var ps = 100 - pq;
+  return '<div class="dd-ruleta-caja"><span class="dd-r-plato">' + drpPlatoImg(rec, "dd-plato-px") + "</span>" +
+    '<figure class="dd-ruleta" role="img" aria-label="Sale ' + ps + ' %, se quema ' + pq + ' %"><svg viewBox="0 0 40 40" aria-hidden="true">' +
+      '<circle class="pista" cx="20" cy="20" r="15.9155"/>' +
+      '<circle class="ok" cx="20" cy="20" r="15.9155" pathLength="100" transform="rotate(-90 20 20)" stroke-dasharray="' + ps + ' 100"/>' +
+      '<circle class="mal" cx="20" cy="20" r="15.9155" pathLength="100" transform="rotate(-90 20 20)" stroke-dasharray="' + pq + ' 100" stroke-dashoffset="' + (-ps) + '"/>' +
+      '<g class="dd-aguja"><path d="M20 6.2 L22.4 19.6 Q20 23.4 17.6 19.6 Z"/><circle cx="20" cy="20" r="2.9"/><circle class="brillo" cx="20" cy="20" r="1"/></g>' +
+    '</svg><span class="dd-sello"></span></figure>' +
+    '<p class="dd-leyenda"><span class="ok"><i></i>Sale ' + ps + ' %</span><span class="mal"><i></i>Se quema ' + pq + " %</span></p></div>";
+}
+function drpRuleta(rec, pq, quemado, fin) {
+  var ps = 100 - pq, T = drpQuieto() ? 0 : DRP_RULETA_MS;
+  drpDlg("Cocinando " + (rec.nombre || "") + "…", "¿Sale o se quema?", drpRuletaHtml(rec, pq), []);
+  // Dónde frena: dentro de su color, lejos de los bordes (la base ya decidió; la ruleta solo lo muestra)
+  var desde = quemado ? ps * 3.6 : 0, hasta = quemado ? 360 : ps * 3.6;
+  var meta = desde + (hasta - desde) * (0.2 + Math.random() * 0.6), total = 360 + meta;
+  var g = document.querySelector("#drpDlg .dd-aguja"), t0 = performance.now(), listo = false;
+  function pon(th) { if (g) g.setAttribute("transform", "rotate(" + (th % 360).toFixed(2) + " 20 20)"); }
+  function frena() { if (listo) return; listo = true; pon(meta); fin(); }
+  if (!T) { pon(meta); setTimeout(frena, 120); return; }
+  // Un tic cada 30° de vuelta: con la misma curva que la aguja (rápido al principio, frena al final)
+  var tics = []; for (var a = 30; a < total; a += 30) tics.push(T / 1000 * (1 - Math.cbrt(1 - a / total)));
+  SON.tocar("ruleta", { tics: tics });
+  requestAnimationFrame(function paso(ahora) {
+    var k = Math.min(1, Math.max(0, (ahora - t0) / T));
+    pon(total * (1 - Math.pow(1 - k, 3)));
+    if (k < 1 && g && g.isConnected && !listo) requestAnimationFrame(paso); else if (k >= 1) frena();
+  });
+  setTimeout(frena, T + 200);   // por si la pestaña no dibuja (en segundo plano), igual sale el resultado
+}
+function drpRuletaQuemado(rec, pq) {
+  var d = $("drpDlg"); if (!d) return;
+  // Si mientras giraba otra ventana tomó su lugar, la ruleta vuelve a salir, ya frenada en el rojo
+  if (!d.querySelector(".dd-ruleta-caja")) { drpDlg("", "", drpRuletaHtml(rec, pq), []); var g = d.querySelector(".dd-aguja"); if (g) g.setAttribute("transform", "rotate(" + (360 - pq * 1.8).toFixed(1) + " 20 20)"); }
+  var caja = d.querySelector(".dd-ruleta-caja");
+  SON.tocar("quemado");
+  d.querySelector("h2").textContent = "¡Se quemó!";
+  var sub = d.querySelector(".dd-sub"); if (sub) sub.textContent = "Se gastaron los ingredientes y no salió nada. Igual cuenta para «Cocina 1 receta».";
+  caja.classList.add("quemado");
+  caja.querySelector(".dd-r-plato").innerHTML = '<img src="assets/drops/plato-quemado.png" alt="" draggable="false">';
+  caja.querySelector(".dd-sello").textContent = "¡SE QUEMÓ!";
+  caja.insertAdjacentHTML("beforeend", '<span class="dd-q-shibu" aria-hidden="true"><img src="assets/shibu/pequeno-10-gafas-riendo.webp" alt="" draggable="false"><b class="dd-jaja">¡JAJAJA!</b></span>');
+  d.querySelector(".dd-bot").innerHTML = '<button type="button" class="si" data-dboton="0">Listo</button>';
+  if (!d.open) d.showModal();
+}
+function drpRuletaListo(r, quien) {
+  var d = $("drpDlg"), caja = d && d.querySelector(".dd-ruleta-caja");
+  SON.tocar("horno");
+  if (caja) {
+    caja.classList.add("listo"); caja.querySelector(".dd-sello").textContent = "¡LISTO!"; d.querySelector("h2").textContent = "¡Te salió!";
+    var sub = d.querySelector(".dd-sub"); if (sub) sub.textContent = "Saliendo del horno…";
+  }
+  setTimeout(function () {
+    if (!U || U.id !== quien) return;
+    var rec = r.receta || {}, nom = rec.nombre || "", art = /s$/i.test(nom) ? "las" : "el", plato = r.plato || {};
+    var foto = drpPlatoImg(rec, "dd-plato-px", plato.acabado);
     var lleva = '<ul class="dd-lleva">' + (rec.ingredientes || []).map(function (x) {
       return "<li><b>" + esc(x.nombre) + (x.n > 1 ? " ×" + x.n : "") + "</b>" + (x.insumos ? " <small>· en la cocina: " + esc(x.insumos) + "</small>" : "") + "</li>";
     }).join("") + "</ul>";
-    var plato = r.plato || {};
-    SON.tocar("mision");
     drpDlg(r.primera ? "¡Aprendiste " + art + " " + nom + "!" : "Cocinaste " + nom,
       "Tu plato vale " + shibuS(Number(r.vale) || 0, "punto", "puntos") + (plato.acabado === "dorado" ? " (dorado: el triple)" : "") + ". Véndelo o guárdalo en tu mochila.",
       '<div class="dd-receta"><span class="dd-foto">' + foto + "</span><div><b>Lo que lleva:</b>" + lleva + "</div></div>" +
@@ -734,9 +791,7 @@ function drpCocinar(receta) {
       [{ txt: "Vender por " + drpValor(Number(r.vale) * 3), si: true, accion: "vender", id: plato.id }, { txt: "Guardar" }]);
     // Los objetos que desbloqueó esta receta nueva: el aviso de los logros, enseguida (encima de la ventana del plato)
     if ((r.desbloqueados || []).length && typeof objetosDesbloqueados === "function") setTimeout(function () { if (U && U.id === quien) objetosDesbloqueados(r.desbloqueados); }, 900);
-    // La misión «Cocina 1 receta» ya se revisó en la base: la celebración sale en la próxima revisión, enseguida
-    if (typeof shibuPronto === "function") shibuPronto();
-  }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
+  }, drpQuieto() ? 0 : 1000);
 }
 function drpMarcar(receta) {
   var r = drpRecetaDe(receta); if (!r || !U || DRP.ocupada) return;
