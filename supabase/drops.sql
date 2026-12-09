@@ -154,7 +154,7 @@ insert into public.drp_items (id, tipo, nombre, rareza, zona, tercios, base, ico
   ('empanizado', 'ingrediente', 'Empanizado', 'comun', 'edo', 1, null, 'empanizado', 'Panko, harina de trigo, maicena', 56),
   ('camaron', 'ingrediente', 'Camarón', 'poco', 'edo', 3, null, 'camaron', 'Camarones, langostinos', 57),
   ('masa-gyoza', 'ingrediente', 'Masa de gyoza', 'poco', 'edo', 3, null, 'gyoza', 'Gyozas caseras', 58),
-  ('langostino', 'ingrediente', 'Langostino', 'raro', 'edo', 15, 'camaron', 'camaron', 'Versión premium del camarón', 59),
+  ('camaron-tempura', 'ingrediente', 'Camarón tempura', 'raro', 'edo', 15, 'camaron', 'camaron', 'Versión premium del camarón', 59),
   ('gyoza-artesanal', 'ingrediente', 'Masa de gyoza artesanal', 'raro', 'edo', 15, 'masa-gyoza', 'gyoza', 'Versión premium de la masa de gyoza', 60),
   ('arroz-koshihikari', 'ingrediente', 'Arroz koshihikari', 'leg', 'edo', 45, 'arroz', 'arroz', 'Versión premium del arroz', 61)
 on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona,
@@ -184,14 +184,31 @@ select 'plato-' || r.id, 'plato', r.nombre, 'comun', r.id, 'plato', 200 + r.orde
 on conflict (id) do update set nombre = excluded.nombre, receta = excluded.receta, orden = excluded.orden;
 
 insert into public.drp_items (id, tipo, nombre, rareza, zona, precio, icono, orden) values
-  ('pack-tokio', 'pack', 'Pack Tokio', 'poco', 'tokio', 7, 'pack-tokio', 300),
-  ('pack-feria', 'pack', 'Pack Feria', 'poco', 'feria', 7, 'pack-feria', 301),
-  ('pack-edo', 'pack', 'Pack Edo', 'poco', 'edo', 7, 'pack-edo', 302),
-  ('pack-chef', 'pack', 'Pack del Chef', 'poco', null, 9, 'pack-chef', 303),
-  ('pack-brillante', 'pack', 'Pack Brillante', 'raro', null, 12, 'pack-brillante', 304),
-  ('pack-legendario', 'pack', 'Pack Legendario', 'leg', null, 15, 'pack-legendario', 305)
+  ('pack-tokio', 'pack', 'Tokio pack', 'poco', 'tokio', 7, 'pack-tokio', 300),
+  ('pack-dessert', 'pack', 'Dessert pack', 'poco', 'feria', 7, 'pack-dessert', 301),
+  ('pack-edo', 'pack', 'Edo pack', 'poco', 'edo', 7, 'pack-edo', 302),
+  ('pack-chef', 'pack', 'Chef pack', 'poco', null, 9, 'pack-chef', 303),
+  ('pack-special', 'pack', 'Special pack', 'raro', null, 12, 'pack-special', 304),
+  ('pack-idol', 'pack', 'Idol pack', 'leg', null, 15, 'pack-idol', 305)
 on conflict (id) do update set nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona,
   icono = excluded.icono, orden = excluded.orden;   -- (el precio se cambia en Gestión: no se pisa)
+
+-- Nombres nuevos (Edgar, 9/12): el Pack Feria es el Dessert pack (solo postres y bebidas), el Brillante el Special pack,
+-- el Legendario el Idol pack y el Langostino el Camarón tempura. Si ya había cartas o premios de la máquina con el
+-- nombre viejo, pasan al nuevo (con su precio) y el viejo se borra.
+do $$
+declare x record;
+begin
+  for x in select * from (values ('pack-feria', 'pack-dessert'), ('pack-brillante', 'pack-special'), ('pack-legendario', 'pack-idol'),
+                                 ('langostino', 'camaron-tempura')) v(viejo, nuevo) loop
+    if exists (select 1 from public.drp_items where id = x.viejo) then
+      update public.drp_items n set precio = v.precio from public.drp_items v where n.id = x.nuevo and v.id = x.viejo and v.precio is not null;
+      update public.drp_cartas set item_id = x.nuevo where item_id = x.viejo;
+      update public.drp_compras set ref = x.nuevo where ref = x.viejo;
+      delete from public.drp_items where id = x.viejo;
+    end if;
+  end loop;
+end $$;
 
 -- La receta que la maid marcó en su libro (para el Olfato de chef)
 alter table public.drp_libro add column if not exists marcada boolean not null default false;
@@ -218,12 +235,12 @@ language sql stable security definer set search_path = public as $$
                    left join public.dishes d on d.id = i.dish_id left join public.categories c on c.id = d.category_id
                    where o.id = p_order group by o.kind), false) $$;
 
--- La zona de la comanda: la de su mesa (Tokio, Feria o Edo). Para llevar o delivery: una al azar.
+-- La zona de la comanda (Edgar, 9/12): las mesas de Edo sueltan lo de Edo; las de Tokio y Feria, para llevar y delivery
+-- comparten la misma lista («tokio»: ramen, postres y bebidas)
 create or replace function public.drp_zona_orden(p_order bigint) returns text
-language sql volatile security definer set search_path = public as $$
-  select coalesce((select case lower(t.area) when 'tokio' then 'tokio' when 'feria' then 'feria' when 'edo' then 'edo' end
-                   from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = p_order),
-                  (array['tokio', 'feria', 'edo'])[1 + floor(random() * 3)::int]) $$;
+language sql stable security definer set search_path = public as $$
+  select coalesce((select 'edo' from public.pos_orders o join public.pos_tables t on t.id = o.table_id
+                   where o.id = p_order and lower(t.area) = 'edo'), 'tokio') $$;
 
 -- Lo que hace el bolso ese día (objetos de la expendedora activos): suerte, bolsillo extra, olfato, trébol
 create or replace function public.drp_bolso(p_emp bigint, p_fecha date) returns jsonb
@@ -242,10 +259,16 @@ language sql stable security definer set search_path = public as $$
 
 -- ---------------------------------------------------------------- Sorteos
 -- Un ingrediente de esa zona y rareza (con el Olfato, los de la receta marcada pesan 1,3)
+-- De qué familias de ingredientes sale cada zona (Edgar, 9/12): «tokio» (las mesas de Tokio y de Feria, para llevar y
+-- delivery) = ramen + postres y bebidas; «feria» (el Dessert pack) = solo postres y bebidas; «edo» = Edo; «todas» = todo
+create or replace function public.drp_zonas(p_zona text) returns text[] language sql immutable set search_path = public as $$
+  select case p_zona when 'tokio' then array['tokio', 'feria'] when 'feria' then array['feria'] when 'edo' then array['edo']
+                     else array['tokio', 'feria', 'edo'] end $$;
+
 create or replace function public.drp_ingrediente(p_emp bigint, p_zona text, p_rareza text, p_olfato boolean) returns text
 language sql volatile security definer set search_path = public as $$
   select i.id from public.drp_items i
-  where i.tipo = 'ingrediente' and i.activo and i.zona = p_zona and i.rareza = p_rareza
+  where i.tipo = 'ingrediente' and i.activo and i.zona = any (public.drp_zonas(p_zona)) and i.rareza = p_rareza
   order by -ln(greatest(random(), 1e-12)) / case when p_olfato and exists (
              select 1 from public.drp_libro l join public.drp_recetas r on r.id = l.receta_id
              where l.employee_id = p_emp and l.marcada
@@ -283,8 +306,8 @@ begin
   r := r - coalesce((m ->> 'zona')::numeric, 90);
   if r < coalesce((m ->> 'chef')::numeric, 6) then return 'pack-chef'; end if;
   r := r - coalesce((m ->> 'chef')::numeric, 6);
-  if r < coalesce((m ->> 'brillante')::numeric, 3) then return 'pack-brillante'; end if;
-  return 'pack-legendario';
+  if r < coalesce((m ->> 'brillante')::numeric, 3) then return 'pack-special'; end if;
+  return 'pack-idol';
 end $$;
 
 -- Una carta nueva en la mochila (devuelve lo que la tablet muestra)
@@ -429,7 +452,7 @@ begin
     select t.zona into z from public.drp_tiradas t
     where t.employee_id = new.employee_id and t.fecha = new.fecha and t.motivo = 'mesa' and t.zona is not null
     group by t.zona order by count(*) desc, t.zona limit 1;
-    z := coalesce(z, (array['tokio', 'feria', 'edo'])[1 + floor(random() * 3)::int]);
+    z := coalesce(z, (array['tokio', 'edo'])[1 + floor(random() * 2)::int]);
     cartas := public.drp_tirar(new.employee_id, z, n, public.drp_prob(s), 'cofre', null, new.fecha, jsonb_build_object('poco', dificil));
     if random() < 1.0 / greatest((a ->> 'cofre_pack')::numeric, 1) then
       extra := public.drp_dar(new.employee_id, 'pack-' || z, '', 'cofre', null);
@@ -497,8 +520,9 @@ update public.mis_catalogo set extra = false, activa = false, updated_at = now()
 create or replace function public.drp_rango(p_rareza text) returns int language sql immutable set search_path = public as $$
   select case p_rareza when 'poco' then 1 when 'raro' then 2 when 'leg' then 3 else 0 end $$;
 
+-- «De cualquier zona» (Chef, Special e Idol pack): de todos los ingredientes juntos
 create or replace function public.drp_zona_azar() returns text language sql volatile set search_path = public as $$
-  select (array['tokio', 'feria', 'edo'])[1 + floor(random() * 3)::int] $$;
+  select 'todas'::text $$;
 
 -- La rareza de un ingrediente de los packs de cualquier zona, con las proporciones de los drops (sin packs ni páginas)
 create or replace function public.drp_rareza_azar() returns text
@@ -820,7 +844,8 @@ begin
   update public.drp_cartas set estado = 'usada', usado_at = now(), visto = true, avisado = true where id = c.id;
   dat := jsonb_build_object('pack', c.id);
   if it.zona is not null then
-    -- Tokio, Feria o Edo: 3 comunes, 1 poco común y 1 sorpresa (poco común 85 %, rara 12 %, legendaria 3 %), de su zona
+    -- Tokio, Dessert o Edo pack: 3 comunes, 1 poco común y 1 sorpresa (poco común 85 %, rara 12 %, legendaria 3 %), de su
+    -- zona (el Tokio pack: ramen, postres y bebidas; el Dessert pack: solo postres y bebidas)
     for i in 1 .. 5 loop
       r := random();
       k := case when i <= 3 then 'comun' when i = 4 then 'poco' when r < 0.85 then 'poco' when r < 0.97 then 'raro' else 'leg' end;
@@ -833,7 +858,7 @@ begin
       sale := sale || jsonb_build_array(public.drp_dar(p_emp, public.drp_ingrediente(p_emp, public.drp_zona_azar(), public.drp_rareza_azar(), false),
                                                        public.drp_acabado(), 'pack', null, dat));
     end loop;
-  elsif it.id = 'pack-brillante' then
+  elsif it.id = 'pack-special' then
     -- 5 de cualquier zona; una trae neón (70 %), dorado (25 %) o especial (5 %)
     brilla := 1 + floor(random() * 5)::int;
     for i in 1 .. 5 loop
@@ -842,7 +867,7 @@ begin
                  case when i = brilla then case when r < 0.70 then 'neon' when r < 0.95 then 'dorado' else 'especial' end else public.drp_acabado() end,
                  'pack', null, dat));
     end loop;
-  elsif it.id = 'pack-legendario' then
+  elsif it.id = 'pack-idol' then
     -- 2 poco comunes y 1 raro asegurado, que 1 de cada 4 veces es legendario
     for i in 1 .. 3 loop
       k := case when i < 3 then 'poco' when random() < 0.25 then 'leg' else 'raro' end;
@@ -916,7 +941,7 @@ begin
 end $$;
 
 -- La lista de una mesa (al tocar «Drops» en la mesa): su zona, las tiradas que lleva, la suerte y lo que puede soltar.
--- Sin comanda: la lista de una zona. Para llevar: la zona se sortea al cobrar (zona null: las 3 listas).
+-- Sin comanda: la lista de una zona. Las de Tokio y Feria, para llevar y delivery comparten la lista «tokio».
 create or replace function public.drp_lista(p_emp bigint, p_pin text, p_order bigint default null, p_zona text default null) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes(); d jsonb := a -> 'dist'; o public.pos_orders; z text := p_zona; f date := public.mis_hoy();
@@ -926,8 +951,7 @@ begin
   if p_order is not null then
     select * into o from public.pos_orders where id = p_order;
     if o.id is null then raise exception 'Esa comanda no existe'; end if;
-    z := (select case lower(tb.area) when 'tokio' then 'tokio' when 'feria' then 'feria' when 'edo' then 'edo' end
-          from public.pos_tables tb where tb.id = o.table_id);
+    z := public.drp_zona_orden(o.id);
     quien := coalesce(o.opened_by, p_emp);
     -- lo que lleva hasta ahora, con el descuento (como se cuenta al cobrar)
     select greatest(coalesce(sum(i.qty * i.unit_price), 0) - coalesce(o.discount, 0), 0) into monto
@@ -950,7 +974,8 @@ begin
                    'raro', round(p * (d ->> 'raro')::numeric / t, 5), 'leg', round(p * (d ->> 'leg')::numeric / t, 5)),
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre, 'rareza', i.rareza, 'icono', i.icono, 'zona', i.zona)
                         order by i.zona, public.drp_rango(i.rareza), i.orden)
-                      from public.drp_items i where i.tipo = 'ingrediente' and i.activo and (z is null or i.zona = z)), '[]'::jsonb));
+                      from public.drp_items i where i.tipo = 'ingrediente' and i.activo and (z is null or i.zona = any (public.drp_zonas(z)))), '[]'::jsonb),
+    'zonas', to_jsonb(case when z is null then array['tokio', 'feria', 'edo'] else public.drp_zonas(z) end));
 end $$;
 
 -- ============================================================================ Gestión › Misiones › Drops
@@ -1075,7 +1100,7 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_ingrediente(bigint, text, text, boolean), public.drp_acabado(), public.drp_pagina(bigint), public.drp_pack(text),
   public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
   public.drp_mesa_cobrada(bigint), public.drp_tras_cobro(), public.drp_tras_opinion(), public.drp_tras_logro(), public.drp_tras_anular(),
-  public.drp_rango(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
+  public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint),
   public.drp_precios()
   from anon, public, authenticated;

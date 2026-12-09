@@ -87,15 +87,15 @@ select pg_temp.pedido(:mei, 'Tokio', 1, array['Ramen', 'Bebidas', 'Ramen'], 15) 
 select pg_temp.cobrar(o) from unnest(array[:o1, :o2, :o3, :o4, :o5, :o6]::bigint[]) o;
 select prueba.ok((select n = 2 and zona = 'tokio' and motivo = 'mesa' and suerte = 1 from public.drp_tiradas where order_id = :o1)
   and (select count(*) from public.drp_cartas where order_id = :o1 and origen = 'mesa') = 2
-  and (select bool_and(c.tirada_id is not null and c.estado = 'mochila' and c.employee_id = :mei and (i.zona = 'tokio' or i.tipo <> 'ingrediente'))
+  and (select bool_and(c.tirada_id is not null and c.estado = 'mochila' and c.employee_id = :mei and (i.zona in ('tokio', 'feria') or i.tipo <> 'ingrediente'))
        from public.drp_cartas c join public.drp_items i on i.id = c.item_id where c.order_id = :o1),
-  'Ref 45 en Tokio: 2 tiradas (1 + 1 por los Ref 20 sobre Ref 8) y, con base 100 %, 2 cartas de la lista de Tokio en su mochila');
-select prueba.ok((select n = 3 and zona = 'feria' from public.drp_tiradas where order_id = :o2) and public.drp_completa(:o2),
-  'comanda completa (entrada, ramen, bebida y postre) de Ref 40 en Feria: 2 + 1 = 3 tiradas de la lista de Feria');
+  'Ref 45 en Tokio: 2 tiradas (1 + 1 por los Ref 20 sobre Ref 8) y, con base 100 %, 2 cartas de la lista de Tokio (ramen, postres y bebidas) en su mochila');
+select prueba.ok((select n = 3 and zona = 'tokio' from public.drp_tiradas where order_id = :o2) and public.drp_completa(:o2),
+  'comanda completa (entrada, ramen, bebida y postre) de Ref 40 en Feria: 2 + 1 = 3 tiradas de la misma lista que Tokio (Edgar, 9/12)');
 select prueba.ok(not exists (select 1 from public.drp_tiradas where order_id = :o3) and not exists (select 1 from public.drp_tiradas where order_id = :o6)
-  and (select n = 1 and zona in ('tokio', 'feria', 'edo') from public.drp_tiradas where order_id = :o4)
+  and (select n = 1 and zona = 'tokio' from public.drp_tiradas where order_id = :o4)
   and (select n = 4 from public.drp_tiradas where order_id = :o5),
-  'menos de Ref 8: nada; para llevar: 1 tirada con una zona sorteada; Ref 180: el tope de 4; un cocinero no juega');
+  'menos de Ref 8: nada; para llevar: 1 tirada de la lista de Tokio; Ref 180: el tope de 4; un cocinero no juega');
 select prueba.ok(public.drp_mesa_cobrada(:o1) is null and (select count(*) from public.drp_tiradas where order_id = :o1) = 1,
   'cada comanda tira una sola vez');
 -- tope del día: 30 tiradas por maid (aquí, 12 para probarlo)
@@ -262,8 +262,8 @@ select prueba.falla(format('select public.drp_cocinar(%s, %L, %L, %L)', :mei, '8
 reset role;
 
 -- 9) Abrir packs: la más rara al final
-select pg_temp.carta(:nami, 'pack-tokio') q1, pg_temp.carta(:nami, 'pack-chef') q2, pg_temp.carta(:nami, 'pack-brillante') q3,
-       pg_temp.carta(:nami, 'pack-legendario') q4, pg_temp.carta(:nami, 'fideos') q5 \gset
+select pg_temp.carta(:nami, 'pack-tokio') q1, pg_temp.carta(:nami, 'pack-chef') q2, pg_temp.carta(:nami, 'pack-special') q3,
+       pg_temp.carta(:nami, 'pack-idol') q4, pg_temp.carta(:nami, 'fideos') q5 \gset
 set role authenticated;
 select public.drp_abrir(:nami, '8302', :q1) b1 \gset
 select public.drp_abrir(:nami, '8302', :q2) b2 \gset
@@ -273,20 +273,20 @@ select prueba.falla(format('select public.drp_abrir(%s, %L, %s)', :nami, '8302',
 select prueba.falla(format('select public.drp_abrir(%s, %L, %s)', :nami, '8302', :q5), 'no es un pack', 'un ingrediente no se abre');
 reset role;
 select prueba.ok(jsonb_array_length(:'b1'::jsonb -> 'cartas') = 5
-  and (select bool_and(i.zona = 'tokio') from jsonb_array_elements(:'b1'::jsonb -> 'cartas') x join public.drp_items i on i.id = x ->> 'item')
+  and (select bool_and(i.zona in ('tokio', 'feria')) from jsonb_array_elements(:'b1'::jsonb -> 'cartas') x join public.drp_items i on i.id = x ->> 'item')
   and (select count(*) from jsonb_array_elements(:'b1'::jsonb -> 'cartas') x where x ->> 'rareza' = 'comun') = 3
   and (select public.drp_rango(:'b1'::jsonb -> 'cartas' -> 4 ->> 'rareza')) >= 1
   and (select bool_and(public.drp_rango(:'b1'::jsonb -> 'cartas' -> 4 ->> 'rareza') >= public.drp_rango(x ->> 'rareza'))
        from jsonb_array_elements(:'b1'::jsonb -> 'cartas') x)
   and (select estado from public.drp_cartas where id = :q1) = 'usada',
-  'Pack Tokio: 5 cartas de Tokio (3 comunes, 1 poco común y 1 sorpresa), la más rara al final');
+  'Tokio pack: 5 cartas de ramen, postres y bebidas (3 comunes, 1 poco común y 1 sorpresa), la más rara al final');
 select prueba.ok(jsonb_array_length(:'b2'::jsonb -> 'cartas') = 5
   and (select count(*) from jsonb_array_elements(:'b2'::jsonb -> 'cartas') x where x ->> 'tipo' = 'receta') = 1
   and (select count(*) from jsonb_array_elements(:'b2'::jsonb -> 'cartas') x where x ->> 'tipo' = 'ingrediente') = 4,
-  'Pack del Chef: 1 página que no tiene y 4 ingredientes');
+  'Chef pack: 1 página que no tiene y 4 ingredientes');
 select prueba.ok(jsonb_array_length(:'b3'::jsonb -> 'cartas') = 5
   and exists (select 1 from jsonb_array_elements(:'b3'::jsonb -> 'cartas') x where x ->> 'acabado' in ('neon', 'dorado', 'especial')),
-  'Pack Brillante: 5 cartas, una con neón, dorado o especial');
+  'Special pack: 5 cartas, una con neón, dorado o especial');
 select prueba.ok(jsonb_array_length(:'b4'::jsonb -> 'cartas') = 3
   and (select count(*) from jsonb_array_elements(:'b4'::jsonb -> 'cartas') x where x ->> 'rareza' = 'poco') = 2
   and (:'b4'::jsonb -> 'cartas' -> 2 ->> 'rareza') in ('raro', 'leg'),
@@ -361,6 +361,24 @@ select prueba.ok(:'coletero' and coalesce((public.drp_bolso(:luz, :'hoy') ->> 's
   and public.com_ocupados(:luz, :'hoy') = 3,
   'el Gato afuera ya no da suerte, pero sigue contando sus días; su lugar lo ocupó el Coletero');
 
+-- 12b) Las reglas del 9/12: el Dessert pack trae solo postres y bebidas; una mesa de Edo suelta solo lo de Edo; los
+--      nombres nuevos y el Camarón tempura (ya no hay Langostino)
+select pg_temp.carta(:nami, 'pack-dessert') qd \gset
+set role authenticated;
+select public.drp_abrir(:nami, '8302', :qd) bd \gset
+reset role;
+select prueba.ok(jsonb_array_length(:'bd'::jsonb -> 'cartas') = 5
+  and (select bool_and(i.zona = 'feria') from jsonb_array_elements(:'bd'::jsonb -> 'cartas') x join public.drp_items i on i.id = x ->> 'item'),
+  'Dessert pack: 5 cartas, todas de postres y bebidas');
+select prueba.ok(public.drp_zona_orden(:o6) = 'edo' and public.drp_zonas('edo') = array['edo'] and public.drp_zonas('tokio') = array['tokio', 'feria']
+  and public.drp_zonas(public.drp_zona_azar()) = array['tokio', 'feria', 'edo'],
+  'Edo suelta lo de Edo; Tokio (y Feria, para llevar y delivery) ramen, postres y bebidas; «de cualquier zona» es de todas');
+select prueba.ok((select string_agg(nombre, ', ' order by orden) from public.drp_items where tipo = 'pack')
+                 = 'Tokio pack, Dessert pack, Edo pack, Chef pack, Special pack, Idol pack'
+  and exists (select 1 from public.drp_items where id = 'camaron-tempura' and rareza = 'raro' and base = 'camaron')
+  and not exists (select 1 from public.drp_items where id in ('langostino', 'pack-feria', 'pack-brillante', 'pack-legendario')),
+  'los packs se llaman Tokio, Dessert, Edo, Chef, Special e Idol pack, y el raro del camarón es el Camarón tempura');
+
 -- 13) La lista de la mesa: su zona, las tiradas que lleva y lo que puede soltar en cada tirada
 select pg_temp.pedido(:nami, 'Tokio', 5, array['Ramen'], 30) o9 \gset
 update public.pos_kv set value = value || '{"base": 0.20, "tope_suerte": 0.40}'::jsonb where key = 'drops';
@@ -371,8 +389,8 @@ select prueba.ok(:'li'::jsonb ->> 'zona' = 'tokio' and (:'li'::jsonb ->> 'tirada
   and (:'li'::jsonb -> 'por_tirada' ->> 'comun')::numeric = 0.14 and (:'li'::jsonb -> 'por_tirada' ->> 'poco')::numeric = 0.044
   and (:'li'::jsonb -> 'por_tirada' ->> 'pack')::numeric = 0.01 and (:'li'::jsonb -> 'por_tirada' ->> 'pagina')::numeric = 0.003
   and (:'li'::jsonb -> 'por_tirada' ->> 'raro')::numeric = 0.002 and (:'li'::jsonb -> 'por_tirada' ->> 'leg')::numeric = 0.001
-  and jsonb_array_length(:'li'::jsonb -> 'items') = 14,
-  'la lista de una mesa de Tokio de Ref 30: 2 tiradas; por tirada 14 % común, 4,4 % poco común, 1 % pack, 0,3 % página, 0,2 % raro y 0,1 % legendario; sus 14 ingredientes');
+  and jsonb_array_length(:'li'::jsonb -> 'items') = 24 and :'li'::jsonb -> 'zonas' = '["tokio", "feria"]'::jsonb,
+  'la lista de una mesa de Tokio de Ref 30: 2 tiradas; por tirada 14 % común, 4,4 % poco común, 1 % pack, 0,3 % página, 0,2 % raro y 0,1 % legendario; sus 24 ingredientes (Tokio y Feria)');
 -- Las probabilidades de verdad (base 20 %): 3.000 tiradas sueltan unas 600 cartas
 select jsonb_array_length(public.drp_tirar(:caja, 'edo', 3000, public.drp_prob(1), 'prueba', null, :'hoy')) as sim \gset
 select prueba.ok(:sim between 520 and 680, 'con la base de 20 %, 3.000 tiradas soltaron ' || :sim || ' cartas (se esperan unas 600)');
@@ -436,7 +454,7 @@ select public.gestion_drops_precios('{"vende": {"comun": 2}, "cuesta": {"raro": 
 reset role;
 select prueba.ok((select tercios from public.drp_items where id = 'fideos') = 2 and (select tercios from public.drp_items where id = 'nori') = 2
   and (select precio from public.drp_items where id = 'chashu') = 9 and (select precio from public.drp_items where id = 'pack-tokio') = 8
-  and (select precio from public.drp_items where id = 'pack-feria') = 7 and (select tercios from public.drp_items where id = 'caldo') = 3
+  and (select precio from public.drp_items where id = 'pack-dessert') = 7 and (select tercios from public.drp_items where id = 'caldo') = 3
   and (:'gp'::jsonb -> 'vende' ->> 'comun')::int = 2 and (:'gp'::jsonb -> 'packs' -> 0 ->> 'precio')::int = 8
   and (:'gd'::jsonb -> 'precios' -> 'vende' ->> 'leg')::int = 45,
   'Gestión cambia los precios por rareza y el de cada pack (lo demás queda igual) y los ve en el resumen');

@@ -27,8 +27,8 @@ const EXTRA = `(function () {
     dist: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, neon: 50, dorado: 100, especial: 200,
     tope_semana: 15, factor_plato: 1.5, pack_mesa: { zona: 90, chef: 6, brillante: 3, legendario: 1 }, cofre_pack: 20, tienda_por_fila: 3, dias_cinco: 2 };
   var P = { vende: { comun: 1, poco: 3, raro: 15, leg: 45 }, cuesta: { comun: 1, poco: 2, raro: 8, leg: 25 },
-    packs: [{ id: 'pack-tokio', nombre: 'Pack Tokio', precio: 7 }, { id: 'pack-feria', nombre: 'Pack Feria', precio: 7 }, { id: 'pack-edo', nombre: 'Pack Edo', precio: 7 },
-            { id: 'pack-chef', nombre: 'Pack del Chef', precio: 9 }, { id: 'pack-brillante', nombre: 'Pack Brillante', precio: 12 }, { id: 'pack-legendario', nombre: 'Pack Legendario', precio: 15 }] };
+    packs: [{ id: 'pack-tokio', nombre: 'Tokio pack', precio: 7 }, { id: 'pack-dessert', nombre: 'Dessert pack', precio: 7 }, { id: 'pack-edo', nombre: 'Edo pack', precio: 7 },
+            { id: 'pack-chef', nombre: 'Chef pack', precio: 9 }, { id: 'pack-special', nombre: 'Special pack', precio: 12 }, { id: 'pack-idol', nombre: 'Idol pack', precio: 15 }] };
   var D = window.__DRPG = { llamadas: [], falta: false };
   var hace = function (h) { return new Date(Date.now() - h * 3600e3).toISOString(); };
   window.__RPC = {
@@ -129,7 +129,7 @@ const EXTRA = `(function () {
     await p.click("#drpPreciosGuardar"); await p.waitForTimeout(300);
     const pg = ((await llamadas(p, "gestion_drops_precios"))[0] || {}).p_precios || {};
     ok(pg.vende && pg.vende.comun === 2 && pg.vende.poco === 4 && pg.vende.leg === 45 && pg.cuesta.raro === 9 && pg.packs.find((x) => x.id === "pack-tokio").precio === 8 && pg.packs.length === 6,
-      "guarda en tercios (2/3 → 2, 1 1/3 → 4), el raro a 9 en la máquina y el Pack Tokio a 8 (" + JSON.stringify(pg).slice(0, 150) + "…)");
+      "guarda en tercios (2/3 → 2, 1 1/3 → 4), el raro a 9 en la máquina y el Tokio pack a 8 (" + JSON.stringify(pg).slice(0, 150) + "…)");
     ok(/Precios guardados/.test(await toast(p)) && (await p.inputValue("#drpVende_comun")) === "2/3", "y lo confirma, con los precios nuevos en el formulario");
     ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));
     // ---- g5 Sin drops.sql y en el teléfono

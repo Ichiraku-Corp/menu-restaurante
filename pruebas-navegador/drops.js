@@ -41,7 +41,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     'masa-taiyaki': ['ingrediente', 'Masa de taiyaki', 'poco', 'feria', 3, null, 'taiyaki'], empanizado: ['ingrediente', 'Empanizado', 'comun', 'edo', 1],
     camaron: ['ingrediente', 'Camarón', 'poco', 'edo', 3], 'receta-gyozas': ['receta', 'Receta: Gyozas', 'poco', null, 6, null, 'pagina', 'gyozas'],
     'receta-te-verde': ['receta', 'Receta: Té Verde', 'poco', null, 3, null, 'pagina', 'te-verde'], 'plato-luffy': ['plato', 'Luffy', 'comun', null, 78, null, 'plato', 'luffy'],
-    'pack-tokio': ['pack', 'Pack Tokio', 'poco', 'tokio', 0, null, 'pack-tokio'], 'pack-chef': ['pack', 'Pack del Chef', 'poco', null, 0, null, 'pack-chef']
+    'pack-tokio': ['pack', 'Tokio pack', 'poco', 'tokio', 0, null, 'pack-tokio'], 'pack-chef': ['pack', 'Chef pack', 'poco', null, 0, null, 'pack-chef']
   };
   var INS = { te: 'Té verde', fruta: 'Mora, parchita, limón, flor de jamaica, plátano', azucar: 'Azúcar', fideos: 'Fideos de ramen', caldo: 'Caldo de cerdo, caldo de pollo' };
   var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
@@ -87,9 +87,9 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
         ingredientes: [{ slot: 1, ref: 'empanizado', precio: 1, nombre: 'Empanizado', tipo: 'ingrediente', rareza: 'comun', zona: 'edo', icono: 'empanizado', tercios: 1, comprado: false },
                        { slot: 2, ref: 'cerdo', precio: 2, nombre: 'Cerdo', tipo: 'ingrediente', rareza: 'poco', zona: 'tokio', icono: 'cerdo', tercios: 3, comprado: false },
                        { slot: 3, ref: 'chashu', precio: 8, nombre: 'Chashu flameado', tipo: 'ingrediente', rareza: 'raro', zona: 'tokio', icono: 'cerdo', tercios: 15, comprado: false }],
-        packs: [{ slot: 1, ref: 'pack-brillante', precio: 12, nombre: 'Pack Brillante', tipo: 'pack', rareza: 'raro', comprado: D.compras.some(function (x) { return x.p_fila === 'packs' && x.p_slot === 1; }) },
-                { slot: 2, ref: 'pack-feria', precio: 7, nombre: 'Pack Feria', tipo: 'pack', rareza: 'poco', zona: 'feria', comprado: false },
-                { slot: 3, ref: 'pack-chef', precio: 9, nombre: 'Pack del Chef', tipo: 'pack', rareza: 'poco', comprado: false }] },
+        packs: [{ slot: 1, ref: 'pack-special', precio: 12, nombre: 'Special pack', tipo: 'pack', rareza: 'raro', comprado: D.compras.some(function (x) { return x.p_fila === 'packs' && x.p_slot === 1; }) },
+                { slot: 2, ref: 'pack-dessert', precio: 7, nombre: 'Dessert pack', tipo: 'pack', rareza: 'poco', zona: 'feria', comprado: false },
+                { slot: 3, ref: 'pack-chef', precio: 9, nombre: 'Chef pack', tipo: 'pack', rareza: 'poco', comprado: false }] },
       libro: { paginas: D.libro.length, total: 6 } }; };
   R.drp_visto = function (a) { quien(a); if (a.p_aviso) D.avisado = D.avisado.concat(a.p_ids); else { D.visto = D.visto.concat(a.p_ids);
     D.cartas.forEach(function (c) { if (a.p_ids.indexOf(c.id) >= 0) c.visto = true; }); } return null; };
@@ -129,8 +129,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   R.drp_bolso_mover = function (a) { quien(a); D.mover.push(a); return { id: a.p_compra, fuera: !a.p_dentro, ocupados: 1, espacios: 3 }; };
   R.drp_lista = function (a) { quien(a); D.listas.push(a.p_order);
     var items = Object.keys(I).filter(function (k) { return I[k][0] === 'ingrediente'; }).map(function (k) { return { id: k, nombre: I[k][1], rareza: I[k][2], icono: k, zona: I[k][3] }; });
-    return { zona: 'tokio', monto: 30, tiradas: 2, completa: false, suerte: 1.1, prob: 0.22, minimo: 8, cada: 20, max_monto: 4, activo: true,
-      por_tirada: { comun: 0.154, poco: 0.0484, pack: 0.011, pagina: 0.0033, raro: 0.0022, leg: 0.0011 }, items: items.filter(function (i) { return i.zona === 'tokio'; }) }; };
+    return { zona: 'tokio', zonas: ['tokio', 'feria'], monto: 30, tiradas: 2, completa: false, suerte: 1.1, prob: 0.22, minimo: 8, cada: 20, max_monto: 4, activo: true,
+      por_tirada: { comun: 0.154, poco: 0.0484, pack: 0.011, pagina: 0.0033, raro: 0.0022, leg: 0.0011 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }) }; };
 })();`;
 
 (async () => {
@@ -221,10 +221,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => document.querySelector("#perfilBody .drp-carta.t-pack").click()); await p.waitForTimeout(250);
   const px = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta.t-pack")].map((c) => {
     const i = c.querySelector(".drp-pack img"), n = c.querySelector(".dp-nom");
-    return { src: i ? i.getAttribute("src") : "", ok: !!i && i.complete && i.naturalWidth === 30 && i.naturalHeight === 40, nom: n ? n.textContent : "", ve: !!n && n.offsetHeight > 0 };
+    return { src: i ? i.getAttribute("src") : "", ok: !!i && i.complete && i.naturalWidth === 60 && i.naturalHeight === 80, nom: n ? n.textContent : "", ve: !!n && n.offsetHeight > 0 };
   }));
-  ok(px.length === 2 && px.every((x) => x.ok && x.ve) && px.map((x) => x.nom).join(",") === "Pack Tokio,Pack del Chef" && /assets\/drops\/pack-tokio\.png/.test(px[0].src),
-    "los packs de la mochila son pixel art (30 × 40) con su nombre abajo (" + px.map((x) => x.nom).join(", ") + ")");
+  ok(px.length === 2 && px.every((x) => x.ok && x.ve) && px.map((x) => x.nom).join(",") === "Tokio pack,Chef pack" && /assets\/drops\/pack-tokio\.png/.test(px[0].src),
+    "los packs de la mochila son pixel art (60 × 80) con su nombre abajo (" + px.map((x) => x.nom).join(", ") + ")");
   await foto(p, "03a-packs");
   await p.evaluate(() => document.querySelector('#perfilBody [data-daccion="abrir"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
@@ -303,7 +303,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
   await p.waitForTimeout(2600);
   const cp = await p.evaluate(() => ({ compras: JSON.stringify(window.__DRP.compras.map((x) => [x.p_fila, x.p_slot])), msg: document.getElementById("vmMsg").textContent }));
-  ok(cp.compras === '[["packs",1]]' && /VA A TU MOCHILA/.test(cp.msg), "mantener el botón con el D1 compra el Pack Brillante (drp_comprar packs 1) y va a la mochila (" + cp.msg + ")");
+  ok(cp.compras === '[["packs",1]]' && /VA A TU MOCHILA/.test(cp.msg), "mantener el botón con el D1 compra el Special pack (drp_comprar packs 1) y va a la mochila (" + cp.msg + ")");
   // La bandeja: «Vender cartas ↓» baja hasta ella; tocar una carta saca su pestaña «Vender» entera (no la corta la fila)
   await p.evaluate(() => document.getElementById("vmIrVender").click()); await p.waitForTimeout(700);
   await p.evaluate(() => document.querySelectorAll("#drpBandeja .drp-carta")[1].click()); await p.waitForTimeout(400);
@@ -364,8 +364,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   if (vis) {
     await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
     const li = await p.textContent("#drpDlg");
-    ok(/Lo que puede soltar esta mesa/.test(li) && /Zona Tokio/.test(li) && /2 tiradas ahora/.test(li) && /Caldo eterno/.test(li) && /1 en 909/.test(li) && /Con la suerte de tu bolso/.test(li) && !/misión/.test(li),
-      "la lista: la zona, las tiradas que lleva, la suerte (la del bolso; la misión ya no da) y cada ingrediente con su probabilidad");
+    ok(/Lo que puede soltar esta mesa/.test(li) && /Tokio, Feria y delivery/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li) && /2 tiradas ahora/.test(li) && /Caldo eterno/.test(li) && /1 en 909/.test(li) && /Con la suerte de tu bolso/.test(li) && !/misión/.test(li),
+      "la lista: Tokio, Feria y delivery juntos (ramen, postres y bebidas), las tiradas, la suerte (la del bolso; la misión ya no da) y cada ingrediente con su probabilidad");
     await foto(p, "10-lista");
   }
   ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));

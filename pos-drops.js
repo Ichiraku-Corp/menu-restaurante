@@ -7,10 +7,10 @@ var DRP = { est: null, at: 0, err: "", pidiendo: null, filtro: "ingredientes", s
             mostrando: false, t: 0, pack: null, arrastre: null };
 var DRP_MS = 30000;   // la mochila se vuelve a pedir si pasó más de medio minuto (o si llegó algo nuevo)
 var DRP_RAREZA = { comun: "Común", poco: "Poco común", raro: "Raro", leg: "Legendario" };
-var DRP_ZONA = { tokio: "Tokio", feria: "Feria", edo: "Edo" };
+var DRP_ZONA = { tokio: "Tokio", feria: "Postres", edo: "Edo" };   // (la familia «feria» son los postres y bebidas: Edgar, 9/12)
 var DRP_ACABADO = { neon: "NEÓN", dorado: "DORADO", especial: "ESPECIAL" };
 var DRP_FILTROS = [{ id: "ingredientes", txt: "Ingredientes" }, { id: "recetas", txt: "Recetas" }, { id: "platos", txt: "Platos" }, { id: "packs", txt: "Packs" }];
-var DRP_PACK_TXT = { "pack-tokio": "Tokio", "pack-feria": "Feria", "pack-edo": "Edo", "pack-chef": "del Chef", "pack-brillante": "Brillante", "pack-legendario": "Legendario" };
+var DRP_PACK_TXT = { "pack-tokio": "Tokio pack", "pack-dessert": "Dessert pack", "pack-edo": "Edo pack", "pack-chef": "Chef pack", "pack-special": "Special pack", "pack-idol": "Idol pack" };
 // Los dibujos de los ingredientes (el mismo estilo de la maqueta aprobada: color plano y contorno azul noche)
 var DRP_K = ' stroke="#1B2D6B" stroke-width="2"', DRP_KR = DRP_K + ' stroke-linecap="round"', DRP_KJ = DRP_K + ' stroke-linejoin="round"';
 var DRP_SVG = {
@@ -46,8 +46,11 @@ function drpSvg(ico) { return '<svg viewBox="0 0 32 32" aria-hidden="true">' + (
 // Los ingredientes y la página de receta en pixel art, cada uno con su dibujo (Edgar, 9/12: assets/drops/ing-<id>.png, los
 // dibuja scripts/ingredientes-pixel.py); si llega uno que no tiene dibujo, queda el de antes
 var DRP_PIXEL = ["fideos", "cebollin", "huevo", "maiz", "tocineta", "caldo", "cerdo", "naruto", "caldo-12h", "chashu", "huevo-marinado", "caldo-eterno", "fideos-mano", "cerdo-iberico", "azucar", "fruta", "leche", "te", "relleno-dulce", "masa-taiyaki", "harina-arroz", "matcha", "mora-silvestre", "sakura-eterna", "arroz", "nori", "salsas", "pollo", "verduras", "queso", "empanizado", "camaron", "masa-gyoza", "camaron-tempura", "gyoza-artesanal", "arroz-koshihikari", "pagina"];
-function drpPixel(id) {
-  return DRP_PIXEL.indexOf(id) >= 0 ? '<img class="dc-px" src="assets/drops/ing-' + esc(id) + '.png" alt="" draggable="false" decoding="async">' : "";
+// Con neón, dorado o especial, la carta lleva su versión del dibujo (el especial además cambia de color en el CSS)
+function drpPixel(id, acabado) {
+  if (DRP_PIXEL.indexOf(id) < 0) return "";
+  var v = id !== "pagina" && DRP_ACABADO[acabado] ? "-" + acabado : "";
+  return '<img class="dc-px" src="assets/drops/ing-' + esc(id + v) + '.png" alt="" draggable="false" decoding="async">';
 }
 // El valor en la tienda: los comunes valen un tercio de punto
 function drpValor(t) {
@@ -91,7 +94,7 @@ function drpCarta(c, op) {
   }
   var r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? c.acabado : "";
   var arte = c.tipo === "plato" ? (drpFotoPlato((drpRecetaDe(c.receta) || {}).dish_id) || drpSvg("plato"))
-    : c.tipo === "receta" ? (drpPixel("pagina") || drpSvg("pagina")) : (drpPixel(c.item) || drpSvg(c.icono));
+    : c.tipo === "receta" ? (drpPixel("pagina") || drpSvg("pagina")) : (drpPixel(c.item, c.acabado) || drpSvg(c.icono));
   var nombre = c.tipo === "receta" ? String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre;
   var lab = (c.tipo === "receta" ? "Página de receta " : c.tipo === "plato" ? "Plato " : "") + nombre + ", " + DRP_RAREZA[r] + (a ? ", " + DRP_ACABADO[a].toLowerCase() : "") +
     (DRP_ZONA[c.zona] ? ", de " + DRP_ZONA[c.zona] : "") + (c.tercios > 0 ? ", vale " + drpValorLargo(c.tercios) : "") + (op.n > 1 ? ", tienes " + op.n : "");
@@ -107,7 +110,7 @@ function drpCarta(c, op) {
 function drpPackHtml(item, precio) {
   var cls = String(item || "").replace(/^pack-/, "");
   return '<span class="drp-pack p-' + esc(cls) + '"><img src="assets/drops/pack-' + esc(cls) + '.png" alt="" draggable="false" decoding="async">' +
-    '<b class="dp-nom">Pack ' + esc(DRP_PACK_TXT[item] || "") + "</b>" +
+    '<b class="dp-nom">' + esc(DRP_PACK_TXT[item] || "Pack") + "</b>" +
     (precio != null ? '<span class="dp-pc">' + precio + (precio === 1 ? " pt" : " pts") + "</span>" : "") + "</span>";
 }
 function drpNombreChip(c) {
@@ -512,12 +515,14 @@ function drpListaAbre(orderId) {
   rpc("drp_lista", { p_order: Number(orderId) }).then(function (l) {
     drpQuien(quien);
     var pt = l.por_tirada || {}, pc = function (x) { x = Number(x) || 0; return x >= 0.01 ? (Math.round(x * 1000) / 10).toString().replace(".", ",") + " %" : "1 en " + Math.round(1 / x).toLocaleString("es-VE"); };
-    var zonas = l.zona ? [l.zona] : ["tokio", "feria", "edo"], items = l.items || [];
-    var cuerpo = '<div class="drp-lista-resumen"><span>' + (l.zona ? "Zona " + esc(DRP_ZONA[l.zona] || l.zona) : "Para llevar: la zona se sortea") + "</span>" +
+    // Tokio, Feria, para llevar y delivery comparten la lista (ramen, postres y bebidas); Edo tiene la suya (Edgar, 9/12)
+    var zonas = l.zonas || (l.zona ? [l.zona] : ["tokio", "feria", "edo"]), items = l.items || [];
+    var titulo = { tokio: "Ramen", feria: "Postres y bebidas", edo: "Edo" };
+    var cuerpo = '<div class="drp-lista-resumen"><span>' + (l.zona === "edo" ? "Zona Edo" : l.zona ? "Tokio, Feria y delivery" : "Todas las zonas") + "</span>" +
       "<span>" + (l.tiradas > 0 ? shibuS(l.tiradas, "tirada", "tiradas") + " ahora" : "Desde Ref " + esc(l.minimo) + " tira") + "</span>" +
       "<span>Suelta algo " + pc(l.prob) + " de las veces</span>" + (l.suerte > 1.001 ? "<span>Con la suerte de tu bolso</span>" : "") + "</div>" +
       zonas.map(function (z) {
-        return '<div class="drp-lista-zona"><b>' + esc(DRP_ZONA[z] || z) + "</b>" + ["comun", "poco", "raro", "leg"].map(function (r) {
+        return '<div class="drp-lista-zona"><b>' + esc(titulo[z] || DRP_ZONA[z] || z) + "</b>" + ["comun", "poco", "raro", "leg"].map(function (r) {
           var de = items.filter(function (i) { return i.zona === z && i.rareza === r; });
           if (!de.length) return "";
           return '<div class="drp-lista-fila"><span class="dlf-k">' + DRP_RAREZA[r] + "<small>" + pc(pt[r]) + " por tirada</small></span>" +
