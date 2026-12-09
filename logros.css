@@ -22,6 +22,10 @@
 .la-copa { position:relative; display:grid; place-items:center; flex:none; width:48px; height:48px; border-radius:50%; background:#FFC928; color:#1B2D6B;
   box-shadow:0 0 0 3px var(--aro, #FFC928); }
 .la-copa svg { width:28px; height:28px; }
+/* El aviso de un objeto desbloqueado (Edgar, 9/12): su dibujo en pixel art sobre el círculo rosa */
+.logro-aviso.obj .la-copa { background:#EA5BA6; }
+.logro-aviso.obj .la-copa img { width:34px; height:34px; image-rendering:pixelated; }
+.logro-aviso.obj .la-pts { background:#FFC928; }
 .la-txt { display:grid; min-width:0; }
 .la-txt small { font:700 11px/1.2 "Poppins", sans-serif; letter-spacing:.12em; color:#FFC928; }
 .la-txt b { font:800 19px/1.2 "Poppins", sans-serif; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

@@ -288,6 +288,20 @@ def purin(L):
     L.linea([(25, 7), (28, 3)], M("#2A5A2A", "#3A7A3A", "#4A9A4A", "#6ABA6A"), g=1, borde=False)
 
 
+# El plato que se quemó al cocinar (Edgar, 9/12): en su plato, unos trozos de carbón con brasas y el humo que sube
+CARBON = M("#0B0908", "#1A1411", "#2C221C", "#463830", brillo="#6A5A50")
+def quemado(L):
+    # tres hilos de humo gris que suben ondulando (más claros arriba)
+    for i, x in enumerate((14, 22, 30)):
+        L.mapa([".hh", "hh.", "hH.", ".Hh", ".hh", "hh.", "Hh.", ".hH", ".HH"] if i % 2 else
+               ["hh.", ".hh", ".Hh", "hH.", "hh.", ".hh", ".hH", "Hh.", "HH."], x, 1 + (i % 2) * 2, {"h": "#9C98A4", "H": "#C8C5CE"})
+    L.elipse(24, 32, 22.6, 11, PORCELANA)
+    for (cx, cy, r) in ((17, 30, 6.6), (28, 32, 7), (22, 24, 6), (32, 25, 5)):
+        L.elipse(cx, cy, r, r * .8, CARBON)
+    L.mapa(["o......r", "..r.....", "......o.", "...o....", ".o....r."], 15, 24, {"o": "#FF8A1E", "r": "#E8461E"})
+    L.mapa(["o...", "..r.", "...o"], 26, 30, {"o": "#FF8A1E", "r": "#E8461E"})
+
+
 PLATOS = {"ramen-shoyu": ramen_shoyu, "ramen-miso": ramen_miso, "yakisoba": yakisoba,
           "onigiri": onigiri, "maki-roll": maki_roll, "oyakodon": oyakodon, "katsudon": katsudon,
           "gyozas": gyozas, "karaage": karaage, "ebi-tempura": ebi_tempura, "okonomiyaki": okonomiyaki,
@@ -313,6 +327,16 @@ def main():
         im.save(os.path.join(dest, f"plato-{k}.png"), optimize=True)
         dp.dorado(im, tipo).save(os.path.join(dest, f"plato-{k}-dorado.png"), optimize=True)
         hechos.append(im)
+    # el plato quemado (sin versión dorada)
+    L = Lienzo(N, N); quemado(L)
+    col, _ = L.pintar()
+    im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    for y in range(N):
+        for x in range(N):
+            if col[y][x] is not None:
+                im.putpixel((x, y), col[y][x] + (255,))
+    im.save(os.path.join(dest, "plato-quemado.png"), optimize=True)
+    hechos.append(im)
     if len(sys.argv) > 1:
         os.makedirs(sys.argv[1], exist_ok=True)
         E, C = 5, 4

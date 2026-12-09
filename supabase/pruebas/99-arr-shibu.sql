@@ -7,6 +7,10 @@
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
+-- Estas pruebas son del candado por nivel de estrellas (el de antes): sin drops. El desbloqueo de objetos cocinando recetas
+-- (Edgar, 9/12) se prueba en 99-drops.sql
+insert into public.pos_kv (key, value) values ('drops', '{"activo": false}'::jsonb)
+on conflict (key) do update set value = public.pos_kv.value || '{"activo": false}'::jsonb;
 select setseed(0.25);
 insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
   ('Mei Arreglo', 'Maid', false, extensions.crypt('9101', extensions.gen_salt('bf'))),

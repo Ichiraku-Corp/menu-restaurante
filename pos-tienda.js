@@ -46,14 +46,25 @@ function vmMejoras() {
                     max: Number(m.max_mejoras) || 3, espacios: m.espacios, bloqueo: m.precio == null ? "maximo" : mesas > 0 ? "mesas_mejora" : null });
   if (b) out.push({ id: "bolso", tipo: "mejora", nombre: "Espacio del bolso", puntos: b.precio, mas: 1, lleva: Number(b.espacios) || 1, max: Number(b.max) || 3,
                     espacios: b.espacios, bloqueo: b.precio == null ? "bolso_max" : mesas > 0 ? "mesas_mejora" : null });
+  // La «Sartén de chef» (Edgar, 9/12): sale 1 de cada 3 días (el mismo para todas); ese día se sube un nivel (−10 % de quemar)
+  var c = d.cocina;
+  if (c && c.sale) out.push({ id: "cocina", tipo: "mejora", nombre: "Sartén de chef", puntos: c.precio, mas: Number(c.mejora) || 10, lleva: Number(c.nivel) || 0,
+                    max: Number(c.max) || 3, quema: Number(c.quema), piso: Number(c.piso),
+                    bloqueo: c.precio == null ? "maximo_cocina" : c.hoy ? "cocina_hoy" : mesas > 0 ? "mesas_mejora" : null });
   return out;
 }
 function vmMejoraQue(t) {
   if (t.id === "mochila") return "+" + t.mas + " espacios en tu mochila, para siempre. Llevas " + t.lleva + " de " + t.max + "; cada una cuesta más que la anterior.";
+  if (t.id === "cocina") {
+    var luego = Math.max(t.piso || 0, (t.quema || 0) - t.mas);
+    return "Cada nivel baja " + t.mas + " % lo que se quema al cocinar, para siempre. Hoy se te quema el " + t.quema + " %" +
+      (t.puntos != null ? "; con este nivel, el " + luego + " %" : "") + ". Llevas " + t.lleva + " de " + t.max + " niveles; sale 1 de cada 3 días.";
+  }
   return "+1 espacio en tu bolso de objetos, para siempre. Tu bolso tiene " + t.lleva + " de " + t.max + " espacios.";
 }
 function vmMejoraArte(t) {
-  return '<span class="vm-mejora"><img src="assets/drops/mejora-' + esc(t.id) + '.png" alt="" draggable="false" decoding="async"><b>+' + esc(t.mas) + "</b></span>";
+  return '<span class="vm-mejora"><img src="assets/drops/mejora-' + esc(t.id) + '.png" alt="" draggable="false" decoding="async"><b>' +
+    (t.id === "cocina" ? "−" + esc(t.mas) + "%" : "+" + esc(t.mas)) + "</b></span>";
 }
 // Los estantes: cada fila en estantes de 3 (la comida puede llenar más de uno si Gestión muestra toda la semana)
 function vmEstantes() {
@@ -84,7 +95,7 @@ function vmRed(err) { return !!(err && (err.sinRespuesta || /Failed to fetch|Net
 function vmHuella() {
   var e = SHIBU.est || {};
   return JSON.stringify([((e.canjes || [])[0] || {}).id || null, (e.comodines || {}).semana || 0,
-                         typeof DRP !== "undefined" && DRP.est ? [DRP.est.expendedora || null, (DRP.est.mochila || {}).mejoras, (DRP.est.bolso || {}).espacios] : null]);
+                         typeof DRP !== "undefined" && DRP.est ? [DRP.est.expendedora || null, (DRP.est.mochila || {}).mejoras, (DRP.est.bolso || {}).espacios, (DRP.est.cocina || {}).nivel] : null]);
 }
 // Sin respuesta o sin internet no se sabe si la compra llegó: Mi perfil se puede cerrar, pero la máquina no vende otra
 // vez hasta ver en la base si se compró (así no se paga dos veces)
@@ -155,14 +166,19 @@ function vmBloqueoLcd(t) {
            activo: "YA LO TIENES EN EL BOLSO", activos: "TU BOLSO ESTÁ LLENO · SACA UN OBJETO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
            mesas: "TERMINA TUS MESAS Y VUELVE: VA A TU MOCHILA", mesas_mejora: "TERMINA TUS MESAS Y VUELVE",
            maximo: "TU MOCHILA YA ESTÁ AL MÁXIMO", bolso_max: "TU BOLSO YA TIENE TODOS SUS ESPACIOS",
+           maximo_cocina: "TU SARTÉN DE CHEF YA ESTÁ AL MÁXIMO", cocina_hoy: "HOY YA SUBISTE TU SARTÉN · EL PRÓXIMO NIVEL, CUANDO VUELVA A SALIR",
+           receta: "SE DESBLOQUEA COCINANDO " + vmFaltaTxt(t).toUpperCase() + " DEL LIBRO",
            bandera: "HOY YA HAY FOTO DE EQUIPO", insignias: "YA TIENES LAS 3 INSIGNIAS", sin_misiones: "NO TE QUEDAN MISIONES POR CAMBIAR HOY",
            comprado: "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
            tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA PASÓ LA META DE HOY POR 10 % · VUELVE MAÑANA" }[t.bloqueo] || "";
 }
+// Cuántas recetas nuevas le faltan para desbloquear un objeto (Edgar, 9/12): «1 receta nueva», «3 recetas nuevas»
+function vmFaltaTxt(t) { var n = Number(t && t.falta) || 1; return n === 1 ? "1 receta nueva" : n + " recetas nuevas"; }
 function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};
   return { recarga: "Recargando", hoy: "Mañana", grande: "1 por semana", nivel: "Nivel " + vmNivelAbre(t).n, agotado: "Agotado",
            semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: "En el bolso", activos: "Bolso lleno", mesas: "Sin mesas", mesas_mejora: "Sin mesas", maximo: "Al máximo", bolso_max: "Al máximo",
+           maximo_cocina: "Al máximo", cocina_hoy: "Ya subió hoy", receta: (Number(t.falta) || 1) === 1 ? "1 receta" : t.falta + " recetas",
            bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
            tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda" }[t.bloqueo] || "";
 }
@@ -366,7 +382,7 @@ function vmSlotDrop(t, i, cod, pts) {
 }
 // Una mejora: su dibujo (la mochila o el bolso) con cuánto agranda, y en la etiqueta el código y el precio («MÁX» si ya no hay más)
 function vmSlotMejora(t, i, cod, pts) {
-  var ok = !t.bloqueo && t.puntos != null && pts >= t.puntos, tope = t.bloqueo === "maximo" || t.bloqueo === "bolso_max";
+  var ok = !t.bloqueo && t.puntos != null && pts >= t.puntos, tope = t.bloqueo === "maximo" || t.bloqueo === "bolso_max" || t.bloqueo === "maximo_cocina";
   return '<button type="button" class="vm-slot mejora ' + (ok ? "alcanza" : "falta") + (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") + (VM.sel === i ? " sel" : "") +
     '" data-i="' + i + '" aria-label="' + esc(cod + ", " + t.nombre + ", " + (t.puntos == null ? "al máximo" : t.puntos + " puntos") + (t.bloqueo && !tope ? ", " + vmBloqueoCorto(t) : "")) + '">' +
     '<span class="vm-prod">' + vmMejoraArte(t) + '</span><span class="vm-espiral"></span>' +
@@ -394,7 +410,7 @@ function vmSlotCom(t, i, cod, pts) {
     (VM.sel === i ? " sel" : "") + '" data-i="' + i + '" aria-label="' + esc(cod + ", carta " + t.nombre + ", " + t.puntos + " puntos" + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
     '<span class="cc-cab"><b>' + cod + "</b><span>" + t.puntos + (t.puntos === 1 ? " pt" : " pts") + "</span></span>" +
     '<span class="vm-prod cc-arte">' + vmArte(t) + "</span>" +
-    (t.bloqueo ? '<span class="vm-bloq">' + (t.bloqueo === "nivel" ? "🔒 " : t.bloqueo === "comprado" ? "✓ " : "") + esc(vmBloqueoCorto(t)) + "</span>" : "") +
+    (t.bloqueo ? '<span class="vm-bloq">' + (t.bloqueo === "nivel" || t.bloqueo === "receta" ? "🔒 " : t.bloqueo === "comprado" ? "✓ " : "") + esc(vmBloqueoCorto(t)) + "</span>" : "") +
     '<span class="vm-nombre">' + esc(t.nombre) + '</span><span class="cc-texto">' + esc(t.texto || "") + "</span></button>";
 }
 // La carta chiquita que cae a la bandeja
@@ -633,23 +649,24 @@ function vmComprarDrop(i, t) {
 }
 // Una mejora (Edgar, 9/12): la base la cobra y agranda la mochila o el bolso para siempre
 function vmComprarMejora(i, t) {
-  var antes = vmPuntos(), quien = U.id, huella = vmHuella(), mochila = t.id === "mochila";
+  var antes = vmPuntos(), quien = U.id, huella = vmHuella(), mochila = t.id === "mochila", sarten = t.id === "cocina";
   VM.ocupada = true; vmBoton();
-  vmMensaje(mochila ? "AGRANDANDO TU MOCHILA…" : "AGRANDANDO TU BOLSO…");
+  vmMensaje(sarten ? "MEJORANDO TU SARTÉN…" : mochila ? "AGRANDANDO TU MOCHILA…" : "AGRANDANDO TU BOLSO…");
   vmEspera(Promise.resolve().then(function () { return rpc("drp_ampliar", { p_tipo: t.id }); })).then(function (r) {
     vmDeQuien(quien);
     if (SHIBU.est && r && r.puntos != null) { SHIBU.est.puntos = r.puntos; shibuChip(); }
     // (con un espacio más en el bolso cambia lo que dice la fila de los objetos: también se pide mis_estado)
     return Promise.all([typeof drpPide === "function" ? drpPide(true) : null,
-      mochila ? null : vmEspera(rpc("mis_estado")).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; })])
+      mochila || sarten ? null : vmEspera(rpc("mis_estado")).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; })])
       .then(function () { return r || {}; });
   }).then(function (r) {
     vmDeQuien(quien);
     vmCae(i, t, function () {
-      var esp = Number(r.espacios) || 0, txt = (mochila ? "Tu mochila" : "Tu bolso") + (esp ? " ahora tiene " + esp + " espacios." : " es más grande.");
+      var esp = Number(r.espacios) || 0, txt = sarten ? "Tu Sartén de chef subió al nivel " + (Number(r.nivel) || 1) + ": ahora se te quema el " + r.quema + " %."
+        : (mochila ? "Tu mochila" : "Tu bolso") + (esp ? " ahora tiene " + esp + " espacios." : " es más grande.");
       vmSaldo(antes); vmRecibo();
       vmMensaje("¡LISTO! " + txt.toUpperCase().replace(/\.$/, ""), "ok");
-      vmGlobo(mochila ? "¡Mochila más grande! Ahora te caben más cartas." : "¡Bolso más grande! Ahora te cabe un objeto más.");
+      vmGlobo(sarten ? "¡Sartén de chef nivel " + (Number(r.nivel) || 1) + "! Se te queman menos platos." : mochila ? "¡Mochila más grande! Ahora te caben más cartas." : "¡Bolso más grande! Ahora te cabe un objeto más.");
       VM.aviso = { txt: txt, tipo: "ok", item: t };
       VM.ocupada = false; VM.sel = null; VM.selClave = null; VM.firma = vmFirma(); vmPintaSlots();
       if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();

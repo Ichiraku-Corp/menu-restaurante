@@ -246,15 +246,28 @@ create index if not exists com_compras_emp on public.com_compras (employee_id, h
 -- El bolso (drops, Edgar 9/12): «fuera» = la maid lo sacó del bolso; no hace efecto, pero sigue contando sus días
 alter table public.com_compras add column if not exists fuera boolean not null default false;
 -- Lo que la maid amplía para siempre en la expendedora (Edgar, 9/12): los espacios del bolso (empieza con 1 y se compran
--- hasta 3) y la «Mochila más grande» de los drops (+4 espacios cada una, hasta 3 veces)
+-- hasta 3), la «Mochila más grande» de los drops (+4 espacios cada una, hasta 3 veces) y la «Sartén de chef» (cada nivel
+-- baja 10 % la probabilidad de quemar al cocinar, hasta 3 niveles)
 create table if not exists public.mis_ampliaciones (
   id          bigserial primary key,
   employee_id bigint not null references public.employees(id) on delete cascade,
-  tipo        text not null check (tipo in ('bolso', 'mochila')),
+  tipo        text not null check (tipo in ('bolso', 'mochila', 'cocina')),
   puntos      int not null default 0,
   at          timestamptz not null default now());
+alter table public.mis_ampliaciones drop constraint if exists mis_ampliaciones_tipo_check;
+alter table public.mis_ampliaciones add constraint mis_ampliaciones_tipo_check check (tipo in ('bolso', 'mochila', 'cocina'));
 create index if not exists mis_ampliaciones_emp on public.mis_ampliaciones (employee_id, tipo);
 alter table public.mis_ampliaciones enable row level security;
+-- Los objetos de la máquina que cada maid desbloqueó cocinando (drops, Edgar 9/12): los de nivel 0 son de todas desde el
+-- inicio (los base); los demás se desbloquean con cada receta nueva del libro que le sale bien, en el orden del nivel y de
+-- la lista. «receta»: la que lo desbloqueó.
+create table if not exists public.com_desbloqueos (
+  employee_id bigint not null references public.employees(id) on delete cascade,
+  comodin_id  int not null references public.com_catalogo(id) on delete cascade,
+  receta      text,
+  at          timestamptz not null default now(),
+  primary key (employee_id, comodin_id));
+alter table public.com_desbloqueos enable row level security;
 
 -- Misiones propias de una maid: la que cambió con la Ficha de cambio o eligió con el Mapa (slot 1 a 3: reemplaza la
 -- del día de ese nivel) y las de los pergaminos (slot 11 fácil, 12 y 14 medias, 13 difícil, 15 sorpresa).
@@ -1334,7 +1347,8 @@ create or replace function public.com_instantaneo(p_efecto text) returns boolean
 -- duelo_hasta: hasta qué hora (de 0 a 24, hora de Venezuela) se puede comprar el Control de consola (auditoría 25/11, s5)
 create or replace function public.com_reglas() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select '{"activos": 1, "activos_max": 3, "bolso_precios": [35, 75], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18}'::jsonb
+  select '{"activos": 1, "activos_max": 3, "bolso_precios": [35, 75], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18,
+           "desbloqueo": true, "desbloquea_primera": 2, "desbloquea_cada": 1}'::jsonb
          || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
 -- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
 create or replace function public.com_duelo_hasta() returns int
@@ -1355,6 +1369,68 @@ language sql stable security definer set search_path = public as $$
     (select k.id, k.o, 0 as p from k where k.nivel = 0 order by k.o limit greatest((select v from n) - 1, 0))
     union all
     (select k.id, k.o, 1 as p from k where k.nivel >= 1 order by k.o limit least((select v from n), 1))) x $$;
+
+-- ---------------------------------------------------------------- Objetos que se desbloquean cocinando (Edgar, 9/12)
+-- Los de nivel 0 (los base) son de todas desde el inicio. Los demás se desbloquean con cada receta nueva del libro que le
+-- sale bien a la maid (repetir una receta no cuenta; un plato quemado tampoco): la primera da 2 («desbloquea_primera») y
+-- cada una de las siguientes, 1 («desbloquea_cada»). El orden sigue el nivel de la lista y después su orden. Con el
+-- desbloqueo, el nivel de estrellas ya no pone candado a los objetos (Edgar: «solo cuenta cocinar»). Vale solo con los drops
+-- encendidos (sin drops nadie puede cocinar): apagados, vuelve el candado de nivel de antes.
+create or replace function public.com_desbloqueo_activo() returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not coalesce((public.com_reglas() ->> 'desbloqueo')::boolean, true) or to_regprocedure('public.drp_ajustes()') is null then return false; end if;
+  return coalesce((public.drp_ajustes() ->> 'activo')::boolean, false);
+end $$;
+-- ¿Lo tiene desbloqueado? (los base, sí)
+create or replace function public.com_libre(p_emp bigint, p_comodin int) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select coalesce(k.nivel, 0) <= 0 from public.com_catalogo k where k.id = p_comodin), true)
+      or exists (select 1 from public.com_desbloqueos d where d.employee_id = p_emp and d.comodin_id = p_comodin) $$;
+-- Su fila: los que le faltan desbloquear, en orden (pos 1 = el próximo)
+create or replace function public.com_fila_desbloqueo(p_emp bigint) returns table (comodin_id int, pos int)
+language sql stable security definer set search_path = public as $$
+  select k.id, (row_number() over (order by k.nivel, k.orden, k.id))::int
+  from public.com_catalogo k
+  where k.nivel > 0 and public.com_listo(k.efecto)
+    and not exists (select 1 from public.com_desbloqueos d where d.employee_id = p_emp and d.comodin_id = k.id) $$;
+-- Cuántas recetas nuevas le faltan para desbloquearlo (null: ya lo tiene o no va en la máquina)
+create or replace function public.com_falta(p_emp bigint, p_comodin int) returns int
+language sql stable security definer set search_path = public as $$
+  select case when exists (select 1 from public.com_desbloqueos d where d.employee_id = p_emp) then ceil(f.pos::numeric / z.cada)::int
+              when f.pos <= z.prim then 1
+              else 1 + ceil((f.pos - z.prim)::numeric / z.cada)::int end
+  from public.com_fila_desbloqueo(p_emp) f,
+       (select greatest(coalesce((r ->> 'desbloquea_primera')::int, 2), 1) as prim, greatest(coalesce((r ->> 'desbloquea_cada')::int, 1), 1) as cada
+        from (select public.com_reglas() as r) y) z
+  where f.comodin_id = p_comodin and not public.com_libre(p_emp, p_comodin) $$;
+-- Lo que desbloquea su próxima receta nueva (en orden)
+create or replace function public.com_proximos(p_emp bigint) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'nombre', k.nombre, 'icono', k.icono, 'texto', k.texto) order by f.pos), '[]'::jsonb)
+  from public.com_fila_desbloqueo(p_emp) f join public.com_catalogo k on k.id = f.comodin_id
+  where f.pos <= (select case when exists (select 1 from public.com_desbloqueos d where d.employee_id = p_emp)
+                              then greatest(coalesce((r ->> 'desbloquea_cada')::int, 1), 1)
+                              else greatest(coalesce((r ->> 'desbloquea_primera')::int, 2), 1) end
+                  from (select public.com_reglas() as r) y) $$;
+-- Le salió bien una receta nueva: desbloquea lo que sigue en su fila (p_todo: todo lo que falta, al completar el libro).
+-- Devuelve lo desbloqueado, para el aviso «OBJETO DESBLOQUEADO» de la tablet.
+create or replace function public.com_desbloquear(p_emp bigint, p_receta text, p_todo boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare nuevos jsonb;
+begin
+  if not public.com_desbloqueo_activo() then return '[]'::jsonb; end if;
+  if coalesce(p_todo, false) then
+    select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'nombre', k.nombre, 'icono', k.icono, 'texto', k.texto) order by f.pos), '[]'::jsonb) into nuevos
+    from public.com_fila_desbloqueo(p_emp) f join public.com_catalogo k on k.id = f.comodin_id;
+  else
+    nuevos := public.com_proximos(p_emp);
+  end if;
+  insert into public.com_desbloqueos (employee_id, comodin_id, receta)
+  select p_emp, (x ->> 'id')::int, p_receta from jsonb_array_elements(nuevos) x
+  on conflict do nothing;
+  return nuevos;
+end $$;
 
 -- El bolso (drops, Edgar 9/12): reemplaza los «2 comodines activos». Empieza con «activos» espacios (1) y los demás se
 -- compran en la expendedora hasta «activos_max» (3): ver com_espacios_de. Ocupan espacio los objetos que duran (puntos dobles, misiones extra, juegos, equipo y
@@ -1571,7 +1647,9 @@ language sql stable security definer set search_path = public as $$
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id
                        and public.pos_dia_turno(c.at) = p_fecha) then 'comprado'
-    when coalesce(p_nivel, 0) < k.nivel then 'nivel'
+    -- Con los drops: se compra si está desbloqueado (cocinando); sin drops, el candado de nivel de estrellas de antes
+    when public.com_desbloqueo_activo() and not public.com_libre(p_emp, k.id) then 'receta'
+    when not public.com_desbloqueo_activo() and coalesce(p_nivel, 0) < k.nivel then 'nivel'
     when (select count(*) from sem) >= coalesce((select (j ->> 'semana')::int from r), 3) then 'semana'
     when exists (select 1 from jsonb_array_elements_text(coalesce((select j -> 'uno_semana' from r), '[]'::jsonb)) u where u::int = k.id)
          and exists (select 1 from sem where sem.comodin_id = k.id) then 'uno_semana'
@@ -1602,6 +1680,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'catalogo', coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'efecto', k.efecto,
                     'nivel', k.nivel, 'puntos', k.puntos, 'dias', k.dias, 'bloqueo', public.com_bloqueo(p_emp, p_fecha, k.id, p_nivel),
+                    'falta', public.com_falta(p_emp, k.id),
                     'elige', case when k.efecto in ('regalo', 'duelo') then 'companera' when k.efecto = 'insignia' then 'insignia'
                                   when k.efecto = 'cambio' then 'mision' end)
                   order by k.nivel, k.orden)
@@ -1867,6 +1946,10 @@ begin
   if b = 'sorteo' then raise exception 'Esa carta no te salió hoy en la máquina'; end if;
   if b = 'comprado' then raise exception 'Ya la compraste hoy: mañana salen otras'; end if;
   if b = 'nivel' then raise exception 'Esta carta se abre con el nivel % de estrellas (% ⭐)', k.nivel, (est -> 'niveles') ->> (k.nivel - 1); end if;
+  if b = 'receta' then
+    nv := coalesce(public.com_falta(p_emp, k.id), 1);
+    raise exception 'Esta carta todavía no está desbloqueada: se desbloquea cocinando % del libro',
+      case when nv = 1 then '1 receta nueva' else nv || ' recetas nuevas' end; end if;
   if b = 'semana' then raise exception 'Ya compraste % cartas esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Esta carta es una por semana: vuelve el lunes'; end if;
   if b = 'activo' then raise exception 'Ya tienes esta carta activa'; end if;
@@ -2413,7 +2496,8 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int),
   public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb),
   public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_movible(text), public.com_espacios(int), public.com_espacios_de(bigint),
-  public.tienda_hoy(date)
+  public.tienda_hoy(date), public.com_desbloqueo_activo(), public.com_libre(bigint, int), public.com_fila_desbloqueo(bigint),
+  public.com_falta(bigint, int), public.com_proximos(bigint), public.com_desbloquear(bigint, text, boolean)
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)
@@ -2422,7 +2506,7 @@ declare t text;
 begin
   foreach t in array array['mis_catalogo', 'mis_dia', 'mis_logros', 'mis_saludos', 'mis_puntos', 'mis_fichas', 'tienda_items', 'tienda_canjes',
                            'jgo_partidas', 'com_catalogo', 'com_compras', 'mis_personal', 'com_avisos', 'mis_top_premios', 'mis_pendientes',
-                           'mis_estrellas_max', 'mis_cierres', 'mis_ampliaciones'] loop
+                           'mis_estrellas_max', 'mis_cierres', 'mis_ampliaciones', 'com_desbloqueos'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;

@@ -17,7 +17,8 @@ language sql stable security definer set search_path = public as $$
            "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 15, "factor_plato": 1.5,
            "pack_mesa": {"zona": 90, "chef": 6, "brillante": 3, "legendario": 1}, "cofre_pack": 20,
            "tienda_por_fila": 3, "dias_cinco": 2,
-           "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [30, 60, 100]}}'::jsonb
+           "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [30, 60, 100]},
+           "cocina": {"quema": 60, "mejora": 10, "suerte": 10, "piso": 10, "precios": [50, 100, 150], "cada_dias": 3}}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'drops'), '{}'::jsonb)
 $$;
 
@@ -61,7 +62,7 @@ create table if not exists public.drp_cartas (
   origen      text not null check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba')),
   order_id    bigint references public.pos_orders(id) on delete set null,
   tirada_id   bigint,
-  estado      text not null default 'mochila' check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida')),
+  estado      text not null default 'mochila' check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida', 'quemada')),
   visto       boolean not null default false,
   datos       jsonb not null default '{}'::jsonb,
   at          timestamptz not null default now(),
@@ -367,13 +368,52 @@ begin
     raise exception '%', coalesce(p_msg, 'Tu mochila está llena: vende, cocina o abre un pack para hacer espacio');
   end if;
 end $$;
--- Lo que cuesta la próxima ampliación (null si ya está al máximo): la «Mochila más grande» (30, 60 y 100 puntos) y los
--- espacios del bolso (35 y 75). Edgar (9/12) las quiso caras: el triple de la primera propuesta, metas de largo plazo
+-- ---------------------------------------------------------------- Se quema al cocinar (Edgar, 9/12)
+-- Cocinar tiene 60 % de quemarse («quema»). Baja 10 por cada nivel de la «Sartén de chef» («mejora»; la mejora de cocina de
+-- la expendedora: 3 niveles, de 50, 100 y 150 puntos) y 10 por el Gato de la suerte y 10 por el Olfato de chef si están en
+-- el bolso («suerte»). Nunca baja de 10 % («piso»). Las estrellas no cuentan. Si se quema, se gastan las cartas y no sale
+-- nada (sí cuenta para «Cocina 1 receta»). La Sartén sale en la fila E un día de cada 3 («cada_dias»), el mismo para todas,
+-- y ese día se puede subir un nivel.
+create or replace function public.drp_cocina_aj() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select '{"quema": 60, "mejora": 10, "suerte": 10, "piso": 10, "precios": [50, 100, 150], "cada_dias": 3}'::jsonb
+         || coalesce(public.drp_ajustes() -> 'cocina', '{}'::jsonb) $$;
+-- ¿Sale hoy la Sartén? Uno al azar de cada «cada_dias» días seguidos (contados desde el 1/1/2024), igual para todas
+create or replace function public.drp_cocina_sale(p_fecha date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select n <= 1 or (p_fecha - date '2024-01-01') % n = public.mis_azar(date '2024-01-01' + ((p_fecha - date '2024-01-01') / n) * n, 9001) % n
+  from (select greatest(coalesce((public.drp_cocina_aj() ->> 'cada_dias')::int, 3), 1) as n) z $$;
+-- El nivel de su Sartén (0 a 3)
+create or replace function public.drp_cocina_nivel(p_emp bigint) returns int
+language sql stable security definer set search_path = public as $$
+  select least((select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'cocina'),
+               jsonb_array_length(coalesce(public.drp_cocina_aj() -> 'precios', '[50, 100, 150]'::jsonb))) $$;
+-- La probabilidad de quemarse (en %) y lo que la baja
+create or replace function public.drp_quema(p_emp bigint, p_fecha date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('quema', greatest(least(z.piso, z.base), z.base - z.mej * z.niv - z.sue * (z.gatos + z.olfatos)),
+                            'base', z.base, 'piso', least(z.piso, z.base), 'mejora', z.mej, 'suerte', z.sue, 'nivel', z.niv,
+                            'gato', z.gatos > 0, 'olfato', z.olfatos > 0)
+  from (select greatest(least(coalesce((a ->> 'quema')::int, 60), 100), 0) as base, greatest(coalesce((a ->> 'piso')::int, 10), 0) as piso,
+               greatest(coalesce((a ->> 'mejora')::int, 10), 0) as mej, greatest(coalesce((a ->> 'suerte')::int, 10), 0) as sue,
+               public.drp_cocina_nivel(p_emp) as niv,
+               (select count(*)::int from public.com_activas(p_emp, p_fecha) c where c.efecto = 'drp_suerte') as gatos,
+               (select count(*)::int from public.com_activas(p_emp, p_fecha) c where c.efecto = 'drp_olfato') as olfatos
+        from (select public.drp_cocina_aj() as a) y) z $$;
+-- ¿Ya subió su Sartén hoy? (un nivel por día que sale)
+create or replace function public.drp_cocina_hoy(p_emp bigint, p_fecha date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'cocina' and public.pos_dia_turno(m.at) = p_fecha) $$;
+
+-- Lo que cuesta la próxima ampliación (null si ya está al máximo): la «Mochila más grande» (30, 60 y 100 puntos), los
+-- espacios del bolso (35 y 75) y la «Sartén de chef» (50, 100 y 150). Edgar (9/12) las quiso caras: el triple de la
+-- primera propuesta, metas de largo plazo
 create or replace function public.drp_precio_ampliar(p_emp bigint, p_tipo text) returns int
 language sql stable security definer set search_path = public as $$
   select case when p_tipo = 'bolso' and public.com_espacios_de(p_emp) >= greatest(coalesce((public.com_reglas() ->> 'activos_max')::int, 3), 1) then null
               else (lista ->> n)::int end
   from (select case when p_tipo = 'mochila' then coalesce(public.drp_ajustes() -> 'mochila' -> 'precios', '[30, 60, 100]'::jsonb)
+                    when p_tipo = 'cocina' then coalesce(public.drp_cocina_aj() -> 'precios', '[50, 100, 150]'::jsonb)
                     else coalesce(public.com_reglas() -> 'bolso_precios', '[35, 75]'::jsonb) end as lista,
                (select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = p_tipo) as n) z $$;
 
@@ -568,9 +608,10 @@ create trigger drp_tras_anular after update of status on public.pos_orders
 
 -- avisado: la tablet ya mostró el aviso de 3 segundos; visto: la maid ya la vio en la mochila
 alter table public.drp_cartas add column if not exists avisado boolean not null default false;
--- Si la mochila está llena, lo que suelta una mesa se pierde (Edgar, 9/12): la carta queda «perdida» y el aviso lo dice
+-- Si la mochila está llena, lo que suelta una mesa se pierde (Edgar, 9/12): la carta queda «perdida» y el aviso lo dice.
+-- Un plato que se quemó al cocinar queda «quemada» (no está en la mochila ni vale nada; ver drp_cocinar).
 alter table public.drp_cartas drop constraint if exists drp_cartas_estado_check;
-alter table public.drp_cartas add constraint drp_cartas_estado_check check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida'));
+alter table public.drp_cartas add constraint drp_cartas_estado_check check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida', 'quemada'));
 create index if not exists drp_cartas_at on public.drp_cartas (at);
 
 -- Las 4 cosas nuevas del bolso, en la fila de objetos de la expendedora (documento aprobado): 3 días cada una
@@ -729,6 +770,16 @@ begin
                  'mejoras', (select count(*) from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'mochila'),
                  'max_mejoras', jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[30, 60, 100]'::jsonb)),
                  'precio', public.drp_precio_ampliar(p_emp, 'mochila')),
+    -- Se quema al cocinar (Edgar, 9/12): la probabilidad de hoy, lo que la baja y la «Sartén de chef» (sale 1 de cada 3 días)
+    'cocina', public.drp_quema(p_emp, f) || jsonb_build_object(
+                 'max', jsonb_array_length(coalesce(public.drp_cocina_aj() -> 'precios', '[50, 100, 150]'::jsonb)),
+                 'precio', public.drp_precio_ampliar(p_emp, 'cocina'), 'sale', public.drp_cocina_sale(f), 'hoy', public.drp_cocina_hoy(p_emp, f),
+                 'cada_dias', greatest(coalesce((public.drp_cocina_aj() ->> 'cada_dias')::int, 3), 1)),
+    -- Los objetos de la máquina que desbloqueó cocinando recetas nuevas, y lo que desbloquea la próxima
+    'objetos', jsonb_build_object('activo', public.com_desbloqueo_activo(),
+                 'libres', (select count(*) from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto) and public.com_libre(p_emp, k.id)),
+                 'total', (select count(*) from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)),
+                 'proximos', public.com_proximos(p_emp)),
     'recetas', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'nombre', r.nombre, 'dish_id', r.dish_id,
                   'ingredientes', (select jsonb_agg(jsonb_build_object('item', i.id, 'n', (e.x ->> 'n')::int, 'nombre', i.nombre, 'icono', i.icono,
                                                       'zona', i.zona, 'rareza', i.rareza, 'insumos', i.insumos) order by e.o)
@@ -736,7 +787,8 @@ begin
                   'tiene', l.receta_id is not null, 'marcada', coalesce(l.marcada, false),
                   'valor', public.drp_valor_plato((select sum((e ->> 'n')::int * i.tercios)::int from jsonb_array_elements(r.ingredientes) e
                                                    join public.drp_items i on i.id = e ->> 'item'), false),
-                  'cocinadas', (select count(*) from public.drp_cartas x where x.employee_id = p_emp and x.item_id = 'plato-' || r.id and x.origen = 'cocina'))
+                  'cocinadas', (select count(*) from public.drp_cartas x where x.employee_id = p_emp and x.item_id = 'plato-' || r.id and x.origen = 'cocina' and x.estado <> 'quemada'),
+                  'quemadas', (select count(*) from public.drp_cartas x where x.employee_id = p_emp and x.item_id = 'plato-' || r.id and x.origen = 'cocina' and x.estado = 'quemada'))
                   order by r.orden)
                 from public.drp_recetas r left join public.drp_libro l on l.employee_id = p_emp and l.receta_id = r.id
                 where r.activa), '[]'::jsonb),
@@ -836,10 +888,14 @@ end $$;
 -- Cocinar una receta del libro. p_cartas: las cartas que eligió (cada una sirve si es su ingrediente, su versión premium o
 -- un neón); sin elegir, se usan las más sencillas y el neón al final. El plato vale 1,5 veces sus cartas (el neón vale lo
 -- suyo), el triple si lleva un dorado, y sale con el marco de su carta más rara.
+-- Se puede quemar (Edgar, 9/12; drp_quema): se gastan las cartas y no sale nada (el plato queda «quemada», sin valor), pero
+-- cuenta para «Cocina 1 receta». El espacio para el plato se revisa antes de saber si se quema. Una receta nueva que sale
+-- bien desbloquea objetos de la máquina (com_desbloquear; al completar el libro, todos los que falten).
 create or replace function public.drp_cocinar(p_emp bigint, p_pin text, p_receta text, p_cartas bigint[] default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); r public.drp_recetas; falta jsonb; usar bigint[] := '{}'; x record; k text; need int; slots int;
   tot int; dorado boolean; rz text; pts int; plato jsonb; primera boolean; neon_n int; msg text; antes int;
+  q jsonb; quemado boolean; nuevos jsonb := '[]'::jsonb; rec jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
@@ -897,21 +953,42 @@ begin
     into tot, dorado, rz
   from public.drp_cartas c join public.drp_items i on i.id = c.item_id where c.id = any (usar);
   pts := public.drp_valor_plato(tot, dorado);
-  primera := not exists (select 1 from public.drp_cartas y where y.employee_id = p_emp and y.item_id = 'plato-' || r.id and y.origen = 'cocina');
+  -- «primera»: la primera vez que esta receta le sale bien (las quemadas no cuentan)
+  primera := not exists (select 1 from public.drp_cartas y where y.employee_id = p_emp and y.item_id = 'plato-' || r.id and y.origen = 'cocina'
+                           and y.estado <> 'quemada');
   update public.drp_cartas set estado = 'usada', usado_at = now(), visto = true, avisado = true where id = any (usar);
   plato := public.drp_dar(p_emp, 'plato-' || r.id, case when dorado then 'dorado' else '' end, 'cocina', null,
                           jsonb_build_object('rareza', rz, 'receta', r.id, 'cartas', to_jsonb(usar)));
   update public.drp_cartas set tercios = pts * 3, visto = true, avisado = true where id = (plato ->> 'id')::bigint;
   update public.drp_cartas set datos = datos || jsonb_build_object('plato', (plato ->> 'id')::bigint) where id = any (usar);
   perform public.drp_revisar_espacio(p_emp, antes, 'Tu mochila está llena: haz espacio para el plato (vende una carta) y vuelve a cocinar');
-  -- La misión extra «Cocina 1 receta» se revisa ahora (si algo falla, la da la revisión siguiente)
+  rec := jsonb_build_object('id', r.id, 'nombre', r.nombre, 'dish_id', r.dish_id,
+           'ingredientes', (select jsonb_agg(jsonb_build_object('item', i.id, 'nombre', i.nombre, 'n', (e ->> 'n')::int, 'insumos', i.insumos)
+                                             order by i.orden)
+                            from jsonb_array_elements(r.ingredientes) e join public.drp_items i on i.id = e ->> 'item'));
+  -- ¿Se quemó?
+  q := public.drp_quema(p_emp, f);
+  quemado := random() * 100 < (q ->> 'quema')::numeric;
+  if quemado then
+    update public.drp_cartas set estado = 'quemada', tercios = 0, acabado = '', usado_at = now(),
+                                 datos = datos || jsonb_build_object('quema', (q ->> 'quema')::int)
+    where id = (plato ->> 'id')::bigint;
+    update public.drp_cartas set datos = datos || '{"quemada": true}'::jsonb where id = any (usar);
+  elsif primera then
+    nuevos := public.com_desbloquear(p_emp, r.id);
+    -- al completar el libro (todas las recetas le salieron bien alguna vez), lo que falte se desbloquea
+    if (select count(distinct pc.item_id) from public.drp_cartas pc join public.drp_recetas rc on 'plato-' || rc.id = pc.item_id and rc.activa
+        where pc.employee_id = p_emp and pc.origen = 'cocina' and pc.estado <> 'quemada') >= (select count(*) from public.drp_recetas rc where rc.activa) then
+      nuevos := nuevos || public.com_desbloquear(p_emp, r.id, true);
+    end if;
+  end if;
+  -- La misión extra «Cocina 1 receta» se revisa ahora (si algo falla, la da la revisión siguiente); un plato quemado también cuenta
   begin perform public.mis_revisar(p_emp, f, false); exception when others then null; end;
+  if quemado then
+    return jsonb_build_object('quemado', true, 'quema', (q ->> 'quema')::int, 'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp));
+  end if;
   return jsonb_build_object('plato', plato || jsonb_build_object('rareza', rz, 'tercios', pts * 3), 'vale', pts, 'primera', primera,
-    'receta', jsonb_build_object('id', r.id, 'nombre', r.nombre, 'dish_id', r.dish_id,
-                'ingredientes', (select jsonb_agg(jsonb_build_object('item', i.id, 'nombre', i.nombre, 'n', (e ->> 'n')::int, 'insumos', i.insumos)
-                                                  order by i.orden)
-                                 from jsonb_array_elements(r.ingredientes) e join public.drp_items i on i.id = e ->> 'item')),
-    'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp));
+    'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp), 'quema', (q ->> 'quema')::int, 'desbloqueados', nuevos);
 end $$;
 
 -- Abrir un pack: sus cartas pasan a la mochila y se dan vuelta una por una, la más rara al final
@@ -995,25 +1072,34 @@ begin
   return jsonb_build_object('carta', c, 'puntos', public.mis_saldo(p_emp));
 end $$;
 
--- Ampliar para siempre en la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces) o un espacio
--- más en el bolso (empieza con 1, hasta 3). Cada vez cuesta más.
+-- Ampliar para siempre en la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces), un espacio
+-- más en el bolso (empieza con 1, hasta 3) o un nivel de la «Sartén de chef» (−10 % de quemar, hasta 3; solo el día que
+-- sale en la máquina, 1 de cada 3, y un nivel por día). Cada vez cuesta más.
 create or replace function public.drp_ampliar(p_emp bigint, p_pin text, p_tipo text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare precio int; aid bigint;
+declare precio int; aid bigint; f date := public.mis_hoy();
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'La expendedora es para las meseras y cajeras'; end if;
   perform public.drp_libre(p_emp);
-  if coalesce(p_tipo, '') not in ('mochila', 'bolso') then raise exception 'Eso no se amplía'; end if;
+  if coalesce(p_tipo, '') not in ('mochila', 'bolso', 'cocina') then raise exception 'Eso no se amplía'; end if;
   perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
   precio := public.drp_precio_ampliar(p_emp, p_tipo);
   if precio is null then
-    raise exception '%', case when p_tipo = 'mochila' then 'Tu mochila ya está al máximo' else 'Tu bolso ya tiene todos sus espacios' end; end if;
+    raise exception '%', case p_tipo when 'mochila' then 'Tu mochila ya está al máximo' when 'cocina' then 'Tu Sartén de chef ya está al máximo'
+                             else 'Tu bolso ya tiene todos sus espacios' end; end if;
+  if p_tipo = 'cocina' then
+    if not public.drp_cocina_sale(f) then
+      raise exception 'La Sartén de chef no está hoy en la máquina: sale 1 de cada % días', greatest(coalesce((public.drp_cocina_aj() ->> 'cada_dias')::int, 3), 1); end if;
+    if public.drp_cocina_hoy(p_emp, f) then raise exception 'Hoy ya subiste tu Sartén de chef: el próximo nivel, la próxima vez que salga'; end if;
+  end if;
   if public.mis_saldo(p_emp) < precio then raise exception 'Te faltan % puntos', precio - public.mis_saldo(p_emp); end if;
   insert into public.mis_ampliaciones (employee_id, tipo, puntos) values (p_emp, p_tipo, precio) returning id into aid;
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -precio, 'ampliacion', aid);
   return jsonb_build_object('tipo', p_tipo, 'pagado', precio, 'puntos', public.mis_saldo(p_emp), 'precio', public.drp_precio_ampliar(p_emp, p_tipo),
-    'espacios', case when p_tipo = 'mochila' then public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) else public.com_espacios_de(p_emp) end);
+    'espacios', case when p_tipo = 'mochila' then public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) else public.com_espacios_de(p_emp) end,
+    'nivel', case when p_tipo = 'cocina' then public.drp_cocina_nivel(p_emp) end,
+    'quema', case when p_tipo = 'cocina' then (public.drp_quema(p_emp, f) ->> 'quema')::int end);
 end $$;
 
 -- Marcar la receta del libro que el Olfato de chef favorece (una a la vez; null = ninguna)
@@ -1109,7 +1195,8 @@ begin
                          where c.employee_id = e.id and c.at >= t0 and i.rareza = 'leg' and i.tipo = 'ingrediente'),
          'packs', (select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
                    where c.employee_id = e.id and c.at >= t0 and i.tipo = 'pack'),
-         'cocinadas', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen = 'cocina' and c.at >= t0),
+         'cocinadas', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen = 'cocina' and c.estado <> 'quemada' and c.at >= t0),
+         'quemadas', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen = 'cocina' and c.estado = 'quemada' and c.at >= t0),
          'vendido', (select coalesce(sum(v.puntos), 0) from public.drp_ventas v where v.employee_id = e.id and v.at >= t0),
          'gastado', (select coalesce(sum(x.puntos), 0) from public.drp_compras x where x.employee_id = e.id and x.fecha >= d0),
          'semana', public.drp_semana(e.id, f),
@@ -1213,7 +1300,8 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint),
   public.drp_precios(), public.drp_espacios(bigint, int), public.drp_pilas(bigint), public.drp_cabe(bigint, text, text, int, text),
-  public.drp_revisar_espacio(bigint, int, text), public.drp_precio_ampliar(bigint, text)
+  public.drp_revisar_espacio(bigint, int, text), public.drp_precio_ampliar(bigint, text),
+  public.drp_cocina_aj(), public.drp_cocina_sale(date), public.drp_cocina_nivel(bigint), public.drp_quema(bigint, date), public.drp_cocina_hoy(bigint, date)
   from anon, public, authenticated;
 do $$
 declare t text;

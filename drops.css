@@ -294,6 +294,11 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-dlg .dd-receta .dd-foto { width:120px; height:120px; border-radius:50%; overflow:hidden; border:3px solid var(--ink); background:#fff; display:grid; place-items:center; }
 .drp-dlg .dd-receta .dd-foto img { width:100%; height:100%; object-fit:cover; }
 .drp-dlg .dd-receta .dd-foto svg { width:70%; }
+/* La ventana del plato que se quemó */
+.drp-dlg .dd-quemado { display:grid; grid-template-columns:auto 1fr; gap:16px; align-items:center; margin-top:14px; }
+.drp-dlg .dd-quemado img { width:120px; height:120px; image-rendering:pixelated; }
+.drp-dlg .dd-quemado p { margin:0; line-height:1.4; }
+@media (max-width:600px) { .drp-dlg .dd-quemado { grid-template-columns:1fr; justify-items:center; text-align:center; } }
 .drp-dlg .dd-lleva { margin:0; padding:0; list-style:none; display:grid; gap:5px; }
 .drp-dlg .dd-lleva li { font:600 14px/1.3 Poppins, sans-serif; }
 .drp-dlg .dd-lleva li b { font-weight:900; }
@@ -451,11 +456,19 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .db-hoja p { margin:0; font:600 max(12px, calc(3.4 * var(--px)))/1.35 Poppins, sans-serif; }
 .db-hoja.izq:not(.db-ind) { justify-items:center; text-align:center; }
 .db-num { position:absolute; left:0; right:0; bottom:calc(1 * var(--px)); text-align:center; font:700 max(11px, calc(2.8 * var(--px)))/1 Poppins, sans-serif; color:#B89A6A; }
-.db-plato { width:calc(48 * var(--px)); height:calc(48 * var(--px)); margin:calc(2 * var(--px)) auto calc(1 * var(--px)); display:grid; place-items:center; }
-.db-plato img { width:100%; height:100%; image-rendering:pixelated; }
-.db-plato img:not(.db-plato-px) { width:85%; height:85%; border-radius:50%; object-fit:cover; border:3px solid var(--tapa); image-rendering:auto; }
-.db-plato svg { width:70%; height:auto; }
+/* El plato llena lo que sobra de la hoja (hasta 48): con «Se quema» y «Si te sale, desbloquea…» se achica y nada se sale de la página */
+.db-hoja.izq:not(.db-ind):not(.falta) { grid-template-rows:minmax(0, calc(51 * var(--px))); }
+.db-plato { width:100%; height:100%; min-height:0; padding:calc(2 * var(--px)) 0 calc(1 * var(--px)); box-sizing:border-box; display:flex; justify-content:center; align-items:center; }
+.db-plato img { height:100%; width:auto; aspect-ratio:1 / 1; image-rendering:pixelated; }
+.db-plato img:not(.db-plato-px) { height:85%; border-radius:50%; object-fit:cover; border:3px solid var(--tapa); image-rendering:auto; }
+.db-plato svg { height:70%; width:auto; }
 .db-vale { color:#8A6A44; font-weight:700 !important; }
+/* Se quema al cocinar (Edgar, 9/12): la llamita con el % de hoy; y lo que desbloquea la receta la 1.ª vez que sale bien */
+.db-quema { display:flex; align-items:center; justify-content:center; gap:calc(1 * var(--px)); margin-top:calc(0.5 * var(--px)) !important; color:#C2410C; font-weight:800 !important; }
+.db-llama { width:calc(2.4 * var(--px)); height:calc(3 * var(--px)); flex:none; }
+.db-desb { display:flex; align-items:center; gap:calc(1 * var(--px)); color:#7A2E22; font-weight:700 !important; line-height:1.2 !important; text-align:left;
+  margin-top:calc(1 * var(--px)) !important; padding:calc(1 * var(--px)) calc(1.5 * var(--px)); border:2px dashed #E2CDA2; border-radius:calc(2 * var(--px)); }
+.db-desb img.db-obj { width:calc(6 * var(--px)); height:calc(6 * var(--px)); image-rendering:pixelated; flex:none; }
 .db-veces { color:#2E8A4E; font-weight:800 !important; }
 .db-hoja ul { list-style:none; margin:0; padding:0; display:grid; }
 .db-hoja li { display:grid; grid-template-columns:calc(10 * var(--px)) minmax(0, 1fr) auto; align-items:center; gap:calc(2 * var(--px));

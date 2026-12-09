@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# Dibuja en pixel art (32 × 32) las dos mejoras de la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios en
-# la mochila) y el «Espacio del bolso» (+1 espacio para objetos). El mismo estilo de los ingredientes: color con sombra y
-# contorno azul noche. Salen en assets/drops/mejora-mochila.png y mejora-bolso.png.
+# Dibuja en pixel art (32 × 32) las mejoras de la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios en la
+# mochila), el «Espacio del bolso» (+1 espacio para objetos) y la «Sartén de chef» (−10 % de quemar al cocinar). El mismo
+# estilo de los ingredientes: color con sombra y contorno azul noche. Salen en assets/drops/mejora-<id>.png.
 # Uso: python3 scripts/mejoras-pixel.py [carpeta para la vista previa]
 import os, sys
 from PIL import Image
@@ -46,7 +46,27 @@ def bolso(L):
     L.mapa(["w", "ww", "w"], 9, 16, PAL)
 
 
-DIBUJOS = {"mochila": mochila, "bolso": bolso}
+HIERRO = M("#15161C", "#262833", "#3A3D4C", "#5A5E72", brillo="#9AA0B8")
+HIERRO_P = M("#15161C", "#262833", "#3A3D4C", "#5A5E72", modo="plano")
+MADERA = M("#5A2E12", "#7E4420", "#A8622E", "#CC8448", modo="cilh")
+CLARA = M("#C9C9D6", "#E6E9F0", "#F8F9FC", "#FFFFFF")
+YEMA = M("#C2600E", "#E8841E", "#FFA83A", "#FFD27A", brillo="#FFF0C0")
+
+
+def cocina(L):
+    # la sartén de hierro vista desde arriba (con su borde), el mango de madera con su remache, un huevo frito perfecto
+    # (nada quemado) y la estrella dorada de la mejora
+    L.linea([(21, 22), (30, 30)], MADERA, g=3.4)
+    L.elipse(14, 15, 12.5, 11.5, HIERRO)
+    L.elipse(14, 15, 9.6, 8.7, HIERRO_P)
+    L.poli([(7, 13), (10, 9), (15, 9), (19, 11), (20, 16), (17, 20), (11, 21), (7, 18)], CLARA)
+    L.elipse(13.5, 14.5, 3.4, 3.2, YEMA)
+    L.mapa(["k"], 25, 25, PAL)
+    L.mapa(["..y..", ".yYy.", "yyYyy", ".yoy.", ".y.y."], 24, 1, PAL)
+    L.mapa(["w.", "ww"], 7, 9, PAL)
+
+
+DIBUJOS = {"mochila": mochila, "bolso": bolso, "cocina": cocina}
 
 
 def imagen(nombre):

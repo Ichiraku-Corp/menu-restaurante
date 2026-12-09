@@ -41,6 +41,12 @@ function logroAvisoCaja() {
   }
   return el;
 }
+// Objetos desbloqueados cocinando (Edgar, 9/12: «objeto desbloqueado!, similar a la que ya tenemos para los logros»): van a
+// la misma fila, uno detrás de otro, con el dibujo del objeto en vez de la copa
+function objetosDesbloqueados(lista) {
+  (lista || []).forEach(function (o) { if (o && o.nombre) LOGROS.cola.push({ objeto: true, id: o.id, nombre: o.nombre, icono: o.icono }); });
+  logrosSigue();
+}
 function logrosSigue() {
   if (LOGROS.mostrando || !LOGROS.cola.length || !U) return;
   // Con un aviso del sistema a la vista (un error, «ábrela en Caja»…) el logro espera a que se cierre: nunca lo tapa
@@ -52,14 +58,23 @@ function logrosSigue() {
   // Si quedan varios en la fila, cada uno dura un poco menos (salen todos, uno detrás de otro)
   var ms = LOGROS.cola.length >= 3 ? 2800 : 4000, r = LOGRO_RAREZA[x.rareza] ? x.rareza : "comun";
   LOGROS.mostrando = true;
-  SON.tocar("logro", { rareza: r });
-  el.className = "logro-aviso r-" + r;
-  el.innerHTML = '<div class="la-tarjeta"><span class="la-copa">' + LOGRO_COPA + "</span>" +
-    '<span class="la-txt"><small>LOGRO DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +
-    '<span class="la-pts">' + logroPts(x.puntos) + "</span>" +
-    '<span class="la-brillo" aria-hidden="true"></span>' +
-    '<span class="la-chispa c1" aria-hidden="true">' + LOGRO_DESTELLO + '</span><span class="la-chispa c2" aria-hidden="true">' + LOGRO_DESTELLO + "</span></div>";
-  el.setAttribute("aria-label", "Logro desbloqueado: " + x.nombre + ", " + logroPts(x.puntos).replace("pts", "puntos").replace("pt", "punto") + " (" + LOGRO_RAREZA[r] + ")");
+  var chispas = '<span class="la-brillo" aria-hidden="true"></span>' +
+    '<span class="la-chispa c1" aria-hidden="true">' + LOGRO_DESTELLO + '</span><span class="la-chispa c2" aria-hidden="true">' + LOGRO_DESTELLO + "</span>";
+  if (x.objeto) {
+    SON.tocar("logro", { rareza: "raro" });
+    el.className = "logro-aviso obj r-raro";
+    el.innerHTML = '<div class="la-tarjeta"><span class="la-copa la-obj">' + (typeof vmObjIcono === "function" ? vmObjIcono(x.id, x.icono) : esc(x.icono || "")) + "</span>" +
+      '<span class="la-txt"><small>OBJETO DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +
+      '<span class="la-pts">En la máquina</span>' + chispas + "</div>";
+    el.setAttribute("aria-label", "Objeto desbloqueado: " + x.nombre + ". Ya lo puedes comprar en la máquina.");
+  } else {
+    SON.tocar("logro", { rareza: r });
+    el.className = "logro-aviso r-" + r;
+    el.innerHTML = '<div class="la-tarjeta"><span class="la-copa">' + LOGRO_COPA + "</span>" +
+      '<span class="la-txt"><small>LOGRO DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +
+      '<span class="la-pts">' + logroPts(x.puntos) + "</span>" + chispas + "</div>";
+    el.setAttribute("aria-label", "Logro desbloqueado: " + x.nombre + ", " + logroPts(x.puntos).replace("pts", "puntos").replace("pt", "punto") + " (" + LOGRO_RAREZA[r] + ")");
+  }
   if (popover) { try { if (!el.matches(":popover-open")) el.showPopover(); } catch (err) { /* ya estaba abierto */ } }
   else {
     // (sin popover: dentro de la ventana abierta de más arriba, para que se vea encima de ella)
@@ -69,7 +84,7 @@ function logrosSigue() {
   }
   void el.offsetWidth; el.classList.add("ve");
   // La base anota que ya se anunció (si no llega, en esta sesión igual no se repite)
-  rpc("log_visto", { p_ids: [x.id] }).catch(function () {});
+  if (!x.objeto) rpc("log_visto", { p_ids: [x.id] }).catch(function () {});
   clearTimeout(LOGROS.t);
   LOGROS.t = setTimeout(function () {
     el.classList.add("va");

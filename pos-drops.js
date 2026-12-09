@@ -480,6 +480,8 @@ function drpRecetaEstado(r, cu) {
 // Los 16 platos del libro, cada uno con su dibujo en pixel art (assets/drops/plato-<id>.png y su versión dorada)
 var DRP_PLATOS_PX = ["ramen-shoyu", "ramen-miso", "yakisoba", "onigiri", "maki-roll", "oyakodon", "katsudon", "gyozas", "karaage", "ebi-tempura",
                      "okonomiyaki", "taiyaki", "dango", "mochi-fresa", "matcha-latte", "purin"];
+// La llamita de «Se quema» (pixel art, en el color del texto)
+var DRP_LLAMA = '<svg class="db-llama" viewBox="0 0 8 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M4 0h1v1h1v2h1v1h1v4H7v1H6v1H2V9H1V8H0V5h1V4h1v1h1V2h1z"/></svg>';
 function drpNorm(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
 // El dibujo del plato (si ya lo tiene) o, si no, la foto o el ícono de siempre. cls: la clase de la imagen; acabado: «dorado»
 function drpPlatoImg(r, cls, acabado) {
@@ -524,9 +526,16 @@ function drpLibroHojas(i) {
         '<span class="db-num">' + n2 + "</span></section>"];
   }
   var est = drpRecetaEstado(r, drpCuenta()), faltan = est.filas.reduce(function (t, f) { return t + f.falta; }, 0);
+  // Cuánto se quema hoy (Edgar, 9/12) y, si todavía no le salió nunca, qué objetos de la máquina desbloquea al salirle
+  var co = DRP.est.cocina, ob = DRP.est.objetos, prox = ob && ob.activo && !r.cocinadas ? (ob.proximos || []) : [];
+  var quema = co ? '<p class="db-quema" title="Baja con la Sartén de chef (en la máquina) y con el Gato de la suerte o el Olfato de chef en tu bolso">' +
+      DRP_LLAMA + "Se quema el " + (Number(co.quema) || 0) + " %</p>" : "";
+  var desb = prox.length ? '<p class="db-desb">' + prox.map(function (o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.id, o.icono, "db-obj") : ""; }).join("") +
+      "<span>Si te sale, desbloquea " + esc(prox.map(function (o) { return o.nombre; }).join(" y ")) + "</span></p>" : "";
   return ['<section class="db-hoja izq" aria-label="Página ' + n1 + ": " + esc(r.nombre) + '"><div class="db-plato">' + drpPlatoImg(r) + "</div><h3>" + esc(r.nombre) + "</h3>" +
       '<p class="db-vale">El plato vale ' + shibuS(Number(r.valor) || 0, "punto", "puntos") + "</p>" +
-      (r.cocinadas ? '<p class="db-veces">Cocinado ' + shibuS(r.cocinadas, "vez", "veces") + "</p>" : "") +
+      (r.cocinadas || r.quemadas ? '<p class="db-veces">' + (r.cocinadas ? "Cocinado " + shibuS(r.cocinadas, "vez", "veces") : "") +
+        (r.quemadas ? (r.cocinadas ? " · " : "") + shibuS(r.quemadas, "quemado", "quemados") : "") + "</p>" : "") + quema + desb +
       '<span class="db-num">' + n1 + "</span></section>",
     '<section class="db-hoja der" aria-label="Página ' + n2 + ': lo que lleva"><h4>Lo que lleva</h4><ul>' + est.filas.map(function (f) {
       return "<li>" + (drpPixel(f.x.item) ? drpPixel(f.x.item).replace('class="dc-px"', 'class="db-ing"') : '<span class="db-ing"></span>') +
@@ -701,6 +710,16 @@ function drpCocinar(receta) {
   rpc("drp_cocinar", { p_receta: receta }).then(function (r) {
     drpQuien(quien);
     var rec = r.receta || {}, nom = rec.nombre || "", art = /s$/i.test(nom) ? "las" : "el";
+    // Se quemó (Edgar, 9/12): se gastaron las cartas y no salió nada; igual cuenta para «Cocina 1 receta»
+    if (r.quemado) {
+      SON.tocar("error");
+      drpDlg("¡Se quemó!", "Se gastaron los ingredientes y no salió nada. Igual cuenta para «Cocina 1 receta».",
+        '<div class="dd-quemado"><img src="assets/drops/plato-quemado.png" alt="" draggable="false"><p>Hoy se te quema el <b>' + (Number(r.quema) || 0) +
+          " %</b> de lo que cocinas. Baja con la <b>Sartén de chef</b> (en la máquina, 1 de cada 3 días) y con el <b>Gato de la suerte</b> o el <b>Olfato de chef</b> en tu bolso.</p></div>",
+        [{ txt: "Listo", si: true }]);
+      if (typeof shibuPronto === "function") shibuPronto();
+      return;
+    }
     var foto = drpPlatoImg(rec, "dd-plato-px", (r.plato || {}).acabado);
     var lleva = '<ul class="dd-lleva">' + (rec.ingredientes || []).map(function (x) {
       return "<li><b>" + esc(x.nombre) + (x.n > 1 ? " ×" + x.n : "") + "</b>" + (x.insumos ? " <small>· en la cocina: " + esc(x.insumos) + "</small>" : "") + "</li>";
@@ -712,6 +731,8 @@ function drpCocinar(receta) {
       '<div class="dd-receta"><span class="dd-foto">' + foto + "</span><div><b>Lo que lleva:</b>" + lleva + "</div></div>" +
       '<div class="drp-cartas">' + drpCarta(Object.assign({}, plato, { tipo: "plato", receta: rec.id, nombre: nom }), { extra: " ultima" }) + "</div>",
       [{ txt: "Vender por " + drpValor(Number(r.vale) * 3), si: true, accion: "vender", id: plato.id }, { txt: "Guardar" }]);
+    // Los objetos que desbloqueó esta receta nueva: el aviso de los logros, enseguida (encima de la ventana del plato)
+    if ((r.desbloqueados || []).length && typeof objetosDesbloqueados === "function") setTimeout(function () { if (U && U.id === quien) objetosDesbloqueados(r.desbloqueados); }, 900);
     // La misión «Cocina 1 receta» ya se revisó en la base: la celebración sale en la próxima revisión, enseguida
     if (typeof shibuPronto === "function") shibuPronto();
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });

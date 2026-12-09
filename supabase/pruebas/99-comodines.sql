@@ -6,6 +6,10 @@
 \set ON_ERROR_STOP 1
 \set QUIET 1
 begin;
+-- Estas pruebas son del candado por nivel de estrellas (el de antes): sin drops. El desbloqueo de objetos cocinando recetas
+-- (Edgar, 9/12) se prueba en 99-drops.sql
+insert into public.pos_kv (key, value) values ('drops', '{"activo": false}'::jsonb)
+on conflict (key) do update set value = public.pos_kv.value || '{"activo": false}'::jsonb;
 -- La máquina de toda la semana, como antes (drops 9/12: la expendedora muestra 3 premios por día; eso se prueba en 99-drops.sql)
 insert into public.pos_kv (key, value) values ('misiones', '{"tienda_por_dia": 0}'::jsonb)
 on conflict (key) do update set value = public.pos_kv.value || '{"tienda_por_dia": 0}'::jsonb;

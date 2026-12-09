@@ -51,7 +51,12 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   };
   var INS = { te: 'Té verde', fruta: 'Mora, parchita, limón, flor de jamaica, plátano', azucar: 'Azúcar', fideos: 'Fideos de ramen', caldo: 'Caldo de cerdo, caldo de pollo' };
   var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
-    semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [], mejoras: 2, bolsoEsp: 2, ampliar: [] };
+    semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [], mejoras: 2, bolsoEsp: 2, ampliar: [],
+    // Se quema al cocinar (60 %, −10 el Gato que tiene en el bolso) y la Sartén de chef, que hoy sale en la máquina (Edgar, 9/12)
+    cocina: { quema: 50, base: 60, piso: 10, mejora: 10, suerte: 10, nivel: 0, max: 3, gato: true, olfato: false, precio: 50, sale: true, hoy: false, cada_dias: 3 },
+    // Los objetos que se desbloquean cocinando recetas nuevas: la próxima desbloquea 2
+    objetos: { activo: true, libres: 12, total: 29, proximos: [{ id: 4, nombre: 'Delantal estrella', icono: '⭐' }, { id: 7, nombre: 'Libreta de pedidos', icono: '🗒️' }] },
+    quemar: false, quemadas: [] };
   D.dar = function (n) { M.puntos[1] += n; };
   function precioMochila() { return D.mejoras < 3 ? [30, 60, 100][D.mejoras] : null; }
   function precioBolso() { return D.bolsoEsp < 3 ? [35, 75][D.bolsoEsp - 1] : null; }
@@ -75,6 +80,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   var NOM = { 'relleno-dulce': 'Relleno dulce', 'masa-gyoza': 'Masa de gyoza', pollo: 'Pollo', queso: 'Queso', tocineta: 'Tocineta', arroz: 'Arroz', nori: 'Nori',
               salsas: 'Salsas', verduras: 'Verduras' };
   R.mis_estado = function (a) { var e = misEstado(a);
+    // un objeto de nivel 1 o más todavía bloqueado: se desbloquea cocinando 2 recetas nuevas
+    var bq = ((e.comodines || {}).catalogo || []).find(function (k) { return k.nivel >= 1; }); if (bq) { bq.bloqueo = 'receta'; bq.falta = 2; }
     e.mesas_abiertas = D.mesas; e.sin_mesas = true;
     e.drops = { activo: true, nuevos: D.nuevos.filter(function (x) { return D.avisado.indexOf(x.id) < 0; }), mochila: D.cartas.length,
                 sin_ver: D.cartas.filter(function (c) { return !c.visto; }).length, legendarios: D.legendarios };
@@ -89,8 +96,9 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       ajustes: { base: 0.2, tope_suerte: 0.4, factor_plato: 1.5, tope_semana: 15 }, suerte: 1.1, efectos: { suerte: 0.1, bolsillo: false, olfato: false, trebol: true },
       cartas: D.cartas,
       mochila: { espacios: 12 + 4 * D.mejoras, usados: 0, nivel: 1, base: 10, por_nivel: 2, mejora: 4, mejoras: D.mejoras, max_mejoras: 3, precio: precioMochila() },
+      cocina: Object.assign({}, D.cocina), objetos: JSON.parse(JSON.stringify(D.objetos)),
       recetas: REC.map(function (r) { return { id: r[0], nombre: r[1], dish_id: r[2], valor: r[4], tiene: D.libro.indexOf(r[0]) >= 0, marcada: D.marcadas[D.marcadas.length - 1] === r[0],
-        cocinadas: D.cocinadas.filter(function (x) { return x === r[0]; }).length,
+        cocinadas: D.cocinadas.filter(function (x) { return x === r[0]; }).length, quemadas: D.quemadas.filter(function (x) { return x === r[0]; }).length,
         ingredientes: r[3].map(function (x) { return { item: x[0], n: x[1], nombre: (I[x[0]] || [])[1] || NOM[x[0]] || x[0], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) }; }),
       bolso: { espacios: D.bolsoEsp, ocupados: 2, max: 3, precio: precioBolso(), objetos: [
         { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Suerte +10 %: tus mesas sueltan algo 22 de cada 100 veces en vez de 20', efecto: 'drp_suerte', dias: 2, empieza: false, fuera: false, movible: true },
@@ -121,6 +129,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     if (c.tipo === 'receta') { D.libro.push(c.receta); return { libro: c.receta, receta: { id: c.receta, nombre: c.nombre.replace('Receta: ', ''), dish_id: 4 }, paginas: D.libro.length, total: 6 }; }
     var n = carta('caldo-eterno'); n.origen = 'especial'; D.cartas.push(n); return { carta: n }; };
   R.drp_cocinar = function (a) { quien(a); libre(); var r = REC.find(function (x) { return x[0] === a.p_receta; });
+    var rec = { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) };
+    if (D.quemar) { D.quemadas.push(r[0]); return { quemado: true, quema: D.cocina.quema, receta: rec, usadas: [], puntos: M.puntos[1] }; }
     D.cocinadas.push(r[0]);
     var usar = [];
     r[3].forEach(function (x) { for (var k = 0; k < x[1]; k++) { var c = D.cartas.find(function (y) { return y.tipo === 'ingrediente' && usar.indexOf(y) < 0 && (y.item === x[0] || y.base === x[0]) && y.acabado !== 'neon' && y.acabado !== 'especial'; })
@@ -129,7 +139,9 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     var dorado = usar.some(function (x) { return x.acabado === 'dorado'; }), vale = r[4] * (dorado ? 3 : 1);
     var p = { id: ++D.seq, item: 'plato-' + r[0], tipo: 'plato', nombre: r[1], rareza: 'comun', acabado: dorado ? 'dorado' : '', icono: 'plato', receta: r[0], tercios: vale * 3, visto: true, origen: 'cocina' };
     D.cartas.push(p);
-    return { plato: p, vale: vale, primera: D.cocinadas.filter(function (x) { return x === r[0]; }).length === 1,
+    var primera = D.cocinadas.filter(function (x) { return x === r[0]; }).length === 1, nuevos = primera ? D.objetos.proximos : [];
+    if (primera) { D.objetos.libres += nuevos.length; D.objetos.proximos = [{ id: 9, nombre: 'Agenda de mañana', icono: '📒' }]; }
+    return { plato: p, vale: vale, primera: primera, desbloqueados: nuevos, quema: D.cocina.quema,
       receta: { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) },
       usadas: usar.map(function (x) { return x.id; }), puntos: M.puntos[1] }; };
   R.drp_comprar = function (a) { var e = quien(a); libre(); D.compras.push(a);
@@ -138,6 +150,12 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     var c = a.p_fila === 'packs' ? carta('pack-tokio') : carta('cerdo'); c.origen = 'tienda'; D.cartas.push(c);
     return { carta: c, puntos: M.puntos[e.id] }; };
   R.drp_ampliar = function (a) { var e = quien(a); libre(); D.ampliar.push(a.p_tipo);
+    if (a.p_tipo === 'cocina') { var c = D.cocina;
+      if (c.precio == null) throw { message: 'Tu Sartén de chef ya está al máximo' };
+      if (c.hoy) throw { message: 'Hoy ya subiste tu Sartén de chef: el próximo nivel, la próxima vez que salga' };
+      if (M.puntos[e.id] < c.precio) throw { message: 'Te faltan ' + (c.precio - M.puntos[e.id]) + ' puntos' };
+      var pago = c.precio; M.puntos[e.id] -= pago; c.nivel++; c.quema = Math.max(c.piso, c.quema - c.mejora); c.precio = c.nivel < 3 ? [50, 100, 150][c.nivel] : null; c.hoy = true;
+      return { tipo: 'cocina', pagado: pago, puntos: M.puntos[e.id], precio: c.precio, nivel: c.nivel, quema: c.quema }; }
     var precio = a.p_tipo === 'mochila' ? precioMochila() : precioBolso();
     if (precio == null) throw { message: a.p_tipo === 'mochila' ? 'Tu mochila ya está al máximo' : 'Tu bolso ya tiene todos sus espacios' };
     if (M.puntos[e.id] < precio) throw { message: 'Te faltan ' + (precio - M.puntos[e.id]) + ' puntos' };
@@ -334,12 +352,32 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await foto(p, "04a-libro-indice");
   await p.click('#perfilBody .db-ind [data-dlibro="i:0"]'); await p.waitForTimeout(700);
   ok((await hoja()).titulo === "Matcha latte", "desde el índice vuelve al Matcha latte");
+  // Se quema y desbloquea (Edgar, 9/12): la hoja dice cuánto se quema hoy y qué objetos desbloquea la 1.ª vez que salga
+  const qd = await p.evaluate(() => { const h = document.querySelector("#perfilBody .db-hoja.izq:not(.db-ind)");
+    return { quema: (h.querySelector(".db-quema") || {}).textContent || "", desb: (h.querySelector(".db-desb") || {}).textContent || "",
+             px: [...h.querySelectorAll(".db-desb img.obj-px")].filter((i) => i.naturalWidth === 32).length }; });
+  ok(qd.quema === "Se quema el 50 %" && qd.desb === "Si te sale, desbloquea Delantal estrella y Libreta de pedidos" && qd.px === 2,
+    "la hoja de la receta dice «Se quema el 50 %» y qué objetos desbloquea si le sale (con su dibujo) (" + qd.quema + " · " + qd.desb + ")");
   await p.evaluate(() => document.querySelector('#perfilBody [data-dcocinar="matcha-latte"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
   const ck = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, vale: (document.querySelector("#drpDlg .dd-sub") || {}).textContent }));
   ok(ck.t === "¡Aprendiste el Matcha latte!" && /vale 6 puntos \(dorado: el triple\)/.test(ck.vale), "cocinar: «¡Aprendiste el Matcha latte!», y con el té dorado vale el triple (" + ck.vale + ")");
   await foto(p, "05-cocina");
+  await p.waitForTimeout(1300);
+  const ob = await p.evaluate(() => { const a = document.getElementById("logroAviso"); return a ? { t: a.textContent, px: !!a.querySelector("img.obj-px"), obj: a.classList.contains("obj") } : null; });
+  ok(ob && ob.obj && /OBJETO DESBLOQUEADO/.test(ob.t) && /Delantal estrella/.test(ob.t) && /En la máquina/.test(ob.t) && ob.px,
+    "la receta nueva desbloquea objetos: sale el aviso «OBJETO DESBLOQUEADO» (como el de los logros) con el dibujo del objeto (" + (ob && ob.t) + ")");
+  await foto(p, "05b-objeto-desbloqueado");
   await p.click('#drpDlg [data-dboton="1"]'); await p.waitForTimeout(400);
+  // Si se quema: se gastan las cartas y no sale nada (la ventana lo dice, con el plato quemado)
+  await p.evaluate(() => { window.__DRP.quemar = true; drpCocinar("okonomiyaki"); });
+  await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(500);
+  const qm = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent,
+    img: ((document.querySelector("#drpDlg .dd-quemado img") || {}).naturalWidth) || 0, txt: (document.querySelector("#drpDlg .dd-quemado p") || {}).textContent || "" }));
+  ok(qm.t === "¡Se quemó!" && /no salió nada/.test(qm.sub) && /Cocina 1 receta/.test(qm.sub) && qm.img === 48 && /50 %/.test(qm.txt) && /Sartén de chef/.test(qm.txt),
+    "si se quema: «¡Se quemó!», el plato quemado en pixel art y cómo bajar lo que se quema (" + qm.sub + ")");
+  await foto(p, "05c-se-quemo");
+  await p.evaluate(() => { window.__DRP.quemar = false; }); await p.click('#drpDlg [data-dboton="0"]'); await p.waitForTimeout(400);
 
   // ---- d5 La expendedora de 4 filas y la bandeja
   await seccion(p, "tienda"); await p.waitForTimeout(600);
@@ -394,7 +432,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(ir.tab === "tienda" && ir.ve, "el espacio cerrado «+4» de la mochila lleva a la expendedora, a la fila de las mejoras (" + JSON.stringify(ir) + ")");
   const mj = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.mejora")].map((s) => s.querySelector(".vm-etiqueta").textContent + " " + s.querySelector(".vm-nombre").textContent +
     (s.querySelector(".vm-mejora img") && s.querySelector(".vm-mejora img").naturalWidth === 32 ? " px" : "")).join(" | "));
-  ok(mj === "E1100 pts Mochila más grande px | E275 pts Espacio del bolso px", "la fila E: la Mochila más grande (100 pts, la 3.ª) y el Espacio del bolso (75 pts), en pixel art (" + mj + ")");
+  ok(mj === "E1100 pts Mochila más grande px | E275 pts Espacio del bolso px | E350 pts Sartén de chef px",
+    "la fila E: la Mochila más grande (100 pts, la 3.ª), el Espacio del bolso (75 pts) y, hoy que sale, la Sartén de chef (50 pts), en pixel art (" + mj + ")");
+  const bqr = await p.evaluate(() => { const s = document.querySelector("#vmSlots .vm-slot.com.b-receta"); return s ? (s.querySelector(".vm-bloq") || {}).textContent : ""; });
+  ok(bqr === "🔒 2 recetas", "un objeto todavía bloqueado dice cuántas recetas nuevas faltan para desbloquearlo (" + bqr + ")");
   await p.evaluate(() => window.__DRP.dar(80)); await poll(p); await p.waitForTimeout(400);
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /E1/.test(x.textContent)); s.scrollIntoView({ block: "center" }); s.click(); });
   await p.waitForTimeout(300);
@@ -407,6 +448,19 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(am.ampliar === "mochila" && /TU MOCHILA AHORA TIENE 24 ESPACIOS/.test(am.msg), "mantener el botón compra la Mochila más grande (drp_ampliar) y ahora tiene 24 espacios (" + am.msg + ")");
   ok(/Al máximo/.test(am.e1) && /MÁX/.test(am.e1), "con las 3 compradas, la Mochila más grande dice «Al máximo» (" + am.e1.replace(/\s+/g, " ").trim() + ")");
   await foto(p, "06d-mejoras");
+  // La Sartén de chef: dice cuánto baja y se compra igual que las otras mejoras
+  await p.evaluate(() => window.__DRP.dar(60)); await poll(p); await p.waitForTimeout(400);
+  await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /E3/.test(x.textContent)); s.scrollIntoView({ block: "center" }); s.click(); });
+  await p.waitForTimeout(300);
+  ok(/Cada nivel baja 10 % lo que se quema al cocinar/.test(await p.textContent("#vmInfo")) && /se te quema el 50 %; con este nivel, el 40 %/.test(await p.textContent("#vmInfo")),
+    "al elegir la Sartén de chef la tarjeta dice cuánto baja (hoy 50 %, con el nivel 40 %)");
+  const bb3 = await (await p.$("#vmComprar")).boundingBox();
+  await p.mouse.move(bb3.x + bb3.width / 2, bb3.y + bb3.height / 2); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
+  await p.waitForTimeout(2600);
+  const sa = await p.evaluate(() => ({ ampliar: window.__DRP.ampliar.join(","), msg: document.getElementById("vmMsg").textContent,
+    e3: ([...document.querySelectorAll("#vmSlots .vm-slot.mejora")][2] || {}).textContent || "" }));
+  ok(/cocina/.test(sa.ampliar) && /SARTÉN DE CHEF SUBIÓ AL NIVEL 1: AHORA SE TE QUEMA EL 40 %/.test(sa.msg) && /Ya subió hoy/.test(sa.e3),
+    "mantener el botón sube la Sartén al nivel 1 (ahora se quema 40 %) y hoy ya no se sube otra vez (" + sa.msg + " · " + sa.e3.replace(/\s+/g, " ").trim() + ")");
   // La bandeja: «Vender cartas ↓» baja hasta ella; tocar una carta saca su pestaña «Vender» entera (no la corta la fila)
   await p.evaluate(() => document.getElementById("vmIrVender").click()); await p.waitForTimeout(700);
   await p.evaluate(() => document.querySelectorAll("#drpBandeja .drp-carta")[1].click()); await p.waitForTimeout(400);
