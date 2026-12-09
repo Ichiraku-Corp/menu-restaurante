@@ -245,7 +245,8 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps: { a
 // ---------------------------------------------------------------- Cuando Claude no lee
 // El motivo exacto queda en el registro de la función (la API nunca devuelve la clave) y a Gestión y WhatsApp va un texto
 // claro, sin punto final porque cada una agrega lo suyo. Se decide por el código de la API, no por su texto en inglés (puede
-// cambiar); lo que no tiene texto propio muestra el de la API, corto, para saber qué pasó sin abrir los registros.
+// cambiar), salvo la cuenta sin saldo: la API la manda como 400 con «credit balance» (lo vimos el 9/12). Lo que no tiene
+// texto propio muestra el de la API, corto, para saber qué pasó sin abrir los registros.
 export function respuestaErrorIA(e: InstanceType<typeof Anthropic.APIError>): Response {
   if (e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: "La IA tardó demasiado: intenta otra vez", retry: true }, 504);
   if (e instanceof Anthropic.APIConnectionError) return json({ error: "No se pudo hablar con la IA: intenta otra vez", retry: true }, 504);
@@ -255,7 +256,9 @@ export function respuestaErrorIA(e: InstanceType<typeof Anthropic.APIError>): Re
   console.log(`factura: la IA respondió ${e.status ?? "sin código"} ${tipo}${e.requestID ? " " + e.requestID : ""}` +
     `${api.error?.details ? " " + JSON.stringify(api.error.details).slice(0, 200) : ""} · ${detalle}`);
   if (e.status === 401) return json({ error: "La clave de Claude no sirve: crea otra en Claude Console y cámbiala en Supabase › Edge Functions › Secrets" }, 500);
-  if (e.status === 402) return json({ error: "La cuenta de Claude no tiene saldo: recarga en Claude Console › Facturación y vuelve a intentar" }, 402);
+  if (e.status === 402 || (e.status === 400 && /credit balance/i.test(detalle))) {
+    return json({ error: "La cuenta de Claude no tiene saldo: recarga en Claude Console › Facturación y vuelve a intentar" }, 402);
+  }
   if (e.status === 403) return json({ error: "La clave de Claude no tiene permiso para esto: revísala en Claude Console" }, 500);
   if (e.status === 429) return json({ error: "La IA está ocupada, intenta en un minuto", retry: true }, 429);
   if (e.status === 529 || tipo === "overloaded_error") return json({ error: "La IA está saturada, intenta en unos minutos", retry: true }, 503);

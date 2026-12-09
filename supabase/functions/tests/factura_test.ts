@@ -218,7 +218,8 @@ function claudeConError(status: number | null, tipo = "", mensaje = "") {
 Deno.test("handler: cuando la API no lee, dice el motivo claro, sin punto final, y no guarda nada", async () => {
   const casos: [number | null, string, string, number, RegExp, boolean][] = [
     [400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
-      502, /^Claude no aceptó la lectura \(error 400: Your credit balance is too low/, false],
+      402, /^La cuenta de Claude no tiene saldo/, false],
+    [400, "invalid_request_error", "max_tokens: Field required", 502, /^Claude no aceptó la lectura \(error 400: max_tokens: Field required\)$/, false],
     [401, "authentication_error", "invalid x-api-key", 500, /^La clave de Claude no sirve/, false],
     [402, "billing_error", "Billing problem", 402, /no tiene saldo/, false],
     [403, "permission_error", "Not allowed", 500, /no tiene permiso/, false],
