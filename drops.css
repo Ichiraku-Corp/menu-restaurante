@@ -94,21 +94,6 @@ button.drp-carta { appearance:none; }
 .drp-acciones button:active:not(:disabled) { transform:translate(1px, 2px); box-shadow:1px 1px 0 var(--ink); }
 .drp-acciones .da-nota { font:700 11.5px/1.25 Poppins, sans-serif; background:var(--ink); color:#fff; border-radius:9px; padding:6px 8px; text-align:center; max-width:150px; white-space:normal; }
 
-/* ---- Mochila */
-.drp-bolso-tit { display:flex; align-items:baseline; gap:10px; margin:14px 0 8px; }
-.drp-bolso-tit b { font:900 17px/1 Poppins, sans-serif; }
-.drp-bolso-tit span { font:700 13px/1.2 Poppins, sans-serif; color:var(--d-muted); }
-.drp-bolso { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; }
-.drp-obj { position:relative; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; align-items:center; padding:10px 12px; border:2.5px solid var(--ink);
-  border-radius:14px; background:#fff; box-shadow:3px 4px 0 var(--ink); text-align:left; }
-.drp-obj .do-ico { grid-row:span 2; width:46px; height:46px; border-radius:12px; display:grid; place-items:center; font-size:26px; background:#FDE6F1; border:2px solid var(--ink); }
-.drp-obj b { font:800 14px/1.2 Poppins, sans-serif; padding-right:62px; }
-.drp-obj small { font:600 12px/1.25 Poppins, sans-serif; color:var(--d-muted); }
-.drp-obj .do-dias { position:absolute; top:8px; right:10px; font:800 11px/1 Poppins, sans-serif; padding:4px 7px; border-radius:999px; background:#EEF0F7; }
-.drp-obj .do-mover { grid-column:1 / -1; justify-self:start; margin-top:4px; font:800 12px/1 Poppins, sans-serif; padding:7px 10px; border-radius:9px; border:2px solid var(--ink); background:#fff; cursor:pointer; }
-.drp-obj.fuera { opacity:.7; border-style:dashed; box-shadow:none; }
-.drp-obj.libre { display:grid; place-items:center; text-align:center; grid-template-columns:1fr; border-style:dashed; box-shadow:none; color:var(--d-muted); cursor:pointer; background:transparent; }
-.drp-obj.libre b { color:var(--ink); }
 .drp-filtros { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 6px; }
 .drp-filtros button { font:800 14px/1 Poppins, sans-serif; padding:9px 14px; border-radius:999px; border:2.5px solid var(--ink); background:#fff; color:var(--ink); cursor:pointer; }
 .drp-filtros button[aria-pressed="true"] { background:var(--ink); color:#fff; }
@@ -122,6 +107,121 @@ button.drp-carta { appearance:none; }
 .drp-semana.cerrada { background:#FFF6DA; }
 .drp-vacio { padding:22px 10px; text-align:center; font:600 14px/1.45 Poppins, sans-serif; color:var(--d-muted); }
 .drp-vacio b { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
+/* ---- Mochila clara y compacta (Edgar, 9/12): arriba los espacios que usa y el bolso; abajo la grilla de espacios (cada pila
+   de cartas iguales ocupa uno) y, al lado, lo de la carta tocada. Lo que hace el neón, el dorado y el especial se lee solo ahí. */
+.drp-mo-cab { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:12px; align-items:stretch; margin:12px 0 4px; }
+.drp-cap { display:grid; grid-template-columns:auto minmax(0, 1fr); grid-template-rows:auto auto; gap:6px 12px; align-items:center; padding:10px 14px;
+  border:2.5px solid var(--ink); border-radius:16px; background:#fff; box-shadow:3px 4px 0 var(--ink); }
+.drp-cap .dcap-ico { grid-row:1 / span 2; width:48px; height:48px; image-rendering:crisp-edges; image-rendering:pixelated; }
+.drp-cap .dcap-txt { display:grid; gap:2px; min-width:0; }
+.drp-cap .dcap-txt b { font:900 18px/1.1 Poppins, sans-serif; }
+.drp-cap .dcap-txt small { font:600 12.5px/1.3 Poppins, sans-serif; color:var(--d-muted); }
+.drp-cap .dcap-barra { grid-column:2; height:12px; border-radius:999px; border:2px solid var(--ink); background:#F2F2F2; overflow:hidden; }
+.drp-cap .dcap-barra i { display:block; height:100%; background:linear-gradient(90deg, #2FB2E8, #EA5BA6); }
+.drp-cap.llena { background:#FFEFF2; }
+.drp-cap.llena .dcap-txt small { color:#B3261E; font-weight:700; }
+.drp-cap.llena .dcap-barra i { background:#E03A3A; }
+.drp-bo { padding:10px 12px; border:2.5px solid var(--ink); border-radius:16px; background:#fff; box-shadow:3px 4px 0 var(--ink); min-width:0; }
+.drp-bo .dbo-tit { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.drp-bo .dbo-tit b { font:900 15px/1 Poppins, sans-serif; }
+.drp-bo .dbo-tit span { font:700 11.5px/1.2 Poppins, sans-serif; color:var(--d-muted); }
+.drp-bo .dbo-fila { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; align-items:center; }
+.drp-bo .dbo-sep { width:2px; align-self:stretch; background:#D5D9E6; border-radius:2px; margin:0 2px; }
+.drp-filtros { margin:12px 0 4px; }
+.drp-filtros button { font-size:13px; padding:7px 12px; }
+.drp-mo { display:grid; grid-template-columns:minmax(0, 1fr) 250px; gap:14px; align-items:start; margin-top:8px; }
+.drp-ranuras { display:grid; grid-template-columns:repeat(auto-fill, minmax(70px, 1fr)); gap:9px; padding:8px 2px 4px; }
+/* un espacio: el dibujo de la carta sobre el fondo de su zona, el borde del color de su rareza y cuántas tiene */
+.drp-ranura { --rc:var(--ink); position:relative; aspect-ratio:1; min-width:0; min-height:0; padding:0; margin:0; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; border-radius:12px;
+  border:3px solid var(--rc); background:#EEF0F7; box-shadow:2px 3px 0 var(--ink); color:var(--ink); font:inherit; cursor:pointer; touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent; transition:transform .14s ease, box-shadow .14s ease; }
+button.drp-ranura { appearance:none; }
+.drp-ranura.r-poco { --rc:var(--d-poco); } .drp-ranura.r-raro { --rc:var(--d-raro); } .drp-ranura.r-leg { --rc:var(--d-leg); }
+.drp-ranura.z-tokio { background:radial-gradient(rgba(27,45,107,.12) 1.2px, transparent 1.6px) 0 0 / 9px 9px, #E2E8FA; }
+.drp-ranura.z-feria { background:radial-gradient(rgba(234,91,166,.16) 1.2px, transparent 1.6px) 0 0 / 9px 9px, #FDE6F1; }
+.drp-ranura.z-edo { background:radial-gradient(rgba(46,158,91,.16) 1.2px, transparent 1.6px) 0 0 / 9px 9px, #E3F4E6; }
+.drp-ranura.t-receta { background:repeating-linear-gradient(0deg, transparent 0 10px, rgba(27,45,107,.08) 10px 11px), #FFFBEF; }
+.drp-ranura.t-plato { background:radial-gradient(circle at 50% 58%, #FFF4D6 0 44%, transparent 45%), #FBEFE0; }
+.drp-ranura.t-pack { background:#F4F1FA; }
+.drp-ranura img.dc-px { width:70%; height:auto; aspect-ratio:1; flex:none; object-fit:contain; image-rendering:crisp-edges; image-rendering:pixelated; pointer-events:none; }
+.drp-ranura img.dr-pack { height:86%; width:auto; flex:none; image-rendering:crisp-edges; image-rendering:pixelated; filter:drop-shadow(1px 2px 0 rgba(27,45,107,.3)); pointer-events:none; }
+.drp-ranura > img:not(.dc-px):not(.dr-pack) { width:70%; aspect-ratio:1; object-fit:cover; border-radius:50%; border:2px solid var(--ink); }
+.drp-ranura > svg { width:62%; height:auto; }
+/* el neón encendido de noche, el dorado sobre oro y el especial con el borde de colores (lo que hacen se lee al tocarlo) */
+.drp-ranura.a-neon { background:radial-gradient(circle at 50% 45%, #2A2260 0, #14122E 72%); border-color:#2FB2E8;
+  box-shadow:0 0 0 1.5px #EA5BA6, 0 0 10px 2px rgba(47,178,232,.8), 2px 3px 0 var(--ink); }
+.drp-ranura.a-neon img.dc-px { filter:drop-shadow(0 0 3px rgba(255,255,255,.55)); }
+.drp-ranura.a-dorado { background:linear-gradient(140deg,#FFF6CF 0%,#FFD95A 45%,#FFF0A8 60%,#F5B800 100%); border-color:#8A6400; box-shadow:2px 3px 0 #8A6400; }
+.drp-ranura.a-especial { border-color:transparent; box-shadow:0 0 10px 1px rgba(255,201,40,.7), 2px 3px 0 var(--ink);
+  background:linear-gradient(125deg, #FFE3EA, #FFF4C8, #E2FBE2, #DFF3FC, #EDE3FA) padding-box,
+             conic-gradient(from 0deg,#FF4D6D,#FFC928,#5CE65C,#2FB2E8,#7B3FD0,#EA5BA6,#FF4D6D) border-box; }
+.drp-ranura.a-especial img.dc-px { animation:drp-arcoiris 2.4s linear infinite; }
+.drp-ranura .dr-cant { position:absolute; right:-6px; bottom:-6px; z-index:2; font:900 11.5px/1 Poppins, sans-serif; padding:3px 6px; border-radius:999px;
+  background:var(--ink); color:#fff; border:2px solid #fff; }
+.drp-ranura .dr-nuevo { position:absolute; top:-8px; left:50%; transform:translateX(-50%); z-index:2; font:900 8.5px/1 Poppins, sans-serif; letter-spacing:.05em;
+  padding:2px 5px; border-radius:999px; background:var(--oro); color:var(--ink); border:1.5px solid var(--ink); white-space:nowrap; }
+.drp-ranura.sel { transform:translateY(-3px); box-shadow:0 0 0 3px #EA5BA6, 3px 6px 0 var(--ink); z-index:2; }
+.drp-ranura.a-neon.sel { box-shadow:0 0 0 3px #EA5BA6, 0 0 12px 3px rgba(47,178,232,.85), 3px 6px 0 var(--ink); }
+.drp-ranura:focus-visible { outline:3px solid #EA5BA6; outline-offset:3px; }
+.drp-ranura:active:not(.libre):not(.cerrada) { transform:translate(1px, 2px); }
+/* los espacios libres y los cerrados (se abren con el próximo nivel o con la Mochila más grande) */
+.drp-ranura.libre { border:2.5px dashed #B9BED0; background:rgba(255,255,255,.55); box-shadow:none; cursor:default; }
+.drp-ranura.cerrada { border:2.5px solid #CDD1DE; box-shadow:none; cursor:default; color:var(--d-muted); gap:2px;
+  background:repeating-linear-gradient(45deg, #EEF0F5 0 6px, #E5E8F0 6px 12px); }
+.drp-ranura.cerrada:empty::before { content:""; width:18px; height:18px; opacity:.5;
+  background:no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2359617E' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E"); }
+.drp-ranura.cerrada b { font:900 13px/1 Poppins, sans-serif; color:var(--ink); }
+.drp-ranura.cerrada small { font:800 10.5px/1.1 Poppins, sans-serif; }
+.drp-ranura.cerrada.mejora { background:repeating-linear-gradient(45deg, #FDEAF3 0 6px, #FADDEB 6px 12px); border-color:#F2B6D2; }
+button.drp-ranura.cerrada.mejora { cursor:pointer; border:2.5px dashed #EA5BA6; }
+button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
+.drp-mo-ley { display:flex; align-items:center; gap:6px; margin:8px 2px 0; font:600 12px/1.35 Poppins, sans-serif; color:var(--d-muted); }
+.drp-mo-ley .dl-cand { flex:none; width:14px; height:14px; border-radius:4px; background:repeating-linear-gradient(45deg, #EEF0F5 0 3px, #D9DCE6 3px 6px); border:1.5px solid #CDD1DE; }
+/* los objetos del bolso: su dibujo y los días que le quedan */
+.drp-ranura.obj { width:56px; height:56px; aspect-ratio:auto; background:#FDE6F1; }
+.drp-ranura.obj .dr-emoji { font-size:26px; line-height:1; }
+.drp-ranura.obj .dr-dias { position:absolute; right:-6px; bottom:-6px; font:900 10px/1 Poppins, sans-serif; padding:3px 5px; border-radius:999px; background:var(--ink); color:#fff;
+  border:2px solid #fff; white-space:nowrap; }
+.drp-ranura.obj.fuera { opacity:.6; border-style:dashed; background:#F4F4F7; }
+.drp-ranura.obj.libre { cursor:pointer; background:transparent; }
+.drp-ranura.obj.libre .dr-mas { font:900 24px/1 Poppins, sans-serif; color:#B9BED0; }
+.drp-ranura.obj.cerrada b { font-size:13px; }
+/* al lado: lo de la carta (o el objeto) tocado y sus botones */
+.drp-det { position:sticky; top:6px; display:grid; justify-items:center; gap:10px; padding:14px 12px; border:2.5px solid var(--ink); border-radius:16px; background:#fff;
+  box-shadow:3px 4px 0 var(--ink); text-align:center; }
+.drp-det > .drp-carta { width:118px; cursor:default; }
+.drp-det > .drp-carta.t-pack { width:100px; height:auto; aspect-ratio:3 / 4.6; }
+.drp-det .dd-txt { display:grid; gap:5px; justify-items:center; }
+.drp-det h3 { margin:0; font:900 17px/1.15 Poppins, sans-serif; }
+.drp-det .dd-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin:0; }
+.drp-det .dd-chips span { font:800 10.5px/1 Poppins, sans-serif; padding:4px 7px; border-radius:999px; background:#EEF0F7; color:var(--ink); }
+.drp-det .dd-r.r-comun { box-shadow:inset 0 0 0 1.5px #B9BED0; background:#fff; }
+.drp-det .dd-r.r-poco { background:var(--d-poco); color:#fff; } .drp-det .dd-r.r-raro { background:var(--d-raro); color:#fff; } .drp-det .dd-r.r-leg { background:var(--d-leg); color:#fff; }
+.drp-det .dd-a.a-neon { background:#0E86B8; color:#fff; box-shadow:0 0 6px #2FB2E8; }
+.drp-det .dd-a.a-dorado { background:linear-gradient(140deg,#FFF6CF,#FFD95A 50%,#F5B800); color:#4A3600; }
+.drp-det .dd-a.a-especial { background:linear-gradient(90deg,#FF4D6D,#FFC928,#2FB2E8,#7B3FD0); color:#fff; }
+.drp-det .dd-que { margin:0; font:700 13px/1.35 Poppins, sans-serif; }
+.drp-det .dd-cuantas { margin:0; font:600 12px/1.3 Poppins, sans-serif; color:var(--d-muted); }
+.drp-det .drp-acciones { position:static; transform:none; width:auto; flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:stretch; gap:8px; }
+.drp-det .drp-acciones button { font-size:15px; }
+.drp-det .drp-acciones .da-nota { max-width:none; }
+.drp-det.vacio { border-style:dashed; box-shadow:none; background:rgba(255,255,255,.6); min-height:180px; align-content:center; }
+.drp-det.vacio p { margin:0; font:600 13px/1.4 Poppins, sans-serif; color:var(--d-muted); }
+.drp-det.vacio b { color:var(--ink); }
+.drp-det.obj .dd-emoji { width:72px; height:72px; display:grid; place-items:center; font-size:40px; border-radius:16px; background:#FDE6F1; border:2.5px solid var(--ink); }
+/* el aviso del drop: lo que no cupo en la mochila */
+.drp-nombre.perdida { text-decoration:line-through; opacity:.6; }
+.drp-aviso .dv-perdida { display:block; margin-top:6px; font:800 12.5px/1.3 Poppins, sans-serif; color:#FFD1D8; }
+@media (max-width: 1180px) {
+  .drp-mo { grid-template-columns:minmax(0, 1fr) 220px; }
+  .drp-ranuras { grid-template-columns:repeat(auto-fill, minmax(62px, 1fr)); gap:8px; }
+}
+@media (max-width: 760px) {
+  .drp-mo-cab, .drp-mo { grid-template-columns:minmax(0, 1fr); }
+  .drp-det { position:static; }
+  .drp-ranuras { grid-template-columns:repeat(auto-fill, minmax(56px, 1fr)); gap:8px; }
+}
 
 /* ---- Libro de recetas */
 .drp-libro { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; margin-top:10px; }
@@ -237,7 +337,7 @@ button.drp-carta { appearance:none; }
 .vm-vidrio.filas .vm-slot { height:178px; min-height:0; grid-template-columns:minmax(0, 1fr); }   /* (una columna del ancho de la casilla: en un botón, la grilla se encogía a su contenido) */
 .vm-vidrio.filas .vm-slot.com.carta-c { height:214px; }
 .vm-vidrio.filas .vm-prod { position:relative; height:100%; min-height:0; }
-.vm-vidrio.filas .vm-slot:not(.drp):not(.com) .vm-prod img, .vm-vidrio.filas .vm-slot:not(.drp):not(.com) .vm-prod .premio-sin-foto {
+.vm-vidrio.filas .vm-slot:not(.drp):not(.com):not(.mejora) .vm-prod img, .vm-vidrio.filas .vm-slot:not(.drp):not(.com):not(.mejora) .vm-prod .premio-sin-foto {
   position:absolute; left:50%; bottom:0; transform:translateX(-50%); max-width:86%; max-height:100%; }
 /* Los ingredientes y los packs son cartas: su hueco es tan alto como el de los objetos, y la carta se mide por el alto de su espacio
    (posición absoluta) para que nunca tape el nombre ni la etiqueta */
@@ -251,6 +351,16 @@ button.drp-carta { appearance:none; }
 .vi-ico.vi-drp .drp-pack .dp-pc { display:none; }
 .cc-mini.drp-mini { width:74px; background:none; border:0; box-shadow:none; }
 .cc-mini.drp-mini .drp-carta .dc-pie { display:none; }
+/* ---- Las mejoras de la expendedora (Edgar, 9/12): la mochila y el bolso en pixel art, con cuánto agrandan */
+.vm-mejora { position:relative; display:inline-grid; place-items:center; width:84px; height:84px; }
+.vm-mejora img { width:100%; height:100%; image-rendering:crisp-edges; image-rendering:pixelated; filter:drop-shadow(2px 3px 0 rgba(0,0,0,.25)); }
+.vm-mejora b { position:absolute; right:-8px; top:-4px; font:900 14px/1 Poppins, sans-serif; padding:4px 7px; border-radius:999px; background:#EA5BA6; color:#fff;
+  border:2px solid #fff; box-shadow:0 2px 0 rgba(0,0,0,.25); }
+.vm-slot.mejora .vm-prod { display:grid; place-items:end center; }
+.vm-slot.mejora.bloq .vm-mejora { opacity:.6; }
+.vi-ico.vi-drp .vm-mejora { width:48px; height:48px; }
+.vi-ico.vi-drp .vm-mejora b { font-size:10px; padding:2px 5px; right:-7px; top:-5px; }
+.cc-mini.drp-mini .vm-mejora { width:64px; height:64px; }
 /* Con drops, la máquina conserva todo su alto y la bandeja para vender queda debajo: el panel se desliza */
 .hub-panel.tienda.con-bandeja { overflow-y:auto; overflow-x:hidden; }
 .hub-vm.con-bandeja { height:auto; }

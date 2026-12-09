@@ -1,14 +1,17 @@
 // Drops de las mesas (Edgar, 9/12; fase 1) en la tablet, con el Supabase falso y las funciones falsas de recorrido-shibu.js
 // más las de drops de aquí:
-//  d1 Mi perfil trae «Mochila» y «Libro» (antes de la Expendedora); la mochila: el bolso con 3 espacios, las cartas en pilas
-//     (×4), las cintas NEÓN, DORADO y ESPECIAL, los filtros y la venta de la semana
-//  d2 tocar una carta saca la pestaña «Vender por …» a su lado (como en Balatro; por la izquierda en la última columna);
-//     vender llama a drp_vender y la pila baja
+//  d1 Mi perfil trae «Mochila» y «Libro» (antes de la Expendedora); la mochila clara y compacta (Edgar, 9/12): «18 de 20
+//     espacios», cada pila de cartas iguales en un espacio (×4), los libres, los cerrados (+2 con el nivel 2, +4 con la
+//     Mochila más grande), el bolso con 2 objetos y su 3.er espacio cerrado (25 pts), los filtros y la venta de la semana;
+//     el neón, el dorado y el especial se ven en su espacio pero lo que hacen se lee solo al tocarlos
+//  d2 tocar un espacio muestra al lado la carta, lo que es y sus botones; vender llama a drp_vender y la pila baja
 //  d3 abrir un pack: salen tapadas, se dan vuelta una por una y la más rara queda al final
 //  d4 el libro (un recetario en pixel art): abre en el índice; las páginas que tiene (con lo que falta, el neón que tapa) y
 //     las que no («???»); las esquinas pasan la hoja y la cinta vuelve al índice; cocinar: «¡Aprendiste el Matcha latte!»
-//  d5 la expendedora de 4 filas (A comida, B objetos, C ingredientes, D packs) con 3 cada una; comprar un pack (se mantiene el
-//     botón) llama a drp_comprar; abajo la bandeja: vender con el botón o arrastrando la carta a la máquina
+//  d5 la expendedora de 5 filas (A comida, B objetos, C ingredientes, D packs, E mejoras) con 3 cada una; comprar un pack (se
+//     mantiene el botón) llama a drp_comprar; el espacio cerrado «+4» de la mochila lleva a las mejoras y la Mochila más
+//     grande se compra (drp_ampliar); abajo la bandeja: vender con el botón o arrastrando la carta a la máquina
+//  d6b si la mochila está llena, el aviso dice qué se perdió
 //  d6 el aviso del drop al cobrar: arriba, dice la mesa, no tapa ningún toque, se va solo en unos 3 segundos y se marca avisado;
 //     el legendario sale morado
 //  d7 con una mesa propia abierta: «Termina tus mesas y vuelve» en la mochila y en Jugar
@@ -48,7 +51,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   };
   var INS = { te: 'Té verde', fruta: 'Mora, parchita, limón, flor de jamaica, plátano', azucar: 'Azúcar', fideos: 'Fideos de ramen', caldo: 'Caldo de cerdo, caldo de pollo' };
   var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
-    semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [] };
+    semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [], mejoras: 2, bolsoEsp: 2, ampliar: [] };
+  D.dar = function (n) { M.puntos[1] += n; };
+  function precioMochila() { return D.mejoras < 3 ? [10, 20, 35][D.mejoras] : null; }
+  function precioBolso() { return D.bolsoEsp < 3 ? [12, 25][D.bolsoEsp - 1] : null; }
   function carta(item, acabado, extra) {
     var x = I[item];
     var c = { id: ++D.seq, item: item, tipo: x[0], nombre: x[1], rareza: x[2], zona: x[3], tercios: x[4], base: x[5] || null, icono: x[6] || item, receta: x[7] || null,
@@ -73,7 +79,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     e.drops = { activo: true, nuevos: D.nuevos.filter(function (x) { return D.avisado.indexOf(x.id) < 0; }), mochila: D.cartas.length,
                 sin_ver: D.cartas.filter(function (c) { return !c.visto; }).length, legendarios: D.legendarios };
     // (lo mismo que el bolso de drp_estado: el Gato de la suerte y el Trébol de packs)
-    e.comodines = Object.assign({}, e.comodines, { espacios: 3, ocupados: 2, activos: [
+    e.comodines = Object.assign({}, e.comodines, { espacios: D.bolsoEsp, ocupados: 2, activos: [
       { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', efecto: 'drp_suerte', dias: 2, empieza: false, ocupa: true, fuera: false },
       { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false }] });
     return e; };
@@ -82,10 +88,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       semana: { tercios: D.semana, tope: 45, cerrada: D.semana >= 45, abre: '2026-12-14' }, guardado: D.total % 3,
       ajustes: { base: 0.2, tope_suerte: 0.4, factor_plato: 1.5, tope_semana: 15 }, suerte: 1.1, efectos: { suerte: 0.1, bolsillo: false, olfato: false, trebol: true },
       cartas: D.cartas,
+      mochila: { espacios: 12 + 4 * D.mejoras, usados: 0, nivel: 1, base: 10, por_nivel: 2, mejora: 4, mejoras: D.mejoras, max_mejoras: 3, precio: precioMochila() },
       recetas: REC.map(function (r) { return { id: r[0], nombre: r[1], dish_id: r[2], valor: r[4], tiene: D.libro.indexOf(r[0]) >= 0, marcada: D.marcadas[D.marcadas.length - 1] === r[0],
         cocinadas: D.cocinadas.filter(function (x) { return x === r[0]; }).length,
         ingredientes: r[3].map(function (x) { return { item: x[0], n: x[1], nombre: (I[x[0]] || [])[1] || NOM[x[0]] || x[0], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) }; }),
-      bolso: { espacios: 3, ocupados: 2, objetos: [
+      bolso: { espacios: D.bolsoEsp, ocupados: 2, max: 3, precio: precioBolso(), objetos: [
         { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Suerte +10 %: tus mesas sueltan algo 22 de cada 100 veces en vez de 20', efecto: 'drp_suerte', dias: 2, empieza: false, fuera: false, movible: true },
         { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', texto: 'Packs: 1 de cada 15 drops en vez de 1 de cada 20', efecto: 'drp_trebol', dias: 1, empieza: false, fuera: false, movible: true }] },
       expendedora: {
@@ -130,6 +137,13 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     if (M.puntos[e.id] < precio) throw { message: 'Te faltan puntos' }; M.puntos[e.id] -= precio;
     var c = a.p_fila === 'packs' ? carta('pack-tokio') : carta('cerdo'); c.origen = 'tienda'; D.cartas.push(c);
     return { carta: c, puntos: M.puntos[e.id] }; };
+  R.drp_ampliar = function (a) { var e = quien(a); libre(); D.ampliar.push(a.p_tipo);
+    var precio = a.p_tipo === 'mochila' ? precioMochila() : precioBolso();
+    if (precio == null) throw { message: a.p_tipo === 'mochila' ? 'Tu mochila ya está al máximo' : 'Tu bolso ya tiene todos sus espacios' };
+    if (M.puntos[e.id] < precio) throw { message: 'Te faltan ' + (precio - M.puntos[e.id]) + ' puntos' };
+    M.puntos[e.id] -= precio; if (a.p_tipo === 'mochila') D.mejoras++; else D.bolsoEsp++;
+    return { tipo: a.p_tipo, pagado: precio, puntos: M.puntos[e.id], precio: a.p_tipo === 'mochila' ? precioMochila() : precioBolso(),
+             espacios: a.p_tipo === 'mochila' ? 12 + 4 * D.mejoras : D.bolsoEsp }; };
   R.drp_marcar = function (a) { quien(a); D.marcadas.push(a.p_receta); return { marcada: a.p_receta }; };
   R.drp_bolso_mover = function (a) { quien(a); D.mover.push(a); return { id: a.p_compra, fuera: !a.p_dentro, ocupados: 1, espacios: 3 }; };
   R.drp_lista = function (a) { quien(a); D.listas.push(a.p_order);
@@ -171,67 +185,86 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/Nuevo/.test(await p.textContent('#perfilLado [data-hub="mochila"]')), "la pestaña Mochila dice «Nuevo» si hay cartas sin ver");
   await seccion(p, "mochila");
   const m1 = await p.evaluate(() => {
-    const cs = [...document.querySelectorAll("#perfilBody .drp-carta")];
-    const fid = cs.find((c) => /Fideos/.test(c.textContent));
-    return { n: cs.length, fideos: fid && fid.querySelector(".dc-cant") ? fid.querySelector(".dc-cant").textContent : "",
-      cintas: [...document.querySelectorAll("#perfilBody .dc-cinta")].map((x) => x.textContent).sort().join(","),
-      bolso: document.querySelectorAll("#perfilBody .drp-obj").length, libre: document.querySelectorAll("#perfilBody .drp-obj.libre").length,
+    const rs = [...document.querySelectorAll("#perfilBody .drp-ranuras > .drp-ranura")], llenas = rs.filter((x) => x.dataset.dclave);
+    const fid = llenas.find((x) => /^Fideos/.test(x.getAttribute("aria-label"))), con = (c) => rs.filter((x) => x.classList.contains(c));
+    const pr = document.getElementById("perfilBody").getBoundingClientRect();
+    return { llenas: llenas.length, libres: con("libre").length, nivel: con("nivel").length, mejora: con("mejora").length,
+      nivelTxt: (con("nivel").find((x) => x.textContent) || {}).textContent || "", mejoraTxt: (con("mejora").find((x) => x.textContent) || {}).textContent || "",
+      fideos: fid && fid.querySelector(".dr-cant") ? fid.querySelector(".dr-cant").textContent : "",
+      acabados: llenas.map((x) => (x.className.match(/\ba-(neon|dorado|especial)\b/) || [])[1]).filter(Boolean).sort().join(","),
+      efectoEnGrilla: /tapa cualquiera|reemplaza|triple|plato ×3|legendario al azar|se vuelve/i.test(document.querySelector("#perfilBody .drp-ranuras").textContent),
+      cap: (document.querySelector("#perfilBody .drp-cap") || {}).textContent || "",
+      bolso: [...document.querySelectorAll("#perfilBody .drp-bo .drp-ranura")].map((x) => x.dataset.dobj ? "obj" : x.classList.contains("cerrada") ? "cerrada:" + x.textContent : x.classList.contains("libre") ? "libre" : "?").join(","),
       filtros: [...document.querySelectorAll("#perfilBody [data-dfiltro]")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | "),
+      det: (document.querySelector("#perfilBody .drp-det") || {}).textContent || "",
       semana: (document.querySelector("#perfilBody .drp-semana") || {}).textContent || "",
-      sale: [...document.querySelectorAll("#perfilBody .drp-carta, #perfilBody .drp-obj")].some((x) => { const r = x.getBoundingClientRect(), pr = document.getElementById("perfilBody").getBoundingClientRect(); return r.left < pr.left - 1 || r.right > pr.right + 1; }) };
+      sale: [...document.querySelectorAll("#perfilBody .drp-ranura, #perfilBody .drp-det, #perfilBody .drp-cap, #perfilBody .drp-bo")].some((x) => {
+        const r = x.getBoundingClientRect(); return r.left < pr.left - 1 || r.right > pr.right + 1; }) };
   });
-  ok(m1.fideos === "×4", "los 4 fideos van en una pila ×4 (" + m1.fideos + ")");
-  ok(m1.cintas === "DORADO,ESPECIAL,NEÓN", "las cintas NEÓN, DORADO y ESPECIAL (" + m1.cintas + ")");
-  ok(m1.bolso === 3 && m1.libre === 1, "el bolso: el Gato, el Trébol y 1 espacio libre (de 3)");
-  ok(/Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros), "los filtros con cuántas hay (" + m1.filtros + ")");
+  ok(/18 de 20 espacios/.test(m1.cap), "arriba, los espacios que usa: «18 de 20 espacios» (" + m1.cap + ")");
+  ok(m1.llenas === 18 && m1.libres === 2, "18 espacios con cartas (las iguales juntas) y 2 libres (" + m1.llenas + " y " + m1.libres + ")");
+  ok(m1.nivel === 2 && /Nivel 2/.test(m1.nivelTxt) && /15/.test(m1.nivelTxt), "2 espacios cerrados que se abren en el nivel 2 de estrellas (" + m1.nivelTxt + ")");
+  ok(m1.mejora === 4 && /\+4/.test(m1.mejoraTxt) && /35 pts/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 35 pts (" + m1.mejoraTxt + ")");
+  ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
+  ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");
+  ok(m1.bolso === "obj,obj,cerrada:+125 pts", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 25 pts (" + m1.bolso + ")");
+  ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
+    "los filtros con cuántas hay (" + m1.filtros + ")");
+  ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
   ok(/Vendiste 2 de 15 puntos/.test(m1.semana), "la venta de la semana: «Vendiste 2 de 15 puntos» (" + m1.semana.trim() + ")");
-  ok(!m1.sale, "ninguna carta ni objeto se sale del panel");
+  ok(!m1.sale, "nada de la mochila se sale del panel");
   await foto(p, "01-mochila");
-  // Los ingredientes en pixel art (Edgar, 9/12): cada carta lleva su dibujo propio de 32 × 32, sin suavizar
-  const ingPx = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta.t-ingrediente")].map((c) => {
-    const im = c.querySelector(".dc-arte img.dc-px"), r = im && im.getBoundingClientRect();
+  // Los ingredientes en pixel art (Edgar, 9/12): cada espacio lleva su dibujo propio de 32 × 32, sin suavizar
+  const ingPx = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-ranura.t-ingrediente")].map((c) => {
+    const im = c.querySelector("img.dc-px"), r = im && im.getBoundingClientRect();
     return { ok: !!im && im.complete && im.naturalWidth === 32, src: im ? im.getAttribute("src") : "", ancho: r ? Math.round(r.width) : 0,
       nitido: !!im && /pixelated|crisp-edges/.test(getComputedStyle(im).imageRendering) };
   }));
-  ok(ingPx.length > 0 && ingPx.every((x) => x.ok && x.nitido && x.ancho >= 54) && new Set(ingPx.map((x) => x.src)).size === ingPx.length,
-    "los ingredientes de la mochila son pixel art, cada uno con su dibujo (" + ingPx.length + " cartas, " + (ingPx[0] || {}).ancho + " px de ancho)");
+  ok(ingPx.length > 0 && ingPx.every((x) => x.ok && x.nitido && x.ancho >= 44) && new Set(ingPx.map((x) => x.src)).size === ingPx.length,
+    "los ingredientes de la mochila son pixel art, cada uno con su dibujo (" + ingPx.length + " espacios, " + (ingPx[0] || {}).ancho + " px de ancho)");
 
-  // ---- d2 Vender una carta con la pestaña de al lado (como en Balatro)
-  const pestana = () => p.evaluate(() => {
-    const c = document.querySelector("#perfilBody .drp-carta.sel"), a = c && c.querySelector(".drp-acciones");
-    if (!a) return null;
-    const r = a.getBoundingClientRect(), cr = c.getBoundingClientRect(), f = document.querySelector("#perfilBody .drp-filtros").getBoundingClientRect(),
-      pb = document.getElementById("perfilBody").getBoundingClientRect();
-    return { txt: a.querySelector("button").textContent, izq: a.classList.contains("izq"), lado: r.left > cr.left + cr.width / 2 ? "der" : r.right < cr.right - cr.width / 2 ? "izq" : "medio",
-      tapa: r.top < f.bottom, sale: r.left < pb.left - 1 || r.right > pb.right + 1 };
+  // ---- d2 Tocar un espacio: al lado, la carta con lo que es y sus botones
+  const tocar = (re) => p.evaluate((re) => [...document.querySelectorAll("#perfilBody .drp-ranura[data-dclave]")].find((c) => new RegExp(re).test(c.getAttribute("aria-label"))).click(), re);
+  const detalle = () => p.evaluate(() => {
+    const d = document.querySelector("#perfilBody .drp-det"), b = d && d.querySelector("[data-daccion]"), pb = document.getElementById("perfilBody").getBoundingClientRect(), r = d.getBoundingClientRect();
+    return { txt: d.textContent, boton: b ? b.textContent : "", sel: (document.querySelector("#perfilBody .drp-ranura.sel") || {}).getAttribute ? document.querySelector("#perfilBody .drp-ranura.sel").getAttribute("aria-label") : "",
+      sale: r.left < pb.left - 1 || r.right > pb.right + 1 };
   });
-  // La carta de la última columna (el azúcar): la pestaña sale por la izquierda para no salirse del panel
-  await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta")].find((c) => /Azúcar/.test(c.textContent)).click());
-  await p.waitForTimeout(300);
-  const az = await pestana();
-  ok(az && az.izq && az.lado === "izq" && !az.sale, "en la última columna la pestaña sale por la izquierda y no se sale del panel (" + JSON.stringify(az) + ")");
-  await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta")].find((c) => /Fideos/.test(c.textContent)).click());
-  await p.waitForTimeout(300);
-  const fi = await pestana();
-  ok(fi && fi.txt === "Vender por 1/3 pt" && fi.lado === "der", "al tocar los fideos sale «Vender por 1/3 pt» al lado de la carta, como en Balatro (" + (fi && fi.txt) + ")");
-  ok(fi && !fi.tapa && !fi.sale, "la pestaña no tapa los filtros ni se sale del panel");
+  // Lo que hace el neón se lee solo al tocarlo (Edgar, 9/12)
+  await tocar("^Caldo, .*neón"); await p.waitForTimeout(300);
+  const dn = await detalle();
+  ok(/Neón: al cocinar, reemplaza cualquier ingrediente que te falte/.test(dn.txt) && /NEÓN/.test(dn.txt), "al tocar el caldo neón se lee lo que hace (" + dn.txt.replace(/\s+/g, " ").slice(0, 120) + ")");
+  await foto(p, "02a-neon");
+  await tocar("^Té, .*dorado"); await p.waitForTimeout(300);
+  ok(/el plato vale el triple/.test((await detalle()).txt), "al tocar el té dorado se lee que el plato vale el triple");
+  await tocar("^Masa de taiyaki, .*especial"); await p.waitForTimeout(300);
+  const de = await detalle();
+  ok(/legendario al azar/.test(de.txt) && /Activar/.test(de.txt), "al tocar la masa especial se lee que se vuelve un legendario y sale «Activar»");
+  await tocar("^Fideos"); await p.waitForTimeout(300);
+  const fi = await detalle();
+  ok(/^Fideos/.test(fi.sel) && /Tienes 4: van juntas en 1 espacio/.test(fi.txt) && /Va en tu receta Ramen shoyu/.test(fi.txt) && fi.boton === "Vender por 1/3 pt" && !fi.sale,
+    "al tocar los fideos, al lado: «Tienes 4…», en qué receta va y «Vender por 1/3 pt» (" + fi.boton + ")");
   await foto(p, "02-vender");
-  await p.evaluate(() => document.querySelector('#perfilBody .drp-carta.sel [data-daccion="vender"]').click());
+  await p.evaluate(() => document.querySelector('#perfilBody .drp-det [data-daccion="vender"]').click());
   await p.waitForTimeout(1200);
-  const v2 = await p.evaluate(() => ({ vendidas: window.__DRP.vendidas.length, pila: ([...document.querySelectorAll("#perfilBody .drp-carta")].find((c) => /Fideos/.test(c.textContent)) || {}).textContent || "" }));
-  ok(v2.vendidas === 1 && /×3/.test(v2.pila), "vender llama a drp_vender y la pila baja a ×3");
+  const v2 = await p.evaluate(() => ({ vendidas: window.__DRP.vendidas.length,
+    pila: (([...document.querySelectorAll("#perfilBody .drp-ranura[data-dclave]")].find((c) => /^Fideos/.test(c.getAttribute("aria-label"))) || document.body).querySelector(".dr-cant") || {}).textContent || "" }));
+  ok(v2.vendidas === 1 && v2.pila === "×3", "vender llama a drp_vender y la pila baja a ×3 (" + v2.pila + ")");
 
   // ---- d3 Abrir un pack
   await p.evaluate(() => document.querySelector('#perfilBody [data-dfiltro="packs"]').click()); await p.waitForTimeout(300);
-  await p.evaluate(() => document.querySelector("#perfilBody .drp-carta.t-pack").click()); await p.waitForTimeout(250);
-  const px = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-carta.t-pack")].map((c) => {
-    const i = c.querySelector(".drp-pack img"), n = c.querySelector(".dp-nom");
-    return { src: i ? i.getAttribute("src") : "", ok: !!i && i.complete && i.naturalWidth === 60 && i.naturalHeight === 80, nom: n ? n.textContent : "", ve: !!n && n.offsetHeight > 0 };
+  const px = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-ranura.t-pack")].map((c) => {
+    const i = c.querySelector("img.dr-pack");
+    return { src: i ? i.getAttribute("src") : "", ok: !!i && i.complete && i.naturalWidth === 60 && i.naturalHeight === 80, nom: c.getAttribute("aria-label") };
   }));
-  ok(px.length === 2 && px.every((x) => x.ok && x.ve) && px.map((x) => x.nom).join(",") === "Tokio pack,Chef pack" && /assets\/drops\/pack-tokio\.png/.test(px[0].src),
-    "los packs de la mochila son pixel art (60 × 80) con su nombre abajo (" + px.map((x) => x.nom).join(", ") + ")");
+  ok(px.length === 2 && px.every((x) => x.ok) && px.map((x) => x.nom).join(",") === "Tokio pack,Chef pack" && /assets\/drops\/pack-tokio\.png/.test(px[0].src),
+    "los packs de la mochila son pixel art (60 × 80) en su espacio (" + px.map((x) => x.nom).join(", ") + ")");
+  await p.evaluate(() => document.querySelector("#perfilBody .drp-ranura.t-pack").click()); await p.waitForTimeout(250);
+  const dpk = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det"), n = d.querySelector(".dp-nom"); return { nom: n ? n.textContent : "", ve: !!n && n.offsetHeight > 0, txt: d.textContent }; });
+  ok(dpk.nom === "Tokio pack" && dpk.ve && /5 cartas de ramen, postres y bebidas/.test(dpk.txt) && !/Se abre en tu mochila/.test(dpk.txt) && /Abrir/.test(dpk.txt),
+    "al tocar el pack, al lado sale con su nombre, lo que trae y «Abrir»");
   await foto(p, "03a-packs");
-  await p.evaluate(() => document.querySelector('#perfilBody [data-daccion="abrir"]').click());
+  await p.evaluate(() => document.querySelector('#perfilBody .drp-det [data-daccion="abrir"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
   ok((await p.$$("#drpDlg .drp-carta.dorso")).length === 5, "el pack sale con sus 5 cartas tapadas");
   for (let i = 0; i < 3; i++) { await p.click("#drpDlg .drp-carta.dorso.siguiente"); await p.waitForTimeout(350); }
@@ -313,11 +346,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   const vm = await p.evaluate(() => ({ filas: [...document.querySelectorAll("#vmSlots .vm-fila-tit")].map((x) => x.firstChild.textContent.trim()).join(" | "),
     cods: [...document.querySelectorAll("#vmSlots .vm-slot")].map((s) => (s.querySelector(".vm-etiqueta b, .cc-cab b") || {}).textContent).join(","),
     bandeja: document.querySelectorAll("#drpBandeja .drp-carta").length }));
-  ok(vm.filas === "A · Comida | B · Objetos | C · Ingredientes | D · Packs", "la máquina tiene 4 filas de arriba hacia abajo (" + vm.filas + ")");
-  ok(vm.cods === "A1,A2,A3,B1,B2,B3,C1,C2,C3,D1,D2,D3", "3 ofertas por fila: A1 a D3 (" + vm.cods + ")");
+  ok(vm.filas === "A · Comida | B · Objetos | C · Ingredientes | D · Packs | E · Mejoras", "la máquina tiene 5 filas de arriba hacia abajo (" + vm.filas + ")");
+  ok(vm.cods === "A1,A2,A3,B1,B2,B3,C1,C2,C3,D1,D2,D3,E1,E2,E3", "3 casillas por fila: A1 a E3 (" + vm.cods + ")");
   ok(vm.bandeja > 5, "abajo, la bandeja con sus cartas para vender (" + vm.bandeja + " pilas)");
   const rec = await p.textContent("#vmRecibo");
-  ok(/MI BOLSO · 2 DE 3/.test(rec) && /Gato de la suerte/.test(rec) && /Trébol de packs/.test(rec), "el recibo de la máquina dice qué lleva en el bolso (" + rec.replace(/\s+/g, " ").trim() + ")");
+  ok(/MI BOLSO · 2 DE 2/.test(rec) && /Gato de la suerte/.test(rec) && /Trébol de packs/.test(rec), "el recibo de la máquina dice qué lleva en el bolso (" + rec.replace(/\s+/g, " ").trim() + ")");
   await foto(p, "06-expendedora");
   // Cada oferta, al deslizar el vidrio hasta ella, muestra su nombre y su etiqueta (código y precio) dentro del vidrio y sin que la carta las tape
   const tapadas = await p.evaluate(async () => {
@@ -353,6 +386,27 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.waitForTimeout(2600);
   const cp = await p.evaluate(() => ({ compras: JSON.stringify(window.__DRP.compras.map((x) => [x.p_fila, x.p_slot])), msg: document.getElementById("vmMsg").textContent }));
   ok(cp.compras === '[["packs",1]]' && /VA A TU MOCHILA/.test(cp.msg), "mantener el botón con el D1 compra el Special pack (drp_comprar packs 1) y va a la mochila (" + cp.msg + ")");
+  // Las mejoras (Edgar, 9/12): el espacio cerrado «+4» de la mochila lleva a la fila E; la Mochila más grande se compra igual
+  await seccion(p, "mochila");
+  await p.evaluate(() => document.querySelector('#perfilBody .drp-ranura.mejora[data-dir="mejoras"]').click()); await p.waitForTimeout(900);
+  const ir = await p.evaluate(() => { const h = document.querySelector('#vmSlots [data-fila="mejoras"]'), v = document.querySelector("#vmSlots").getBoundingClientRect(), r = h && h.getBoundingClientRect();
+    return { tab: HUB.tab, ve: !!r && r.top >= v.top - 2 && r.top < v.bottom - 40 }; });
+  ok(ir.tab === "tienda" && ir.ve, "el espacio cerrado «+4» de la mochila lleva a la expendedora, a la fila de las mejoras (" + JSON.stringify(ir) + ")");
+  const mj = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.mejora")].map((s) => s.querySelector(".vm-etiqueta").textContent + " " + s.querySelector(".vm-nombre").textContent +
+    (s.querySelector(".vm-mejora img") && s.querySelector(".vm-mejora img").naturalWidth === 32 ? " px" : "")).join(" | "));
+  ok(mj === "E135 pts Mochila más grande px | E225 pts Espacio del bolso px", "la fila E: la Mochila más grande (35 pts) y el Espacio del bolso (25 pts), en pixel art (" + mj + ")");
+  await p.evaluate(() => window.__DRP.dar(40)); await poll(p); await p.waitForTimeout(400);
+  await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /E1/.test(x.textContent)); s.scrollIntoView({ block: "center" }); s.click(); });
+  await p.waitForTimeout(300);
+  ok(/\+4 espacios en tu mochila, para siempre/.test(await p.textContent("#vmInfo")), "al elegir la Mochila más grande la tarjeta dice qué da");
+  const bb2 = await (await p.$("#vmComprar")).boundingBox();
+  await p.mouse.move(bb2.x + bb2.width / 2, bb2.y + bb2.height / 2); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
+  await p.waitForTimeout(2600);
+  const am = await p.evaluate(() => ({ ampliar: window.__DRP.ampliar.join(","), msg: document.getElementById("vmMsg").textContent,
+    e1: ([...document.querySelectorAll("#vmSlots .vm-slot.mejora")][0] || {}).textContent || "" }));
+  ok(am.ampliar === "mochila" && /TU MOCHILA AHORA TIENE 24 ESPACIOS/.test(am.msg), "mantener el botón compra la Mochila más grande (drp_ampliar) y ahora tiene 24 espacios (" + am.msg + ")");
+  ok(/Al máximo/.test(am.e1) && /MÁX/.test(am.e1), "con las 3 compradas, la Mochila más grande dice «Al máximo» (" + am.e1.replace(/\s+/g, " ").trim() + ")");
+  await foto(p, "06d-mejoras");
   // La bandeja: «Vender cartas ↓» baja hasta ella; tocar una carta saca su pestaña «Vender» entera (no la corta la fila)
   await p.evaluate(() => document.getElementById("vmIrVender").click()); await p.waitForTimeout(700);
   await p.evaluate(() => document.querySelectorAll("#drpBandeja .drp-carta")[1].click()); await p.waitForTimeout(400);
@@ -392,6 +446,12 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await poll(p); await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.getElementById("drpAviso").classList.contains("leg")), "un legendario sale en el aviso morado");
   await foto(p, "08-legendario");
+  await p.waitForTimeout(4800);
+  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8004, item: "maiz", tipo: "ingrediente", nombre: "Maíz", rareza: "comun", zona: "tokio", acabado: "", icono: "maiz", origen: "mesa", order_id: 79, mesa: "Tokio 1", perdida: true }]; });
+  await poll(p); await p.waitForTimeout(500);
+  const avp = await p.evaluate(() => { const el = document.getElementById("drpAviso"); return { txt: el.textContent, tachada: !!el.querySelector(".drp-nombre.perdida") }; });
+  ok(/Tu mochila está llena: se perdió Maíz/.test(avp.txt) && avp.tachada, "con la mochila llena, el aviso dice qué se perdió y lo muestra tachado (" + avp.txt + ")");
+  await foto(p, "08b-perdida");
   await p.waitForTimeout(4800);
 
   // ---- d7 Con una mesa propia abierta
