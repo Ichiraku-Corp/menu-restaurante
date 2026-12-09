@@ -476,13 +476,16 @@ function sembrarMesas() {
             const et = L("#vmSlots .vm-etiqueta").filter(vista), no = L("#vmSlots .vm-nombre").filter(vista);
             return { entera: v.top >= 0 && v.left >= 0 && v.bottom <= innerHeight + 0.5 && v.right <= innerWidth + 0.5, boton: ve(document.getElementById("vmComprar")),
               precios: et.filter(ve).length + "/" + et.length, nombres: no.filter(ve).length + "/" + no.length,
-              primera: L("#vmSlots .vm-slot").slice(0, 3).every((s) => [".vm-etiqueta", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); })) }; });
+              primera: L("#vmSlots .vm-slot").slice(0, 3).every((s) => [".vm-etiqueta", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); })),
+              elegido: (() => { const s = document.querySelector("#vmSlots .vm-slot.sel"); return !s || [".vm-etiqueta", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); }); })(),
+              scroll: document.getElementById("vmSlots").scrollHeight - document.getElementById("vmSlots").clientHeight }; });
           const todos = (x) => { const [a, n] = x.split("/").map(Number); return n >= 3 && a === n; };
+          // (Edgar, 9/12: la máquina entera a la vista sin deslizar; el botón MANTÉN sale en el globo de lo que se toca, al lado)
           let c1 = await maquina();
-          ok(c1.entera && c1.boton && c1.primera && todos(c1.precios) && todos(c1.nombres), "p1: " + k + ": la expendedora entra entera, con el primer estante entero, los precios y nombres a la vista sin nada encima y el botón MANTÉN visible (" + JSON.stringify(c1) + ")");
+          ok(c1.entera && c1.scroll <= 1 && c1.primera && todos(c1.precios) && todos(c1.nombres), "p1: " + k + ": la expendedora entra entera y sin deslizar, con todos los precios y nombres a la vista sin nada encima (" + JSON.stringify(c1) + ")");
           await f.click('#vmSlots .vm-slot[data-i="1"]'); await f.waitForTimeout(300);
           c1 = await maquina();
-          ok(c1.boton && c1.primera && todos(c1.precios) && await f.isEnabled("#vmComprar"), "p1: " + k + ": con el Taiyaki elegido el botón se prende y sigue a la vista, sin tapar ningún precio (" + JSON.stringify(c1) + ")");
+          ok(c1.boton && c1.elegido && await f.isEnabled("#vmComprar"), "p1: " + k + ": con el Taiyaki elegido su globo sale al lado con el botón prendido y a la vista, sin tapar su precio ni su nombre (" + JSON.stringify(c1) + ")");
         }
       });
       await f.context().close();

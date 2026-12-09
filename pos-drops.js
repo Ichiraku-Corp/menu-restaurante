@@ -347,16 +347,18 @@ function drpRanurasMas(inf) {
 function drpLeyendaHtml(inf) {
   if (inf.espacios == null) return "";
   var m = inf.m, t = [];
-  if (Number(m.por_nivel) > 0) t.push("+" + m.por_nivel + " en cada nivel de estrellas");
-  if (Number(m.mejora) > 0) t.push("+" + m.mejora + " con la Mochila más grande de la expendedora (" + (Number(m.mejoras) || 0) + " de " + (Number(m.max_mejoras) || 3) + ")");
+  if (Number(m.por_nivel) > 0) t.push("+" + m.por_nivel + " por nivel de estrellas");
+  if (Number(m.mejora) > 0) t.push("+" + m.mejora + " con la Mochila más grande (" + (Number(m.mejoras) || 0) + " de " + (Number(m.max_mejoras) || 3) + ")");
   return t.length ? '<p class="drp-mo-ley"><span class="dl-cand" aria-hidden="true"></span>Más espacios: ' + esc(t.join(" · ")) + "</p>" : "";
 }
+// El dibujo del objeto (el mismo pixel art de la expendedora) o, si no tiene, su ícono
+function drpObjIcono(o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.comodin, o.icono) : esc(o.icono || "✨"); }
 // El bolso: los objetos que hacen efecto (empieza con 1 espacio; los otros 2 se compran en la expendedora)
 function drpObjRanura(o) {
   var sel = DRP.sel === "obj:" + o.id, dias = o.empieza ? "Luego" : (Number(o.dias) || 1) + " d";
   return '<button type="button" class="drp-ranura obj' + (o.fuera ? " fuera" : "") + (sel ? " sel" : "") + '" data-dobj="' + esc(o.id) + '" aria-pressed="' + sel + '" aria-label="' +
     esc(o.nombre + (o.fuera ? ", fuera del bolso" : "") + ", " + (o.empieza ? "empieza después" : shibuS(Number(o.dias) || 1, "día", "días"))) + '">' +
-    '<span class="dr-emoji" aria-hidden="true">' + esc(o.icono || "✨") + '</span><span class="dr-dias">' + esc(dias) + "</span></button>";
+    '<span class="dr-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><span class="dr-dias">' + esc(dias) + "</span></button>";
 }
 function drpBolsoHtml() {
   var b = (DRP.est && DRP.est.bolso) || {}, objs = b.objetos || [], dentro = objs.filter(function (o) { return !o.fuera; }), fuera = objs.filter(function (o) { return o.fuera; });
@@ -409,7 +411,7 @@ function drpDetalleHtml(g) {
   if (DRP.sel && /^obj:/.test(DRP.sel)) {
     var oid = DRP.sel.slice(4), o = ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === oid; });
     if (o) {
-      return '<div class="drp-det obj" aria-live="polite"><span class="dd-emoji" aria-hidden="true">' + esc(o.icono || "✨") + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
+      return '<div class="drp-det obj" aria-live="polite"><span class="dd-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
         '<p class="dd-que">' + esc(o.texto || "") + '</p><p class="dd-cuantas">' + (o.fuera ? "Fuera del bolso: no hace efecto, pero sus días siguen contando. " : "") +
         (o.empieza ? "Empieza después." : Number(o.dias) === 1 ? "Le queda 1 día." : "Le quedan " + (Number(o.dias) || 1) + " días.") + "</p></div>" +
         (o.movible ? '<span class="drp-acciones"><button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' + (DRP.ocupada ? " disabled" : "") +
@@ -421,7 +423,10 @@ function drpDetalleHtml(g) {
   var nom = c.tipo === "receta" ? "Página: " + String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre;
   var chips = (c.tipo !== "pack" ? '<span class="dd-r r-' + r + '">' + DRP_RAREZA[r] + "</span>" : "") + (a ? '<span class="dd-a a-' + a + '">' + DRP_ACABADO[a] + "</span>" : "") +
     (DRP_ZONA[c.zona] ? '<span class="dd-z">' + esc(DRP_ZONA[c.zona]) + "</span>" : "");
-  return '<div class="drp-det" aria-live="polite">' + drpCarta(c, { n: n }) + '<div class="dd-txt"><h3>' + esc(nom) + "</h3>" + (chips ? '<p class="dd-chips">' + chips + "</p>" : "") +
+  // (la carta grande al lado de la grilla; en la franja de la Fire, su dibujo en el cuadrito de la mochila)
+  var ficha = '<span class="drp-ranura dd-ficha r-' + r + (a ? " a-" + a : "") + " t-" + esc(c.tipo || "ingrediente") + (c.zona ? " z-" + esc(c.zona) : "") + '" aria-hidden="true">' +
+    drpRanuraArte(c) + (n > 1 ? '<span class="dr-cant">×' + n + "</span>" : "") + "</span>";
+  return '<div class="drp-det" aria-live="polite">' + drpCarta(c, { n: n }) + ficha + '<div class="dd-txt"><h3>' + esc(nom) + "</h3>" + (chips ? '<p class="dd-chips">' + chips + "</p>" : "") +
     '<p class="dd-que">' + esc(drpQueHace(c)) + '</p><p class="dd-cuantas">' + (n > 1 ? "Tienes " + n + ": van juntas en 1 espacio" : "Tienes 1") +
     (c.tercios > 0 && c.tipo !== "pack" ? " · cada una vale " + drpValor(c.tercios) : "") + "</p></div>" + drpAccionesHtml(g) + "</div>";
 }
@@ -799,12 +804,14 @@ function drpJuegosBloqueados() {
 // ---- La bandeja de la expendedora: sus cartas abajo, para venderlas ahí mismo (con el botón o arrastrándolas a la máquina)
 function drpBandejaHtml() {
   if (!drpActivo()) return "";
-  if (!DRP.est) return '<div class="drp-bandeja" id="drpBandeja"><div class="drp-bandeja-cab"><b>Vender cartas</b><span>Abriendo tu mochila…</span></div></div>';
+  if (!DRP.est) return '<div class="drp-bandeja" id="drpBandeja"><div class="drp-bandeja-cab"><b>Vender cartas</b><span>Abriendo tu mochila…</span>' +
+    '<button type="button" class="drp-bandeja-x" id="drpBandejaX">Cerrar</button></div></div>';
   var vende = (DRP.est.cartas || []).filter(function (c) { return c.tercios > 0 && c.tipo !== "pack" && (c.tipo !== "receta" || c.en_libro); });
   var gs = drpGrupos(vende), s = DRP.est.semana || {};
   if (DRP.sel && !gs.some(function (g) { return g.clave === DRP.sel; })) DRP.sel = null;
   var cab = '<div class="drp-bandeja-cab"><b>Vender cartas</b><span>' + (s.cerrada ? "Semana cerrada: se vende otra vez el lunes" :
-    "Toca una carta y «Vender», o arrástrala a la máquina · vendiste " + drpValor(s.tercios || 0).replace(/ pts?$/, "") + " de " + Math.round((s.tope || 45) / 3) + " puntos esta semana") + "</span></div>";
+    "Toca una carta y «Vender», o arrástrala a la máquina · vendiste " + drpValor(s.tercios || 0).replace(/ pts?$/, "") + " de " + Math.round((s.tope || 45) / 3) + " puntos esta semana") + "</span>" +
+    '<button type="button" class="drp-bandeja-x" id="drpBandejaX">Cerrar</button></div>';
   if (drpMesasAbiertas() > 0) return '<div class="drp-bandeja" id="drpBandeja">' + cab + drpBloqueoHtml("Para vender cartas, termina tus mesas.") + "</div>";
   return '<div class="drp-bandeja" id="drpBandeja">' + cab + (gs.length ? '<div class="drp-cartas" id="drpBandejaCartas">' + gs.map(function (g) {
     var sel = DRP.sel === g.clave;
@@ -908,7 +915,7 @@ document.addEventListener("pointermove", function (ev) {
     a.moviendo = true;
     a.fant = document.createElement("div"); a.fant.className = "drp-fantasma"; a.fant.innerHTML = a.el.outerHTML.replace(/<span class="drp-acciones">[\s\S]*?<\/span><\/(button|div)>$/, "</$1>");
     (document.querySelector("dialog[open]") || document.body).appendChild(a.fant);
-    var sala = document.querySelector("#perfilBody .vm-sala"); if (sala) sala.classList.add("recibe");
+    var vid = document.querySelector("#perfilBody #vmVidrio"); if (vid) vid.classList.add("recibe");
   }
   ev.preventDefault();
   a.fant.style.left = ev.clientX + "px"; a.fant.style.top = ev.clientY + "px";
@@ -916,7 +923,8 @@ document.addEventListener("pointermove", function (ev) {
 function drpSueltaArrastre(ev) {
   var a = DRP.arrastre; if (!a || (ev && ev.pointerId !== a.id)) return;
   DRP.arrastre = null;
-  var sala = document.querySelector("#perfilBody .vm-sala");
+  // (se suelta sobre el vidrio de la máquina: la bandeja abierta tapa la parte de abajo)
+  var sala = document.querySelector("#perfilBody #vmVidrio");
   if (sala) sala.classList.remove("recibe");
   if (!a.moviendo) return;
   if (a.fant) a.fant.remove();

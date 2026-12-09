@@ -375,7 +375,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   }).join("\n")));
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /C2/.test(x.textContent)); s.scrollIntoView({ block: "center" }); });
   await p.waitForTimeout(300); await foto(p, "06c-ingredientes");
-  const maqPx = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.drp .drp-carta.t-ingrediente")].map((c) => {
+  const maqPx = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.drp .vm-ficha.t-ingrediente")].map((c) => {
     const im = c.querySelector("img.dc-px"); return !!im && im.complete && im.naturalWidth === 32 && /assets\/drops\/ing-[a-z0-9-]+\.png$/.test(im.getAttribute("src"));
   }));
   ok(maqPx.length > 0 && maqPx.every(Boolean), "los ingredientes de la máquina también son pixel art (" + maqPx.length + ")");

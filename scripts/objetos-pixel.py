@@ -1,0 +1,739 @@
+#!/usr/bin/env python3
+# Dibuja en pixel art (32 × 32) los 35 objetos de la expendedora Shibu Mart, para mostrarlos con un dibujo en vez de
+# su emoji. El mismo estilo de los ingredientes de los drops (scripts/drops-pixel.py): figuras con color y sombra, la
+# luz arriba a la izquierda, el contorno Azul Noche que pone el motor y uno o dos píxeles blancos de brillo, con los
+# colores de la marca (azul noche, rosado, celeste, dorado, naranja, crema y blanco). La diadema (1) es una tiara fina
+# y la corona (27) es la de un rey, para que no se confundan; la taza (2) lleva la cara de Shibu.
+# Sale en assets/objetos/obj-<id>.png (el id de com_catalogo), con el fondo transparente.
+# Uso: python3 scripts/objetos-pixel.py [carpeta para la vista previa]
+# Con la carpeta deja también ahí objetos.png: los 35 agrandados ×5, en 7 columnas, con «id · nombre» debajo.
+import math, os, sys
+from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pixel import Lienzo, M, TINTA  # noqa: E402
+
+RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+FUENTE = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+# ------------------------------------------------------------------ materiales
+ORO = M("#A86A00", "#DB9A00", "#FFC928", "#FFE98A", brillo="#FFFBE0")
+ROSA = M("#A8306E", "#D04C93", "#EA5BA6", "#F7A0CB", brillo="#FFE3F1")
+ROSA_C = M("#C24F8C", "#E67AB4", "#F7A8CF", "#FFD3E8", brillo="#FFFFFF")
+CELESTE = M("#1A6FA8", "#2490CC", "#2FB2E8", "#8ED6F7", brillo="#FFFFFF")
+NARANJA = M("#A8500E", "#D86E1E", "#F38C32", "#FFB870", brillo="#FFE6C8")
+BLANCO = M("#AEB9CF", "#D3DAE8", "#EEF2F8", "#FFFFFF")
+CREMA = M("#C9B89E", "#E6DAC6", "#F6EFE4", "#FFFDF8")
+PLATA = M("#7A86A2", "#A6B1C9", "#D3DAE8", "#F4F7FB", brillo="#FFFFFF")
+NOCHE = M("#13204F", "#1B2D6B", "#2A438F", "#4561B5")
+VERDE = M("#1D6E3A", "#2E9A4E", "#4CC062", "#9BE07F", brillo="#E0FFD0")
+ROJO = M("#8E1A3A", "#C42A50", "#E8466E", "#FF8AA6", brillo="#FFE0EA")
+MADERA = M("#7A4A20", "#A0682E", "#C98E4E", "#E8B878")
+PERLA = M("#B8A6C6", "#DCD0E6", "#F6F0FA", "#FFFFFF", brillo="#FFFFFF")
+CAFE = M("#5A3418", "#7A4A24", "#A06A38", "#C99158")
+TE_VERDE = M("#4E8A1E", "#6EAE2A", "#94CC44", "#C2E67A")
+FUEGO = M("#C2401A", "#E8601E", "#FF8C2A", "#FFC24A")
+FUEGO_C = M("#F08A1E", "#FFB02E", "#FFD84D", "#FFF3A8")
+GALLETA = M("#B0701C", "#DC9C38", "#F5C662", "#FFE6A0", brillo="#FFF6D8")
+CIELO = M("#6CBCE8", "#94D2F4", "#BDE6FA", "#DDF3FD")
+ESPEJO = M("#4FA6D8", "#86CCF0", "#BDE6FA", "#E8F7FE", brillo="#FFFFFF")
+LINEA = M("#A8B6D2", "#B4C0D8", "#C4CEE0", "#D2DAE8")
+
+PAL = {"k": "#1B2D6B", "w": "#FFFFFF", "l": "#A8B6D2", "L": "#C9D1E2", "y": "#FFC928", "Y": "#FFE98A", "o": "#DB9A00",
+       "p": "#EA5BA6", "P": "#F7A0CB", "q": "#FFD3E8", "s": "#2FB2E8", "S": "#8ED6F7", "n": "#F38C32", "r": "#E8466E"}
+
+# la carita de Shibu (colores de PAL_SHIBU en scripts/packs-pixel.py), estampada en la taza
+PAL_CARA = {"k": "#1B2D6B", "o": "#F2AE6A", "O": "#D98A48", "p": "#F4B4B4", "W": "#FFFFFF", "w": "#EDE6DE",
+            "K": "#16181F", "r": "#E8607A", "g": "#5A6278"}
+CARA_SHIBU = [          # con sus lentes oscuros puestos
+    ".k.........k.",
+    "kok.......kok",
+    "koOk.....kOok",
+    "kopokkkkkopok",
+    "k" + "o" * 11 + "k",
+    "kKKKKoKoKKKKk",
+    "kKgKKKKKKgKKk",
+    "koKKKoooKKKok",
+    "kWWWWWKWWWWWk",
+    ".kWWWkrkWWWk.",
+    "..kkWWWWWkk..",
+    "....kkkkk....",
+]
+
+
+# ------------------------------------------------------------------ ayudas
+def puntos(fn):
+    return [(x, y) for y in range(32) for x in range(32) if fn(x + .5, y + .5)]
+
+
+def elip(cx, cy, rx, ry):
+    return lambda px, py: ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1
+
+
+def hueco(L, fn):
+    for (x, y) in puntos(fn):
+        L.op[y][x] = -1
+
+
+def union(*figuras):
+    """Los píxeles de varias figuras juntas, para pintarlas como una sola pieza (sin raya entre ellas)."""
+    T = Lienzo(32, 32)
+    s = set()
+    for f in figuras:
+        s |= set(T.ops[f(T)]["pts"])
+    return sorted(s)
+
+
+def estrella(cx, cy, R, r=None, rot=-90):
+    r = R * 0.47 if r is None else r
+    return [(cx + (R if k % 2 == 0 else r) * math.cos(math.radians(rot + 36 * k)),
+             cy + (R if k % 2 == 0 else r) * math.sin(math.radians(rot + 36 * k))) for k in range(10)]
+
+
+def corazon(cx, cy, w, ang=0):
+    """Un corazón de ancho w con la punta hacia abajo (girado «ang» grados)."""
+    P = []
+    for k in range(48):
+        t = 2 * math.pi * k / 48
+        P.append((16 * math.sin(t) ** 3, -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))))
+    xs = [p[0] for p in P]; ys = [p[1] for p in P]
+    s = w / (max(xs) - min(xs)); my = (max(ys) + min(ys)) / 2
+    a = math.radians(ang); ca, sa = math.cos(a), math.sin(a)
+    return [(cx + (x * ca - (y - my) * sa) * s, cy + (x * sa + (y - my) * ca) * s) for (x, y) in P]
+
+
+def trebol(L, cx, cy, rho, rr, th=17, rot=45):
+    """Trébol de cuatro hojas. Cada hoja es un corazón: dos círculos (a ± th grados del centro, a rho de distancia) y la
+    punta en el centro, con su vena clara; las hojas quedan separadas para que se vea la forma."""
+    for k in range(4):
+        a = rot + 90 * k
+        c1 = (cx + rho * math.cos(math.radians(a - th)), cy + rho * math.sin(math.radians(a - th)))
+        c2 = (cx + rho * math.cos(math.radians(a + th)), cy + rho * math.sin(math.radians(a + th)))
+        ux, uy = math.cos(math.radians(a)), math.sin(math.radians(a))
+        px, py = -uy * rr * 0.9, ux * rr * 0.9
+        L.pix(union(lambda T: T.elipse(c1[0], c1[1], rr, rr, VERDE), lambda T: T.elipse(c2[0], c2[1], rr, rr, VERDE),
+                    lambda T: T.poli([(cx + ux * .3, cy + uy * .3), (c1[0] - px, c1[1] - py), (c2[0] + px, c2[1] + py)],
+                                     VERDE)),
+              VERDE, centro=(cx - 2, cy - 2), radios=(rho + rr + 3, rho + rr + 3))
+        L.linea([(cx + ux * 1.5, cy + uy * 1.5), (cx + ux * (rho - .5), cy + uy * (rho - .5))], VERDE, g=1, modo="liso",
+                sesgo=1, borde=False)
+
+
+def vapor(L, xs, y0, n=5):
+    for i, x in enumerate(xs):
+        a, b = ("l.", ".l") if i % 2 == 0 else (".l", "l.")
+        L.mapa([a if j % 2 == 0 else b for j in range(n)], x, y0 + (i % 2), PAL)
+
+
+def lapiz(L, E, T, g=3.6):
+    """Un lápiz de la goma (E) a la punta (T): goma rosada, casquillo, cuerpo dorado, madera y mina."""
+    dx, dy = T[0] - E[0], T[1] - E[1]
+    n = math.hypot(dx, dy); ux, uy = dx / n, dy / n; px, py = -uy, ux
+    P = lambda t: (E[0] + ux * t, E[1] + uy * t)  # noqa: E731
+    L.linea([P(1.2), P(3.4)], ROSA, g=g, modo="plano")
+    L.linea([P(3.4), P(5.0)], PLATA, g=g, modo="plano")
+    L.linea([P(5.0), P(n - 6.2)], ORO, g=g, modo="plano")
+    b, h = P(n - 6.4), g / 2
+    L.poli([(b[0] + px * h, b[1] + py * h), T, (b[0] - px * h, b[1] - py * h)], CREMA, modo="plano")
+    c, h2 = P(n - 2.4), h * 2.4 / 6.4
+    L.poli([(c[0] + px * h2, c[1] + py * h2), T, (c[0] - px * h2, c[1] - py * h2)], NOCHE, modo="liso")
+
+
+# ------------------------------------------------------------------ 1-6: los que suben los puntos de las misiones
+def diadema(L):
+    # tiara fina: el aro de atrás (delgado), el aro de adelante en arco, perlas en las puntas del aro, dos argollas con
+    # gemas a los lados y el corazón rosado del medio con su perla arriba; dos destellos
+    atras = [(16 + 12.4 * math.cos(math.radians(a)), 15.6 + 5.2 * math.sin(math.radians(a))) for a in range(188, 353, 6)]
+    L.linea(atras, ORO, g=1.4, modo="liso", sesgo=-1)
+    arco = [(16 + 13.4 * math.cos(math.radians(a)), 12 + 11.5 * math.sin(math.radians(a))) for a in range(162, 17, -4)]
+    L.linea(arco, ORO, g=2.4, modo="plano")
+    for s in (-1, 1):
+        L.elipse(16 + s * 11.6, 15.4, 1.4, 1.4, PERLA)
+        x = 16 + s * 7.6
+        L.elipse(x, 17.6, 2.8, 2.8, ORO)
+        L.elipse(x, 17.6, 1.5, 1.5, ROSA)
+        L.elipse(x, 13.6, 1.3, 1.3, PERLA)
+    L.poli([(14.6, 11), (16, 6.6), (17.4, 11)], ORO, modo="plano")
+    L.elipse(16, 5.8, 1.7, 1.7, PERLA)
+    L.poli(corazon(16, 15.6, 11.6), ORO, centro=(14, 13), radios=(7, 7))
+    L.poli(corazon(16, 15.4, 6.6), ROSA, centro=(15, 14), radios=(4, 4))
+    L.mapa(["w"], 14, 13, PAL)
+    L.mapa([".y.", "ywy", ".y."], 2, 6, PAL)
+    L.mapa([".y.", "ywy", ".y."], 26, 5, PAL)
+
+
+def taza(L):
+    vapor(L, (9, 13, 17), 1, n=4)
+    L.linea([(21, 14.5), (25.6, 14.5), (27.6, 17), (27.6, 21), (25.6, 23.6), (21, 23.6)], BLANCO, g=2.8)
+    L.rect(4, 9, 22, 29, BLANCO, r=3, modo="cilv")
+    L.elipse(13.5, 9.5, 9, 2.6, BLANCO, modo="liso", sesgo=1)
+    L.elipse(13.5, 9.8, 7.3, 1.6, CAFE, modo="liso")
+    L.mapa(CARA_SHIBU, 7, 15, PAL_CARA)
+    L.mapa(["w", "w"], 6, 18, PAL)
+
+
+def campana(L):
+    L.mapa(["o..", ".o.", "...", "oo."], 9, 3, PAL)
+    L.mapa(["..o", ".o.", "...", ".oo"], 20, 3, PAL)
+    L.rect(2, 24, 29, 29, NOCHE, r=2, modo="plano")
+    L.pix(puntos(lambda px, py: ((px - 16) / 11.5) ** 2 + ((py - 23.5) / 12.6) ** 2 <= 1 and py < 23), PLATA,
+          centro=(16, 23.5), radios=(11.5, 12.6))
+    L.rect(3, 21, 28, 23, PLATA, r=1, modo="cilh")
+    L.rect(15, 8, 16, 11, PLATA, modo="cilv")
+    L.elipse(15.9, 7.6, 2.8, 1.8, PLATA)
+    L.mapa(["w.", "w.", ".w"], 9, 14, PAL)
+
+
+def delantal(L):
+    # delantal de maid: el cordón rosado del cuello, el peto en forma de corazón, la cinta rosada de la cintura y la
+    # falda con volantes abajo, con la estrella dorada
+    L.mapa(["..pppppp..", ".p......p.", "p........p"], 11, 1, PAL)
+    L.pix(union(lambda T: T.poli([(7.5, 16), (24.5, 16), (28.4, 24), (3.6, 24)], BLANCO),
+                lambda T: T.elipse(16, 22.6, 12.6, 5.4, BLANCO)), BLANCO, modo="plano")
+    for k in range(9):
+        x = 4.5 + k * 2.88
+        L.elipse(x, 22.6 + 5.0 * math.sqrt(max(0, 1 - ((x - 16) / 12.6) ** 2)), 1.8, 1.8, BLANCO, borde=False,
+                 modo="plano")
+    L.poli(corazon(16, 10.2, 15.4), BLANCO, modo="plano")
+    L.rect(6, 14, 26, 17, ROSA, r=1, modo="cilh")
+    L.poli(estrella(16, 22, 5.2), ORO, centro=(15, 21), radios=(5, 5))
+    L.mapa(["w", "w"], 11, 7, PAL)
+
+
+def abanico(L):
+    cx, cy, R, r0 = 16, 23.5, 15.2, 6.4
+    a0, a1, n = 196, 344, 10
+
+    def ang(px, py):
+        return math.degrees(math.atan2(py - cy, px - cx)) % 360
+    L.pix(puntos(lambda px, py: math.hypot(px - cx, py - cy) <= r0 + .6 and a0 - 4 <= ang(px, py) <= a1 + 4),
+          MADERA, modo="liso")
+    for k in range(n):
+        b0, b1 = a0 + (a1 - a0) * k / n, a0 + (a1 - a0) * (k + 1) / n
+        L.pix(puntos(lambda px, py, b0=b0, b1=b1: r0 <= math.hypot(px - cx, py - cy) <= R and b0 <= ang(px, py) < b1),
+              ROSA if k % 2 else ROSA_C, modo="liso", borde=False)
+    L.pix(puntos(lambda px, py: R - 1.1 <= math.hypot(px - cx, py - cy) <= R and a0 <= ang(px, py) <= a1),
+          ROSA, modo="liso", sesgo=-1, borde=False)
+    for k in range(0, n + 1, 2):
+        a = math.radians(a0 + (a1 - a0) * k / n)
+        L.linea([(cx + 1.5 * math.cos(a), cy + 1.5 * math.sin(a)), (cx + r0 * math.cos(a), cy + r0 * math.sin(a))],
+                MADERA, g=1, modo="liso", sesgo=-1, borde=False)
+    for a in (222, 270, 318):
+        x, y = cx + 10.6 * math.cos(math.radians(a)), cy + 10.6 * math.sin(math.radians(a))
+        L.mapa([".w.", "wyw", ".w."], int(x) - 1, int(y) - 1, PAL)
+    L.elipse(cx, cy, 1.7, 1.7, ORO)
+
+
+def coletero(L):
+    # el coletero fruncido (doce bollitos alrededor del hueco) y un lazo rosado arriba
+    cx, cy = 16, 19
+    for k in range(12):
+        a = 2 * math.pi * k / 12 + math.pi * 0.25
+        L.elipse(cx + 8.8 * math.cos(a), cy + 7.6 * math.sin(a), 4.4, 4.0, ROSA_C if k % 2 == 0 else ROSA,
+                 centro=(cx, cy), radios=(13, 12))
+    hueco(L, elip(cx, cy, 4.0, 3.0))
+    for s in (-1, 1):
+        L.pix(union(lambda T: T.poli([(16, 8.4), (16 + s * 6.6, 3.6), (16 + s * 6.6, 12.4)], ROSA),
+                    lambda T: T.elipse(16 + s * 7, 8, 2.4, 4.2, ROSA)), ROSA, centro=(16 + s * 6, 7), radios=(6, 5))
+    L.elipse(16, 8.2, 2.1, 2.4, ROSA)
+    L.mapa(["w"], 8, 5, PAL); L.mapa(["w"], 21, 5, PAL)
+    L.mapa(["ww", "w."], 6, 15, PAL)
+
+
+# ------------------------------------------------------------------ 7-12: misiones de más y cambios
+def libreta(L):
+    L.rect(3, 5, 21, 29, BLANCO, r=1, modo="plano")
+    L.rect(3, 5, 21, 8, ROSA, modo="plano")
+    for y in (12, 15, 18, 21, 24):
+        L.rect(6, y, 18, y, LINEA, borde=False, modo="liso")
+    for x in (5, 8, 11, 14, 17):
+        L.rect(x, 2, x + 1, 6, PLATA, modo="cilv")
+    lapiz(L, (28.6, 6.4), (17.4, 28.6))
+
+
+def cuaderno(L):
+    L.rect(7, 4, 27, 29, BLANCO, r=2, modo="plano")
+    L.rect(4, 3, 25, 27, CELESTE, r=2, modo="plano")
+    L.rect(4, 3, 7, 27, CELESTE, r=1, modo="plano", sesgo=-0.3)
+    L.mapa(["l", "."] * 10 + ["l"], 26, 6, PAL)
+    L.poli([(16, 6.6), (19.2, 10.6), (20.2, 9.2), (22.4, 13.6), (22.2, 18.4), (19.6, 22), (16, 23), (12.4, 22),
+            (9.8, 18.4), (9.8, 13.8), (12, 10.2), (13, 12.6)], FUEGO, modo="liso")
+    L.poli([(16, 12.6), (18.8, 16.2), (19, 19.2), (16, 21.6), (13, 19.2), (13.4, 16.2)], FUEGO_C, modo="liso",
+           borde=False)
+    L.mapa(["w", "w"], 6, 6, PAL)
+
+
+def agenda(L):
+    L.poli([(18, 25), (21, 25), (21, 30.4), (19.5, 28.8), (18, 30.4)], CELESTE, modo="plano")
+    L.rect(7, 3, 27, 27, BLANCO, r=2, modo="plano")
+    L.rect(4, 2, 25, 26, NARANJA, r=2, modo="plano")
+    L.rect(8, 7, 21, 20, BLANCO, r=1, modo="plano")
+    L.rect(8, 7, 21, 10, ROSA, modo="plano")
+    L.mapa(["k......k", "k......k"], 10, 6, PAL)
+    for j, y in enumerate((12, 15, 18)):
+        for i, x in enumerate((10, 13, 16, 19)):
+            L.mapa(["pp", "pp"] if (i, j) == (1, 1) else ["LL", "LL"], x, y, PAL)
+    L.elipse(23, 22.5, 5.2, 5.2, ROSA)
+    L.mapa(["..ww..", "..ww..", "wwwwww", "wwwwww", "..ww..", "..ww.."], 20, 20, PAL)
+
+
+def galleta(L):
+    # la galleta doblada vista de tres cuartos: una media luna gorda, la cara de afuera clara, la de adentro más oscura
+    # y el papelito de la fortuna saliendo por la boca
+    forma = set(puntos(lambda px, py: ((px - 15) / 13) ** 2 + ((py - 16.5) / 10.5) ** 2 <= 1
+                       and ((px - 16) / 9) ** 2 + ((py - 28) / 7.4) ** 2 > 1))
+    L.pix(sorted(forma), GALLETA, centro=(11, 11), radios=(15, 11))
+    L.pix([p for p in forma if p[0] + .5 > 16.5 + (p[1] + .5 - 6) * 0.42], GALLETA, centro=(11, 11), radios=(15, 11),
+          sesgo=-0.35)
+    L.linea([(16.6, 5.8), (18.4, 11), (20.6, 16), (23.4, 19.6)], GALLETA, g=1, modo="liso", sesgo=-1.4, borde=False)
+    L.poli([(18, 20.4), (30.2, 14.6), (31, 19.8), (19.2, 25)], BLANCO, modo="plano")
+    L.mapa(["......r.r", "..rr.r...", "........."], 21, 17, PAL)
+    L.mapa(["..r.rr.", "r.r....", "......."], 21, 20, PAL)
+    L.mapa(["ww", "w."], 6, 10, PAL)
+
+
+def comandera(L):
+    P = [(6.5, 2), (25.5, 2), (25.5, 27)]
+    x = 25.5
+    for _ in range(6):
+        P += [(x - 1.58, 29.6), (x - 3.17, 27)]
+        x -= 3.17
+    L.poli(P, BLANCO, modo="plano")
+    L.rect(10, 5, 21, 6, ROSA, borde=False, modo="liso")
+    for y in (10, 13, 16):
+        L.rect(9, y, 16, y, LINEA, borde=False, modo="liso")
+        L.rect(20, y, 22, y, LINEA, borde=False, modo="liso")
+    L.mapa(["l.l.l.l.l.l.l"], 9, 19, PAL)
+    L.rect(9, 22, 13, 23, NOCHE, borde=False, modo="liso")
+    L.rect(18, 22, 22, 23, ROSA, borde=False, modo="liso")
+
+
+def carta(L):
+    L.rect(4, 4, 27, 30, MADERA, r=2, modo="plano")
+    L.rect(7, 8, 24, 27, BLANCO, modo="plano")
+    L.rect(11, 4, 20, 8, PLATA, r=1, modo="cilh")
+    L.elipse(15.5, 3.6, 3, 2.2, PLATA)
+    hueco(L, elip(15.5, 3.6, 1.3, 0.9))
+    for (y, c) in ((12, ROSA), (17, ORO), (22, CELESTE)):
+        L.elipse(10.5, y + .5, 1.9, 1.9, c)
+        L.rect(14, y, 21, y + 1, LINEA, borde=False, modo="liso")
+
+
+# ------------------------------------------------------------------ 13-15: protecciones
+def bateria(L):
+    L.rect(12, 2, 19, 5, NOCHE, r=1, modo="plano")
+    L.rect(7, 4, 24, 30, CELESTE, r=3, modo="cilv")
+    L.rect(10, 7, 21, 27, BLANCO, r=1, modo="plano")
+    for k, y in enumerate((23, 19, 15, 11)):
+        L.rect(11, y, 20, y + 2, VERDE if k < 3 else LINEA, modo="plano", borde=False)
+    L.poli([(16.6, 6.4), (21.2, 6.4), (17.4, 13.4), (21.4, 13.4), (11.8, 27.8), (14.4, 17.6), (10, 17.6)], ORO,
+           modo="plano", sesgo=0.15)
+    L.mapa(["w", "w"], 8, 7, PAL)
+
+
+def paraguas(L):
+    cx, cy, rx, ry = 16, 16.5, 14.2, 13
+    lados = [-1, -0.81, -0.31, 0.31, 0.81, 1]
+    bordes = [cx + rx * s for s in lados]
+
+    def dentro(px, py):
+        if ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 > 1 or py > cy:
+            return False
+        for k in range(5):
+            x0, x1 = bordes[k], bordes[k + 1]
+            if x0 <= px < x1:
+                t = (px - x0) / (x1 - x0)
+                return py <= cy - 2.4 * math.sin(math.pi * t) * min(1, (x1 - x0) / 7)
+        return True
+    pts = puntos(dentro)
+    for k in range(5):
+        def en_panel(x, y, k=k):
+            ny = (y + .5 - cy) / ry
+            nx = (x + .5 - cx) / (rx * math.sqrt(max(1e-6, 1 - ny * ny)))
+            return lados[k] <= nx < lados[k + 1] or (k == 4 and nx >= 1) or (k == 0 and nx < -1)
+        L.pix([p for p in pts if en_panel(*p)], ROSA if k % 2 == 0 else BLANCO, centro=(cx, cy), radios=(rx, ry))
+    L.elipse(16, 3.4, 1.4, 1.4, ORO)
+    L.rect(15, 16, 16, 27, PLATA, modo="cilv")
+    L.linea([(15.5, 26), (15.5, 27.6), (14, 29.4), (11.8, 29), (11.2, 27.4)], ROSA, g=2.2, modo="liso")
+    L.mapa(["w.", "w."], 8, 8, PAL)
+
+
+def segunda(L):
+    # medalla dorada con dos flechas blancas que dan la vuelta (otra oportunidad)
+    L.elipse(16, 16, 14, 14, ORO)
+    L.elipse(16, 16, 11.4, 11.4, CELESTE)
+    for a0, a1 in ((198, 318), (18, 138)):
+        arco = [(16 + 6.8 * math.cos(math.radians(a)), 16 + 6.8 * math.sin(math.radians(a))) for a in range(a0, a1 + 1, 5)]
+        e = math.radians(a1)
+        ex, ey = 16 + 6.8 * math.cos(e), 16 + 6.8 * math.sin(e)
+        tx, ty = -math.sin(e), math.cos(e)
+        nx, ny = math.cos(e), math.sin(e)
+        cabeza = [(ex + tx * 4.6, ey + ty * 4.6), (ex + nx * 4.2 - tx * 0.2, ey + ny * 4.2 - ty * 0.2),
+                  (ex - nx * 4.2 - tx * 0.2, ey - ny * 4.2 - ty * 0.2)]
+        L.pix(union(lambda T: T.linea(arco, BLANCO, g=2.6), lambda T: T.poli(cabeza, BLANCO)), BLANCO,
+              modo="liso", sesgo=1)
+    L.mapa(["ww", "w."], 6, 8, PAL)
+
+
+# ------------------------------------------------------------------ 16-20: juegos
+def monedero(L):
+    # monedero rosado de boquilla dorada (con sus dos bolitas) y las fichas doradas
+    L.elipse(13.5, 19.6, 11.5, 9.4, ROSA)
+    L.mapa(["P...P...P", "...P...P.", ".P...P...", "....P...P"], 7, 15, PAL)
+    arco = [(13.5 + 10.6 * math.cos(math.radians(a)), 19.6 + 8.6 * math.sin(math.radians(a))) for a in range(192, 349, 6)]
+    L.linea(arco, ORO, g=2.2, modo="plano")
+    L.elipse(12, 9.6, 1.9, 1.9, ORO)
+    L.elipse(15, 9.6, 1.9, 1.9, ORO)
+    L.elipse(26.8, 18.2, 3.6, 3.6, ORO)
+    L.elipse(26.8, 18.2, 1.9, 1.9, ORO, modo="liso", sesgo=0.6)
+    L.elipse(23.4, 24.6, 5.6, 5.6, ORO)
+    L.elipse(23.4, 24.6, 3.6, 3.6, ORO, modo="liso", sesgo=0.6)
+    L.mapa(["..o..", "ooooo", ".ooo.", ".o.o."], 21, 22, PAL)
+    L.mapa(["w.", "w."], 5, 17, PAL)
+
+
+def funda(L):
+    # una etiqueta con su cordón rosado y el trébol de cuatro hojas
+    L.poli([(6, 7.5), (10.5, 3), (21.5, 3), (26, 7.5), (26, 29), (6, 29)], CREMA, modo="plano")
+    hueco(L, elip(16, 6.2, 1.5, 1.3))
+    L.linea([(15, 5.4), (12.6, 2.2), (9.6, 1.2), (7, 2.4)], ROSA, g=1.2, modo="liso")
+    L.linea([(16.5, 19), (18, 24.5), (21, 27.6)], VERDE, g=1.6, modo="liso", sesgo=-1)
+    trebol(L, 16, 17.4, 6.4, 2.5)
+
+
+def pase(L):
+    # boleto de arcade inclinado: muescas a los lados, la línea perforada y la estrella dorada
+    ang = math.radians(-18)
+    ca, sa = math.cos(ang), math.sin(ang)
+    cx, cy, a, b = 16, 16, 12.6, 7
+
+    def uv(px, py):
+        dx, dy = px - cx, py - cy
+        return dx * ca + dy * sa, -dx * sa + dy * ca
+
+    def dentro(px, py):
+        u, v = uv(px, py)
+        return abs(u) <= a and abs(v) <= b and (abs(u) - a) ** 2 + v ** 2 > 2.7 ** 2
+
+    def xy(u, v):
+        return cx + u * ca - v * sa, cy + u * sa + v * ca
+    pts = puntos(dentro)
+    L.pix(pts, ROJO, modo="plano")
+    perf = [(x, y) for (x, y) in pts if abs(uv(x + .5, y + .5)[0] - (a - 7.4)) < 0.55 and (x + y) % 2 == 0]
+    L.pix(perf, CREMA, modo="liso", borde=False)
+    sx, sy = xy(-3, 0)
+    L.poli(estrella(sx, sy, 5.6, rot=-90 - 18), ORO, centro=(sx - 1, sy - 1), radios=(5, 5))
+    L.mapa(["w"], int(sx) - 1, int(sy) - 2, PAL)
+
+
+def omamori(L):
+    L.linea([(13.8, 6.4), (12.8, 3.2), (14.6, 1.4), (17.4, 1.4), (19.2, 3.2), (18.2, 6.4)], ORO, g=1.4, modo="liso")
+    L.poli([(7, 10), (10.5, 6.5), (21.5, 6.5), (25, 10), (25, 29), (7, 29)], ROJO, modo="plano")
+    marco = [(x, y) for (x, y) in puntos(lambda px, py: 9 < px < 23 and 11 < py < 27)
+             if x in (9, 22) or y in (11, 26)]
+    L.pix(marco, ORO, modo="liso", borde=False)
+    L.mapa(["..w.w..", ".wwwww.", "wwwywww", ".wwwww.", "..w.w.."], 13, 15, PAL)
+    L.elipse(13, 7, 2, 1.5, ORO)
+    L.elipse(19, 7, 2, 1.5, ORO)
+    L.elipse(16, 7.4, 1.6, 1.6, ORO)
+    L.mapa(["w", "w"], 9, 11, PAL)
+
+
+def espejo(L):
+    L.elipse(16, 24, 11.6, 6, ROSA)
+    L.rect(13, 15, 18, 18, ORO, r=1, modo="cilv")
+    L.elipse(16, 10.6, 11.6, 9.4, ROSA)
+    L.elipse(16, 10.6, 9, 7, ESPEJO)
+    L.mapa(["...w", "..w.", ".w..", "w..."], 10, 6, PAL)
+    L.mapa(["..w", ".w.", "w.."], 12, 10, PAL)
+    L.mapa([".p.p.", "ppppp", ".ppp.", "..p.."], 14, 22, {"p": "#FFC928"})
+
+
+# ------------------------------------------------------------------ 21-23: equipo
+def foto(L):
+    L.rect(4, 3, 27, 29, BLANCO, r=1, modo="plano")
+    L.rect(6, 5, 25, 21, CIELO, modo="cilh")
+    L.rect(6, 19, 25, 21, ROSA_C, borde=False, modo="liso")
+    gente = {"s": "#FFE0C8", "K": "#1B2D6B", "w": "#FFFFFF"}
+    for (x0, y0, pelo, ropa) in ((7, 11, "#3E3050", "#EA5BA6"), (13, 9, "#F38C32", "#FFC928"),
+                                  (19, 11, "#6A3E1E", "#2FB2E8")):
+        L.mapa([".www.", "hhhhh", "hKsKh", ".sss."] + ["ccccc"] * 7, x0, y0, {**gente, "h": pelo, "c": ropa})
+    L.mapa(["l.l..l.l.l"], 8, 24, PAL)
+    L.mapa([".p.p.", "ppppp", ".ppp.", "..p.."], 20, 23, PAL)
+
+
+def cupcake(L):
+    L.poli([(7.5, 19), (24.5, 19), (22, 29.5), (10, 29.5)], CELESTE, modo="plano")
+    L.mapa(["S...S...S...S", ".S...S...S...", "..S...S...S..", "...S...S...S.", "....S...S...S"], 9, 21, PAL)
+    L.elipse(16, 18.4, 10.4, 3.8, ROSA)
+    L.elipse(16, 14.6, 8.4, 3.6, ROSA)
+    L.elipse(16, 11, 5.8, 3.2, ROSA)
+    L.poli(corazon(16, 5.6, 8), ROJO)
+    L.mapa(["y.....s.", "...w....", ".s....y.", "......."], 10, 12, PAL)
+    L.mapa(["w", "w"], 13, 4, PAL)
+
+
+def control(L):
+    cuerpo = union(lambda T: T.rect(3, 9, 28, 20, CELESTE, r=5),
+                   lambda T: T.elipse(8.4, 21, 5.4, 7, CELESTE),
+                   lambda T: T.elipse(23.6, 21, 5.4, 7, CELESTE))
+    L.pix(cuerpo, CELESTE, centro=(15, 14), radios=(16, 12))
+    L.pix(union(lambda T: T.rect(6, 13, 12, 15, NOCHE), lambda T: T.rect(8, 11, 10, 17, NOCHE)), NOCHE, modo="plano")
+    for (x, y, c) in ((22.5, 11.6, ROSA), (25.4, 14.4, ORO), (22.5, 17.2, BLANCO), (19.6, 14.4, NARANJA)):
+        L.elipse(x, y, 1.8, 1.8, c)
+    L.rect(14, 11, 15, 11, NOCHE, borde=False, modo="liso")
+    L.rect(17, 11, 18, 11, NOCHE, borde=False, modo="liso")
+    L.mapa(["ww", "w."], 5, 11, PAL)
+
+
+# ------------------------------------------------------------------ 24-26: la máquina
+def sellos(L):
+    i = L.rect(2, 6, 29, 26, CREMA, r=2, modo="plano")
+    L.pix([(x, y) for (x, y) in L.ops[i]["pts"] if y <= 10], ROSA, modo="plano")
+    L.mapa(["w.w.w"], 4, 8, PAL)
+    for j, y in enumerate((15.5, 21.5)):
+        for k, x in enumerate((6.5, 12.5, 18.5, 24.5)):
+            if j == 1 and k >= 2:
+                L.mapa([".lll.", "l...l", "l...l", "l...l", ".lll."], int(x) - 2, int(y) - 2, PAL)
+            else:
+                L.elipse(x, y, 2.6, 2.6, ROSA)
+                L.mapa(["w.w", "www", ".w."], int(x) - 1, int(y) - 1, PAL)
+
+
+def gacha(L):
+    # cápsula inclinada: arriba rosada transparente con el premio (una estrella) adentro, abajo blanca, y el borde
+    # donde cierran las dos mitades; un destello afuera
+    cx, cy, R = 16, 16.6, 12.4
+    a = math.radians(-24)
+    ca, sa = math.cos(a), math.sin(a)
+
+    def v(px, py):
+        return -(px - cx) * sa + (py - cy) * ca
+    bola = puntos(elip(cx, cy, R, R))
+    L.pix([p for p in bola if v(p[0] + .5, p[1] + .5) < 0], ROSA_C, centro=(cx, cy), radios=(R, R))
+    L.poli(estrella(13.8, 11.4, 4.4, rot=-90 - 24), ORO, modo="liso", sesgo=1, borde=False)
+    L.pix([p for p in bola if v(p[0] + .5, p[1] + .5) >= 0], BLANCO, centro=(cx, cy), radios=(R, R))
+    L.pix(puntos(lambda px, py: abs(v(px, py)) <= 1.2 and math.hypot(px - cx, py - cy) <= R + 0.8), ROSA,
+          modo="liso")
+    L.mapa(["..ww", ".w..", "w...", "w..."], 6, 8, PAL)
+    L.mapa([".y.", "ywy", ".y."], 26, 2, PAL)
+
+
+def te(L):
+    vapor(L, (10, 14, 18), 1, n=4)
+    i = L.poli([(6.5, 9.5), (24.5, 9.5), (23.5, 27), (21.5, 29.4), (9.5, 29.4), (7.5, 27)], CREMA, modo="cilv")
+    taza = L.ops[i]["pts"]
+    L.pix([(x, y) for (x, y) in taza if 17 <= y <= 21], CELESTE, modo="cilv", centro=(15.5, 19), radios=(9, 9))
+    L.mapa(["w...w...w...w...", ".w.w.w.w.w.w.w.w"], 8, 18, PAL)
+    L.elipse(15.5, 9.6, 9, 2.6, CREMA, modo="liso", sesgo=1)
+    L.elipse(15.5, 9.9, 7.4, 1.7, TE_VERDE, modo="liso")
+    L.mapa(["w", "w", "w"], 9, 12, PAL)
+
+
+# ------------------------------------------------------------------ 27-30: lucirse
+def corona(L):
+    L.elipse(16, 15, 10, 8, ROJO)
+    L.poli([(4.5, 22), (3.2, 9.6), (10, 15.4), (16, 6.2), (22, 15.4), (28.8, 9.6), (27.5, 22)], ORO,
+           centro=(13, 11), radios=(15, 12))
+    L.rect(4, 20, 27, 27, ORO, r=1, modo="cilh")
+    L.elipse(16, 23.5, 2.6, 2.4, ROSA)
+    L.elipse(9.4, 23.5, 1.9, 1.9, CELESTE)
+    L.elipse(22.6, 23.5, 1.9, 1.9, CELESTE)
+    for (x, y) in ((3.4, 8.2), (16, 4.6), (28.6, 8.2)):
+        L.elipse(x, y, 2.1, 2.1, ORO)
+    L.mapa(["w", "w"], 6, 12, PAL)
+
+
+def marco(L):
+    L.elipse(16, 3.4, 4, 2.6, ORO)
+    L.rect(3, 4, 28, 28, ORO, r=1, modo="plano")
+    L.rect(8, 9, 23, 23, CIELO, modo="plano")
+    L.pix([(x, y) for (x, y) in puntos(elip(15.5, 23.5, 6, 4.6)) if y <= 23], ROSA_C)
+    L.elipse(15.5, 15, 3.3, 3.3, ROSA_C)
+    for (x, y) in ((4, 5), (27, 5), (4, 27), (27, 27)):
+        L.elipse(x + .5, y + .5, 2.4, 2.4, ORO)
+    L.mapa(["w", "w"], 5, 9, PAL)
+
+
+def nombre(L):
+    # gafete con la franja rosada, el nombre escrito a mano, una estrellita y el imperdible arriba
+    i = L.rect(3, 9, 28, 27, BLANCO, r=3, modo="plano")
+    L.pix([(x, y) for (x, y) in L.ops[i]["pts"] if y <= 14], ROSA, modo="plano")
+    L.mapa(["w.ww.w.ww"], 13, 11, PAL)
+    L.mapa([
+        ".k.......k........",
+        "k.k..kk..k.kk..k..",
+        "k.k.k..k.kk..k.k.k",
+        "k..k...k.k...k..k.",
+    ], 7, 18, PAL)
+    L.linea([(6.4, 9), (15.6, 9)], PLATA, g=1.4, modo="liso", sesgo=1)
+    L.elipse(5.8, 9.3, 1.7, 1.7, PLATA)
+    L.rect(15, 7, 18, 10, PLATA, r=1, modo="cilh")
+    L.mapa(["..y..", ".yYy.", "yyyyy", ".y.y."], 22, 21, PAL)
+
+
+def pin_honor(L):
+    L.poli([(10, 1.5), (22, 1.5), (22, 12.5), (16, 9.8), (10, 12.5)], ROSA, modo="plano")
+    L.rect(14, 2, 17, 10, CELESTE, borde=False, modo="liso")
+    L.poli(estrella(16, 20.2, 10.4), ORO, centro=(15, 19), radios=(10, 10))
+    L.poli(estrella(16, 20.6, 6), ROSA, centro=(15, 19), radios=(7, 7))
+    L.mapa(["w", "w"], 13, 18, PAL)
+
+
+# ------------------------------------------------------------------ 31-35: suerte y extras
+def reloj(L):
+    L.elipse_r(7.6, 7, 4.4, 3.2, -42, ORO)
+    L.elipse_r(25.4, 7, 4.4, 3.2, 42, ORO)
+    L.rect(16, 3, 17, 6, PLATA, modo="cilv")
+    L.linea([(10, 25.5), (7.5, 29.4)], NOCHE, g=2.2, modo="liso", sesgo=1)
+    L.linea([(23, 25.5), (25.5, 29.4)], NOCHE, g=2.2, modo="liso", sesgo=1)
+    L.elipse(16.5, 17.5, 11.6, 11.6, ROSA)
+    L.elipse(16.5, 17.5, 8.6, 8.6, BLANCO)
+    L.mapa(["k", "k", "k", "k", "k", "k", "k"], 16, 11, PAL)
+    L.mapa(["kkkk"], 17, 17, PAL)
+    L.mapa(["l"], 16, 9, PAL); L.mapa(["l"], 24, 17, PAL); L.mapa(["l"], 16, 25, PAL); L.mapa(["l"], 8, 17, PAL)
+    L.mapa(["p"], 16, 17, PAL)
+    L.mapa(["ww", "w."], 7, 11, PAL)
+
+
+def maneki(L):
+    L.poli([(4.6, 8), (6.2, 1.4), (11.6, 4.6)], BLANCO, modo="plano")
+    L.poli([(17.4, 4.6), (22.8, 1.4), (24.4, 8)], BLANCO, modo="plano")
+    L.elipse(14.5, 23, 9.6, 7.4, BLANCO)
+    L.linea([(20.5, 20), (25.4, 11)], BLANCO, g=4.6)
+    L.elipse(25.8, 9.6, 3.4, 3.6, BLANCO)
+    i = L.elipse(14.5, 11.5, 10, 8.2, BLANCO)
+    cabeza = set(L.ops[i]["pts"])
+    L.pix([p for p in puntos(elip(9, 6.4, 3.6, 2.8)) if p in cabeza], NARANJA, borde=False, modo="liso")
+    L.linea([(6.4, 18.4), (14.5, 20.6), (22.6, 18.4)], ROJO, g=2.4, modo="liso")
+    L.elipse(14.5, 21.6, 2, 2, ORO)
+    L.elipse(9.6, 25.4, 3.2, 3.8, ORO)
+    L.elipse(11.6, 22.8, 2.4, 2, BLANCO)
+    L.mapa([".k.", "k.k"], 10, 10, PAL)
+    L.mapa([".k.", "k.k"], 16, 10, PAL)
+    L.mapa(["p.......p"], 10, 13, PAL)
+    L.mapa(["..p..", "k.k.k", ".k.k."], 12, 12, PAL)
+    L.mapa(["p", "p"], 7, 4, PAL); L.mapa(["p", "p"], 21, 4, PAL)
+    L.mapa(["pp", "pp"], 25, 9, PAL)
+    L.mapa(["o", "o", "o"], 9, 24, PAL)
+
+
+def bolsillo(L):
+    # un bolsito celeste con cierre (y su jalador dorado) y un «+» dorado grande al frente
+    L.rect(3, 9, 28, 27, CELESTE, r=6)
+    L.mapa(["kLkLkLkLkLkLkLkLkLkL"], 6, 11, PAL)
+    L.rect(24, 11, 27, 17, ORO, r=1, modo="plano")
+    hueco(L, lambda px, py: 25 < px < 26.8 and 13 < py < 15)
+    L.pix(union(lambda T: T.rect(10, 17, 21, 20, ORO, r=1), lambda T: T.rect(14, 13, 17, 24, ORO, r=1)), ORO,
+          modo="plano")
+    L.mapa(["w", "w"], 15, 14, PAL)
+    L.mapa(["ww", "w."], 6, 14, PAL)
+
+
+def olfato(L):
+    # el gorro de chef y dos hilos de aroma (rosado y naranja) que suben enroscados
+    L.rect(4, 19, 19, 27, BLANCO, r=1, modo="cilv")
+    L.elipse(7, 14, 4.8, 4.6, BLANCO)
+    L.elipse(16, 14, 4.8, 4.6, BLANCO)
+    L.elipse(11.5, 10, 6.2, 5.8, BLANCO)
+    L.rect(4, 19, 19, 20, ROSA, modo="cilh")
+    L.mapa(["l...l...l", "l...l...l", "l...l...l", "l...l...l", "l...l...l"], 7, 22, PAL)
+    L.mapa([".pp..", "p..p.", "p.pp.", ".p...", "..p..", "...p.", "...p.", "..p..", ".p...", ".p...", "..p..",
+            "...p.", "...p.", "..p.."], 21, 6, PAL)
+    L.mapa([".nn..", "n..n.", "n.nn.", ".n...", "..n..", "...n.", "...n.", "..n..", ".n...", ".n...", "..n..",
+            "...n."], 26, 11, PAL)
+    L.mapa(["w.", "w."], 6, 11, PAL)
+
+
+def trebol_packs(L):
+    # un sobre de cartas rosado, sellado con bordes dentados, con un trébol grande al frente
+    P = [(6, 4)]
+    for x in range(6, 27):
+        P.append((x + 0.5, 2.2 if x % 2 == 0 else 3.6))
+    P += [(26, 4), (26, 28)]
+    for x in range(26, 5, -1):
+        P.append((x - 0.5, 29.8 if x % 2 == 0 else 28.4))
+    P += [(6, 28)]
+    i = L.poli(P, ROSA, modo="cilv")
+    L.pix([(x, y) for (x, y) in L.ops[i]["pts"] if y <= 5 or y >= 27], ROSA, modo="cilv", sesgo=-0.25)
+    L.mapa(["q.q.q.q.q.q.q.q.q.q"], 7, 6, PAL)
+    L.linea([(16.5, 17), (18, 21.5), (20.5, 24)], VERDE, g=1.6, modo="liso", sesgo=-1)
+    trebol(L, 16, 15.4, 5.2, 2.1, th=16)
+    L.mapa(["w", "w", ".", "w"], 8, 9, PAL)
+
+
+# ------------------------------------------------------------------ catálogo
+OBJETOS = {
+    1: ("Diadema dorada", diadema), 2: ("Taza de Shibu", taza), 3: ("Campana de cocina", campana),
+    4: ("Delantal estrella", delantal), 5: ("Abanico de fin de semana", abanico), 6: ("Coletero rosa", coletero),
+    7: ("Libreta de pedidos", libreta), 8: ("Cuaderno de retos", cuaderno), 9: ("Agenda de mañana", agenda),
+    10: ("Galleta de la fortuna", galleta), 11: ("Comandera nueva", comandera), 12: ("Carta del menú", carta),
+    13: ("Batería portátil", bateria), 14: ("Paraguas", paraguas), 15: ("Segunda oportunidad", segunda),
+    16: ("Monedero de fichas", monedero), 17: ("Funda con trébol", funda), 18: ("Pase de arcade", pase),
+    19: ("Omamori de la suerte", omamori), 20: ("Espejito de bolsillo", espejo), 21: ("Foto de equipo", foto),
+    22: ("Cupcake para una amiga", cupcake), 23: ("Control de consola", control), 24: ("Tarjeta de sellos", sellos),
+    25: ("Cápsula gachapón", gacha), 26: ("Té de la tarde", te), 27: ("Corona en Tops", corona),
+    28: ("Marco dorado", marco), 29: ("Ya no eres novata", nombre), 30: ("Pin de honor", pin_honor),
+    31: ("Reloj de la hora feliz", reloj), 32: ("Gato de la suerte", maneki), 33: ("Bolsillo extra", bolsillo),
+    34: ("Olfato de chef", olfato), 35: ("Trébol de packs", trebol_packs),
+}
+
+
+def imagen(i):
+    L = Lienzo(32, 32)
+    OBJETOS[i][1](L)
+    col, _ = L.pintar()
+    im = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    for y in range(32):
+        for x in range(32):
+            if col[y][x] is not None:
+                im.putpixel((x, y), col[y][x] + (255,))
+    return im
+
+
+def _lineas(d, texto, f, ancho):
+    """Parte «texto» en renglones que quepan en «ancho» píxeles."""
+    renglones, actual = [], ""
+    for p in texto.split(" "):
+        prueba = (actual + " " + p).strip()
+        if actual and d.textlength(prueba, font=f) > ancho:
+            renglones.append(actual); actual = p
+        else:
+            actual = prueba
+    return renglones + [actual]
+
+
+def hoja(ims, carpeta):
+    E, COLS = 5, 7
+    f = ImageFont.truetype(FUENTE, 13)
+    CW, TAM = 32 * E + 44, 32 * E
+    medir = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    textos = {i: _lineas(medir, f"{i} · {OBJETOS[i][0]}", f, CW - 10) for i in ims}
+    alto_txt = max(len(t) for t in textos.values()) * 16
+    CH = TAM + 12 + alto_txt + 14
+    filas = (len(ims) + COLS - 1) // COLS
+    im = Image.new("RGB", (COLS * CW + 16, filas * CH + 16), (250, 246, 240))
+    d = ImageDraw.Draw(im)
+    for n, (i, ic) in enumerate(ims.items()):
+        x0, y0 = 8 + (n % COLS) * CW, 8 + (n // COLS) * CH
+        g = ic.resize((TAM, TAM), Image.NEAREST)
+        im.paste(g, (x0 + (CW - TAM) // 2, y0 + 6), g)
+        for k, t in enumerate(textos[i]):
+            d.text((x0 + CW // 2, y0 + TAM + 12 + k * 16), t, fill=TINTA, font=f, anchor="mt")
+    im.save(os.path.join(carpeta, "objetos.png"))
+
+
+def main():
+    dest = os.path.join(RAIZ, "assets", "objetos")
+    os.makedirs(dest, exist_ok=True)
+    ims = {i: imagen(i) for i in OBJETOS}
+    for i, im in ims.items():
+        im.save(os.path.join(dest, f"obj-{i}.png"), optimize=True)
+    if len(sys.argv) > 1:
+        os.makedirs(sys.argv[1], exist_ok=True)
+        hoja(ims, sys.argv[1])
+    print(len(ims), "objetos")
+
+
+if __name__ == "__main__":
+    main()

@@ -191,10 +191,10 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   ok((await p.$$eval("#perfilBody .mis-card .mis-com",l=>l.map(x=>x.textContent))).every(x=>x==="×3"),"E10: con la Taza y la Diadema cada misión dice ×3 (lo que manda la base)");
   await p.evaluate(()=>{VM.modo="comodines";document.querySelector('#perfilLado [data-hub="tienda"]').click();});await p.waitForTimeout(600);
   await foto(p,"E10");
-  const info=await texto(p,"#vmInfo");
-  ok(/Juntas, una misión vale como máximo ×3\./.test(info),"E10: al entrar a las cartas, la máquina dice que juntas una misión vale como máximo ×3 («"+info+"»)");
-  // Al elegir una, el botón MANTÉN sigue a la vista en la Fire (la explicación no crece)
+  // (Edgar, 9/12: la explicación sale al tocar: el globo de cada objeto dice el tope ×3, y el botón MANTÉN se ve en la Fire)
   await carta(p,3);await p.waitForTimeout(300);
+  const info=await texto(p,"#vmInfo");
+  ok(/Juntas, una misión vale como máximo ×3\./.test(info),"E10: al tocar un objeto, su globo dice que juntas una misión vale como máximo ×3 («"+info+"»)");
   const boton=await p.evaluate(()=>{const r=document.getElementById("vmComprar").getBoundingClientRect(),c=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return r.bottom<=innerHeight&&!!c&&(c.id==="vmComprar"||!!c.closest("#vmComprar"));});
   ok(boton,"E10: con la Campana elegida, el botón MANTÉN se ve entero");

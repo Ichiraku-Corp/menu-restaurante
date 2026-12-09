@@ -430,3 +430,152 @@ button.vm-slot:active { transform:scale(.98); }
   .vm-marca b { font-size:19px; }
   .vm-marca small { display:none; }
 }
+
+/* ---- La máquina entera a la vista, sin deslizar (Edgar, 9/12: «que se vea todo sin necesidad de scroll… cada efecto se
+   explica al presionar, así ahorramos el espacio de la derecha»). Sin el panel de la derecha: cada fila de la máquina es una
+   columna con sus 3 casillas; lo elegido se explica en un globo a su lado (con el botón MANTÉN); abajo, el tablero con Shibu,
+   la pantalla, la bandeja del premio, el recibo y «Vender cartas». En el teléfono de pie vuelve a deslizarse (no cabe). */
+.vm-sala.v2 { height:100%; padding:10px 12px 14px; overflow:hidden; place-items:stretch; grid-template-rows:minmax(0, 1fr); }
+.vm-sala.v2::after { display:none; }
+.vm-sala.v2 .vm { width:100%; max-width:1200px; height:100%; justify-self:center; grid-template-rows:auto minmax(0, 1fr) auto; gap:8px; padding:8px 10px 10px;
+  border-radius:24px; box-shadow:6px 8px 0 var(--ink), inset 0 5px 0 rgba(255,255,255,.35), inset 0 -10px 0 rgba(0,0,0,.12); }
+.vm-sala.v2 .vm::before, .vm-sala.v2 .vm-patas { display:none; }
+.vm-sala.v2 .vm-letrero { height:40px; border-radius:14px; }
+.vm-sala.v2 .vm-marca b { font-size:22px; }
+.vm-sala.v2 .vm-marca small { display:none; }
+.vm-sala.v2 .vm-focos { inset:3px 10px; }
+.vm-sala.v2 .vm-cuerpo { position:relative; display:block; min-height:0; }
+.vm-sala.v2 .vm-vidrio { height:100%; padding:8px 8px 6px; grid-template-rows:minmax(0, 1fr); }
+.vm-sala.v2 .vm-vidrio.filas .vm-estantes { height:100%; max-height:none; overflow:visible; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr);
+  grid-template-columns:none; grid-template-rows:minmax(0, 1fr); grid-auto-rows:auto; gap:0 8px; padding:0; }
+.vm-sala.v2 .vm-col { min-width:0; min-height:0; display:grid; grid-template-rows:auto repeat(3, minmax(0, 1fr)); gap:6px; }
+.vm-sala.v2 .vm-fila-tit, .vm-sala.v2 .vm-col-tit { margin:0; padding:1px 2px 0; color:#fff; font:900 11px/1.25 "Poppins", sans-serif; letter-spacing:.12em; text-transform:uppercase;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
+.vm-sala.v2 .vm-col-tit { opacity:.75; }
+.vm-sala.v2 .vm-fila-tit small { display:none; }
+.vm-sala.v2 .vm-vidrio.filas .vm-slot { height:auto; min-height:0; scroll-margin:0; padding-top:4px; }
+.vm-sala.v2 .vm-vidrio.filas .vm-slot.com.carta-c, .vm-sala.v2 .vm-vidrio.filas .vm-slot.drp { height:auto; }
+.vm-sala.v2 .vm-col { gap:4px; }
+.vm-sala.v2 .vm-espiral { height:8px; margin-top:-1px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
+.vm-sala.v2 .vm-nombre { margin-top:2px; font-size:11px; line-height:1.2; }
+.vm-sala.v2 .vm-etiqueta { padding:2px 0 3px; margin-top:2px; border-top-width:1px; border-bottom-width:2px; }
+.vm-sala.v2 .vm-etiqueta b, .vm-sala.v2 .vm-etiqueta span { font-size:10.5px; line-height:1.15; padding:1px 5px; border-width:1.5px; }
+/* el ingrediente, en su cuadrito como en la mochila; el pack y la mejora, a la altura de su casilla */
+.vm-sala.v2 .vm-vidrio.filas .vm-slot.drp .vm-prod > .vm-ficha { position:absolute; left:50%; bottom:2px; transform:translateX(-50%); height:calc(100% - 4px); width:auto;
+  max-width:80%; aspect-ratio:1; box-shadow:2px 3px 0 rgba(0,0,0,.35); cursor:inherit; }
+.vm-sala.v2 .vm-slot.drp.falta .vm-ficha, .vm-sala.v2 .vm-slot.drp.bloq .vm-ficha { filter:grayscale(.6) brightness(.85); }
+.vm-sala.v2 .vm-slot.mejora .vm-prod { position:relative; }
+.vm-sala.v2 .vm-slot.mejora .vm-prod .vm-mejora { position:absolute; left:50%; bottom:0; transform:translateX(-50%); width:auto; height:100%; max-height:76px; aspect-ratio:1; }
+.vm-sala.v2 .vm-slot.mejora .vm-mejora b { font-size:11px; padding:2px 6px; right:-12px; top:0; }
+.vm-sala.v2 .vm-bloq { font-size:10.5px; padding:2px 7px; }
+.vm-sala.v2 .vm-quedan, .vm-sala.v2 .vm-cinta-premium { top:2px; font-size:9.5px; }
+/* los objetos: la carta con su código y precio, el dibujo y el nombre (lo que hacen sale al tocarlos) */
+.vm-sala.v2 .vm-slot.carta-c { grid-template-rows:auto minmax(0, 1fr) auto; }
+.vm-sala.v2 .carta-c .cc-texto { display:none; }
+.vm-sala.v2 .carta-c .cc-cab { padding:3px 7px; font-size:11px; }
+.vm-sala.v2 .carta-c .cc-arte { width:calc(100% - 10px); height:auto; min-height:0; aspect-ratio:auto; margin:5px 5px 0; align-self:stretch; }
+.vm-sala.v2 .carta-c .vm-nombre { margin:4px 6px 6px; font-size:12px; -webkit-line-clamp:2; }
+.vm-sala.v2 .cc-arte i { font-size:34px; }
+/* el globo de la explicación: al lado de la casilla, con el botón MANTÉN */
+.vm-pop { position:absolute; z-index:8; width:min(272px, 90%); max-height:calc(100% - 8px); display:flex; flex-direction:column; gap:8px; padding:12px;
+  border:3px solid var(--ink); border-radius:18px; background:#fff; color:var(--ink); box-shadow:6px 7px 0 rgba(14,24,64,.55); animation:vmPop .22s cubic-bezier(.34,1.56,.64,1) both; }
+/* si no cabe (pantallas bajas, o mientras elige a quién): la explicación y las opciones se deslizan adentro y el botón siempre se ve */
+.vm-pop > .vm-info { flex:0 1 auto; min-height:44px; overflow:auto; }
+.vm-pop > .vm-elige { flex:1 1 auto; min-height:76px; display:flex; flex-direction:column; overflow:hidden; }
+.vm-pop > .vm-elige[hidden] { display:none; }
+.vm-pop > .vm-boton-caja { flex:none; }
+.vm-pop[hidden] { display:none; }
+@keyframes vmPop { from { transform:scale(.85); opacity:0; } }
+.vm-pop .vm-info { padding:0 26px 0 0; border:0; border-radius:0; background:none; font-size:13px; }
+.vm-pop .vi-estado { margin-top:6px !important; }
+.vm-pop .vm-elige { padding:7px 8px; }
+.vm-pop .vm-elige .vm-ops { min-height:0; max-height:none; overflow-y:auto; }
+.vm-pop-x { position:absolute; top:6px; right:6px; z-index:1; width:30px; height:30px; min-height:0; padding:0; display:grid; place-items:center; border:2px solid var(--ink);
+  border-radius:50%; background:#fff; color:var(--ink); font:900 18px/1 "Poppins", sans-serif; cursor:pointer; }
+.vm-pop .vm-boton-caja { padding:0; display:block; }
+.vm-pop .vm-comprar { position:relative; width:100%; height:54px; overflow:hidden; border-radius:16px; box-shadow:0 5px 0 var(--ink), inset 0 -5px 0 rgba(0,0,0,.16);
+  background:linear-gradient(#FF8CC4, #EA5BA6 60%, #C9408A); }
+.vm-pop .vm-comprar:disabled { box-shadow:0 5px 0 #7D87A3; background:linear-gradient(#E6EAF2, #B9C1D2); }
+.vm-pop .vm-comprar.cargando { transform:translateY(3px); box-shadow:0 2px 0 var(--ink), inset 0 -4px 0 rgba(0,0,0,.16); }
+.vm-carga { position:absolute; inset:0; transform:scaleX(0); transform-origin:left center; background:linear-gradient(90deg, #FFE066, #FFC928); }
+.vm-comprar.cargando .vm-carga { transform:scaleX(1); transition:transform 1.2s linear; }
+.vm-pop .vm-comprar-txt { display:flex; align-items:baseline; justify-content:center; gap:7px; }
+.vm-pop .vm-comprar-txt b { font-size:19px; }
+.vm-pop .vm-comprar-txt small { font-size:12px; }
+.vm-pop .vm-comprar.cargando .vm-comprar-txt { color:var(--ink); }
+/* el tablero: Shibu, la pantalla, la bandeja donde cae lo comprado, el recibo y «Vender cartas» */
+.vm-tablero { position:relative; height:64px; display:grid; grid-template-columns:auto minmax(0, 1.35fr) minmax(96px, .8fr) auto; gap:10px; align-items:stretch; }
+.vm-tablero .vm-shibu { position:relative; min-height:0; display:flex; align-items:center; }
+.vm-tablero .vm-shibu .shibu-cara.media { width:52px; height:52px; }
+.vm-tablero .vm-globo { position:absolute; left:44px; bottom:calc(100% + 6px); z-index:9; width:max-content; max-width:min(360px, 60vw); flex:none; box-shadow:3px 4px 0 rgba(14,24,64,.45); }
+.vm-tablero .vm-globo[hidden] { display:none; }
+.vm-tablero .vm-lcd { min-width:0; padding:5px 10px 6px; display:flex; flex-direction:column; justify-content:center; }
+.vm-tablero .lcd-fila b { font-size:19px; }
+.vm-tablero .lcd-msg { min-height:0; margin-top:1px; font-size:10.5px; line-height:1.3; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.vm-tablero .vm-bandeja { position:relative; height:auto; display:block; min-width:0; }
+.vm-tablero .vm-hueco { width:100%; height:100%; border-radius:14px; }
+.vm-tablero .vm-hueco-txt { font-size:9.5px; letter-spacing:.14em; }
+.vm-tablero .vm-tapa { top:4px; left:6px; width:calc(100% - 12px); height:24px; }
+.vm-tablero .vm-premio { width:48px; height:44px; margin-left:-24px; bottom:4px; }
+.vm-tablero .vm-premio .vm-capsula { width:42px; height:42px; }
+.vm-tablero .vm-premio .vm-capsula i { font-size:20px; }
+.vm-tablero .cc-mini { width:40px; height:46px; }
+.vm-acc { display:flex; flex-direction:column; justify-content:center; gap:5px; }
+.vm-acc-b { min-height:0; height:29px; padding:0 12px; border:2.5px solid var(--ink); border-radius:10px; background:#fff; color:var(--ink); font:800 12.5px/1 "Poppins", sans-serif;
+  box-shadow:2px 2px 0 var(--ink); cursor:pointer; white-space:nowrap; }
+.vm-acc-b[aria-expanded="true"] { background:#FFE066; }
+.vm-acc-b.rosa { background:#EA5BA6; color:#fff; }
+.vm-acc-b.rosa[aria-expanded="true"] { background:#C9408A; }
+.vm-acc-b:active { transform:translate(1px, 1px); box-shadow:1px 1px 0 var(--ink); }
+.vm-tablero .vm-recibo { grid-area:auto; position:absolute; right:0; bottom:calc(100% + 8px); z-index:9; width:min(300px, 80vw); max-height:min(320px, 60vh); overflow:auto;
+  box-shadow:4px 5px 0 rgba(14,24,64,.45); }
+.vm-tablero .vm-recibo[hidden] { display:none; }
+/* la bandeja de las cartas para vender sube sobre la parte de abajo del vidrio (el tablero queda a la vista) */
+.vm-sala.v2 > .drp-bandeja-caja { position:absolute; left:22px; right:22px; bottom:96px; z-index:10; animation:vmSube .25s ease-out both; }
+.vm-sala.v2 > .drp-bandeja-caja[hidden] { display:none; }
+@keyframes vmSube { from { transform:translateY(24px); opacity:0; } }
+.vm-sala.v2 > .drp-bandeja-caja .drp-bandeja { margin:0; max-width:none; box-shadow:0 -6px 0 rgba(14,24,64,.25), 4px 5px 0 var(--ink); }
+.drp-bandeja-x { min-height:0; margin-left:auto; padding:6px 12px; border:2.5px solid var(--ink); border-radius:10px; background:#fff; color:var(--ink); font:800 13px/1 "Poppins", sans-serif; cursor:pointer; }
+.vm-vidrio.recibe { outline:4px dashed #FFE066; outline-offset:-6px; }
+/* en las pantallas bajas (teléfono acostado) el letrero se va y el tablero se achica */
+@media (max-height: 480px) and (min-width: 600px) {
+  .vm-sala.v2 .vm-letrero { display:none; }
+  .vm-sala.v2 .vm { grid-template-rows:minmax(0, 1fr) auto; }
+  .vm-tablero { height:52px; }
+  .vm-tablero .vm-shibu .shibu-cara.media { width:42px; height:42px; }
+  .vm-sala.v2 > .drp-bandeja-caja { bottom:80px; }
+}
+/* la tablet y el escritorio grandes: más aire */
+@media (min-width: 1200px) and (min-height: 760px) {
+  .vm-sala.v2 .vm-letrero { height:52px; }
+  .vm-sala.v2 .vm-marca b { font-size:28px; }
+  .vm-sala.v2 .vm-fila-tit, .vm-sala.v2 .vm-col-tit { font-size:12px; }
+  .vm-sala.v2 .vm-nombre { font-size:12.5px; }
+  .vm-tablero { height:70px; }
+}
+/* el teléfono de pie: no caben las 5 columnas; cada fila vuelve a ser un estante de 3 y la máquina se desliza; el globo es
+   una hoja pegada abajo */
+@media (max-width: 599px) {
+  .vm-sala.v2 { height:auto; overflow:visible; padding:10px 8px 18px; }
+  .vm-sala.v2 .vm { height:auto; padding:8px; }
+  .vm-sala.v2 .vm-vidrio { height:auto; }
+  .vm-sala.v2 .vm-vidrio.filas .vm-estantes { grid-auto-flow:row; grid-template-columns:minmax(0, 1fr); grid-template-rows:none; height:auto; gap:10px; }
+  .vm-sala.v2 .vm-col { grid-template-columns:repeat(3, minmax(0, 1fr)); grid-template-rows:auto; gap:6px; }
+  .vm-sala.v2 .vm-fila-tit, .vm-sala.v2 .vm-col-tit { grid-column:1 / -1; text-align:left; }
+  .vm-sala.v2 .vm-vidrio.filas .vm-slot { height:150px; }
+  .vm-sala.v2 .vm-vidrio.filas .vm-slot.com.carta-c, .vm-sala.v2 .vm-vidrio.filas .vm-slot.drp { height:170px; }
+  .vm-pop { position:fixed; left:8px; right:8px; bottom:8px; top:auto; width:auto; z-index:30; max-height:70vh; }
+  .vm-tablero { position:sticky; bottom:0; z-index:6; height:auto; min-height:64px; grid-template-columns:auto minmax(0, 1fr) auto; padding:4px 0 2px; }
+  .vm-tablero .vm-bandeja { display:none; }
+  .vm-sala.v2 > .drp-bandeja-caja { position:fixed; left:8px; right:8px; bottom:8px; }
+}
+@media (prefers-reduced-motion: reduce) { .vm-pop, .vm-sala.v2 > .drp-bandeja-caja { animation:none; } .vm-comprar.cargando .vm-carga { transition:transform 1.2s linear; } }
+
+/* Los objetos en pixel art (Edgar, 9/12): se agrandan sin suavizar y sin recortarse */
+img.obj-px { image-rendering:crisp-edges; image-rendering:pixelated; -webkit-user-drag:none; user-select:none; }
+.cc-arte:has(> img.obj-px), .vi-ico:has(> img.obj-px) { display:flex; align-items:center; justify-content:center; }
+.carta-c .cc-arte img.obj-px, .vi-ico img.obj-px, .cc-mini .cc-arte img.obj-px { width:auto; height:auto; max-width:80%; max-height:84%; aspect-ratio:1; object-fit:contain;
+  filter:drop-shadow(0 3px 0 rgba(27,45,107,.18)); }
+.carta-c .cc-arte img.obj-px { height:84%; }
+.vm-capsula img.obj-px { position:relative; z-index:1; width:56%; height:56%; }
+.vm-recibo img.rec-ico { width:16px; height:16px; vertical-align:-3px; }

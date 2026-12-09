@@ -104,7 +104,13 @@ function vmFalla(err, huella) {
     SHIBU.est = e; shibuChip();
     var paso = huella != null && vmHuella() !== huella;
     VM.aviso = paso ? { txt: "Sí se compró.", tipo: "ok" } : { txt: "No se compró: puedes intentar de nuevo.", tipo: "falta" };
-    VM.revisando = false; VM.sel = null; VM.selClave = null; VM.datos = null; VM.firma = vmFirma(); vmPintaSlots(); vmSaldo(); vmRecibo(); vmEligeMuestra(null);
+    // Si no se compró, lo elegido sigue elegido y su globo dice qué pasó (para volver a intentar); si se compró, se suelta
+    var l = vmItems(), idx = -1;
+    if (!paso && VM.selClave) for (var k = 0; k < l.length; k++) if (l[k] && vmClave(l[k]) === VM.selClave) { idx = k; break; }
+    VM.revisando = false; VM.sel = idx >= 0 ? idx : null;
+    if (idx < 0) { VM.selClave = null; VM.datos = null; }
+    VM.firma = vmFirma(); vmPintaSlots(); vmSaldo(); vmRecibo();
+    if (idx >= 0) { vmEligeMuestra(vmEsCom(l[idx]) && !l[idx].bloqueo ? l[idx] : null); vmEligePinta(); vmBoton(); } else vmEligeMuestra(null);
     vmMensaje(paso ? "SÍ SE COMPRÓ · MIRA EL RECIBO" : "NO SE COMPRÓ · PUEDES INTENTAR DE NUEVO", paso ? "ok" : "falta");
     if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();
   }, function () {
@@ -197,6 +203,11 @@ function vmMensajeInicial() {
   }
   vmMensaje("ELIGE ALGO DE LA MÁQUINA"); vmGlobo("");
 }
+// Lo del bolso, debajo de lo que hace cada objeto: cuántos lleva y cuántos compró esta semana (y el tope de las que multiplican)
+function vmBolsoLinea() {
+  var c = vmComInfo(), r = c.reglas || {};
+  return c.catalogo ? "Bolso: " + (c.ocupados || 0) + " de " + (c.espacios || 1) + " · esta semana: " + (c.semana || 0) + " de " + (r.semana || 3) + ". " + VM_TOPE : "";
+}
 // Los objetos del día: cuántos caben en el bolso, cuántos se compran por semana y el tope de los que multiplican (E10)
 function vmGloboObjetos() {
   var c = vmComInfo(), r = c.reglas || {};
@@ -234,44 +245,67 @@ function vmAlDia() {
   else { VM.sel = null; VM.selClave = null; vmEligeMuestra(null); vmMensajeInicial(); }
 }
 // ---- Dibujo de la máquina
+// La máquina entera a la vista, sin deslizar (Edgar, 9/12: «que se vea todo sin necesidad de scroll… cada efecto se explica
+// al presionar, así ahorramos el espacio de la derecha»). Arriba el letrero; en el vidrio, cada fila de la máquina es una
+// columna con sus 3 casillas; al tocar una, su explicación sale en un globo a su lado, con el botón MANTÉN para comprarla.
+// Abajo, el tablero: Shibu, la pantalla con el saldo, la bandeja donde cae lo comprado, el recibo y «Vender cartas» (la
+// bandeja de las cartas sube por encima de la máquina, sin salir de la pantalla).
 function vmDibuja(cont) {
   var focos = "";
   for (var i = 0; i < 22; i++) focos += "<i></i>";
   cont.innerHTML =
-    '<div class="vm-sala">' +
+    '<div class="vm-sala v2">' +
     '<div class="vm" role="group" aria-label="Máquina de premios de Shibu">' +
       '<div class="vm-letrero"><span class="vm-focos" aria-hidden="true">' + focos + '</span>' +
         '<span class="vm-marca"><b>SHIBU MART</b><small>' + (vmHayDrops() ? 'Comida, objetos, ingredientes, packs y mejoras<span class="vm-marca-pt"> · se pagan con puntos</span>' : "Premios para maids · se pagan con puntos") + "</small></span></div>" +
       '<div class="vm-cuerpo">' +
         '<div class="vm-vidrio" id="vmVidrio"><div class="vm-modos" id="vmModos" role="tablist" aria-label="Vitrinas de la máquina"></div>' +
           '<div class="vm-estantes" id="vmSlots"></div><i class="vm-reflejo" aria-hidden="true"></i></div>' +
-        '<div class="vm-panel">' +
-          '<span class="vm-tornillo t1"></span><span class="vm-tornillo t2"></span><span class="vm-tornillo t3"></span><span class="vm-tornillo t4"></span>' +
-          '<div class="vm-lcd" role="status" aria-live="polite"><div class="lcd-fila"><small>SALDO</small><b><span id="vmSaldo">0</span> PTS</b></div>' +
-            '<div class="lcd-msg" id="vmMsg"></div></div>' +
-          '<div class="vm-info" id="vmInfo"></div>' +
-          '<div class="vm-elige" id="vmElige" hidden></div>' +
+        '<div class="vm-pop" id="vmPop" role="group" aria-label="Lo que elegiste" hidden>' +
+          '<button type="button" class="vm-pop-x" id="vmPopX" aria-label="Cerrar">×</button>' +
+          '<div class="vm-info" id="vmInfo"></div><div class="vm-elige" id="vmElige" hidden></div>' +
           '<div class="vm-boton-caja"><button type="button" class="vm-comprar" id="vmComprar" disabled aria-label="Mantén presionado para comprar">' +
-            '<svg class="vm-anillo" viewBox="0 0 120 120" aria-hidden="true"><circle class="an-fondo" cx="60" cy="60" r="54"/><circle class="an-lleno" cx="60" cy="60" r="54"/></svg>' +
-            '<span class="vm-comprar-txt"><b>MANTÉN</b><small>para comprar</small></span></button></div>' +
-          '<div class="vm-shibu">' + shibuCara("media") + '<p class="vm-globo" id="vmGlobo" hidden></p>' +
-            '<p class="vm-ayuda" id="vmAyuda">Elige algo en el vidrio y mantén presionado el botón grande.</p></div>' +
-          '<div class="vm-codigo"><span class="vm-codigo-tit">También puedes teclear su código: letra y número</span>' +
-            '<div class="vm-teclado" id="vmTeclado" aria-label="Teclado de la máquina"></div></div>' +
+            '<span class="vm-carga" aria-hidden="true"></span><span class="vm-comprar-txt"><b>MANTÉN</b><small>para comprar</small></span></button></div>' +
         "</div>" +
-        '<div class="vm-recibo" id="vmRecibo"></div>' +
       "</div>" +
-      '<div class="vm-bandeja"><span class="vm-placa" aria-hidden="true"><img src="assets/logo-gato.png" alt=""><span><b>ICHIRAKU</b><small>RAMEN</small></span></span>' +
-        '<div class="vm-hueco" id="vmHueco"><span class="vm-hueco-txt">RETIRA TU PREMIO AQUÍ</span></div><span class="vm-tapa" id="vmTapa" aria-hidden="true"></span>' +
-        '<span class="vm-ranura" aria-hidden="true"><i></i>PUNTOS</span></div>' +
-      '<div class="vm-patas" aria-hidden="true"><i></i><i></i></div>' +
-    "</div>" + (vmHayDrops() ? '<button type="button" class="vm-ir-vender" id="vmIrVender">Vender<br>cartas ↓</button>' : "") + "</div>" +
-    (vmHayDrops() ? '<div class="drp-bandeja-caja" id="drpBandejaCaja"></div>' : "");
-  // Con drops, la bandeja para vender va debajo de la máquina: la máquina conserva el alto del panel y el panel se desliza
-  cont.classList.toggle("con-bandeja", vmHayDrops());
-  var pb = cont.closest(".hub-panel");
-  if (pb) { pb.classList.toggle("con-bandeja", vmHayDrops()); cont.style.setProperty("--vm-alto", pb.clientHeight + "px"); }
-  vmModos(); vmPintaSlots(); vmTeclado(); vmSaldo(); vmRecibo();
+      '<div class="vm-tablero">' +
+        '<div class="vm-shibu">' + shibuCara("media") + '<p class="vm-globo" id="vmGlobo" hidden></p></div>' +
+        '<div class="vm-lcd" role="status" aria-live="polite"><div class="lcd-fila"><small>SALDO</small><b><span id="vmSaldo">0</span> PTS</b></div>' +
+          '<div class="lcd-msg" id="vmMsg"></div></div>' +
+        '<div class="vm-bandeja"><div class="vm-hueco" id="vmHueco"><span class="vm-hueco-txt">RETIRA AQUÍ</span></div><span class="vm-tapa" id="vmTapa" aria-hidden="true"></span></div>' +
+        '<div class="vm-acc"><button type="button" class="vm-acc-b" id="vmVerRecibo" aria-expanded="false" aria-controls="vmRecibo">Recibo</button>' +
+          (vmHayDrops() ? '<button type="button" class="vm-acc-b rosa" id="vmIrVender" aria-expanded="false" aria-controls="drpBandejaCaja">Vender cartas</button>' : "") +
+        "</div>" +
+        '<div class="vm-recibo" id="vmRecibo" hidden></div>' +
+      "</div>" +
+    "</div>" +
+    (vmHayDrops() ? '<div class="drp-bandeja-caja" id="drpBandejaCaja" hidden></div>' : "") + "</div>";
+  cont.classList.remove("con-bandeja");
+  var pb = cont.closest(".hub-panel"); if (pb) pb.classList.remove("con-bandeja");
+  vmModos(); vmPintaSlots(); vmSaldo(); vmRecibo();
+}
+// El globo de la explicación va al lado de la casilla elegida (a la derecha si cabe; si no, a la izquierda) y sin salirse del
+// vidrio. En el teléfono es una hoja pegada abajo (lo decide el CSS: ahí no es «absolute»).
+function vmPopUbica() {
+  var pop = $("vmPop"); if (!pop) return;
+  var s = VM.sel == null || VM.ocupada ? null : document.querySelector('#vmSlots .vm-slot[data-i="' + VM.sel + '"]');
+  pop.hidden = !s;
+  if (!s) return;
+  if (getComputedStyle(pop).position !== "absolute") { pop.style.left = pop.style.top = ""; return; }
+  var cu = pop.parentNode.getBoundingClientRect(), r = s.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, x, y;
+  if (r.right - cu.left + 8 + w <= cu.width - 4) { x = r.right - cu.left + 8; pop.dataset.lado = "der"; }
+  else if (r.left - cu.left - 8 - w >= 4) { x = r.left - cu.left - 8 - w; pop.dataset.lado = "izq"; }
+  else { x = Math.max(4, Math.min(cu.width - w - 4, r.left - cu.left + (r.width - w) / 2)); pop.dataset.lado = "sobre"; }
+  y = Math.max(4, Math.min(cu.height - h - 4, r.top - cu.top));
+  pop.style.left = Math.round(x) + "px"; pop.style.top = Math.round(y) + "px";
+}
+// Cerrar el globo: no queda nada elegido
+function vmSuelto() {
+  if (VM.ocupada || VM.revisando) return;
+  vmSuelta(false);
+  VM.sel = null; VM.selClave = null; VM.tecla = ""; VM.datos = null; VM.aviso = null;
+  Array.prototype.forEach.call(document.querySelectorAll("#vmSlots .vm-slot.sel"), function (x) { x.classList.remove("sel"); });
+  vmEligeMuestra(null); vmBoton(); vmMensajeInicial();
 }
 // Las dos vitrinas: Premios y Comodines (la de comodines sale cuando la base los manda)
 function vmModos() {
@@ -282,7 +316,9 @@ function vmCambiaModo(m) { vmVeFila(m === "comodines" ? "objetos" : m === "premi
 function vmPintaSlots() {
   var pts = vmPuntos(), h = "", i = 0;
   vmEstantes().forEach(function (s) {
-    if (s.primero) h += '<div class="vm-fila-tit" data-fila="' + s.fila.id + '">' + esc(vmCodigo(i).charAt(0) + " · " + s.fila.txt) + " <small>" + esc(s.fila.sub) + "</small></div>";
+    h += '<div class="vm-col" data-col="' + s.fila.id + '">' + (s.primero
+      ? '<div class="vm-fila-tit" data-fila="' + s.fila.id + '">' + esc(vmCodigo(i).charAt(0) + " · " + s.fila.txt) + " <small>" + esc(s.fila.sub) + "</small></div>"
+      : '<div class="vm-col-tit" aria-hidden="true">' + esc(vmCodigo(i).charAt(0) + " · " + s.fila.txt) + "</div>");
     for (var j = 0; j < VM_COLS; j++, i++) {
       var t = s.items[j] ? Object.assign({}, s.items[j], { fila: s.fila.id }) : null, cod = vmCodigo(i);
       if (!t) {
@@ -292,6 +328,7 @@ function vmPintaSlots() {
       }
       h += vmEsCom(t) ? vmSlotCom(t, i, cod, pts) : vmEsDrop(t) ? vmSlotDrop(t, i, cod, pts) : vmEsMejora(t) ? vmSlotMejora(t, i, cod, pts) : vmSlotPremio(t, i, cod, pts);
     }
+    h += "</div>";
   });
   $("vmSlots").innerHTML = h;
   vmBoton();
@@ -314,11 +351,16 @@ function vmSlotPremio(t, i, cod, pts) {
 function vmDropArte(t) {
   return t.tipo === "pack" ? drpPackHtml(t.ref) : drpCarta({ tipo: "ingrediente", item: t.ref, nombre: t.nombre, rareza: t.rareza, zona: t.zona, icono: t.icono, tercios: t.tercios }, {});
 }
+function vmDropFicha(t) {
+  if (t.tipo === "pack") return drpPackHtml(t.ref);
+  var r = typeof DRP_RAREZA !== "undefined" && DRP_RAREZA[t.rareza] ? t.rareza : "comun";
+  return '<span class="drp-ranura vm-ficha r-' + r + (t.zona ? " z-" + esc(t.zona) : "") + ' t-ingrediente">' + (drpPixel(t.ref) || drpSvg(t.icono)) + "</span>";
+}
 function vmSlotDrop(t, i, cod, pts) {
   var ok = !t.bloqueo && pts >= t.puntos;
   return '<button type="button" class="vm-slot drp ' + (ok ? "alcanza" : "falta") + (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") + (VM.sel === i ? " sel" : "") +
     '" data-i="' + i + '" aria-label="' + esc(cod + ", " + t.nombre + ", " + t.puntos + (t.puntos === 1 ? " punto" : " puntos") + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
-    '<span class="vm-prod">' + vmDropArte(t) + '</span><span class="vm-espiral"></span>' +
+    '<span class="vm-prod">' + vmDropFicha(t) + '</span><span class="vm-espiral"></span>' +
     (t.bloqueo ? '<span class="vm-bloq">' + (t.bloqueo === "comprado" ? "✓ " : "") + esc(vmBloqueoCorto(t)) + "</span>" : "") +
     '<span class="vm-nombre">' + esc(t.nombre) + '</span><span class="vm-etiqueta"><b>' + cod + "</b><span>" + t.puntos + (t.puntos === 1 ? " pt" : " pts") + "</span></span></button>";
 }
@@ -334,9 +376,17 @@ function vmSlotMejora(t, i, cod, pts) {
 // Un comodín es una carta (Edgar, 25/11): arriba su código y su precio, el dibujo, el nombre y lo que hace; si no se puede
 // comprar, dice por qué. Los dibujos se ponen en VM_ARTE (id del comodín → imagen) a medida que llegan.
 var VM_ARTE = {};
+// Los objetos en pixel art (Edgar, 9/12: «actualiza los iconos de objetos en el mart a pixel art»): assets/objetos/obj-<id>.png,
+// 32 × 32, los dibuja scripts/objetos-pixel.py. Un objeto nuevo que todavía no tiene dibujo sigue con su ícono.
+var VM_OBJ_PX = 35;
+function vmObjPx(id) { id = Number(id); return id >= 1 && id <= VM_OBJ_PX ? "assets/objetos/obj-" + id + ".png" : ""; }
+function vmObjIcono(id, icono, cls) {
+  var px = vmObjPx(id);
+  return px ? '<img class="obj-px' + (cls ? " " + cls : "") + '" src="' + px + '" alt="" draggable="false" decoding="async">' : '<i aria-hidden="true">' + esc(icono || "✨") + "</i>";
+}
 function vmArte(t) {
   var a = VM_ARTE[t.id];
-  return a ? '<img src="' + esc(a) + '" alt="" loading="lazy">' : '<i aria-hidden="true">' + esc(t.icono || "✨") + "</i>";
+  return a ? '<img src="' + esc(a) + '" alt="" loading="lazy">' : vmObjIcono(t.id, t.icono);
 }
 function vmSlotCom(t, i, cod, pts) {
   var ok = !t.bloqueo && pts >= t.puntos;
@@ -351,7 +401,7 @@ function vmSlotCom(t, i, cod, pts) {
 function vmCartaMini(t) {
   return '<span class="cc-mini n' + (Number(t.nivel) || 0) + '" aria-hidden="true"><span class="cc-arte">' + vmArte(t) + "</span></span>";
 }
-function vmCapsula(t) { return '<span class="vm-capsula" aria-hidden="true"><i>' + esc(t.icono || "✨") + "</i></span>"; }
+function vmCapsula(t) { return '<span class="vm-capsula" aria-hidden="true">' + vmObjIcono(t.id, t.icono) + "</span>"; }
 function vmTeclado() {
   var filas = Math.max(1, Math.ceil(vmItems().length / VM_COLS)), k = "";
   // Arriba las letras (estantes) y el borrar; abajo los números (columnas)
@@ -376,7 +426,8 @@ function vmRecibo() {
 function vmReciboBolso(com) {
   var a = (com.activos || []).filter(function (x) { return !x.fuera; });
   return '<b class="rec-tit">MI BOLSO · ' + (com.ocupados || 0) + " DE " + (com.espacios || 3) + "</b>" + (a.length ? "<ol>" + a.slice(0, 5).map(function (x) {
-    return "<li><span>" + esc((x.icono || "") + " " + x.nombre) + "</span><span>" + esc(typeof shibuComCuando === "function" ? shibuComCuando(x) : "") + "</span></li>";
+    return "<li><span>" + (vmObjPx(x.comodin) ? vmObjIcono(x.comodin, x.icono, "rec-ico") + " " : esc((x.icono || "") + " ")) + esc(x.nombre) + "</span><span>" +
+      esc(typeof shibuComCuando === "function" ? shibuComCuando(x) : "") + "</span></li>";
   }).join("") + "</ol>" : "<p>Vacío: compra un objeto en la máquina.</p>");
 }
 function vmMensaje(txt, tipo) {
@@ -385,8 +436,11 @@ function vmMensaje(txt, tipo) {
 }
 function vmGlobo(txt) {
   var g = $("vmGlobo"); if (!g) return;
-  g.hidden = !txt; if ($("vmAyuda")) $("vmAyuda").hidden = !!txt;
-  if (txt) shibuEscribe(g, txt);
+  clearTimeout(VM.globoT);
+  g.hidden = !txt;
+  if (!txt) return;
+  shibuEscribe(g, txt);
+  VM.globoT = setTimeout(function () { g.hidden = true; }, 7000 + txt.length * 45);
 }
 // El botón grande se prende cuando lo elegido alcanza
 function vmBoton() {
@@ -417,36 +471,27 @@ function vmInfoIcono(t) {
 }
 function vmInfoPinta() {
   var box = $("vmInfo"); if (!box) return;
+  vmPopUbica();
   var t = VM.sel == null ? null : vmItems()[VM.sel], com = vmEsCom(t), drop = vmEsDrop(t), mej = vmEsMejora(t), av = VM.aviso, cls = av ? (av.tipo === "ok" ? " si" : " no") : "";
-  var avisoHtml = av ? '<p class="vi-estado">' + esc(av.txt) + "</p>" : "";
-  if (!t && av && av.item) {
-    box.className = "vm-info" + cls;
-    box.innerHTML = '<div class="vi-cab">' + vmInfoIcono(av.item) + '<span class="vi-tit"><b>' + esc(av.item.nombre) + "</b><small>¡Listo!</small></span></div>" + avisoHtml;
-    return;
-  }
-  if (!t) {
-    var c = vmComInfo(), r = c.reglas || {};
-    box.className = "vm-info vacio" + cls;
-    box.innerHTML = "<p><b>Toca algo de la máquina para ver qué es y cuánto cuesta.</b></p>" +
-      '<p class="vi-cuando">' + (c.catalogo ? "Bolso: " + (c.ocupados || 0) + " de " + (c.espacios || 3) + " espacios · objetos: " + (c.semana || 0) + " de " + (r.semana || 3) +
-        " esta semana. " + VM_TOPE : "Después mantén presionado el botón rosado.") + "</p>" + avisoHtml;
-    return;
-  }
+  // (sin nada elegido el globo no se ve: lo que pasó lo dice la pantalla verde del tablero)
+  if (!t) { box.className = "vm-info"; box.innerHTML = ""; return; }
   var precio = com || drop || mej ? t.puntos : vmRegalo() ? 0 : vmPrecio(t), falta = precio == null ? 0 : precio - vmPuntos();
   var listo = !t.bloqueo && falta <= 0 && !(com && t.elige && !VM.datos);
   var estado = VM.ocupada ? "Comprando…" : av ? av.txt : t.bloqueo ? vmBloqueoLcd(t).charAt(0) + vmBloqueoLcd(t).slice(1).toLowerCase() :
     falta > 0 ? "Te faltan " + falta + " pts." : com && t.elige && !VM.datos ? VM_GUIA :
     "Mantén presionado el botón rosado para " + (com || mej || (drop && t.tipo !== "pack") ? "comprarla." : "comprarlo.");
+  if (estado.indexOf("Mantén presionado") === 0) estado = "";   // (el botón de abajo ya lo dice)
   box.className = "vm-info " + (av && !VM.ocupada ? cls.trim() : listo ? "si" : "no");
   box.innerHTML = '<div class="vi-cab">' + vmInfoIcono(t) +
       '<span class="vi-tit"><b>' + esc(t.nombre) + "</b><small>" + vmCodigo(VM.sel) + " · " + (precio == null ? "Al máximo" : precio === 0 ? "Gratis" : precio + (precio === 1 ? " pt" : " pts")) + "</small></span></div>" +
-    (com ? '<p class="vi-que"><b>Qué hace:</b> ' + esc(t.texto || "") + '</p><p class="vi-cuando">' + esc(vmComDura(t)) + "</p>" :
+    (com ? '<p class="vi-que"><b>Qué hace:</b> ' + esc(t.texto || "") + '</p><p class="vi-cuando">' + esc(vmComDura(t)) + " " + esc(vmBolsoLinea()) + "</p>" :
       drop ? '<p class="vi-que">' + esc(vmDropQue(t)) + "</p>" :
       mej ? '<p class="vi-que">' + esc(vmMejoraQue(t)) + "</p>" :
-      t.ventana === "rota" && t.quedan != null && !t.bloqueo ? '<p class="vi-cuando">' + (t.quedan === 1 ? "Queda 1" : "Quedan " + t.quedan) + " esta semana.</p>" :
-      t.ventana === "premium" ? '<p class="vi-cuando">Premio premium.</p>' : "") +
-    '<p class="vi-estado' + (estado === VM_GUIA ? " vi-guia" : "") + '">' + esc(estado) + "</p>";
-  if (av && box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight;   // (si la tarjeta se desliza, el aviso queda a la vista)
+      '<p class="vi-que">Se canjea por puntos y te lo preparan en cocina.</p>' +
+      (t.ventana === "rota" && t.quedan != null && !t.bloqueo ? '<p class="vi-cuando">' + (t.quedan === 1 ? "Queda 1" : "Quedan " + t.quedan) + " esta semana.</p>" :
+       t.ventana === "premium" ? '<p class="vi-cuando">Premio premium.</p>' : "")) +
+    (estado ? '<p class="vi-estado' + (estado === VM_GUIA ? " vi-guia" : "") + '">' + esc(estado) + "</p>" : "");
+  vmPopUbica();
 }
 // ---- Elegir (tocando el vidrio o con el teclado)
 function vmElige(i) {
@@ -679,21 +724,33 @@ function vmCae(i, t, fin, bandeja) {
 // ---- Eventos
 // Al girar la tablet o el teléfono la máquina se acomoda sola (es CSS); lo elegido vuelve a quedar a la vista
 window.addEventListener("resize", function () {
-  var c = $("hubVm"), pb = c && c.closest(".hub-panel");
-  if (c && pb && c.classList.contains("con-bandeja")) c.style.setProperty("--vm-alto", pb.clientHeight + "px");
   clearTimeout(VM.giro);
   VM.giro = setTimeout(function () {
     var s = document.querySelector("#vmSlots .vm-slot.sel");
     if (s && s.scrollIntoView) s.scrollIntoView({ block: "nearest", inline: "nearest" });
+    vmPopUbica();
   }, 300);
 });
+// La bandeja de las cartas para vender sube sobre la máquina (y baja con «Cerrar» o el mismo botón)
+function vmBandejaAbre(abrir) {
+  var c = $("drpBandejaCaja"), b = $("vmIrVender"); if (!c) return;
+  c.hidden = !abrir;
+  if (b) b.setAttribute("aria-expanded", String(!!abrir));
+  if (abrir) { vmSuelto(); if (typeof drpBandejaPinta === "function") drpBandejaPinta(); }
+}
 document.addEventListener("click", function (ev) {
   if (!ev.target.closest(".vm-sala")) return;
-  if (ev.target.closest("#vmIrVender")) { var bj = $("drpBandeja"); if (bj && bj.scrollIntoView) bj.scrollIntoView({ block: "end", behavior: shibuQuieto() ? "auto" : "smooth" }); return; }
+  var iv = ev.target.closest("#vmIrVender, #drpBandejaX");
+  if (iv) { vmBandejaAbre($("drpBandejaCaja") && $("drpBandejaCaja").hidden); return; }
+  if (ev.target.closest("#vmPopX")) { vmSuelto(); return; }
+  var vr = ev.target.closest("#vmVerRecibo");
+  if (vr) { var rc = $("vmRecibo"); if (rc) { rc.hidden = !rc.hidden; vr.setAttribute("aria-expanded", String(!rc.hidden)); } return; }
   var m = ev.target.closest("[data-vmodo]"); if (m) { vmCambiaModo(m.dataset.vmodo); return; }
   var o = ev.target.closest("#vmElige button[data-k]");
   if (o && !VM.ocupada) { VM.datos = {}; VM.datos[o.dataset.k] = o.dataset.k === "insignia" ? o.dataset.v : Number(o.dataset.v); vmEligePinta(); vmBoton(); return; }
   var s = ev.target.closest(".vm-slot[data-i]"); if (s) { vmElige(Number(s.dataset.i)); return; }
+  // Tocar el vidrio fuera de las casillas cierra el globo
+  if (ev.target.closest("#vmVidrio") && !ev.target.closest(".vm-slot")) { vmSuelto(); return; }
   var k = ev.target.closest("#vmTeclado [data-k]"); if (k) vmTecla(k.dataset.k);
 });
 document.addEventListener("pointerdown", function (ev) {
