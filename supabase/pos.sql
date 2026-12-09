@@ -985,6 +985,9 @@ begin
     select * into d from public.dishes where id = it.dish_id;
     if d.id is null then raise exception 'Plato no encontrado'; end if;
     if not d.available then raise exception '% está agotado', d.name; end if;
+    -- un sabor que hoy no hay (Edgar, 9/12)
+    if coalesce(it.option, '') <> '' and it.option = any (coalesce(d.options_out, '{}')) then
+      raise exception '% de % está agotado: elige otro', it.option, d.name; end if;
     if coalesce(round(it.qty, 2), 0) <= 0 or it.qty > 99 then raise exception 'Cantidad no válida'; end if;
     price := d.price;
     if jsonb_typeof(d.variants) = 'array' and jsonb_array_length(d.variants) > 0 then
@@ -1034,11 +1037,11 @@ alter table public.pos_print_jobs add column if not exists items bigint[];
 -- para que la laptop no lo lea como una orden de impresión («@qr…», «^ANULAR…») (revisión del 25/11).
 create or replace function public.pos_send_core(p_emp bigint, p_order bigint)
 returns int language plpgsql security definer set search_path = public as $$
-declare body text; n int; num int; added boolean; lines text; st text; lbl text; ids bigint[];
+declare body text; n int; num int; added boolean; lines text; st text; lbl text; ids bigint[]; knd text;
 begin
   -- Bloqueado mientras se envía: dos «Enviar» a la vez del mismo pedido no imprimen dos comandas ni descuentan dos veces
   -- el inventario (el segundo espera y ya no encuentra nada pendiente); y un pedido ya cobrado no se envía.
-  select status, day_number into st, num from public.pos_orders where id = p_order for update;
+  select status, day_number, kind into st, num, knd from public.pos_orders where id = p_order for update;
   if st is distinct from 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
   select count(*), array_agg(id order by id) into n, ids from public.pos_items where order_id = p_order and status = 'pendiente';
   if n = 0 then return 0; end if;
@@ -1060,7 +1063,10 @@ begin
     into lines from public.pos_items i left join public.pos_items p on p.id = i.extra_de
     where i.order_id = p_order and i.status = 'pendiente';
   body := '^' || lbl || E'\n' || case when added then E'^+ AGREGADO\n' else '' end ||
-          coalesce('Orden #' || num || '   ', '') || public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines || E'\n=';
+          coalesce('Orden #' || num || '   ', '') || public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines || E'\n=' ||
+          -- Para llevar y delivery: al final, en grande y centrado, «PARA LLEVAR» (Edgar, 9/12: así la cocina ve de un vistazo
+          -- qué se empaca). Las mesas no cambian.
+          case when knd in ('llevar', 'delivery') then E'\n~^PARA LLEVAR' else '' end;
   -- inventario de afuera: se descuenta al enviar
   perform public.inv_consume_item(i.id, -1) from public.pos_items i where i.order_id = p_order and i.status = 'pendiente';
   update public.pos_items set status = 'enviado', sent_at = now() where order_id = p_order and status = 'pendiente';
@@ -2850,6 +2856,25 @@ begin
   insert into public.pos_log (employee_id, action, detail) values (p_emp, case when p_available then 'disponible' else 'agotado' end, jsonb_build_object('plato', p_dish));
 end $$;
 
+-- Los sabores que no hay de un plato con opciones (Edgar, 9/12): la caja, en «Platos agotados», toca el plato y marca cuáles
+-- no hay. Si no hay ninguno («NINGUNO»), el plato entero queda agotado, como al tocar un plato sin opciones; si marca que
+-- hay de todo, vuelven todos. Solo cuentan las opciones que el plato tiene.
+create or replace function public.pos_set_options_out(p_emp bigint, p_pin text, p_dish bigint, p_out text[])
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare d public.dishes; fuera text[]; ninguno boolean;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  select * into d from public.dishes where id = p_dish for update;
+  if d.id is null then raise exception 'Plato no encontrado'; end if;
+  if cardinality(d.options) = 0 then raise exception '% no tiene sabores para elegir', d.name; end if;
+  fuera := array(select o from unnest(d.options) with ordinality u(o, k) where o = any (coalesce(p_out, '{}')) order by k);
+  ninguno := cardinality(fuera) >= cardinality(d.options);
+  update public.dishes set available = not ninguno, options_out = case when ninguno then '{}' else fuera end where id = d.id;
+  insert into public.pos_log (employee_id, action, detail)
+  values (p_emp, case when ninguno then 'agotado' else 'sabores' end, jsonb_build_object('plato', d.id, 'sin', to_jsonb(fuera)));
+  return jsonb_build_object('available', not ninguno, 'options_out', to_jsonb(case when ninguno then '{}' else fuera end));
+end $$;
+
 -- ---------------------------------------------------------------- Conteo de inventario (desde la caja)
 create or replace function public.pos_inventory() returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -3443,7 +3468,7 @@ begin
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
-    'pos_set_available(bigint, text, bigint, boolean)', 'pos_find_customer(bigint, text, text)',
+    'pos_set_available(bigint, text, bigint, boolean)', 'pos_set_options_out(bigint, text, bigint, text[])', 'pos_find_customer(bigint, text, text)',
     'pos_set_customer(bigint, text, bigint, text, text, text, text, boolean, bigint, text)', 'pos_inventory()', 'pos_count(bigint, text, jsonb)',
     'pos_session_report(bigint)', 'pos_report_next(integer)', 'pos_report_done(bigint, boolean, text)', 'pos_ranking(date, date)', 'pos_tops()', 'pos_top_dishes(integer)', 'pos_notas(integer)',
     'pos_cancel(bigint, text, bigint, text)', 'pos_set_rate(numeric, text, bigint, text, date, numeric)', 'pos_cash_open(bigint, text, numeric, numeric)',

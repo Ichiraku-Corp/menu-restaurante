@@ -555,12 +555,41 @@ $("tabClose").addEventListener("click", function () { $("tabDlg").close(); });
 // ---------------------------------------------------------------- Agotados e inventario
 var listMode = null, invRows = [];
 function openSoldOut() {
-  listMode = "agotados"; $("listTitle").textContent = "Platos agotados"; $("listHelp").textContent = "Toca un plato para marcarlo agotado o disponible. Se oculta en la carta y nadie puede pedirlo.";
-  $("listSearch").value = ""; drawList(); $("listFoot").innerHTML = ""; $("listDlg").showModal();
+  AGCAT = "todas"; agotadosLista(); $("listSearch").value = ""; drawList(); $("listDlg").showModal();
+}
+var AGCAT = "todas";   // la sección que se ve en «Platos agotados» («todas» o el id de la categoría)
+function agotadosLista() {
+  listMode = "agotados"; SAB = null; $("listTitle").textContent = "Platos agotados";
+  $("listHelp").textContent = "Toca un plato para marcarlo agotado o disponible. Se oculta en la carta y nadie puede pedirlo. En los que tienen sabores (Milk Tea, Bubble Tea, Jugo Natural…) eliges cuáles no hay.";
+  $("listBuscar").classList.remove("hidden"); $("listFoot").innerHTML = "";
+}
+// ---- Sabores agotados (Edgar, 9/12): de un plato con opciones se marcan las que no hay; «NINGUNO» = no hay ningún sabor y
+// el plato entero queda agotado. Lo guarda pos_set_options_out; la tablet, la carta y el WhatsApp ya no ofrecen esos sabores.
+var SAB = null;   // { d: el plato, out: los sabores que no hay (mientras elige) }
+function sinSabores(d) { return d.available ? (d.options_out || []).filter(function (o) { return (d.options || []).indexOf(o) >= 0; }) : []; }
+function abrirSabores(d) {
+  listMode = "sabores";
+  SAB = { d: d, out: d.available ? sinSabores(d) : (d.options || []).slice() };
+  $("listTitle").textContent = "Sabores · " + d.name;
+  $("listHelp").textContent = "Toca los sabores que no hay (quedan en rojo) y después «Guardar». Si no hay ninguno, toca «NINGUNO»: " + d.name + " queda agotado.";
+  $("listBuscar").classList.add("hidden");
+  drawList();
+  $("listFoot").innerHTML = '<span class="sab-bot"><button type="button" id="sabVolver">← Volver</button>' +
+    '<button type="button" class="danger" id="sabNinguno">NINGUNO</button><button type="button" class="primary" id="sabGuardar">Guardar</button></span>';
+}
+function guardarSabores(out) {
+  var d = SAB && SAB.d; if (!d) return;
+  var bs = document.querySelectorAll("#sabVolver, #sabNinguno, #sabGuardar"); bs.forEach(function (b) { b.disabled = true; });
+  rpc("pos_set_options_out", { p_dish: d.id, p_out: out }).then(function (r) {
+    d.available = !!(r && r.available); d.options_out = (r && r.options_out) || [];
+    var sin = sinSabores(d);
+    toast(!d.available ? d.name + " AGOTADO (no hay ningún sabor)" : sin.length ? d.name + ": no hay " + sin.join(", ") : d.name + ": hay todos los sabores");
+    agotadosLista(); drawList(); drawMenu();
+  }).catch(function (e) { bs.forEach(function (b) { b.disabled = false; }); fail(e); });
 }
 function openCount() {
   q(sb.rpc("pos_inventory")).then(function (rows) {
-    invRows = rows || []; listMode = "inventario"; $("listTitle").textContent = "Conteo de inventario";
+    invRows = rows || []; listMode = "inventario"; $("listTitle").textContent = "Conteo de inventario"; $("listBuscar").classList.remove("hidden");
     $("listHelp").textContent = invRows.length ? "Escribe lo que hay de verdad, en la unidad de compra. Deja en blanco lo que no contaste." : "Todavía no hay insumos cargados. Se cargan en Gestión → Insumos.";
     $("listSearch").value = ""; drawList();
     $("listFoot").innerHTML = invRows.length ? '<button type="button" class="primary big" id="saveCount" style="width:100%">Guardar conteo</button>' : "";
@@ -570,7 +599,7 @@ function openCount() {
 var OUTS = [];
 function openPurchase() {
   q(sb.rpc("pos_outside")).then(function (rows) {
-    invRows = rows || []; listMode = "compra"; $("listTitle").textContent = "Llegó mercancía";
+    invRows = rows || []; listMode = "compra"; $("listTitle").textContent = "Llegó mercancía"; $("listBuscar").classList.remove("hidden");
     $("listHelp").textContent = invRows.length ? "Escribe cuánto llegó de cada producto (en su unidad). Se suma al inventario y lo agotado vuelve solo a la carta." : "Todavía no hay productos de afuera. Se cargan en Gestión → Insumos (zona Afuera).";
     $("listSearch").value = ""; drawList();
     buyPhoto = null;
@@ -581,10 +610,39 @@ function openPurchase() {
 }
 function drawList() {
   var term = $("listSearch").value.trim().toLowerCase();
-  if (listMode === "agotados") {
-    $("listBody").innerHTML = '<div class="dishes">' + MENU.dishes.filter(function (d) { return !term || d.name.toLowerCase().indexOf(term) >= 0; }).map(function (d) {
-      return '<button type="button" data-av="' + d.id + '"' + (d.available ? "" : ' style="background:var(--danger);color:#fff;border-color:var(--danger)"') + ">" + esc(d.name) + "<span" + (d.available ? "" : ' style="color:#fff"') + ">" + (d.available ? "Disponible" : "AGOTADO") + "</span></button>";
+  if (listMode !== "agotados") { $("listCats").hidden = true; $("listCats").innerHTML = ""; }
+  if (listMode === "sabores") {
+    var sd = SAB.d;
+    $("listBody").innerHTML = '<div class="sabores" role="group" aria-label="Sabores de ' + esc(sd.name) + '">' + (sd.options || []).map(function (o) {
+      var no = SAB.out.indexOf(o) >= 0;
+      return '<button type="button" data-sab="' + esc(o) + '" class="' + (no ? "no" : "si") + '" aria-pressed="' + no + '"><b>' + esc(o) + "</b><span>" + (no ? "No hay" : "Hay") + "</span></button>";
     }).join("") + "</div>";
+  } else if (listMode === "agotados") {
+    // Como la carta (Edgar, 9/12): por secciones (Entradas, Ramen, Postres…, con sus botones arriba, junto al buscador), en
+    // su orden, y cada plato con su dibujo; el buscador busca en todas. Cada plato: el nombre y debajo cómo está; los que
+    // tienen sabores dicen «Sabores ›» (abren la pantalla siguiente).
+    if (term) AGCAT = "todas";
+    if (AGCAT !== "todas" && !(MENU.cats || []).some(function (c) { return c.id === AGCAT; })) AGCAT = "todas";
+    $("listCats").hidden = false;
+    $("listCats").innerHTML = '<button type="button" data-agcat="todas"' + (AGCAT === "todas" ? ' class="on"' : "") + ">Todas</button>" +
+      (MENU.cats || []).filter(function (c) { return MENU.dishes.some(function (d) { return d.category_id === c.id; }); }).map(function (c) {
+        return '<button type="button" data-agcat="' + c.id + '" data-maid="' + maidOf(c.id) + '"' + (AGCAT === c.id ? ' class="on"' : "") + ">" + esc(c.name) + "</button>";
+      }).join("");
+    var secs = (MENU.cats || []).filter(function (c) { return AGCAT === "todas" || c.id === AGCAT; }).map(function (c) {
+      var ds = MENU.dishes.filter(function (d) { return d.category_id === c.id && (!term || d.name.toLowerCase().indexOf(term) >= 0); });
+      if (!ds.length) return "";
+      var nAg = ds.filter(function (d) { return !d.available; }).length, nSin = ds.filter(function (d) { return sinSabores(d).length; }).length;
+      var cuenta = [nAg ? nAg + (nAg === 1 ? " agotado" : " agotados") : "", nSin ? nSin + " sin algún sabor" : ""].filter(Boolean).join(" · ");
+      return '<section class="ag-sec"><h3 class="ag-cat" data-maid="' + maidOf(c.id) + '">' + esc(c.name) + (cuenta ? " <small>" + cuenta + "</small>" : "") + "</h3>" +
+        '<div class="dishes ag">' + ds.map(function (d) {
+          var sin = sinSabores(d), conOpc = (d.options || []).length > 0;
+          return '<button type="button" data-av="' + d.id + '" data-maid="' + maidOf(d.category_id) + '"' + (platoBlanco(d.category_id) ? ' data-plato="blanco"' : "") +
+            ' class="' + (!d.available ? "agot" : sin.length ? "parcial" : "") + '">' + platoImg(d) + '<span class="tx"><b>' + esc(d.name) + "</b>" +
+            "<span>" + (!d.available ? "AGOTADO" : sin.length ? "No hay: " + esc(sin.join(", ")) : "Disponible") + "</span>" +
+            (conOpc ? "<small>Sabores ›</small>" : "") + "</span></button>";
+        }).join("") + "</div></section>";
+    }).join("");
+    $("listBody").innerHTML = secs || '<p class="muted">Sin resultados.</p>';
   } else {
     $("listBody").innerHTML = '<table class="tbl"><thead><tr><th>' + (listMode === "compra" ? "Producto" : "Insumo") + '</th><th class="r">Hay</th><th>' + (listMode === "compra" ? "Llegó" : "Contado") + '</th></tr></thead><tbody>' + invRows.filter(function (r) { return !term || r.name.toLowerCase().indexOf(term) >= 0; }).map(function (r) {
       var low = num(r.stock) <= num(r.min) && num(r.min) > 0;
@@ -598,13 +656,28 @@ $("listSearch").addEventListener("input", function () {
   drawList();
 });
 $("listBody").addEventListener("input", function (e) { var i = e.target.closest("[data-ing]"); if (!i) return; var r = invRows.find(function (x) { return String(x.id) === i.dataset.ing; }); if (r) r._c = i.value; });
+$("listCats").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-agcat]"); if (!b) return;
+  AGCAT = b.dataset.agcat === "todas" ? "todas" : Number(b.dataset.agcat);
+  $("listSearch").value = ""; drawList(); $("listDlg").scrollTop = 0;
+});
 $("listBody").addEventListener("click", function (e) {
+  var s = e.target.closest("[data-sab]");
+  if (s && SAB) {
+    var o = s.dataset.sab, i = SAB.out.indexOf(o);
+    if (i >= 0) SAB.out.splice(i, 1); else SAB.out.push(o);
+    drawList(); return;
+  }
   var b = e.target.closest("[data-av]"); if (!b) return;
   var d = MENU.dishes.find(function (x) { return x.id === Number(b.dataset.av); });
+  if ((d.options || []).length) return abrirSabores(d);
   rpc("pos_set_available", { p_dish: d.id, p_available: !d.available }).then(function () { d.available = !d.available; toast(d.name + (d.available ? " disponible" : " AGOTADO")); drawList(); drawMenu(); }).catch(fail);
 });
 var buyPhoto = null;
 $("listFoot").addEventListener("click", function (e) {
+  if (e.target.closest("#sabVolver")) { agotadosLista(); drawList(); return; }
+  if (e.target.closest("#sabNinguno")) { if (SAB) guardarSabores((SAB.d.options || []).slice()); return; }
+  if (e.target.closest("#sabGuardar")) { if (SAB) guardarSabores(SAB.out.slice()); return; }
   if (e.target.closest("#buyPhoto")) {
     askPhoto("Foto de la factura de la mercancía").then(function (ph) {
       if (!ph || ph.skip) return;

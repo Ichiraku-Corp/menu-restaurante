@@ -95,5 +95,8 @@ alter table public.categories add column if not exists subtitle text not null de
 alter table public.dishes add column if not exists subtitle text not null default '';
 alter table public.dishes add column if not exists variants jsonb not null default '[]'::jsonb;
 alter table public.dishes add column if not exists options text[] not null default '{}';
+-- Las opciones que hoy no hay (Edgar, 9/12: «de qué sabores no hay» en Milk Tea, Bubble Tea, Jugo Natural…). Si no hay
+-- ninguna, el plato entero queda agotado (available = false). Las marca la caja en «Platos agotados» (pos_set_options_out).
+alter table public.dishes add column if not exists options_out text[] not null default '{}';
 
 -- Para cargar el menú completo, ejecuta después supabase/seed.sql.

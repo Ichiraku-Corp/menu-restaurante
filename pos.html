@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=8416ccc32c">
+<link rel="stylesheet" href="pos.css?v=c156ccc784">
 <link rel="stylesheet" href="shibu.css?v=bf2b9d8ea7">
 <link rel="stylesheet" href="tienda.css?v=f96bb99590">
 <link rel="stylesheet" href="juegos.css?v=ed9ae6eab9">
@@ -26,12 +26,12 @@
 <script src="pos-sonido.js?v=900318d76c" defer></script>
 <script src="pos-base.js?v=07f0cd2873" defer></script>
 <script src="pos-acceso.js?v=98bb1c9e04" defer></script>
-<script src="pos-mesas.js?v=7eca11ddeb" defer></script>
-<script src="pos-pedido.js?v=6ed7b063af" defer></script>
+<script src="pos-mesas.js?v=02a95829ce" defer></script>
+<script src="pos-pedido.js?v=a528f38b80" defer></script>
 <script src="pos-cobro.js?v=11c6fe72fc" defer></script>
 <script src="pos-whatsapp.js?v=e7d98ee863" defer></script>
-<script src="pos-sinred.js?v=7ace357165" defer></script>
-<script src="pos-caja.js?v=534ef24ec0" defer></script>
+<script src="pos-sinred.js?v=2a0d0e84c3" defer></script>
+<script src="pos-caja.js?v=c5cb0b8547" defer></script>
 <script src="pos-juegos.js?v=b7ec101107" defer></script>
 <script src="pos-shibu.js?v=aee8ef1c17" defer></script>
 <script src="pos-logros.js?v=fb0737a89c" defer></script>
@@ -280,7 +280,7 @@
 <dialog id="listDlg" style="width:min(720px, calc(100vw - 20px))">
   <div class="row between"><h2 style="margin:0" id="listTitle"></h2><button type="button" class="xcerrar" id="listClose">Cerrar</button></div>
   <p class="muted" id="listHelp"></p>
-  <input id="listSearch" type="search" placeholder="Buscar…">
+  <div id="listBuscar" class="list-buscar"><input id="listSearch" type="search" placeholder="Buscar…"><div id="listCats" class="cats ag-cats" hidden></div></div>
   <div id="listBody" style="margin-top:8px"></div>
   <p id="listFoot"></p>
 </dialog>
