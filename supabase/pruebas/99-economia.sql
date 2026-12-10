@@ -1,5 +1,5 @@
 -- Economía de la expendedora y estrellas de los clientes (Edgar, 25/11; doc «Economía de puntos y estrellas»):
--- precio = carta ÷ $0,30 (mínimo 3; Edgar, 9/12), 2 premios al día, 1 grande por semana, ventanas fijas / que rotan / premium, unidades
+-- precio = carta ÷ $0,25 (mínimo 3; Edgar, 10/12), 2 premios al día, 1 grande por semana, ventanas fijas / que rotan / premium, unidades
 -- por semana, tope del mes en insumos y estrellas de las opiniones con sus niveles (que no se pierden).
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -23,15 +23,19 @@ insert into public.mis_puntos (employee_id, delta, motivo) select e, 500, 'prueb
 -- Las llamadas de la tablet van con la cuenta de una tablet autorizada
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 
--- 1) Precio: la carta ÷ $0,30 (1 punto = $0,30 de carta), mínimo 3; los premios que no son de la carta cuestan lo que se anotó
+-- 1) Precio: la carta ÷ $0,25 (1 token = $0,25 de carta), mínimo 3; los premios que no son de la carta cuestan lo que se anotó
 select (select id from public.tienda_items where nombre = 'Refresco') refresco, (select id from public.tienda_items where nombre = 'Taiyaki') taiyaki,
        (select id from public.tienda_items where nombre = 'Té Verde') te, (select id from public.tienda_items where nombre = 'Amaterasu') amaterasu \gset
 insert into public.tienda_items (nombre, puntos, ventana) values ('Llavero de prueba', 12, 'fija') returning id as llavero \gset
-select prueba.ok(public.tienda_puntos(:refresco) = 8 and public.tienda_puntos(:te) = 3 and public.tienda_puntos(:amaterasu) = 33
+select prueba.ok(public.tienda_puntos(:refresco) = 10 and public.tienda_puntos(:te) = 4 and public.tienda_puntos(:amaterasu) = 40
   and public.tienda_puntos(:llavero) = 12,
-  'cada premio cuesta su precio en la carta ÷ $0,30 (Refresco $2,50 → 8, Amaterasu pequeño $10 → 33), mínimo 3 (Té Verde); el llavero, lo anotado');
+  'cada premio cuesta su precio en la carta ÷ $0,25 (Refresco $2,50 → 10, Té Verde $1 → 4, Amaterasu pequeño $10 → 40); el llavero, lo anotado');
+select price as te_precio from public.dishes where name = 'Té Verde' \gset
+update public.dishes set price = 0.50 where name = 'Té Verde';
+select prueba.ok(public.tienda_puntos(:te) = 3, 'mínimo 3 tokens: un Té Verde de $0,50 no baja a 2');
+update public.dishes set price = :te_precio where name = 'Té Verde';
 update public.dishes set price = 3.00, variants = '[{"label": "Lata", "price": 3}]' where name = 'Refresco';
-select prueba.ok(public.tienda_puntos(:refresco) = 10, 'si sube el precio en la carta, el premio sube solo ($3 → 10 puntos)');
+select prueba.ok(public.tienda_puntos(:refresco) = 12, 'si sube el precio en la carta, el premio sube solo ($3 → 12 tokens)');
 update public.dishes set price = 2.50, variants = '[{"label": "Lata", "price": 2.5}]' where name = 'Refresco';
 update public.tienda_items set activo = false where id = :llavero;
 
@@ -59,11 +63,11 @@ select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'tienda') = 7
   and (select bool_and((t ->> 'quedan')::int = 5) from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where t ->> 'ventana' = 'rota')
   and (select t ->> 'bloqueo' from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where t ->> 'ventana' = 'premium') = 'nivel'
   and (select string_agg((t ->> 'bloqueo') || '/' || (t ->> 'abre'), ',') from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where (t ->> 'extra')::boolean) = 'nivel/2'
-  and (select (t ->> 'puntos')::int from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :refresco) = 8
+  and (select (t ->> 'puntos')::int from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :refresco) = 10
   and (:'e0'::jsonb -> 'estrellas' ->> 'total')::int = 0 and (:'e0'::jsonb ->> 'canjes_dia')::int = 2,
   'la tablet ve las 7 ventanas con su precio, 5 unidades en las que rotan, la 4.ª que rota y la premium cerradas hasta el nivel 2 y sus estrellas en 0');
 
--- 4) Comprar: se descuentan los puntos de la carta ÷ $0,30; 2 premios al día como máximo
+-- 4) Comprar: se descuentan los tokens de la carta ÷ $0,25; 2 premios al día como máximo
 select item_id as rota1 from public.tienda_vitrina(:'hoy') where ventana = 'rota' order by item_id limit 1 \gset
 select public.mis_saldo(:mei) as s0 \gset
 set role authenticated;
@@ -71,19 +75,19 @@ select public.tienda_canjear(:mei, '7101', :refresco) as c1 \gset
 select public.tienda_canjear(:mei, '7101', :rota1) as c2 \gset
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '7101', :refresco), 'Ya pediste 2 premios hoy', 'el tercer premio del día no sale');
 reset role;
-select prueba.ok(public.mis_saldo(:mei) = :s0 - 8 - public.tienda_puntos(:rota1)
-  and (select costo > 0 and puntos = 8 from public.tienda_canjes where id = (:'c1'::jsonb ->> 'id')::bigint)
+select prueba.ok(public.mis_saldo(:mei) = :s0 - 10 - public.tienda_puntos(:rota1)
+  and (select costo > 0 and puntos = 10 from public.tienda_canjes where id = (:'c1'::jsonb ->> 'id')::bigint)
   and public.tienda_quedan(:rota1, :'hoy') = 4,
-  'se descuentan los puntos de la carta ÷ $0,30, cada premio guarda lo que cuesta en insumos y baja una unidad de la semana');
+  'se descuentan los tokens de la carta ÷ $0,25, cada premio guarda lo que cuesta en insumos y baja una unidad de la semana');
 
--- 5) Un premio grande (25 puntos o más: $7,50 de carta) por semana
+-- 5) Un premio grande (25 tokens o más: $6,25 de carta) por semana
 insert into public.tienda_items (nombre, puntos, dish_id, variant, ventana)
 select 'Teuchi grande de prueba', 1, id, 'Gr', 'fija' from public.dishes where name = 'Teuchi' returning id as grande \gset
 set role authenticated;
 select public.tienda_canjear(:nami, '7102', :grande) as g1 \gset
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :nami, '7102', :grande), 'premio grande de la semana', 'el segundo premio grande de la semana no sale');
 reset role;
-select prueba.ok(public.tienda_puntos(:grande) = 50 and (:'g1'::jsonb ->> 'id') is not null, 'un ramen grande de $15 cuesta 50 puntos y sale el primero de la semana');
+select prueba.ok(public.tienda_puntos(:grande) = 60 and (:'g1'::jsonb ->> 'id') is not null, 'un ramen grande de $15 cuesta 60 tokens y sale el primero de la semana');
 
 -- 6) Las que rotan tienen unidades por semana para todas
 update public.tienda_items set por_semana = 2 where id = :rota1;
@@ -147,7 +151,7 @@ select public.tienda_canjear(:mei, '7101', :refresco) as c6 \gset
 reset role;
 select prueba.ok(:'regalo_antes'::boolean and (:'c5'::jsonb ->> 'regalo')::boolean and not (:'c6'::jsonb ->> 'regalo')::boolean
   -- (solo lo que costaron los canjes: comprar en la tienda puede cumplir una de las misiones sorteadas del día y sumar puntos)
-  and (select coalesce(sum(delta), 0) from public.mis_puntos where employee_id = :mei and id > :p0 and motivo <> 'mision') = -8
+  and (select coalesce(sum(delta), 0) from public.mis_puntos where employee_id = :mei and id > :p0 and motivo <> 'mision') = -10
   and (select puntos = 0 and regalo from public.tienda_canjes where id = (:'c5'::jsonb ->> 'id')::bigint),
   'el nivel 4 regala un premio una sola vez: el primero no cuesta puntos, el siguiente sí');
 

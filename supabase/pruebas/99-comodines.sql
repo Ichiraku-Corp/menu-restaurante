@@ -333,13 +333,13 @@ select public.com_comprar(:sol, '8105', 24);
 select public.mis_estado(:sol, '8105') as ec \gset
 reset role;
 select prueba.ok((:'ec'::jsonb ->> 'cupon')::boolean
-  and (select (t ->> 'precio')::int = 6 and (t ->> 'puntos')::int = 8 from jsonb_array_elements(:'ec'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :taiyaki),
-  'con el Cupón la máquina muestra los precios con 30 % menos (Taiyaki: 8 → 6)');
+  and (select (t ->> 'precio')::int = 7 and (t ->> 'puntos')::int = 10 from jsonb_array_elements(:'ec'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :taiyaki),
+  'con el Cupón la máquina muestra los precios con 30 % menos (Taiyaki: 10 → 7)');
 select public.mis_saldo(:sol) as sc0 \gset
 set role authenticated;
 select public.tienda_canjear(:sol, '8105', :taiyaki) as cj \gset
 reset role;
-select prueba.ok(public.mis_saldo(:sol) = :sc0 - 6 and (:'cj'::jsonb ->> 'cupon')::boolean
+select prueba.ok(public.mis_saldo(:sol) = :sc0 - 7 and (:'cj'::jsonb ->> 'cupon')::boolean
   and (select usado from public.com_compras where employee_id = :sol and efecto = 'cupon'),
   'el premio sale con el descuento y el Cupón se gasta');
 set role authenticated;

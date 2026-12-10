@@ -97,7 +97,7 @@ select prueba.ok(public.mis_venta_dia(:mesera, :'hoy') = round(:t1::numeric, 2),
 
 -- 5) Tienda: compra directa con sus puntos; el premio sale a cocina en Ref 0 y queda en el cierre de la caja
 insert into public.tienda_items (nombre, puntos, dish_id) values ('Taiyaki de prueba', 2, :taiyaki) returning id as premio \gset
--- Un premio de la carta cuesta su precio ÷ $0,30 (Edgar, 9/12; antes el doble): se le dan los puntos que le falten
+-- Un premio de la carta cuesta su precio ÷ $0,25 (Edgar, 10/12; el 9/12, ÷ $0,30, y antes el doble): se le dan los puntos que le falten
 -- para que le quede 1 punto después de comprarlo
 select public.tienda_puntos(:premio) as precio_premio \gset
 insert into public.mis_puntos (employee_id, delta, motivo) select :mesera, :precio_premio + 1 - public.mis_saldo(:mesera), 'prueba'
