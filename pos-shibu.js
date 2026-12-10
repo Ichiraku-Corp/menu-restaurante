@@ -921,6 +921,13 @@ function shibuOlimpoAjusta(cont) {
     if (!(w > 0)) { t.style.fontSize = antes; return; }   // (sin dibujar todavía: queda el tamaño calculado)
     fs = Math.min(fs, Math.floor(fs * max / w * 2) / 2); t.style.fontSize = fs + "px";
     for (var i = 0; i < 6 && t.getComputedTextLength() > max; i++) { fs -= 0.5; t.style.fontSize = fs + "px"; }
+    // El token dorado va antes del número (Edgar, 10/12): el par queda centrado en su escalón
+    var img = t.previousElementSibling;
+    if (img && img.classList && img.classList.contains("ol-tok")) {
+      var tw = t.getComputedTextLength(), cx = Number(t.getAttribute("data-cx")), sz = fs * 1.05, y = Number(t.getAttribute("y"));
+      t.setAttribute("x", cx + (sz + 3) / 2);
+      img.setAttribute("x", cx - (tw + sz + 3) / 2); img.setAttribute("y", y - sz * 0.86); img.setAttribute("width", sz); img.setAttribute("height", sz);
+    }
   });
   var tx = s.querySelector(".ol-placa .ol-premio"), r = tx && tx.previousElementSibling, pw = tx ? Math.ceil(tx.getComputedTextLength()) + 24 : 0;
   if (r && pw > 24) { r.setAttribute("x", Number(tx.getAttribute("x")) - pw / 2); r.setAttribute("width", pw); }
@@ -958,7 +965,9 @@ function shibuOlimpo(e) {
   // El podio: un bloque por puesto, con greca, número romano, nombre y puntos
   [2, 3, 1].forEach(function (p) {
     var b = SHIBU_PODIO[p], x = b.x, w = b.w, top = b.top, cx = x + w / 2, g = lugar[p] || [], q = g[0], empate = g.length > 1;
-    var pts = q ? q.puntos + " TOKENS" + (empate ? " CADA UNA" : q.estrellas != null ? " · ⭐" + q.estrellas : "") : "";
+    // los tokens: la moneda dorada y el número (con empate, «CADA UNA»), y las estrellas
+    var pts = q ? q.puntos + (empate ? " CADA UNA" : q.estrellas != null ? " · ⭐" + q.estrellas : "") : "";
+    var fs0 = q ? shibuPtsTam(pts + "  ", b, empate) : 0, tw0 = Math.round(pts.length * fs0 * 0.56);
     // Con empate: «2.ª (EMPATE)» en lugar del número romano, los nombres juntos (cortos) y los puntos de cada una
     var nom = !q ? "—" : !empate ? (q.corona ? "👑 " : "") + shibuCorto(q.nombre, 11).toUpperCase()
       : g.slice(0, 2).map(function (y) { return (y.corona ? "👑" : "") + shibuCorto(y.nombre, g.length > 2 ? 5 : 7).toUpperCase(); }).join(" · ") +
@@ -970,8 +979,9 @@ function shibuOlimpo(e) {
       '<text class="ol-num' + (empate ? " empate" : "") + '" x="' + cx + '" y="' + b.num[0] + '" text-anchor="middle" style="font-size:' + (empate ? b.emp : b.num[1]) + 'px">' +
         (empate ? p + ".ª (EMPATE)" : SHIBU_ROMANO[p]) + "</text>" +
       '<text class="ol-nombre" x="' + cx + '" y="' + b.nom[0] + '" text-anchor="middle" style="font-size:' + (empate ? b.nom[1] - 1 : b.nom[1]) + 'px">' + esc(nom) + "</text>" +
-      (q ? '<text class="ol-pts" x="' + cx + '" y="' + b.pts[0] + '" text-anchor="middle" data-max="' + (w - 12) + '" data-fs="' + b.pts[1] + '" style="font-size:' +
-        shibuPtsTam(pts, b, empate) + 'px">' + pts + "</text>" : "");
+      (q ? '<image class="ol-tok" href="assets/token.svg" x="' + (cx - (tw0 + fs0 + 3) / 2) + '" y="' + (b.pts[0] - fs0 * 0.86) + '" width="' + fs0 + '" height="' + fs0 + '"/>' +
+        '<text class="ol-pts" x="' + (cx + (fs0 + 3) / 2) + '" y="' + b.pts[0] + '" text-anchor="middle" data-cx="' + cx + '" data-max="' + Math.round(w - 12 - fs0 - 3) + '" data-fs="' +
+        b.pts[1] + '" style="font-size:' + fs0 + 'px">' + pts + "</text>" : "");
     // El premio de la 1.ª, en su placa de oro al pie del podio (sobre el piso de mármol, debajo de su escalón)
     if (p === 1 && premios[0]) {
       var premio = "+" + premios[0] + " AL CERRAR EL MES", pw = Math.round(premio.length * 9.3) + 22;

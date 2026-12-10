@@ -116,7 +116,7 @@ const desc = (x) => JSON.stringify(x);
           ancho: b.scrollWidth <= b.clientWidth + 1 && R.every((r) => r.left >= pb.left - 0.5 && r.right <= pb.right + 0.5) };
       });
       ok(/^3 de 87 logros/.test(s.cuenta) && s.tarjetas === 7 && s.filtros === "Todos 7|Ganados 3|Por ganar 4", "l2: " + k + ": «3 de 87», los 3 filtros y las 7 tarjetas (" + s.cuenta + " · " + s.filtros + ")");
-      ok(/Ganado el 24 nov/.test(s.ganado) && /Común · 1 pt/.test(s.ganado) && /57 de 150/.test(s.visible) && /Vende 150 ramen/.test(s.visible) && /Tu mejor marca: 12 de 30/.test(s.mejor),
+      ok(/Ganado el 24 nov/.test(s.ganado) && /Común · 1 token/.test(s.ganado) && /57 de 150/.test(s.visible) && /Vende 150 ramen/.test(s.visible) && /Tu mejor marca: 12 de 30/.test(s.mejor),
         "l2: " + k + ": el ganado con su fecha, lo que lleva de uno visible (57 de 150) y la mejor marca de «en un mismo turno»");
       ok(s.misterios.length === 2 && s.misterios.every((x) => /^Común · 1 token \?\?\? Pista: Lo dulce|^Legendario · 5 tokens \?\?\? Pista: El sombrero/.test(x)) && s.sinTexto
         && !s.misterios.some((x) => /Vende|Hokage\./.test(x)), "l2: " + k + ": los misteriosos sin ganar: «???» y su pista, sin lo que piden (" + s.misterios.join(" | ") + ")");

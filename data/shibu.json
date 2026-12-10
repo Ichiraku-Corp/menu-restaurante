@@ -106,11 +106,11 @@
     "Hmph. Bien. Ahora la siguiente.",
     "Lero lero camionero... la lograste. No le digas a nadie que lo dije.",
     "¿Ya? Mmm. Pensé que tardarías más.",
-    "Te ganaste tus puntos. Ni uno más.",
+    "Te ganaste tus tokens. Ni uno más.",
     "Una menos. Quedan las difíciles. Grrr.",
     "Así se vende. Aunque yo lo habría hecho mejor.",
     "Hmph. Hasta yo estoy impresionado. Un poco.",
-    "Toma tus puntos. No los juegues todos."
+    "Toma tus tokens. No los juegues todos."
   ],
   "dia_completo": [
     "Las tres. Grrr... me obligas a estar orgulloso. Bórralo.",
@@ -127,7 +127,7 @@
   ],
   "juego_hola": [
     "Hmph. ¿Vienes a jugar? Rápido, que hay mesas.",
-    "Mmm. Tienes puntos. No los pierdas todos.",
+    "Mmm. Tienes tokens. No los pierdas todos.",
     "Esto no es un casino. Bueno... un poco.",
     "Juega. Pero las mesas primero, novata.",
     "Grrr... ¿otra vez por aquí?"
@@ -137,7 +137,7 @@
     "Hmph. Que sea rápido.",
     "Grrr. No me mires a mí. Mira el juego.",
     "Shhh. Estoy contando mis monedas.",
-    "Un punto menos. A ver si vale la pena."
+    "Un token menos. A ver si vale la pena."
   ],
   "juego_gana": [
     "Ganaste. La casa está triste. Yo también.",
@@ -152,16 +152,16 @@
   "juego_pierde": [
     "Perdiste. La casa siempre gana. Yo soy la casa.",
     "Mmm. Hoy no. Las mesas pagan mejor que este juego.",
-    "Se fue el punto. Cumple otra misión. Grrr.",
+    "Se fue el token. Cumple otra misión. Grrr.",
     "Ni un hueso. Otra vez será, novata."
   ],
   "juego_empate": [
     "Empate. Hmph. Ni tú ni yo.",
-    "Empate. Toma tu punto. No te acostumbres.",
+    "Empate. Toma tu token. No te acostumbres.",
     "Mmm. Empate. Nadie gana. Como los lunes."
   ],
   "sin_puntos": [
-    "¿Sin puntos? Los puntos se ganan con misiones.",
+    "¿Sin tokens? Los tokens se ganan con misiones.",
     "Primero trabaja. Después juegas."
   ]
 }

@@ -198,7 +198,7 @@
     function cuenta(o){ var J=S.jgo; return Object.assign(o,{puntos:J.puntos,jugadas:J.jugadas}); }
     function cobra(a){ var J=S.jgo; auth(a); (window.__jgoLlamadas=window.__jgoLlamadas||[]).push(a);
       if(!J.activo) throw {message:'Los juegos están apagados por hoy'};
-      if(J.puntos<1) throw {message:'No tienes puntos para jugar: cada jugada cuesta 1 punto y las misiones te dan más'};
+      if(J.puntos<1) throw {message:'No tienes tokens para jugar: cada jugada cuesta 1 token y las misiones te dan más'};
       J.puntos--; J.jugadas++; return J.puntos; }
     function paga(n){ S.jgo.puntos+=n; return n; }
     function pts(n){ return n+(n===1?' punto':' puntos'); }

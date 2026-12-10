@@ -189,7 +189,7 @@ ok(await p.evaluate(()=>{
     return /TOP MAID · NOVIEMBRE/.test(s.querySelector(".ol-friso").textContent)&&n.join(",")==="MESERA,HANA,SAKURA"
       &&!!s.querySelector(".ol-estatua.e1")&&!!s.querySelector(".ol-laurel")&&s.querySelectorAll(".ol-tu").length===1&&/1\.ª Sakura con 34 tokens/.test(s.getAttribute("aria-label"));}),
   "el Top maid es un podio olímpico: templo con el mes, la Top 1 al centro con su estatua de oro y laurel, y «TÚ» sobre su puesto");
-ok(await p.evaluate(()=>[...document.querySelectorAll("#perfilBody svg.olimpo .ol-pts")].map(x=>x.textContent).join("|"))==="20 TOKENS · ⭐7|18 TOKENS · ⭐3|34 TOKENS · ⭐12"
+ok(await p.evaluate(()=>[...document.querySelectorAll("#perfilBody svg.olimpo .ol-pts")].map(x=>x.textContent).join("|"))==="20 · ⭐7|18 · ⭐3|34 · ⭐12"&&await p.evaluate(()=>document.querySelectorAll("#perfilBody svg.olimpo .ol-tok").length)===3
   &&/9 tokens · ⭐1/.test(await p.textContent("#perfilBody .olimpo-resto")),"en el podio y en las tablillas cada maid muestra también sus estrellas");
 ok(/4\.º\s*Yumi\s*9 tokens/.test(await p.textContent("#perfilBody .olimpo-resto"))&&/Top maid de octubre:\s*Sakura/.test(await p.textContent("#perfilBody .olimpo-campeona"))
   &&/la 1\.ª gana \+10, la 2\.ª \+6 y la 3\.ª \+3 tokens/.test(await p.textContent("#perfilBody .olimpo-caja")),

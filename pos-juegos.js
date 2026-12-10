@@ -174,7 +174,7 @@ function jgoDice(txt, tipo) {
   b.className = "shibu-bub" + (tipo ? " " + tipo : "");
   if (jgoAnima()) { void b.offsetWidth; b.classList.add("pop"); }
 }
-// Cuando el servidor no deja jugar. «No tienes puntos para jugar…» va debajo del juego tal como lo dice el servidor, y
+// Cuando el servidor no deja jugar. «No tienes tokens para jugar…» (antes «puntos») va debajo del juego tal como lo dice el servidor, y
 // Shibu lo comenta con su frase; los demás errores los dice el globito. Todo sigue usable.
 function jgoSinRed(e) { return !!(e && e.sinRespuesta) || /Failed to fetch|NetworkError|Load failed|network|ERR_/i.test(errMsg(e)); }
 // Si la base no contesta una jugada a tiempo (internet colgado), el juego se suelta con el mismo tope de la máquina de
@@ -217,7 +217,7 @@ var JGO_RES = { slot: "jgoSlotRes", rul: "jgoRulRes", bj: "jgoBjRes" };
 function jgoError(e, delEstado) {
   var m = errMsg(e);
   if (/PIN incorrecto/.test(m)) { fail(e); return; }   // vuelve a la pantalla del PIN
-  var tipo = jgoSinRed(e) ? "" : /No tienes puntos/.test(m) ? "sin_puntos" : "";
+  var tipo = jgoSinRed(e) ? "" : /No tienes (tokens|puntos)/.test(m) ? "sin_puntos" : "";
   if (tipo && JGO_RES[JGO.vista]) { jgoRes(JGO_RES[JGO.vista], m, "aviso"); jgoDice(jgoFrase(tipo, m), "info"); }
   else jgoDice(jgoSinRed(e) ? "No hay conexión con el sistema. Revisa el internet y vuelve a intentarlo." : m, "error");
   // Los contadores, al día con el servidor (por si cambiaron en otro equipo)

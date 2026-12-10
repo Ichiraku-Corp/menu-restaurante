@@ -55,13 +55,13 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     // Las mesas cobradas que no soltaron nada (Edgar, 10/12) y las que la tablet ya avisó
     sinBotin: [], botinVisto: [],
     // Se quema al cocinar (60 %, −10 el Gato que tiene en el bolso) y la Sartén de chef, que hoy sale en la máquina (Edgar, 9/12)
-    cocina: { quema: 50, base: 60, piso: 10, mejora: 10, suerte: 10, nivel: 0, max: 3, gato: true, olfato: false, precio: 50, sale: true, hoy: false, cada_dias: 3 },
+    cocina: { quema: 50, base: 60, piso: 10, mejora: 10, suerte: 10, nivel: 0, max: 3, gato: true, olfato: false, precio: 25, sale: true, hoy: false, cada_dias: 3 },
     // Los objetos que se desbloquean cocinando recetas nuevas: la próxima desbloquea 2
     objetos: { activo: true, libres: 12, total: 29, proximos: [{ id: 4, nombre: 'Delantal estrella', icono: '⭐' }] },
     quemar: false, quemadas: [] };
   D.dar = function (n) { M.puntos[1] += n; };
-  function precioMochila() { return D.mejoras < 3 ? [30, 60, 100][D.mejoras] : null; }
-  function precioBolso() { return D.bolsoEsp < 3 ? [35, 75][D.bolsoEsp - 1] : null; }
+  function precioMochila() { return D.mejoras < 3 ? [15, 30, 50][D.mejoras] : null; }   // (Edgar 10/12: a la mitad)
+  function precioBolso() { return D.bolsoEsp < 3 ? [20, 40][D.bolsoEsp - 1] : null; }
   function carta(item, acabado, extra) {
     var x = I[item];
     var c = { id: ++D.seq, item: item, tipo: x[0], nombre: x[1], rareza: x[2], zona: x[3], tercios: x[4], base: x[5] || null, icono: x[6] || item, receta: x[7] || null,
@@ -159,8 +159,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     if (a.p_tipo === 'cocina') { var c = D.cocina;
       if (c.precio == null) throw { message: 'Tu Sartén de chef ya está al máximo' };
       if (c.hoy) throw { message: 'Hoy ya subiste tu Sartén de chef: el próximo nivel, la próxima vez que salga' };
-      if (M.puntos[e.id] < c.precio) throw { message: 'Te faltan ' + (c.precio - M.puntos[e.id]) + ' puntos' };
-      var pago = c.precio; M.puntos[e.id] -= pago; c.nivel++; c.quema = Math.max(c.piso, c.quema - c.mejora); c.precio = c.nivel < 3 ? [50, 100, 150][c.nivel] : null; c.hoy = true;
+      if (M.puntos[e.id] < c.precio) throw { message: 'Te faltan ' + (c.precio - M.puntos[e.id]) + ' tokens' };
+      var pago = c.precio; M.puntos[e.id] -= pago; c.nivel++; c.quema = Math.max(c.piso, c.quema - c.mejora); c.precio = c.nivel < 3 ? [25, 50, 75][c.nivel] : null; c.hoy = true;
       return { tipo: 'cocina', pagado: pago, puntos: M.puntos[e.id], precio: c.precio, nivel: c.nivel, quema: c.quema }; }
     var precio = a.p_tipo === 'mochila' ? precioMochila() : precioBolso();
     if (precio == null) throw { message: a.p_tipo === 'mochila' ? 'Tu mochila ya está al máximo' : 'Tu bolso ya tiene todos sus espacios' };
@@ -235,10 +235,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/18 de 20 espacios/.test(m1.cap), "arriba, los espacios que usa: «18 de 20 espacios» (" + m1.cap + ")");
   ok(m1.llenas === 18 && m1.libres === 2, "18 espacios con cartas (las iguales juntas) y 2 libres (" + m1.llenas + " y " + m1.libres + ")");
   ok(m1.nivel === 2 && /Nivel 2/.test(m1.nivelTxt) && /15/.test(m1.nivelTxt), "2 espacios cerrados que se abren en el nivel 2 de estrellas (" + m1.nivelTxt + ")");
-  ok(m1.mejora === 4 && /^\+4\s*100$/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 100 tokens (la 3.ª: Edgar las quiso caras) (" + m1.mejoraTxt + ")");
+  ok(m1.mejora === 4 && /^\+4\s*50$/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 50 tokens (la 3.ª; Edgar 10/12: a la mitad) (" + m1.mejoraTxt + ")");
   ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
   ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");
-  ok(m1.bolso === "obj,obj,cerrada:+175", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 75 tokens (con la moneda) (" + m1.bolso + ")");
+  ok(m1.bolso === "obj,obj,cerrada:+140", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 40 tokens (con la moneda) (" + m1.bolso + ")");
   ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
     "los filtros con cuántas hay (" + m1.filtros + ")");
   ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
@@ -273,8 +273,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/legendario al azar/.test(de.txt) && /Activar/.test(de.txt), "al tocar la masa especial se lee que se vuelve un legendario y sale «Activar»");
   await tocar("^Fideos"); await p.waitForTimeout(300);
   const fi = await detalle();
-  ok(/^Fideos/.test(fi.sel) && /Tienes 4: van juntas en 1 espacio/.test(fi.txt) && /Va en tu receta Ramen shoyu/.test(fi.txt) && fi.boton === "Vender por 1/3 pt" && !fi.sale,
-    "al tocar los fideos, al lado: «Tienes 4…», en qué receta va y «Vender por 1/3 pt» (" + fi.boton + ")");
+  ok(/^Fideos/.test(fi.sel) && /Tienes 4: van juntas en 1 espacio/.test(fi.txt) && /Va en tu receta Ramen shoyu/.test(fi.txt) && fi.boton === "Vender por 1/3 token" && !fi.sale,
+    "al tocar los fideos, al lado: «Tienes 4…», en qué receta va y «Vender por 1/3 token» (" + fi.boton + ")");
   await foto(p, "02-vender");
   await p.evaluate(() => document.querySelector('#perfilBody .drp-det [data-daccion="vender"]').click());
   await p.waitForTimeout(1200);
@@ -479,8 +479,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(ir.tab === "tienda" && ir.ve, "el espacio cerrado «+4» de la mochila lleva a la expendedora, a la fila de las mejoras (" + JSON.stringify(ir) + ")");
   const mj = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.mejora")].map((s) => s.querySelector(".vm-etiqueta").textContent + " " + s.querySelector(".vm-nombre").textContent +
     (s.querySelector(".vm-mejora img") && s.querySelector(".vm-mejora img").naturalWidth === 32 ? " px" : "")).join(" | "));
-  ok(mj === "E1100 Mochila más grande px | E275 Espacio del bolso px | E350 Sartén de chef px",
-    "la fila E: la Mochila más grande (100 pts, la 3.ª), el Espacio del bolso (75 pts) y, hoy que sale, la Sartén de chef (50 pts), en pixel art (" + mj + ")");
+  ok(mj === "E150 Mochila más grande px | E240 Espacio del bolso px | E325 Sartén de chef px",
+    "la fila E: la Mochila más grande (50 tokens, la 3.ª), el Espacio del bolso (40) y, hoy que sale, la Sartén de chef (25), en pixel art (" + mj + ")");
   const bqr = await p.evaluate(() => { const s = document.querySelector("#vmSlots .vm-slot.com.b-receta"); return s ? (s.querySelector(".vm-bloq") || {}).textContent : ""; });
   ok(bqr === "🔒 2 recetas", "un objeto todavía bloqueado dice cuántas recetas nuevas faltan para desbloquearlo (" + bqr + ")");
   await p.evaluate(() => window.__DRP.dar(80)); await poll(p); await p.waitForTimeout(400);

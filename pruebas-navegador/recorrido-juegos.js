@@ -47,7 +47,7 @@ if(await p.isVisible("#annDlg"))await p.keyboard.press("Escape");
 // ---- Abrir: la cabecera dice sus puntos en la píldora dorada y que cada jugada cuesta 1 (ya no hay fichas ni «Hoy
 //      ganaste»); tres tarjetas; la cara de Shibu (data/shibu.json → «imagen»)
 await p.evaluate(()=>abrirJuegos());await p.waitForSelector("#jgoDlg[open]");
-await p.waitForFunction(()=>/Puntos: 3/.test(document.getElementById("jgoPuntos").textContent));
+await p.waitForFunction(()=>/Tokens: 3/.test(document.getElementById("jgoPuntos").textContent));
 const cab=await p.evaluate(()=>({pts:document.getElementById("jgoPuntos").textContent,cero:document.getElementById("jgoPuntosBox").classList.contains("cero"),
   oro:getComputedStyle(document.getElementById("jgoPuntosBox")).backgroundColor,todo:document.querySelector("#jgoDlg .jgo-cont").textContent.replace(/\s+/g," ").trim(),
   viejos:["jgoFichas","jgoFichasBox","jgoHoy","jgoPips"].filter(i=>document.getElementById(i))}));
@@ -71,7 +71,7 @@ await p.waitForFunction(()=>{const i=document.querySelector("#jgoDlg .shibu-img"
 k=await cara();
 ok(k.img&&k.src==="assets/pos-192.png"&&!k.circulo,"con «imagen» en data/shibu.json sale su imagen y el círculo se esconde");
 await p.evaluate(()=>{delete SHIBU.frases.imagen;});await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());
-await p.waitForFunction(()=>/Puntos: 3/.test(document.getElementById("jgoPuntos").textContent));
+await p.waitForFunction(()=>/Tokens: 3/.test(document.getElementById("jgoPuntos").textContent));
 k=await cara();
 ok(!k.img&&k.circulo&&k.texto==="Shibu"&&k.color==="rgb(224, 138, 60)","sin «imagen» vuelve el círculo naranja con su nombre (y no se pide ningún archivo)");
 await p.evaluate(i=>{SHIBU.frases.imagen=i;SHIBU.frases.poses_frases=SHIBU.frases._pf;},FR_IMG);
@@ -181,7 +181,7 @@ ok(await dice("sin_puntos")&&(await saldo()).cero,"al abrir sin tokens, Shibu lo
 // ---- Sin tope por día: ya ganó 2 puntos jugando hoy y cada x3 igual paga sus 3 puntos enteros (sin notita del tope);
 //      después se puede seguir jugando. Mientras la rueda gira, arriba ya se cobró el punto y el premio todavía no se ve.
 await p.evaluate(()=>{window.__S.jgo.puntos=1;window.__JGO={casilla:0};});
-await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForFunction(()=>/Puntos: 1/.test(document.getElementById("jgoPuntos").textContent));
+await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForFunction(()=>/Tokens: 1/.test(document.getElementById("jgoPuntos").textContent));
 await elige("rul");
 await p.click("#jgoRulGirar");
 gira=await enGiro("jgoRul","jgoRulRes","Tokens: 1");
@@ -212,7 +212,7 @@ ok(/Los juegos están apagados por hoy/.test(await txt("#jgoApagado"))&&/Los jue
 // ---- Reducir movimiento: el resultado sale de una vez, sin girar (con su último punto: tres estrellas pagan 3)
 await p.evaluate(()=>{Object.assign(window.__S.jgo,{activo:true,puntos:1});window.__JGO={carretes:["estrella","estrella","estrella"]};});
 await p.emulateMedia({reducedMotion:"reduce"});
-await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForFunction(()=>/Puntos: 1/.test(document.getElementById("jgoPuntos").textContent));
+await p.click("#jgoCerrar");await p.evaluate(()=>abrirJuegos());await p.waitForFunction(()=>/Tokens: 1/.test(document.getElementById("jgoPuntos").textContent));
 await ir(null,"slot");
 const t1=Date.now();await p.click("#jgoGirar");await libre("jgoSlot");const dt=Date.now()-t1;
 ok(dt<1000&&(await p.$$eval("#jgoCarretes .jgo-carrete",cs=>cs.map(c=>c.dataset.sym).join()))==="estrella,estrella,estrella"&&/\+3 tokens/.test(await txt("#jgoSlotRes"))&&

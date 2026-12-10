@@ -89,7 +89,7 @@ try{
   const nums=await p.$$eval("#perfilBody svg.olimpo .ol-num",l=>l.map(x=>x.textContent));
   const noms=await p.$$eval("#perfilBody svg.olimpo .ol-nombre",l=>l.map(x=>x.textContent));
   const pts=await p.$$eval("#perfilBody svg.olimpo .ol-pts",l=>l.map(x=>x.textContent));
-  ok(nums.join("|")==="2.ª (EMPATE)|III|I"&&noms.join("|")==="MEI · LUZ|SOL|NAMI"&&pts.join("|")==="20 TOKENS CADA UNA|9 TOKENS · ⭐1|34 TOKENS · ⭐12",
+  ok(nums.join("|")==="2.ª (EMPATE)|III|I"&&noms.join("|")==="MEI · LUZ|SOL|NAMI"&&pts.join("|")==="20 CADA UNA|9 · ⭐1|34 · ⭐12",
     "E7: las empatadas en el 2.º van juntas en su escalón con «2.ª (EMPATE)» y Sol queda en el escalón de bronce ("+nums.join(", ")+" / "+noms.join(", ")+" / "+pts.join(", ")+")");
   ok(/4\.º\s*Rin\s*4 tokens/.test(await texto(p,"#perfilBody .olimpo-resto"))&&!/Sol/.test(await texto(p,"#perfilBody .olimpo-resto"))&&await p.locator("#perfilBody svg.olimpo .ol-tu").count()===1,
     "E7: en las tablillas sigue Rin, 4.ª (y «TÚ» sobre el escalón de las empatadas)");
@@ -251,7 +251,7 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   // (sin premio en las jugadas que sí llegan: así los puntos de arriba solo cambian por el punto que se cobró)
   await p.evaluate(()=>{window.__JGO={carretes:["ramen","sushi","dango"],casilla:3};});
   if(!ANTES)await p.evaluate(()=>{JGO_ESPERA_MS=1500;});
-  await p.evaluate(()=>abrirJuegos());await p.waitForSelector("#jgoDlg[open]");await p.waitForFunction(()=>/Puntos: 3/.test(document.getElementById("jgoPuntos").textContent));
+  await p.evaluate(()=>abrirJuegos());await p.waitForSelector("#jgoDlg[open]");await p.waitForFunction(()=>/Tokens: 3/.test(document.getElementById("jgoPuntos").textContent));
   await p.click('#jgoMenu [data-jgo="slot"]');await p.waitForSelector("#jgoSlot:not(.hidden)");await p.waitForTimeout(400);
   await p.evaluate(()=>{window.__CUELGA={re:"^jgo_tragamonedas$",modo:"nunca"};});
   await p.click("#jgoGirar");
