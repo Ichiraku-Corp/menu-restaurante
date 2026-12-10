@@ -724,14 +724,32 @@ function drpCocinar(receta) {
 // ventana del plato; si se quema, el chisporroteo, el plato quemado y Shibu riéndose. Sin la explicación larga.
 var DRP_RULETA_MS = 2400;
 function drpQuieto() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+// Edgar eligió el «Reloj del horno» (diseño 3 de 6, 9/12): un timer de cocina de metal con sus rayitas; la banda dorada es
+// lo que sale y la de fuego lo que se quema; la perilla azul gira como un timer y su flecha marca el resultado
+function drpArcoAnillo(r0, r1, a0, a1) {
+  var P = function (r, a) { var t = a * Math.PI / 180; return (100 + r * Math.sin(t)).toFixed(2) + " " + (100 - r * Math.cos(t)).toFixed(2); }, g = a1 - a0 > 180 ? 1 : 0;
+  return "M" + P(r1, a0) + " A" + r1 + " " + r1 + " 0 " + g + " 1 " + P(r1, a1) + " L" + P(r0, a1) + " A" + r0 + " " + r0 + " 0 " + g + " 0 " + P(r0, a0) + " Z";
+}
 function drpRuletaHtml(rec, pq) {
-  var ps = 100 - pq;
+  var ps = 100 - pq, S = ps * 3.6, rayas = "";
+  for (var i = 0; i < 60; i++) {
+    var l = i % 5 ? 4 : 9, t = i * 6 * Math.PI / 180, sn = Math.sin(t), cs = Math.cos(t);
+    rayas += '<line x1="' + (100 + 83 * sn).toFixed(2) + '" y1="' + (100 - 83 * cs).toFixed(2) + '" x2="' + (100 + (83 - l) * sn).toFixed(2) + '" y2="' + (100 - (83 - l) * cs).toFixed(2) +
+      '" stroke-width="' + (i % 5 ? 1.2 : 2.2) + '"/>';
+  }
+  var banda = ps >= 100 ? '<circle class="ok" cx="100" cy="100" r="63" fill="none" stroke="#FFC928" stroke-width="14"/>' :
+    ps <= 0 ? '<circle class="mal" cx="100" cy="100" r="63" fill="none" stroke="url(#drpFuego)" stroke-width="14"/>' :
+    '<path class="ok" d="' + drpArcoAnillo(56, 70, 0, S) + '" fill="#FFC928"/><path class="mal" d="' + drpArcoAnillo(56, 70, S, 360) + '" fill="url(#drpFuego)"/>';
   return '<div class="dd-ruleta-caja"><span class="dd-r-plato">' + drpPlatoImg(rec, "dd-plato-px") + "</span>" +
-    '<figure class="dd-ruleta" role="img" aria-label="Sale ' + ps + ' %, se quema ' + pq + ' %"><svg viewBox="0 0 40 40" aria-hidden="true">' +
-      '<circle class="pista" cx="20" cy="20" r="15.9155"/>' +
-      '<circle class="ok" cx="20" cy="20" r="15.9155" pathLength="100" transform="rotate(-90 20 20)" stroke-dasharray="' + ps + ' 100"/>' +
-      '<circle class="mal" cx="20" cy="20" r="15.9155" pathLength="100" transform="rotate(-90 20 20)" stroke-dasharray="' + pq + ' 100" stroke-dashoffset="' + (-ps) + '"/>' +
-      '<g class="dd-aguja"><path d="M20 6.2 L22.4 19.6 Q20 23.4 17.6 19.6 Z"/><circle cx="20" cy="20" r="2.9"/><circle class="brillo" cx="20" cy="20" r="1"/></g>' +
+    '<figure class="dd-ruleta" role="img" aria-label="Sale ' + ps + ' %, se quema ' + pq + ' %"><svg viewBox="0 0 200 200" aria-hidden="true">' +
+      '<defs><linearGradient id="drpMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6F7FB"/><stop offset=".5" stop-color="#C9CEDA"/><stop offset="1" stop-color="#8E95A8"/></linearGradient>' +
+      '<linearGradient id="drpFuego" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F38C32"/><stop offset="1" stop-color="#D9442B"/></linearGradient></defs>' +
+      '<circle cx="100" cy="100" r="96" fill="url(#drpMetal)" stroke="#1B2D6B" stroke-width="3.5"/><circle cx="100" cy="100" r="86" fill="#FFF8EC" stroke="#B9BFCD" stroke-width="2"/>' +
+      '<g stroke="#1B2D6B" stroke-linecap="round">' + rayas + "</g>" + banda +
+      '<g class="dd-aguja"><circle cx="100" cy="100" r="44" fill="#1B2D6B"/><circle cx="100" cy="100" r="38" fill="#24398A"/>' +
+        '<rect x="93" y="64" width="14" height="72" rx="7" fill="#33499B" stroke="#1B2D6B" stroke-width="2"/>' +
+        '<path d="M100 28 L108 48 L92 48 Z" fill="#FFFFFF" stroke="#1B2D6B" stroke-width="2" stroke-linejoin="round"/><rect x="98" y="47" width="4" height="22" rx="2" fill="#FFFFFF"/></g>' +
+      '<circle cx="100" cy="100" r="6" fill="#C9CEDA" stroke="#1B2D6B" stroke-width="2"/>' +
     '</svg><span class="dd-sello"></span></figure>' +
     '<p class="dd-leyenda"><span class="ok"><i></i>Sale ' + ps + ' %</span><span class="mal"><i></i>Se quema ' + pq + " %</span></p></div>";
 }
@@ -742,7 +760,7 @@ function drpRuleta(rec, pq, quemado, fin) {
   var desde = quemado ? ps * 3.6 : 0, hasta = quemado ? 360 : ps * 3.6;
   var meta = desde + (hasta - desde) * (0.2 + Math.random() * 0.6), total = 360 + meta;
   var g = document.querySelector("#drpDlg .dd-aguja"), t0 = performance.now(), listo = false;
-  function pon(th) { if (g) g.setAttribute("transform", "rotate(" + (th % 360).toFixed(2) + " 20 20)"); }
+  function pon(th) { if (g) g.setAttribute("transform", "rotate(" + (th % 360).toFixed(2) + " 100 100)"); }
   function frena() { if (listo) return; listo = true; pon(meta); fin(); }
   if (!T) { pon(meta); setTimeout(frena, 120); return; }
   // Un tic cada 30° de vuelta: con la misma curva que la aguja (rápido al principio, frena al final)
@@ -758,7 +776,7 @@ function drpRuleta(rec, pq, quemado, fin) {
 function drpRuletaQuemado(rec, pq) {
   var d = $("drpDlg"); if (!d) return;
   // Si mientras giraba otra ventana tomó su lugar, la ruleta vuelve a salir, ya frenada en el rojo
-  if (!d.querySelector(".dd-ruleta-caja")) { drpDlg("", "", drpRuletaHtml(rec, pq), []); var g = d.querySelector(".dd-aguja"); if (g) g.setAttribute("transform", "rotate(" + (360 - pq * 1.8).toFixed(1) + " 20 20)"); }
+  if (!d.querySelector(".dd-ruleta-caja")) { drpDlg("", "", drpRuletaHtml(rec, pq), []); var g = d.querySelector(".dd-aguja"); if (g) g.setAttribute("transform", "rotate(" + (360 - pq * 1.8).toFixed(1) + " 100 100)"); }
   var caja = d.querySelector(".dd-ruleta-caja");
   SON.tocar("quemado");
   d.querySelector("h2").textContent = "¡Se quemó!";

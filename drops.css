@@ -301,32 +301,25 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-dlg .dd-r-plato { grid-area:plato; display:grid; place-items:center; }
 .drp-dlg .dd-r-plato img { width:120px; height:120px; image-rendering:pixelated; }
 .drp-dlg .dd-ruleta-caja.quemado .dd-r-plato img { animation:ddPuf .5s cubic-bezier(.2, 1.5, .45, 1) both; }
-.drp-dlg .dd-ruleta { grid-area:ruleta; position:relative; margin:0 auto; width:190px; height:190px; }
+.drp-dlg .dd-ruleta { grid-area:ruleta; position:relative; margin:0 auto; width:204px; height:204px; }
 .drp-dlg .dd-ruleta svg { display:block; width:100%; height:100%; overflow:visible; }
-.drp-dlg .dd-ruleta .pista { fill:#FFFFFF; stroke:#F0E4D2; stroke-width:7.5; }
-.drp-dlg .dd-ruleta .ok, .drp-dlg .dd-ruleta .mal { fill:none; stroke-width:6; }
-.drp-dlg .dd-ruleta .ok { stroke:#2E8A4E; }
-.drp-dlg .dd-ruleta .mal { stroke:#E0452F; }
-.drp-dlg .dd-aguja path { fill:#1B2D6B; }
-.drp-dlg .dd-aguja circle { fill:#1B2D6B; }
-.drp-dlg .dd-aguja .brillo { fill:#FFC928; }
 .drp-dlg .dd-ruleta-caja.quemado .dd-ruleta { animation:ddTiembla .5s ease both; }
 .drp-dlg .dd-ruleta-caja.quemado .dd-ruleta .ok, .drp-dlg .dd-ruleta-caja.listo .dd-ruleta .mal { opacity:.3; transition:opacity .3s; }
-.drp-dlg .dd-ruleta-caja.quemado .dd-ruleta .mal { filter:drop-shadow(0 0 3px rgba(224,69,47,.7)); }
-.drp-dlg .dd-ruleta-caja.listo .dd-ruleta .ok { filter:drop-shadow(0 0 3px rgba(46,138,78,.7)); }
+.drp-dlg .dd-ruleta-caja.quemado .dd-ruleta .mal { filter:drop-shadow(0 0 4px rgba(217,68,43,.85)); }
+.drp-dlg .dd-ruleta-caja.listo .dd-ruleta .ok { filter:drop-shadow(0 0 4px rgba(255,201,40,.95)); }
 .drp-dlg .dd-sello { position:absolute; left:50%; bottom:-4px; padding:5px 11px; border:3px solid currentColor; border-radius:9px; background:#FFF8FC;
   font:900 18px/1 Poppins, sans-serif; letter-spacing:.05em; white-space:nowrap; transform:translateX(-50%) rotate(-10deg); opacity:0; }
 .drp-dlg .dd-sello:empty { display:none; }
-.drp-dlg .dd-ruleta-caja.quemado .dd-sello { color:#E0452F; animation:ddSello .35s cubic-bezier(.2, 1.6, .45, 1) .1s both; }
-.drp-dlg .dd-ruleta-caja.listo .dd-sello { color:#2E8A4E; animation:ddSello .35s cubic-bezier(.2, 1.6, .45, 1) .1s both; }
+.drp-dlg .dd-ruleta-caja.quemado .dd-sello { color:#D9442B; animation:ddSello .35s cubic-bezier(.2, 1.6, .45, 1) .1s both; }
+.drp-dlg .dd-ruleta-caja.listo .dd-sello { color:#C78A00; animation:ddSello .35s cubic-bezier(.2, 1.6, .45, 1) .1s both; }
 .drp-dlg .dd-leyenda { grid-area:leyenda; margin:0; display:flex; justify-content:center; gap:14px; font:800 14px/1 Poppins, sans-serif; }
 .drp-dlg .dd-leyenda span { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:#FFFFFF; border:2px solid #F0E4D2; }
 .drp-dlg .dd-leyenda i { width:12px; height:12px; border-radius:50%; }
-.drp-dlg .dd-leyenda .ok { color:#2E8A4E; } .drp-dlg .dd-leyenda .ok i { background:#2E8A4E; }
-.drp-dlg .dd-leyenda .mal { color:#C2410C; } .drp-dlg .dd-leyenda .mal i { background:#E0452F; }
+.drp-dlg .dd-leyenda .ok { color:#9A6A00; background:#FFF1C4; border-color:#FFE08A; } .drp-dlg .dd-leyenda .ok i { background:#FFC928; }
+.drp-dlg .dd-leyenda .mal { color:#C2410C; background:#FFE2D2; border-color:#FFC4A6; } .drp-dlg .dd-leyenda .mal i { background:linear-gradient(135deg, #F38C32, #D9442B); }
 .drp-dlg .dd-ruleta-caja.quemado .dd-leyenda .ok, .drp-dlg .dd-ruleta-caja.listo .dd-leyenda .mal { opacity:.4; }
-.drp-dlg .dd-ruleta-caja.quemado .dd-leyenda .mal { border-color:#E0452F; }
-.drp-dlg .dd-ruleta-caja.listo .dd-leyenda .ok { border-color:#2E8A4E; }
+.drp-dlg .dd-ruleta-caja.quemado .dd-leyenda .mal { border-color:#D9442B; }
+.drp-dlg .dd-ruleta-caja.listo .dd-leyenda .ok { border-color:#C78A00; }
 @keyframes ddSello { 0% { opacity:0; transform:translateX(-50%) rotate(-10deg) scale(2.4); } 100% { opacity:1; transform:translateX(-50%) rotate(-10deg) scale(1); } }
 @keyframes ddTiembla { 0%, 100% { transform:none; } 20% { transform:translateX(-5px) rotate(-2deg); } 40% { transform:translateX(5px) rotate(2deg); } 60% { transform:translateX(-3px); } 80% { transform:translateX(3px); } }
 @keyframes ddPuf { 0% { transform:scale(.6); opacity:0; } 100% { transform:none; opacity:1; } }
