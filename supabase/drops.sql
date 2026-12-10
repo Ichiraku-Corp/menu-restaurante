@@ -616,9 +616,9 @@ create index if not exists drp_cartas_at on public.drp_cartas (at);
 
 -- Las 4 cosas nuevas del bolso, en la fila de objetos de la expendedora (documento aprobado): 3 días cada una
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
-  (32, 'Gato de la suerte', 'Suerte +10 %: tus mesas sueltan algo 22 de cada 100 veces en vez de 20', '🐈', 'drp_suerte', 0, 7, 3, 81),
+  (32, 'Gato de la suerte', 'Suerte +10 %: tus mesas, cofres y 5 estrellas sueltan algo 22 de cada 100 veces en vez de 20, y al cocinar se te quema 10 % menos', '🐈', 'drp_suerte', 0, 7, 3, 81),
   (33, 'Bolsillo extra', 'En cada drop, 15 % de sacar un ingrediente común más', '👝', 'drp_bolsillo', 0, 5, 3, 82),
-  (34, 'Olfato de chef', '+30 % de los ingredientes de la receta que marques en tu libro', '👃', 'drp_olfato', 1, 6, 3, 83),
+  (34, 'Olfato de chef', 'Salen más seguido los ingredientes de la receta que marques en tu libro (no en los packs), y al cocinar se te quema 10 % menos', '👃', 'drp_olfato', 1, 6, 3, 83),
   (35, 'Trébol de packs', 'Packs: 1 de cada 15 drops en vez de 1 de cada 20', '🃏', 'drp_trebol', 1, 8, 3, 84)
 on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono, efecto = excluded.efecto,
   nivel = excluded.nivel, puntos = excluded.puntos, dias = excluded.dias, orden = excluded.orden, updated_at = now();

@@ -310,11 +310,11 @@ alter table public.com_avisos enable row level security;
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
   (1,  'Diadema dorada', 'Duplica los puntos de tus misiones', '👑', 'x2_todo', 3, 20, 7, 11),
   (2,  'Taza de Shibu', 'Duplica los puntos de tus misiones de hoy', '☕', 'x2_hoy', 0, 3, 1, 12),
-  (3,  'Campana de cocina', 'Triplica los puntos de la próxima misión que cumplas', '🛎️', 'x3_proxima', 0, 4, null, 13),
+  (3,  'Campana de cocina', 'Triplica los puntos de la próxima misión que cumplas (×3 es el tope, aunque tengas otro objeto que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
   (4,  'Delantal estrella', 'Duplica los puntos de tu misión difícil', '⭐', 'x2_dificil', 1, 8, 5, 14),
-  (5,  'Abanico de fin de semana', 'Duplica los puntos de tus misiones el sábado y el domingo', '🎐', 'x2_finde', 2, 8, null, 15),
+  (5,  'Abanico de fin de semana', 'Duplica los puntos de tus misiones el sábado y el domingo (ocupa su espacio del bolso desde que lo compras)', '🎐', 'x2_finde', 2, 8, null, 15),
   (6,  'Coletero rosa', '+1 punto por cada misión que cumplas', '🎀', 'mas1_mision', 0, 6, 3, 16),
-  (31, 'Reloj de la hora feliz', 'De 3 a 5 p. m., cada comanda tuya de Ref 25 o más te da +1 punto (máximo 3 al día)', '🕒', 'hora_feliz', 0, 5, 3, 17),
+  (31, 'Reloj de la hora feliz', 'De 3 a 5 p. m., cada mesa tuya de Ref 25 o más que se cobre en esa hora te da +1 punto (máximo 3 al día)', '🕒', 'hora_feliz', 0, 5, 3, 17),
   (7,  'Libreta de pedidos', 'Una misión fácil más cada día (1 punto)', '🗒️', 'extra_facil', 1, 2, 3, 21),
   (8,  'Cuaderno de retos', 'Una misión difícil más cada día (3 puntos)', '📓', 'extra_dificil', 2, 7, 3, 22),
   (9,  'Agenda de mañana', 'Mañana tienes dos misiones medias más (2 puntos cada una)', '📒', 'doble_media', 1, 3, null, 23),
@@ -329,11 +329,11 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
   (18, 'Pase de arcade', 'Hoy puedes ganar hasta 5 puntos jugando, en vez de 3', '🎟️', 'tope5', 3, 2, 1, 43),
   (19, 'Omamori de la suerte', 'Si pierdes tu próxima jugada, te devuelve el punto', '🧿', 'ficha_dorada', 0, 1, null, 44),
   (20, 'Espejito de bolsillo', 'En tu próxima mano de blackjack ves la carta tapada del crupier', '🪞', 'carta', 1, 2, null, 45),
-  (21, 'Foto de equipo', 'Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 punto (la compra una, ganan todas)', '📸', 'bandera', 0, 1, 1, 51),
+  (21, 'Foto de equipo', 'Si hoy el local pasa la meta del día por 10 %, cada maid que trabajó hoy gana +1 punto (la compra una, ganan todas las que trabajaron)', '📸', 'bandera', 0, 1, 1, 51),
   (22, 'Cupcake para una amiga', 'Le regalas 3 puntos a otra maid', '🧁', 'regalo', 2, 4, null, 52),
-  (23, 'Control de consola', 'Retas a una compañera: si hoy vendes más que ella, ganas 4 puntos (ella no pierde nada)', '🎮', 'duelo', 0, 2, 1, 53),
-  (24, 'Tarjeta de sellos', 'Tu próximo premio de la máquina cuesta 30 % menos', '🎫', 'cupon', 2, 2, 7, 61),
-  (25, 'Cápsula gachapón', 'Te da un premio al azar de la máquina; a veces uno mejor que lo que pagaste', '🔮', 'premio_sorpresa', 1, 7, null, 62),
+  (23, 'Control de consola', 'Retas a una compañera: si desde ahora hasta el cierre vendes más que ella, ganas 4 puntos (ella no pierde nada; si empatan, nadie gana)', '🎮', 'duelo', 0, 2, 1, 53),
+  (24, 'Tarjeta de sellos', 'Tu próxima comida de la máquina (fila A) cuesta 30 % menos', '🎫', 'cupon', 2, 2, 7, 61),
+  (25, 'Cápsula gachapón', 'Te da un premio de comida al azar de la máquina: puede valer más o menos de lo que pagaste (cuenta como 1 de tus 2 premios del día)', '🔮', 'premio_sorpresa', 1, 7, null, 62),
   (26, 'Té de la tarde', 'Un Té Verde gratis cada día', '🍵', 'te', null, 10, 3, 63),
   (27, 'Corona en Tops', 'Tu nombre sale con corona en «Tops»', '👑', 'corona', null, 5, 7, 71),
   (28, 'Marco dorado', 'Tu tarjeta de Shibu y tu chapita se ven doradas', '🖼️', 'marco', null, 3, 7, 72),
@@ -1348,7 +1348,7 @@ create or replace function public.com_instantaneo(p_efecto text) returns boolean
 create or replace function public.com_reglas() returns jsonb
 language sql stable security definer set search_path = public as $$
   select '{"activos": 1, "activos_max": 3, "bolso_precios": [35, 75], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18,
-           "desbloqueo": true, "desbloquea_primera": 2, "desbloquea_cada": 1}'::jsonb
+           "desbloqueo": true, "desbloquea_primera": 1, "desbloquea_cada": 1}'::jsonb
          || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
 -- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
 create or replace function public.com_duelo_hasta() returns int
@@ -1372,8 +1372,8 @@ language sql stable security definer set search_path = public as $$
 
 -- ---------------------------------------------------------------- Objetos que se desbloquean cocinando (Edgar, 9/12)
 -- Los de nivel 0 (los base) son de todas desde el inicio. Los demás se desbloquean con cada receta nueva del libro que le
--- sale bien a la maid (repetir una receta no cuenta; un plato quemado tampoco): la primera da 2 («desbloquea_primera») y
--- cada una de las siguientes, 1 («desbloquea_cada»). El orden sigue el nivel de la lista y después su orden. Con el
+-- sale bien a la maid (repetir una receta no cuenta; un plato quemado tampoco): cada una da 1 («desbloquea_primera» la
+-- primera, «desbloquea_cada» las siguientes; Edgar, 10/12: la 1.ª también da 1, así cada una de las 16 recetas desbloquea uno). El orden sigue el nivel de la lista y después su orden. Con el
 -- desbloqueo, el nivel de estrellas ya no pone candado a los objetos (Edgar: «solo cuenta cocinar»). Vale solo con los drops
 -- encendidos (sin drops nadie puede cocinar): apagados, vuelve el candado de nivel de antes.
 create or replace function public.com_desbloqueo_activo() returns boolean
@@ -1401,7 +1401,7 @@ language sql stable security definer set search_path = public as $$
               when f.pos <= z.prim then 1
               else 1 + ceil((f.pos - z.prim)::numeric / z.cada)::int end
   from public.com_fila_desbloqueo(p_emp) f,
-       (select greatest(coalesce((r ->> 'desbloquea_primera')::int, 2), 1) as prim, greatest(coalesce((r ->> 'desbloquea_cada')::int, 1), 1) as cada
+       (select greatest(coalesce((r ->> 'desbloquea_primera')::int, 1), 1) as prim, greatest(coalesce((r ->> 'desbloquea_cada')::int, 1), 1) as cada
         from (select public.com_reglas() as r) y) z
   where f.comodin_id = p_comodin and not public.com_libre(p_emp, p_comodin) $$;
 -- Lo que desbloquea su próxima receta nueva (en orden)
@@ -1411,7 +1411,7 @@ language sql stable security definer set search_path = public as $$
   from public.com_fila_desbloqueo(p_emp) f join public.com_catalogo k on k.id = f.comodin_id
   where f.pos <= (select case when exists (select 1 from public.com_desbloqueos d where d.employee_id = p_emp)
                               then greatest(coalesce((r ->> 'desbloquea_cada')::int, 1), 1)
-                              else greatest(coalesce((r ->> 'desbloquea_primera')::int, 2), 1) end
+                              else greatest(coalesce((r ->> 'desbloquea_primera')::int, 1), 1) end
                   from (select public.com_reglas() as r) y) $$;
 -- Le salió bien una receta nueva: desbloquea lo que sigue en su fila (p_todo: todo lo que falta, al completar el libro).
 -- Devuelve lo desbloqueado, para el aviso «OBJETO DESBLOQUEADO» de la tablet.

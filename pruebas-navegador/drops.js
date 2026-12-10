@@ -55,7 +55,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     // Se quema al cocinar (60 %, −10 el Gato que tiene en el bolso) y la Sartén de chef, que hoy sale en la máquina (Edgar, 9/12)
     cocina: { quema: 50, base: 60, piso: 10, mejora: 10, suerte: 10, nivel: 0, max: 3, gato: true, olfato: false, precio: 50, sale: true, hoy: false, cada_dias: 3 },
     // Los objetos que se desbloquean cocinando recetas nuevas: la próxima desbloquea 2
-    objetos: { activo: true, libres: 12, total: 29, proximos: [{ id: 4, nombre: 'Delantal estrella', icono: '⭐' }, { id: 7, nombre: 'Libreta de pedidos', icono: '🗒️' }] },
+    objetos: { activo: true, libres: 12, total: 29, proximos: [{ id: 4, nombre: 'Delantal estrella', icono: '⭐' }] },
     quemar: false, quemadas: [] };
   D.dar = function (n) { M.puntos[1] += n; };
   function precioMochila() { return D.mejoras < 3 ? [30, 60, 100][D.mejoras] : null; }
@@ -140,7 +140,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     var p = { id: ++D.seq, item: 'plato-' + r[0], tipo: 'plato', nombre: r[1], rareza: 'comun', acabado: dorado ? 'dorado' : '', icono: 'plato', receta: r[0], tercios: vale * 3, visto: true, origen: 'cocina' };
     D.cartas.push(p);
     var primera = D.cocinadas.filter(function (x) { return x === r[0]; }).length === 1, nuevos = primera ? D.objetos.proximos : [];
-    if (primera) { D.objetos.libres += nuevos.length; D.objetos.proximos = [{ id: 9, nombre: 'Agenda de mañana', icono: '📒' }]; }
+    if (primera) { D.objetos.libres += nuevos.length; D.objetos.proximos = [{ id: 7, nombre: 'Libreta de pedidos', icono: '🗒️' }]; }
     return { plato: p, vale: vale, primera: primera, desbloqueados: nuevos, quema: D.cocina.quema,
       receta: { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) },
       usadas: usar.map(function (x) { return x.id; }), puntos: M.puntos[1] }; };
@@ -358,7 +358,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   const qd = await p.evaluate(() => { const h = document.querySelector("#perfilBody .db-hoja.izq:not(.db-ind)");
     return { quema: (h.querySelector(".db-quema") || {}).textContent || "", desb: (h.querySelector(".db-desb") || {}).textContent || "",
              px: [...h.querySelectorAll(".db-desb img.obj-px")].filter((i) => i.naturalWidth === 32).length }; });
-  ok(qd.quema === "Se quema el 50 %" && qd.desb === "Si te sale, desbloquea Delantal estrella y Libreta de pedidos" && qd.px === 2,
+  ok(qd.quema === "Se quema el 50 %" && qd.desb === "Si te sale, desbloquea Delantal estrella" && qd.px === 1,
     "la hoja de la receta dice «Se quema el 50 %» y qué objetos desbloquea si le sale (con su dibujo) (" + qd.quema + " · " + qd.desb + ")");
   // Cocinar (Edgar, 9/12): primero la ruleta con las dos chances juntas; la aguja da la vuelta y frena en lo que salió
   const mom = {}, momento = (k) => { if (process.env.VIDEO) { mom[k] = (Date.now() - p.t0) / 1000; fs.writeFileSync(path.join(path.resolve(process.env.VIDEO), "momentos.json"), JSON.stringify(mom)); } };

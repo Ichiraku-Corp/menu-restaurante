@@ -474,7 +474,7 @@ function vmDropQue(t) {
   if (t.tipo === "pack") {
     var z = { "pack-tokio": "ramen, postres y bebidas", "pack-dessert": "postres y bebidas", "pack-edo": "Edo" }[t.ref];
     return z ? "5 cartas de " + z + ": 3 comunes, 1 poco común y 1 sorpresa. Se abre en tu mochila." :
-      { "pack-chef": "1 página de receta que no tienes y 4 ingredientes de cualquier zona.", "pack-special": "5 cartas de cualquier zona; una trae neón, dorado o especial.",
+      { "pack-chef": "1 página de receta que no tienes (si ya las tienes todas, una repetida) y 4 ingredientes de cualquier zona.", "pack-special": "5 cartas de cualquier zona; una trae neón, dorado o especial.",
         "pack-idol": "3 cartas: 2 poco comunes y 1 rara asegurada, que 1 de cada 4 veces es legendaria." }[t.ref] || "Un pack de cartas.";
   }
   return "Ingrediente " + ((typeof DRP_RAREZA !== "undefined" && DRP_RAREZA[t.rareza]) || "").toLowerCase() + (t.zona ? " de " + ((typeof DRP_ZONA !== "undefined" && DRP_ZONA[t.zona]) || t.zona) : "") +

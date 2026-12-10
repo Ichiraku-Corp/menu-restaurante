@@ -289,7 +289,7 @@ select prueba.ok(:'semana_vieja'::boolean and :'semana_nueva'::boolean,
 
 -- ---------------------------------------------------------------- E13) La Foto de equipo y la #86 piden pasar la meta por 10 %
 select prueba.ok((select texto = 'Equipo: el local pasa la meta del día por 10 %' and params = '{"pct": 110}'::jsonb and activa from public.mis_catalogo where numero = 86)
-  and (select texto from public.com_catalogo where id = 21) = 'Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 punto (la compra una, ganan todas)',
+  and (select texto from public.com_catalogo where id = 21) = 'Si hoy el local pasa la meta del día por 10 %, cada maid que trabajó hoy gana +1 punto (la compra una, ganan todas las que trabajaron)',
   'E13: la #86 pide pasar la meta del día por 10 % y la Foto de equipo lo dice');
 -- (la máquina con todas las cartas: el sorteo de cada maid se prueba en E11)
 update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24}}'::jsonb where key = 'misiones';

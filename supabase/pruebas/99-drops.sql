@@ -531,17 +531,17 @@ reset role;
 
 -- 17b) Cocinar puede quemar (Edgar, 9/12): 60 % que baja 10 por cada nivel de la «Sartén de chef» y 10 por el Gato de la
 --      suerte y 10 por el Olfato de chef en el bolso, nunca por debajo de 10 %; quemado = se gastan las cartas y no sale nada
---      (sí cuenta para «Cocina 1 receta»). Y cada receta nueva que sale bien desbloquea objetos de la máquina: la 1.ª, 2; las
---      demás, 1, en el orden de la lista (los de nivel 0 son de todas desde el inicio)
-select prueba.ok((select count(*) from public.com_desbloqueos where employee_id = :mei) = 3
-  and (select count(*) from public.com_desbloqueos where employee_id = :mei and receta = 'matcha-latte') = 2
+--      (sí cuenta para «Cocina 1 receta»). Y cada receta nueva que sale bien desbloquea 1 objeto de la máquina (Edgar, 10/12:
+--      también la 1.ª), en el orden de la lista (los de nivel 0 son de todas desde el inicio)
+select prueba.ok((select count(*) from public.com_desbloqueos where employee_id = :mei) = 2
+  and (select count(*) from public.com_desbloqueos where employee_id = :mei and receta = 'matcha-latte') = 1
   and (select count(*) from public.com_desbloqueos where employee_id = :mei and receta = 'ramen-shoyu') = 1
-  and jsonb_array_length(:'c1'::jsonb -> 'desbloqueados') = 2 and jsonb_array_length(:'c2'::jsonb -> 'desbloqueados') = 0
+  and jsonb_array_length(:'c1'::jsonb -> 'desbloqueados') = 1 and jsonb_array_length(:'c2'::jsonb -> 'desbloqueados') = 0
   and jsonb_array_length(:'c4'::jsonb -> 'desbloqueados') = 1,
-  'la 1.ª receta nueva que le salió (Matcha latte) desbloqueó 2 objetos; repetirla, ninguno; la 2.ª (Ramen shoyu), 1');
+  'la 1.ª receta nueva que le salió (Matcha latte) desbloqueó 1 objeto; repetirla, ninguno; la 2.ª (Ramen shoyu), 1');
 select prueba.ok((select array_agg(comodin_id order by comodin_id) from public.com_desbloqueos where employee_id = :mei)
   = (select array_agg(id order by id) from (select k.id from public.com_catalogo k where k.nivel > 0 and public.com_listo(k.efecto)
-                                            order by k.nivel, k.orden, k.id limit 3) z)
+                                            order by k.nivel, k.orden, k.id limit 2) z)
   and public.com_libre(:mei, 32) and public.com_libre(:nami, 2),
   'se desbloquean en el orden de la lista (primero los de nivel 1); los de nivel 0 (Gato, Taza…) son de todas desde el inicio');
 select (select k.id from public.com_catalogo k where k.nivel > 0 and public.com_listo(k.efecto) and not public.com_libre(:mei, k.id) order by k.nivel, k.orden, k.id limit 1) sig,
@@ -555,10 +555,10 @@ select prueba.ok((select k ->> 'bloqueo' from jsonb_array_elements(:'ce'::jsonb 
   and (select k ->> 'falta' from jsonb_array_elements(:'ce'::jsonb -> 'catalogo') k where (k ->> 'id')::int = :libre1) is null
   and (select k ->> 'bloqueo' from jsonb_array_elements(:'ce'::jsonb -> 'catalogo') k where (k ->> 'id')::int = 32) is distinct from 'receta',
   'en la máquina, lo que falta tiene candado «receta» y dice cuántas recetas nuevas faltan (1, 2, 3…); lo desbloqueado y lo base, no (y el nivel de estrellas ya no pone candado)');
-select prueba.ok(jsonb_array_length(public.com_proximos(:nami)) = 2 and jsonb_array_length(public.com_proximos(:mei)) = 1
+select prueba.ok(jsonb_array_length(public.com_proximos(:nami)) = 1 and jsonb_array_length(public.com_proximos(:mei)) = 1
   and (public.drp_estado(:mei, '8301') -> 'objetos' ->> 'libres')::int
-      = (select count(*) from public.com_catalogo k where k.nivel = 0 and public.com_listo(k.efecto)) + 3,
-  'la próxima receta nueva de quien no cocinó nada desbloquea 2 (después, 1); la tablet sabe cuántos tiene');
+      = (select count(*) from public.com_catalogo k where k.nivel = 0 and public.com_listo(k.efecto)) + 2,
+  'la próxima receta nueva desbloquea 1, también la primera; la tablet sabe cuántos tiene');
 insert into public.mis_puntos (employee_id, delta, motivo) values (:mei, 100, 'prueba');
 set role authenticated;
 select prueba.falla(format('select public.com_comprar(%s, %L, %s)', :mei, '8301', :sig), 'todavía no está desbloqueada', 'un objeto con candado no se compra');
