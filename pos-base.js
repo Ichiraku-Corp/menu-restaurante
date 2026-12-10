@@ -11,6 +11,10 @@ var SON = window.SON || { tocar: function () { return false; }, abrir: function 
   alCambiar: function () {}, nombres: [] };
 function show(id, on) { $(id).classList.toggle("hidden", !on); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+// El token (Edgar, 10/12): la moneda de la máquina y los juegos (antes «puntos») es el token, una moneda dorada con la
+// estrella de 4 puntas de Ichiraku. En los precios va la moneda y el número; en los textos, «tokens».
+function tokTxt(n) { return n + (Number(n) === 1 ? " token" : " tokens"); }
+function tokIco() { return '<i class="tok" aria-hidden="true"></i>'; }
 // Montos como se escriben en Venezuela (revisión del 25/11: «15.000» se leía 15): con coma decimal, los puntos son de miles
 // («253.550,56» = 253550,56); sin coma, un punto con grupos de 3 cifras también es de miles («15.000», «1.500.000») y si no,
 // es el decimal («27.5»). Lo que ya es un número (lo que manda la base) se deja igual.

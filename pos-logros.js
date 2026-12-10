@@ -12,7 +12,7 @@ var LOGRO_RAREZA = { comun: "Común", poco: "Poco común", raro: "Raro", legenda
 var LOGRO_COPA = '<svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" ' +
   'd="M4 2h8v1h2v3h-1v1h-1v1h-1v1H9v2h2v2H5v-2h2V9H5V8H4V7H3V6H2V3h2zm-1 2v1h1v1h1V4zm8 0v2h1V5h1V4z"/></svg>';
 var LOGRO_DESTELLO = '<svg viewBox="0 0 12 12" aria-hidden="true"><path fill="#fff" d="M6 0l1.4 4.6L12 6l-4.6 1.4L6 12 4.6 7.4 0 6l4.6-1.4z"/></svg>';
-function logroPts(n) { n = Number(n) || 0; return "+" + n + (n === 1 ? " pt" : " pts"); }
+function logroPts(n) { n = Number(n) || 0; return "+" + tokTxt(n); }
 
 // ---- El aviso «LOGRO DESBLOQUEADO»
 // Llega lo nuevo de la base (cada minuto): los que su tablet todavía no anunció van a la fila
@@ -73,7 +73,7 @@ function logrosSigue() {
     el.innerHTML = '<div class="la-tarjeta"><span class="la-copa">' + LOGRO_COPA + "</span>" +
       '<span class="la-txt"><small>LOGRO DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +
       '<span class="la-pts">' + logroPts(x.puntos) + "</span>" + chispas + "</div>";
-    el.setAttribute("aria-label", "Logro desbloqueado: " + x.nombre + ", " + logroPts(x.puntos).replace("pts", "puntos").replace("pt", "punto") + " (" + LOGRO_RAREZA[r] + ")");
+    el.setAttribute("aria-label", "Logro desbloqueado: " + x.nombre + ", " + logroPts(x.puntos) + " (" + LOGRO_RAREZA[r] + ")");
   }
   if (popover) { try { if (!el.matches(":popover-open")) el.showPopover(); } catch (err) { /* ya estaba abierto */ } }
   else {
@@ -134,7 +134,7 @@ function logroTarjeta(x) {
   var cuenta = !ok && x.meta > 1 && x.actual != null, pct = cuenta ? Math.max(0, Math.min(100, Math.round(x.actual / x.meta * 100))) : 0;
   var nombre = mist ? "???" : x.nombre;
   return '<article class="lg-card r-' + r + (ok ? " ganado" : "") + (mist ? " misterio" : "") + '" aria-label="' +
-      esc((mist ? "Logro misterioso" : x.nombre) + ", " + LOGRO_RAREZA[r] + ", " + x.puntos + (x.puntos === 1 ? " punto" : " puntos") +
+      esc((mist ? "Logro misterioso" : x.nombre) + ", " + LOGRO_RAREZA[r] + ", " + tokTxt(x.puntos) +
           (ok ? ", ganado el " + logroFecha(x.at, true) : ", por ganar")) + '">' +
     '<span class="lg-ico" aria-hidden="true">' + (mist ? "?" : LOGRO_COPA) + "</span>" +
     '<div class="lg-txt">' +
@@ -147,7 +147,7 @@ function logroTarjeta(x) {
 }
 function nf0(n) { return new Intl.NumberFormat("es-VE", { maximumFractionDigits: 0 }).format(Number(n) || 0); }
 function logrosPanel() {
-  var v = LOGROS.lista, cab = shibuHubCab("Logros", "Cada logro te da puntos para la máquina: Común 1, Poco común 2, Raro 3 y Legendario 5.");
+  var v = LOGROS.lista, cab = shibuHubCab("Logros", "Cada logro te da tokens para la máquina: Común 1, Poco común 2, Raro 3 y Legendario 5.");
   if (!v) {
     if (LOGROS.err) return cab + '<div class="hub-vacio"><b>No se pudieron cargar tus logros.</b><span>' + esc(LOGROS.err) +
       '</span><button type="button" id="lgReintentar">Reintentar</button></div>';
@@ -168,7 +168,7 @@ function logrosPanel() {
       boton("faltan", "Por ganar", faltan) + "</div>" +
     (ver.length ? '<div class="lg-lista">' + ver.map(logroTarjeta).join("") + "</div>"
       : '<p class="hub-vacio lg-nada">' + (LOGROS.filtro === "ganados" ? "Todavía no tienes logros: el primero llega con tu primera comanda cobrada." : "¡Los tienes todos!") + "</p>") +
-    '<p class="hub-nota">Cuentan desde que se estrenaron los logros. Los «???» son misteriosos: cuando lo ganas, ves cuál era. Sus puntos van a la máquina y no cuentan para el Top maid.</p>';
+    '<p class="hub-nota">Cuentan desde que se estrenaron los logros. Los «???» son misteriosos: cuando lo ganas, ves cuál era. Sus tokens van a la máquina y no cuentan para el Top maid.</p>';
 }
 $("perfilDlg").addEventListener("click", function (ev) {
   var f = ev.target.closest("[data-lgfiltro]");

@@ -52,6 +52,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   var INS = { te: 'Té verde', fruta: 'Mora, parchita, limón, flor de jamaica, plátano', azucar: 'Azúcar', fideos: 'Fideos de ramen', caldo: 'Caldo de cerdo, caldo de pollo' };
   var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
     semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [], mejoras: 2, bolsoEsp: 2, ampliar: [],
+    // Las mesas cobradas que no soltaron nada (Edgar, 10/12) y las que la tablet ya avisó
+    sinBotin: [], botinVisto: [],
     // Se quema al cocinar (60 %, −10 el Gato que tiene en el bolso) y la Sartén de chef, que hoy sale en la máquina (Edgar, 9/12)
     cocina: { quema: 50, base: 60, piso: 10, mejora: 10, suerte: 10, nivel: 0, max: 3, gato: true, olfato: false, precio: 50, sale: true, hoy: false, cada_dias: 3 },
     // Los objetos que se desbloquean cocinando recetas nuevas: la próxima desbloquea 2
@@ -82,8 +84,12 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   R.mis_estado = function (a) { var e = misEstado(a);
     // un objeto de nivel 1 o más todavía bloqueado: se desbloquea cocinando 2 recetas nuevas
     var bq = ((e.comodines || {}).catalogo || []).find(function (k) { return k.nivel >= 1; }); if (bq) { bq.bloqueo = 'receta'; bq.falta = 2; }
+    // la fila del día (Edgar, 10/12): 1 de botín, 1 base y 1 que se desbloquea
+    if (e.comodines && e.comodines.catalogo) e.comodines.catalogo = [{ id: 41, nombre: 'Sello Hokage', texto: 'Cada Hokage de tu mesa da +5 puntos de botín más',
+      icono: '🔖', efecto: 'bt_hokage', nivel: 0, puntos: 8, dias: 3, bloqueo: null, elige: null }].concat(e.comodines.catalogo.filter(function (k) { return k.id !== 22 && k.id !== 41; }));
     e.mesas_abiertas = D.mesas; e.sin_mesas = true;
     e.drops = { activo: true, nuevos: D.nuevos.filter(function (x) { return D.avisado.indexOf(x.id) < 0; }), mochila: D.cartas.length,
+                sin_botin: D.sinBotin.filter(function (x) { return D.botinVisto.indexOf(x.tirada) < 0; }),
                 sin_ver: D.cartas.filter(function (c) { return !c.visto; }).length, legendarios: D.legendarios };
     // (lo mismo que el bolso de drp_estado: el Gato de la suerte y el Trébol de packs)
     e.comodines = Object.assign({}, e.comodines, { espacios: D.bolsoEsp, ocupados: 2, activos: [
@@ -101,8 +107,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
         cocinadas: D.cocinadas.filter(function (x) { return x === r[0]; }).length, quemadas: D.quemadas.filter(function (x) { return x === r[0]; }).length,
         ingredientes: r[3].map(function (x) { return { item: x[0], n: x[1], nombre: (I[x[0]] || [])[1] || NOM[x[0]] || x[0], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) }; }),
       bolso: { espacios: D.bolsoEsp, ocupados: 2, max: 3, precio: precioBolso(), objetos: [
-        { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Suerte +10 %: tus mesas sueltan algo 22 de cada 100 veces en vez de 20', efecto: 'drp_suerte', dias: 2, empieza: false, fuera: false, movible: true },
-        { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', texto: 'Packs: 1 de cada 15 drops en vez de 1 de cada 20', efecto: 'drp_trebol', dias: 1, empieza: false, fuera: false, movible: true }] },
+        { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Cada mesa tuya suma +7 % de botín, y al cocinar se te quema 10 % menos', efecto: 'drp_suerte', dias: 2, empieza: false, fuera: false, movible: true },
+        { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', texto: 'Packs: 1 de cada 15 botines en vez de 1 de cada 20', efecto: 'drp_trebol', dias: 1, empieza: false, fuera: false, movible: true }] },
       expendedora: {
         ingredientes: [{ slot: 1, ref: 'empanizado', precio: 1, nombre: 'Empanizado', tipo: 'ingrediente', rareza: 'comun', zona: 'edo', icono: 'empanizado', tercios: 1, comprado: false },
                        { slot: 2, ref: 'cerdo', precio: 2, nombre: 'Cerdo', tipo: 'ingrediente', rareza: 'poco', zona: 'tokio', icono: 'cerdo', tercios: 3, comprado: false },
@@ -164,10 +170,15 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
              espacios: a.p_tipo === 'mochila' ? 12 + 4 * D.mejoras : D.bolsoEsp }; };
   R.drp_marcar = function (a) { quien(a); D.marcadas.push(a.p_receta); return { marcada: a.p_receta }; };
   R.drp_bolso_mover = function (a) { quien(a); D.mover.push(a); return { id: a.p_compra, fuera: !a.p_dentro, ocupados: 1, espacios: 3 }; };
+  R.drp_botin_visto = function (a) { quien(a); D.botinVisto = D.botinVisto.concat(a.p_tiradas); return null; };
+  // El botín de la mesa (Edgar, 10/12): 18 puntos de sus platos y +7 % del Gato de la suerte = 25 %
   R.drp_lista = function (a) { quien(a); D.listas.push(a.p_order);
     var items = Object.keys(I).filter(function (k) { return I[k][0] === 'ingrediente'; }).map(function (k) { return { id: k, nombre: I[k][1], rareza: I[k][2], icono: k, zona: I[k][3] }; });
-    return { zona: 'tokio', zonas: ['tokio', 'feria'], monto: 30, tiradas: 2, completa: false, suerte: 1.1, prob: 0.22, minimo: 8, cada: 20, max_monto: 4, activo: true,
-      por_tirada: { comun: 0.154, poco: 0.0484, pack: 0.011, pagina: 0.0033, raro: 0.0022, leg: 0.0011 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }) }; };
+    return { zona: 'tokio', zonas: ['tokio', 'feria'], activo: true, puntos: 18, extra: 7, chance: 25, por_punto: 1, tope: 200, no_cuenta: false, hecha: null, bento: false,
+      detalle: [{ nombre: 'Hokage', n: 1, puntos: 5 }, { nombre: 'Ramen de la casa', n: 2, puntos: 6 }, { nombre: 'Dangos', n: 2, puntos: 4 },
+                { nombre: 'Gyozas', n: 1, puntos: 2 }, { nombre: 'Té verde', n: 1, puntos: 1 }],
+      extras: [{ efecto: 'drp_suerte', nombre: 'Gato de la suerte', pct: 7 }], objetos: ['Gato de la suerte'],
+      por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }) }; };
 })();`;
 
 (async () => {
@@ -224,14 +235,14 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/18 de 20 espacios/.test(m1.cap), "arriba, los espacios que usa: «18 de 20 espacios» (" + m1.cap + ")");
   ok(m1.llenas === 18 && m1.libres === 2, "18 espacios con cartas (las iguales juntas) y 2 libres (" + m1.llenas + " y " + m1.libres + ")");
   ok(m1.nivel === 2 && /Nivel 2/.test(m1.nivelTxt) && /15/.test(m1.nivelTxt), "2 espacios cerrados que se abren en el nivel 2 de estrellas (" + m1.nivelTxt + ")");
-  ok(m1.mejora === 4 && /\+4/.test(m1.mejoraTxt) && /100 pts/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 100 pts (la 3.ª: Edgar las quiso caras) (" + m1.mejoraTxt + ")");
+  ok(m1.mejora === 4 && /^\+4\s*100$/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 100 tokens (la 3.ª: Edgar las quiso caras) (" + m1.mejoraTxt + ")");
   ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
   ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");
-  ok(m1.bolso === "obj,obj,cerrada:+175 pts", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 75 pts (" + m1.bolso + ")");
+  ok(m1.bolso === "obj,obj,cerrada:+175", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 75 tokens (con la moneda) (" + m1.bolso + ")");
   ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
     "los filtros con cuántas hay (" + m1.filtros + ")");
   ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
-  ok(/Vendiste 2 de 15 puntos/.test(m1.semana), "la venta de la semana: «Vendiste 2 de 15 puntos» (" + m1.semana.trim() + ")");
+  ok(/Vendiste 2 de 15 tokens/.test(m1.semana), "la venta de la semana: «Vendiste 2 de 15 tokens» (" + m1.semana.trim() + ")");
   ok(!m1.sale, "nada de la mochila se sale del panel");
   await foto(p, "01-mochila");
   // Los ingredientes en pixel art (Edgar, 9/12): cada espacio lleva su dibujo propio de 32 × 32, sin suavizar
@@ -383,7 +394,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.waitForTimeout(450); await foto(p, "05a2-listo");
   await p.waitForFunction(() => /Aprendiste/.test(document.querySelector("#drpDlg h2").textContent), null, { timeout: 4000 }); await p.waitForTimeout(400);
   const ck = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, vale: (document.querySelector("#drpDlg .dd-sub") || {}).textContent }));
-  ok(ck.t === "¡Aprendiste el Matcha latte!" && /vale 6 puntos \(dorado: el triple\)/.test(ck.vale), "después: «¡Aprendiste el Matcha latte!», y con el té dorado vale el triple (" + ck.vale + ")");
+  ok(ck.t === "¡Aprendiste el Matcha latte!" && /vale 6 tokens \(dorado: el triple\)/.test(ck.vale), "después: «¡Aprendiste el Matcha latte!», y con el té dorado vale el triple (" + ck.vale + ")");
   const sn = await p.evaluate(() => window.__son.filter((x) => /^(ruleta|horno|quemado):/.test(x)));
   ok(sn.join(",") === "ruleta:true:audio,horno:true:audio" || sn.join(",") === "ruleta:false:sin-audio,horno:false:sin-audio",
     "suenan los tics de la ruleta y el «¡ding!» del horno (" + sn.join(", ") + ")");
@@ -468,7 +479,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(ir.tab === "tienda" && ir.ve, "el espacio cerrado «+4» de la mochila lleva a la expendedora, a la fila de las mejoras (" + JSON.stringify(ir) + ")");
   const mj = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.mejora")].map((s) => s.querySelector(".vm-etiqueta").textContent + " " + s.querySelector(".vm-nombre").textContent +
     (s.querySelector(".vm-mejora img") && s.querySelector(".vm-mejora img").naturalWidth === 32 ? " px" : "")).join(" | "));
-  ok(mj === "E1100 pts Mochila más grande px | E275 pts Espacio del bolso px | E350 pts Sartén de chef px",
+  ok(mj === "E1100 Mochila más grande px | E275 Espacio del bolso px | E350 Sartén de chef px",
     "la fila E: la Mochila más grande (100 pts, la 3.ª), el Espacio del bolso (75 pts) y, hoy que sale, la Sartén de chef (50 pts), en pixel art (" + mj + ")");
   const bqr = await p.evaluate(() => { const s = document.querySelector("#vmSlots .vm-slot.com.b-receta"); return s ? (s.querySelector(".vm-bloq") || {}).textContent : ""; });
   ok(bqr === "🔒 2 recetas", "un objeto todavía bloqueado dice cuántas recetas nuevas faltan para desbloquearlo (" + bqr + ")");
@@ -520,13 +531,14 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => document.getElementById("perfilClose").click()); await p.waitForTimeout(400);
 
   // ---- d6 El aviso del drop
-  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8001, item: "caldo", tipo: "ingrediente", nombre: "Caldo", rareza: "poco", zona: "tokio", acabado: "", icono: "caldo", origen: "mesa", order_id: 77, mesa: "Tokio 3" },
-    { id: 8002, item: "fideos", tipo: "ingrediente", nombre: "Fideos", rareza: "comun", zona: "tokio", acabado: "neon", icono: "fideos", origen: "mesa", order_id: 77, mesa: "Tokio 3" }]; });
+  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8001, item: "caldo", tipo: "ingrediente", nombre: "Caldo", rareza: "poco", zona: "tokio", acabado: "", icono: "caldo", origen: "mesa", order_id: 77, mesa: "Tokio 3", chance: 18 },
+    { id: 8002, item: "fideos", tipo: "ingrediente", nombre: "Fideos", rareza: "comun", zona: "tokio", acabado: "neon", icono: "fideos", origen: "mesa", order_id: 77, mesa: "Tokio 3", chance: 18 }]; });
   await poll(p);
   await p.waitForTimeout(500);
   const av = await p.evaluate(() => { const el = document.getElementById("drpAviso"), r = el && el.getBoundingClientRect();
     return { ve: !!el && el.classList.contains("ve"), txt: el ? el.textContent : "", pe: el ? getComputedStyle(el).pointerEvents : "", arriba: r ? r.top < 60 : false }; });
-  ok(av.ve && /Tokio 3 soltó 2 cartas/.test(av.txt) && /Caldo/.test(av.txt), "al cobrar sale el aviso arriba: «¡Tokio 3 soltó 2 cartas!» con sus nombres (" + av.txt + ")");
+  ok(av.ve && /BOTÍN DE LA MESA · 18 %/.test(av.txt) && /Tokio 3 soltó 2 cartas/.test(av.txt) && /Caldo/.test(av.txt),
+    "al cobrar sale el aviso arriba: «BOTÍN DE LA MESA · 18 %», «¡Tokio 3 soltó 2 cartas!» y sus nombres (" + av.txt + ")");
   ok(av.pe === "none" && av.arriba, "el aviso no recibe toques (no tapa la comanda) y va arriba");
   await foto(p, "07-aviso");
   await p.waitForTimeout(3600);
@@ -543,6 +555,19 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/Tu mochila está llena: se perdió Maíz/.test(avp.txt) && avp.tachada, "con la mochila llena, el aviso dice qué se perdió y lo muestra tachado (" + avp.txt + ")");
   await foto(p, "08b-perdida");
   await p.waitForTimeout(4800);
+  // Sin botín (Edgar, 10/12): las mesas que no soltaron nada salen juntas, con la chance que tenían, y suena distinto
+  await p.evaluate(() => { window.__son = []; window.__DRP.sinBotin = [{ tirada: 9001, order_id: 80, mesa: "Tokio 4", chance: 6, puntos: 6 },
+    { tirada: 9002, order_id: 81, mesa: "Edo 1", chance: 12.5, puntos: 12.5 }]; });
+  await poll(p); await p.waitForTimeout(500);
+  const sb = await p.evaluate(() => { const el = document.getElementById("drpAviso"); return { ve: el.classList.contains("ve"), sin: el.classList.contains("sin"), txt: el.textContent,
+    son: window.__son.join(",") }; });
+  ok(sb.ve && sb.sin && /SIN BOTÍN ESTA VEZ/.test(sb.txt) && /2 mesas no soltaron nada/.test(sb.txt) && /Tokio 4 · 6 %/.test(sb.txt) && /Edo 1 · 12,5 %/.test(sb.txt)
+    && /^sinbotin:/.test(sb.son), "sin botín: un solo aviso gris para las dos mesas, con la chance de cada una y su sonido (" + sb.txt + " | " + sb.son + ")");
+  await foto(p, "08c-sin-botin");
+  await p.waitForTimeout(3600);
+  ok((await p.evaluate(() => window.__DRP.botinVisto.slice().sort().join(","))) === "9001,9002", "y la base las marca avisadas: no vuelve a salir");
+  await poll(p); await p.waitForTimeout(400);
+  ok(!(await p.evaluate(() => document.getElementById("drpAviso").classList.contains("ve"))), "en el siguiente sondeo ya no sale");
 
   // ---- d7 Con una mesa propia abierta
   await p.evaluate(() => { window.__DRP.mesas = 1; }); await poll(p);
@@ -559,12 +584,16 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.click("#tablesView [data-table]");
   await p.waitForSelector("#orderView:not(.hidden)", { timeout: 8000 }); await p.waitForTimeout(400);
   const vis = await p.isVisible("#drpListaBtn");
-  ok(vis, "en la comanda sale «🎁 Drops» junto a «Pasar»");
+  ok(vis && /🎁 Botín/.test(await p.textContent("#drpListaBtn")), "en la comanda sale «🎁 Botín» junto a «Pasar»");
   if (vis) {
     await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
     const li = await p.textContent("#drpDlg");
-    ok(/Lo que puede soltar esta mesa/.test(li) && /Tokio, Feria y delivery/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li) && /2 tiradas ahora/.test(li) && /Caldo eterno/.test(li) && /1 en 909/.test(li) && /Con la suerte de tu bolso/.test(li) && !/misión/.test(li),
-      "la lista: Tokio, Feria y delivery juntos (ramen, postres y bebidas), las tiradas, la suerte (la del bolso; la misión ya no da) y cada ingrediente con su probabilidad");
+    ok(/Botín de la mesa/.test(li) && /25 %de botín al cobrar/.test(li) && /18 puntos y 7 % de tus objetos/.test(li) && /Hokage\+5/.test(li) && /Ramen de la casa ×2\+6/.test(li)
+      && /\+7 % · Gato de la suerte/.test(li) && /Lo que sale en cada botín/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li)
+      && /Caldo eterno/.test(li) && /1 en 200 del botín/.test(li) && /70 % del botín/.test(li) && /Cada punto es 1 % de botín/.test(li) && !/tirada/.test(li),
+      "la lista: 25 % de botín (18 puntos de sus platos, uno por uno, y +7 % del Gato), lo que sale de cada botín (Tokio y postres juntos) y cómo se cuentan los puntos (" + li.slice(0, 160) + "…)");
+    const bar = await p.evaluate(() => { const i = document.querySelector("#drpDlg .dbt-barra i"); return i ? i.style.width : ""; });
+    ok(bar === "25%", "la barra llega a 25 % (" + bar + ")");
     await foto(p, "10-lista");
   }
   ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));

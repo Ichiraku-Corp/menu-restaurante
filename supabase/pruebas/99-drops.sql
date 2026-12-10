@@ -1,5 +1,5 @@
--- Drops de las mesas · Fase 1 (Edgar, 9/12; documento «Sistema de drops de las mesas — Fase 1»): las tiradas al cobrar,
--- las 5 estrellas, los cofres de las misiones, las anulaciones, la mochila (vender, activar, cocinar y abrir packs), la
+-- Drops de las mesas · Fase 1 (Edgar, 9/12; documento «Sistema de drops de las mesas — Fase 1»): el botín al cobrar (Edgar,
+-- 10/12: puntos por plato y objetos de botín; las 5 estrellas y los cofres ya no tiran), las anulaciones, la mochila (vender, activar, cocinar y abrir packs), la
 -- expendedora del día, el bolso, la regla de las mesas abiertas, la misión «Cocina 1 receta», los logros y Gestión.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -24,11 +24,11 @@ select (select id from public.employees where name = 'Mei Drop') mei, (select id
 insert into public.pos_sessions (opened_by) select :caja where not exists (select 1 from public.pos_sessions where status = 'abierta');
 insert into public.mis_puntos (employee_id, delta, motivo) select e, 100, 'prueba' from unnest(array[:mei, :nami, :luz]::bigint[]) e;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
--- Drops con base 100 % (cada tirada suelta algo) para poder contar; las probabilidades de verdad se prueban al final. La
--- mochila con lugar de sobra: sus espacios se prueban en 12c
+-- Botín con 100 % por punto y tope 100 (cada mesa con puntos suelta un botín) para poder contar; los puntos y la chance de
+-- verdad se prueban en 2 y 2b. La mochila con lugar de sobra: sus espacios se prueban en 12c
 -- Al cocinar nunca se quema (quema 0): lo que se quema se prueba en 17b
-insert into public.pos_kv (key, value) values ('drops', '{"base": 1, "tope_suerte": 1, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb)
-on conflict (key) do update set value = '{"base": 1, "tope_suerte": 1, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb;
+insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb)
+on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb;
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 update public.pos_kv set value = value - 'comodines' - 'sin_mesas' - 'tienda_por_dia' - 'mejoras' where key = 'misiones';
 -- Un pedido abierto de una maid: un plato de cada sección pedida, a Ref p_precio cada uno (sin mesa: para llevar)
@@ -46,6 +46,11 @@ begin
   end loop;
   return oid;
 end $$;
+-- Un plato del menú por su nombre, a Ref p_precio
+create function pg_temp.item(p_order bigint, p_plato text, p_precio numeric, p_qty numeric default 1) returns void language sql as $$
+  insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by)
+  select p_order, d.id, d.name, p_qty, p_precio, 'enviado', o.opened_by from public.dishes d, public.pos_orders o
+  where d.name = p_plato and o.id = p_order $$;
 create function pg_temp.cobrar(p_order bigint) returns void language sql as $$
   update public.pos_orders set status = 'cobrada', closed_by = opened_by, closed_at = now() where id = p_order $$;
 create function pg_temp.carta(p_emp bigint, p_item text, p_acabado text default '') returns bigint language sql as $$
@@ -71,6 +76,11 @@ select prueba.ok((select count(*) from public.drp_items where tipo = 'ingredient
   and not exists (select 1 from public.drp_recetas r cross join jsonb_array_elements(r.ingredientes) e
                   where not exists (select 1 from public.drp_items i where i.id = e ->> 'item' and i.tipo = 'ingrediente' and i.base is null)),
   'el catálogo: 36 ingredientes (16 comunes, 8 poco comunes, 7 raros y 5 legendarios, cada premium de la zona de su normal), 16 recetas de comida japonesa (ninguna es un plato del menú) que usan los 24 ingredientes normales, con su página y su plato, y 6 packs');
+select prueba.ok((select array_agg(id order by id) from public.com_catalogo where public.com_de_botin(efecto)) = array[32, 36, 37, 38, 39, 40, 41, 42, 43, 44]
+  and (select bool_and(nivel = 0 and dias = 3 and public.com_listo(efecto)) from public.com_catalogo where public.com_de_botin(efecto))
+  and (select string_agg(nombre || ' ' || puntos, ', ' order by id) from public.com_catalogo where id between 36 and 44)
+      = 'Mazo de dangos 5, Calculabot 6, Cinta de Miso 6, Moño de Dango 5, Mando de Imo 6, Sello Hokage 8, Bento completo 7, Linterna de la tarde 4, Tarjeta de cliente 4',
+  'los 10 objetos de botín (Edgar, 10/12): el Gato de la suerte y 9 nuevos, desde el inicio (nivel 0) y por 3 días');
 select prueba.ok((select array_agg(id order by id) from public.com_catalogo where efecto like 'drp_%') = array[32, 33, 34, 35]
   and (select bool_and(dias = 3 and nivel is not null) from public.com_catalogo where efecto like 'drp_%')
   and (select puntos from public.com_catalogo where id = 32) = 7 and (select puntos from public.com_catalogo where id = 35) = 8,
@@ -84,62 +94,124 @@ select prueba.ok((select texto = 'Cocina 1 receta' and tipo = 'drp_cocina' and p
                   where fecha = :'hoy'::date + 40 and grupo = 'meseras' and nivel = 0),
   'el sorteo de un día nuevo pone «Cocina 1 receta» como la extra (1 punto)');
 
--- 2) Tiradas al cobrar: 1 + 1 por cada Ref 20 por encima de Ref 8 (hasta 4) + 1 si es completa
+-- 2) Botín al cobrar (Edgar, 10/12): cada plato suma puntos según lo que se cobró (menos de Ref 5: 1; de 5 a 9: 2; de 10 a
+--    15: 3; de 16 en adelante: 5; los empaques no suman) y al cobrar la mesa se tira una vez con esa chance (1 % por punto).
+--    Más de 100 %: botín seguro y otra tirada con lo que sobra. (Aquí 100 % por punto: cada mesa con puntos suelta algo.)
+select prueba.ok(public.drp_puntos_item(4.99, null, false) = 1 and public.drp_puntos_item(5, null, false) = 2 and public.drp_puntos_item(9.99, null, false) = 2
+  and public.drp_puntos_item(10, null, false) = 3 and public.drp_puntos_item(15.99, null, false) = 3 and public.drp_puntos_item(16, null, false) = 5
+  and public.drp_puntos_item(25, null, false) = 5 and public.drp_puntos_item(0, null, false) = 0 and public.drp_puntos_item(3, null, true) = 0
+  and public.drp_puntos_item(25, 1::smallint, false) = 1 and public.drp_puntos_item(2, 0::smallint, false) = 0,
+  'puntos de botín de un plato: menos de Ref 5, 1; de 5 a 9, 2; de 10 a 15, 3; de 16 en adelante, 5; un empaque no suma y Gestión puede fijar los de un plato');
+insert into public.categories (name, no_kitchen) values ('Para llevar', true);
+insert into public.dishes (category_id, name, price, no_kitchen) select id, 'Bolsa botín', 1, true from public.categories where name = 'Para llevar';
 select pg_temp.pedido(:mei, 'Tokio', 1, array['Ramen', 'Bebidas', 'Ramen'], 15) o1, pg_temp.pedido(:mei, 'Feria', 1, array['Entradas', 'Ramen', 'Bebidas', 'Postres'], 10) o2,
-       pg_temp.pedido(:mei, 'Tokio', 2, array['Bebidas'], 5) o3, pg_temp.pedido(:mei, null, 0, array['Ramen'], 20) o4,
-       pg_temp.pedido(:mei, 'Edo', 1, array['Ramen', 'Ramen', 'Ramen', 'Ramen', 'Ramen', 'Ramen'], 30) o5,
-       pg_temp.pedido(:kai, 'Edo', 2, array['Ramen'], 30) o6 \gset
-select pg_temp.cobrar(o) from unnest(array[:o1, :o2, :o3, :o4, :o5, :o6]::bigint[]) o;
-select prueba.ok((select n = 2 and zona = 'tokio' and motivo = 'mesa' and suerte = 1 from public.drp_tiradas where order_id = :o1)
-  and (select count(*) from public.drp_cartas where order_id = :o1 and origen = 'mesa') = 2
+       pg_temp.pedido(:mei, 'Tokio', 2, array['Bebidas'], 3) o3, pg_temp.pedido(:mei, null, 0, array['Ramen'], 20) o4,
+       pg_temp.pedido(:mei, 'Edo', 1, array['Ramen', 'Ramen'], 30) o5,
+       pg_temp.pedido(:kai, 'Edo', 2, array['Ramen'], 30) o6, pg_temp.pedido(:mei, null, 0, array['Para llevar'], 1) ob \gset
+update public.pos_kv set value = value || '{"botin": {"por_punto": 1, "tope": 200}}'::jsonb where key = 'drops';
+select prueba.ok((public.drp_botin(:o1, :mei, :'hoy') ->> 'puntos')::numeric = 9 and (public.drp_botin(:o1, :mei, :'hoy') ->> 'chance')::numeric = 9
+  and jsonb_array_length(public.drp_botin(:o1, :mei, :'hoy') -> 'detalle') = 3
+  and (public.drp_botin(:o2, :mei, :'hoy') ->> 'chance')::numeric = 12 and (public.drp_botin(:o3, :mei, :'hoy') ->> 'chance')::numeric = 1
+  and (public.drp_botin(:o5, :mei, :'hoy') ->> 'chance')::numeric = 10 and (public.drp_botin(:ob, :mei, :'hoy') ->> 'chance')::numeric = 0
+  and (public.drp_botin(:o1, :mei, :'hoy') ->> 'extra')::numeric = 0 and public.drp_botin(:o1, :mei, :'hoy') -> 'objetos' = '[]'::jsonb,
+  'la mesa empieza en 0 % y cada punto es 1 %: 3 platos de Ref 15 = 9 %, 4 de Ref 10 = 12 %, una bebida de Ref 3 = 1 %, 2 ramen de Ref 30 = 10 %, solo la bolsa = 0 %');
+update public.pos_kv set value = value || '{"botin": {"por_punto": 100, "tope": 100}}'::jsonb where key = 'drops';
+select pg_temp.cobrar(o) from unnest(array[:o1, :o2, :o3, :o4, :o5, :o6, :ob]::bigint[]) o;
+select prueba.ok((select n = 1 and zona = 'tokio' and motivo = 'mesa' and puntos = 9 and chance = 100 and avisado from public.drp_tiradas where order_id = :o1)
+  and (select count(*) from public.drp_cartas where order_id = :o1 and origen = 'mesa') = 1
   and (select bool_and(c.tirada_id is not null and c.estado = 'mochila' and c.employee_id = :mei and (i.zona in ('tokio', 'feria') or i.tipo <> 'ingrediente'))
        from public.drp_cartas c join public.drp_items i on i.id = c.item_id where c.order_id = :o1),
-  'Ref 45 en Tokio: 2 tiradas (1 + 1 por los Ref 20 sobre Ref 8) y, con base 100 %, 2 cartas de la lista de Tokio (ramen, postres y bebidas) en su mochila');
-select prueba.ok((select n = 3 and zona = 'tokio' from public.drp_tiradas where order_id = :o2) and public.drp_completa(:o2),
-  'comanda completa (entrada, ramen, bebida y postre) de Ref 40 en Feria: 2 + 1 = 3 tiradas de la misma lista que Tokio (Edgar, 9/12)');
-select prueba.ok(not exists (select 1 from public.drp_tiradas where order_id = :o3) and not exists (select 1 from public.drp_tiradas where order_id = :o6)
+  'al cobrar, una tirada con la chance de su botín (aquí 100 %): 1 carta de la lista de Tokio (ramen, postres y bebidas) en su mochila');
+select prueba.ok((select n = 1 and zona = 'tokio' from public.drp_tiradas where order_id = :o2)
+  and (select n = 1 and zona = 'tokio' from public.drp_tiradas where order_id = :o3)
   and (select n = 1 and zona = 'tokio' from public.drp_tiradas where order_id = :o4)
-  and (select n = 4 from public.drp_tiradas where order_id = :o5),
-  'menos de Ref 8: nada; para llevar: 1 tirada de la lista de Tokio; Ref 180: el tope de 4; un cocinero no juega');
+  and (select n = 1 and zona = 'edo' from public.drp_tiradas where order_id = :o5)
+  and (select bool_and(i.zona = 'edo' or i.tipo <> 'ingrediente') from public.drp_cartas c join public.drp_items i on i.id = c.item_id where c.order_id = :o5)
+  and not exists (select 1 from public.drp_tiradas where order_id = :o6) and not exists (select 1 from public.drp_tiradas where order_id = :ob),
+  'Feria y para llevar sueltan lo de Tokio; Edo lo de Edo; ya no hay monto mínimo (una bebida de Ref 3 también tira); solo la bolsa (0 puntos) no tira; un cocinero no juega');
 select prueba.ok(public.drp_mesa_cobrada(:o1) is null and (select count(*) from public.drp_tiradas where order_id = :o1) = 1,
   'cada comanda tira una sola vez');
--- tope del día: 30 tiradas por maid (aquí, 12 para probarlo)
-update public.pos_kv set value = value || '{"tope_tiradas_dia": 12}'::jsonb where key = 'drops';
-select pg_temp.pedido(:mei, 'Tokio', 3, array['Ramen', 'Ramen', 'Ramen'], 20) o7 \gset
+-- más de 100 %: el botín es seguro y lo que sobra es la chance de un segundo
+update public.pos_kv set value = value || '{"botin": {"por_punto": 100, "tope": 200}}'::jsonb where key = 'drops';
+select pg_temp.pedido(:mei, 'Tokio', 3, array['Ramen'], 20) o7 \gset
 select pg_temp.cobrar(:o7);
-select prueba.ok((select n from public.drp_tiradas where order_id = :o7) = 2
-  and (select sum(n) from public.drp_tiradas where employee_id = :mei and motivo in ('mesa', 'cinco')) = 12,
-  'tope de tiradas del día: la mesa que lo pasa tira solo lo que falta (2 de 3)');
+select prueba.ok((select n = 2 and chance = 200 and puntos = 5 from public.drp_tiradas where order_id = :o7)
+  and (select count(*) from public.drp_cartas where order_id = :o7 and origen = 'mesa') = 2,
+  'con 200 %: un botín seguro y un segundo con lo que pasa de 100 (aquí también seguro): 2 cartas');
+-- tope del día: 30 mesas con botín por maid (aquí, las 6 que ya tiene)
+update public.pos_kv set value = value || '{"tope_tiradas_dia": 6}'::jsonb where key = 'drops';
+select pg_temp.pedido(:mei, 'Tokio', 4, array['Ramen'], 20) o7b \gset
+select pg_temp.cobrar(:o7b);
+select prueba.ok(not exists (select 1 from public.drp_tiradas where order_id = :o7b)
+  and (select count(*) from public.drp_tiradas where employee_id = :mei and motivo = 'mesa') = 6,
+  'tope de mesas con botín del día: la que lo pasa ya no tira');
 update public.pos_kv set value = value - 'tope_tiradas_dia' where key = 'drops';
+-- sin botín: la tirada queda guardada y la tablet lo avisa una vez (aquí con 0,1 %)
+update public.pos_kv set value = value || '{"botin": {"por_punto": 0.05, "tope": 200}}'::jsonb where key = 'drops';
+select pg_temp.pedido(:mei, 'Tokio', 7, array['Bebidas'], 3) o7c \gset
+select pg_temp.cobrar(:o7c);
+select id as t7c from public.drp_tiradas where order_id = :o7c \gset
+select prueba.ok((select chance = 0.1 and puntos = 1 and resultado = '[]'::jsonb and not avisado from public.drp_tiradas where id = :t7c)
+  and (select count(*) from jsonb_array_elements(public.drp_tablet(:mei) -> 'sin_botin') x
+       where (x ->> 'tirada')::bigint = :t7c and x ->> 'mesa' = 'Tokio 7' and (x ->> 'chance')::numeric = 0.1) = 1,
+  'sin botín: la tirada se guarda (1 punto, 0,1 %) y la tablet tiene el aviso «sin botín» de esa mesa');
+set role authenticated;
+select public.drp_botin_visto(:mei, '8301', array[:t7c]::bigint[]);
+select prueba.falla(format('select public.drp_botin_visto(%s, %L, array[%s]::bigint[])', :mei, '0000', :t7c), 'PIN', 'sin el PIN no se marca');
+reset role;
+select prueba.ok(jsonb_array_length(public.drp_tablet(:mei) -> 'sin_botin') = 0 and (select avisado from public.drp_tiradas where id = :t7c),
+  'el aviso «sin botín» ya mostrado no vuelve a salir');
+update public.pos_kv set value = value || '{"botin": {"por_punto": 100, "tope": 100}}'::jsonb where key = 'drops';
 
--- 3) 5 estrellas del cliente: 1 tirada más, una sola vez, de la zona de la mesa
+-- 2b) Los objetos de botín (Edgar, 10/12) se combinan con lo que se vende: Cinta de Miso (+1 cada ramen), Moño de Dango
+--     (+1 cada bebida o postre), Mando de Imo (+1 cada entrada, sushi o especial), Sello Hokage (+5 cada Hokage), Calculabot
+--     (el primer plato vale doble), Bento completo (×1,5 con entrada, ramen, bebida y postre), Mazo de dangos (+5 % cada
+--     Dango), Linterna de la tarde (+5 % de 3 a 6 p. m.), Tarjeta de cliente (+5 % con cliente con WhatsApp y permiso) y
+--     el Gato de la suerte (+7 %)
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Rin Drop', 'Maid', false, extensions.crypt('8307', extensions.gen_salt('bf')));
+select id as rin from public.employees where name = 'Rin Drop' \gset
+insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta)
+select :rin, k.id, k.efecto, k.puntos, :'hoy', :'hoy'::date + 2 from public.com_catalogo k where public.com_de_botin(k.efecto);
+insert into public.customers (name, phone, marketing_consent) values ('Cliente botín', '04140000001', true) returning id as cli \gset
+select pg_temp.pedido(:rin, 'Tokio', 6, array[]::text[], 0) o20 \gset
+update public.pos_orders set customer_id = :cli where id = :o20;
+select pg_temp.item(:o20, 'Chilly D Ace', 12);
+select pg_temp.item(:o20, 'Hokage', 25);
+select pg_temp.item(:o20, 'Dangos', 3);
+select pg_temp.item(:o20, 'Limonada rosa', 3);
+select pg_temp.item(:o20, 'Pollo Saiyan X', 12);
+update public.pos_kv set value = value || '{"botin": {"por_punto": 1, "tope": 200}}'::jsonb where key = 'drops';
+select public.drp_botin(:o20, :rin, :'hoy', (:'hoy'::date + time '16:00') at time zone 'America/Caracas') b20,
+       public.drp_botin(:o20, :rin, :'hoy', (:'hoy'::date + time '20:00') at time zone 'America/Caracas') b20n \gset
+select prueba.ok((select string_agg((d ->> 'puntos'), ',' order by o) from jsonb_array_elements(:'b20'::jsonb -> 'detalle') with ordinality x(d, o)) = '8,11,2,2,4'
+  and (:'b20'::jsonb ->> 'puntos')::numeric = 41 and (:'b20'::jsonb ->> 'bento')::boolean
+  and (:'b20'::jsonb ->> 'extra')::numeric = 22 and (:'b20'::jsonb ->> 'chance')::numeric = 63
+  and jsonb_array_length(:'b20'::jsonb -> 'objetos') = 10
+  and (select string_agg(e ->> 'nombre' || ' ' || (e ->> 'pct'), ', ' order by e ->> 'nombre') from jsonb_array_elements(:'b20'::jsonb -> 'extras') e)
+      = 'Gato de la suerte 7, Linterna de la tarde 5, Mazo de dangos 5, Tarjeta de cliente 5'
+  and (:'b20n'::jsonb ->> 'chance')::numeric = 58,
+  'con los 10 objetos: ramen 3+1 y doble por ser el primero = 8, Hokage 5+1+5 = 11, Dangos 1+1, bebida 1+1, entrada 3+1; 27 ×1,5 (bento) = 41 puntos; +5 % Dango, +5 % tarde, +5 % cliente y +7 % Gato = 63 % (a las 8 p. m., 58 %)');
+insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta) values (:rin, 32, 'drp_suerte', 7, :'hoy', :'hoy'::date + 2);
+select (public.drp_botin(:o20, :rin, :'hoy', (:'hoy'::date + time '16:00') at time zone 'America/Caracas') ->> 'chance')::numeric as dos_gatos \gset
+update public.pos_kv set value = jsonb_set(value, '{comodines}', coalesce(value -> 'comodines', '{}'::jsonb) || '{"suman": false}'::jsonb) where key = 'misiones';
+select (public.drp_botin(:o20, :rin, :'hoy', (:'hoy'::date + time '16:00') at time zone 'America/Caracas') ->> 'chance')::numeric as sin_sumar \gset
+update public.pos_kv set value = value #- '{comodines,suman}' where key = 'misiones';
+update public.com_compras set fuera = true where employee_id = :rin and comodin_id = 42;
+select (public.drp_botin(:o20, :rin, :'hoy', (:'hoy'::date + time '16:00') at time zone 'America/Caracas') ->> 'puntos')::numeric as sin_bento \gset
+select prueba.ok(:dos_gatos = 70 and :sin_sumar = 63 and :sin_bento = 27,
+  'dos Gatos suman +14 % (como los demás comodines; con «suman» apagado, uno); el Bento fuera del bolso ya no multiplica');
+update public.pos_orders set status = 'anulada' where id = :o20;
+update public.pos_kv set value = value || '{"botin": {"por_punto": 100, "tope": 100}}'::jsonb where key = 'drops';
+
+-- 3) Solo la mesa da botín (Edgar, 10/12): las 5 estrellas del cliente y las misiones cumplidas ya no tiran
 insert into public.opiniones (order_id, token) values (:o1, 'drp-prueba-1');
 update public.opiniones set rating = 5 where order_id = :o1;
-update public.opiniones set rating = 4 where order_id = :o1;
-update public.opiniones set rating = 5 where order_id = :o1;
-select prueba.ok((select count(*) from public.drp_tiradas where order_id = :o1 and motivo = 'cinco') = 1
-  and (select n = 1 and zona = 'tokio' from public.drp_tiradas where order_id = :o1 and motivo = 'cinco')
-  and (select count(*) from public.drp_cartas where order_id = :o1 and origen = 'cinco') = 1,
-  '5 estrellas en el QR: 1 tirada más de la lista de su mesa, una sola vez aunque cambie la nota');
-
--- 4) Cofres por misión cumplida: fácil 2 tiradas, media 3, difícil 3 + 1 poco común asegurado (la misión no da suerte, Edgar 9/12)
 insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values
   (:nami, :'hoy', 1, 'Prueba fácil', 1), (:nami, :'hoy', 2, 'Prueba media', 2), (:nami, :'hoy', 3, 'Prueba difícil', 3);
-select prueba.ok((select n = 2 and suerte = 1 from public.drp_tiradas t join public.mis_logros l on l.id = t.logro_id where l.employee_id = :nami and l.nivel = 1)
-  and (select n = 3 and suerte = 1 from public.drp_tiradas t join public.mis_logros l on l.id = t.logro_id where l.employee_id = :nami and l.nivel = 2)
-  and (select n = 4 from public.drp_tiradas t join public.mis_logros l on l.id = t.logro_id where l.employee_id = :nami and l.nivel = 3)
-  and (select count(*) from public.drp_cartas c where c.employee_id = :nami and c.origen = 'cofre') between 9 and 12
-  and exists (select 1 from public.drp_cartas c join public.drp_items i on i.id = c.item_id
-              where c.employee_id = :nami and c.origen = 'cofre' and i.rareza = 'poco' and i.tipo = 'ingrediente'),
-  'cofres: fácil 2 tiradas, media 3 (sin suerte extra: la misión no da suerte), difícil 4 con un poco común asegurado (con base 100 %: 9 cartas y a veces un pack)');
-update public.pos_kv set value = value || '{"base": 0}'::jsonb where key = 'drops';
-insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values (:sol, :'hoy', 3, 'Prueba difícil sin suerte', 3);
-select prueba.ok((select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
-                  where c.employee_id = :sol and c.origen = 'cofre' and i.tipo = 'ingrediente') = 1
-  and (select i.rareza from public.drp_cartas c join public.drp_items i on i.id = c.item_id
-       where c.employee_id = :sol and c.origen = 'cofre' and i.tipo = 'ingrediente') = 'poco',
-  'un cofre difícil sin ninguna tirada con suerte igual trae su poco común asegurado');
-update public.pos_kv set value = value || '{"base": 1}'::jsonb where key = 'drops';
+select prueba.ok(not exists (select 1 from public.drp_tiradas where employee_id in (:mei, :nami) and motivo in ('cinco', 'cofre'))
+  and not exists (select 1 from public.drp_cartas where employee_id in (:mei, :nami) and origen in ('cinco', 'cofre'))
+  and to_regprocedure('public.drp_tras_opinion()') is null and to_regprocedure('public.drp_tras_logro()') is null,
+  'solo la mesa da botín: 5 estrellas en el QR y las misiones cumplidas ya no tiran');
 
 -- 5) La tablet: el aviso del drop (mis_estado) y la mochila (drp_estado), con PIN
 set role authenticated;
@@ -148,20 +220,20 @@ select public.drp_estado(:mei, '8301') as e1 \gset
 reset role;
 select prueba.ok((:'m1'::jsonb -> 'drops' ->> 'activo')::boolean and jsonb_array_length(:'m1'::jsonb -> 'drops' -> 'nuevos') > 0
   and (select bool_and(x ->> 'origen' in ('mesa', 'cinco', 'cofre')) from jsonb_array_elements(:'m1'::jsonb -> 'drops' -> 'nuevos') x)
-  and exists (select 1 from jsonb_array_elements(:'m1'::jsonb -> 'drops' -> 'nuevos') x where x ->> 'mesa' = 'Tokio 1')
+  and exists (select 1 from jsonb_array_elements(:'m1'::jsonb -> 'drops' -> 'nuevos') x where x ->> 'mesa' = 'Tokio 1' and (x ->> 'chance')::numeric = 100)
   and (:'m1'::jsonb ->> 'mesas_abiertas')::int = 0,
-  'mis_estado trae lo que soltaron sus mesas y todavía no se anunció (con la mesa, «Tokio 1») y sus mesas abiertas');
+  'mis_estado trae lo que soltaron sus mesas y todavía no se anunció (con la mesa, «Tokio 1», y su chance) y sus mesas abiertas');
 select prueba.ok((:'e1'::jsonb ->> 'activo')::boolean
   and jsonb_array_length(:'e1'::jsonb -> 'cartas') = (select count(*) from public.drp_cartas where employee_id = :mei and estado = 'mochila')
   and (:'e1'::jsonb -> 'semana' ->> 'tope')::int = 45 and (:'e1'::jsonb -> 'bolso' ->> 'espacios')::int = 1
-  and (:'e1'::jsonb -> 'bolso' ->> 'max')::int = 3 and (:'e1'::jsonb -> 'bolso' ->> 'precio')::int = 35
-  and (:'e1'::jsonb -> 'mochila' ->> 'usados')::int = public.drp_pilas(:mei) and (:'e1'::jsonb -> 'mochila' ->> 'precio')::int = 30
+  and (:'e1'::jsonb -> 'bolso' ->> 'max')::int = 3 and (:'e1'::jsonb -> 'bolso' ->> 'precio')::int = 20
+  and (:'e1'::jsonb -> 'mochila' ->> 'usados')::int = public.drp_pilas(:mei) and (:'e1'::jsonb -> 'mochila' ->> 'precio')::int = 15
   and jsonb_array_length(:'e1'::jsonb -> 'expendedora' -> 'ingredientes') = 3 and jsonb_array_length(:'e1'::jsonb -> 'expendedora' -> 'packs') = 3
   and (select jsonb_object_agg(r ->> 'id', (r ->> 'valor')::int) from jsonb_array_elements(:'e1'::jsonb -> 'recetas') r)
       = '{"ramen-shoyu": 6, "ramen-miso": 4, "yakisoba": 3, "onigiri": 2, "maki-roll": 3, "oyakodon": 2, "katsudon": 3, "gyozas": 4, "karaage": 2,
           "ebi-tempura": 3, "okonomiyaki": 3, "taiyaki": 3, "dango": 4, "mochi-fresa": 4, "matcha-latte": 2, "purin": 2}'::jsonb
   and (:'e1'::jsonb -> 'libro' ->> 'total')::int = 16 and (:'e1'::jsonb -> 'libro' ->> 'paginas')::int = 0,
-  'la mochila: sus cartas y sus espacios, el tope de la semana (45 tercios = 15 puntos), el bolso con 1 espacio (el 2.º cuesta 12 puntos), 3 ingredientes y 3 packs en la expendedora y las 16 recetas con lo que vale cada plato');
+  'la mochila: sus cartas y sus espacios, el tope de la semana (45 tercios = 15 puntos), el bolso con 1 espacio (el 2.º cuesta 20 tokens; Edgar 10/12: las mejoras a la mitad), la mochila más grande 15, 3 ingredientes y 3 packs en la expendedora y las 16 recetas con lo que vale cada plato');
 set role authenticated;
 select public.drp_visto(:mei, '8301', array(select (x ->> 'id')::bigint from jsonb_array_elements(:'m1'::jsonb -> 'drops' -> 'nuevos') x), true);
 reset role;
@@ -193,12 +265,12 @@ select prueba.falla(format('select public.drp_vender(%s, %L, %s)', :mei, '8301',
 reset role;
 update public.pos_kv set value = value || '{"tope_semana": 2}'::jsonb where key = 'drops';
 set role authenticated;
-select prueba.falla(format('select public.drp_vender(%s, %L, %s)', :luz, '8303', :v5), 'ya vendiste tus 2 puntos de esta semana', 'con la semana cerrada no se vende hasta el lunes');
+select prueba.falla(format('select public.drp_vender(%s, %L, %s)', :luz, '8303', :v5), 'ya vendiste tus 2 tokens de esta semana', 'con la semana cerrada no se vende hasta el lunes');
 reset role;
 update public.pos_kv set value = value - 'tope_semana' where key = 'drops';
 set role authenticated;
 select public.drp_vender(:luz, '8303', :v5) r5 \gset
-select prueba.falla(format('select public.drp_vender(%s, %L, %s)', :luz, '8303', :v8), 'ya vendiste tus 15 puntos', 'después de pasar el tope la semana queda cerrada');
+select prueba.falla(format('select public.drp_vender(%s, %L, %s)', :luz, '8303', :v8), 'ya vendiste tus 15 tokens', 'después de pasar el tope la semana queda cerrada');
 reset role;
 select prueba.ok((:'r5'::jsonb ->> 'ganados')::int = 15 and (:'r5'::jsonb ->> 'cerrada')::boolean and (:'r5'::jsonb ->> 'semana')::int = 51,
   'un legendario (15 puntos) que pasa el tope se vende igual y cierra la semana');
@@ -345,25 +417,25 @@ select public.drp_vender(:sol, '8306', :w1) is not null as vendio \gset
 reset role;
 select prueba.ok(:'jugo' and :'vendio', 'con «sin_mesas» apagado se juega igual; al cobrar su mesa ya puede vender');
 
--- 12) El bolso (Edgar, 9/12): empieza con 1 espacio y cada espacio más se compra en la expendedora (35 y 75 puntos), hasta
+-- 12) El bolso (Edgar, 9/12): empieza con 1 espacio y cada espacio más se compra en la expendedora (20 y 40 tokens desde el 10/12), hasta
 --     3; el nivel ya no suma. Los de un solo uso no ocupan; sacar uno deja lugar, pero ya no hace efecto
 update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "semana": 10, "duelo_hasta": 24}}'::jsonb where key = 'misiones';
 insert into public.mis_puntos (employee_id, delta, motivo) values (:luz, 160, 'prueba');
 select public.mis_saldo(:luz) b0 \gset
-select prueba.ok(public.com_espacios_de(:luz) = 1 and public.drp_precio_ampliar(:luz, 'bolso') = 35
+select prueba.ok(public.com_espacios_de(:luz) = 1 and public.drp_precio_ampliar(:luz, 'bolso') = 20
   and public.com_ocupa('drp_suerte') and public.com_ocupa('x2_hoy') and not public.com_ocupa('x3_proxima') and not public.com_ocupa('mapa')
   and not public.com_ocupa('sorpresa') and not public.com_ocupa('cambio') and public.com_movible('drp_trebol') and not public.com_movible('bandera'),
-  'el bolso empieza con 1 espacio (el nivel ya no suma) y el 2.º cuesta 35 puntos; ocupan los que duran, no los de un solo uso (Campana, Carta del menú, Galleta, Comandera)');
+  'el bolso empieza con 1 espacio (el nivel ya no suma) y el 2.º cuesta 20 tokens; ocupan los que duran, no los de un solo uso (Campana, Carta del menú, Galleta, Comandera)');
 set role authenticated;
 select public.drp_ampliar(:luz, '8303', 'bolso') am1 \gset
 select public.drp_ampliar(:luz, '8303', 'bolso') am2 \gset
 select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'bolso'), 'ya tiene todos sus espacios', 'el bolso llega hasta 3 espacios');
 select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'cofre'), 'no se amplía', 'solo se amplían la mochila y el bolso');
 reset role;
-select prueba.ok((:'am1'::jsonb ->> 'espacios')::int = 2 and (:'am1'::jsonb ->> 'pagado')::int = 35 and (:'am2'::jsonb ->> 'espacios')::int = 3
-  and (:'am2'::jsonb ->> 'pagado')::int = 75 and :'am2'::jsonb -> 'precio' = 'null'::jsonb and public.mis_saldo(:luz) = :b0 - 110
+select prueba.ok((:'am1'::jsonb ->> 'espacios')::int = 2 and (:'am1'::jsonb ->> 'pagado')::int = 20 and (:'am2'::jsonb ->> 'espacios')::int = 3
+  and (:'am2'::jsonb ->> 'pagado')::int = 40 and :'am2'::jsonb -> 'precio' = 'null'::jsonb and public.mis_saldo(:luz) = :b0 - 60
   and (select count(*) from public.mis_ampliaciones where employee_id = :luz and tipo = 'bolso') = 2,
-  'comprar espacios del bolso: el 2.º cuesta 35 y el 3.º 75 (se descuentan de sus puntos), y ahí se acaba');
+  'comprar espacios del bolso: el 2.º cuesta 20 y el 3.º 40 (se descuentan de sus tokens), y ahí se acaba');
 set role authenticated;
 select public.com_comprar(:luz, '8303', 32) g1 \gset
 select public.com_comprar(:luz, '8303', 33) is not null, public.com_comprar(:luz, '8303', 2) is not null;
@@ -371,7 +443,7 @@ select prueba.falla(format('select public.com_comprar(%s, %L, 6)', :luz, '8303')
 select public.com_comprar(:luz, '8303', 3) is not null as campana \gset
 reset role;
 select prueba.ok(:'campana' and (public.drp_bolso(:luz, :'hoy') ->> 'suerte')::numeric = 0.10 and (public.drp_bolso(:luz, :'hoy') ->> 'bolsillo')::boolean,
-  'la Campana de cocina (un solo uso) entra igual; el Gato de la suerte da +10 % y el Bolsillo extra está activo');
+  'la Campana de cocina (un solo uso) entra igual; el Gato de la suerte y el Bolsillo extra están activos');
 set role authenticated;
 select public.drp_bolso_mover(:luz, '8303', (:'g1'::jsonb ->> 'id')::bigint, false) is not null;
 select public.com_comprar(:luz, '8303', 6) is not null as coletero \gset
@@ -380,7 +452,7 @@ reset role;
 select prueba.ok(:'coletero' and coalesce((public.drp_bolso(:luz, :'hoy') ->> 'suerte')::numeric, 0) = 0
   and (select fuera and hasta = :'hoy'::date + 2 from public.com_compras where id = (:'g1'::jsonb ->> 'id')::bigint)
   and public.com_ocupados(:luz, :'hoy') = 3,
-  'el Gato afuera ya no da suerte, pero sigue contando sus días; su lugar lo ocupó el Coletero');
+  'el Gato afuera ya no hace efecto, pero sigue contando sus días; su lugar lo ocupó el Coletero');
 
 -- 12c) La mochila tiene espacios (Edgar, 9/12): 10 al empezar (las cartas iguales van juntas), +2 por nivel y +4 por cada
 --      «Mochila más grande» (30, 60 y 100 puntos, hasta 3). Lo que suelta una mesa y no cabe se pierde (el aviso lo dice);
@@ -440,23 +512,33 @@ select prueba.ok((select string_agg(nombre, ', ' order by orden) from public.drp
   and not exists (select 1 from public.drp_items where id in ('langostino', 'pack-feria', 'pack-brillante', 'pack-legendario')),
   'los packs se llaman Tokio, Dessert, Edo, Chef, Special e Idol pack, y el raro del camarón es el Camarón tempura');
 
--- 13) La lista de la mesa: su zona, las tiradas que lleva y lo que puede soltar en cada tirada
-select pg_temp.pedido(:nami, 'Tokio', 5, array['Ramen'], 30) o9 \gset
-update public.pos_kv set value = value || '{"base": 0.20, "tope_suerte": 0.40}'::jsonb where key = 'drops';
+-- 13) La lista de la mesa: sus puntos de botín plato por plato, la chance al cobrar y lo que sale de cada botín
+select pg_temp.pedido(:nami, 'Tokio', 5, array['Ramen', 'Bebidas'], 12) o9 \gset
+update public.pos_kv set value = value || '{"botin": {"por_punto": 1, "tope": 200}}'::jsonb where key = 'drops';
 set role authenticated;
 select public.drp_lista(:nami, '8302', :o9) li \gset
+select public.drp_lista(:mei, '8301', :o1) li1 \gset
 reset role;
-select prueba.ok(:'li'::jsonb ->> 'zona' = 'tokio' and (:'li'::jsonb ->> 'tiradas')::int = 2 and (:'li'::jsonb ->> 'prob')::numeric = 0.20
-  and (:'li'::jsonb -> 'por_tirada' ->> 'comun')::numeric = 0.14 and (:'li'::jsonb -> 'por_tirada' ->> 'poco')::numeric = 0.044
-  and (:'li'::jsonb -> 'por_tirada' ->> 'pack')::numeric = 0.01 and (:'li'::jsonb -> 'por_tirada' ->> 'pagina')::numeric = 0.003
-  and (:'li'::jsonb -> 'por_tirada' ->> 'raro')::numeric = 0.002 and (:'li'::jsonb -> 'por_tirada' ->> 'leg')::numeric = 0.001
+select prueba.ok(:'li'::jsonb ->> 'zona' = 'tokio' and (:'li'::jsonb ->> 'puntos')::numeric = 6 and (:'li'::jsonb ->> 'chance')::numeric = 6
+  and jsonb_array_length(:'li'::jsonb -> 'detalle') = 2 and (:'li'::jsonb -> 'detalle' -> 0 ->> 'puntos')::numeric = 3
+  and :'li'::jsonb -> 'hecha' = 'null'::jsonb and not (:'li'::jsonb ->> 'no_cuenta')::boolean and (:'li'::jsonb ->> 'por_punto')::numeric = 1
+  and (:'li'::jsonb -> 'por_botin' ->> 'comun')::numeric = 0.7 and (:'li'::jsonb -> 'por_botin' ->> 'poco')::numeric = 0.22
+  and (:'li'::jsonb -> 'por_botin' ->> 'pack')::numeric = 0.05 and (:'li'::jsonb -> 'por_botin' ->> 'pagina')::numeric = 0.015
+  and (:'li'::jsonb -> 'por_botin' ->> 'raro')::numeric = 0.01 and (:'li'::jsonb -> 'por_botin' ->> 'leg')::numeric = 0.005
   and jsonb_array_length(:'li'::jsonb -> 'items') = 24 and :'li'::jsonb -> 'zonas' = '["tokio", "feria"]'::jsonb,
-  'la lista de una mesa de Tokio de Ref 30: 2 tiradas; por tirada 14 % común, 4,4 % poco común, 1 % pack, 0,3 % página, 0,2 % raro y 0,1 % legendario; sus 24 ingredientes (Tokio y Feria)');
--- Las probabilidades de verdad (base 20 %): 3.000 tiradas sueltan unas 600 cartas
-select jsonb_array_length(public.drp_tirar(:caja, 'edo', 3000, public.drp_prob(1), 'prueba', null, :'hoy')) as sim \gset
-select prueba.ok(:sim between 520 and 680, 'con la base de 20 %, 3.000 tiradas soltaron ' || :sim || ' cartas (se esperan unas 600)');
-select prueba.ok(public.drp_prob(1) = 0.20 and public.drp_prob(1.1) = 0.22 and public.drp_prob(1.2) = 0.24 and public.drp_prob(5) = 0.40,
-  'la suerte multiplica el 20 %: con el Gato de la suerte 22 %, con dos 24 %, y nunca más de 40 %');
+  'la lista de una mesa de Tokio con 2 platos de Ref 12: 6 puntos = 6 % de botín, plato por plato; de cada botín 70 % común, 22 % poco común, 5 % pack, 1,5 % página, 1 % raro y 0,5 % legendario; sus 24 ingredientes (Tokio y Feria)');
+select prueba.ok((:'li1'::jsonb -> 'hecha' ->> 'chance')::numeric = 100 and (:'li1'::jsonb -> 'hecha' ->> 'cartas')::int = 1,
+  'la lista de una mesa ya cobrada dice con qué chance tiró y qué salió');
+update public.pos_orders set channel = 'yummy' where id = :o9;
+set role authenticated;
+select (public.drp_lista(:nami, '8302', :o9) ->> 'no_cuenta')::boolean as yummy \gset
+reset role;
+update public.pos_orders set channel = 'propio' where id = :o9;
+select prueba.ok(:'yummy', 'la lista avisa que un pedido de Yummy no da botín');
+-- Las probabilidades de verdad: 3.000 tiradas al 20 % sueltan unas 600 cartas
+select jsonb_array_length(public.drp_tirar(:caja, 'edo', 3000, 0.20, 'prueba', null, :'hoy')) as sim \gset
+select prueba.ok(:sim between 520 and 680, 'al 20 %, 3.000 tiradas soltaron ' || :sim || ' cartas (se esperan unas 600)');
+update public.pos_kv set value = value || '{"botin": {"por_punto": 100, "tope": 100}}'::jsonb where key = 'drops';
 
 -- 14) La comida de la expendedora: 3 premios por día, de los de la semana
 insert into public.tienda_items (nombre, puntos, ventana) values ('Prueba drop A', 5, 'fija'), ('Prueba drop B', 6, 'fija'), ('Prueba drop C', 7, 'fija'), ('Prueba drop D', 8, 'fija');
@@ -500,12 +582,17 @@ select prueba.ok(exists (select 1 from public.log_ganados where employee_id = :m
   'logros: Mei gana «Primera receta» y «Primer raro», Nami «Primer pack»; el libro completo va 3 de 16');
 
 -- 17) Gestión: el resumen por maid y los ajustes con sus límites
+update public.pos_kv set value = value || '{"botin": {"por_punto": 1, "tope": 200}}'::jsonb where key = 'drops';
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \gset x_
 set role authenticated;
 select public.gestion_drops() gd \gset
 select prueba.falla($q$select public.gestion_drops_ajustes('{"dist": {"comun": 0.5, "poco": 0.2, "pack": 0.05, "pagina": 0.015, "raro": 0.01, "leg": 0.005}}')$q$,
   'tiene que sumar 1', 'la «dist» tiene que sumar 1');
 select prueba.falla($q$select public.gestion_drops_ajustes('{"base": 2}')$q$, 'de 0 a 1', 'la base va de 0 a 1');
+select prueba.falla($q$select public.gestion_drops_ajustes('{"botin": {"por_punto": 20, "tope": 200}}')$q$, 'por_punto (de 0,1 a 10', 'el botín por punto va de 0,1 a 10 %');
+select prueba.falla($q$select public.gestion_drops_ajustes('{"botin": {"por_punto": 1, "tope": "mucho"}}')$q$, 'tope (de 100 a 300', 'el tope del botín es un número');
+select (public.gestion_drops_ajustes('{"botin": {"por_punto": 2}}') -> 'botin') as gb \gset
+select prueba.ok((:'gb'::jsonb ->> 'por_punto')::numeric = 2 and (:'gb'::jsonb ->> 'tope')::numeric = 200, 'cambiar solo el % por punto deja el tope como estaba');
 select public.gestion_drops_ajustes('{"tope_semana": 20, "cualquier_cosa": 1}') ga \gset
 -- los precios: por rareza (venta en tercios y expendedora en puntos) y cada pack; un valor malo no cambia nada
 select prueba.falla($q$select public.gestion_drops_precios('{"vende": {"comun": 2}, "cuesta": {"raro": 0}}')$q$, 'expendedora (raro)', 'la expendedora no regala: de 1 punto para arriba');
@@ -519,10 +606,11 @@ select prueba.ok((select tercios from public.drp_items where id = 'fideos') = 2 
   and (:'gp'::jsonb -> 'vende' ->> 'comun')::int = 2 and (:'gp'::jsonb -> 'packs' -> 0 ->> 'precio')::int = 8
   and (:'gd'::jsonb -> 'precios' -> 'vende' ->> 'leg')::int = 45,
   'Gestión cambia los precios por rareza y el de cada pack (lo demás queda igual) y los ve en el resumen');
-select prueba.ok((select (m ->> 'drops')::int > 0 and (m ->> 'cocinadas')::int = 4 from jsonb_array_elements(:'gd'::jsonb -> 'maids') m where (m ->> 'id')::bigint = :mei)
+select prueba.ok((select (m ->> 'drops')::int > 0 and (m ->> 'cocinadas')::int = 4 and (m ->> 'tiradas')::int = 7 and (m ->> 'con_botin')::int = 6
+                  from jsonb_array_elements(:'gd'::jsonb -> 'maids') m where (m ->> 'id')::bigint = :mei)
   and jsonb_array_length(:'gd'::jsonb -> 'ultimos') > 0
   and (public.drp_ajustes() ->> 'tope_semana')::int = 20 and not (public.drp_ajustes() ? 'cualquier_cosa'),
-  'Gestión ve los drops y lo cocinado de cada maid; guarda un ajuste válido y descarta las claves que no existen');
+  'Gestión ve las mesas con botín, los drops y lo cocinado de cada maid; guarda un ajuste válido y descarta las claves que no existen');
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 set role authenticated;
 select prueba.falla('select public.gestion_drops()', 'sin permiso', 'la tablet no entra a Gestión');
@@ -630,10 +718,10 @@ select public.drp_ampliar(:luz, '8303', 'cocina') s1 \gset
 select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'cocina'), 'hoy ya subiste', 'un nivel por día que sale');
 select (public.drp_estado(:luz, '8303') -> 'cocina') ecoc \gset
 reset role;
-select prueba.ok((:'s1'::jsonb ->> 'pagado')::int = 50 and (:'s1'::jsonb ->> 'nivel')::int = 1 and (:'s1'::jsonb ->> 'precio')::int = 100
+select prueba.ok((:'s1'::jsonb ->> 'pagado')::int = 25 and (:'s1'::jsonb ->> 'nivel')::int = 1 and (:'s1'::jsonb ->> 'precio')::int = 50
   and (:'ecoc'::jsonb ->> 'quema')::int = 50 and (:'ecoc'::jsonb ->> 'sale')::boolean and (:'ecoc'::jsonb ->> 'hoy')::boolean
   and (:'ecoc'::jsonb ->> 'nivel')::int = 1 and (:'ecoc'::jsonb ->> 'max')::int = 3,
-  'el día que sale, el 1.er nivel cuesta 50 (el 2.º, 100): ahora se quema 50 %, y la tablet lo sabe');
+  'el día que sale, el 1.er nivel cuesta 25 tokens (el 2.º, 50; Edgar 10/12: la mitad): ahora se quema 50 %, y la tablet lo sabe');
 update public.mis_ampliaciones set at = at - interval '2 days' where employee_id = :luz and tipo = 'cocina';
 set role authenticated;
 select public.drp_ampliar(:luz, '8303', 'cocina') s2 \gset
@@ -646,9 +734,9 @@ update public.mis_ampliaciones set at = at - interval '2 days' where employee_id
 set role authenticated;
 select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'cocina'), 'ya está al máximo', 'la Sartén llega hasta el nivel 3');
 reset role;
-select prueba.ok((:'s2'::jsonb ->> 'pagado')::int = 100 and (:'s3'::jsonb ->> 'pagado')::int = 150 and (:'s3'::jsonb ->> 'quema')::int = 30
+select prueba.ok((:'s2'::jsonb ->> 'pagado')::int = 50 and (:'s3'::jsonb ->> 'pagado')::int = 75 and (:'s3'::jsonb ->> 'quema')::int = 30
   and :'s3'::jsonb -> 'precio' = 'null'::jsonb,
-  'la Sartén cuesta 50, 100 y 150; al nivel 3 se quema 30 % (60 − 30)');
+  'la Sartén cuesta 25, 50 y 75 tokens; al nivel 3 se quema 30 % (60 − 30)');
 
 -- 18) Drops apagados, quién juega y permisos
 update public.pos_kv set value = value || '{"activo": false}'::jsonb where key = 'drops';
@@ -669,6 +757,10 @@ select prueba.ok(not has_function_privilege('anon', 'public.drp_dar(bigint, text
   and not has_function_privilege('anon', 'public.drp_vender(bigint, text, bigint)', 'execute')
   and has_function_privilege('authenticated', 'public.drp_vender(bigint, text, bigint)', 'execute')
   and has_function_privilege('authenticated', 'public.drp_estado(bigint, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.drp_botin_visto(bigint, text, bigint[])', 'execute')
+  and not has_function_privilege('authenticated', 'public.drp_botin(bigint, bigint, date, timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.drp_botin_visto(bigint, text, bigint[])', 'execute')
+  and not has_function_privilege('authenticated', 'public.com_de_botin(text)', 'execute')
   and not has_table_privilege('authenticated', 'public.drp_cartas', 'select')
   and not has_function_privilege('authenticated', 'public.mis_mesas_abiertas(bigint)', 'execute')
   and not has_function_privilege('authenticated', 'public.drp_precios()', 'execute')

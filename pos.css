@@ -1090,3 +1090,10 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
   filter:drop-shadow(0 0 1.5px #1B2D6B) drop-shadow(0 0 1.5px #1B2D6B); animation:chispaSalta .8s cubic-bezier(.2,.8,.3,1) forwards; }
 @keyframes chispaSalta { 0% { opacity:0; transform:translate(0, 0) scale(.3) rotate(0); } 25% { opacity:1; } 100% { opacity:0; transform:translate(var(--dx), var(--dy)) scale(1.15) rotate(120deg); } }
 @media (prefers-reduced-motion: reduce) { .chispas-fx { display:none; } .pinerr:not(:empty), .pinerr:not(:empty) + .dots { animation:none; } }
+
+/* ---------------------------------------------------------------- El token (Edgar, 10/12)
+   La moneda de la máquina y los juegos (antes «puntos»): dorada, con la estrella de 4 puntas. En los precios va la moneda
+   y el número. */
+.tok { display:inline-block; width:1.1em; height:1.1em; margin-right:.25em; vertical-align:-.2em; font-style:normal; flex:none;
+  background:url(assets/token.svg) center/contain no-repeat; }
+.perfil-saldos .tok { width:22px; height:22px; vertical-align:-5px; }

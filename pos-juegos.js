@@ -25,7 +25,7 @@ var JGO_ORDEN = [
   ["taiyaki", "estrella", "dango", "shibu", "ramen", "sushi"]];
 var JGO_QUIETO = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
-function jgoPts(n) { return n + (n === 1 ? " punto" : " puntos"); }
+function jgoPts(n) { return tokTxt(n); }
 // ¿Girar ya, mientras responde el servidor? Solo si según los últimos contadores la jugada va a pasar; si no (sin
 // puntos) se espera su respuesta para no girar en vano. Igual decide el servidor.
 function jgoGiraYa() { var s = JGO.st; return s.puntos == null || s.puntos >= 1; }
@@ -118,7 +118,7 @@ function jgoTomar(r, todo) {
 }
 function jgoPintaCont() {
   var s = JGO.st;
-  $("jgoPuntos").textContent = "Puntos: " + (s.puntos == null ? "–" : s.puntos);
+  $("jgoPuntos").textContent = "Tokens: " + (s.puntos == null ? "–" : s.puntos);
   $("jgoPuntosBox").classList.toggle("cero", s.puntos === 0);
   show("jgoApagado", !s.activo);
   $("jgoDlg").classList.toggle("apagado", !s.activo);
@@ -153,11 +153,11 @@ function jgoVista(v, abriendo) {
 function jgoSaludo(msg) {
   var s = JGO.st;
   if (!s.activo) return jgoDice("Los juegos están apagados por hoy", "info");
-  if (JGO.vista === "slot") return jgoDice("Toca «Girar»: tres iguales pagan 3 puntos.");
-  if (JGO.vista === "rul") return jgoDice("Toca «Girar»: si sale x1, x2 o x3, ganas esos puntos.");
+  if (JGO.vista === "slot") return jgoDice("Toca «Girar»: tres iguales pagan 3 tokens.");
+  if (JGO.vista === "rul") return jgoDice("Toca «Girar»: si sale x1, x2 o x3, ganas esos tokens.");
   if (JGO.vista === "bj") return jgoDice(JGO.bjMostrado && JGO.bjMostrado.estado === "jugando" ? "Tienes una mano en juego: ¿pides otra carta o te plantas?" : "Pide cartas hasta acercarte a 21, sin pasarte.");
   if (msg) return jgoDice(msg);
-  if (s.puntos === 0) return jgoDice(jgoFrase("sin_puntos", "Sin puntos por ahora: cada jugada cuesta 1 y las misiones del día te dan más."));
+  if (s.puntos === 0) return jgoDice(jgoFrase("sin_puntos", "Sin tokens por ahora: cada jugada cuesta 1 y las misiones del día te dan más."));
   jgoDice(jgoFrase("juego_hola", "¿A qué jugamos?"));
 }
 // Lo que dice Shibu cuando termina una jugada: premio mayor, premio, empate o sin premio
@@ -197,12 +197,12 @@ function jgoRevisa(tipo, antes, resId) {
     if (!U || U.id !== quien || JGO.emp !== quien) return;
     jgoTomar(r, true);
     if (tipo === "accion") { di("Tu mano sigue donde quedó: toca otra vez «Pedir» o «Plantarse»."); return; }
-    if (antes == null || !r || r.jugadas == null) { di("Mira tus puntos arriba antes de volver a jugar."); return; }   // (no se sabía cuántas llevaba)
-    di(num(r.jugadas) > antes ? "Sí llegó: se cobró el punto de la jugada. Mira tus puntos arriba." + (tipo === "mano" ? " Si tu mano quedó abierta, «" + (JGO.bjMostrado ? "Otra mano" : "Repartir") + "» te la muestra sin cobrar otro punto." : "")
-                              : "No llegó: no se cobró el punto. Puedes volver a jugar.");
+    if (antes == null || !r || r.jugadas == null) { di("Mira tus tokens arriba antes de volver a jugar."); return; }   // (no se sabía cuántas llevaba)
+    di(num(r.jugadas) > antes ? "Sí llegó: se cobró el token de la jugada. Mira tus tokens arriba." + (tipo === "mano" ? " Si tu mano quedó abierta, «" + (JGO.bjMostrado ? "Otra mano" : "Repartir") + "» te la muestra sin cobrar otro token." : "")
+                              : "No llegó: no se cobró el token. Puedes volver a jugar.");
   }, function () {
     if (!U || U.id !== quien) return;
-    di("Sin conexión: revisa tus puntos antes de volver a jugar.", "error");
+    di("Sin conexión: revisa tus tokens antes de volver a jugar.", "error");
   });
 }
 // La jugada que esperaba a la base se suelta (al cerrar la ventana): lo que conteste tarde ya no se pinta y, al volver a
@@ -652,7 +652,7 @@ function jgoBjFin(r) {
   $("jgoBjTotC").textContent = fin ? (r.total_crupier != null ? r.total_crupier : "") : JGO_BJV.c.indexOf(null) >= 0 ? "?" : "";
   if (fin) {
     var p = num(r.premio), e = r.estado;
-    var t = e === "blackjack" ? "¡Blackjack!" : e === "gano" ? "¡Ganaste la mano!" : e === "empate" ? "Empate: te devolvemos el punto" : num(r.total) > 21 ? "Te pasaste de 21" : "Gana el crupier";
+    var t = e === "blackjack" ? "¡Blackjack!" : e === "gano" ? "¡Ganaste la mano!" : e === "empate" ? "Empate: te devolvemos el token" : num(r.total) > 21 ? "Te pasaste de 21" : "Gana el crupier";
     jgoRes("jgoBjRes", t, p > 0 ? "gana" : e === "empate" ? "empate" : "casi", p > 0 ? "+" + jgoPts(p) : "");
     jgoDice(jgoVozFin(r, false), p > 0 ? "gana" : "");
     if (p > 0) jgoFiesta($("jgoBj"));

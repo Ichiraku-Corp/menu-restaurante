@@ -181,7 +181,7 @@ insert into public.log_catalogo (id, nombre, rareza, puntos, condicion, pista, m
   (106, 'Libro completo', 'raro', 3, 'Completa el libro de recetas: todas sus páginas.', '', false, 'todas', false, 'drp_libro', '{}'),
   (107, 'Primer pack', 'comun', 1, 'Abre tu primer pack de cartas.', '', false, 'todas', false, 'drp_packs', '{"n": 1}'),
   (108, 'Primer raro', 'poco', 2, 'Consigue tu primer ingrediente raro (o legendario).', '', false, 'todas', false, 'drp_rareza', '{"n": 1, "rarezas": ["raro", "leg"]}'),
-  (109, 'Cien drops', 'poco', 2, 'Recibe 100 cartas de tus mesas y cofres.', '', false, 'todas', false, 'drp_cartas', '{"n": 100}')
+  (109, 'Cien drops', 'poco', 2, 'Recibe 100 cartas del botín de tus mesas.', '', false, 'todas', false, 'drp_cartas', '{"n": 100}')
 
 on conflict (id) do update set nombre = excluded.nombre, rareza = excluded.rareza, puntos = excluded.puntos, condicion = excluded.condicion,
   pista = excluded.pista, misterioso = excluded.misterioso, para = excluded.para, pausa = excluded.pausa, tipo = excluded.tipo,

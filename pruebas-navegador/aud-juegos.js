@@ -38,14 +38,14 @@ function est(total,mes,nivel,extra){const sig=NIV.find(v=>v>total);return Object
 function com(extra){return Object.assign({reglas:{activos:2,semana:3,suman:true,duelo_hasta:18},vitrina:3,semana:0,ocupados:0,activos:[],insignias:[],avisos:[],mapa:null,
   bandera:null,duelos:[],hora_feliz:0,companeras:[{id:2,nombre:"Nami",anota:true},{id:3,nombre:"Luz",anota:true}],catalogo:[]},extra||{});}
 const CARTA={
-  taza:{id:2,nombre:"Taza de Shibu",texto:"Duplica los puntos de tus misiones de hoy",icono:"☕",efecto:"x2_hoy",nivel:0,puntos:3,dias:1,bloqueo:null,elige:null},
-  campana:{id:3,nombre:"Campana de cocina",texto:"Triplica los puntos de la próxima misión que cumplas",icono:"🛎️",efecto:"x3_proxima",nivel:0,puntos:4,dias:null,bloqueo:null,elige:null},
-  galleta:{id:10,nombre:"Galleta de la fortuna",texto:"Te da una misión extra hoy, con premio sorpresa de 1 a 5 puntos",icono:"🥠",efecto:"sorpresa",nivel:0,puntos:3,dias:null,bloqueo:null,elige:null},
-  libreta:{id:7,nombre:"Libreta de pedidos",texto:"Una misión fácil más cada día (1 punto)",icono:"🗒️",efecto:"extra_facil",nivel:1,puntos:2,dias:3,bloqueo:"nivel",elige:null},
-  diadema:{id:1,nombre:"Diadema dorada",texto:"Duplica los puntos de tus misiones",icono:"👑",efecto:"x2_todo",nivel:3,puntos:20,dias:7,bloqueo:"nivel",elige:null},
+  taza:{id:2,nombre:"Taza de Shibu",texto:"Duplica los tokens de tus misiones de hoy",icono:"☕",efecto:"x2_hoy",nivel:0,puntos:3,dias:1,bloqueo:null,elige:null},
+  campana:{id:3,nombre:"Campana de cocina",texto:"Triplica los tokens de la próxima misión que cumplas",icono:"🛎️",efecto:"x3_proxima",nivel:0,puntos:4,dias:null,bloqueo:null,elige:null},
+  galleta:{id:10,nombre:"Galleta de la fortuna",texto:"Te da una misión extra hoy, con premio sorpresa de 1 a 5 tokens",icono:"🥠",efecto:"sorpresa",nivel:0,puntos:3,dias:null,bloqueo:null,elige:null},
+  libreta:{id:7,nombre:"Libreta de pedidos",texto:"Una misión fácil más cada día (1 token)",icono:"🗒️",efecto:"extra_facil",nivel:1,puntos:2,dias:3,bloqueo:"nivel",elige:null},
+  diadema:{id:1,nombre:"Diadema dorada",texto:"Duplica los tokens de tus misiones",icono:"👑",efecto:"x2_todo",nivel:3,puntos:20,dias:7,bloqueo:"nivel",elige:null},
   pin:{id:30,nombre:"Pin de honor",texto:"Una insignia para siempre en tu carnet: estrella, ramen o taiyaki",icono:"📍",efecto:"insignia",nivel:4,puntos:12,dias:null,bloqueo:"nivel",elige:"insignia"},
-  foto:{id:21,nombre:"Foto de equipo",texto:ANTES?"Si hoy el local llega a la meta, todas las maids ganan +1 punto (la compra una, ganan todas)":
-    "Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 punto (la compra una, ganan todas)",icono:"📸",efecto:"bandera",nivel:0,puntos:1,dias:1,bloqueo:null,elige:null}};
+  foto:{id:21,nombre:"Foto de equipo",texto:ANTES?"Si hoy el local llega a la meta, todas las maids ganan +1 token (la compra una, ganan todas)":
+    "Si hoy el local pasa la meta del día por 10 %, todas las maids ganan +1 token (la compra una, ganan todas)",icono:"📸",efecto:"bandera",nivel:0,puntos:1,dias:1,bloqueo:null,elige:null}};
 const MIS_MESERA=[{nivel:1,slot:1,texto:"Vende 3 postres",puntos:1,tipo:"unidades",actual:1,meta:3,hecha:false},
   {nivel:2,slot:2,texto:"Comanda promedio de $20 o más (mínimo 8 comandas)",puntos:2,tipo:"promedio",actual:14.5,meta:20,hecha:false},
   {nivel:3,slot:3,texto:"Cierra 3 comandas de $50 o más",puntos:3,tipo:"comandas",actual:1,meta:3,hecha:false},
@@ -89,12 +89,12 @@ try{
   const nums=await p.$$eval("#perfilBody svg.olimpo .ol-num",l=>l.map(x=>x.textContent));
   const noms=await p.$$eval("#perfilBody svg.olimpo .ol-nombre",l=>l.map(x=>x.textContent));
   const pts=await p.$$eval("#perfilBody svg.olimpo .ol-pts",l=>l.map(x=>x.textContent));
-  ok(nums.join("|")==="2.ª (EMPATE)|III|I"&&noms.join("|")==="MEI · LUZ|SOL|NAMI"&&pts.join("|")==="20 PTS CADA UNA|9 PTS · ⭐1|34 PTS · ⭐12",
+  ok(nums.join("|")==="2.ª (EMPATE)|III|I"&&noms.join("|")==="MEI · LUZ|SOL|NAMI"&&pts.join("|")==="20 TOKENS CADA UNA|9 TOKENS · ⭐1|34 TOKENS · ⭐12",
     "E7: las empatadas en el 2.º van juntas en su escalón con «2.ª (EMPATE)» y Sol queda en el escalón de bronce ("+nums.join(", ")+" / "+noms.join(", ")+" / "+pts.join(", ")+")");
-  ok(/4\.º\s*Rin\s*4 pts/.test(await texto(p,"#perfilBody .olimpo-resto"))&&!/Sol/.test(await texto(p,"#perfilBody .olimpo-resto"))&&await p.locator("#perfilBody svg.olimpo .ol-tu").count()===1,
+  ok(/4\.º\s*Rin\s*4 tokens/.test(await texto(p,"#perfilBody .olimpo-resto"))&&!/Sol/.test(await texto(p,"#perfilBody .olimpo-resto"))&&await p.locator("#perfilBody svg.olimpo .ol-tu").count()===1,
     "E7: en las tablillas sigue Rin, 4.ª (y «TÚ» sobre el escalón de las empatadas)");
   const aria=await p.getAttribute("#perfilBody svg.olimpo","aria-label");
-  ok(/2\.ª \(empate\) Mei y Luz con 20 puntos/.test(aria)&&/3\.ª Sol con 9 puntos/.test(aria),"E7: el lector de pantalla dice «2.ª (empate) Mei y Luz» y «3.ª Sol» ("+aria+")");
+  ok(/2\.ª \(empate\) Mei y Luz con 20 tokens/.test(aria)&&/3\.ª Sol con 9 tokens/.test(aria),"E7: el lector de pantalla dice «2.ª (empate) Mei y Luz» y «3.ª Sol» ("+aria+")");
   const nota=await texto(p,"#perfilBody .olimpo-caja > .olimpo-nota:last-child");
   ok(/si empatan, cada una cobra el premio de su puesto/.test(nota)&&/misiones del día \(no los de los juegos ni los de las misiones extra de las cartas\)/.test(nota),
     "E6/E7: la nota dice que con empate cada una cobra su premio y que cuentan las misiones del día, no las extra de las cartas");
@@ -120,8 +120,8 @@ try{
   await foto(p,"E15");
   const linea=await p.evaluate(()=>{const e=document.querySelector("#perfilBody .top-cajera");if(!e)return null;const r=e.getBoundingClientRect();
     return {t:e.textContent,ve:r.top>=0&&r.bottom<=innerHeight&&r.width>0};});
-  ok(linea&&linea.t==="Las cajeras no entran en el Top maid: tus puntos van a la máquina."&&linea.ve,"E15: en el Top maid de la cajera, a la vista, «Las cajeras no entran en el Top maid: tus puntos van a la máquina.»");
-  ok(!/Tú todavía no sumas puntos/.test(await texto(p,"#perfilBody")),"E15: (a la cajera no le dice que todavía no suma puntos)");
+  ok(linea&&linea.t==="Las cajeras no entran en el Top maid: tus tokens van a la máquina."&&linea.ve,"E15: en el Top maid de la cajera, a la vista, «Las cajeras no entran en el Top maid: tus tokens van a la máquina.»");
+  ok(!/Tú todavía no sumas tokens/.test(await texto(p,"#perfilBody")),"E15: (a la cajera no le dice que todavía no suma tokens)");
   ok(err.length===0,"E15: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
 }
@@ -262,14 +262,14 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
     res:document.getElementById("jgoSlotRes").textContent,bub:document.getElementById("jgoBub").textContent,puntos:document.getElementById("jgoPuntos").textContent,
     base:window.__S.jgo.puntos,jugadas:window.__S.jgo.jugadas}));
   let s=await st();
-  ok(!s.gira&&!s.off&&s.res==="No llegó: no se cobró el punto. Puedes volver a jugar."&&s.bub===s.res&&s.puntos==="Puntos: 3"&&s.base===3&&s.jugadas===0,
-    "E12: sin respuesta a tiempo la tragamonedas se suelta, revisa en la base y dice «No llegó: no se cobró el punto. Puedes volver a jugar.» ("+s.res+" · "+s.puntos+")");
+  ok(!s.gira&&!s.off&&s.res==="No llegó: no se cobró el token. Puedes volver a jugar."&&s.bub===s.res&&s.puntos==="Tokens: 3"&&s.base===3&&s.jugadas===0,
+    "E12: sin respuesta a tiempo la tragamonedas se suelta, revisa en la base y dice «No llegó: no se cobró el token. Puedes volver a jugar.» ("+s.res+" · "+s.puntos+")");
   // La jugada sí llegó a la base, pero la respuesta se perdió: lo dice y los puntos de arriba quedan al día
   await p.evaluate(()=>{window.__CUELGA={re:"^jgo_tragamonedas$",modo:"llega"};});
   await p.click("#jgoGirar");await p.waitForTimeout(2500);
   s=await st();
-  ok(!s.gira&&!s.off&&s.res==="Sí llegó: se cobró el punto de la jugada. Mira tus puntos arriba."&&s.puntos==="Puntos: 2"&&s.base===2&&s.jugadas===1,
-    "E12: si la jugada sí llegó, dice «Sí llegó: se cobró el punto de la jugada…» y los puntos de arriba quedan al día ("+s.puntos+")");
+  ok(!s.gira&&!s.off&&s.res==="Sí llegó: se cobró el token de la jugada. Mira tus tokens arriba."&&s.puntos==="Tokens: 2"&&s.base===2&&s.jugadas===1,
+    "E12: si la jugada sí llegó, dice «Sí llegó: se cobró el token de la jugada…» y los tokens de arriba quedan al día ("+s.puntos+")");
   // Cerrar la ventana con una jugada esperando la suelta: al volver a abrir, se puede jugar
   await p.click('#jgoSlot [data-volver]');await p.click('#jgoMenu [data-jgo="rul"]');await p.waitForSelector("#jgoRul:not(.hidden)");await p.waitForTimeout(400);
   await p.evaluate(()=>{JGO_ESPERA_MS=60000;window.__CUELGA={re:"^jgo_ruleta$",modo:"nunca"};});
@@ -296,9 +296,9 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   await p.click("#jgoPlantarse");await p.waitForFunction(()=>!document.getElementById("jgoBj").classList.contains("girando"),null,{timeout:15000});
   await p.evaluate(()=>{window.__CUELGA={re:"^jgo_bj_empezar$",modo:"llega"};});
   await p.click("#jgoOtra");await p.waitForTimeout(2500);
-  ok(!(await p.evaluate(()=>JGO.ocupado))&&(await texto(p,"#jgoBjRes"))==="Sí llegó: se cobró el punto de la jugada. Mira tus puntos arriba. Si tu mano quedó abierta, «Otra mano» te la muestra sin cobrar otro punto."&&
-    (await texto(p,"#jgoPuntos"))==="Puntos: 1"&&(await p.evaluate(()=>window.__S.jgo.puntos))===1,
-    "E12: un «Otra mano» sin respuesta suelta la mesa y dice que se cobró el punto y que el botón que se ve («Otra mano») muestra la mano sin cobrar otra vez («"+await texto(p,"#jgoBjRes")+"» · "+await texto(p,"#jgoPuntos")+")");
+  ok(!(await p.evaluate(()=>JGO.ocupado))&&(await texto(p,"#jgoBjRes"))==="Sí llegó: se cobró el token de la jugada. Mira tus tokens arriba. Si tu mano quedó abierta, «Otra mano» te la muestra sin cobrar otro token."&&
+    (await texto(p,"#jgoPuntos"))==="Tokens: 1"&&(await p.evaluate(()=>window.__S.jgo.puntos))===1,
+    "E12: un «Otra mano» sin respuesta suelta la mesa y dice que se cobró el token y que el botón que se ve («Otra mano») muestra la mano sin cobrar otra vez («"+await texto(p,"#jgoBjRes")+"» · "+await texto(p,"#jgoPuntos")+")");
   await p.evaluate(()=>{window.__CUELGA=null;});
   ok(err.length===0,"E12: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();

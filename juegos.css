@@ -15,10 +15,8 @@
 .jgo-saldo { background:var(--jgo-oro); }
 .jgo-saldo.cero { background:#fff; color:var(--muted); }
 /* La moneda de los juegos es el punto: dorada con su estrella, como en el carnet */
-.jgo-moneda { display:inline-grid; place-items:center; width:20px; height:20px; flex:none; border-radius:50%; border:2px solid var(--ink);
-  background:radial-gradient(circle at 35% 30%, #FFF3B8, var(--jgo-oro) 55%, #E5A900); font-style:normal; }
-.jgo-moneda::after { content:"★"; font-size:11px; font-weight:900; line-height:1; color:var(--ink); }
-.carta-costo .jgo-moneda::after { font-size:10px; }
+/* El token (Edgar, 10/12): la moneda dorada con la estrella de 4 puntas */
+.jgo-moneda { display:inline-block; width:20px; height:20px; flex:none; font-style:normal; background:url(assets/token.svg) center/contain no-repeat; }
 .jgo-hoy { display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--ink); }
 .jgo-cerrar { margin-left:auto; border-radius:999px; border-color:var(--ink); background:#fff; }
 

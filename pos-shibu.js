@@ -165,8 +165,8 @@ function shibuChip() {
   if (!SHIBU.retener) SHIBU.chipPts = pts;
   // En pantallas angostas se esconde primero «★ 1/4 ·» y en el teléfono también «Mi perfil» (queda el ícono con los puntos)
   $("btnShibu").innerHTML = shibuIc(HUB_IC.perfil) + '<span class="pf-txt"><b>Mi perfil</b><small><span class="pf-mis">★ ' + hechas + "/" + m.length +
-    ' · </span><span class="chip-pts">' + pts + "</span> pts</small></span>";
-  $("btnShibu").setAttribute("aria-label", "Mi perfil: " + hechas + " de " + m.length + " misiones, " + pts + " puntos");
+    ' · </span>' + tokIco() + '<span class="chip-pts">' + pts + "</span></small></span>";
+  $("btnShibu").setAttribute("aria-label", "Mi perfil: " + hechas + " de " + m.length + " misiones, " + tokTxt(pts));
 }
 $("btnShibu").addEventListener("click", function () { shibuPerfil("hoy"); });
 // Un número que sube (o baja) contando hasta su valor nuevo
@@ -314,7 +314,7 @@ function shibuTarjetas(lista, op) {
     return '<div class="mis-card n' + shibuNiv(x) + (x.hecha ? " hecha" : "") + (cae ? " fiesta" : "") + (x.origen && x.origen !== "dia" ? " propia" : "") +
       '" style="animation-delay:' + (cae ? d + 0.28 : i * 0.18).toFixed(2) + 's">' +
       '<div class="mis-nivel"><span>' + (x.extra ? "＋" : "★".repeat(x.nivel)) + "</span> " + esc(NIVEL_TXT[shibuNiv(x)] || "") + " · " +
-      (oculto ? "? puntos" : x.puntos + " punto" + (x.puntos === 1 ? "" : "s")) +
+      (oculto ? "? tokens" : tokTxt(x.puntos)) +
       (x.equipo ? ' <em class="mis-eq">Equipo</em>' : "") + (ORIGEN_TXT[x.origen] ? ' <em class="mis-org">' + ORIGEN_TXT[x.origen] + "</em>" : "") +
       shibuComBadge(x) + "</div>" +
       '<div class="mis-texto">' + esc(x.texto) + "</div>" +
@@ -378,7 +378,7 @@ function shibuComodinesHoy(e) {
     (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local pasa la meta por 10 %, +1 para todas")));
   // El Control de consola (el duelo): cuenta lo vendido desde el reto (auditoría 25/11, s5 y s9)
   (c.duelos || []).forEach(function (d) { filas.push(fila("🎮", "Control de consola",
-    d.reta ? "Retaste a " + (d.con || "tu compañera") + ": si desde el reto vendes más que ella, ganas 4 puntos" : (d.con || "Una compañera") + " te retó hoy: ¡que gane la que más venda!")); });
+    d.reta ? "Retaste a " + (d.con || "tu compañera") + ": si desde el reto vendes más que ella, ganas 4 tokens" : (d.con || "Una compañera") + " te retó hoy: ¡que gane la que más venda!")); });
   if (c.hora_feliz) filas.push(fila("🕒", "Hora feliz", "+" + c.hora_feliz + " hoy"));
   if (!filas.length) return "";
   return '<h3 class="hub-sub">Tus cartas</h3><ul class="hub-com">' + filas.join("") + "</ul>";
@@ -406,7 +406,7 @@ function shibuBienvenida() {
       "</span><span>este mes " + ((e.estrellas.mes || 0) > 0 ? "+" : "") + (e.estrellas.mes || 0) + "</span>" +
       (e.estrellas.nivel ? "<span>Nivel " + e.estrellas.nivel + " · " + esc(e.estrellas.nombre || "") + "</span>" : "") + "</p>" : "") +
     '<div id="shibuMis">' + shibuTarjetas(e.misiones || [], { desde: function () { return 0; } }) + shibuMapaHtml(e) + "</div>" +
-    '<p class="muted shibu-pie">Cada misión da sus puntos: para la expendedora o para jugar (1 punto por jugada).</p>';
+    '<p class="muted shibu-pie">Cada misión da sus tokens: para la expendedora o para jugar (1 token por jugada).</p>';
   $("shibuOk").textContent = "¡A trabajar!";
   $("shibuDlg").dataset.modo = "saludo";
   $("shibuDlg").showModal();
@@ -440,7 +440,7 @@ function shibuCelebra() {
     '<div class="shibu-top">' + shibuPose(todas ? "dia_completo" : "mision", "salta", fc.pose) + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe</small></div><p class="shibu-globo" id="shibuTxt"></p></div></div>' +
     '<div class="shibu-fiesta"><div class="fiesta-titulo">' + (todas ? "¡Las 3 misiones de hoy!" : nuevos.length > 1 ? "¡Misiones cumplidas!" : "¡Misión cumplida!") + "</div>" +
     shibuTarjetas(lista, { sellar: true, sello0: sello0, desde: function (x) { var d = SHIBU.desde[x._id]; return d == null ? 60 : d; } }) +
-    '<div class="fiesta-premio" style="animation-delay:' + tPremio.toFixed(2) + 's"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + pts + "</b> punto" + (pts === 1 ? "" : "s") +
+    '<div class="fiesta-premio" style="animation-delay:' + tPremio.toFixed(2) + 's"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + pts + "</b> token" + (pts === 1 ? "" : "s") +
     (com ? ' <small class="fiesta-com">(+' + com + " de tus cartas)</small>" : "") + "</div></div>";
   $("shibuOk").textContent = "Seguir";
   var d = $("shibuDlg");
@@ -563,7 +563,7 @@ function shibuHubLado() {
   var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false, v = HUB.ventas;
   var info = { hoy: "★ " + hechas + "/" + m.length, ventas: v && v.hoy ? ref(v.hoy.monto) + " hoy" : "", top: mio ? mio.puesto + ".º del mes" : "",
-               logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "punto", "puntos"),
+               logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "token", "tokens"),
                mochila: shibuHayDrops(e) ? drpInfo(e, "mochila") : "", libro: shibuHayDrops(e) ? drpInfo(e, "libro") : "" };
   var tabs = HUB_TABS.filter(function (t) {
     if (t.id === "mochila" || t.id === "libro") return shibuHayDrops(e);
@@ -581,7 +581,7 @@ function shibuHubLado() {
       '<div class="carnet-fila"><span class="carnet-ava' + (mio && mio.puesto <= 3 ? " p" + mio.puesto : "") + '" aria-hidden="true">' + esc(nombre.charAt(0).toUpperCase() || "?") + "</span>" +
         '<div class="carnet-quien"><b>' + esc(nombre) + "</b><span>" + (e.grupo === "cajeras" ? "Cajera" : "Maid") +
           (mio ? " · " + mio.puesto + ".º del Top maid" : "") + "</span></div></div>" +
-      '<div class="perfil-saldos"><span class="pts"><i class="carnet-ico" aria-hidden="true">★</i><b id="hubPts">' + pts + "</b> punto" + (pts === 1 ? "" : "s") + "</span></div>" +
+      '<div class="perfil-saldos"><span class="pts">' + tokIco() + '<b id="hubPts">' + pts + "</b> token" + (pts === 1 ? "" : "s") + "</span></div>" +
       shibuEstrellasCarnet(es) + shibuInsigniasHtml(e) +
     "</div>" +
     '<nav class="hub-nav" aria-label="Secciones de mi perfil">' + tabs.map(function (t) {
@@ -590,7 +590,7 @@ function shibuHubLado() {
         shibuIc(HUB_IC[t.id]) + '<span class="ht-txt"><b>' + t.txt + "</b><small>" + esc(info[t.id]) + "</small></span></button>";
     }).join("") +
       (hayJuegos ? '<button type="button" class="hub-tab jugar" id="perfilJugar">' + shibuIc(HUB_IC.jugar) + '<span class="ht-txt"><b>Jugar</b><small>' +
-        "1 punto por jugada</small></span></button>" : "") +
+        "1 token por jugada</small></span></button>" : "") +
     "</nav>" +
     (HUB.tab !== "tienda" && SHIBU.frases && SHIBU.frases.poses && SHIBU.frases.poses.perfil ? '<div class="hub-shibu" aria-hidden="true">' + shibuPose("perfil") + "</div>" : "");
   // En el teléfono las secciones van en una tira que se desliza: la elegida queda a la vista
@@ -687,25 +687,25 @@ function shibuHubHoy(e) {
   var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false;
   var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
-  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus puntos." : "") +
+  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") +
     (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +
     shibuTarjetas(m) + shibuMapaHtml(e) + shibuComodinesHoy(e) +
     '<div class="hub-atajos">' +
       '<button type="button" class="hub-atajo tienda" data-hub="tienda" data-vmodo="premios">' + shibuIc(HUB_IC.tienda) +
-        "<span><b>Expendedora</b><small>Tienes " + shibuS(pts, "punto", "puntos") + "</small></span></button>" +
+        "<span><b>Expendedora</b><small>Tienes " + shibuS(pts, "token", "tokens") + "</small></span></button>" +
       ((e.comodines || {}).catalogo ? '<button type="button" class="hub-atajo comodines" data-hub="tienda" data-vmodo="comodines">' + shibuIc(HUB_IC.tienda) +
         "<span><b>Cartas</b><small>" + shibuS(((e.comodines || {}).activos || []).length, "activa", "activas") + "</small></span></button>" : "") +
       (hayJuegos ? '<button type="button" class="hub-atajo jugar" id="perfilJugar2">' + shibuIc(HUB_IC.jugar) +
-        "<span><b>Jugar</b><small>Cada jugada cuesta 1 punto</small></span></button>" : "") +
+        "<span><b>Jugar</b><small>Cada jugada cuesta 1 token</small></span></button>" : "") +
     "</div>" +
     ((e.canjes || []).length ? '<h3 class="hub-sub">Mis premios</h3><div class="hub-premios">' + e.canjes.map(function (c) {
-      return '<div class="canje-row ' + esc(c.estado) + '"><span>' + esc(c.nombre) + " · " + (c.regalo ? "gratis" : c.puntos + " pts") + "</span><b>" + esc(est[c.estado] || c.estado) + "</b></div>";
+      return '<div class="canje-row ' + esc(c.estado) + '"><span>' + esc(c.nombre) + " · " + (c.regalo ? "gratis" : tokTxt(c.puntos)) + "</span><b>" + esc(est[c.estado] || c.estado) + "</b></div>";
     }).join("") + "</div>" : "");
 }
 // ---- Top maid: el podio olímpico del mes. La cajera ve una línea fija: ella no entra (auditoría 30/11, E15)
 function shibuHubTop(e) {
-  return shibuHubCab("Top maid", "Las maids con más puntos de misiones en " + esc(shibuMes(e.fecha)) + ".") +
-    (e.grupo === "cajeras" ? '<p class="hub-nota top-cajera">Las cajeras no entran en el Top maid: tus puntos van a la máquina.</p>' : "") +
+  return shibuHubCab("Top maid", "Las maids con más tokens de misiones en " + esc(shibuMes(e.fecha)) + ".") +
+    (e.grupo === "cajeras" ? '<p class="hub-nota top-cajera">Las cajeras no entran en el Top maid: tus tokens van a la máquina.</p>' : "") +
     (shibuOlimpo(e) || '<p class="muted">El Top maid sale cuando la base lo mande.</p>');
 }
 
@@ -937,7 +937,7 @@ function shibuOlimpo(e) {
   var s = '<svg class="olimpo" viewBox="0 0 720 440" role="img" aria-label="' + esc("Top maid de " + mes + ". " + [1, 2, 3].filter(function (p) { return lugar[p]; }).map(function (p) {
     var g = lugar[p];
     var lg = g.every(function (x) { return x.logros != null; });
-    return p + ".ª" + (g.length > 1 ? " (empate) " : " ") + g.map(function (x) { return x.nombre; }).join(" y ") + " con " + g[0].puntos + " puntos" +
+    return p + ".ª" + (g.length > 1 ? " (empate) " : " ") + g.map(function (x) { return x.nombre; }).join(" y ") + " con " + tokTxt(g[0].puntos) +
       (lg ? (g.length > 1 ? " (" + g.map(function (x) { return x.logros; }).join(" y ") + " logros)" : " y " + shibuS(g[0].logros, "logro", "logros")) : "");
   }).join("; ")) + '">' + shibuDefs(k) +
     '<rect width="720" height="440" fill="url(#cielo' + k + ')"/>' + shibuRayos(360, 186, 230, k) +
@@ -958,7 +958,7 @@ function shibuOlimpo(e) {
   // El podio: un bloque por puesto, con greca, número romano, nombre y puntos
   [2, 3, 1].forEach(function (p) {
     var b = SHIBU_PODIO[p], x = b.x, w = b.w, top = b.top, cx = x + w / 2, g = lugar[p] || [], q = g[0], empate = g.length > 1;
-    var pts = q ? q.puntos + " PTS" + (empate ? " CADA UNA" : q.estrellas != null ? " · ⭐" + q.estrellas : "") : "";
+    var pts = q ? q.puntos + " TOKENS" + (empate ? " CADA UNA" : q.estrellas != null ? " · ⭐" + q.estrellas : "") : "";
     // Con empate: «2.ª (EMPATE)» en lugar del número romano, los nombres juntos (cortos) y los puntos de cada una
     var nom = !q ? "—" : !empate ? (q.corona ? "👑 " : "") + shibuCorto(q.nombre, 11).toUpperCase()
       : g.slice(0, 2).map(function (y) { return (y.corona ? "👑" : "") + shibuCorto(y.nombre, g.length > 2 ? 5 : 7).toUpperCase(); }).join(" · ") +
@@ -995,17 +995,17 @@ function shibuOlimpo(e) {
   s += "</svg>";
   // Del 4.º puesto en adelante, en tablillas de mármol
   var resto = r.filter(function (x) { return !(Number(x.puesto) >= 1 && Number(x.puesto) <= 3); }), h = '<section class="olimpo-caja" aria-label="Top maid de ' + esc(mes) + '"><h3 class="olimpo-tit">Top maid de ' + esc(mes) + "</h3>" + s;
-  if (!r.length) h += '<p class="olimpo-nota">Todavía nadie suma puntos de misiones este mes: la primera se lleva el taiyaki de oro.</p>';
+  if (!r.length) h += '<p class="olimpo-nota">Todavía nadie suma tokens de misiones este mes: la primera se lleva el taiyaki de oro.</p>';
   if (resto.length) h += '<ol class="olimpo-resto">' + resto.map(function (x) {
-    return '<li class="' + (x.yo ? "yo" : "") + '"><em>' + x.puesto + ".º</em><b>" + (x.corona ? "👑 " : "") + esc(x.nombre) + (x.yo ? " <small>(tú)</small>" : "") + "</b><span>" + x.puntos + " pts" +
+    return '<li class="' + (x.yo ? "yo" : "") + '"><em>' + x.puesto + ".º</em><b>" + (x.corona ? "👑 " : "") + esc(x.nombre) + (x.yo ? " <small>(tú)</small>" : "") + "</b><span>" + tokTxt(x.puntos) +
       (x.estrellas != null ? " · ⭐" + x.estrellas : "") +
       (x.logros != null ? ' · <i class="ol-lg">' + shibuCopaMini() + x.logros + '<span class="hub-oculto"> ' + (x.logros === 1 ? "logro" : "logros") + "</span></i>" : "") + "</span></li>";
   }).join("") + "</ol>";
   var yo = r.filter(function (x) { return x.yo; })[0];
-  if (!yo && e.grupo === "meseras") h += '<p class="olimpo-nota">Tú todavía no sumas puntos de misiones este mes.</p>';
+  if (!yo && e.grupo === "meseras") h += '<p class="olimpo-nota">Tú todavía no sumas tokens de misiones este mes.</p>';
   if (e.campeona && e.campeona.nombre) h += '<p class="olimpo-campeona">Top maid de ' + esc(shibuMes(e.campeona.mes)) + ": <b>" + esc(e.campeona.nombre) + "</b></p>";
   h += '<p class="olimpo-nota">Al cerrar el mes, la 1.ª gana +' + premios[0] + ", la 2.ª +" + premios[1] + " y la 3.ª +" + premios[2] +
-    " puntos para la tienda; si empatan, cada una cobra el premio de su puesto. Cuentan los puntos de las misiones del día" +
+    " tokens para la tienda; si empatan, cada una cobra el premio de su puesto. Cuentan los tokens de las misiones del día" +
     " (no los de los juegos ni los de las misiones extra de las cartas)." +
     (r.some(function (x) { return x.logros != null; }) ? " La copa azul es cuántos logros tiene cada una." : "") + "</p>";
   return h + "</section>";
@@ -1041,7 +1041,7 @@ function shibuTopPremio() {
     (frase ? '<div class="shibu-top">' + shibuPose("top_maid", "salta") + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe</small></div><p class="shibu-globo" id="shibuTxt"></p></div></div>' : "") +
     '<div class="shibu-fiesta"><div class="fiesta-titulo">' + (p.puesto === 1 ? "¡Fuiste la Top maid de " + esc(mes) + "!" : "¡" + p.puesto + ".º lugar del Top maid de " + esc(mes) + "!") + "</div>" +
     '<div class="fiesta-mis">Tu premio por el mes</div>' +
-    '<div class="fiesta-premio"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + p.puntos + "</b> puntos para la tienda</div></div>";
+    '<div class="fiesta-premio"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + p.puntos + "</b> tokens para la tienda</div></div>";
   $("shibuOk").textContent = "¡Gracias!";
   var d = $("shibuDlg");
   d.dataset.modo = "top"; d.dataset.top = p.id; d.dataset.pts = p.puntos;
@@ -1066,7 +1066,7 @@ function shibuTabMaids(box) {
   if (juega) {
     var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length;
     html += '<div class="card maids-dia"><div class="perfil-top">' + shibuCara("media") + '<div class="perfil-quien"><b>Tu día con Shibu</b><div class="perfil-saldos">' +
-      "<span>★ " + hechas + " de " + m.length + ' misiones</span><span class="pts"><b>' + (e.puntos || 0) + "</b> puntos</span></div></div></div>" +
+      "<span>★ " + hechas + " de " + m.length + ' misiones</span><span class="pts">' + tokIco() + '<b>' + (e.puntos || 0) + "</b> tokens</span></div></div></div>" +
       '<div class="row" style="margin-top:10px"><button type="button" class="primary" id="maidsPerfil">Mi perfil</button>' +
       '<button type="button" id="maidsVentas">Mis ventas</button><button type="button" id="maidsTienda">Expendedora</button>' +
       (typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false ? '<button type="button" id="maidsJugar">Jugar</button>' : "") + "</div></div>";

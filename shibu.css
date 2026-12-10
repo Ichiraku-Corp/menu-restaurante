@@ -107,8 +107,7 @@
 .shibu-fiesta .mis-list { margin:10px 0 4px; text-align:left; }
 .fiesta-premio { animation:premioAparece .45s cubic-bezier(.34,1.56,.64,1) both; }
 @keyframes premioAparece { from { transform:scale(.4); opacity:0; } to { transform:none; opacity:1; } }
-.fiesta-moneda { display:inline-block; width:18px; height:18px; margin-right:6px; vertical-align:-3px; border-radius:50%;
-  background:radial-gradient(circle at 35% 30%, #FFE58A, #FFC928 55%, #E0A100); border:2px solid var(--ink); }
+.fiesta-moneda { display:inline-block; width:20px; height:20px; margin-right:6px; vertical-align:-4px; background:url(assets/token.svg) center/contain no-repeat; }
 
 /* ---- Monedas que vuelan a la chapita de arriba */
 .shibu-moneda { position:fixed; left:0; top:0; width:24px; height:24px; margin:-12px 0 0 -12px; border-radius:50%; z-index:9000; pointer-events:none;

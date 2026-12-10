@@ -23,7 +23,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
 
 // Lo que devuelve la base (como drops.sql), con las maids de prueba
 const EXTRA = `(function () {
-  var A = { activo: true, base: 0.2, tope_suerte: 0.4, tope_tiradas_dia: 30, minimo: 8, cada: 20, max_monto: 4,
+  var A = { activo: true, base: 0.2, tope_suerte: 0.4, tope_tiradas_dia: 30, minimo: 8, cada: 20, max_monto: 4, botin: { por_punto: 1, tope: 200 },
     dist: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, neon: 50, dorado: 100, especial: 200,
     tope_semana: 15, factor_plato: 1.5, pack_mesa: { zona: 90, chef: 6, brillante: 3, legendario: 1 }, cofre_pack: 20, tienda_por_fila: 3, dias_cinco: 2 };
   var P = { vende: { comun: 1, poco: 3, raro: 15, leg: 45 }, cuesta: { comun: 1, poco: 2, raro: 8, leg: 25 },
@@ -36,9 +36,9 @@ const EXTRA = `(function () {
       D.llamadas.push(['gestion_drops', a]);
       if (D.falta) throw { message: 'Could not find the function public.gestion_drops(p_desde) in the schema cache' };
       return { ajustes: JSON.parse(JSON.stringify(A)), precios: JSON.parse(JSON.stringify(P)), desde: '2026-12-07', hoy: '2026-12-09', recetas: 6,
-        maids: [{ id: 1, nombre: 'Luz', tiradas: 9, drops: 2, raros: 0, legendarios: 0, packs: 0, cocinadas: 0, vendido: 0, gastado: 0, semana: 0, mochila: 2, libro: 0 },
-                { id: 2, nombre: 'Mei', tiradas: 31, drops: 7, raros: 1, legendarios: 1, packs: 1, cocinadas: 2, vendido: 6, gastado: 9, semana: 7, mochila: 11, libro: 3 },
-                { id: 3, nombre: 'Nami', tiradas: 24, drops: 5, raros: 1, legendarios: 0, packs: 0, cocinadas: 1, vendido: 15, gastado: 12, semana: 45, mochila: 4, libro: 2 }],
+        maids: [{ id: 1, nombre: 'Luz', tiradas: 9, con_botin: 2, drops: 2, raros: 0, legendarios: 0, packs: 0, cocinadas: 0, vendido: 0, gastado: 0, semana: 0, mochila: 2, libro: 0 },
+                { id: 2, nombre: 'Mei', tiradas: 31, con_botin: 6, drops: 7, raros: 1, legendarios: 1, packs: 1, cocinadas: 2, vendido: 6, gastado: 9, semana: 7, mochila: 11, libro: 3 },
+                { id: 3, nombre: 'Nami', tiradas: 24, con_botin: 4, drops: 5, raros: 1, legendarios: 0, packs: 0, cocinadas: 1, vendido: 15, gastado: 12, semana: 45, mochila: 4, libro: 2 }],
         ultimos: [{ quien: 'Mei', nombre: 'Caldo eterno', rareza: 'leg', tipo: 'ingrediente', acabado: '', origen: 'mesa', order_id: 4521, estado: 'mochila', at: hace(2) },
                   { quien: 'Nami', nombre: 'Receta: Luffy', rareza: 'poco', tipo: 'receta', acabado: '', origen: 'cofre', order_id: null, estado: 'usada', at: hace(5) },
                   { quien: 'Mei', nombre: 'Fideos', rareza: 'comun', tipo: 'ingrediente', acabado: 'neon', origen: 'mesa', order_id: 4517, estado: 'vendida', at: hace(7) },
@@ -77,11 +77,12 @@ const EXTRA = `(function () {
     // ---- g1 El resumen
     ok(await p.isVisible('#tabs [data-tab="misiones"].on') && await p.isVisible('#secs [data-sec="equipo"].on'), "«Misiones» está en Equipo, junto a Avisos");
     const kp = (await p.$$eval("#drpKpis .kpi", (l) => l.map((k) => [...k.children].map((x) => x.textContent.trim()).join(" ")))).join(" | ");
-    ok(/Tiradas 64/.test(kp) && /Drops 14/.test(kp) && /Raros y legendarios 3 1 legendario$|Raros y legendarios 3 1 legendario \|/.test(kp) && /Recetas cocinadas 3/.test(kp) && /Botín vendido 21 pts gastaron 21 pts/.test(kp),
-      "el resumen suma lo de todas: 64 tiradas, 14 drops, 3 raros y legendarios, 3 recetas, 21 pts vendidos (" + kp + ")");
+    ok(/Mesas con botín 12 de 64 mesas cobradas/.test(kp) && /Drops 14/.test(kp) && /Raros y legendarios 3 1 legendario$|Raros y legendarios 3 1 legendario \|/.test(kp) && /Recetas cocinadas 3/.test(kp) && /Botín vendido 21 tokens gastaron 21 tokens/.test(kp),
+      "el resumen suma lo de todas: 12 mesas con botín de 64, 14 drops, 3 raros y legendarios, 3 recetas, 21 tokens vendidos (" + kp + ")");
     const filas = await p.$$eval("#drpMaids tbody tr", (l) => l.map((tr) => [...tr.children].map((td) => td.textContent.trim())));
-    ok(filas.length === 3 && filas[1][0] === "Mei" && filas[1][8] === "2 1/3 de 15" && filas[1][11] === "3 de 6" && filas[2][8] === "15 de 15 ✓" && filas[0][8] === "0 de 15",
-      "una fila por maid: la semana en tercios (Mei «2 1/3 de 15»), Nami llegó al tope (✓) y el libro «3 de 6» (" + JSON.stringify(filas.map((f) => [f[0], f[8], f[11]])) + ")");
+    ok(filas.length === 3 && filas[1][0] === "Mei" && filas[1][1] === "31" && filas[1][2] === "6" && filas[1][9] === "2 1/3 de 15" && filas[1][12] === "3 de 6"
+      && filas[2][9] === "15 de 15 ✓" && filas[0][9] === "0 de 15",
+      "una fila por maid: sus mesas y las que dieron botín (Mei 31 y 6), la semana en tercios (Mei «2 1/3 de 15»), Nami llegó al tope (✓) y el libro «3 de 6» (" + JSON.stringify(filas.map((f) => [f[0], f[1], f[2], f[9], f[12]])) + ")");
     const dt = await p.textContent("#drpDesdeTxt");
     ok(/Desde el 7 dic/.test(dt) && !/\.\./.test(dt), "dice desde cuándo cuenta (el lunes): «" + dt + "»");
     await p.selectOption("#drpDesde", "14"); await p.waitForTimeout(300);
@@ -96,28 +97,30 @@ const EXTRA = `(function () {
     await foto(p, "13-gestion-drops");
     if (CAPT) { await p.addStyleTag({ content: ".tabs { position:static !important; }" }); await foto(p, "14-gestion-ajustes", "#drpAjustes"); await foto(p, "15-gestion-precios", "#drpPrecios"); }
     // ---- g3 Probabilidades y topes
-    const f = await p.evaluate(() => ({ base: document.getElementById("drpBase").value, leg: document.getElementById("drpDist_leg").value, pag: document.getElementById("drpDist_pagina").value,
+    const f = await p.evaluate(() => ({ por: document.getElementById("drpPorPunto").value, topeB: document.getElementById("drpTopeBotin").value, leg: document.getElementById("drpDist_leg").value, pag: document.getElementById("drpDist_pagina").value,
       pack: document.getElementById("drpPack_zona").value, tope: document.getElementById("drpTopeSemana").value, act: document.getElementById("drpActivo").checked,
       suma: document.getElementById("drpDistSuma").textContent }));
-    ok(f.base === "20" && f.leg === "0.5" && f.pag === "1.5" && f.pack === "90" && f.tope === "15" && f.act, "el formulario trae lo guardado (20 %, legendario 0,5 %, página 1,5 %, 90 de la zona, tope 15)");
-    ok(/Suman 100 %/.test(f.suma) && /raro 1 en 500/.test(f.suma) && /legendario 1 en 1\.000/.test(f.suma) && /página 1 en 333/.test(f.suma) && /pack 1 en 100/.test(f.suma),
-      "y dice cuánto es por tirada: pack 1 en 100, página 1 en 333, raro 1 en 500, legendario 1 en 1.000 (" + f.suma + ")");
+    ok(f.por === "1" && f.topeB === "200" && f.leg === "0.5" && f.pag === "1.5" && f.pack === "90" && f.tope === "15" && f.act,
+      "el formulario trae lo guardado (1 % por punto, hasta 200 %, legendario 0,5 %, página 1,5 %, 90 de la zona, tope 15)");
+    ok(/Suman 100 %/.test(f.suma) && /raro 1 en 100/.test(f.suma) && /legendario 1 en 200/.test(f.suma) && /página 1 en 67/.test(f.suma) && /pack 1 en 20/.test(f.suma),
+      "y dice cuánto es en botines: pack 1 en 20, página 1 en 67, raro 1 en 100, legendario 1 en 200 (" + f.suma + ")");
     await p.fill("#drpDist_comun", "60"); await p.waitForTimeout(100);
     ok(/Suman 90,0 %: tienen que sumar 100/.test(await p.textContent("#drpDistSuma")), "si no suman 100, lo dice al escribir");
     await p.click("#drpGuardar"); await p.waitForTimeout(200);
     ok(/tiene que sumar 100 %/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 0, "y no se guarda");
-    await p.fill("#drpDist_comun", "69"); await p.fill("#drpDist_raro", "2"); await p.fill("#drpBase", "25"); await p.fill("#drpTopeSemana", "20");
+    await p.fill("#drpDist_comun", "69"); await p.fill("#drpDist_raro", "2"); await p.fill("#drpPorPunto", "1.5"); await p.fill("#drpTopeSemana", "20");
     await p.waitForTimeout(100);
-    ok(/raro 1 en 200/.test(await p.textContent("#drpDistSuma")), "con 25 % y raro 2 %, el raro queda 1 en 200");
+    ok(/raro 1 en 50/.test(await p.textContent("#drpDistSuma")), "con el raro en 2 %, sale en 1 de cada 50 botines");
     await p.click("#drpGuardar"); await p.waitForTimeout(300);
     const aj = (await llamadas(p, "gestion_drops_ajustes"))[0] || {};
     const pa = aj.p_ajustes || {};
-    ok(pa.base === 0.25 && pa.dist && pa.dist.comun === 0.69 && pa.dist.raro === 0.02 && pa.dist.leg === 0.005 && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90
-      && pa.tope_suerte === 0.4 && !("bono_mision" in pa), "guarda en fracciones: base 0,25, común 0,69, raro 0,02, legendario 0,005, tope 20 (" + JSON.stringify(pa).slice(0, 160) + "…)");
+    ok(pa.botin && pa.botin.por_punto === 1.5 && pa.botin.tope === 200 && pa.dist && pa.dist.comun === 0.69 && pa.dist.raro === 0.02 && pa.dist.leg === 0.005
+      && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90 && !("base" in pa) && !("cofre_pack" in pa) && !("bono_mision" in pa),
+      "guarda el botín (1,5 % por punto, hasta 200 %) y lo que sale en fracciones: común 0,69, raro 0,02, legendario 0,005, tope 20 (" + JSON.stringify(pa).slice(0, 160) + "…)");
     ok(/Probabilidades y topes guardados/.test(await toast(p)), "y lo confirma");
-    await p.fill("#drpTopeSuerte", "10"); await p.click("#drpGuardar"); await p.waitForTimeout(200);
-    ok(/no puede ser menor/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 1, "el tope con suerte no puede quedar por debajo de la probabilidad");
-    await p.fill("#drpTopeSuerte", "40");
+    await p.fill("#drpPorPunto", "20"); await p.click("#drpGuardar"); await p.waitForTimeout(200);
+    ok(/vale de 0,1 a 10 %/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 1, "cada punto de botín vale de 0,1 a 10 %: 20 no se manda");
+    await p.fill("#drpPorPunto", "1.5");
     // ---- g4 Precios
     const pr = await p.evaluate(() => ({ v: ["comun", "poco", "raro", "leg"].map((k) => document.getElementById("drpVende_" + k).value),
       c: ["comun", "poco", "raro", "leg"].map((k) => document.getElementById("drpCuesta_" + k).value), k: [...document.querySelectorAll("#drpPrecios [data-drppack]")].map((i) => i.value) }));

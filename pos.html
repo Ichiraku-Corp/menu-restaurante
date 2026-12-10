@@ -13,31 +13,31 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=c156ccc784">
-<link rel="stylesheet" href="shibu.css?v=bf2b9d8ea7">
+<link rel="stylesheet" href="pos.css?v=9081304230">
+<link rel="stylesheet" href="shibu.css?v=9c9ea87be3">
 <link rel="stylesheet" href="tienda.css?v=571b8a6af5">
-<link rel="stylesheet" href="juegos.css?v=ed9ae6eab9">
+<link rel="stylesheet" href="juegos.css?v=3a90dc6963">
 <link rel="stylesheet" href="logros.css?v=e2e976cff0">
-<link rel="stylesheet" href="drops.css?v=7f51b26bcd">
+<link rel="stylesheet" href="drops.css?v=49664d4d3c">
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
 <script src="monitoreo.js?v=becf3892de"></script>
 <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
 <script src="reporte-cierre.js?v=d337300430"></script>
-<script src="pos-sonido.js?v=e6fc83fb3f" defer></script>
-<script src="pos-base.js?v=2c2b278032" defer></script>
+<script src="pos-sonido.js?v=290448a374" defer></script>
+<script src="pos-base.js?v=69ed54faad" defer></script>
 <script src="pos-acceso.js?v=98bb1c9e04" defer></script>
 <script src="pos-mesas.js?v=02a95829ce" defer></script>
-<script src="pos-pedido.js?v=43a1c2b72d" defer></script>
+<script src="pos-pedido.js?v=fa09600f36" defer></script>
 <script src="pos-cobro.js?v=11c6fe72fc" defer></script>
 <script src="pos-whatsapp.js?v=e7d98ee863" defer></script>
 <script src="pos-sinred.js?v=2a0d0e84c3" defer></script>
 <script src="pos-caja.js?v=c5cb0b8547" defer></script>
-<script src="pos-juegos.js?v=173efe81c6" defer></script>
-<script src="pos-shibu.js?v=6bbb204a27" defer></script>
-<script src="pos-logros.js?v=08fa963b6c" defer></script>
-<script src="pos-tienda.js?v=b9c844c78f" defer></script>
-<script src="pos-drops.js?v=6810441dda" defer></script>
+<script src="pos-juegos.js?v=c719dcd3aa" defer></script>
+<script src="pos-shibu.js?v=d14a9948cb" defer></script>
+<script src="pos-logros.js?v=4b95931a24" defer></script>
+<script src="pos-tienda.js?v=93f543735a" defer></script>
+<script src="pos-drops.js?v=a832507d86" defer></script>
 </head>
 <body>
 <header>
@@ -112,7 +112,7 @@
         <div class="dishes" id="dishes"></div>
       </div>
       <div class="ticket card" style="margin-top:10px">
-        <div class="meta"><b id="orderMeta"></b><span class="by"><span class="muted" id="orderBy"></span><button type="button" class="pasar-chip hidden" id="pasar" title="Pasar la mesa a otra mesera">Pasar</button><button type="button" class="pasar-chip hidden" id="drpListaBtn" title="Lo que puede soltar esta mesa">🎁 Drops</button></span></div>
+        <div class="meta"><b id="orderMeta"></b><span class="by"><span class="muted" id="orderBy"></span><button type="button" class="pasar-chip hidden" id="pasar" title="Pasar la mesa a otra mesera">Pasar</button><button type="button" class="pasar-chip hidden" id="drpListaBtn" title="Los puntos de botín de esta mesa">🎁 Botín</button></span></div>
         <button type="button" id="served" class="readybtn hidden">🍜 <span id="servedTxt"></span></button>
         <div class="lines" id="lines"></div>
         <div id="totals" class="totals"></div>
@@ -388,7 +388,7 @@
   <div class="jgo-top">
     <h2 id="jgoTit">Juegos</h2>
     <div class="jgo-cont">
-      <span class="jgo-pill jgo-saldo" id="jgoPuntosBox"><i class="jgo-moneda" aria-hidden="true"></i><span id="jgoPuntos">Puntos: –</span></span>
+      <span class="jgo-pill jgo-saldo" id="jgoPuntosBox"><i class="jgo-moneda" aria-hidden="true"></i><span id="jgoPuntos">Tokens: –</span></span>
       <span class="jgo-hoy">Cada jugada cuesta 1 punto</span>
     </div>
     <button type="button" class="jgo-cerrar xcerrar" id="jgoCerrar">Cerrar</button>
@@ -427,12 +427,12 @@
         <span class="carta-usar">Usar carta</span>
       </button>
     </div></div>
-    <p class="jgo-nota">Cada jugada cuesta 1 de tus puntos y lo que ganas vuelve a ellos. Las misiones del día te dan más. Lo que sale en cada jugada lo decide el sistema.</p>
+    <p class="jgo-nota">Cada jugada cuesta 1 de tus tokens y lo que ganas vuelve a ellos. Las misiones del día te dan más. Lo que sale en cada jugada lo decide el sistema.</p>
   </div>
   <!-- Tragamonedas -->
   <section class="jgo-vista hidden" id="jgoSlot" aria-labelledby="jgoSlotTit">
     <div class="jgo-vhead"><button type="button" class="jgo-volver" data-volver>Volver</button><h3 id="jgoSlotTit">Tragamonedas</h3>
-      <p class="jgo-premios"><b>Premios:</b> 3 iguales = 3 puntos · 2 iguales = 1 punto</p></div>
+      <p class="jgo-premios"><b>Premios:</b> 3 iguales = 3 tokens · 2 iguales = 1 token</p></div>
     <div class="jgo-escena"><div class="jgo-maquina" id="jgoMaquina"><div class="jgo-carretes" id="jgoCarretes" role="group" aria-label="Carretes"></div></div></div>
     <p class="jgo-res" id="jgoSlotRes" aria-live="polite"></p>
     <div class="jgo-jugar"><button type="button" class="primary big" id="jgoGirar">Girar (1 punto)</button></div>
@@ -440,7 +440,7 @@
   <!-- Ruleta -->
   <section class="jgo-vista hidden" id="jgoRul" aria-labelledby="jgoRulTit">
     <div class="jgo-vhead"><button type="button" class="jgo-volver" data-volver>Volver</button><h3 id="jgoRulTit">Ruleta</h3>
-      <p class="jgo-premios" id="jgoRulPremios"><b>Premios:</b> x1 = 1 punto · x2 = 2 puntos · x3 = 3 puntos · Shibu = nada</p></div>
+      <p class="jgo-premios" id="jgoRulPremios"><b>Premios:</b> x1 = 1 token · x2 = 2 tokens · x3 = 3 tokens · Shibu = nada</p></div>
     <div class="jgo-escena"><div class="jgo-rueda" id="jgoRuedaBox"></div></div>
     <p class="jgo-res" id="jgoRulRes" aria-live="polite"></p>
     <div class="jgo-jugar"><button type="button" class="primary big" id="jgoRulGirar">Girar (1 punto)</button></div>
@@ -448,7 +448,7 @@
   <!-- Blackjack -->
   <section class="jgo-vista hidden" id="jgoBj" aria-labelledby="jgoBjTit">
     <div class="jgo-vhead"><button type="button" class="jgo-volver" data-volver>Volver</button><h3 id="jgoBjTit">Blackjack</h3>
-      <p class="jgo-premios"><b>Premios:</b> ganar = 1 punto · blackjack = 2 puntos · empate = te devuelve el punto</p></div>
+      <p class="jgo-premios"><b>Premios:</b> ganar = 1 token · blackjack = 2 tokens · empate = te devuelve el token</p></div>
     <div class="jgo-escena"><div class="jgo-mesa" id="jgoMesa">
       <div class="jgo-mazo" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="jgo-mano"><p class="jgo-mano-tit">Crupier <b id="jgoBjTotC"></b></p><div class="jgo-cartas" id="jgoBjC"></div></div>

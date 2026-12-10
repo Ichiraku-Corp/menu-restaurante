@@ -229,8 +229,8 @@ update public.com_compras set usado = false where employee_id = :nami and efecto
 set role authenticated;
 select public.jgo_bj_accion(:nami, '9102', :bj2id, 'plantarse', 2) as m6 \gset
 reset role;
-select prueba.ok(:'m6'::jsonb ->> 'estado' = 'perdio' and :'m6'::jsonb ->> 'mensaje' like '%El Omamori de la suerte te devolvió el punto%',
-  's9: al perder, el aviso dice «El Omamori de la suerte te devolvió el punto» (no «la ficha dorada»)');
+select prueba.ok(:'m6'::jsonb ->> 'estado' = 'perdio' and :'m6'::jsonb ->> 'mensaje' like '%El Omamori de la suerte te devolvió el token%',
+  's9: al perder, el aviso dice «El Omamori de la suerte te devolvió el token» (no «la ficha dorada»)');
 
 -- ---------------------------------------------------------------- i17) Las misiones de opiniones, en pausa (seguridad r7)
 -- Ayer Mei tenía la misión de una opinión de 5 estrellas y la de que la nombren; escaneó el QR de su propio recibo y se calificó
@@ -348,7 +348,7 @@ reset role;
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 340}'::jsonb $$;
 select public.mis_revisar(:mei, :'hoy');
 select prueba.ok(exists (select 1 from public.com_avisos where employee_id = :mei and icono = '📸'
-                         and texto = '¡El local pasó la meta por 10 %! La Foto de equipo de Nami te dio +1 punto'),
+                         and texto = '¡El local pasó la meta por 10 %! La Foto de equipo de Nami te dio +1 token'),
   's7/s9: antes de la meta sí se vende, y al llegar el aviso dice «la Foto de equipo de Nami» (no «la bandera»)');
 rollback;
 \echo 'TODAS LAS PRUEBAS DE LOS ARREGLOS DE SHIBU PASARON'

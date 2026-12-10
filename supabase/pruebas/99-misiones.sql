@@ -116,7 +116,7 @@ select prueba.ok((select status = 'cobrada' and premio and session_id = :sesion 
   'sale la comanda a cocina y el pedido queda en Ref 0 en la caja abierta, con lo que vale en la carta');
 set role authenticated;
 select public.pos_cash_summary() as smp \gset
-select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mesera, '5555', :premio), format('Te faltan %s puntos', :precio_premio - 1), 'sin puntos suficientes no deja comprar');
+select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mesera, '5555', :premio), format('Te faltan %s tokens', :precio_premio - 1), 'sin puntos suficientes no deja comprar');
 reset role;
 select prueba.ok((:'smp'::jsonb ->> 'orders')::int = :pedidos_antes
   and exists (select 1 from jsonb_array_elements(:'smp'::jsonb -> 'premios') v
@@ -170,8 +170,8 @@ select prueba.ok((:'ru'::jsonb ->> 'casilla')::int between 0 and 14
 -- Sin puntos no se juega, y no se cobra
 insert into public.mis_puntos (employee_id, delta, motivo) select :mesera, -public.mis_saldo(:mesera), 'prueba';
 set role authenticated;
-select prueba.falla(format('select public.jgo_tragamonedas(%s, %L)', :mesera, '5555'), 'No tienes puntos para jugar', 'sin puntos no se juega');
-select prueba.falla(format('select public.jgo_bj_empezar(%s, %L)', :mesera, '5555'), 'No tienes puntos para jugar', 'sin puntos no se reparte');
+select prueba.falla(format('select public.jgo_tragamonedas(%s, %L)', :mesera, '5555'), 'No tienes tokens para jugar', 'sin tokens no se juega');
+select prueba.falla(format('select public.jgo_bj_empezar(%s, %L)', :mesera, '5555'), 'No tienes tokens para jugar', 'sin tokens no se reparte');
 reset role;
 select prueba.ok(public.mis_saldo(:mesera) = 0 and (select count(*) from public.jgo_partidas where employee_id = :mesera) = 2,
   'si no puede jugar, no pierde nada ni queda una jugada anotada');
@@ -208,7 +208,7 @@ select public.mis_saldo(:mesera) as s0 \gset
 set role authenticated;
 select public.jgo_bj_accion(:mesera, '5555', (:'bj3'::jsonb ->> 'id')::bigint, 'plantarse') as bj4 \gset
 reset role;
-select prueba.ok(:'bj4'::jsonb ->> 'estado' = 'empate' and (:'bj4'::jsonb ->> 'premio')::int = 0 and :'bj4'::jsonb ->> 'mensaje' = 'Empate: vuelve tu punto'
+select prueba.ok(:'bj4'::jsonb ->> 'estado' = 'empate' and (:'bj4'::jsonb ->> 'premio')::int = 0 and :'bj4'::jsonb ->> 'mensaje' = 'Empate: vuelve tu token'
   and public.mis_saldo(:mesera) = :s0 + 1 and (:'bj4'::jsonb ->> 'puntos_jugando')::int = :s0 and (:'bj4'::jsonb ->> 'puntos')::int = :s0 + 1,
   'el empate del blackjack devuelve el punto de la jugada');
 -- Ganar paga 1 punto aunque ya haya ganado mucho jugando hoy (antes, el tope del día lo cortaba)
@@ -223,7 +223,7 @@ set role authenticated;
 select public.jgo_bj_accion(:mesera, '5555', (:'bj5'::jsonb ->> 'id')::bigint, 'plantarse') as bj6 \gset
 reset role;
 select prueba.ok(:'bj6'::jsonb ->> 'estado' = 'gano' and (:'bj6'::jsonb ->> 'premio')::int = 1 and public.mis_saldo(:mesera) = :s1 + 1
-  and :'bj6'::jsonb ->> 'mensaje' = '¡Le ganaste al crupier! +1 punto' and not (:'bj6'::jsonb ? 'al_tope'),
+  and :'bj6'::jsonb ->> 'mensaje' = '¡Le ganaste al crupier! +1 token' and not (:'bj6'::jsonb ? 'al_tope'),
   'sin tope por día: ganar al blackjack paga 1 punto aunque ya haya ganado mucho jugando hoy');
 delete from public.mis_puntos where employee_id = :mesera and motivo like 'juego:%';
 

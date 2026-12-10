@@ -118,7 +118,7 @@ const desc = (x) => JSON.stringify(x);
       ok(/^3 de 87 logros/.test(s.cuenta) && s.tarjetas === 7 && s.filtros === "Todos 7|Ganados 3|Por ganar 4", "l2: " + k + ": «3 de 87», los 3 filtros y las 7 tarjetas (" + s.cuenta + " · " + s.filtros + ")");
       ok(/Ganado el 24 nov/.test(s.ganado) && /Común · 1 pt/.test(s.ganado) && /57 de 150/.test(s.visible) && /Vende 150 ramen/.test(s.visible) && /Tu mejor marca: 12 de 30/.test(s.mejor),
         "l2: " + k + ": el ganado con su fecha, lo que lleva de uno visible (57 de 150) y la mejor marca de «en un mismo turno»");
-      ok(s.misterios.length === 2 && s.misterios.every((x) => /^Común · 1 pt \?\?\? Pista: Lo dulce|^Legendario · 5 pts \?\?\? Pista: El sombrero/.test(x)) && s.sinTexto
+      ok(s.misterios.length === 2 && s.misterios.every((x) => /^Común · 1 token \?\?\? Pista: Lo dulce|^Legendario · 5 tokens \?\?\? Pista: El sombrero/.test(x)) && s.sinTexto
         && !s.misterios.some((x) => /Vende|Hokage\./.test(x)), "l2: " + k + ": los misteriosos sin ganar: «???» y su pista, sin lo que piden (" + s.misterios.join(" | ") + ")");
       ok(!s.encima && s.ancho, "l2: " + k + ": las tarjetas no se encima ni se salen de la sección");
       await p.evaluate(() => document.querySelector('[data-lgfiltro="ganados"]').click()); await p.waitForTimeout(200);
@@ -130,13 +130,13 @@ const desc = (x) => JSON.stringify(x);
       const t = await p.evaluate(() => ({ podio: [...document.querySelectorAll("#perfilBody svg.olimpo .ol-logros text")].map((x) => x.textContent),
         lista: [...document.querySelectorAll("#perfilBody .olimpo-resto .ol-lg")].map((x) => x.textContent.trim()),
         aria: document.querySelector("#perfilBody svg.olimpo").getAttribute("aria-label") }));
-      ok(t.podio.join(",") === "3,5,12" && t.lista.join(",") === "2 logros" && /1\.ª Sakura con 34 puntos y 12 logros/.test(t.aria),
+      ok(t.podio.join(",") === "3,5,12" && t.lista.join(",") === "2 logros" && /1\.ª Sakura con 34 tokens y 12 logros/.test(t.aria),
         "l3: " + k + ": el Top maid lleva el total de logros de cada una: en el podio (" + t.podio.join(",") + ") y en la lista (" + t.lista.join(",") + ")");
       // ---------------------------------------------------------------- l4: el aviso, con Mi perfil abierto (encima de la ventana)
       await nuevo(p, [{ id: 501, n: 66, nombre: "Mil tazones", rareza: "raro", puntos: 3 }]); await p.waitForTimeout(800);
       let a = await aviso(p);
-      ok(a.abierto && /LOGRO DESBLOQUEADO Mil tazones \+3 pts/.test(a.texto) && /r-raro/.test(a.clase) && a.dentro,
-        "l4: " + k + ": sale «LOGRO DESBLOQUEADO · Mil tazones · +3 pts» (raro), entero en la pantalla (" + desc(a) + ")");
+      ok(a.abierto && /LOGRO DESBLOQUEADO Mil tazones \+3 tokens/.test(a.texto) && /r-raro/.test(a.clase) && a.dentro,
+        "l4: " + k + ": sale «LOGRO DESBLOQUEADO · Mil tazones · +3 tokens» (raro), entero en la pantalla (" + desc(a) + ")");
       ok(await seVe(p) && a.deja, "l4: " + k + ": se ve encima de Mi perfil (en la capa de arriba) y deja pasar los toques a lo de abajo");
       await p.waitForTimeout(4200);
       a = await aviso(p);
@@ -155,7 +155,7 @@ const desc = (x) => JSON.stringify(x);
       const a1 = await aviso(p);
       await p.waitForTimeout(4300);
       const a2 = await aviso(p);
-      ok(/Primer bocado \+1 pt/.test(a1.texto || "") && /r-comun/.test(a1.clase) && /Sé la Top maid del mes \+5 pts/.test(a2.texto || "") && /r-legendario/.test(a2.clase),
+      ok(/Primer bocado \+1 token/.test(a1.texto || "") && /r-comun/.test(a1.clase) && /Sé la Top maid del mes \+5 tokens/.test(a2.texto || "") && /r-legendario/.test(a2.clase),
         "l4: dos juntos salen uno detrás de otro: primero el común y después el legendario (" + (a1.texto || "-") + " → " + (a2.texto || "-") + ")");
       const tapa = await p.evaluate(() => { const r = document.querySelector("#logroAviso .la-tarjeta").getBoundingClientRect(), h = document.elementFromPoint(r.left + 20, r.top + r.height / 2);
         return h ? (h.id || h.className || h.tagName) : ""; });

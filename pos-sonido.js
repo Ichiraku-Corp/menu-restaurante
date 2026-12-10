@@ -81,6 +81,7 @@ var SON = (function () {
       var fin = t + N.length * 0.085; nota(N[N.length - 1], fin, 0.7, 0.2); nota(N[N.length - 1] * 1.5, fin, 0.6, 0.07);
       if (r === "legendario") [2637, 3136, 3951].forEach(function (f, i) { nota(f, fin + 0.12 + i * 0.09, 0.3, 0.05); });
     },
+    sinbotin: function (t) { nota(659, t, 0.16, 0.16, "triangle"); nota(523, t + 0.17, 0.18, 0.14, "triangle"); nota(440, t + 0.36, 0.34, 0.12, "triangle"); },
     error: function (t) { nota(330, t, 0.13, 0.22, "triangle"); nota(247, t + 0.14, 0.2, 0.22, "triangle"); },
     // La ruleta de cocinar (Edgar, 9/12): un tic de madera en cada clavija que pasa la aguja (los tiempos los da la ruleta)
     ruleta: function (t, o) { (o.tics || []).forEach(function (s) { golpe(2300, t + s, 0.025, 0.6); nota(760, t + s, 0.035, 0.05, "triangle"); }); },

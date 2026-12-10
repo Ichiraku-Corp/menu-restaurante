@@ -374,6 +374,11 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-aviso.leg { background:linear-gradient(120deg,#3A1478,#7B3FD0 55%,#3A1478); box-shadow:0 0 0 2.5px var(--ink), 0 0 40px 8px rgba(123,63,208,.75); }
 .drp-aviso.leg .dv-k { color:#E7D4FF; }
 .drp-aviso.leg .dv-bol { background:#E7D4FF; }
+/* Sin botín (Edgar, 10/12): el mismo aviso, apagado */
+.drp-aviso.sin { background:linear-gradient(120deg,#3B4262,#545C7E); }
+.drp-aviso.sin .dv-k { color:#C9CEE2; }
+.drp-aviso.sin .dv-bol { background:#C9CEE2; filter:grayscale(1); }
+.drp-aviso .dv-nota { display:block; margin-top:6px; font:700 12.5px/1.3 Poppins, sans-serif; color:#DDE1F0; }
 
 /* ---- Legendarios del día en «Hoy» */
 .drp-hoy-leg { display:grid; grid-template-columns:auto 1fr; gap:12px; align-items:center; margin:12px 0; padding:12px 14px; border:2.5px solid var(--ink); border-radius:16px;
@@ -391,6 +396,25 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-lista-resumen { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .drp-lista-resumen span { font:800 13px/1 Poppins, sans-serif; padding:7px 10px; border-radius:999px; background:#fff; border:2px solid var(--ink); }
 .btn-drp-lista { display:inline-flex; align-items:center; gap:6px; }
+/* El botín de la mesa (Edgar, 10/12): la chance grande, la barra, los puntos de cada plato y lo que suman los objetos */
+.drp-botin { display:grid; gap:10px; padding:14px; border:2.5px solid var(--ink); border-radius:16px; background:#FFFBEF; box-shadow:3px 4px 0 var(--ink); }
+.drp-botin .dbt-chance { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.drp-botin .dbt-chance b { font:900 40px/1 Poppins, sans-serif; color:var(--ink); }
+.drp-botin .dbt-chance span { font:800 15px/1.2 Poppins, sans-serif; color:var(--d-muted); }
+.drp-botin .dbt-barra { height:16px; border-radius:999px; border:2px solid var(--ink); background:#F2F2F2; overflow:hidden; }
+.drp-botin .dbt-barra i { display:block; height:100%; background:linear-gradient(90deg, var(--oro), #EA5BA6); }
+.drp-botin .dbt-barra.dos i { background:linear-gradient(90deg, #7B3FD0, #EA5BA6); }
+.drp-botin .dbt-sub { margin:0; font:800 14px/1.3 Poppins, sans-serif; }
+.drp-botin .dbt-platos { list-style:none; margin:0; padding:0; display:grid; gap:4px; }
+.drp-botin .dbt-platos li { display:flex; justify-content:space-between; gap:10px; padding:6px 10px; border-radius:10px; background:#fff; border:1.5px solid #E3E5EE;
+  font:700 14px/1.25 Poppins, sans-serif; }
+.drp-botin .dbt-platos li small { color:var(--d-muted); font-weight:700; }
+.drp-botin .dbt-platos li b { font-weight:900; color:#B8327A; white-space:nowrap; }
+.drp-botin .dbt-extras { display:flex; flex-wrap:wrap; gap:6px; }
+.drp-botin .dbt-extra { font:800 13px/1 Poppins, sans-serif; padding:7px 10px; border-radius:999px; background:var(--oro); border:2px solid var(--ink); }
+.drp-botin .dbt-vacio, .drp-botin .dbt-no, .drp-botin .dbt-hecha { margin:0; font:700 13.5px/1.35 Poppins, sans-serif; color:var(--d-muted); }
+.drp-botin .dbt-no { color:#B42318; }
+.dbt-h { margin:16px 0 0; font:900 16px/1.2 Poppins, sans-serif; }
 
 /* ---- La bandeja para vender, debajo de la expendedora */
 .drp-bandeja { margin:18px auto 0; max-width:1100px; padding:14px 16px 16px; border:3px solid var(--ink); border-radius:20px; background:#FFF4FA; box-shadow:4px 5px 0 var(--ink); }

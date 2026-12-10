@@ -14,7 +14,7 @@ language sql stable security definer set search_path = public as $$
   select '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
            "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.30,
            "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [3, 8, 15, 30, 50],
-           "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [35, 75], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
+           "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
            "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
            "mejoras_dias": 30}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'misiones'), '{}'::jsonb)
@@ -308,30 +308,30 @@ alter table public.com_avisos enable row level security;
 -- Al volver a aplicar este archivo, el nombre, el texto y el ícono de cada carta se ponen al día con los aprobados
 -- (auditoría 25/11, s9: quedaban nombres viejos en las bases que ya tenían el catálogo); nivel, puntos y días no se tocan.
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
-  (1,  'Diadema dorada', 'Duplica los puntos de tus misiones', '👑', 'x2_todo', 3, 20, 7, 11),
-  (2,  'Taza de Shibu', 'Duplica los puntos de tus misiones de hoy', '☕', 'x2_hoy', 0, 3, 1, 12),
-  (3,  'Campana de cocina', 'Triplica los puntos de la próxima misión que cumplas (×3 es el tope, aunque tengas otro objeto que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
-  (4,  'Delantal estrella', 'Duplica los puntos de tu misión difícil', '⭐', 'x2_dificil', 1, 8, 5, 14),
-  (5,  'Abanico de fin de semana', 'Duplica los puntos de tus misiones el sábado y el domingo (ocupa su espacio del bolso desde que lo compras)', '🎐', 'x2_finde', 2, 8, null, 15),
-  (6,  'Coletero rosa', '+1 punto por cada misión que cumplas', '🎀', 'mas1_mision', 0, 6, 3, 16),
-  (31, 'Reloj de la hora feliz', 'De 3 a 5 p. m., cada mesa tuya de Ref 25 o más que se cobre en esa hora te da +1 punto (máximo 3 al día)', '🕒', 'hora_feliz', 0, 5, 3, 17),
-  (7,  'Libreta de pedidos', 'Una misión fácil más cada día (1 punto)', '🗒️', 'extra_facil', 1, 2, 3, 21),
-  (8,  'Cuaderno de retos', 'Una misión difícil más cada día (3 puntos)', '📓', 'extra_dificil', 2, 7, 3, 22),
-  (9,  'Agenda de mañana', 'Mañana tienes dos misiones medias más (2 puntos cada una)', '📒', 'doble_media', 1, 3, null, 23),
-  (10, 'Galleta de la fortuna', 'Te da una misión extra hoy, con premio sorpresa de 1 a 5 puntos', '🥠', 'sorpresa', 0, 3, null, 24),
+  (1,  'Diadema dorada', 'Duplica los tokens de tus misiones', '👑', 'x2_todo', 3, 20, 7, 11),
+  (2,  'Taza de Shibu', 'Duplica los tokens de tus misiones de hoy', '☕', 'x2_hoy', 0, 3, 1, 12),
+  (3,  'Campana de cocina', 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro objeto que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
+  (4,  'Delantal estrella', 'Duplica los tokens de tu misión difícil', '⭐', 'x2_dificil', 1, 8, 5, 14),
+  (5,  'Abanico de fin de semana', 'Duplica los tokens de tus misiones el sábado y el domingo (ocupa su espacio del bolso desde que lo compras)', '🎐', 'x2_finde', 2, 8, null, 15),
+  (6,  'Coletero rosa', '+1 token por cada misión que cumplas', '🎀', 'mas1_mision', 0, 6, 3, 16),
+  (31, 'Reloj de la hora feliz', 'De 3 a 5 p. m., cada mesa tuya de Ref 25 o más que se cobre en esa hora te da +1 token (máximo 3 al día)', '🕒', 'hora_feliz', 0, 5, 3, 17),
+  (7,  'Libreta de pedidos', 'Una misión fácil más cada día (1 token)', '🗒️', 'extra_facil', 1, 2, 3, 21),
+  (8,  'Cuaderno de retos', 'Una misión difícil más cada día (3 tokens)', '📓', 'extra_dificil', 2, 7, 3, 22),
+  (9,  'Agenda de mañana', 'Mañana tienes dos misiones medias más (2 tokens cada una)', '📒', 'doble_media', 1, 3, null, 23),
+  (10, 'Galleta de la fortuna', 'Te da una misión extra hoy, con premio sorpresa de 1 a 5 tokens', '🥠', 'sorpresa', 0, 3, null, 24),
   (11, 'Comandera nueva', 'Cambia una misión de hoy por otra del mismo nivel', '🧾', 'cambio', 0, 2, null, 31),
   (12, 'Carta del menú', 'Mañana eliges tu misión media entre 3', '📋', 'mapa', 1, 3, null, 32),
   (13, 'Batería portátil', 'Si un día no cumples, tu racha no se corta (vale para un día, desde ayer hasta 6 días después)', '🔋', 'reloj', 2, 5, null, 33),
-  (14, 'Paraguas', 'Si un día no cumples ninguna misión, igual ganas 1 punto', '☂️', 'paraguas', null, 4, 5, 34),
+  (14, 'Paraguas', 'Si un día no cumples ninguna misión, igual ganas 1 token', '☂️', 'paraguas', null, 4, 5, 34),
   (15, 'Segunda oportunidad', 'La misión que quedó a menos del 20 % de la meta al cerrar la caja cuenta como cumplida', '🔁', 'segunda', null, 6, null, 35),
   (16, 'Monedero de fichas', 'Te da 3 fichas para jugar', '👛', 'fichas3', 0, 3, null, 41),
   (17, 'Funda con trébol', 'La ruleta gana 1 de cada 3 veces (normal: 1 de cada 5)', '🍀', 'trebol', 1, 7, 3, 42),
-  (18, 'Pase de arcade', 'Hoy puedes ganar hasta 5 puntos jugando, en vez de 3', '🎟️', 'tope5', 3, 2, 1, 43),
-  (19, 'Omamori de la suerte', 'Si pierdes tu próxima jugada, te devuelve el punto', '🧿', 'ficha_dorada', 0, 1, null, 44),
+  (18, 'Pase de arcade', 'Hoy puedes ganar hasta 5 tokens jugando, en vez de 3', '🎟️', 'tope5', 3, 2, 1, 43),
+  (19, 'Omamori de la suerte', 'Si pierdes tu próxima jugada, te devuelve el token', '🧿', 'ficha_dorada', 0, 1, null, 44),
   (20, 'Espejito de bolsillo', 'En tu próxima mano de blackjack ves la carta tapada del crupier', '🪞', 'carta', 1, 2, null, 45),
-  (21, 'Foto de equipo', 'Si hoy el local pasa la meta del día por 10 %, cada maid que trabajó hoy gana +1 punto (la compra una, ganan todas las que trabajaron)', '📸', 'bandera', 0, 1, 1, 51),
-  (22, 'Cupcake para una amiga', 'Le regalas 3 puntos a otra maid', '🧁', 'regalo', 2, 4, null, 52),
-  (23, 'Control de consola', 'Retas a una compañera: si desde ahora hasta el cierre vendes más que ella, ganas 4 puntos (ella no pierde nada; si empatan, nadie gana)', '🎮', 'duelo', 0, 2, 1, 53),
+  (21, 'Foto de equipo', 'Si hoy el local pasa la meta del día por 10 %, cada maid que trabajó hoy gana +1 token (la compra una, ganan todas las que trabajaron)', '📸', 'bandera', 0, 1, 1, 51),
+  (22, 'Cupcake para una amiga', 'Le regalas 3 tokens a otra maid', '🧁', 'regalo', 2, 4, null, 52),
+  (23, 'Control de consola', 'Retas a una compañera: si desde ahora hasta el cierre vendes más que ella, ganas 4 tokens (ella no pierde nada; si empatan, nadie gana)', '🎮', 'duelo', 0, 2, 1, 53),
   (24, 'Tarjeta de sellos', 'Tu próxima comida de la máquina (fila A) cuesta 30 % menos', '🎫', 'cupon', 2, 2, 7, 61),
   (25, 'Cápsula gachapón', 'Te da un premio de comida al azar de la máquina: puede valer más o menos de lo que pagaste (cuenta como 1 de tus 2 premios del día)', '🔮', 'premio_sorpresa', 1, 7, null, 62),
   (26, 'Té de la tarde', 'Un Té Verde gratis cada día', '🍵', 'te', null, 10, 3, 63),
@@ -1341,13 +1341,17 @@ create or replace function public.com_listo(p_efecto text) returns boolean langu
   select p_efecto in ('x2_todo', 'x2_hoy', 'x3_proxima', 'x2_dificil', 'x2_finde', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil',
                       'doble_media', 'sorpresa', 'cambio', 'mapa', 'reloj', 'trebol', 'ficha_dorada', 'carta', 'bandera',
                       'regalo', 'duelo', 'cupon', 'premio_sorpresa', 'insignia',
-                      'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol') $$;
+                      'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol',
+                      'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente') $$;
+-- Los objetos de botín por mesa (Edgar, 10/12): el Gato y los 9 nuevos
+create or replace function public.com_de_botin(p_efecto text) returns boolean language sql immutable set search_path = public as $$
+  select p_efecto = 'drp_suerte' or p_efecto like 'bt\_%' $$;
 create or replace function public.com_instantaneo(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('fichas3', 'regalo', 'premio_sorpresa', 'insignia', 'cambio', 'reloj') $$;
 -- duelo_hasta: hasta qué hora (de 0 a 24, hora de Venezuela) se puede comprar el Control de consola (auditoría 25/11, s5)
 create or replace function public.com_reglas() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select '{"activos": 1, "activos_max": 3, "bolso_precios": [35, 75], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18,
+  select '{"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18,
            "desbloqueo": true, "desbloquea_primera": 1, "desbloquea_cada": 1}'::jsonb
          || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
 -- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
@@ -1362,13 +1366,16 @@ language sql stable security definer set search_path = public as $$
 -- (La de antes, sin el nivel, se borra al final del archivo, cuando ya nadie la llama.)
 create or replace function public.com_sorteo(p_emp bigint, p_fecha date, p_nivel int) returns int[]
 language sql stable security definer set search_path = public as $$
-  with k as (select k.id, k.nivel, md5(p_fecha::text || ':objeto:' || k.id::text) o
+  -- Edgar, 10/12: 1 de botín, 1 base y 1 que se desbloquea (con «vitrina» más grande, los que sobran son base)
+  with k as (select k.id, k.nivel, public.com_de_botin(k.efecto) as botin, md5(p_fecha::text || ':objeto:' || k.id::text) o
              from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)),
        n as (select greatest(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0) as v)
   select coalesce(array_agg(x.id order by x.p, x.o), '{}') from (
-    (select k.id, k.o, 0 as p from k where k.nivel = 0 order by k.o limit greatest((select v from n) - 1, 0))
+    (select k.id, k.o, 0 as p from k where k.botin order by k.o limit least((select v from n), 1))
     union all
-    (select k.id, k.o, 1 as p from k where k.nivel >= 1 order by k.o limit least((select v from n), 1))) x $$;
+    (select k.id, k.o, 1 as p from k where k.nivel = 0 and not k.botin order by k.o limit greatest((select v from n) - 2, 0))
+    union all
+    (select k.id, k.o, 2 as p from k where k.nivel >= 1 and not k.botin order by k.o limit case when (select v from n) >= 2 then 1 else 0 end)) x $$;
 
 -- ---------------------------------------------------------------- Objetos que se desbloquean cocinando (Edgar, 9/12)
 -- Los de nivel 0 (los base) son de todas desde el inicio. Los demás se desbloquean con cada receta nueva del libro que le
@@ -1601,7 +1608,7 @@ begin
   if (m ->> 'meta') is null or coalesce((m ->> 'vendido')::numeric, 0) < round((m ->> 'meta')::numeric * 1.10, 2) then return; end if;
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, 1, 'bandera', c.id);
   insert into public.com_avisos (employee_id, icono, texto)
-  values (p_emp, '📸', '¡El local pasó la meta por 10 %! La Foto de equipo de ' || coalesce(public.pos_emp_name(c.employee_id), 'una compañera') || ' te dio +1 punto');
+  values (p_emp, '📸', '¡El local pasó la meta por 10 %! La Foto de equipo de ' || coalesce(public.pos_emp_name(c.employee_id), 'una compañera') || ' te dio +1 token');
 end $$;
 
 -- Control de consola (el duelo): al cerrar la caja (o al día siguiente) se compara lo que vendió cada una ese día DESDE QUE
@@ -1621,13 +1628,13 @@ begin
       update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('resultado', 'no_trabajo') where id = c.id;
       if c.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (c.employee_id, c.puntos, 'comodin_devuelto', c.id); end if;
       insert into public.com_avisos (employee_id, icono, texto)
-      values (c.employee_id, '🎮', nom || ' no trabajó después de tu reto: te devolvimos ' || c.puntos || ' puntos');
+      values (c.employee_id, '🎮', nom || ' no trabajó después de tu reto: te devolvimos ' || c.puntos || ' tokens');
     else
       update public.com_compras set usado = true, usado_at = now(),
         datos = datos || jsonb_build_object('resultado', case when va > vb then 'gano' else 'perdio' end, 'ventas', va, 'ventas_rival', vb) where id = c.id;
       if va > vb then
         insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (c.employee_id, 4, 'duelo', c.id);
-        insert into public.com_avisos (employee_id, icono, texto) values (c.employee_id, '🎮', '¡Ganaste el reto contra ' || nom || '! +4 puntos');
+        insert into public.com_avisos (employee_id, icono, texto) values (c.employee_id, '🎮', '¡Ganaste el reto contra ' || nom || '! +4 tokens');
       else
         insert into public.com_avisos (employee_id, icono, texto) values (c.employee_id, '🎮', 'El reto contra ' || nom || ' fue para ella esta vez');
       end if;
@@ -1910,7 +1917,7 @@ begin
     if cup is not null then pts := greatest(1, round(pts * 0.7))::int; end if;
   end if;
   if not regalo and public.mis_saldo(p_emp) < pts then
-    raise exception 'Te faltan % puntos para %', pts - public.mis_saldo(p_emp), it.nombre;
+    raise exception 'Te faltan % tokens para %', pts - public.mis_saldo(p_emp), it.nombre;
   end if;
   if regalo then pts := 0; end if;
   r := public.tienda_entregar(p_emp, p_pin, it.id, pts, regalo, case when cup is not null then 'Con cupón' else '' end, true);
@@ -1960,7 +1967,7 @@ begin
   if b = 'meta' then raise exception 'El local ya pasó la meta de hoy por 10 %%: la Foto de equipo vuelve mañana'; end if;
   if b = 'insignias' then raise exception 'Ya tienes las 3 insignias'; end if;
   if b = 'sin_misiones' then raise exception 'No te quedan misiones por cambiar hoy'; end if;
-  if public.mis_saldo(p_emp) < k.puntos then raise exception 'Te faltan % puntos para %', k.puntos - public.mis_saldo(p_emp), k.nombre; end if;
+  if public.mis_saldo(p_emp) < k.puntos then raise exception 'Te faltan % tokens para %', k.puntos - public.mis_saldo(p_emp), k.nombre; end if;
   -- Lo que hay que elegir antes de comprar
   if k.efecto in ('regalo', 'duelo') then
     otra := case when coalesce(v_datos ->> 'para', '') ~ '^\d{1,15}$' then (v_datos ->> 'para')::bigint end;
@@ -1997,11 +2004,11 @@ begin
   -- Lo que pasa al comprarlo
   if k.efecto = 'regalo' then
     insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (otra, 3, 'regalo', cid);
-    insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎁', quien || ' te regaló 3 puntos');
-    msg := 'Le regalaste 3 puntos a ' || coalesce(public.pos_emp_name(otra), 'tu compañera');
+    insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎁', quien || ' te regaló 3 tokens');
+    msg := 'Le regalaste 3 tokens a ' || coalesce(public.pos_emp_name(otra), 'tu compañera');
   elsif k.efecto = 'duelo' then
     insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎮', quien || ' te retó con el Control de consola: ¡desde ahora, que gane la que más venda!');
-    msg := 'Reto con ' || coalesce(public.pos_emp_name(otra), 'tu compañera') || ': si desde ahora vendes más que ella, ganas 4 puntos';
+    msg := 'Reto con ' || coalesce(public.pos_emp_name(otra), 'tu compañera') || ': si desde ahora vendes más que ella, ganas 4 tokens';
   elsif k.efecto = 'cambio' then
     mis := public.com_poner_mision(p_emp, f, nv, nv, 'cambio', cid, true);
     if mis is null then raise exception 'No hay otra misión de ese nivel para hoy'; end if;
@@ -2086,7 +2093,7 @@ begin
       public.mis_mesas_abiertas(p_emp), case when public.mis_mesas_abiertas(p_emp) = 1 then '' else 's' end;
   end if;
   perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- dos jugadas a la vez no gastan el mismo punto
-  if public.mis_saldo(p_emp) < 1 then raise exception 'No tienes puntos para jugar: cada jugada cuesta 1 punto y las misiones te dan más'; end if;
+  if public.mis_saldo(p_emp) < 1 then raise exception 'No tienes tokens para jugar: cada jugada cuesta 1 token y las misiones te dan más'; end if;
   insert into public.mis_puntos (employee_id, delta, motivo) values (p_emp, -1, 'jugada:' || p_juego);
   return public.mis_saldo(p_emp);
 end $$;
@@ -2134,9 +2141,9 @@ begin
   gana := public.jgo_pagar(p_emp, 'tragamonedas', premio, pid);
   msg := case when gana = 0 then 'Sin premio esta vez'
               else case when gana = 3 and r[1] = 'shibu' then '¡Tres Shibu!' when gana = 3 then '¡Tres iguales!' else '¡Dos iguales!' end
-                   || ' +' || gana || ' punto' || case when gana > 1 then 's' else '' end end;
+                   || ' +' || gana || ' token' || case when gana > 1 then 's' else '' end end;
   dorada := public.jgo_dorada(p_emp, premio = 0);
-  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió el punto'; end if;
+  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió el token'; end if;
   -- puntos_jugando: lo que le quedó al pagar la jugada (la tablet lo muestra mientras giran los carretes)
   return jsonb_build_object('carretes', to_jsonb(r), 'premio', gana, 'mensaje', msg, 'dorada', dorada, 'puntos_jugando', quedan)
          || public.jgo_contadores(p_emp);
@@ -2165,9 +2172,9 @@ begin
   returning id into pid;
   gana := public.jgo_pagar(p_emp, 'ruleta', premio, pid);
   msg := case when gana = 0 then 'Salió Shibu: sin premio esta vez'
-              else '¡x' || premio || '! +' || gana || ' punto' || case when gana > 1 then 's' else '' end end;
+              else '¡x' || premio || '! +' || gana || ' token' || case when gana > 1 then 's' else '' end end;
   dorada := public.jgo_dorada(p_emp, premio = 0);
-  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió el punto'; end if;
+  if dorada then msg := msg || ' · El Omamori de la suerte te devolvió el token'; end if;
   return jsonb_build_object('casilla', k, 'mult', premio, 'premio', gana, 'mensaje', msg, 'dorada', dorada,
                             'casillas', to_jsonb(c), 'puntos_jugando', quedan) || public.jgo_contadores(p_emp);
 end $$;
@@ -2222,9 +2229,9 @@ begin
 end $$;
 
 create or replace function public.jgo_bj_mensaje(p_estado text, p_premio int) returns text language sql immutable set search_path = public as $$
-  select case p_estado when 'blackjack' then '¡Blackjack! +' || p_premio || ' punto' || case when p_premio = 1 then '' else 's' end
-                       when 'gano' then '¡Le ganaste al crupier! +' || p_premio || ' punto' || case when p_premio = 1 then '' else 's' end
-                       when 'empate' then 'Empate: vuelve tu punto' when 'perdio' then 'Ganó la casa: sin premio esta vez'
+  select case p_estado when 'blackjack' then '¡Blackjack! +' || p_premio || ' token' || case when p_premio = 1 then '' else 's' end
+                       when 'gano' then '¡Le ganaste al crupier! +' || p_premio || ' token' || case when p_premio = 1 then '' else 's' end
+                       when 'empate' then 'Empate: vuelve tu token' when 'perdio' then 'Ganó la casa: sin premio esta vez'
                        else '¿Pides otra carta o te plantas?' end
 $$;
 
@@ -2258,7 +2265,7 @@ begin
   end if;
   v := public.jgo_bj_vista(pid);
   return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el punto' else '' end,
+                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el token' else '' end,
                                  'puntos_jugando', quedan) || public.jgo_contadores(p_emp);
 end $$;
 
@@ -2290,7 +2297,7 @@ begin
   end if;
   v := public.jgo_bj_vista(p.id);
   return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el punto' else '' end,
+                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el token' else '' end,
                                  'puntos_jugando', antes) || public.jgo_contadores(p_emp);
 end $$;
 
@@ -2357,7 +2364,7 @@ language plpgsql security definer set search_path = public as $$
 declare nid bigint;
 begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
-  if coalesce(trim(p_nombre), '') = '' or coalesce(p_puntos, 0) < 1 or p_puntos > 1000 then raise exception 'Escribe el premio y sus puntos (1 a 1000)'; end if;
+  if coalesce(trim(p_nombre), '') = '' or coalesce(p_puntos, 0) < 1 or p_puntos > 1000 then raise exception 'Escribe el premio y sus tokens (1 a 1000)'; end if;
   if coalesce(p_ventana, 'fija') not in ('fija', 'rota', 'premium') then raise exception 'La ventana es fija, rota o premium'; end if;
   if p_por_semana is not null and p_por_semana not between 1 and 50 then raise exception 'Las unidades por semana van de 1 a 50'; end if;
   if p_id is null then
@@ -2391,13 +2398,13 @@ begin
     raise exception 'Revisa los ajustes: «activo» y «juegos» van como sí o no (true o false)'; end if;
   if coalesce(jsonb_typeof(v -> 'plato_semana'), 'string') not in ('string', 'null') then
     raise exception 'El plato de la semana va con su nombre, entre comillas'; end if;
-  if (v ->> 'tope_juegos')::int not between 0 and 10 then raise exception 'El tope de los juegos va de 0 a 10 puntos'; end if;
+  if (v ->> 'tope_juegos')::int not between 0 and 10 then raise exception 'El tope de los juegos va de 0 a 10 tokens'; end if;
   if jsonb_typeof(v -> 'punto_usd') <> 'number' or (v ->> 'punto_usd')::numeric not between 0.05 and 5 then
-    raise exception 'Revisa los ajustes: «punto_usd» (lo que vale 1 punto en dólares de carta) va de 0,05 a 5'; end if;
+    raise exception 'Revisa los ajustes: «punto_usd» (lo que vale 1 token en dólares de carta) va de 0,05 a 5'; end if;
   if coalesce((v ->> 'tope_mes_usd')::numeric, 0) not between 0 and 1000 then raise exception 'El tope del mes va de $0 (sin tope) a $1000'; end if;
   if (v ->> 'canjes_dia')::int not between 1 and 10 then raise exception 'Los premios por día van de 1 a 10'; end if;
   if (v ->> 'grande_puntos')::int not between 1 and 1000 or (v ->> 'grandes_semana')::int not between 0 and 7 then
-    raise exception 'Revisa el premio grande: de 1 a 1000 puntos y de 0 a 7 por semana'; end if;
+    raise exception 'Revisa el premio grande: de 1 a 1000 tokens y de 0 a 7 por semana'; end if;
   if (v ->> 'rota_ventanas')::int not between 0 and 8 or (v ->> 'rota_por_semana')::int not between 1 and 50 then
     raise exception 'Revisa las ventanas que rotan: de 0 a 8, con 1 a 50 unidades por semana'; end if;
   if (v ->> 'premium_nivel')::int not between 0 and 5 then raise exception 'El nivel de la ventana premium va de 0 a 5'; end if;
@@ -2483,7 +2490,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.tienda_precio_carta(bigint, text), public.tienda_puntos(bigint), public.tienda_costo(bigint), public.tienda_lunes(date),
   public.tienda_quincena(date), public.tienda_vitrina(date), public.tienda_quedan(bigint, date), public.tienda_gasto_mes(date),
   public.tienda_limites(bigint, date), public.tienda_bloqueo(bigint, date, jsonb, jsonb),
-  public.mis_mejora(text), public.mis_nivel(bigint, date), public.com_listo(text), public.com_instantaneo(text), public.com_reglas(), public.com_sorteo(bigint, date, int),
+  public.mis_mejora(text), public.mis_nivel(bigint, date), public.com_listo(text), public.com_de_botin(text), public.com_instantaneo(text), public.com_reglas(), public.com_sorteo(bigint, date, int),
   public.mis_candado(text, bigint), public.mis_pendientes_revisar(bigint),
   public.com_activas(bigint, date), public.com_ocupados(bigint, date), public.com_misiones(bigint, date), public.com_candidatas(bigint, date, int, text),
   public.com_poner_mision(bigint, date, int, int, text, bigint, boolean, bigint), public.com_asignar(bigint, date),

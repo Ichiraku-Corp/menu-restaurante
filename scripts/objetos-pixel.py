@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# Dibuja en pixel art (32 × 32) los 35 objetos de la expendedora Shibu Mart, para mostrarlos con un dibujo en vez de
+# Dibuja en pixel art (32 × 32) los 44 objetos de la expendedora Shibu Mart (los 9 de botín del 10/12 incluidos), para mostrarlos con un dibujo en vez de
 # su emoji. El mismo estilo de los ingredientes de los drops (scripts/drops-pixel.py): figuras con color y sombra, la
 # luz arriba a la izquierda, el contorno Azul Noche que pone el motor y uno o dos píxeles blancos de brillo, con los
 # colores de la marca (azul noche, rosado, celeste, dorado, naranja, crema y blanco). La diadema (1) es una tiara fina
 # y la corona (27) es la de un rey, para que no se confundan; la taza (2) lleva la cara de Shibu.
 # Sale en assets/objetos/obj-<id>.png (el id de com_catalogo), con el fondo transparente.
 # Uso: python3 scripts/objetos-pixel.py [carpeta para la vista previa]
-# Con la carpeta deja también ahí objetos.png: los 35 agrandados ×5, en 7 columnas, con «id · nombre» debajo.
+# Con la carpeta deja también ahí objetos.png: los 44 agrandados ×5, en 7 columnas, con «id · nombre» debajo; y con una
+# lista de ids después de la carpeta (36,37…), solo esos en la hoja.
 import math, os, sys
 from PIL import Image, ImageDraw, ImageFont
 
@@ -28,6 +29,9 @@ PLATA = M("#7A86A2", "#A6B1C9", "#D3DAE8", "#F4F7FB", brillo="#FFFFFF")
 NOCHE = M("#13204F", "#1B2D6B", "#2A438F", "#4561B5")
 VERDE = M("#1D6E3A", "#2E9A4E", "#4CC062", "#9BE07F", brillo="#E0FFD0")
 ROJO = M("#8E1A3A", "#C42A50", "#E8466E", "#FF8AA6", brillo="#FFE0EA")
+IMO = M("#A87A00", "#D9A000", "#F5BE14", "#FFE27A", brillo="#FFF8D8")
+DANGO_V = M("#4E8A1E", "#6EAE2A", "#94CC44", "#C2E67A", brillo="#F0FFD8")
+LAQUE = M("#6E1426", "#9A1E36", "#C42A50", "#E8466E")
 MADERA = M("#7A4A20", "#A0682E", "#C98E4E", "#E8B878")
 PERLA = M("#B8A6C6", "#DCD0E6", "#F6F0FA", "#FFFFFF", brillo="#FFFFFF")
 CAFE = M("#5A3418", "#7A4A24", "#A06A38", "#C99158")
@@ -664,6 +668,117 @@ def trebol_packs(L):
     L.mapa(["w", "w", ".", "w"], 8, 9, PAL)
 
 
+# ------------------------------------------------------------------ 36-44: los de botín por mesa (Edgar, 10/12)
+def bola(L, x, y, r, mat):
+    L.elipse(x, y, r, r, mat)
+    L.mapa(["w"], int(x - r * .45), int(y - r * .45), PAL)
+
+
+def mazo_dangos(L):
+    # un ramito de dos brochetas de dango (rosado, blanco y verde) que se abren arriba, atadas abajo con una cinta dorada
+    L.linea([(15, 31), (8.6, 3)], MADERA, g=1.6, modo="liso", sesgo=1)
+    L.linea([(17, 31), (23.4, 3)], MADERA, g=1.6, modo="liso", sesgo=1)
+    for k, m in enumerate((ROSA_C, CREMA, DANGO_V)):
+        bola(L, 9.4 + 1.25 * k, 6.4 + 5.4 * k, 3.5, m)
+        bola(L, 22.6 - 1.25 * k, 6.4 + 5.4 * k, 3.5, m)
+    L.rect(12, 24, 20, 26, ORO, r=1, modo="cilh")
+    L.mapa(["y...y", ".y.y."], 14, 27, PAL)
+
+
+def calculabot(L):
+    # un robot calculadora: la pantalla de la cara dice «x2» y la antena con su bolita dorada
+    L.linea([(16, 2.6), (16, 6)], PLATA, g=1.4, modo="liso")
+    L.elipse(16, 2.6, 2, 2, ORO)
+    L.rect(5, 6, 27, 20, PLATA, r=3)
+    L.rect(8, 9, 24, 17, NOCHE, r=1, modo="plano")
+    L.mapa(["s.s..sss", ".s.....s", "s.s..sss", ".....s..", ".....sss"], 11, 10, PAL)
+    L.elipse(3.4, 13, 1.8, 2.6, CELESTE); L.elipse(28.6, 13, 1.8, 2.6, CELESTE)
+    L.rect(8, 21, 24, 29, CELESTE, r=2)
+    L.mapa(["w.w.w.p", ".......", "w.w.w.p", ".......", "w.w.w.y"], 11, 22, PAL)
+    L.mapa(["ww", "w."], 7, 8, PAL)
+
+
+def cinta_miso(L):
+    # el lazo de Miso: una cinta naranja que hace un aro arriba y cruza las puntas abajo
+    L.linea([(22.5, 29), (12, 9)], NARANJA, g=4.4, modo="cilv")
+    L.elipse(16, 8.6, 6.4, 6.6, NARANJA)
+    hueco(L, elip(16, 9.2, 2.8, 3.4))
+    L.linea([(9.5, 29), (19.6, 10.4)], NARANJA, g=4.4, modo="cilv")
+    L.mapa(["Y", "Y"], 12, 5, {"Y": "#FFE6C8"})
+
+
+def mono_dango(L):
+    # el moño de Dango: rosado, con sus dos lazos, el nudo y las dos puntas
+    L.poli([(16, 13), (3, 5), (2, 21)], ROSA)
+    L.poli([(16, 13), (29, 5), (30, 21)], ROSA)
+    hueco(L, elip(8, 13, 2.2, 3.4)); hueco(L, elip(24, 13, 2.2, 3.4))
+    L.poli([(14, 15), (8, 29), (12, 28), (16, 17)], ROSA_C)
+    L.poli([(18, 15), (24, 29), (20, 28), (16, 17)], ROSA_C)
+    L.elipse(16, 13.5, 3.4, 3.8, ROSA_C)
+    L.mapa(["w", "w"], 5, 9, PAL); L.mapa(["w"], 15, 11, PAL)
+
+
+def mando_imo(L):
+    # el mando de Imo: amarillo y plano, con su cruz, dos botones y una estrellita
+    L.rect(2, 10, 29, 23, IMO, r=4)
+    L.pix(union(lambda T: T.rect(5, 15, 11, 17, NOCHE), lambda T: T.rect(7, 13, 9, 19, NOCHE)), NOCHE, modo="plano")
+    L.elipse(21, 18, 2.2, 2.2, ROSA); L.elipse(25.6, 14.6, 2.2, 2.2, CELESTE)
+    L.rect(13, 14, 15, 14, NOCHE, borde=False, modo="liso"); L.rect(17, 14, 19, 14, NOCHE, borde=False, modo="liso")
+    L.mapa(["..k..", ".kkk.", "kkkkk", ".k.k."], 14, 18, PAL)
+    L.mapa(["ww", "w."], 4, 12, PAL)
+
+
+def sello_hokage(L):
+    # un sello de madera (hanko) y lo que estampa: un círculo rojo con un tazón de ramen blanco
+    L.elipse(21.5, 22.5, 8.6, 8.6, ROJO, modo="plano")
+    L.mapa(["wwwwwww", "wwwwwww", ".wwwww.", "..www..", ".wwwww."], 18, 21, PAL)
+    L.mapa(["w.w.w"], 19, 18, PAL); L.mapa([".w.w."], 19, 17, PAL)
+    L.rect(4, 2, 11, 12, MADERA, r=3, modo="cilv")
+    L.rect(3, 12, 12, 17, LAQUE, r=1, modo="cilv")
+    L.mapa(["w", "w"], 6, 4, PAL)
+
+
+def bento(L):
+    # la caja de bento laqueada con sus 4 cosas: entrada (croqueta), ramen, bebida y postre (dango)
+    L.rect(2, 4, 29, 28, LAQUE, r=3, modo="plano")
+    L.rect(5, 7, 14, 15, CREMA, modo="plano"); L.rect(17, 7, 26, 15, CREMA, modo="plano")
+    L.rect(5, 18, 14, 25, CREMA, modo="plano"); L.rect(17, 18, 26, 25, CREMA, modo="plano")
+    L.elipse(8, 11, 2.6, 2.2, GALLETA); L.elipse(11.6, 12, 2.4, 2, GALLETA)
+    L.mapa(["yy.yy.", ".yy.yy", "yy.yy.", ".yy.yy"], 18, 9, PAL)
+    L.mapa(["n.n."], 20, 13, PAL)
+    L.rect(7, 19, 12, 24, CELESTE, r=1, modo="plano"); L.mapa(["SSSS"], 8, 20, PAL)
+    bola(L, 19.6, 21.6, 2.2, ROSA_C); bola(L, 23.4, 21.6, 2.2, DANGO_V)
+    L.mapa(["ww", "w."], 4, 6, PAL)
+
+
+def linterna(L):
+    # un farolito de papel rojo (chōchin) que da luz de tarde, colgado de su cordón
+    L.linea([(16, 0.6), (16, 4)], NOCHE, g=1, modo="liso", borde=False)
+    L.rect(11, 4, 21, 6, NOCHE, r=1, modo="plano")
+    L.elipse(16, 16, 11, 10.4, ROJO)
+    for y in (10, 13, 16, 19, 22):
+        L.mapa(["r" * (int(2 * (11 * (1 - ((y + .5 - 16) / 10.4) ** 2) ** .5)) - 2)], 16 - int(11 * (1 - ((y + .5 - 16) / 10.4) ** 2) ** .5) + 1, y,
+               {"r": "#A8253F"})
+    L.elipse(16, 16, 4.2, 5, FUEGO_C, modo="plano")
+    L.rect(11, 26, 21, 28, NOCHE, r=1, modo="plano")
+    L.linea([(16, 28.6), (16, 31)], ORO, g=1, modo="liso", borde=False)
+    L.mapa(["w", "w"], 9, 12, PAL)
+
+
+def tarjeta_cliente(L):
+    # la tarjeta de cliente: rosada, con su chip dorado, una persona y un globito de chat con corazón
+    L.rect(1, 7, 30, 26, ROSA_C, r=3, modo="plano")
+    L.rect(1, 10, 30, 12, ROSA, modo="plano")
+    L.rect(4, 15, 9, 20, ORO, r=1, modo="plano")
+    L.mapa(["k.k", "...", "k.k"], 5, 16, PAL)
+    L.elipse(15, 17, 2.2, 2.2, NOCHE, modo="plano")
+    L.pix([q for q in puntos(elip(15, 23.4, 3.8, 3)) if q[1] <= 22], NOCHE, modo="plano")
+    L.rect(20, 14, 28, 20, BLANCO, r=2, modo="plano")
+    L.poli([(21, 19.6), (21, 23), (24, 19.6)], BLANCO, modo="plano")
+    L.mapa(["p.p", "ppp", ".p."], 23, 15, PAL)
+    L.mapa(["www"], 4, 8, PAL)
+
+
 # ------------------------------------------------------------------ catálogo
 OBJETOS = {
     1: ("Diadema dorada", diadema), 2: ("Taza de Shibu", taza), 3: ("Campana de cocina", campana),
@@ -678,6 +793,9 @@ OBJETOS = {
     28: ("Marco dorado", marco), 29: ("Ya no eres novata", nombre), 30: ("Pin de honor", pin_honor),
     31: ("Reloj de la hora feliz", reloj), 32: ("Gato de la suerte", maneki), 33: ("Bolsillo extra", bolsillo),
     34: ("Olfato de chef", olfato), 35: ("Trébol de packs", trebol_packs),
+    36: ("Mazo de dangos", mazo_dangos), 37: ("Calculabot", calculabot), 38: ("Cinta de Miso", cinta_miso),
+    39: ("Moño de Dango", mono_dango), 40: ("Mando de Imo", mando_imo), 41: ("Sello Hokage", sello_hokage),
+    42: ("Bento completo", bento), 43: ("Linterna de la tarde", linterna), 44: ("Tarjeta de cliente", tarjeta_cliente),
 }
 
 
@@ -733,7 +851,8 @@ def main():
         im.save(os.path.join(dest, f"obj-{i}.png"), optimize=True)
     if len(sys.argv) > 1:
         os.makedirs(sys.argv[1], exist_ok=True)
-        hoja(ims, sys.argv[1])
+        solo = [int(x) for x in sys.argv[2].split(",")] if len(sys.argv) > 2 else None
+        hoja({i: im for i, im in ims.items() if not solo or i in solo}, sys.argv[1])
     print(len(ims), "objetos")
 
 

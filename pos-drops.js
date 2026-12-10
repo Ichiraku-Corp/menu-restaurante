@@ -52,17 +52,24 @@ function drpPixel(id, acabado) {
   var v = id !== "pagina" && DRP_ACABADO[acabado] ? "-" + acabado : "";
   return '<img class="dc-px" src="assets/drops/ing-' + esc(id + v) + '.png" alt="" draggable="false" decoding="async">';
 }
+// Un porcentaje como se lee aquí (18 %, 0,5 %)
+function drpPct(x) { x = Math.round((Number(x) || 0) * 10) / 10; return String(x).replace(".", ",") + " %"; }
+// De cada cuántos botines sale algo (con los ajustes de Gestión; si todavía no llegaron, los de siempre)
+function drpUnoDe(k, def) {
+  var d = DRP.est && DRP.est.ajustes && DRP.est.ajustes.dist, x = d && Number(d[k]);
+  return (x > 0 ? Math.round(1 / x) : def).toLocaleString("es-VE");
+}
 // El valor en la tienda: los comunes valen un tercio de punto
 function drpValor(t) {
   t = Number(t) || 0;
   if (t <= 0) return "—";
   var p = Math.floor(t / 3), r = t % 3;
-  return p === 0 ? r + "/3 pt" : r === 0 ? p + (p === 1 ? " pt" : " pts") : p + " " + r + "/3 pts";
+  return p === 0 ? r + "/3 token" : r === 0 ? tokTxt(p) : p + " " + r + "/3 tokens";
 }
 function drpValorLargo(t) {
   t = Number(t) || 0;
   var p = Math.floor(t / 3), r = t % 3;
-  return (p ? p + (p === 1 ? " punto" : " puntos") : "") + (p && r ? " y " : "") + (r ? r + " tercio" + (r === 1 ? "" : "s") + " de punto" : "");
+  return (p ? tokTxt(p) : "") + (p && r ? " y " : "") + (r ? r + " tercio" + (r === 1 ? "" : "s") + " de token" : "");
 }
 // Lo que dice el pie de la carta: de qué zona y cuánto vale (o qué hace su característica)
 // Lo que dice la carta abajo: su zona y lo que vale. Lo que hacen el neón, el dorado y el especial se ve solo al tocarla
@@ -121,7 +128,7 @@ function drpPackHtml(item, precio) {
   var cls = String(item || "").replace(/^pack-/, "");
   return '<span class="drp-pack p-' + esc(cls) + '"><img src="assets/drops/pack-' + esc(cls) + '.png" alt="" draggable="false" decoding="async">' +
     '<b class="dp-nom">' + esc(DRP_PACK_TXT[item] || "Pack") + "</b>" +
-    (precio != null ? '<span class="dp-pc">' + precio + (precio === 1 ? " pt" : " pts") + "</span>" : "") + "</span>";
+    (precio != null ? '<span class="dp-pc">' + tokIco() + precio + "</span>" : "") + "</span>";
 }
 function drpNombreChip(c) {
   var r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? " a-" + c.acabado : "";
@@ -179,10 +186,16 @@ function drpLlegan(e) {
     if (DRP.anunciados[x.id]) return;
     DRP.anunciados[x.id] = true;
     var k = x.origen + "|" + (x.order_id || "");
-    if (!grupos[k]) { grupos[k] = { origen: x.origen, mesa: x.mesa, cartas: [] }; orden.push(k); }
+    if (!grupos[k]) { grupos[k] = { origen: x.origen, mesa: x.mesa, chance: x.chance, cartas: [] }; orden.push(k); }
     grupos[k].cartas.push(x);
   });
   orden.forEach(function (k) { DRP.cola.push(grupos[k]); });
+  // Las mesas cobradas que no soltaron nada van juntas en un solo aviso («sin botín esta vez», Edgar 10/12)
+  var sin = (d.sin_botin || []).filter(function (x) {
+    if (DRP.anunciados["t" + x.tirada]) return false;
+    DRP.anunciados["t" + x.tirada] = true; return true;
+  });
+  if (sin.length) DRP.cola.push({ sin: true, mesas: sin });
   // Si cambió lo que hay sin ver, la mochila se vuelve a pedir (y la abierta se pone al día)
   if (orden.length) { DRP.at = 0; if ($("perfilDlg").open && ["mochila", "libro", "tienda"].indexOf(HUB.tab) >= 0) drpPide(true); }
   drpSigue();
@@ -201,24 +214,38 @@ function drpSigue() {
   if (DRP.mostrando || !DRP.cola.length || !U) return;
   // Si está saliendo un logro, el drop espera su turno (no se tapan)
   if (typeof LOGROS !== "undefined" && LOGROS.mostrando) { clearTimeout(DRP.t); DRP.t = setTimeout(drpSigue, 900); return; }
-  var g = DRP.cola.shift(), quien = U.id, ses = SHIBU.sesion, el = drpAvisoCaja(), popover = typeof el.showPopover === "function";
-  var maxR = g.cartas.reduce(function (m, c) { return Math.max(m, ["comun", "poco", "raro", "leg"].indexOf(c.rareza)); }, 0);
-  var perdidas = g.cartas.filter(function (c) { return c.perdida; });
-  var leg = maxR === 3, k = g.origen === "cofre" ? "COFRE DE MISIÓN" : g.origen === "cinco" ? "5 ESTRELLAS" : "DROP DE LA MESA";
-  var tit = g.origen === "cofre" ? "¡Tu cofre trae " + g.cartas.length + (g.cartas.length === 1 ? " carta!" : " cartas!")
-    : (g.mesa ? "¡" + g.mesa + " soltó " : "¡Tu pedido soltó ") + (g.cartas.length === 1 ? "una carta!" : g.cartas.length + " cartas!");
-  if (leg) tit = "¡LEGENDARIO! " + tit;
+  var g = DRP.cola.shift(), quien = U.id, ses = SHIBU.sesion, el = drpAvisoCaja(), popover = typeof el.showPopover === "function", dura = 3000;
   DRP.mostrando = true;
-  SON.tocar("drop", { rareza: ["comun", "poco", "raro", "leg"][maxR] });
-  el.className = "drp-aviso" + (leg ? " leg" : "");
-  el.innerHTML = '<span class="dv-bol">' + drpSvg("bolso") + '</span><span><span class="dv-k">' + k + '</span><div class="dv-t">' + esc(tit) + "</div>" +
-    '<span class="dv-items">' + g.cartas.map(drpNombreChip).join("") + "</span>" +
-    (perdidas.length ? '<span class="dv-perdida">Tu mochila está llena: se ' + (perdidas.length === 1 ? "perdió " : "perdieron ") +
-      esc(perdidas.map(function (c) { return c.nombre; }).join(", ")) + ". Haz lugar vendiendo o cocinando.</span>" : "") + "</span>";
+  if (g.sin) {
+    // Sin botín: la mesa (o las mesas) y la chance que tenían
+    var ms = g.mesas;
+    SON.tocar("sinbotin");
+    el.className = "drp-aviso sin";
+    el.innerHTML = '<span class="dv-bol">' + drpSvg("bolso") + '</span><span><span class="dv-k">SIN BOTÍN ESTA VEZ</span><div class="dv-t">' +
+      esc(ms.length > 1 ? ms.length + " mesas no soltaron nada" : (ms[0].mesa || "Tu pedido") + " no soltó nada") + "</div>" +
+      '<span class="dv-items">' + ms.map(function (x) { return '<span class="drp-nombre">' + esc((x.mesa || "Para llevar") + " · " + drpPct(x.chance)) + "</span>"; }).join("") + "</span>" +
+      '<span class="dv-nota">Los platos de más precio y los objetos de botín suben la chance.</span></span>';
+    rpc("drp_botin_visto", { p_tiradas: ms.map(function (x) { return x.tirada; }) }).catch(function () {});
+  } else {
+    var maxR = g.cartas.reduce(function (m, c) { return Math.max(m, ["comun", "poco", "raro", "leg"].indexOf(c.rareza)); }, 0);
+    var perdidas = g.cartas.filter(function (c) { return c.perdida; });
+    var leg = maxR === 3, k = g.origen === "cofre" ? "COFRE DE MISIÓN" : g.origen === "cinco" ? "5 ESTRELLAS"
+      : "BOTÍN DE LA MESA" + (g.chance != null ? " · " + drpPct(g.chance) : "");
+    var tit = g.origen === "cofre" ? "¡Tu cofre trae " + g.cartas.length + (g.cartas.length === 1 ? " carta!" : " cartas!")
+      : (g.mesa ? "¡" + g.mesa + " soltó " : "¡Tu pedido soltó ") + (g.cartas.length === 1 ? "una carta!" : g.cartas.length + " cartas!");
+    if (leg) tit = "¡LEGENDARIO! " + tit;
+    SON.tocar("drop", { rareza: ["comun", "poco", "raro", "leg"][maxR] });
+    el.className = "drp-aviso" + (leg ? " leg" : "");
+    el.innerHTML = '<span class="dv-bol">' + drpSvg("bolso") + '</span><span><span class="dv-k">' + esc(k) + '</span><div class="dv-t">' + esc(tit) + "</div>" +
+      '<span class="dv-items">' + g.cartas.map(drpNombreChip).join("") + "</span>" +
+      (perdidas.length ? '<span class="dv-perdida">Tu mochila está llena: se ' + (perdidas.length === 1 ? "perdió " : "perdieron ") +
+        esc(perdidas.map(function (c) { return c.nombre; }).join(", ")) + ". Haz lugar vendiendo o cocinando.</span>" : "") + "</span>";
+    rpc("drp_visto", { p_ids: g.cartas.map(function (c) { return c.id; }), p_aviso: true }).catch(function () {});
+    if (leg || perdidas.length) dura = 4200;
+  }
   if (popover) { try { if (!el.matches(":popover-open")) el.showPopover(); } catch (err) { /* ya estaba abierto */ } }
   else { var dl = document.querySelectorAll("dialog[open]"), host = dl.length ? dl[dl.length - 1] : document.body; if (el.parentNode !== host) host.appendChild(el); }
   void el.offsetWidth; el.classList.add("ve");
-  rpc("drp_visto", { p_ids: g.cartas.map(function (c) { return c.id; }), p_aviso: true }).catch(function () {});
   clearTimeout(DRP.t);
   DRP.t = setTimeout(function () {
     el.classList.add("va");
@@ -228,7 +255,7 @@ function drpSigue() {
       DRP.mostrando = false;
       if (U && U.id === quien && SHIBU.sesion === ses) drpSigue();
     }, shibuQuieto() ? 120 : 360);
-  }, leg || perdidas.length ? 4200 : 3000);
+  }, dura);
 }
 // Los legendarios del día de todo el equipo, en «Hoy»
 function drpHoyHtml(e) {
@@ -236,7 +263,7 @@ function drpHoyHtml(e) {
   if (!l.length) return "";
   return l.slice(-3).reverse().map(function (x) {
     return '<div class="drp-hoy-leg"><span class="dh-ico" aria-hidden="true">✦</span><span><b>' + esc(x.quien || "Una compañera") + " sacó " + esc(x.nombre) +
-      "</b><small>Un legendario de las mesas: sale 1 vez cada 1.000 tiradas.</small></span></div>";
+      "</b><small>Un legendario del botín de las mesas: sale en 1 de cada " + drpUnoDe("leg", 200) + ".</small></span></div>";
   }).join("");
 }
 
@@ -285,9 +312,9 @@ function drpDeFiltro(c, f) {
 function drpSemanaHtml() {
   var s = (DRP.est && DRP.est.semana) || {}, tope = Number(s.tope) || 45, ya = Math.min(Number(s.tercios) || 0, tope), pct = Math.round(ya / tope * 100);
   var g = Number(DRP.est && DRP.est.guardado) || 0;
-  return '<div class="drp-semana' + (s.cerrada ? " cerrada" : "") + '"><b>' + (s.cerrada ? "Semana cerrada: ya vendiste tus " + Math.round(tope / 3) + " puntos"
-      : "Vendiste " + drpValor(ya).replace(/ pts?$/, "") + " de " + Math.round(tope / 3) + " puntos") + "</b>" +
-    "<small>esta semana · se renueva el lunes" + (g ? " · tienes " + g + "/3 de punto guardado" : "") + "</small>" +
+  return '<div class="drp-semana' + (s.cerrada ? " cerrada" : "") + '"><b>' + (s.cerrada ? "Semana cerrada: ya vendiste tus " + tokTxt(Math.round(tope / 3))
+      : "Vendiste " + drpValor(ya).replace(/ tokens?$/, "") + " de " + tokTxt(Math.round(tope / 3))) + "</b>" +
+    "<small>esta semana · se renueva el lunes" + (g ? " · tienes " + g + "/3 de token guardado" : "") + "</small>" +
     '<span class="ds-barra" aria-hidden="true"><i style="width:' + pct + '%"></i></span></div>';
 }
 // ---- La mochila clara y compacta (Edgar, 9/12): cada pila de cartas iguales ocupa un espacio. Empieza con 10; +2 en cada
@@ -338,8 +365,8 @@ function drpRanurasMas(inf) {
   }
   var mj = Number(m.mejora) || 0;
   if (m.precio != null && mj > 0) {
-    h += '<button type="button" class="drp-ranura cerrada mejora" data-dir="mejoras" aria-label="' + esc("+" + mj + " espacios con la Mochila más grande: " + m.precio + " puntos en la expendedora") +
-      '"><b>+' + mj + "</b><small>" + m.precio + " pts</small></button>";
+    h += '<button type="button" class="drp-ranura cerrada mejora" data-dir="mejoras" aria-label="' + esc("+" + mj + " espacios con la Mochila más grande: " + tokTxt(m.precio) + " en la expendedora") +
+      '"><b>+' + mj + "</b><small>" + tokIco() + m.precio + "</small></button>";
     for (var j = 1; j < mj; j++) h += '<span class="drp-ranura cerrada mejora" aria-hidden="true"></span>';
   }
   return h;
@@ -369,8 +396,8 @@ function drpBolsoHtml() {
   }
   for (var j = desde; j < max; j++) {
     h += j === desde && b.precio != null
-      ? '<button type="button" class="drp-ranura obj cerrada mejora" data-dir="mejoras" aria-label="' + esc("Un espacio más para tu bolso: " + b.precio + " puntos en la expendedora") +
-        '"><b>+1</b><small>' + b.precio + " pts</small></button>"
+      ? '<button type="button" class="drp-ranura obj cerrada mejora" data-dir="mejoras" aria-label="' + esc("Un espacio más para tu bolso: " + tokTxt(b.precio) + " en la expendedora") +
+        '"><b>+1</b><small>' + tokIco() + b.precio + "</small></button>"
       : '<span class="drp-ranura obj cerrada" aria-hidden="true"></span>';
   }
   if (fuera.length) h += '<span class="dbo-sep" aria-hidden="true"></span>' + fuera.map(drpObjRanura).join("");
@@ -440,8 +467,8 @@ function drpMochilaHtml() {
   var esObj = !!DRP.sel && /^obj:/.test(DRP.sel);
   if (DRP.sel && !esObj && !grupos.some(function (g) { return g.clave === DRP.sel; })) DRP.sel = null;
   var gsel = DRP.sel && !esObj ? grupos.find(function (g) { return g.clave === DRP.sel; }) : null;
-  var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en las mesas (1 de cada 333 tiradas) y en el Chef pack.",
-                platos: "Cocina una receta de tu libro y el plato aparece aquí.", packs: "Los packs salen en 1 de cada 20 drops y en la expendedora." }[f];
+  var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en el botín de las mesas (1 de cada " + drpUnoDe("pagina", 67) + ") y en el Chef pack.",
+                platos: "Cocina una receta de tu libro y el plato aparece aquí.", packs: "Los packs salen en 1 de cada " + drpUnoDe("pack", 20) + " botines y en la expendedora." }[f];
   var grilla = f === "todo" || grupos.length
     ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? drpRanurasMas(inf) : "") + "</div>" + (f === "todo" ? drpLeyendaHtml(inf) : "")
     : '<p class="drp-vacio">' + esc(vacio) + "</p>";
@@ -522,7 +549,7 @@ function drpLibroHojas(i) {
   if (!r.tiene) {
     return ['<section class="db-hoja izq falta" aria-label="Página ' + n1 + ': por descubrir"><div class="db-misterio" aria-hidden="true">?</div><h3>???</h3>' +
         '<p class="db-vale">Página por descubrir</p><span class="db-num">' + n1 + "</span></section>",
-      '<section class="db-hoja der falta" aria-label="Página ' + n2 + '"><h4>¿Dónde está?</h4><p>Sale en las mesas (1 de cada 333 tiradas) o en el Chef pack de la expendedora.</p>' +
+      '<section class="db-hoja der falta" aria-label="Página ' + n2 + '"><h4>¿Dónde está?</h4><p>Sale en el botín de las mesas (1 de cada ' + drpUnoDe("pagina", 67) + ') o en el Chef pack de la expendedora.</p>' +
         '<span class="db-num">' + n2 + "</span></section>"];
   }
   var est = drpRecetaEstado(r, drpCuenta()), faltan = est.filas.reduce(function (t, f) { return t + f.falta; }, 0);
@@ -533,7 +560,7 @@ function drpLibroHojas(i) {
   var desb = prox.length ? '<p class="db-desb">' + prox.map(function (o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.id, o.icono, "db-obj") : ""; }).join("") +
       "<span>Si te sale, desbloquea " + esc(prox.map(function (o) { return o.nombre; }).join(" y ")) + "</span></p>" : "";
   return ['<section class="db-hoja izq" aria-label="Página ' + n1 + ": " + esc(r.nombre) + '"><div class="db-plato">' + drpPlatoImg(r) + "</div><h3>" + esc(r.nombre) + "</h3>" +
-      '<p class="db-vale">El plato vale ' + shibuS(Number(r.valor) || 0, "punto", "puntos") + "</p>" +
+      '<p class="db-vale">El plato vale ' + tokTxt(Number(r.valor) || 0) + "</p>" +
       (r.cocinadas || r.quemadas ? '<p class="db-veces">' + (r.cocinadas ? "Cocinado " + shibuS(r.cocinadas, "vez", "veces") : "") +
         (r.quemadas ? (r.cocinadas ? " · " : "") + shibuS(r.quemadas, "quemado", "quemados") : "") + "</p>" : "") + quema + desb +
       '<span class="db-num">' + n1 + "</span></section>",
@@ -663,10 +690,10 @@ function drpVender(id, el) {
   if (el) el.classList.add("vendiendo");
   return rpc("drp_vender", { p_carta: Number(id) }).then(function (r) {
     drpQuien(quien);
-    drpMoneda(el, r.ganados > 0 ? "+" + shibuS(r.ganados, "punto", "puntos") : "+" + r.tercios + "/3 guardado");
+    drpMoneda(el, r.ganados > 0 ? "+" + tokTxt(r.ganados) : "+" + r.tercios + "/3 guardado");
     SON.tocar("cobro");
     drpPuntos(r.puntos);
-    if (r.cerrada) toast("Semana cerrada: vendiste tus " + Math.round((r.tope || 45) / 3) + " puntos. Vuelve el lunes.");
+    if (r.cerrada) toast("Semana cerrada: vendiste tus " + tokTxt(Math.round((r.tope || 45) / 3)) + ". Vuelve el lunes.");
     DRP.sel = null;
   }).catch(drpFalla).then(function () {
     DRP.ocupada = false;
@@ -803,7 +830,7 @@ function drpRuletaListo(r, quien) {
       return "<li><b>" + esc(x.nombre) + (x.n > 1 ? " ×" + x.n : "") + "</b>" + (x.insumos ? " <small>· en la cocina: " + esc(x.insumos) + "</small>" : "") + "</li>";
     }).join("") + "</ul>";
     drpDlg(r.primera ? "¡Aprendiste " + art + " " + nom + "!" : "Cocinaste " + nom,
-      "Tu plato vale " + shibuS(Number(r.vale) || 0, "punto", "puntos") + (plato.acabado === "dorado" ? " (dorado: el triple)" : "") + ". Véndelo o guárdalo en tu mochila.",
+      "Tu plato vale " + tokTxt(Number(r.vale) || 0) + (plato.acabado === "dorado" ? " (dorado: el triple)" : "") + ". Véndelo o guárdalo en tu mochila.",
       '<div class="dd-receta"><span class="dd-foto">' + foto + "</span><div><b>Lo que lleva:</b>" + lleva + "</div></div>" +
       '<div class="drp-cartas">' + drpCarta(Object.assign({}, plato, { tipo: "plato", receta: rec.id, nombre: nom }), { extra: " ultima" }) + "</div>",
       [{ txt: "Vender por " + drpValor(Number(r.vale) * 3), si: true, accion: "vender", id: plato.id }, { txt: "Guardar" }]);
@@ -858,33 +885,48 @@ function drpPackSigue(todas) {
   if (c && !todas) SON.tocar(p.vistas === n && ["raro", "leg"].indexOf(c.rareza) >= 0 ? "drop" : "cobro", { rareza: c.rareza });
   drpDlgPack();
 }
-// La lista de la mesa: lo que puede soltar y con qué probabilidad
+// El botín de la mesa (Edgar, 10/12): los puntos de cada plato, lo que suman los objetos del bolso, la chance al cobrar y
+// lo que puede salir de cada botín. Si ya se cobró, también con qué chance tiró y qué salió.
 function drpListaAbre(orderId) {
   if (!U || !orderId) return;
   var quien = U.id;
-  drpDlg("Lo que puede soltar", "Cargando…", '<div class="hub-cargando"><i></i><i></i><i></i></div>', [{ txt: "Cerrar" }]);
+  drpDlg("Botín de la mesa", "Cargando…", '<div class="hub-cargando"><i></i><i></i><i></i></div>', [{ txt: "Cerrar" }]);
   rpc("drp_lista", { p_order: Number(orderId) }).then(function (l) {
     drpQuien(quien);
-    var pt = l.por_tirada || {}, pc = function (x) { x = Number(x) || 0; return x >= 0.01 ? (Math.round(x * 1000) / 10).toString().replace(".", ",") + " %" : "1 en " + Math.round(1 / x).toLocaleString("es-VE"); };
+    var pb = l.por_botin || {}, ch = Number(l.chance) || 0, h = l.hecha, num1 = function (x) { return String(Number(x) || 0).replace(".", ","); };
+    var uno = function (x) { x = Number(x) || 0; return x >= 0.01 ? drpPct(x * 100) : "1 en " + Math.round(1 / x).toLocaleString("es-VE"); };
     // Tokio, Feria, para llevar y delivery comparten la lista (ramen, postres y bebidas); Edo tiene la suya (Edgar, 9/12)
     var zonas = l.zonas || (l.zona ? [l.zona] : ["tokio", "feria", "edo"]), items = l.items || [];
     var titulo = { tokio: "Ramen", feria: "Postres y bebidas", edo: "Edo" };
-    var cuerpo = '<div class="drp-lista-resumen"><span>' + (l.zona === "edo" ? "Zona Edo" : l.zona ? "Tokio, Feria y delivery" : "Todas las zonas") + "</span>" +
-      "<span>" + (l.tiradas > 0 ? shibuS(l.tiradas, "tirada", "tiradas") + " ahora" : "Desde Ref " + esc(l.minimo) + " tira") + "</span>" +
-      "<span>Suelta algo " + pc(l.prob) + " de las veces</span>" + (l.suerte > 1.001 ? "<span>Con la suerte de tu bolso</span>" : "") + "</div>" +
+    var platos = (l.detalle || []).map(function (x) {
+      return "<li><span>" + esc(x.nombre) + (Number(x.n) !== 1 ? " <small>×" + esc(num1(x.n)) + "</small>" : "") + "</span><b>+" + esc(num1(x.puntos)) + "</b></li>";
+    }).join("");
+    var extras = (l.extras || []).map(function (x) { return '<span class="dbt-extra">+' + esc(drpPct(x.pct)) + " · " + esc(x.nombre) + "</span>"; }).join("") +
+      (l.bento ? '<span class="dbt-extra">×1,5 · Bento completo</span>' : "");
+    var cuerpo = '<div class="drp-botin">' +
+      '<div class="dbt-chance"><b>' + esc(drpPct(ch)) + "</b><span>" + esc(ch >= 100 ? "Botín seguro" + (ch > 100 ? " y " + drpPct(ch - 100) + " de un 2.º" : "") : "de botín al cobrar") + "</span></div>" +
+      '<div class="dbt-barra" aria-hidden="true"><i style="width:' + Math.min(ch, 100) + '%"></i></div>' +
+      (ch > 100 ? '<div class="dbt-barra dos" aria-hidden="true"><i style="width:' + Math.min(ch - 100, 100) + '%"></i></div>' : "") +
+      '<p class="dbt-sub">' + esc(shibuS(Number(l.puntos) || 0, "punto", "puntos") + (Number(l.extra) ? " y " + drpPct(l.extra) + " de tus objetos" : "")) + "</p>" +
+      (platos ? '<ul class="dbt-platos">' + platos + "</ul>" : '<p class="dbt-vacio">Todavía no hay platos que sumen puntos.</p>') +
+      (extras ? '<div class="dbt-extras">' + extras + "</div>" : "") +
+      (l.no_cuenta ? '<p class="dbt-no">Los pedidos de Yummy y los premios de la tienda no dan botín.</p>' : "") +
+      (h ? '<p class="dbt-hecha">Ya se cobró: tenía ' + esc(drpPct(h.chance)) + " y " + (h.cartas > 0 ? "soltó " + esc(shibuS(h.cartas, "carta", "cartas")) : "no soltó nada") + ".</p>" : "") +
+      "</div>" +
+      '<h3 class="dbt-h">Lo que sale en cada botín</h3>' +
       zonas.map(function (z) {
         return '<div class="drp-lista-zona"><b>' + esc(titulo[z] || DRP_ZONA[z] || z) + "</b>" + ["comun", "poco", "raro", "leg"].map(function (r) {
           var de = items.filter(function (i) { return i.zona === z && i.rareza === r; });
           if (!de.length) return "";
-          return '<div class="drp-lista-fila"><span class="dlf-k">' + DRP_RAREZA[r] + "<small>" + pc(pt[r]) + " por tirada</small></span>" +
+          return '<div class="drp-lista-fila"><span class="dlf-k">' + DRP_RAREZA[r] + "<small>" + uno(pb[r]) + " del botín</small></span>" +
             '<span class="dlf-v">' + de.map(function (i) { return drpNombreChip(Object.assign({ tipo: "ingrediente" }, i)); }).join("") + "</span></div>";
         }).join("") + "</div>";
       }).join("") +
-      '<div class="drp-lista-resumen"><span>Pack: ' + pc(pt.pack) + "</span><span>Página de receta: " + pc(pt.pagina) + "</span></div>" +
-      '<p class="hub-nota">1 tirada al cobrar, 1 más por cada Ref ' + esc(l.cada) + " sobre Ref " + esc(l.minimo) + " (hasta " + esc(l.max_monto) +
-      "), 1 más si la comanda es completa (entrada, ramen, bebida y postre) y 1 más si el cliente pone 5 estrellas.</p>";
-    drpDlg("Lo que puede soltar esta mesa", l.activo === false ? "Los drops están en pausa." : "", cuerpo, [{ txt: "Cerrar" }]);
-  }).catch(function (err) { if (!(err && err.otraMaid)) drpDlg("No se pudo ver la lista", errMsg(err), "", [{ txt: "Cerrar" }]); });
+      '<div class="drp-lista-resumen"><span>Pack: ' + uno(pb.pack) + "</span><span>Página de receta: " + uno(pb.pagina) + "</span></div>" +
+      '<p class="hub-nota">Cada plato suma por su precio: menos de Ref 5, 1 punto; de Ref 5 a 9, 2; de Ref 10 a 15, 3; de Ref 16 en adelante, 5. ' +
+      "Cada punto es " + esc(drpPct(l.por_punto)) + " de botín. Al cobrar la mesa se tira una vez; pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º.</p>";
+    drpDlg("Botín de la mesa", l.activo === false ? "Los drops están en pausa." : "", cuerpo, [{ txt: "Cerrar" }]);
+  }).catch(function (err) { if (!(err && err.otraMaid)) drpDlg("No se pudo ver el botín", errMsg(err), "", [{ txt: "Cerrar" }]); });
 }
 // Los juegos también esperan a que termine sus mesas
 function drpJuegosBloqueados() {
@@ -905,7 +947,7 @@ function drpBandejaHtml() {
   var gs = drpGrupos(vende), s = DRP.est.semana || {};
   if (DRP.sel && !gs.some(function (g) { return g.clave === DRP.sel; })) DRP.sel = null;
   var cab = '<div class="drp-bandeja-cab"><b>Vender cartas</b><span>' + (s.cerrada ? "Semana cerrada: se vende otra vez el lunes" :
-    "Toca una carta y «Vender», o arrástrala a la máquina · vendiste " + drpValor(s.tercios || 0).replace(/ pts?$/, "") + " de " + Math.round((s.tope || 45) / 3) + " puntos esta semana") + "</span>" +
+    "Toca una carta y «Vender», o arrástrala a la máquina · vendiste " + drpValor(s.tercios || 0).replace(/ tokens?$/, "") + " de " + tokTxt(Math.round((s.tope || 45) / 3)) + " esta semana") + "</span>" +
     '<button type="button" class="drp-bandeja-x" id="drpBandejaX">Cerrar</button></div>';
   if (drpMesasAbiertas() > 0) return '<div class="drp-bandeja" id="drpBandeja">' + cab + drpBloqueoHtml("Para vender cartas, termina tus mesas.") + "</div>";
   return '<div class="drp-bandeja" id="drpBandeja">' + cab + (gs.length ? '<div class="drp-cartas" id="drpBandejaCartas">' + gs.map(function (g) {

@@ -289,7 +289,7 @@ select prueba.ok(:'semana_vieja'::boolean and :'semana_nueva'::boolean,
 
 -- ---------------------------------------------------------------- E13) La Foto de equipo y la #86 piden pasar la meta por 10 %
 select prueba.ok((select texto = 'Equipo: el local pasa la meta del día por 10 %' and params = '{"pct": 110}'::jsonb and activa from public.mis_catalogo where numero = 86)
-  and (select texto from public.com_catalogo where id = 21) = 'Si hoy el local pasa la meta del día por 10 %, cada maid que trabajó hoy gana +1 punto (la compra una, ganan todas las que trabajaron)',
+  and (select texto from public.com_catalogo where id = 21) = 'Si hoy el local pasa la meta del día por 10 %, cada maid que trabajó hoy gana +1 token (la compra una, ganan todas las que trabajaron)',
   'E13: la #86 pide pasar la meta del día por 10 % y la Foto de equipo lo dice');
 -- (la máquina con todas las cartas: el sorteo de cada maid se prueba en E11)
 update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24}}'::jsonb where key = 'misiones';
@@ -305,7 +305,7 @@ select prueba.ok(not exists (select 1 from public.mis_puntos where motivo = 'ban
 create or replace function public.meta_dia(p_dia date default null) returns jsonb language sql stable as $$ select '{"meta": 300, "vendido": 331}'::jsonb $$;
 select public.com_bandera(:sol, :'hoy');
 select prueba.ok(exists (select 1 from public.mis_puntos where motivo = 'bandera' and ref_id = :foto and employee_id = :sol)
-  and exists (select 1 from public.com_avisos where employee_id = :sol and texto = '¡El local pasó la meta por 10 %! La Foto de equipo de Rin te dio +1 punto'),
+  and exists (select 1 from public.com_avisos where employee_id = :sol and texto = '¡El local pasó la meta por 10 %! La Foto de equipo de Rin te dio +1 token'),
   'E13: al pasar la meta por 10 % (Ref 331 de 300) paga +1 a quien trabajó y se lo avisa');
 select prueba.ok(public.com_bloqueo(:nami, :'hoy', 21, 0) = 'bandera', 'E13: (ese día ya no se vende otra Foto de equipo)');
 delete from public.com_compras where id = :foto;

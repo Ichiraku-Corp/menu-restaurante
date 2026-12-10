@@ -24,12 +24,12 @@ const EXTRA=`(function(){ var M=window.__MIS, R=window.__R;
     {id:10,nombre:'Luz Marina',anota:true},{id:11,nombre:'Sol Aranda',anota:true},{id:12,nombre:'Rin Kurosawa',anota:true}];
   M.comodines.vitrina=0; M.comodines.reglas={activos:2,semana:3,suman:true,duelo_hasta:18};
   M.comodines.catalogo=[
-    {id:22,nombre:'Cupcake para una amiga',texto:'Le regalas 3 puntos a otra maid',icono:'🧁',efecto:'regalo',nivel:2,puntos:4,dias:null,bloqueo:null,elige:'companera'},
+    {id:22,nombre:'Cupcake para una amiga',texto:'Le regalas 3 tokens a otra maid',icono:'🧁',efecto:'regalo',nivel:2,puntos:4,dias:null,bloqueo:null,elige:'companera'},
     {id:11,nombre:'Comandera nueva',texto:'Cambia una misión de hoy por otra del mismo nivel',icono:'🧾',efecto:'cambio',nivel:0,puntos:2,dias:null,bloqueo:null,elige:'mision'},
-    {id:23,nombre:'Control de consola',texto:'Retas a una compañera: si hoy vendes más que ella, ganas 4 puntos (ella no pierde nada)',icono:'🎮',efecto:'duelo',nivel:0,puntos:2,dias:1,bloqueo:null,elige:'companera'},
+    {id:23,nombre:'Control de consola',texto:'Retas a una compañera: si hoy vendes más que ella, ganas 4 tokens (ella no pierde nada)',icono:'🎮',efecto:'duelo',nivel:0,puntos:2,dias:1,bloqueo:null,elige:'companera'},
     {id:25,nombre:'Cápsula gachapón',texto:'Te da un premio al azar de la máquina; a veces uno mejor que lo que pagaste',icono:'🔮',efecto:'premio_sorpresa',nivel:1,puntos:7,dias:null,bloqueo:null,elige:null},
-    {id:2,nombre:'Taza de Shibu',texto:'Duplica los puntos de tus misiones de hoy',icono:'☕',efecto:'x2_hoy',nivel:0,puntos:3,dias:1,bloqueo:null,elige:null},
-    {id:21,nombre:'Foto de equipo',texto:'Si hoy el local llega a la meta, todas las maids ganan +1 punto (la compra una, ganan todas)',icono:'📸',efecto:'bandera',nivel:0,puntos:1,dias:1,bloqueo:'bandera',elige:null},
+    {id:2,nombre:'Taza de Shibu',texto:'Duplica los tokens de tus misiones de hoy',icono:'☕',efecto:'x2_hoy',nivel:0,puntos:3,dias:1,bloqueo:null,elige:null},
+    {id:21,nombre:'Foto de equipo',texto:'Si hoy el local llega a la meta, todas las maids ganan +1 token (la compra una, ganan todas)',icono:'📸',efecto:'bandera',nivel:0,puntos:1,dias:1,bloqueo:'bandera',elige:null},
     {id:24,nombre:'Tarjeta de sellos',texto:'Tu próximo premio de la máquina cuesta 30 % menos',icono:'🎫',efecto:'cupon',nivel:2,puntos:2,dias:7,bloqueo:'comprado',elige:null}];
   M.misiones.forEach(function(m){ m.slot=m.extra?0:m.nivel; });
   M.misiones[2].texto='Vende uno de cada sección: entrada, ramen, sushi, especial, postre y bebida';   // (la más larga de la lista)
@@ -166,7 +166,7 @@ await p.evaluate(()=>shibuPoll(false));await p.waitForTimeout(700);
 const hoy=await p.textContent("#perfilBody");
 ok(/🗒️ Libreta de pedidos/.test(hoy)&&/📓 Cuaderno de retos/.test(hoy)&&/📒 Agenda de mañana/.test(hoy)&&/🥠 Galleta de la fortuna/.test(hoy)&&!/Pergamino|🎲 Sorpresa/.test(hoy),
   "s9: las misiones de las cartas dicen de qué carta salieron (Libreta de pedidos, Cuaderno de retos, Agenda de mañana, Galleta de la fortuna)");
-ok(/🎮\s*Control de consola\s*Retaste a Nami: si desde el reto vendes más que ella, ganas 4 puntos/.test(hoy)&&/Sol te retó hoy/.test(hoy)&&!/Duelo|⚔️/.test(hoy),
+ok(/🎮\s*Control de consola\s*Retaste a Nami: si desde el reto vendes más que ella, ganas 4 tokens/.test(hoy)&&/Sol te retó hoy/.test(hoy)&&!/Duelo|⚔️/.test(hoy),
   "s9/s5: «Tus cartas» muestra el reto como «Control de consola» (lo que cuenta es lo vendido desde el reto)");
 await p.click("#perfilClose");await p.waitForTimeout(300);
 // Blackjack: al pedir, la tablet dice cuántas cartas ve; con el Espejito de bolsillo dice su nombre
