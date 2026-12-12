@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/dfSdB5EjOsRzjaAkmh/kIDjLO9wW6ukvvamshztaBU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-8eViszMcwRpZY36ibGH5vlQ/MGOBBkyIkEjP4DGZ8QM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -1340,7 +1340,7 @@
   // ---------------------------------------------------------------- Inicio › Panel: semáforos con meta, qué mirar, gráficos y platos
   // Las metas vienen de Ajustes (las recomendadas de fábrica). Cada estado va con su ícono y su palabra, no solo con el color.
   var PN = { data: null, horas: null };
-  var METODO = { debito: "Punto débito", credito: "Punto crédito", pago_movil: "Pago móvil", efectivo: "Efectivo", yummy: "Yummy", otros: "Otros" };
+  var METODO = { juridico: "Punto jurídico", natural: "Punto natural", debito: "Punto débito", credito: "Punto crédito", pago_movil: "Pago móvil", efectivo: "Efectivo", yummy: "Yummy", otros: "Otros" };
   var ST_TXT = { good: "✓ Bien", warn: "! Atento", bad: "✕ Fuera de meta", none: "– Sin datos" }, ST_ICO = { good: "✓ ", warn: "! ", bad: "✕ ", none: "" };
   function estadoDe(v, meta, margen, mejor) {
     if (v == null || meta == null) return "none";
@@ -2431,7 +2431,7 @@
           : R.cuenta && t ? '<div class="muted">' + bsNom(net) + "</div>" : "";
         var aviso = !paid && R.cuenta && R.noAlc > 0.004 ? '<div class="muted" style="color:var(--warn)">no alcanzan ' + money(R.noAlc) + ": vuelven a su cuenta al pagar</div>"
           : !R.cuenta && R.deudas > 0.004 ? '<div class="muted">debe (sin quincena): ' + money(R.deudas) + "</div>" : "";
-        var dq = diasQuincena(det), sub = esc(e.job_title || "") + (e.active ? (num(R.f ? R.f.sueldo : e.pay_quincena) > 0 ? "" : " · sin pago por quincena") : " · inactivo" + (e.end_date ? ", salió el " + ddmm(e.end_date) : ""));
+        var dq = diasQuincena(det), sub = esc(e.job_title || "") + (ROL_JUEGO[e.rol_juego] ? " · " + ROL_JUEGO[e.rol_juego] : "") + (e.active ? (num(R.f ? R.f.sueldo : e.pay_quincena) > 0 ? "" : " · sin pago por quincena") : " · inactivo" + (e.end_date ? ", salió el " + ddmm(e.end_date) : ""));
         html += '<tr class="click' + (e.active || (R.cuenta && !paid) ? "" : " off") + (paid ? " paid" : "") + '" data-emp="' + e.id + '"><td class="paycol">' +
           (R.cuenta && N ? '<input type="checkbox" class="paychk" data-pay="' + e.id + '"' + (paid ? " checked" : "") + ' aria-label="Pagado: ' + esc(e.name) + '">' : "") + "</td>" +
           "<td><b>" + esc(e.name) + '</b><div class="muted">' + sub + "</div>" + (dq ? '<div class="nomdias">' + esc(dq) + "</div>" : "") +
@@ -2579,6 +2579,7 @@
       " sin pagar:</b> sigue en Nómina hasta su fecha de salida, con su «Pagar», para que le pagues.";
     return "Pon su fecha de salida (su último día de trabajo): cobra la quincena hasta ese día.";
   }
+  var ROL_JUEGO = { maid: "Maid", caja: "Caja", ninguno: "Sin misiones" };
   function empForm(e) {
     var pin = "";
     openForm({ title: e ? "Editar empleado" : "Nuevo empleado", values: e ? Object.assign({}, e, { pay_since: "" }) : { active: true, area_id: S.areas[0] && S.areas[0].id },
@@ -2591,6 +2592,9 @@
               hint: "Las quincenas de antes se quedan con el sueldo de antes." } : null,
         S.attendance ? { k: "device_user_id", label: "Nº de empleado en el equipo facial", ph: "Ej.: 7", hint: "El «Employee No.» con que lo registraste en el equipo." } : null,
         { k: "pos_pin", label: "PIN del sistema de ventas (4 dígitos)", ph: e && e.pos_pin_hash ? "•••• (déjalo vacío para no cambiarlo)" : "Ej.: 4821", hint: "Para entrar en las tablets y la caja. Escribe «borrar» para quitarlo." },
+        { k: "rol_juego", label: "Rol en el juego", type: "select", full: true,
+          options: [["", "Elige su rol…"], ["maid", "Maid: misiones de maid, botín y juegos"], ["caja", "Caja: misiones de caja"], ["ninguno", "Sin misiones (cocina, administración…)"]],
+          hint: "Decide qué misiones le salen. Si alguien de Caja le pasa una mesa a una maid, la mesa cuenta en sus ventas, pero no le da botín ni misiones." },
         { k: "pos_can_charge", label: "Puede cobrar, dar descuentos, anular pedidos y abrir/cerrar caja", type: "check", full: true },
         { k: "active", label: "Activo (cuenta en la nómina)", type: "check", full: true },
         { k: "end_date", label: "Fecha de salida (su último día de trabajo)", type: "date", hint: "Cobra la quincena hasta ese día." },
@@ -2603,7 +2607,8 @@
         var av = $("empAviso"), act = $("f_active").checked;
         av.hidden = act; if (!act) av.innerHTML = avisoSalida(e);
       },
-      validate: function (v) { if (!v.name) return "Escribe el nombre."; if (!v.start_date) v.start_date = null; if (!v.end_date) v.end_date = null;
+      validate: function (v) { if (!v.name) return "Escribe el nombre."; if (!v.rol_juego) return "Elige su rol en el juego: Maid, Caja o Sin misiones.";
+        if (!v.start_date) v.start_date = null; if (!v.end_date) v.end_date = null;
         if (!v.active && !v.end_date) return "Pon su fecha de salida (su último día de trabajo): cobra la quincena hasta ese día.";
         if (v.start_date && v.end_date && v.end_date < v.start_date) return "La fecha de salida no puede ser antes de la de ingreso.";
         if (v.active && v.end_date && v.end_date < hoyCcs()) return "Tiene fecha de salida del " + ddmm(v.end_date) + ": si volvió a trabajar, bórrala (y pon su nueva fecha de ingreso); si no, quita «Activo».";
@@ -3061,8 +3066,9 @@
   $("expMonth").removeEventListener("change", renderGastos); $("expMonth").addEventListener("change", reloadPeriods);   // trae las salidas de caja de ese mes
 
   // ---------------------------------------------------------------- Ventas
-  var METHODS = [["debito", "Débito"], ["credito", "Crédito"], ["pago_movil", "Pago móvil"], ["efectivo", "Efectivo"], ["otros", "Otros"]];
-  function feePct(k) { var m = { debito: "fee_debito", credito: "fee_credito", pago_movil: "fee_pago_movil" }[k]; return m ? num(S.settings[m]) : 0; }
+  // Punto jurídico y punto natural (12/12): pagan la comisión del punto de débito; débito y crédito quedan para los días de antes
+  var METHODS = [["juridico", "Punto jurídico"], ["natural", "Punto natural"], ["debito", "Débito"], ["credito", "Crédito"], ["pago_movil", "Pago móvil"], ["efectivo", "Efectivo"], ["otros", "Otros"]];
+  function feePct(k) { var m = { juridico: "fee_debito", natural: "fee_debito", debito: "fee_debito", credito: "fee_credito", pago_movil: "fee_pago_movil" }[k]; return m ? num(S.settings[m]) : 0; }
   function salesStats(ym) {
     var days = S.salesByMonth[ym] || [], items = S.itemsByMonth[ym] || [];
     var T = { total: 0, service: 0, tickets: 0, fees: 0, methods: {}, days: days.length };
@@ -3320,7 +3326,8 @@
   })();
 
   // ---------------------------------------------------------------- Excel para el contador (Dinero › Ganancia)
-  var MET_XL = [["efectivo_usd", "Efectivo $", "$"], ["efectivo_bs", "Efectivo Bs", "Bs"], ["pago_movil", "Pago móvil", "Bs"], ["punto_debito", "Punto débito", "Bs"],
+  var MET_XL = [["efectivo_usd", "Efectivo $", "$"], ["efectivo_bs", "Efectivo Bs", "Bs"], ["pago_movil", "Pago móvil", "Bs"],
+    ["punto_juridico", "Punto jurídico", "Bs"], ["punto_natural", "Punto natural", "Bs"], ["punto_debito", "Punto débito", "Bs"],
     ["punto_credito", "Punto crédito", "Bs"], ["zelle", "Zelle", "$"], ["binance", "Binance", "$"], ["paypal", "PayPal", "$"], ["cuenta", "A cuenta de empleado", "Ref"], ["yummy", "Yummy (por cobrar)", "Ref"]];
   var DIVISAS = { efectivo_usd: 1, zelle: 1, binance: 1, paypal: 1 };
   function r2(n) { return Math.round(num(n) * 100) / 100; }

@@ -10,7 +10,8 @@ const err=[];p.on("pageerror",e=>err.push(e.message));p.on("dialog",d=>d.accept(
 const menu=fs.readFileSync(path.join(ROOT,"data/menu.json"),"utf8");
 await p.route("**/vendor/supabase-js-*/supabase.js",r=>r.fulfill({contentType:"application/javascript",body:"window.__MENU="+menu+";"+fs.readFileSync(path.join(ROOT,"pruebas-navegador/supabase-falso.js"),"utf8")}));
 const pin=async(c)=>{for(const k of c)await p.click(`#pad [data-k="${k}"]`);};
-const mesa=async(n)=>{await p.click('#areas [data-area="Feria"]');await p.click(`#areaBody [data-table] .num:text-is("${n}")`);await p.waitForSelector("#orderView:not(.hidden)");
+// (mesas de Tokio: en la Feria los datos se piden al abrir la mesa, no al cobrar)
+const mesa=async(n)=>{await p.click('#areas [data-area="Tokio"]');await p.click(`#areaBody [data-table] .num:text-is("${n}")`);await p.waitForSelector("#orderView:not(.hidden)");
   await p.click('#cats button:has-text("Entradas")');await p.click('#dishes button:has-text("Gyozas")');await p.click("#send");await p.waitForTimeout(300);await p.click("#pay");await p.waitForSelector("#cliDlg[open]");};
 const volver=async()=>{await p.click("#payCancel").catch(()=>{});await p.click("#back").catch(()=>{});await p.waitForTimeout(200);};
 try{
@@ -61,7 +62,7 @@ await p.fill("#cPhone","0412 9998877");await p.click("#cOk");await p.waitForSele
 ok(await p.evaluate(()=>window.__cliente.p_customer===8&&window.__S.clientes.find(c=>c.id===8).phone==="04129998877"),"con el teléfono la guarda en su ficha y cobra");
 await volver();
 // 6) El pedido que ya tiene cliente abre directo su ficha
-await p.click('#areas [data-area="Feria"]');await p.click('#areaBody [data-table] .num:text-is("6")');await p.waitForSelector("#orderView:not(.hidden)");
+await p.click('#areas [data-area="Tokio"]');await p.click('#areaBody [data-table] .num:text-is("6")');await p.waitForSelector("#orderView:not(.hidden)");
 await p.click("#btnClient");await p.waitForSelector("#cFicha:not(.hidden)");
 ok(/Beatriz Syth/.test(await p.textContent("#cFicha"))&&!(await p.isVisible("#cQ")),"si el pedido ya tiene cliente, la ventana abre con su ficha");
 await p.click('#cFicha [data-cli="corregir"]');

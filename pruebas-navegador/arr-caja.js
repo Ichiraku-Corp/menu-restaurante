@@ -38,7 +38,15 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
   // Una mesa de Feria con unas Gyozas (enviadas o no) y el cliente puesto (para poder cobrar)
   const mesa = async (n, gyozas, enviar) => {
     if (await vis("#back")) { await p.click("#back"); await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(200); }
-    await p.click('#areas [data-area="Feria"]'); await p.click('#areaBody [data-table] .num:text-is("' + n + '")'); await p.waitForSelector("#orderView:not(.hidden)");
+    await p.click('#areas [data-area="Feria"]');
+    // Feria (12/12): al abrir una mesa libre se piden teléfono y nombre; se responden y después se pone la clienta de prueba
+    const libre = await S((x) => { const tb = ST.tables.find((t) => t.area === "Feria" && t.number === x); return !!tb && !ST.orders.some((o) => o.table_id === tb.id) && !SR.on; }, Number(n));
+    await p.click('#areaBody [data-table] .num:text-is("' + n + '")'); await p.waitForSelector("#orderView:not(.hidden)");
+    if (libre && await p.waitForSelector("#cliDlg[open]", { timeout: 3000 }).catch(() => null)) {
+      await p.fill("#cQ", "04141112233"); await p.waitForSelector("#cName:visible, #cFicha:visible");
+      if (await p.isVisible("#cName")) await p.fill("#cName", "Mei");
+      await p.click("#cOk"); await p.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await p.waitForTimeout(150);
+    }
     await p.click('#cats button:has-text("Entradas")');
     for (let i = 0; i < gyozas; i++) await p.click('#dishes button:has-text("Gyozas")');
     if (enviar) { await p.click("#send"); await p.waitForTimeout(400); }
@@ -113,7 +121,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       ok((await txt('#cashBody [data-leido="efectivo_bs"]')) === "Se lee: Bs 253.550,56" && await vis('#cashBody [data-leido="efectivo_bs"]')
          && !(await vis('#cashBody tr[data-row="efectivo_bs"] .ev')), "al contar, se ve cómo se leyó lo escrito («Bs 253.550,56») sin ver lo esperado");
       // Conteo obligatorio (3/12): para llegar a «Revisar y enviar» se cuentan también efectivo $, punto débito y pago móvil
-      await S(() => ["efectivo_usd", "punto_debito", "pago_movil"].forEach((k) => { const i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]'); i.value = "0"; i.dispatchEvent(new Event("input", { bubbles: true })); }));
+      await S(() => ["efectivo_usd", "punto_juridico", "punto_natural", "pago_movil"].forEach((k) => { const i = document.querySelector('#cashBody .cnt[data-m="' + k + '"]'); i.value = "0"; i.dispatchEvent(new Event("input", { bubbles: true })); }));
       await p.click('#cashBody [data-cstep="5"]'); await p.waitForTimeout(150);
       await p.click('#cashBody [data-ctab="res"]'); await p.waitForTimeout(150);
       ok(await bsBanner.isVisible() && !/se ve al revisar/.test(await p.innerText('#cashBody [data-cpanel="res"]')), "al llegar a «Revisar y enviar» ya se ve todo");
@@ -157,7 +165,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       });
       await p.click("#pay"); await p.waitForSelector("#payDlg[open]");
       ok(/Persona 1/.test(await p.textContent("#payOk")), "el cobro empieza por la persona 1");
-      await p.click('#payMethods [data-m="punto_debito"]'); await p.waitForTimeout(150);
+      await p.click('#payMethods [data-m="punto_juridico"]'); await p.waitForTimeout(150);
       await p.click("#payOk"); await p.waitForTimeout(700);
       const tras = await S(() => ({ quien: payPerson, p1: (document.querySelector('#payPersons [data-pp="1"]') || {}).textContent, p1off: !!(document.querySelector('#payPersons [data-pp="1"]') || {}).disabled,
         pagos: window.__S.payments.filter((x) => x.order_id === cur.order).length, lineas: pays.length }));

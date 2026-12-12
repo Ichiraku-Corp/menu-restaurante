@@ -9,15 +9,20 @@ var pays = [], changeCur = null, payPerson = 0;  // changeCur: cómo se da el vu
 var sinCliente = false, sinDatos = "";
 $("pay").addEventListener("click", function () {
   var off = typeof SR !== "undefined" && SR.on;
+  if (!off && cur.data && !clienteListo(cur.data) && !esYummy(cur.data) && cur.data.sin_datos) { abrirCobro("sindatos", cur.data.sin_datos); return; }
   if (!off && cur.data && !clienteListo(cur.data) && !esYummy(cur.data)) { clientForm(true); return; }
   abrirCobro(esYummy(cur.data) ? "yummy" : false);
 });
 $("cSkipNoDatos").addEventListener("click", function () {
+  var feria = CLI.feria, id = cur.order;
   $("cliDlg").close();
-  ask({ title: "¿Por qué no da sus datos?", help: "Se cobra igual. El motivo queda en el pedido y sale contado en el cierre de caja.",
+  ask({ title: "¿Por qué no da sus datos?", help: feria ? "El pedido sigue igual. El motivo queda en el pedido, al cobrar ya no se piden y sale contado en el cierre de caja."
+                                                       : "Se cobra igual. El motivo queda en el pedido y sale contado en el cierre de caja.",
         chips: ["No quiso dar sus datos", "No tiene teléfono a mano", "Está de paso"], value: "", required: 3, max: 120 }).then(function (m) {
-    if (m !== null) abrirCobro("sindatos", m);
-  });
+    if (m === null) { if (feria) clientForm("feria"); return; }   // en la Feria se vuelve a pedir
+    if (!feria) { abrirCobro("sindatos", m); return; }
+    return rpc("pos_sin_datos", { p_order: id, p_motivo: m }).then(function () { toast("Sigue sin datos del cliente: el motivo queda en el pedido"); return cur.order === id ? loadOrder() : null; });
+  }).catch(fail);
 });
 // modo: true = consumo de un empleado (solo a su cuenta); "yummy" = pedido de Yummy (sin datos del cliente);
 // "sindatos" = el cliente no quiere dar sus datos (motivo: por qué)
@@ -119,7 +124,7 @@ $("payMethods").addEventListener("click", function (e) {
   if (pays.length > 1 || paySums().rest > 0.009) { var inputs = document.querySelectorAll("#payLines .amt"); if (inputs.length) { inputs[inputs.length - 1].focus(); inputs[inputs.length - 1].select(); } }
   payReveal();
 });
-var COBRO_ORDEN = ["punto_debito", "pago_movil", "efectivo_usd", "efectivo_bs", "binance", "punto_credito", "zelle", "paypal"];
+var COBRO_ORDEN = ["punto_juridico", "punto_natural", "pago_movil", "efectivo_usd", "efectivo_bs", "binance", "zelle", "paypal"];
 function cobroOrden(k) { var i = COBRO_ORDEN.indexOf(k); return i < 0 ? 99 : i; }
 // El pie fijo (pagado, vuelto y «Confirmar») no debe tapar el pago que se acaba de añadir ni el que se está
 // escribiendo, aunque el pie crezca (al aparecer «¿Cómo le das el vuelto?»)
@@ -134,7 +139,7 @@ function payReveal(row) {
 }
 function drawPays() {
   $("payLines").innerHTML = pays.map(function (p, i) {
-    var m = minfo(p.method), needRef = ["pago_movil", "zelle", "binance", "paypal", "punto_debito", "punto_credito"].indexOf(p.method) >= 0;
+    var m = minfo(p.method), needRef = ["pago_movil", "zelle", "binance", "paypal", "punto_juridico", "punto_natural", "punto_debito", "punto_credito"].indexOf(p.method) >= 0;
     var isRef = m[2] === "REF";
     var head = p.tip ? '<b class="mname">' + logo("propina") + 'Propina <select class="tipm" aria-label="Cómo dejó la propina">' + METHODS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === p.method ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></b>"
       : '<b class="mname">' + logo(m[0]) + m[1] + "</b>";

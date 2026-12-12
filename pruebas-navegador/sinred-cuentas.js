@@ -63,6 +63,8 @@ const copia = (saved) => ({ 42: { id: 42, kind: "mesa", status: "abierta", servi
   const env = t.enviados.find((x) => /enviar/.test(x.url));
   ok(d.totals.delivery === 3 && d.totals.total === 13, "un delivery abierto sin internet cobra el delivery (Ref 10 + Ref 3)");
   ok(env && env.body.order.delivery_fee === 3, "y se lo pasa a la laptop para que quede en el pedido");
+  ok(env && env.body.order.phone === "0414" && env.body.order.address === "Centro" && env.body.order.label === "Delivery: Ana",
+    "y le pasa el nombre, el teléfono y la dirección del cliente");
   if (fallos) { console.log(fallos + " prueba(s) fallaron"); process.exit(1); }
   console.log("TODAS LAS PRUEBAS DE CUENTAS SIN INTERNET PASARON");
 })().catch((e) => { console.log("FALLÓ: " + e.message); process.exit(1); });

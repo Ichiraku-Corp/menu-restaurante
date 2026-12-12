@@ -5,10 +5,10 @@ const module = { exports: {} };
 /* Reporte de cierre de caja de Ichiraku: el mismo HTML se ve en la pantalla de la cajera
    (vista previa antes de cerrar) y llega por correo (lo envía el puente de la laptop). */
 (function (root) {
-const MNAMES = { efectivo_usd: "Efectivo $", efectivo_bs: "Efectivo Bs", pago_movil: "Pago móvil", punto_debito: "Punto débito",
+const MNAMES = { efectivo_usd: "Efectivo $", efectivo_bs: "Efectivo Bs", pago_movil: "Pago móvil", punto_juridico: "Punto jurídico", punto_natural: "Punto natural", punto_debito: "Punto débito",
   punto_credito: "Punto crédito", zelle: "Zelle", binance: "Binance", paypal: "PayPal", cuenta: "A cuenta (empleado)", yummy: "Yummy (por cobrar)" };
 const FUERA = new Set(["cuenta", "yummy"]);   // no entran a la gaveta: no se cuentan en el arqueo
-const BS = new Set(["efectivo_bs", "pago_movil", "punto_debito", "punto_credito"]);
+const BS = new Set(["efectivo_bs", "pago_movil", "punto_juridico", "punto_natural", "punto_debito", "punto_credito"]);
 const fm = (n) => Number(n || 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fq = (n) => Number(n || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 });
 const hh = (t) => (t ? new Date(t).toLocaleString("es-VE", { timeZone: "America/Caracas", hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");

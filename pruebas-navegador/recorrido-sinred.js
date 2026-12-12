@@ -21,6 +21,14 @@ const server = http.createServer((req, res) => {
 });
 let fallos = 0;
 function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; console.log("FALLÓ: " + msg); } }
+// Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+async function feriaCliente(pg, tel, nombre) {
+  if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
+  await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
+  if (await pg.isVisible("#cName")) await pg.fill("#cName", nombre || "Cliente Feria");
+  await pg.click("#cOk"); await pg.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await pg.waitForTimeout(150);
+  return true;
+}
 
 (async () => {
   await new Promise((r) => server.listen(8797, r));
@@ -60,7 +68,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     await pin(2, "2222"); await page.waitForSelector("#tablesView:not(.hidden)", { timeout: 5000 }); await page.waitForTimeout(300);
     if (await page.isVisible("#annDlg")) await page.keyboard.press("Escape");
     await page.click("#btnCaja"); await page.waitForTimeout(200); await page.click("#openCash"); await page.waitForTimeout(300); await page.click("#cashClose").catch(() => {});
-    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("2")'); await page.waitForSelector("#orderView:not(.hidden)");
+    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("2")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     await page.click('#cats button:has-text("Entradas")'); await page.click('#dishes button:has-text("Gyozas")'); await page.click("#send"); await page.waitForTimeout(400);
     const feria2 = await S(() => cur.order);
     await page.click("#back"); await page.waitForTimeout(300); await page.click("#btnUser");
@@ -70,7 +78,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     await pin(1, "1111"); await page.waitForSelector("#tablesView:not(.hidden)", { timeout: 8000 });
     ok(true, "sin internet, la mesera entra con su PIN (ya había entrado antes en esta tablet)");
     ok(/Sin internet/.test(await page.textContent("#srBar")), "avisa arriba que no hay internet y que sigue por la laptop");
-    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("4")'); await page.waitForSelector("#orderView:not(.hidden)");
+    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("4")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     await page.click('#cats button:has-text("Entradas")'); await page.click('#dishes button:has-text("Gyozas")', { button: "right" });
     await page.fill("#dishNote", "sin salsa"); await page.click("#dishAdd");
     await page.click("#send"); await page.waitForTimeout(500);
@@ -81,7 +89,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     ok(/Gyozas/.test(await page.textContent("#lines")), "la cuenta muestra lo enviado sin internet");
     await page.click("#back"); await page.waitForTimeout(400);
     ok(await page.locator('#areaBody [data-table]:has(.num:text-is("4"))').evaluate((b) => /Comiendo|Abierta/.test(b.textContent)), "la mesa queda ocupada en el plano");
-    await page.click('#areaBody [data-table] .num:text-is("4")'); await page.waitForSelector("#orderView:not(.hidden)");
+    await page.click('#areaBody [data-table] .num:text-is("4")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     await page.click('#cats button:has-text("Entradas")'); await page.click('#dishes button:has-text("Gyozas")');
     await page.click("#send"); await page.waitForTimeout(500);
     ok(enviados.length === 2 && enviados[1].order.tmp === e.order.tmp && enviados[1].added === true, "lo que se agrega después va a la misma mesa y sale como «agregado»");
@@ -93,7 +101,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
 
     // Parte 2: la cajera cobra sin internet la mesa abierta sin internet (Feria 4)
     await pin(2, "2222"); await page.waitForSelector("#tablesView:not(.hidden)", { timeout: 8000 }); await page.waitForTimeout(400);
-    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("4")'); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300);
+    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("4")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page); await page.waitForTimeout(300);
     ok(await page.isVisible("#pay") && !(await page.isDisabled("#pay")), "sin internet la cajera puede cobrar (entró antes con internet y tiene permiso)");
     await page.click("#pay"); await page.waitForSelector("#payDlg[open]");
     ok(!(await page.locator('#payMethods [data-m="cuenta"]').count()) && !(await page.isVisible("#paySplit")) && !(await page.isVisible("#payByPerson")) && /recibo sale en la laptop/.test(await page.textContent("#payErr")),
@@ -107,20 +115,20 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     await page.waitForTimeout(400);
     ok(!(await page.locator('#areaBody [data-table]:has(.num:text-is("4"))').evaluate((b) => /Comiendo|Abierta/.test(b.textContent))), "la mesa queda libre en el plano");
     // Y la mesa abierta con internet antes del corte (Feria 2): se cobra con sus platos guardados
-    await page.click('#areaBody [data-table] .num:text-is("2")'); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300);
+    await page.click('#areaBody [data-table] .num:text-is("2")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page); await page.waitForTimeout(300);
     ok(/Gyozas/.test(await page.textContent("#lines")), "la cuenta abierta con internet se ve con sus platos");
-    await page.click("#pay"); await page.waitForSelector("#payDlg[open]"); await page.click('#payMethods [data-m="punto_debito"]'); await page.click("#payOk"); await page.waitForTimeout(600);
+    await page.click("#pay"); await page.waitForSelector("#payDlg[open]"); await page.click('#payMethods [data-m="punto_juridico"]'); await page.click("#payOk"); await page.waitForTimeout(600);
     const c2 = cobros[1] || {};
-    ok(cobros.length === 2 && c2.order.id === feria2 && c2.lines[0].method === "punto_debito" && c2.total === 5.5, "la cuenta que ya existía se cobra sin internet con su número (Ref 5,50 por punto)");
+    ok(cobros.length === 2 && c2.order.id === feria2 && c2.lines[0].method === "punto_juridico" && c2.total === 5.5, "la cuenta que ya existía se cobra sin internet con su número (Ref 5,50 por punto)");
 
     // Vuelve el internet: mientras la laptop sube lo de sin internet, no se cobra de nuevo
     await S(() => { window.__OFFLINE = false; });
     await esperar(page, () => /Subiendo lo hecho sin internet/.test(document.getElementById("srBar").textContent), null, 15000);
     ok(true, "al volver el internet avisa que se está subiendo lo de sin internet");
-    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("2")'); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300);
+    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("2")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page); await page.waitForTimeout(300);
     await page.click("#pay"); await page.waitForTimeout(300);
     if (await page.isVisible("#cliDlg")) { await page.fill("#cQ", "04241112233"); await page.waitForSelector("#cName:visible, #cFicha:visible"); if (await page.isVisible("#cName")) await page.fill("#cName", "Cliente Prueba"); await page.click("#cOk"); }   // con internet se piden los datos del cliente
-    await page.waitForSelector("#payDlg[open]"); await page.click('#payMethods [data-m="punto_debito"]'); await page.click("#payOk"); await page.waitForTimeout(400);
+    await page.waitForSelector("#payDlg[open]"); await page.click('#payMethods [data-m="punto_juridico"]'); await page.click("#payOk"); await page.waitForTimeout(400);
     ok(/ya se cobró sin internet/.test(await page.textContent("#payErr")) && await S((x) => !window.__S.payments.some((p) => p.order_id === x), feria2), "no deja cobrar otra vez la cuenta que se cobró sin internet");
     // El libro de la tablet (29/11): al volver el internet entrega a la base todo lo que le dejó a la laptop, para comparar
     const ids = enviados.map((x) => x.uuid).concat(cobros.map((x) => x.uuid));

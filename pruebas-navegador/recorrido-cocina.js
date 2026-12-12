@@ -12,6 +12,14 @@ const server = http.createServer((req, res) => {
 });
 let fallos = 0;
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
+// Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+async function feriaCliente(pg, tel, nombre) {
+  if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
+  await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
+  if (await pg.isVisible("#cName")) await pg.fill("#cName", nombre || "Cliente Feria");
+  await pg.click("#cOk"); await pg.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await pg.waitForTimeout(150);
+  return true;
+}
 (async () => {
   await new Promise((r) => server.listen(8798, r));
   const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 1180, height: 900 } });
@@ -25,7 +33,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     await tablet.fill("#devEmail", "t@e.test"); await tablet.fill("#devPass", "x"); await tablet.click("#device button");
     for (const k of "2222") await tablet.click(`#pad [data-k="${k}"]`);
     await tablet.waitForSelector("#tablesView:not(.hidden)");
-    await tablet.click('#areas [data-area="Feria"]'); await tablet.click('#areaBody [data-table] .num:text-is("2")'); await tablet.waitForSelector("#orderView:not(.hidden)");
+    await tablet.click('#areas [data-area="Feria"]'); await tablet.click('#areaBody [data-table] .num:text-is("2")'); await tablet.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(tablet);
     await tablet.click('#cats button:has-text("Entradas")'); await tablet.click('#dishes button:has-text("Gyozas")', { button: "right" }); await tablet.fill("#dishNote", "bien doradas"); await tablet.click("#dishAdd");
     await tablet.click("#send"); await tablet.waitForTimeout(300);
     // La cocina usa el mismo estado falso: se le pasa por evaluate
@@ -69,7 +77,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     await tablet.click("#readyNote"); await tablet.waitForSelector("#orderView:not(.hidden)", { timeout: 3000 });
     ok(true, "tocar el aviso abre el pedido de esa mesa");
     await tablet.click("#back"); await tablet.waitForTimeout(300);
-    await tablet.click('#areaBody [data-table] .num:text-is("2")'); await tablet.waitForSelector("#orderView:not(.hidden)"); await tablet.waitForTimeout(400);
+    await tablet.click('#areaBody [data-table] .num:text-is("2")'); await tablet.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(tablet); await tablet.waitForTimeout(400);
     ok(await tablet.isVisible("#served"), "la mesera ve «Ya lo serví»");
     await tablet.click("#served"); await tablet.waitForTimeout(300);
     ok(await tablet.evaluate(() => window.__S.items.every((i) => !i.ready_at || i.served_at)), "al tocarlo queda servido");

@@ -61,9 +61,12 @@ alter table public.employees add column if not exists juega_misiones boolean;
 -- Para medir rápido lo de cada maid (sin estos, la racha y varias misiones leían toda la tabla de platos)
 create index if not exists pos_items_creado_por on public.pos_items (created_by, created_at);
 create index if not exists pos_orders_cobrado_por on public.pos_orders (closed_by, closed_at) where status = 'cobrada';
+-- Con rol fijo en Gestión (employees.rol_juego, Edgar 12/12) manda el rol: «Maid» y «Caja» juegan, «Sin misiones» no.
+-- Sin rol, como antes: el cargo (o juega_misiones).
 create or replace function public.mis_juega(p_emp bigint) returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce((select e.active and coalesce(e.juega_misiones, coalesce(e.job_title, '') ~* '^\s*(maid|meser|cajer)')
+  select coalesce((select e.active and case when e.rol_juego is not null then e.rol_juego in ('maid', 'caja')
+                                            else coalesce(e.juega_misiones, coalesce(e.job_title, '') ~* '^\s*(maid|meser|cajer)') end
                    from public.employees e where e.id = p_emp), false)
 $$;
 
@@ -77,9 +80,10 @@ language sql stable security definer set search_path = public as $$
   select coalesce((public.mis_ajustes() ->> 'sin_mesas')::boolean, true) $$;
 
 -- Meseras o cajeras: cada grupo tiene sus misiones del día (las de caja solo las puede cumplir quien cobra)
+-- (con rol fijo manda el rol: «Caja» = cajeras; sin rol, el cargo; igual que pos_rol_caja en pos.sql)
 create or replace function public.mis_grupo(p_emp bigint) returns text
 language sql stable security definer set search_path = public as $$
-  select case when coalesce((select e.job_title from public.employees e where e.id = p_emp), '') ~* '^\s*caj' then 'cajeras' else 'meseras' end
+  select case when public.pos_rol_caja(p_emp) then 'cajeras' else 'meseras' end
 $$;
 -- Un número del 0 al 99, fijo para cada día y misión (para las que salen con una frecuencia, como la #43 al 40 %)
 create or replace function public.mis_azar(p_fecha date, p_id bigint) returns int language sql immutable set search_path = public as $$
@@ -408,8 +412,10 @@ create or replace function public.mis_items(p_emp bigint, p_fecha date)
 returns table (order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
                es_extra boolean, cat text, kind text, abierta timestamptz, cerrada timestamptz, enviada timestamptz)
 language sql stable security definer set search_path = public as $$
-  select order_id, qty, monto, dish_id, nombre, variant, promo, es_extra, cat, kind, abierta, cerrada, enviada
-  from public.mis_items_rango(p_emp, p_fecha, p_fecha)
+  select r.order_id, r.qty, r.monto, r.dish_id, r.nombre, r.variant, r.promo, r.es_extra, r.cat, r.kind, r.abierta, r.cerrada, r.enviada
+  from public.mis_items_rango(p_emp, p_fecha, p_fecha) r
+  -- Las mesas que le pasó alguien de Caja cuentan en sus ventas, pero no en las misiones (Edgar, 12/12)
+  where not exists (select 1 from public.pos_orders o where o.id = r.order_id and o.sin_juego)
 $$;
 
 create or replace function public.mis_comandas(p_emp bigint, p_fecha date)
@@ -521,7 +527,9 @@ begin
       select avg(v) into previo from (select public.mis_venta_dia(p_emp, p_fecha - g) v from generate_series(1, 7) g) z where v > 0;
     end if;
     if previo is null then
-      select avg(z.v) into previo from (select r.fecha, sum(r.monto) v from public.mis_items_rango(p_emp, p_fecha - 28, p_fecha - 1) r group by r.fecha) z
+      select avg(z.v) into previo from (select r.fecha, sum(r.monto) v from public.mis_items_rango(p_emp, p_fecha - 28, p_fecha - 1) r
+                                        where not exists (select 1 from public.pos_orders o where o.id = r.order_id and o.sin_juego)
+                                        group by r.fecha) z
       where z.v > 0;
     end if;
     a := public.mis_venta_dia(p_emp, p_fecha); m := round(previo, 2) + 0.01;
@@ -641,11 +649,13 @@ begin
              where s.closed_by = p_emp and s.status = 'cerrada' and public.pos_dia_turno(s.opened_at) = p_fecha
                and exists (select 1 from jsonb_object_keys(s.counted) k where k not like '\_%' and jsonb_typeof(s.counted -> k) = 'number')
                and not exists (select 1 from jsonb_each(case when jsonb_typeof(s.expected) = 'object' then s.expected else '{}'::jsonb end) esp
-                               where esp.key in ('efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal')
+                               where esp.key in ('efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito',
+                                                 'zelle', 'binance', 'paypal')
                                  and jsonb_typeof(esp.value) = 'number' and abs((esp.value #>> '{}')::numeric) >= 0.01
                                  and jsonb_typeof(s.counted -> esp.key) is distinct from 'number')
                and (select coalesce(sum(abs((s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0))
-                              / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then nullif(public.pos_rate(), 0) else 1 end), 0)
+                              / case when k in ('efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito')
+                                     then nullif(public.pos_rate(), 0) else 1 end), 0)
                     from jsonb_object_keys(s.counted) k where k not like '\_%' and jsonb_typeof(s.counted -> k) = 'number')
                    < coalesce((p_params ->> 'monto')::numeric, 1))
            then 1 else 0 end into a;

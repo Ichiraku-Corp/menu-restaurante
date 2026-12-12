@@ -4,6 +4,14 @@
 // Uso: node pruebas-navegador/recorrido-shibu-fallas.js
 "use strict";
 const fs=require("fs"),path=require("path"),http=require("http"),{chromium}=require("playwright");
+// Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+async function feriaCliente(pg, tel, nombre) {
+  if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
+  await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
+  if (await pg.isVisible("#cName")) await pg.fill("#cName", nombre || "Cliente Feria");
+  await pg.click("#cOk"); await pg.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await pg.waitForTimeout(150);
+  return true;
+}
 const ROOT=path.join(__dirname,"..");let fallos=0;function ok(c,m){if(c)console.log("ok: "+m);else{fallos++;console.log("FALLÓ: "+m);}}
 const T={".html":"text/html; charset=utf-8",".js":"text/javascript",".css":"text/css",".json":"application/json",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp",".woff2":"font/woff2"};
 const srv=http.createServer((q,r)=>{const f=path.join(ROOT,decodeURIComponent(q.url.split("?")[0]));if(!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);return r.end();}r.writeHead(200,{"Content-Type":T[path.extname(f)]||"application/octet-stream"});fs.createReadStream(f).pipe(r);});
@@ -71,7 +79,7 @@ ok(await p.evaluate(()=>!SHIBU.est&&document.getElementById("btnShibu").classLis
 await falla(null);await entra("2222");await saludo();
 ok(await p.evaluate(()=>SHIBU.est&&SHIBU.est.nombre==="Cajera"),"y la que entra ve lo suyo");
 // 4c) Una celebración no tapa un pedido: espera a que vuelva al mapa de mesas
-await p.click('#areas [data-area="Feria"]');await p.click('#areaBody [data-table] .num:text-is("2")');await p.waitForSelector("#orderView:not(.hidden)");
+await p.click('#areas [data-area="Feria"]');await p.click('#areaBody [data-table] .num:text-is("2")');await p.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(p);
 await p.evaluate(()=>{window.__MIS.nuevos[2]=[{id:77,nivel:1,texto:'Vende 3 postres',puntos:1}];window.__MIS.puntos[2]+=1;shibuPoll(false);});
 await p.waitForTimeout(3500);
 ok(!(await p.isVisible("#shibuDlg")),"mientras toma un pedido, la celebración espera (no tapa la cuenta)");
@@ -83,7 +91,7 @@ ok(await p.evaluate(()=>getComputedStyle(document.getElementById("shibuAvisos")|
   "los avisos de avance no se pueden tocar: nunca tapan un botón");
 // 5) Con todo lo de Shibu caído, el pedido sale a cocina igual
 await falla("^(mis_|com_|tienda_|jgo_)","error");
-await p.click('#areas [data-area="Feria"]');await p.click('#areaBody [data-table] .num:text-is("3")');await p.waitForSelector("#orderView:not(.hidden)");
+await p.click('#areas [data-area="Feria"]');await p.click('#areaBody [data-table] .num:text-is("3")');await p.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(p);
 await p.click('#cats button:has-text("Entradas")');await p.click('#dishes button:has-text("Gyozas")');
 await p.click("#send");await p.waitForTimeout(700);
 ok(/Enviado a cocina/.test(await p.textContent("#toast")),"con las misiones caídas, el pedido sale a cocina igual («"+(await p.textContent("#toast"))+"»)");

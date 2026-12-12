@@ -105,6 +105,8 @@ alter table public.pos_orders add column if not exists sello        boolean not 
 alter table public.pos_orders add column if not exists premio       boolean not null default false;
 -- El cliente no quiso dar sus datos (auditoría del 30/11, K9): el motivo que escribió la cajera; el cierre los cuenta
 alter table public.pos_orders add column if not exists sin_datos    text not null default '';
+-- Mesa que alguien de Caja le pasó a una maid (Edgar, 12/12): sigue contando en sus ventas, pero no da botín ni misiones
+alter table public.pos_orders add column if not exists sin_juego    boolean not null default false;
 update public.pos_orders set channel = 'yummy' where kind = 'delivery' and channel = 'propio' and label ilike '%yummy%';
 create unique index if not exists pos_orders_one_open_per_table on public.pos_orders (table_id)
   where status = 'abierta' and table_id is not null;
@@ -174,9 +176,16 @@ alter table public.pos_payments alter column order_id drop not null;
 alter table public.pos_payments add column if not exists tab_employee_id bigint references public.employees(id) on delete set null;
 alter table public.pos_payments add column if not exists is_tip boolean not null default false;   -- propina (no cuenta para la cuenta del pedido)
 alter table public.pos_payments drop constraint if exists pos_payments_method_check;
+-- Punto jurídico y punto natural (Edgar, 12/12): uno por cada punto de venta, cada uno con su cierre de lote. Punto débito y
+-- crédito quedan para lo ya cobrado.
 alter table public.pos_payments add constraint pos_payments_method_check check (method in ('efectivo_usd', 'zelle', 'binance', 'paypal',
-  'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'cuenta', 'yummy'));
+  'efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito', 'cuenta', 'yummy'));
 alter table public.employees add column if not exists pos_can_charge boolean not null default false; -- puede cobrar, descontar, anular y manejar caja
+-- Rol fijo en el juego (Edgar, 12/12; Gestión › Equipo): 'maid' (misiones de maid), 'caja' (misiones de caja) o 'ninguno'
+-- (sin misiones ni juego). Vacío = como antes: lo dice el cargo (mis_juega y mis_grupo, misiones.sql).
+alter table public.employees add column if not exists rol_juego text;
+alter table public.employees drop constraint if exists employees_rol_juego_check;
+alter table public.employees add constraint employees_rol_juego_check check (rol_juego in ('maid', 'caja', 'ninguno'));
 
 -- Pagos recibidos que el puente lee de Binance / PayPal (y luego Banesco) para verificar los cobros.
 create table if not exists public.pos_incoming (
@@ -512,6 +521,7 @@ language sql immutable set search_path = public as $$ select x is not null and a
 create or replace function public.pos_order_label(p_order bigint) returns text
 language sql stable security definer set search_path = public as $$
   select case when o.kind = 'mesa' then coalesce(t.area || ' ' || t.number, 'Mesa')
+              when o.kind = 'delivery' and o.channel = 'yummy' and o.label ~ '^[0-9]+$' then 'Yummy ' || o.label   -- 12/12: se numera solo
               when o.kind = 'delivery' then case when o.channel = 'yummy' then 'Yummy' else 'Delivery' end || case when o.label <> '' then ': ' || o.label else '' end
               else 'Para llevar' || case when o.label <> '' then ': ' || o.label else '' end end
   from public.pos_orders o left join public.pos_tables t on t.id = o.table_id where o.id = p_order
@@ -706,7 +716,8 @@ begin
   ok := r = 'ok';
   insert into public.pos_log (employee_id, action) values (p_emp, case when ok then 'entrada' else 'pin_fallido' end);
   return case when ok then jsonb_build_object('ok', true, 'name', public.pos_emp_name(p_emp),
-                                              'can_charge', (select pos_can_charge from public.employees where id = p_emp))
+                                              'can_charge', (select pos_can_charge from public.employees where id = p_emp),
+                                              'es_caja', public.pos_rol_caja(p_emp))
               else jsonb_build_object('ok', false, 'error', 'PIN incorrecto') end;
 end $$;
 
@@ -740,7 +751,8 @@ begin
   end if;
   if coalesce(p_entrar, true) then insert into public.pos_log (employee_id, action) values (ids[1], 'entrada'); end if;
   return jsonb_build_object('ok', true, 'id', ids[1], 'name', public.pos_emp_name(ids[1]),
-                            'can_charge', (select pos_can_charge from public.employees where id = ids[1]));
+                            'can_charge', (select pos_can_charge from public.employees where id = ids[1]),
+                            'es_caja', public.pos_rol_caja(ids[1]));   -- rol Caja (12/12): sus mesas pasadas no dan botín
 end $$;
 
 -- ---------------------------------------------------------------- Quién está tomando el pedido
@@ -818,6 +830,7 @@ begin
     'orders', (select coalesce(jsonb_agg(jsonb_build_object(
                  'id', o.id, 'kind', o.kind, 'table_id', o.table_id,
                  'label', case when o.kind = 'mesa' then coalesce((select t.area || ' ' || t.number from public.pos_tables t where t.id = o.table_id), 'Mesa')
+                               when o.kind = 'delivery' and o.channel = 'yummy' and o.label ~ '^[0-9]+$' then 'Yummy ' || o.label
                                when o.kind = 'delivery' then case when o.channel = 'yummy' then 'Yummy' else 'Delivery' end || case when o.label <> '' then ': ' || o.label else '' end
                                else 'Para llevar' || case when o.label <> '' then ': ' || o.label else '' end end,
                  'day_number', o.day_number, 'opened_at', o.opened_at,
@@ -897,7 +910,7 @@ begin
                 'qty', i.qty, 'unit_price', i.unit_price, 'promo', i.promo, 'status', i.status, 'void_reason', i.void_reason,
                 'canje', i.canje is not null, 'extra_de', i.extra_de, 'by', public.pos_emp_name(i.created_by)) order by i.id), '[]'::jsonb)
               from public.pos_items i where i.order_id = o.id),
-    'split', o.split, 'channel', o.channel,
+    'split', o.split, 'channel', o.channel, 'sin_datos', o.sin_datos, 'sin_juego', o.sin_juego,
     'split_totals', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from public.pos_split(o.id) x),
     'payments', (select coalesce(jsonb_agg(jsonb_build_object('method', p.method, 'currency', p.currency, 'amount', p.amount,
                    'amount_ref', p.amount_ref, 'reference', p.reference, 'person', p.person) order by p.id), '[]'::jsonb)
@@ -1346,6 +1359,12 @@ end $$;
 
 -- Pasar la mesa a otra mesera (Edgar, 3/12): toda la mesa cuenta para quien la abrió, así que si una la abrió para otra,
 -- se pasa. Puede hacerlo quien la tiene o quien cobra; solo con la mesa abierta y a alguien activo con PIN.
+-- ¿Es de Caja? El rol fijo de Gestión (Edgar, 12/12) o, sin rol, el cargo (como mis_grupo en misiones.sql)
+create or replace function public.pos_rol_caja(p_emp bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select coalesce(e.rol_juego = 'caja', coalesce(e.job_title, '') ~* '^\s*caj') from public.employees e where e.id = p_emp), false) $$;
+revoke execute on function public.pos_rol_caja(bigint) from anon, public, authenticated;
+
 create or replace function public.pos_pasar_mesa(p_emp bigint, p_pin text, p_order bigint, p_a bigint)
 returns void language plpgsql security definer set search_path = public as $$
 declare o record;
@@ -1360,10 +1379,24 @@ begin
     raise exception 'Esa persona no está en el personal de sala';
   end if;
   if o.opened_by = p_a then return; end if;
-  update public.pos_orders set opened_by = p_a where id = p_order;
+  -- La pasa alguien de Caja (Edgar, 12/12): sigue contando en las ventas de quien la recibe, pero no da botín ni misiones
+  update public.pos_orders set opened_by = p_a, sin_juego = sin_juego or public.pos_rol_caja(p_emp) where id = p_order;
   insert into public.pos_log (employee_id, action, order_id, detail)
   values (p_emp, 'pasar_mesa', p_order, jsonb_build_object('de', public.pos_emp_name(o.opened_by), 'a', public.pos_emp_name(p_a),
-                                                           'de_id', o.opened_by, 'a_id', p_a));
+                                                           'de_id', o.opened_by, 'a_id', p_a, 'sin_juego', public.pos_rol_caja(p_emp)));
+end $$;
+
+-- Feria (Edgar, 12/12): al abrir el pedido se piden teléfono y nombre; si el cliente no quiere darlos, queda el motivo
+-- (como al cobrar, K9) y al cobrar ya no se vuelven a pedir.
+create or replace function public.pos_sin_datos(p_emp bigint, p_pin text, p_order bigint, p_motivo text)
+returns void language plpgsql security definer set search_path = public as $$
+declare m text := left(trim(coalesce(p_motivo, '')), 120);
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if length(m) < 3 then raise exception 'Escribe por qué no da sus datos'; end if;
+  update public.pos_orders set sin_datos = m where id = p_order and status = 'abierta' and customer_id is null;
+  if not found then raise exception 'Ese pedido ya no está abierto o ya tiene cliente'; end if;
+  insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'abrir_sin_datos', p_order, jsonb_build_object('motivo', m));
 end $$;
 -- Para saber rápido qué mesas se pasaron (los logros de «mesas de compañeras» no cuentan las que fueron suyas)
 create index if not exists pos_log_pasar on public.pos_log (order_id) where action = 'pasar_mesa';
@@ -1616,7 +1649,8 @@ begin
                                                                                   device_id text) loop
     if p.amount is null or round(p.amount, 2) <= 0 then continue; end if;
     if not public.pos_num_ok(p.amount) then raise exception 'Monto no válido'; end if;
-    if coalesce(p.method, '') not in ('efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'cuenta', 'yummy') then
+    if coalesce(p.method, '') not in ('efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural',
+                                      'punto_debito', 'punto_credito', 'cuenta', 'yummy') then
       raise exception 'Método de pago no válido: %', coalesce(nullif(p.method, ''), 'vacío');
     end if;
     if p.method = 'cuenta' and coalesce(p.tip, false) then raise exception 'La propina no puede ir a cuenta'; end if;
@@ -1745,7 +1779,8 @@ begin
   -- Recibo: el shiba arriba (como la precuenta) y el QR de opinión abajo; la comanda de cocina no lleva el shiba
   perform public.pos_print('caja', E'@logo\n' || public.pos_bill_text(p_order, 'RECIBO - no es factura fiscal') || E'\n=\n' ||
     coalesce((select string_agg(public.pos_line(case when p2.person is not null then 'P' || p2.person || ' ' else '' end || case when p2.is_tip then 'Propina ' else '' end || case p2.method when 'efectivo_usd' then 'Efectivo $' when 'efectivo_bs' then 'Efectivo Bs'
-               when 'pago_movil' then 'Pago movil' when 'punto_debito' then 'Punto debito' when 'punto_credito' then 'Punto credito'
+               when 'pago_movil' then 'Pago movil' when 'punto_juridico' then 'Punto juridico' when 'punto_natural' then 'Punto natural'
+               when 'punto_debito' then 'Punto debito' when 'punto_credito' then 'Punto credito'
                else initcap(p2.method) end || case when p2.reference = 'vuelto' then ' (vuelto)' else '' end,
              case when p2.currency = 'BS' then 'Bs ' else 'Ref ' end || public.pos_money(p2.amount)), E'\n' order by p2.id)
      from public.pos_payments p2 where p2.order_id = p_order and p2.reference <> 'vuelto>propina'), public.pos_line('Sin pago', 'Ref 0,00')) || public.opinion_qr(p_order));
@@ -1795,7 +1830,7 @@ begin
   if p_rate is not null and rt is distinct from round(p_rate, 4)
      and (coalesce(p_change_currency, '') in ('BS', 'MIX', 'MOVIL')
           or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_payments) = 'array' then p_payments else '[]'::jsonb end) x
-                     where x ->> 'method' in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito'))) then
+                     where x ->> 'method' in ('efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito'))) then
     raise exception 'La cuenta cambió: revísala (la tasa ahora es % Bs por €)', coalesce(replace(trim_scale(rt)::text, '.', ','), 'ninguna');
   end if;
   r := public.pos_pay_core(p_emp, p_order, p_payments, p_change_currency, p_partial, now(), false);
@@ -2117,7 +2152,8 @@ begin
   select p_date,
     coalesce(sum(t.subtotal - t.discount + t.delivery), 0), coalesce(sum(t.service), 0),
     coalesce((select jsonb_object_agg(k, v) from (
-      select case p.method when 'punto_debito' then 'debito' when 'punto_credito' then 'credito' when 'pago_movil' then 'pago_movil'
+      select case p.method when 'punto_juridico' then 'juridico' when 'punto_natural' then 'natural'
+                           when 'punto_debito' then 'debito' when 'punto_credito' then 'credito' when 'pago_movil' then 'pago_movil'
                            when 'efectivo_usd' then 'efectivo' when 'efectivo_bs' then 'efectivo' when 'yummy' then 'yummy' else 'otros' end k, round(sum(p.amount_ref), 2) v
       from public.pos_payments p join public.pos_orders o2 on o2.id = p.order_id
       where o2.status = 'cobrada' and o2.closed_at >= t0 and o2.closed_at < t1 group by 1) m), '{}'::jsonb),
@@ -2330,7 +2366,8 @@ create or replace function public.pos_cash_close(p_emp bigint, p_pin text, p_cou
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare s record; sm jsonb; exp jsonb; body text; d date; k text; rcp text; d1 date; d2 date; falta text[];
   names jsonb := '{"efectivo_usd":"Efectivo $","zelle":"Zelle","binance":"Binance","paypal":"PayPal","efectivo_bs":"Efectivo Bs",
-                   "pago_movil":"Pago movil","punto_debito":"Punto debito","punto_credito":"Punto credito","cuenta":"A cuenta","yummy":"Yummy (por cobrar)"}';
+                   "pago_movil":"Pago movil","punto_juridico":"Punto juridico","punto_natural":"Punto natural",
+                   "punto_debito":"Punto debito","punto_credito":"Punto credito","cuenta":"A cuenta","yummy":"Yummy (por cobrar)"}';
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   select * into s from public.pos_sessions where status = 'abierta' for update;
@@ -2344,7 +2381,9 @@ begin
     raise exception 'El conteo tiene un monto que no es válido';
   end if;
   select array_agg(n order by o) into falta
-  from (values (1, 'efectivo_usd', 'Efectivo $'), (2, 'efectivo_bs', 'Efectivo Bs'), (3, 'punto_debito', 'Punto débito'), (4, 'pago_movil', 'Pago móvil')) m(o, k, n)
+  -- (12/12: el lote de cada punto, jurídico y natural, por separado)
+  from (values (1, 'efectivo_usd', 'Efectivo $'), (2, 'efectivo_bs', 'Efectivo Bs'), (3, 'punto_juridico', 'Punto jurídico'), (4, 'punto_natural', 'Punto natural'),
+               (5, 'pago_movil', 'Pago móvil')) m(o, k, n)
   where jsonb_typeof(coalesce(p_counted, '{}'::jsonb) -> m.k) is distinct from 'number';
   if falta is not null then
     raise exception 'Para cerrar falta contar: %. Escribe lo contado en cada uno (0 si no hay nada)',
@@ -2373,9 +2412,9 @@ begin
     public.pos_line('Delivery', 'Ref ' || public.pos_money((sm ->> 'delivery')::numeric)) || E'\n' ||
     case when coalesce((sm ->> 'sin_datos')::int, 0) > 0 then public.pos_line('Sin datos del cliente', sm ->> 'sin_datos') || E'\n' else '' end || '=' || E'\n' ||
     public.pos_line('Metodo', 'Esperado / Contado') || E'\n';
-  foreach k in array array['efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal'] loop
+  foreach k in array array['efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal'] loop
     if coalesce((exp ->> k)::numeric, 0) = 0 and not (coalesce(p_counted, '{}'::jsonb) ? k) then continue; end if;
-    body := body || public.pos_line(names ->> k || case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then ' (Bs)' else ' ($)' end,
+    body := body || public.pos_line(names ->> k || case when k in ('efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito') then ' (Bs)' else ' ($)' end,
       public.pos_money((exp ->> k)::numeric) || ' / ' || case when p_counted ? k then public.pos_money((p_counted ->> k)::numeric) else 'sin contar' end) ||
       case when p_counted ? k and abs((p_counted ->> k)::numeric - (exp ->> k)::numeric) >= 0.01
            then E'\n' || public.pos_line('  Diferencia', public.pos_money((p_counted ->> k)::numeric - (exp ->> k)::numeric)) else '' end || E'\n';
@@ -2423,11 +2462,12 @@ end $$;
 create or replace function public.pos_cierre_difs(p_session bigint)
 returns table (metodo text, orden int, bs boolean, dif numeric, ref numeric)
 language sql stable security definer set search_path = public as $$
-  select k, coalesce(array_position(array['efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito', 'zelle', 'binance', 'paypal'], k), 99),
-         k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito'),
+  select k, coalesce(array_position(array['efectivo_usd', 'efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito',
+                                          'zelle', 'binance', 'paypal'], k), 99),
+         k in ('efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito'),
          (s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0),
          ((s.counted ->> k)::numeric - coalesce((s.expected ->> k)::numeric, 0))
-           / case when k in ('efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then nullif(r.rt, 0) else 1 end
+           / case when k in ('efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural', 'punto_debito', 'punto_credito') then nullif(r.rt, 0) else 1 end
   from public.pos_sessions s
   cross join lateral (select coalesce((select x.eur from public.pos_rates x where x.rate_date <= (coalesce(s.closed_at, now()) at time zone 'America/Caracas')::date
                                        order by x.rate_date desc limit 1), public.pos_rate()) rt) r
@@ -2628,7 +2668,8 @@ begin
   for p in select * from jsonb_to_recordset(coalesce(p_payments, '[]'::jsonb)) as x(method text, amount numeric, reference text) loop
     if p.amount is null or round(p.amount, 2) <= 0 or p.method = 'cuenta' then continue; end if;
     if not public.pos_num_ok(p.amount) then raise exception 'Monto no válido'; end if;
-    if coalesce(p.method, '') not in ('efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito') then
+    if coalesce(p.method, '') not in ('efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural',
+                                      'punto_debito', 'punto_credito') then
       raise exception 'Método de pago no válido: %', coalesce(nullif(p.method, ''), 'vacío');
     end if;
     cur := case when p.method in ('efectivo_usd', 'zelle', 'binance', 'paypal') then 'REF' else 'BS' end;
@@ -2662,7 +2703,8 @@ begin
   sm := public.pos_cash_summary_core(s.id);
   select jsonb_object_agg(m, round(coalesce((sm -> 'methods' -> m ->> 'amount')::numeric, 0)
            + case m when 'efectivo_usd' then s.opening_usd when 'efectivo_bs' then s.opening_bs else 0 end, 2))
-    into exp from unnest(array['efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_debito', 'punto_credito']) m;
+    into exp from unnest(array['efectivo_usd', 'zelle', 'binance', 'paypal', 'efectivo_bs', 'pago_movil', 'punto_juridico', 'punto_natural',
+                               'punto_debito', 'punto_credito']) m;
   r := public.pos_session_report(s.id);
   return jsonb_set(r, '{session}', (r -> 'session') || jsonb_build_object('expected', exp,
          'counted', (coalesce(p_counted, '{}'::jsonb) - '_inv') || jsonb_build_object('_inv', public.pos_inv_close(p_counted -> '_inv', '', false)),
@@ -2759,16 +2801,37 @@ end $$;
 
 -- ---------------------------------------------------------------- Delivery
 drop function if exists public.pos_open_delivery(bigint, text, text, text, text, numeric);
+-- El número de Yummy que sigue en el turno (Edgar, 12/12: «Yummy 1, 2, 3…»; cada día empieza en 1). Quien lo llama toma
+-- antes el candado 'pos_yummy' (dos cajas a la vez no sacan el mismo número). p_dia: el día del turno (lo hecho sin internet
+-- sube con el de su día); vacío = hoy.
+drop function if exists public.pos_yummy_siguiente();   -- (la primera versión, sin el día)
+create or replace function public.pos_yummy_siguiente(p_dia date default null) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce(max(o.label::int), 0) + 1 from public.pos_orders o
+  where o.kind = 'delivery' and o.channel = 'yummy' and o.label ~ '^[0-9]{1,6}$'
+    and o.opened_at >= public.pos_turno_desde(coalesce(p_dia, public.pos_dia_turno(now())))
+    and o.opened_at < public.pos_turno_desde(coalesce(p_dia, public.pos_dia_turno(now())) + 1) $$;
+revoke execute on function public.pos_yummy_siguiente(date) from anon, public, authenticated;
+
 create or replace function public.pos_open_delivery(p_emp bigint, p_pin text, p_name text, p_phone text default '', p_address text default '', p_fee numeric default 0, p_channel text default 'propio')
 returns bigint language plpgsql security definer set search_path = public as $$
 declare oid bigint;
 begin
   perform public.pos_auth(p_emp, p_pin);
+  if p_channel = 'yummy' then
+    -- Yummy (Edgar, 12/12): no se anotan datos del cliente (eso es solo para el delivery propio); se numera solo
+    perform pg_advisory_xact_lock(hashtext('pos_yummy'));
+    insert into public.pos_orders (kind, label, phone, address, delivery_fee, service_pct, opened_by, day_number, channel)
+    values ('delivery', public.pos_yummy_siguiente()::text, '', '', 0, 0, p_emp, public.pos_next_number(), 'yummy')
+    returning id into oid;
+    insert into public.pos_log (employee_id, action, order_id) values (p_emp, 'abrir', oid);
+    return oid;
+  end if;
   if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Escribe el nombre del cliente'; end if;
   if p_fee is not null and not public.pos_num_ok(p_fee, 10000) then raise exception 'Tarifa de delivery no válida'; end if;
   insert into public.pos_orders (kind, label, phone, address, delivery_fee, service_pct, opened_by, day_number, channel)
   values ('delivery', left(trim(p_name), 40), left(trim(coalesce(p_phone, '')), 30), left(trim(coalesce(p_address, '')), 200), greatest(coalesce(p_fee, 0), 0), 0, p_emp, public.pos_next_number(),
-          case when p_channel = 'yummy' then 'yummy' else 'propio' end)
+          'propio')
   returning id into oid;
   insert into public.pos_log (employee_id, action, order_id) values (p_emp, 'abrir', oid);
   return oid;
@@ -2794,6 +2857,16 @@ begin
     insert into public.pos_log (employee_id, action, order_id, detail)
     values (p_emp, 'cambiar_delivery', p_order, jsonb_build_object('tarifa_antes', o.delivery_fee, 'tarifa', fee, 'canal_antes', o.channel, 'canal', chan));
   end if;
+  if chan = 'yummy' then
+    -- Yummy (12/12): sin datos del cliente ni costo de delivery; conserva su número o toma el que sigue
+    if o.channel <> 'yummy' or o.label !~ '^[0-9]+$' then
+      perform pg_advisory_xact_lock(hashtext('pos_yummy'));
+      update public.pos_orders set label = public.pos_yummy_siguiente()::text where id = p_order;
+    end if;
+    update public.pos_orders set phone = '', address = '', delivery_fee = 0, channel = 'yummy' where id = p_order;
+    return;
+  end if;
+  if length(trim(coalesce(p_name, case when o.channel = 'yummy' then '' else o.label end))) < 2 then raise exception 'Escribe el nombre del cliente'; end if;
   update public.pos_orders set label = left(trim(coalesce(p_name, label)), 40), phone = left(trim(coalesce(p_phone, '')), 30),
     address = left(trim(coalesce(p_address, '')), 200), delivery_fee = fee, channel = chan
   where id = p_order;
@@ -3496,7 +3569,7 @@ begin
     'pos_print(text, text)', 'pos_next_number()', 'pos_staff()', 'pos_check_pin(bigint, text)', 'pos_pin_login(text, boolean)', 'pos_state()', 'pos_order(bigint)',
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
     'pos_enviar(bigint, text, bigint, jsonb)', 'pos_item_edit(bigint, text, bigint, numeric, text)',
-    'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)', 'pos_pasar_mesa(bigint, text, bigint, bigint)',
+    'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)', 'pos_pasar_mesa(bigint, text, bigint, bigint)', 'pos_sin_datos(bigint, text, bigint, text)',
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',

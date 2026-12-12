@@ -151,7 +151,7 @@ function tryPinAhora() {
   }).catch(fail);
 }
 function entrar(emp, pin, r) {
-  U = { id: emp.id, name: r.name || emp.name, pin: pin, charge: !!r.can_charge };
+  U = { id: emp.id, name: r.name || emp.name, pin: pin, charge: !!r.can_charge, caja: !!r.es_caja };
   document.body.classList.toggle("nocharge", !U.charge);
   show("pin", false); show("btnSon", sonVisible()); show("btnCaja", true); show("btnUser", true); $("btnUser").innerHTML = avatar(U.name, U.id) + '<span class="quien">' + esc(U.name) + '</span><span class="salir muted">· Salir</span>';
   touch(); keepAwake(); syncFull(); goTables(); showAnnouncements({ id: U.id, pin: U.pin }); loadTopDishes(); loadNotas(); loadPromos(); loadMeta(); waStart();

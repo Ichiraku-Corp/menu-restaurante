@@ -910,7 +910,8 @@ function drpListaAbre(orderId) {
       '<p class="dbt-sub">' + esc(shibuS(Number(l.puntos) || 0, "punto", "puntos") + (Number(l.extra) ? " y " + drpPct(l.extra) + " de tus objetos" : "")) + "</p>" +
       (platos ? '<ul class="dbt-platos">' + platos + "</ul>" : '<p class="dbt-vacio">Todavía no hay platos que sumen puntos.</p>') +
       (extras ? '<div class="dbt-extras">' + extras + "</div>" : "") +
-      (l.no_cuenta ? '<p class="dbt-no">Los pedidos de Yummy y los premios de la tienda no dan botín.</p>' : "") +
+      (l.no_cuenta ? '<p class="dbt-no">' + (l.pasada_caja ? "Esta mesa te la pasó la caja: cuenta en tus ventas, pero no da botín ni misiones."
+                                                            : "Los pedidos de Yummy y los premios de la tienda no dan botín.") + "</p>" : "") +
       (h ? '<p class="dbt-hecha">Ya se cobró: tenía ' + esc(drpPct(h.chance)) + " y " + (h.cartas > 0 ? "soltó " + esc(shibuS(h.cartas, "carta", "cartas")) : "no soltó nada") + ".</p>" : "") +
       "</div>" +
       '<h3 class="dbt-h">Lo que sale en cada botín</h3>' +

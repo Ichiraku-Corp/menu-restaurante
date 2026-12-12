@@ -17,6 +17,14 @@ const srv = http.createServer((q, r) => {
 });
 let fallos = 0;
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
+// Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+async function feriaCliente(pg, tel, nombre) {
+  if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
+  await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
+  if (await pg.isVisible("#cName")) await pg.fill("#cName", nombre || "Cliente Feria");
+  await pg.click("#cOk"); await pg.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await pg.waitForTimeout(150);
+  return true;
+}
 const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
 const FALSO_POS = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8");
 const FALSO_GES = "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "gestion-falso.js"), "utf8");
@@ -131,7 +139,7 @@ function sembrarMesas() {
     });
     // ---------------------------------------------------------------- d2: el pedido entero a la vista mientras se toma
     await paso("d2", async () => {
-      await m.click('#areaBody [data-table] .num:text-is("2")'); await m.waitForSelector("#orderView:not(.hidden)"); await m.waitForTimeout(300);
+      await m.click('#areaBody [data-table] .num:text-is("2")'); await m.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(m); await m.waitForTimeout(300);
       const toca = async (cat, plato) => { await m.click(`#cats button:has-text("${cat}")`); await m.click(`#dishes button:has-text("${plato}")`); await m.waitForTimeout(150); };
       await toca("Entradas", "Gyozas");
       await toca("Ramen", "Tonkotsu"); await m.click('#dishVariants button:has-text("Gr")'); await m.click("#dishAdd");
@@ -173,7 +181,7 @@ function sembrarMesas() {
         const der = ["btnCaja", "btnUser"].map((id) => document.getElementById(id)).filter((b) => b && b.offsetParent).every((b) => b.getBoundingClientRect().left >= r.right);
         return { t: Math.round(r.top), b: Math.round(r.bottom), hb: Math.round(h.bottom), der, rn: document.body.classList.contains("rn-on") }; });
       ok(barra.t === 0 && barra.b <= barra.hb + 1 && barra.der && !barra.rn, "d7: el aviso va arriba, sobre la barra de arriba, sin tapar sus botones ni mover la pantalla (" + JSON.stringify(barra) + ")");
-      await m.click('#areaBody [data-table] .num:text-is("4")'); await m.waitForSelector("#orderView:not(.hidden)"); await m.waitForTimeout(300);
+      await m.click('#areaBody [data-table] .num:text-is("4")'); await m.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(m); await m.waitForTimeout(300);
       const tapa = await m.evaluate(() => { const n = document.getElementById("readyNote"); if (!n.classList.contains("show")) return "sin aviso";
         const a = n.getBoundingClientRect(); return ["send", "precuenta", "pay", "moreBtn", "back", "served"].filter((id) => { const e = document.getElementById(id); if (!e || !e.offsetParent) return false;
           const r = e.getBoundingClientRect(); return r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; }).join(",") || "nada"; });
@@ -210,7 +218,7 @@ function sembrarMesas() {
       ok(/Meta de hoy · 71 %/.test(await c.textContent("#summary .s.meta")), "d1: la meta del día sigue en la franja");
     });
     await paso("d4", async () => {
-      await c.click('#areaBody [data-table] .num:text-is("3")'); await c.waitForSelector("#orderView:not(.hidden)");
+      await c.click('#areaBody [data-table] .num:text-is("3")'); await c.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(c);
       await c.click("#pay"); await c.waitForTimeout(300);
       if (await vis(c, "#cliDlg")) { await c.fill("#cQ", "04141234567"); await c.waitForSelector("#cName:visible, #cFicha:visible"); if (await vis(c, "#cName")) await c.fill("#cName", "Nami Sol"); await c.click("#cOk"); }
       await c.waitForSelector("#payDlg[open]"); await c.waitForTimeout(300);
@@ -220,7 +228,7 @@ function sembrarMesas() {
           while (n && n !== d) { const s = getComputedStyle(n); if (/(auto|scroll|hidden)/.test(s.overflowY)) { const z = n.getBoundingClientRect(); if (r.top < z.top - 1 || r.bottom > z.bottom + 1) ok = false; } n = n.parentElement; } return ok; };
         const q = (s) => document.querySelector(s);
         return { ancho: Math.round(dr.width), izq: Math.round(q(".pay-izq").getBoundingClientRect().left), der: Math.round(q(".pay-der").getBoundingClientRect().left),
-          faltan: [["total", "#payTotal"], ["métodos", '#payMethods [data-m="punto_debito"]'], ["pago", "#payLines .pay"], ["vuelto", "#payRest"], ["cómo dar el vuelto", '#changeCur [data-cur="MIX"]'], ["confirmar", "#payOk"]]
+          faltan: [["total", "#payTotal"], ["métodos", '#payMethods [data-m="punto_juridico"]'], ["pago", "#payLines .pay"], ["vuelto", "#payRest"], ["cómo dar el vuelto", '#changeCur [data-cur="MIX"]'], ["confirmar", "#payOk"]]
             .filter((x) => !ve(q(x[1]))).map((x) => x[0]) }; });
       ok(v.ancho >= 900 && v.der > v.izq + 400, "d4: el cobro es una ventana ancha en dos columnas (" + v.ancho + " px)");
       ok(!v.faltan.length, "d4: con un billete puesto se ven a la vez el total, los métodos, el pago, el vuelto, cómo darlo y «Confirmar cobro»" + (v.faltan.length ? " (no se ven: " + v.faltan.join(", ") + ")" : ""));
@@ -265,7 +273,7 @@ function sembrarMesas() {
         return r.bottom >= q.top - 1 && arriba && numero && Math.round(r.width) === innerWidth ? "pegada" : JSON.stringify({ aviso: Math.round(r.bottom), barra: Math.round(q.top), arriba, numero }); }, id);
       const alto = await t.evaluate(() => Math.round(document.getElementById("bottomNav").getBoundingClientRect().height));
       ok((await pegada("bottomNav")) === "pegada" && alto <= 80, "d7: en el teléfono el aviso va justo encima de la barra de abajo, de una línea, sin tapar el número de «Por cobrar» (" + alto + " px)");
-      await t.click('#areaBody [data-table] .num:text-is("1")'); await t.waitForSelector("#orderView:not(.hidden)"); await t.waitForTimeout(300);
+      await t.click('#areaBody [data-table] .num:text-is("1")'); await t.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(t); await t.waitForTimeout(300);
       const enPedido = await pegada("orderBar");
       ok(enPedido === "pegada", "d7: dentro del pedido, el aviso va justo encima de la barra del pedido (" + enPedido + ")");
       await t.click("#back"); await t.waitForTimeout(300);

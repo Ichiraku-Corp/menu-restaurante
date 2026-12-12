@@ -335,7 +335,8 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet
 select public.pos_kitchen_ready(:'it7'::bigint[]) \g /dev/null
 select x as ent7 from jsonb_array_elements(public.pos_state() -> 'entregar') x where (x ->> 'id')::bigint = :od7 \gset
 reset role;
-select prueba.ok(:'ent7'::jsonb ->> 'kind' = 'delivery' and :'ent7'::jsonb ->> 'label' = 'Yummy: Kai',
+-- (desde el 12/12 un Yummy no guarda el nombre del cliente: se numera solo, «Yummy N»)
+select prueba.ok(:'ent7'::jsonb ->> 'kind' = 'delivery' and :'ent7'::jsonb ->> 'label' ~ '^Yummy [0-9]+$',
   'S7: el delivery de Yummy ya cobrado sale en la lista de listos de la caja cuando cocina lo marca listo (antes solo para llevar)');
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);

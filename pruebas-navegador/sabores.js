@@ -12,6 +12,14 @@ const srv = http.createServer((q, r) => {
 });
 let fallos = 0;
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
+// Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+async function feriaCliente(pg, tel, nombre) {
+  if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
+  await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
+  if (await pg.isVisible("#cName")) await pg.fill("#cName", nombre || "Cliente Feria");
+  await pg.click("#cOk"); await pg.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await pg.waitForTimeout(150);
+  return true;
+}
 
 (async () => {
   await new Promise((r) => srv.listen(8977, r));
@@ -79,7 +87,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     await p.click("#listClose"); await p.keyboard.press("Escape").catch(() => {}); await p.waitForTimeout(200);
     // La tablet: al anotar Milk Tea, los sabores que no hay salen tachados y no se eligen
     if (await p.isVisible("#cashDlg[open]")) await p.keyboard.press("Escape");
-    await p.click('#areas [data-area="Feria"]'); await p.click('#areaBody [data-table] .num:text-is("3")'); await p.waitForSelector("#orderView:not(.hidden)");
+    await p.click('#areas [data-area="Feria"]'); await p.click('#areaBody [data-table] .num:text-is("3")'); await p.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(p);
     const cat = await S(() => { const d = MENU.dishes.find((x) => x.id === 32); return (MENU.cats.find((c) => c.id === d.category_id) || {}).name; });
     await p.click('#cats button:has-text("' + cat + '")'); await p.waitForTimeout(200);
     await p.click('#dishes [data-dish="32"]'); await p.waitForSelector("#dishDlg[open]");

@@ -269,7 +269,17 @@ async function navegador() {
     const S = (fn, arg) => page.evaluate(fn, arg);
     const pin = async (code) => { for (const k of code) await page.click(`#pad [data-k="${k}"]`); };
     const entrar = async (code) => { await pin(code); await page.waitForSelector("#tablesView:not(.hidden)", { timeout: 8000 }); await page.waitForTimeout(400); if (await page.isVisible("#annDlg")) await page.keyboard.press("Escape"); };
-    const mesa = async (n, area) => { await page.click(`#areas [data-area="${area || "Feria"}"]`); await page.click(`#areaBody [data-table] .num:text-is("${n}")`); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300); };
+    const mesa = async (n, area) => {
+      await page.click(`#areas [data-area="${area || "Feria"}"]`);
+      // Feria (12/12): al abrir una mesa libre con internet se piden teléfono y nombre del cliente
+      const pide = await page.evaluate((a) => { const tb = ST.tables.find((x) => x.area === a.area && x.number === a.n);
+        return a.area === "Feria" && !!tb && !ST.orders.some((o) => o.table_id === tb.id) && !SR.on; }, { n: Number(n), area: area || "Feria" });
+      await page.click(`#areaBody [data-table] .num:text-is("${n}")`); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300);
+      if (pide && await page.waitForSelector("#cliDlg[open]", { timeout: 3000 }).catch(() => null)) {
+        await page.fill("#cQ", "04140001122"); await page.waitForSelector("#cName:visible, #cFicha:visible");
+        if (await page.isVisible("#cName")) await page.fill("#cName", "Cliente Feria");
+        await page.click("#cOk"); await page.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await page.waitForTimeout(150);
+      } };
     const plato = async (cat, nombre) => { await page.click(`#cats button:has-text("${cat}")`); await page.click(`#dishes button:has-text("${nombre}")`); };
     // Se cae el internet: la tablet se da cuenta con la próxima consulta del mapa (cada 5 s) y sigue por la laptop
     const sinInternet = async () => {

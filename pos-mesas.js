@@ -369,6 +369,12 @@ $("areaBody").addEventListener("click", function (e) {
   else if (b.dataset.table) {
     var t = tableById(Number(b.dataset.table)), o = ST.orders.find(function (x) { return x.table_id === t.id; });
     if (o) openOrder(o.id);
-    else rpc("pos_open", { p_table: t.id }).then(openOrder).catch(fail);
+    // Feria (Edgar, 12/12): al abrir se piden teléfono y nombre del cliente (o «sin datos» con el motivo)
+    else rpc("pos_open", { p_table: t.id }).then(function (id) {
+      // (sin internet no se piden: no se pueden guardar, como al cobrar)
+      return openOrder(id).then(function () {
+        if (t.area === "Feria" && cur.order === id && cur.data && !cur.data.client && !(typeof SR !== "undefined" && SR.on)) clientForm("feria");
+      });
+    }).catch(fail);
   }
 });

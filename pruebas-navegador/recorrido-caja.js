@@ -17,6 +17,14 @@ const server = http.createServer((req, res) => {
 
 let fallos = 0;
 function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; console.log("FALLÓ: " + msg); } }
+// Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+async function feriaCliente(pg, tel, nombre) {
+  if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
+  await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
+  if (await pg.isVisible("#cName")) await pg.fill("#cName", nombre || "Cliente Feria");
+  await pg.click("#cOk"); await pg.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await pg.waitForTimeout(150);
+  return true;
+}
 
 (async () => {
   await new Promise((r) => server.listen(8799, r));
@@ -90,7 +98,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
       "al tocar «Entregado» queda entregado y sale de la lista (y de la pantalla de pedidos listos)");
 
     // Mesa: plato con nota, enviar, cobrar en efectivo
-    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("3")'); await page.waitForSelector("#orderView:not(.hidden)");
+    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("3")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     ok(await page.locator('#cats [data-cat="top"].on').count() === 1 && /Gyozas/.test(await page.textContent("#dishes")), "la carta abre en «Lo más pedido»");
     ok(!(await page.isVisible("#cancel")) && !(await page.isVisible("#discount")), "anular y descuento quedan plegados en «Más opciones»");
     await page.click("#moreBtn");
@@ -167,12 +175,12 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     const t3 = (await page.locator('#areaBody [data-table]:has(.num:text-is("3"))').textContent()).replace(/\s+/g, " ");
     ok(/cuenta hace 7 min/.test(t3) && /esperando/.test(t3) && /Mesas esperando[\s\S]*pidió la cuenta hace 7 min/.test(await page.textContent("#banners")),
       "la mesa que pidió la cuenta hace 7 min lo dice y se avisa arriba (" + t3 + ")");
-    await page.click('#areaBody [data-table] .num:text-is("3")'); await page.waitForSelector("#orderView:not(.hidden)");
+    await page.click('#areaBody [data-table] .num:text-is("3")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     await page.click("#pay"); await page.waitForTimeout(200);
     if (await page.isVisible("#cliDlg")) { await page.fill("#cQ", "04241234567"); await page.waitForSelector("#cName:visible, #cFicha:visible"); if (await page.isVisible("#cName")) await page.fill("#cName", "Cliente Caja"); await page.click("#cOk"); await page.waitForSelector("#payDlg[open]"); }
     const orden = await page.evaluate(() => [...document.querySelectorAll("#payMethods [data-m]")].slice(0, 2).map((b) => b.dataset.m + (b.classList.contains("top") ? "*" : "")).join(","));
-    ok(orden === "punto_debito*,pago_movil*", "al cobrar, punto y pago móvil salen primero y más grandes (" + orden + ")");
-    await page.click('#payMethods [data-m="punto_debito"]'); await page.waitForTimeout(200);
+    ok(orden === "punto_juridico*,punto_natural*", "al cobrar, el punto jurídico y el natural salen primero y más grandes (" + orden + ")");
+    await page.click('#payMethods [data-m="punto_juridico"]'); await page.waitForTimeout(200);
     ok(!(await page.evaluate(() => !!document.activeElement && document.activeElement.classList.contains("amt"))) && !(await page.isDisabled("#payOk")),
       "todo con punto: un toque y queda listo para confirmar, sin abrir el teclado");
     await page.locator("#payLines .pay .del").first().click(); await page.waitForTimeout(150);
@@ -195,7 +203,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     await page.click('#changeCur [data-cur="MIX"]');
     // Dos pases de punto: el primero por la mitad, «+ Otro pase» pone lo que falta
     const pagos0 = await page.locator("#payLines .pay").count();
-    await page.click('#payMethods [data-m="punto_debito"]');
+    await page.click('#payMethods [data-m="punto_juridico"]');
     ok(/Sobran|Cubre todo/.test(await page.locator("#payLines .pay").nth(pagos0).locator("[data-after]").textContent()), "cada pago dice cuánto queda después de él");
     await page.locator("#payLines .pay").nth(pagos0).locator(".del").click();
     const vuelto = await page.textContent("#payRest");
@@ -206,7 +214,7 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     ok(/Entrega de vuelto: \$ [\d.,]+ \+ Bs/.test(aviso), "avisa el vuelto mixto al cobrar (" + aviso + ")");
 
     // Mesa abierta por error: se borra al salir
-    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("6")'); await page.waitForSelector("#orderView:not(.hidden)");
+    await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("6")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     await page.click("#back"); await page.waitForTimeout(300);
     ok(await S(() => !!window.__drop), "una mesa vacía se borra al salir");
 
@@ -241,22 +249,24 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     autoDialog = true;
     await S(() => { delete window.__ATT[900]; const o = window.__S.orders.find((x) => x.id === 900); o.status = "anulada"; }); await S(() => refreshState());
     // Al volver al mapa, la mesa queda libre de inmediato
-    await page.click('#areaBody [data-table] .num:text-is("8")'); await page.waitForSelector("#orderView:not(.hidden)");
+    await page.click('#areaBody [data-table] .num:text-is("8")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     const o8 = await S(() => cur.order);
     ok((await S(() => window.__ATT[cur.order] && window.__ATT[cur.order].name)) === "Cajera", "al abrir una mesa libre, queda tomando el pedido quien la abrió");
     await page.click("#back"); await page.waitForTimeout(300);
     ok(await page.evaluate((x) => window.__soltar === x && !window.__ATT[x], o8), "al volver al mapa, la mesa queda libre");
 
-    // Delivery de Yummy: sin costo de envío
+    // Delivery propio: con el teléfono se llenan los datos del cliente
     await page.click('#areas [data-area="Delivery"]'); await page.click("#newDeliv");
-    await page.selectOption("#dChan", "yummy");
-    ok(!(await page.isVisible("#dFee")), "en Yummy no se pide costo de delivery");
+    await page.selectOption("#dChan", "propio");
     await page.fill("#dPhone", "0414-123.45.67"); await page.waitForTimeout(700);
     ok(await page.inputValue("#dName") === "Ana Frecuente" && /casa azul/.test(await page.inputValue("#dAddr")), "con el teléfono se llenan el nombre y la dirección del cliente");
     ok(/3 pedidos[\s\S]*Suele pedir: Gyozas/.test(await page.textContent("#dCard")), "muestra la ficha: pedidos y lo que suele pedir");
-    await page.fill("#dPhone", ""); await page.fill("#dAddr", "");
-    await page.fill("#dName", "Cliente Yummy"); await page.click("#dOk"); await page.waitForSelector("#orderView:not(.hidden)");
-    ok(await S(() => window.__S.orders.some((o) => o.channel === "yummy" && o.delivery_fee === 0)), "el pedido queda como Yummy");
+    // Yummy (Edgar, 12/12): sin datos del cliente ni costo de envío; se numera solo
+    await page.selectOption("#dChan", "yummy");
+    ok(!(await page.isVisible("#dFee")) && !(await page.isVisible("#dPhone")) && !(await page.isVisible("#dName")) && !(await page.isVisible("#dCard")),
+      "en Yummy no se piden datos del cliente ni costo de delivery");
+    await page.click("#dOk"); await page.waitForSelector("#orderView:not(.hidden)");
+    ok(await S(() => window.__S.orders.some((o) => o.channel === "yummy" && o.delivery_fee === 0 && /^\d+$/.test(o.label) && !o.phone)), "el pedido queda como Yummy, con su número y sin datos del cliente");
     await page.click("#back"); await page.waitForTimeout(300);
 
     // Cierre: arqueo con diferencia pide nota
@@ -336,9 +346,9 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     await page.locator('#cashBody .cnt[data-m="pago_movil"]').dispatchEvent("input");
     ok(await page.locator("#cashBody .cwarn").count() > 0, "avisa si el pago móvil parece escrito en dólares");
     await page.click('#cashBody [data-cstep="5"]'); await page.waitForTimeout(150);
-    ok(!(await page.isVisible("#doClose")) && /Falta contar Punto débito\./.test(await page.textContent("#cstepErr")) && !(await S(() => !!window.__blindArgs)),
-      "conteo obligatorio: sin el punto débito no pasa a «Revisar y enviar» (ni guarda el conteo)");
-    await page.locator('#cashBody .cnt[data-m="punto_debito"]').fill("0"); await page.locator('#cashBody .cnt[data-m="punto_debito"]').dispatchEvent("input");
+    ok(!(await page.isVisible("#doClose")) && /Falta contar Punto jurídico y Punto natural\./.test(await page.textContent("#cstepErr")) && !(await S(() => !!window.__blindArgs)),
+      "conteo obligatorio: sin el lote de cada punto (jurídico y natural) no pasa a «Revisar y enviar» (ni guarda el conteo)");
+    for (const k of ["punto_juridico", "punto_natural"]) { await page.locator('#cashBody .cnt[data-m="' + k + '"]').fill("0"); await page.locator('#cashBody .cnt[data-m="' + k + '"]').dispatchEvent("input"); }
     await page.click('#cashBody [data-cstep="5"]');
     ok(await page.isVisible("#doClose") && await page.isVisible("#cashNotes") && await page.isVisible('#cashBody .cnt[data-m="efectivo_usd"]'), "el último paso muestra todo para revisar, la nota y el botón de enviar");
     ok(await page.isVisible('#cashBody tr[data-row="efectivo_usd"] .ev') && !/se ve al revisar/.test(await page.textContent("#cashTotalDiff")), "al revisar ya se ve lo esperado y la diferencia");

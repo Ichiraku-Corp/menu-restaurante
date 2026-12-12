@@ -35,7 +35,15 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
   // Una mesa de Feria con unas Gyozas enviadas y el cliente puesto (para poder cobrar)
   const mesa = async (n, gyozas) => {
     if (await vis("#back")) { await p.click("#back"); await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(200); }
-    await p.click('#areas [data-area="Feria"]'); await p.click('#areaBody [data-table] .num:text-is("' + n + '")'); await p.waitForSelector("#orderView:not(.hidden)");
+    await p.click('#areas [data-area="Feria"]');
+    // Feria (12/12): al abrir una mesa libre se piden teléfono y nombre; se responden y después se pone la clienta de prueba
+    const libre = await S((x) => { const tb = ST.tables.find((t) => t.area === "Feria" && t.number === x); return !!tb && !ST.orders.some((o) => o.table_id === tb.id) && !SR.on; }, Number(n));
+    await p.click('#areaBody [data-table] .num:text-is("' + n + '")'); await p.waitForSelector("#orderView:not(.hidden)");
+    if (libre && await p.waitForSelector("#cliDlg[open]", { timeout: 3000 }).catch(() => null)) {
+      await p.fill("#cQ", "04141112233"); await p.waitForSelector("#cName:visible, #cFicha:visible");
+      if (await p.isVisible("#cName")) await p.fill("#cName", "Mei");
+      await p.click("#cOk"); await p.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await p.waitForTimeout(150);
+    }
     await p.click('#cats button:has-text("Entradas")');
     for (let i = 0; i < gyozas; i++) await p.click('#dishes button:has-text("Gyozas")');
     await p.click("#send"); await p.waitForTimeout(400);
@@ -122,12 +130,12 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       await p.click("#cstepNext"); await p.waitForTimeout(150);
       ok(await vis('#cashBody .cnt[data-m="pago_movil"]'), "con 0 en bolívares sí avanza (0 vale, vacío no)");
       await p.click('#cashBody [data-cstep="3"]'); await p.waitForTimeout(150);
-      ok(/Falta contar Punto débito y Pago móvil\./.test(await p.textContent("#cstepErr")) && await p.locator("#cashBody .cnt.need").count() === 2,
-        "el paso de los bolívares en banco tampoco avanza sin punto débito y pago móvil, y los marca");
-      await fill("punto_debito", "419655,43"); await fill("pago_movil", "253550,56");
+      ok(/Falta contar Punto jurídico, Punto natural y Pago móvil\./.test(await p.textContent("#cstepErr")) && await p.locator("#cashBody .cnt.need").count() === 3,
+        "el paso de los bolívares en banco tampoco avanza sin los dos puntos y pago móvil, y los marca");
+      await fill("punto_juridico", "419655,43"); await fill("punto_natural", "0"); await fill("pago_movil", "253550,56");
       dlgs.length = 0;
       await p.click('#cashBody [data-cstep="5"]'); await p.waitForTimeout(700);
-      ok(await vis("#doClose"), "con los cuatro contados llega a «Revisar y enviar»");
+      ok(await vis("#doClose"), "con los cinco contados llega a «Revisar y enviar»");
       // En «Revisar y enviar» se borra uno: el cierre no sigue (ya no pregunta «¿Seguir así?») y dice qué falta
       await p.fill("#cashNotes", "Conteo de la prueba"); await p.locator("#cashNotes").dispatchEvent("input");   // por si no cuadra
       await fill("pago_movil", ""); dlgs.length = 0;
@@ -141,7 +149,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       ok(await vis("#repDlg") && !c, "con todo contado pasa a la vista previa del cierre");
       await p.click("#repSend"); await p.waitForTimeout(500);
       const ca = await S(() => window.__closeArgs && window.__closeArgs.p_counted);
-      ok(ca && ["efectivo_usd", "efectivo_bs", "punto_debito", "pago_movil"].every((k) => typeof ca[k] === "number"), "el cierre se manda con los cuatro contados");
+      ok(ca && ["efectivo_usd", "efectivo_bs", "punto_juridico", "punto_natural", "pago_movil"].every((k) => typeof ca[k] === "number"), "el cierre se manda con los cinco contados");
     });
   } catch (e) {
     fallos++; console.log("FALLÓ: " + e.message.split("\n")[0]);

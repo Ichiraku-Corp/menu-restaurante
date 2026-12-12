@@ -74,7 +74,7 @@ async function caso(browser, extra, hora, fn) {
     {
       const hoy = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
       const extra = "window.__DELAY = { payroll_adjustments: 1500, expenses: 1500 };" +
-        "window.__EXTRA = function (G) { G.tables.employees = [{ id: 31, name: 'Mei', job_title: 'Maid', area_id: null, pay_quincena: 150, monthly_extra: 0, active: true }];" +
+        "window.__EXTRA = function (G) { G.tables.employees = [{ id: 31, name: 'Mei', job_title: 'Maid', area_id: null, pay_quincena: 150, monthly_extra: 0, active: true, rol_juego: 'maid' }];" +
         " G.tables.expenses = [{ id: 7, concept: 'Gas Mei', amount: 30, kind: 'variable', expense_date: '" + hoy + "', area_id: null, notes: '' }]; };";
       await caso(browser, extra, null, async (page, errores) => {
         await page.waitForTimeout(2500);   // la carga inicial también espera a los gastos (internet lento)
@@ -152,7 +152,7 @@ async function caso(browser, extra, hora, fn) {
       const ev = [];
       for (let d = 23; d <= 28; d++) { ev.push({ id: 900 + d, employee_id: 41, event_time: `2026-11-${d}T11:58:00-04:00`, kind: "in" }); ev.push({ id: 950 + d, employee_id: 41, event_time: `2026-11-${d}T22:01:00-04:00`, kind: "out" }); }
       const sc = {}; for (let k = 1; k <= 6; k++) sc[k] = { in: "12:00", out: "22:00" };
-      const extra = "window.__EXTRA = function (G) { G.tables.employees = [{ id: 41, name: 'Sol', job_title: 'Mesonera', area_id: null, pay_quincena: 150, monthly_extra: 0, active: true," +
+      const extra = "window.__EXTRA = function (G) { G.tables.employees = [{ id: 41, name: 'Sol', job_title: 'Mesonera', area_id: null, pay_quincena: 150, monthly_extra: 0, active: true, rol_juego: 'maid'," +
         " start_date: '2026-11-23', device_user_id: '41', schedule: " + JSON.stringify(sc) + " }]; G.tables.attendance_events = " + JSON.stringify(ev) + "; };";
       await caso(browser, extra, "2026-11-29T20:00:00-04:00", async (page, errores) => {
         await tab(page, "asistencia"); await page.clock.runFor(500);
@@ -223,7 +223,8 @@ async function caso(browser, extra, hora, fn) {
       m.value = ym; m.dispatchEvent(new Event("change")); h.value = half; h.dispatchEvent(new Event("change"));
     }, [ym, half]);
     const quiero = (id) => !process.env.CASOS || process.env.CASOS.split(",").includes(id);
-    const emp = (o) => Object.assign({ area_id: null, monthly_extra: 0, active: true, job_title: "Mesonera" }, o);
+    // (desde la Parte 2 todos tienen su rol en el juego: datos-roles.sql se lo pone al publicar)
+    const emp = (o) => Object.assign({ area_id: null, monthly_extra: 0, active: true, job_title: "Mesonera", rol_juego: "maid" }, o);
 
     // ---- G1 y G2: la quincena por los días trabajados; quien se fue sigue en su quincena con su «Pagar»
     if (quiero("G1")) {

@@ -116,14 +116,14 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false);
 -- Lo que guarda la laptop ahora: el costo del delivery y el canal en el pedido
 select (public.pos_offline_sync(jsonb_build_object('uuid', 'srArrDeliv01', 'at', now() - interval '20 minutes', 'device', 'Caja', 'emp', :caja, 'pin', '1111',
-  'order', jsonb_build_object('tmp', 'sr-777001', 'kind', 'delivery', 'label', 'Yummy: Ana', 'phone', '0414', 'address', 'Centro', 'delivery_fee', 3, 'channel', 'yummy'),
+  'order', jsonb_build_object('tmp', 'sr-777001', 'kind', 'delivery', 'label', 'Delivery: Ana', 'phone', '0414', 'address', 'Centro', 'delivery_fee', 3, 'channel', 'propio'),
   'items', jsonb_build_array(jsonb_build_object('dish_id', :gy, 'name', 'Gyozas', 'qty', 2)))) ->> 'order_id')::bigint as od \gset
 select public.pos_offline_pay(jsonb_build_object('uuid', 'spArrDeliv01', 'at', now() - interval '10 minutes', 'device', 'Caja', 'emp', :caja, 'pin', '1111',
-  'order', jsonb_build_object('tmp', 'sr-777001', 'label', 'Yummy: Ana'), 'lines', jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 2 * :pgy + 3)),
+  'order', jsonb_build_object('tmp', 'sr-777001', 'label', 'Delivery: Ana'), 'lines', jsonb_build_array(jsonb_build_object('method', 'efectivo_usd', 'amount', 2 * :pgy + 3)),
   'change_currency', 'REF', 'change', null, 'total', 2 * :pgy + 3)) as pd \gset
 reset role;
-select prueba.ok((select delivery_fee = 3 and channel = 'yummy' and label = 'Ana' from public.pos_orders where id = :od),
-  'el delivery hecho sin internet sube con lo que cobra el delivery y su canal (Yummy), con el nombre como con internet');
+select prueba.ok((select delivery_fee = 3 and channel = 'propio' and label = 'Ana' from public.pos_orders where id = :od),
+  'el delivery hecho sin internet sube con lo que cobra el delivery y su canal, con el nombre como con internet');
 select prueba.ok((select status from public.pos_orders where id = :od) = 'cobrada' and :'pd'::jsonb ->> 'nota' = ''
   and not exists (select 1 from public.pos_payments where order_id = :od and amount < 0), 'cobrado completo, sin vuelto ni notas');
 -- Una entrada de una laptop vieja (sin el costo del delivery): la tablet cobró Ref 13 y el sistema dice Ref 10
@@ -138,6 +138,16 @@ select public.pos_offline_pay(jsonb_build_object('uuid', 'spArrDeliv02', 'at', n
 reset role;
 select prueba.ok(not exists (select 1 from public.pos_payments where order_id = :od2 and amount < 0),
   'si el total no cuadra con lo cobrado, no se anota un vuelto que no se dio (antes: vuelto de −3)');
+-- Un Yummy hecho sin internet (12/12): sube sin datos del cliente ni costo de delivery y con su número del día
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false);
+select (public.pos_offline_sync(jsonb_build_object('uuid', 'srArrDeliv03', 'at', now() - interval '20 minutes', 'device', 'Caja', 'emp', :caja, 'pin', '1111',
+  'order', jsonb_build_object('tmp', 'sr-777003', 'kind', 'delivery', 'label', 'Yummy (sin internet)', 'phone', '0414', 'address', 'Centro', 'delivery_fee', 3, 'channel', 'yummy'),
+  'items', jsonb_build_array(jsonb_build_object('dish_id', :gy, 'name', 'Gyozas', 'qty', 2)))) ->> 'order_id')::bigint as od3 \gset
+reset role;
+select prueba.ok((select channel = 'yummy' and label ~ '^[0-9]+$' and phone = '' and address = '' and delivery_fee = 0 from public.pos_orders where id = :od3)
+                 and public.pos_order_label(:od3) ~ '^Yummy [0-9]+$',
+  'un Yummy hecho sin internet sube sin datos del cliente ni costo de delivery, con su número del día');
 select prueba.ok(:'pd2'::jsonb ->> 'nota' like '%no cuadra%' and exists (select 1 from public.pos_reports where data ->> 'clave' = 'sinred-pago-spArrDeliv02'),
   'queda una nota y una alerta para el dueño');
 -- No cuadra y la tablet sí dio vuelto (pagó con 20 una cuenta de 13 según la tablet): queda el vuelto que se dio (7), no el calculado (10)

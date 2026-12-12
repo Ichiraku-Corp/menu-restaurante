@@ -23,21 +23,21 @@
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
 <script src="monitoreo.js?v=becf3892de"></script>
 <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
-<script src="reporte-cierre.js?v=d337300430"></script>
+<script src="reporte-cierre.js?v=d5b1da341d"></script>
 <script src="pos-sonido.js?v=290448a374" defer></script>
-<script src="pos-base.js?v=c4a79c7b8f" defer></script>
-<script src="pos-acceso.js?v=3ad9036d7e" defer></script>
-<script src="pos-mesas.js?v=814e0601bc" defer></script>
-<script src="pos-pedido.js?v=9b569b88d1" defer></script>
-<script src="pos-cobro.js?v=11c6fe72fc" defer></script>
+<script src="pos-base.js?v=0d07beedf0" defer></script>
+<script src="pos-acceso.js?v=07f1c05ce4" defer></script>
+<script src="pos-mesas.js?v=5347983987" defer></script>
+<script src="pos-pedido.js?v=f0f77495e7" defer></script>
+<script src="pos-cobro.js?v=52565e7106" defer></script>
 <script src="pos-whatsapp.js?v=623f7b9b64" defer></script>
-<script src="pos-sinred.js?v=2a0d0e84c3" defer></script>
-<script src="pos-caja.js?v=1753696e19" defer></script>
+<script src="pos-sinred.js?v=a13afabff2" defer></script>
+<script src="pos-caja.js?v=279989ef7b" defer></script>
 <script src="pos-juegos.js?v=6374e58175" defer></script>
 <script src="pos-shibu.js?v=1aa5287142" defer></script>
 <script src="pos-logros.js?v=4b95931a24" defer></script>
 <script src="pos-tienda.js?v=4ebc557f08" defer></script>
-<script src="pos-drops.js?v=4e66b9287f" defer></script>
+<script src="pos-drops.js?v=542413e3b5" defer></script>
 </head>
 <body>
 <header>
@@ -249,6 +249,7 @@
   <input id="dName" placeholder="Nombre del cliente" maxlength="40" style="margin-top:8px">
   <textarea id="dAddr" placeholder="Dirección" maxlength="200" style="margin-top:8px"></textarea>
   <label class="muted" id="dFeeBox" style="display:block;margin-top:8px">Costo del delivery (Ref)<input id="dFee" inputmode="decimal" value="0"></label>
+  <p id="dYummyNota" class="hidden" style="margin:10px 0 0;color:var(--info);font-weight:600">Se numera solo: «Yummy 1, 2, 3…» en el día. No se anotan datos del cliente (eso es solo para el delivery propio).</p>
   <p class="muted" style="margin:6px 0 0;font-size:13px">Pedidos del personal para llevar van en «Para llevar», no aquí.</p>
   <p id="dErr" class="muted" style="color:var(--danger)"></p>
   <div class="row between"><button type="button" id="dCancel">Cancelar</button><button type="button" class="primary" id="dOk">Guardar</button></div>

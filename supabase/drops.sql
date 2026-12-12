@@ -257,6 +257,7 @@ alter table public.drp_libro add column if not exists marcada boolean not null d
 create or replace function public.drp_monto_orden(p_order bigint) returns numeric
 language sql stable security definer set search_path = public as $$
   select case when o.status <> 'cobrada' or coalesce(o.premio, false) or coalesce(o.channel, 'propio') = 'yummy'
+                   or o.sin_juego   -- la pasó alguien de Caja (Edgar, 12/12): cuenta en ventas, sin botín
                    or exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
                    or s.sub <= 0 or coalesce(o.discount, 0) >= s.sub then null
               else s.sub - least(coalesce(o.discount, 0), s.sub) end
@@ -1215,8 +1216,10 @@ begin
     'puntos', bt -> 'puntos', 'extra', bt -> 'extra', 'chance', bt -> 'chance', 'detalle', bt -> 'detalle', 'objetos', bt -> 'objetos',
     'extras', bt -> 'extras', 'bento', bt -> 'bento',
     'por_punto', coalesce((a -> 'botin' ->> 'por_punto')::numeric, 1), 'tope', coalesce((a -> 'botin' ->> 'tope')::numeric, 200),
-    -- Yummy y los premios de la tienda no dan botín (las cuentas de empleado y las cortesías se saben al cobrar)
-    'no_cuenta', o.id is not null and (coalesce(o.channel, 'propio') = 'yummy' or coalesce(o.premio, false)),
+    -- Yummy, los premios de la tienda y las mesas que pasó la caja no dan botín (las cuentas de empleado y las cortesías se
+    -- saben al cobrar)
+    'no_cuenta', o.id is not null and (coalesce(o.channel, 'propio') = 'yummy' or coalesce(o.premio, false) or o.sin_juego),
+    'pasada_caja', o.id is not null and o.sin_juego,
     'hecha', case when hecha.id is null then null
                   else jsonb_build_object('chance', hecha.chance, 'puntos', hecha.puntos, 'cartas', jsonb_array_length(hecha.resultado)) end,
     -- de cada botín, lo que sale de cada clase (cada ingrediente de su clase sale por igual)

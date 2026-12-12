@@ -14,6 +14,14 @@ const server = http.createServer((req, res) => {
 });
 let fallos = 0;
 function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log("FALLÓ: " + m); } }
+// Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+async function feriaCliente(pg, tel, nombre) {
+  if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
+  await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
+  if (await pg.isVisible("#cName")) await pg.fill("#cName", nombre || "Cliente Feria");
+  await pg.click("#cOk"); await pg.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await pg.waitForTimeout(150);
+  return true;
+}
 // La carta de prueba con la categoría «Extras» (es_extra) y Ramen/Especiales que los ofrecen (con_extras)
 const M = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "menu.json"), "utf8"));
 M.categories.forEach((c) => { if (c.name === "Ramen" || c.name === "Especiales") c.con_extras = true; });
@@ -84,7 +92,7 @@ const falso = () => "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(150);
     ok(await p.isVisible("#btnUser .quien") && !(await p.isVisible("#btnUser .salir")), "en el teléfono también se ve el nombre (sin «Salir»)");
     await p.setViewportSize({ width: 1180, height: 900 }); await p.waitForTimeout(150);
-    await p.click('#areas [data-area="Feria"]'); await p.click('#areaBody [data-table] .num:text-is("2")'); await p.waitForSelector("#orderView:not(.hidden)");
+    await p.click('#areas [data-area="Feria"]'); await p.click('#areaBody [data-table] .num:text-is("2")'); await p.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(p);
 
     // 0b) Las secciones del pedido: en pantalla ancha (la caja) se ven todas, Bebidas incluida; en la tablet avisa que hay más
     const secciones = () => p.evaluate(() => { const c = document.getElementById("cats"), cr = c.getBoundingClientRect();

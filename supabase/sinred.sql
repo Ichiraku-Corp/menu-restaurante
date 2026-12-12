@@ -102,6 +102,11 @@ begin
             case when o ->> 'kind' = 'delivery' and coalesce(o ->> 'delivery_fee', '') ~ '^[0-9]+(\.[0-9]+)?$' then least((o ->> 'delivery_fee')::numeric, 100) else 0 end,
             case when o ->> 'kind' = 'delivery' and o ->> 'channel' = 'yummy' then 'yummy' else 'propio' end,
             0, emp, at, (select coalesce(max(x.day_number), 0) + 1 from public.pos_orders x where x.opened_at >= public.pos_turno_desde(dia) and x.opened_at < public.pos_turno_desde(dia + 1))) returning id into oid;
+    -- Yummy (Edgar, 12/12): sin datos del cliente ni costo de delivery; toma su número del día, como con internet
+    if o ->> 'kind' = 'delivery' and o ->> 'channel' = 'yummy' then
+      perform pg_advisory_xact_lock(hashtext('pos_yummy'));
+      update public.pos_orders set label = public.pos_yummy_siguiente(dia)::text, phone = '', address = '', delivery_fee = 0 where id = oid;
+    end if;
   end if;
 
   if exists (select 1 from public.pos_items where order_id = oid and envio = uid) then
@@ -271,6 +276,7 @@ begin
       tarde := ses.status = 'cerrada';
       if tarde then
         select string_agg(case x.method when 'efectivo_usd' then 'Efectivo $ ' when 'efectivo_bs' then 'Efectivo Bs ' when 'pago_movil' then 'Pago móvil Bs '
+                            when 'punto_juridico' then 'Punto jurídico Bs ' when 'punto_natural' then 'Punto natural Bs '
                             when 'punto_debito' then 'Punto débito Bs ' when 'punto_credito' then 'Punto crédito Bs ' when 'zelle' then 'Zelle $ '
                             when 'binance' then 'Binance $ ' when 'paypal' then 'PayPal $ ' when 'yummy' then 'Yummy Ref ' else x.method || ' ' end || public.pos_dinero(x.monto), ', ' order by x.method)
           into det from (select p.method, sum(p.amount) monto from public.pos_payments p

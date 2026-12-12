@@ -665,7 +665,9 @@ function pasarDueno() {
 }
 $("pasar").addEventListener("click", function () {
   var dueno = pasarDueno(), d = (cur && cur.data) || {};
-  $("pasarTxt").textContent = "Ahora la tiene " + (d.opened_by || "nadie") + ". Lo que se venda en esta mesa cuenta para quien la tenga.";
+  $("pasarTxt").textContent = "Ahora la tiene " + (d.opened_by || "nadie") + ". Lo que se venda en esta mesa cuenta para quien la tenga." +
+    // Edgar, 12/12: las mesas que pasa alguien de Caja cuentan en ventas, pero no dan botín ni misiones
+    (U && U.caja ? " Como la pasas desde Caja, cuenta en sus ventas, pero no le da botín ni misiones." : "");
   var gente = (staffList || []).filter(function (p) { return p.id !== dueno; });
   $("pasarLista").innerHTML = gente.length ? gente.map(function (p) {
     var n = String(p.name || "").split(" ")[0];
@@ -688,31 +690,32 @@ $("pasarCancel").addEventListener("click", function () { $("pasarDlg").close(); 
 // lo que suele pedir y su tarjeta de puntos). Teléfono y cédula salen tapados: se confirman con el cliente sin ver
 // los datos de otros. Si no está, se registra; antes de crear otro, la base avisa si el teléfono o la cédula ya son
 // de alguien («¿es la misma persona?»), para no repetir clientes.
-var CLI = { cobro: false, modo: "buscar", elegido: null, corregir: false, res: [], timer: null, conflicto: null, sugerido: {} };
+var CLI = { cobro: false, feria: false, modo: "buscar", elegido: null, corregir: false, res: [], timer: null, conflicto: null, sugerido: {} };
 function clienteListo(d) {
   var c = d && d.client;
   return !!(c && String(c.name || "").trim().length >= 2 && String(c.phone || "").replace(/\D/g, "").length >= 10);
 }
 function cliModo(m) {
-  var e = CLI.elegido, form = m === "nuevo" || (m === "elegido" && CLI.corregir), falta = m === "elegido" && CLI.cobro && e && !e.tel;
+  var e = CLI.elegido, form = m === "nuevo" || (m === "elegido" && CLI.corregir), falta = m === "elegido" && (CLI.cobro || CLI.feria) && e && !e.tel;
   CLI.modo = m;
   show("cBuscar", m === "buscar"); show("cFicha", m === "elegido" || m === "conflicto"); show("cConf", m === "conflicto");
   show("cForm", form || falta); show("cRowPhone", form || falta); show("cRowName", form); show("cRowDoc", form);
   show("cConsentRow", m === "nuevo" || (m === "elegido" && e && !e.acepta));
   $("cOk").disabled = m === "buscar" || m === "conflicto";
   $("cHelp").textContent = m === "buscar" ? "Busca por teléfono, cédula o nombre: si ya vino, aparece en la lista."
-    : m === "nuevo" ? "Cliente nuevo: " + (CLI.cobro ? "el nombre y el teléfono son obligatorios." : "escribe sus datos.")
-    : falta ? "Falta su teléfono: pídeselo para cobrar." : CLI.corregir ? "Escribe solo lo que cambia: lo que quede vacío se mantiene." : "";
+    : m === "nuevo" ? "Cliente nuevo: " + (CLI.cobro || CLI.feria ? "el nombre y el teléfono son obligatorios." : "escribe sus datos.")
+    : falta ? "Falta su teléfono: pídeselo" + (CLI.feria ? "." : " para cobrar.") : CLI.corregir ? "Escribe solo lo que cambia: lo que quede vacío se mantiene." : "";
   $("cErr").textContent = "";
 }
+// paraCobrar: true = para cobrar; "feria" = al abrir un pedido en la Feria (Edgar, 12/12: teléfono y nombre, o «sin datos»)
 function clientForm(paraCobrar) {
   var d = cur.data || {}, c = d.client || {};
-  CLI.cobro = paraCobrar === true; CLI.elegido = null; CLI.corregir = false; CLI.res = []; CLI.conflicto = null;
+  CLI.cobro = paraCobrar === true; CLI.feria = paraCobrar === "feria"; CLI.elegido = null; CLI.corregir = false; CLI.res = []; CLI.conflicto = null;
   ["cQ", "cDoc", "cName", "cPhone", "cEmail"].forEach(function (id) { $(id).value = ""; });
   $("cConsent").checked = false; $("cRes").innerHTML = "";
-  $("cTitle").textContent = CLI.cobro ? "Datos del cliente para cobrar" : "Datos del cliente";
-  $("cOk").textContent = CLI.cobro ? "Guardar y cobrar" : "Guardar en el pedido";
-  show("cSkipBox", CLI.cobro);
+  $("cTitle").textContent = CLI.cobro ? "Datos del cliente para cobrar" : CLI.feria ? "Cliente de la Feria: teléfono y nombre" : "Datos del cliente";
+  $("cOk").textContent = CLI.cobro ? "Guardar y cobrar" : CLI.feria ? "Guardar y seguir" : "Guardar en el pedido";
+  show("cSkipBox", CLI.cobro || CLI.feria); show("cSkip", CLI.cobro); show("cSkipYummy", CLI.cobro);
   // Lo que ya trae el pedido: el teléfono del delivery o de WhatsApp, el nombre de «para llevar»
   CLI.sugerido = { phone: d.phone || "", name: d.kind && d.kind !== "mesa" && d.customer ? String(d.customer) : "" };
   $("cliDlg").showModal();
@@ -803,7 +806,7 @@ function cliGuardar(modo) {
   var e = CLI.elegido, name = (e && !CLI.corregir ? e.name : $("cName").value).trim(), tel = $("cPhone").value.replace(/\D/g, ""), seguir = CLI.cobro;
   if (name.length < 2) { $("cErr").textContent = "Escribe el nombre o la razón social."; return; }
   if (tel && tel.length < 10) { $("cErr").textContent = "El teléfono está incompleto (por ejemplo 0414 1234567)."; return; }
-  if (CLI.cobro && !tel && !(e && e.tel)) { $("cErr").textContent = "Escribe el teléfono del cliente (por ejemplo 0414 1234567)."; return; }
+  if ((CLI.cobro || CLI.feria) && !tel && !(e && e.tel)) { $("cErr").textContent = "Escribe el teléfono del cliente (por ejemplo 0414 1234567)."; return; }
   var args = { p_order: cur.order, p_doc: $("cDoc").value, p_name: name, p_phone: $("cPhone").value, p_email: $("cEmail").value, p_consent: $("cConsent").checked };
   if (e) args.p_customer = e.id; else args.p_modo = modo || "revisar";
   $("cOk").disabled = true;
@@ -828,7 +831,10 @@ $("cConfNo").addEventListener("click", function () {
   cliModo("nuevo"); cliGuardar("nuevo");
 });
 $("cOk").addEventListener("click", function () { cliGuardar(""); });
-$("cCancel").addEventListener("click", function () { $("cliDlg").close(); });
+$("cCancel").addEventListener("click", function () {
+  $("cliDlg").close();
+  if (CLI.feria && cur.order && cur.data && !cur.data.items.length && !cur.cart.length) $("back").click();   // Feria: sin datos no se abre
+});
 $("cSkip").addEventListener("click", function () { $("cliDlg").close(); abrirCobro(true); });
 $("cSkipYummy").addEventListener("click", function () { $("cliDlg").close(); abrirCobro("yummy"); });
 $("btnClient").addEventListener("click", clientForm);
@@ -837,10 +843,10 @@ $("btnClient").addEventListener("click", clientForm);
 var delivEdit = null;
 function delivForm(d) {
   delivEdit = d; $("delivTitle").textContent = d ? "Datos del delivery" : "Nuevo delivery"; $("dErr").textContent = "";
-  $("dName").value = d ? d.customer : ""; $("dPhone").value = d ? d.phone : ""; $("dAddr").value = d ? d.address : ""; $("dFee").value = d ? num(d.delivery_fee) : "0";
+  $("dName").value = d && d.channel !== "yummy" ? d.customer : "";   // (el de Yummy es su número) $("dPhone").value = d ? d.phone : ""; $("dAddr").value = d ? d.address : ""; $("dFee").value = d ? num(d.delivery_fee) : "0";
   $("dChan").value = d && d.channel === "yummy" ? "yummy" : "propio"; delivChan();
   $("dCard").classList.add("hidden"); delivPhoneKey = "";
-  $("delivDlg").showModal(); setTimeout(function () { $(d ? "dName" : "dPhone").focus(); }, 50);
+  $("delivDlg").showModal(); setTimeout(function () { if ($("dChan").value !== "yummy") $(d ? "dName" : "dPhone").focus(); }, 50);
   if (d && d.phone) delivLookup();
 }
 // Ficha del cliente: con el teléfono se llenan nombre y dirección y se ve qué suele pedir
@@ -864,14 +870,22 @@ function delivLookup() {
   }).catch(function () { $("dCard").classList.add("hidden"); });
 }
 $("dPhone").addEventListener("input", function () { clearTimeout(delivTimer); delivTimer = setTimeout(delivLookup, 350); });
-// Yummy cobra su envío en su app: aquí no lleva costo de delivery
-function delivChan() { var y = $("dChan").value === "yummy"; $("dFeeBox").classList.toggle("hidden", y); if (y) $("dFee").value = "0"; }
+// Yummy cobra su envío en su app: aquí no lleva costo de delivery. Y no se anotan datos del cliente (Edgar, 12/12): el pedido
+// se numera solo («Yummy 1, 2, 3…»); los datos son solo para el delivery propio
+function delivChan() {
+  var y = $("dChan").value === "yummy";
+  ["dFeeBox", "dPhone", "dName", "dAddr"].forEach(function (id) { $(id).classList.toggle("hidden", y); });
+  if (y) { $("dFee").value = "0"; $("dCard").classList.add("hidden"); }
+  show("dYummyNota", y);
+}
 $("dChan").addEventListener("change", delivChan);
 $("dCancel").addEventListener("click", function () { $("delivDlg").close(); });
 $("dOk").addEventListener("click", function () {
   var b = this; if (b.disabled) return;
-  var a = { p_name: $("dName").value.trim(), p_phone: $("dPhone").value.trim(), p_address: $("dAddr").value.trim(), p_fee: num($("dFee").value), p_channel: $("dChan").value };
-  if (a.p_name.length < 2) { $("dErr").textContent = "Escribe el nombre del cliente."; return; }
+  var yummy = $("dChan").value === "yummy";
+  var a = yummy ? { p_name: "", p_phone: "", p_address: "", p_fee: 0, p_channel: "yummy" }
+                : { p_name: $("dName").value.trim(), p_phone: $("dPhone").value.trim(), p_address: $("dAddr").value.trim(), p_fee: num($("dFee").value), p_channel: "propio" };
+  if (!yummy && a.p_name.length < 2) { $("dErr").textContent = "Escribe el nombre del cliente."; return; }
   // Apagado hasta que responda el servidor, como «Enviar a cocina»: con el wifi lento, un segundo toque creaba otro delivery
   // igual con otro número del día (auditoría 30/11, S12)
   b.disabled = true;

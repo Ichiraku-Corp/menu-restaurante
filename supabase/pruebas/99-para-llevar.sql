@@ -36,7 +36,7 @@ select public.pos_add(:mesera, '2222', :o2, jsonb_build_array(jsonb_build_object
 select public.pos_send(:mesera, '2222', :o2);
 reset role;
 select body as c3 from public.pos_print_jobs where printer = 'cocina' order by id desc limit 1 \gset
-select prueba.ok(:'c3' like E'^Yummy: Cliente Yummy\n%' and :'c3' like E'%\n~^PARA LLEVAR', 'delivery (Yummy): también termina con PARA LLEVAR');
+select prueba.ok(:'c3' ~ '^\^Yummy [0-9]+\n' and :'c3' like E'%\n~^PARA LLEVAR', 'delivery (Yummy, numerado desde el 12/12): también termina con PARA LLEVAR');
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
 select public.pos_open(:mesera, '2222', :mesa, '') as o3 \gset

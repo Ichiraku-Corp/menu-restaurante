@@ -244,7 +244,17 @@ async function navegador() {
     });
     const S = (fn, arg) => page.evaluate(fn, arg);
     const entrar = async (code) => { for (const k of code) await page.click(`#pad [data-k="${k}"]`); await page.waitForSelector("#tablesView:not(.hidden)", { timeout: 8000 }); await page.waitForTimeout(400); if (await page.isVisible("#annDlg")) await page.keyboard.press("Escape"); };
-    const mesa = async (n, area) => { await page.click(`#areas [data-area="${area || "Feria"}"]`); await page.click(`#areaBody [data-table] .num:text-is("${n}")`); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300); };
+    const mesa = async (n, area) => {
+      await page.click(`#areas [data-area="${area || "Feria"}"]`);
+      // Feria (12/12): al abrir una mesa libre con internet se piden teléfono y nombre del cliente
+      const pide = await page.evaluate((a) => { const tb = ST.tables.find((x) => x.area === a.area && x.number === a.n);
+        return a.area === "Feria" && !!tb && !ST.orders.some((o) => o.table_id === tb.id) && !SR.on; }, { n, area: area || "Feria" });
+      await page.click(`#areaBody [data-table] .num:text-is("${n}")`); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300);
+      if (pide && await page.waitForSelector("#cliDlg[open]", { timeout: 3000 }).catch(() => null)) {
+        await page.fill("#cQ", "04140001122"); await page.waitForSelector("#cName:visible, #cFicha:visible");
+        if (await page.isVisible("#cName")) await page.fill("#cName", "Cliente Feria");
+        await page.click("#cOk"); await page.waitForSelector("#cliDlg:not([open])", { timeout: 3000 }).catch(() => null); await page.waitForTimeout(150);
+      } };
     const plato = async (cat, nombre, opt) => { await page.click(`#cats button:has-text("${cat}")`); await page.click(`#dishes button:has-text("${nombre}")`, opt || {}); await page.waitForTimeout(120); };
     const ramen = async (nombre, tam, extras) => { await plato("Ramen", nombre); await page.click(`#dishVariants [data-v="${tam}"]`); for (const x of extras || []) await page.click(`#dishExtras button:has-text("${x}")`); await page.click("#dishAdd"); await page.waitForTimeout(120); };
     const entendido = () => page.click("#notice.show [data-nok]").catch(() => {});
@@ -366,16 +376,16 @@ async function navegador() {
   casos.S7 = async (t) => {
     await t.entrar("2222");
     const id = await t.S(() => { const S = window.__S, g = window.__MENU.dishes.find((d) => d.name === "Gyozas");
-      S.orders.push({ id: 960, kind: "delivery", table_id: null, label: "Kai", phone: "04140000002", address: "Este", delivery_fee: 0, channel: "yummy", status: "cobrada", service_pct: 0, opened_at: new Date().toISOString(), paid: 10, day_number: 31 });
+      S.orders.push({ id: 960, kind: "delivery", table_id: null, label: "3", phone: "", address: "", delivery_fee: 0, channel: "yummy", status: "cobrada", service_pct: 0, opened_at: new Date().toISOString(), paid: 10, day_number: 31 });
       S.items.push({ id: 961, order_id: 960, dish_id: g.id, name: g.name, variant: "", option: "", notes: "", qty: 2, unit_price: 5, status: "enviado", sent_at: new Date().toISOString() });
       window.__chimes = 0; const c = window.chime; window.chime = function () { window.__chimes++; c(); }; return 960; });
     await t.page.waitForTimeout(5500);
     await t.S(() => { window.__S.items.find((i) => i.id === 961).ready_at = new Date().toISOString(); });
     await t.page.waitForTimeout(5500);
-    ok(await t.S(() => window.__chimes) === 1 && /Delivery: Kai #31 listo para despachar/.test(await t.S(() => (document.getElementById("readyNote") || {}).textContent || "")),
+    ok(await t.S(() => window.__chimes) === 1 && /Yummy 3 #31 listo para despachar/.test(await t.S(() => (document.getElementById("readyNote") || {}).textContent || "")),
       "S7: cuando cocina marca listo un delivery ya cobrado, la caja suena y avisa «listo para despachar» (antes ninguna tablet sonaba)");
     await t.page.click('#areas [data-area="Delivery"]'); await t.page.waitForTimeout(300);
-    ok(/Listos para despachar[\s\S]*Kai #31 · Despachado ✓/.test(await t.page.textContent("#areaBody")), "S7: en la pestaña Delivery sale en «Listos para despachar» con su botón");
+    ok(/Listos para despachar[\s\S]*Yummy 3 #31 · Despachado ✓/.test(await t.page.textContent("#areaBody")), "S7: en la pestaña Delivery sale en «Listos para despachar» con su botón");
     await t.page.click('[data-entregar="' + id + '"]'); await t.page.waitForTimeout(500);
     ok(await t.S(() => window.__S.items.find((i) => i.id === 961).served_at) && !/Listos para despachar/.test(await t.page.textContent("#areaBody")), "S7: «Despachado» lo saca de la lista");
   };

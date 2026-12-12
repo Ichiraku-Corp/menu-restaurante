@@ -297,7 +297,7 @@ var SRH = {
   },
   pos_open_delivery: function (a) {
     var id = srNewId();
-    SR.tmp[id] = { id: id, kind: "delivery", table_id: null, label: (a.p_channel === "yummy" ? "Yummy" : "Delivery") + ": " + (a.p_name || ""), phone: a.p_phone || "", address: a.p_address || "",
+    SR.tmp[id] = { id: id, kind: "delivery", table_id: null, label: a.p_channel === "yummy" ? "Yummy (sin internet)" : "Delivery: " + (a.p_name || ""), phone: a.p_phone || "", address: a.p_address || "",   // (Yummy toma su número al volver el internet)
                    delivery_fee: Math.max(0, Math.min(100, num(a.p_fee))), channel: a.p_channel === "yummy" ? "yummy" : "propio", opened_at: new Date().toISOString(), opened_by: U ? U.name : "" };
     srSaveOrders(); return id;
   },

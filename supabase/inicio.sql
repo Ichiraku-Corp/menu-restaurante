@@ -97,7 +97,10 @@ begin
   ivaf := 1 + coalesce(st.iva_pct, 16) / 100;
   -- Ventas
   select coalesce(sum(total), 0) total, coalesce(sum(service_amount), 0) servicio, coalesce(sum(tickets), 0) pedidos,
-         coalesce(sum((by_method ->> 'debito')::numeric), 0) debito, coalesce(sum((by_method ->> 'credito')::numeric), 0) credito,
+         -- (12/12: el punto jurídico y el natural pagan la comisión del punto de débito)
+         coalesce(sum(coalesce((by_method ->> 'debito')::numeric, 0) + coalesce((by_method ->> 'juridico')::numeric, 0)
+                      + coalesce((by_method ->> 'natural')::numeric, 0)), 0) debito,
+         coalesce(sum((by_method ->> 'credito')::numeric), 0) credito,
          coalesce(sum((by_method ->> 'pago_movil')::numeric), 0) pago_movil
     into v from public.daily_sales where sale_date between p_from and p_to;
   select coalesce(jsonb_object_agg(x.kind, jsonb_build_object('pedidos', x.n, 'ventas', round(x.monto, 2))), '{}'::jsonb) into canales

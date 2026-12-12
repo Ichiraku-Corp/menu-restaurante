@@ -25,7 +25,7 @@ function openCash(keep, tab) {
       if (BLIND.session !== sm.id) { BLIND = { session: sm.id, revealed: !!sm.blind_at }; CSTEP = 1; CASHTAB = "res"; }
       else if (sm.blind_at) BLIND.revealed = true;
       if (tab) CASHTAB = tab;
-      var rows = METHODS.map(function (m) {
+      var rows = cajaMetodos(sm).map(function (m) {
         var st = ' data-s="' + CSTEP_OF[m[0]] + '"';
         var v = sm.methods[m[0]] ? num(sm.methods[m[0]].amount) : 0, exp = v + (m[0] === "efectivo_usd" ? num(sm.opening_usd) : m[0] === "efectivo_bs" ? num(sm.opening_bs) : 0);
         EXPECTED[m[0]] = Math.round(exp * 100) / 100;
@@ -106,10 +106,14 @@ function openCash(keep, tab) {
 }
 // ---- Pestañas de la caja y pasos del cierre
 var CASHTAB = "res", CSTEP = 1;
-var CSTEP_OF = { efectivo_usd: 1, efectivo_bs: 1, pago_movil: 2, punto_debito: 2, punto_credito: 2, zelle: 3, binance: 3, paypal: 3 };
+var CSTEP_OF = { efectivo_usd: 1, efectivo_bs: 1, pago_movil: 2, punto_juridico: 2, punto_natural: 2, punto_debito: 2, punto_credito: 2, zelle: 3, binance: 3, paypal: 3 };
+// Los métodos del cierre: los de hoy y, si en el turno hubo cobros con punto débito o crédito (antes del 12/12), también esos
+function cajaMetodos(sm) {
+  return METHODS.concat(METODOS_VIEJOS.filter(function (m) { var x = sm && sm.methods && sm.methods[m[0]]; return !!x && Math.abs(num(x.amount)) >= 0.01; }));
+}
 var CSTEPS = [
   { k: 1, t: "Efectivo", help: "Cuenta la gaveta <b>sin mirar el sistema</b>: lo esperado y la diferencia se ven al final, en «Revisar y enviar». En dólares toca «contar billetes» y escribe cuántos hay de cada uno. Escribe los dos: <b>0 si no hay</b>." },
-  { k: 2, t: "Bolívares en banco", help: "Pago móvil: lo que llegó hoy a la cuenta. Punto: el total del <b>cierre de lote</b>. Todo en <b>bolívares</b>. Pago móvil y punto débito son obligatorios: <b>0 si no hubo</b>." },
+  { k: 2, t: "Bolívares en banco", help: "Pago móvil: lo que llegó hoy a la cuenta. Punto jurídico y punto natural: el total del <b>cierre de lote</b> de cada uno. Todo en <b>bolívares</b>. Los tres son obligatorios: <b>0 si no hubo</b>." },
   { k: 3, t: "Divisas digitales", help: "Zelle, Binance y PayPal: lo que llegó hoy." },
   { k: 4, t: "Afuera", help: "Cuenta lo que queda de los productos de afuera." },
   { k: 5, t: "Revisar y enviar", help: "Revisa la diferencia total. Si pasa de Ref 5, explica en la nota qué pasó." }];
@@ -126,7 +130,7 @@ function cashTab(t) {
 function cashSteps() { return Array.prototype.map.call(document.querySelectorAll("#cashBody [data-cstep]"), function (b) { return Number(b.dataset.cstep); }); }
 // Conteo obligatorio (aprobado por Edgar el 3/12): efectivo $, efectivo Bs, punto débito y pago móvil se cuentan siempre (0 vale,
 // vacío no). Antes de pasar del paso donde están, la tablet no avanza y dice qué falta; la base tampoco cierra sin ellos.
-var CONTEO_OBLIGATORIO = ["efectivo_usd", "efectivo_bs", "punto_debito", "pago_movil"];
+var CONTEO_OBLIGATORIO = ["efectivo_usd", "efectivo_bs", "punto_juridico", "punto_natural", "pago_movil"];
 // Los que faltan por contar (de los pasos antes de «hasta», o todos)
 function faltaContar(hasta) {
   return CONTEO_OBLIGATORIO.filter(function (k) {
@@ -234,8 +238,8 @@ function cashDoneMarks() {
   document.querySelectorAll("#cashBody [data-cstep]").forEach(function (b) {
     var k = Number(b.dataset.cstep), ok;
     // En el cierre ciego no se sabe si hubo efectivo: se pide contarlo siempre
-    // Lo obligatorio (efectivo $ y Bs, punto débito y pago móvil) se cuenta siempre, aunque no haya nada esperado
-    if (k <= 3) ok = METHODS.filter(function (m) { return CSTEP_OF[m[0]] === k; }).every(function (m) { var i = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]');
+    // Lo obligatorio (efectivo $ y Bs, los dos puntos y pago móvil) se cuenta siempre, aunque no haya nada esperado
+    if (k <= 3) ok = cajaMetodos(CASH).filter(function (m) { return CSTEP_OF[m[0]] === k; }).every(function (m) { var i = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]');
       return !i || i.value.trim() !== "" || (CONTEO_OBLIGATORIO.indexOf(m[0]) < 0 && !(CASH && CASH.ciego && k === 1) && Math.abs(EXPECTED[m[0]] || 0) < 0.01); });
     else if (k === 4) ok = Array.prototype.every.call(document.querySelectorAll("#cashBody .icnt"), function (i) { return i.value.trim() !== ""; });
     else ok = false;
@@ -365,7 +369,7 @@ $("uniBody").addEventListener("click", function (e) {
 $("uniClose").addEventListener("click", function () { $("uniDlg").close(); });
 // Bolívares sin dormir: cuánto entró hoy en Bs, para cambiarlo o usarlo en compras antes de que pierda valor
 function bsReminder() {
-  var bsTot = ["efectivo_bs", "pago_movil", "punto_debito", "punto_credito"].reduce(function (a, k) { return a + (EXPECTED[k] || 0); }, 0);
+  var bsTot = ["efectivo_bs", "pago_movil", "punto_juridico", "punto_natural", "punto_debito", "punto_credito"].reduce(function (a, k) { return a + (EXPECTED[k] || 0); }, 0);
   if (bsTot < 1 || !ST.rate) return "";
   return '<div class="banner warn" style="margin-top:10px"><span><b>Bolívares de hoy: ' + bs(Math.round(bsTot * 100) / 100) + "</b> (≈ " + ref(bsTot / ST.rate) + " a la tasa de hoy). " +
     "Conviene cambiarlos a divisas o usarlos en compras hoy mismo para que no pierdan valor.</span></div>";
@@ -376,7 +380,7 @@ var CASH = null, EXPECTED = {};
 function monto(method, n) { var m = minfo(method); return m && m[2] === "BS" ? bs(n) : "$ " + nf2.format(n || 0); }
 function cashDiff() {
   var rate = ST && ST.rate, total = 0, uncounted = 0, malos = [];
-  METHODS.forEach(function (m) {
+  cajaMetodos(CASH).forEach(function (m) {
     var inp = document.querySelector('#cashBody .cnt[data-m="' + m[0] + '"]'), cell = document.querySelector('#cashBody [data-diff="' + m[0] + '"]');
     if (!inp || !cell) return;
     var exp = EXPECTED[m[0]] || 0, raw = inp.value.trim(), isBs = m[2] === "BS";

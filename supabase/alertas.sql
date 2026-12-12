@@ -35,6 +35,7 @@ revoke execute on function public.pos_alerta(text, text, text[]) from anon, publ
 create or replace function public.pos_metodo_nombre(k text) returns text
 language sql immutable set search_path = public as $$
   select case k when 'efectivo_usd' then 'Efectivo $' when 'efectivo_bs' then 'Efectivo Bs' when 'pago_movil' then 'Pago móvil'
+                when 'punto_juridico' then 'Punto jurídico' when 'punto_natural' then 'Punto natural'
                 when 'punto_debito' then 'Punto débito' when 'punto_credito' then 'Punto crédito' when 'zelle' then 'Zelle'
                 when 'binance' then 'Binance' when 'paypal' then 'PayPal' else k end
 $$;
