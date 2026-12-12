@@ -128,16 +128,23 @@ function showOrder(id) {
   $("toggleMenu").textContent = $("orderGrid").classList.contains("show-menu") ? "Ver cuenta" : "Carta";
   drawMenu(); $("cats").scrollLeft = 0; return loadOrder(); // cada mesa empieza con las categorías al inicio («Lo más pedido»)
 }
+// La vuelta de 6 s no pide si ya va una consulta del pedido; y una respuesta que llega tarde no tapa a una más nueva
+// (con el servidor lento, la de la vuelta podía llegar después de la de lo que se acaba de hacer: Parte 1, 12/12)
+var ORD_PIDE = { vuela: null, desde: 0, n: 0, puesto: 0 };
 function loadOrder() {
   if (!cur.order) return Promise.resolve();
-  var id = cur.order;
-  return q(sb.rpc("pos_order", { p_order: id })).then(function (d) {
+  var id = cur.order, n = ++ORD_PIDE.n;
+  var p = q(sb.rpc("pos_order", { p_order: id })), fin = function () { if (ORD_PIDE.vuela === p) ORD_PIDE.vuela = null; };
+  ORD_PIDE.vuela = p; ORD_PIDE.desde = Date.now(); p.then(fin, fin);
+  return p.then(function (d) {
     if (cur.order !== id) return;   // ya se pasó a otra mesa: esta respuesta (lenta) es de la anterior
+    if (n < ORD_PIDE.puesto) return;   // ya se puso una respuesta más nueva
+    ORD_PIDE.puesto = n;
     if (!d || d.status !== "abierta") { toast(d ? "Este pedido ya se cerró" : "Pedido no encontrado"); goTables(); return; }
     cur.data = d; drawTicket();
   }).catch(function (e) { if (cur.order === id) fail(e); });
 }
-setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen()) loadOrder(); }, 6000);
+setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen() && !pideEnCamino(ORD_PIDE)) loadOrder(); }, 6000);
 $("back").addEventListener("click", function () {
   var b = this;
   // Con platos anotados sin enviar: quedan guardados en la mesa como «sin enviar», como al «Salir» (auditoría 30/11, S2;

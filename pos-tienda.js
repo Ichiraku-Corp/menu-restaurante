@@ -109,7 +109,7 @@ function vmFalla(err, huella) {
   vmMensaje("SIN RESPUESTA · REVISANDO SI SE COMPRÓ…", "falta");
   var quien = U && U.id;
   vmEspera(Promise.resolve().then(function () {
-    return Promise.all([rpc("mis_estado"), vmHayDrops() && typeof drpPide === "function" ? drpPide(true) : null]).then(function (x) { return x[0]; });
+    return Promise.all([shibuEstado(), vmHayDrops() && typeof drpPide === "function" ? drpPide(true) : null]).then(function (x) { return x[0]; });
   })).then(function (e) {
     if (!U || U.id !== quien) return;
     SHIBU.est = e; shibuChip();
@@ -612,7 +612,7 @@ function vmComprar() {
   vmMensaje("PREPARANDO TU PREMIO…");
   vmEspera(Promise.resolve().then(function () { return rpc("tienda_canjear", { p_item: t.id }); })).then(function () {
     vmDeQuien(quien);
-    return vmEspera(rpc("mis_estado")).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; });
+    return vmEspera(shibuEstado()).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; });
   }).then(function () {
     vmCae(i, t, function () {
       vmSaldo(antes); vmRecibo();
@@ -657,7 +657,7 @@ function vmComprarMejora(i, t) {
     if (SHIBU.est && r && r.puntos != null) { SHIBU.est.puntos = r.puntos; shibuChip(); }
     // (con un espacio más en el bolso cambia lo que dice la fila de los objetos: también se pide mis_estado)
     return Promise.all([typeof drpPide === "function" ? drpPide(true) : null,
-      mochila || sarten ? null : vmEspera(rpc("mis_estado")).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; })])
+      mochila || sarten ? null : vmEspera(shibuEstado()).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; })])
       .then(function () { return r || {}; });
   }).then(function (r) {
     vmDeQuien(quien);
@@ -679,7 +679,7 @@ function vmComprarCom(i, t) {
   vmMensaje("SACANDO TU CARTA…");
   vmEspera(Promise.resolve().then(function () { return rpc("com_comprar", { p_comodin: t.id, p_datos: datos }); })).then(function (r) {
     vmDeQuien(quien);
-    return vmEspera(rpc("mis_estado")).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; })
+    return vmEspera(shibuEstado()).then(function (e) { vmDeQuien(quien); SHIBU.est = e; shibuChip(); }, function (e) { if (e && e.otraMaid) throw e; })
       .then(function () { return r || {}; });
   }).then(function (r) {
     var premio = r.premio && r.premio.dish_id ? shibuFoto({ dish_id: r.premio.dish_id, nombre: r.premio.nombre }) : null;

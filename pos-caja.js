@@ -15,7 +15,9 @@ function openCash(keep, tab) {
       h += '<div class="card"><p class="muted" style="margin:0">Abrir, cerrar y cobrar lo hace una cajera autorizada.</p></div>';
     } else if (!sm) {
       h += '<div class="card"><h3 style="margin-top:0">Abrir caja</h3><div class="row"><label class="grow">Fondo en efectivo $<input id="fUsd" inputmode="decimal" value="0"></label>' +
-        '<label class="grow">Fondo en efectivo Bs<input id="fBs" inputmode="decimal" value="0"></label></div><p><button type="button" class="primary big" id="openCash" style="width:100%">Abrir caja</button></p></div>';
+        '<label class="grow">Fondo en efectivo Bs<input id="fBs" inputmode="decimal" value="0"></label></div>' +
+        '<p class="muted" style="margin:6px 0 0">Si hoy cobran en las dos cajas (Caja y Caja 2), escribe el fondo de las dos gavetas juntas.</p>' +
+        '<p><button type="button" class="primary big" id="openCash" style="width:100%">Abrir caja</button></p></div>';
     } else {
       CASH = sm; EXPECTED = {};
       // Caja nueva (otro día, sin recargar la página): el cierre vuelve a empezar ciego, desde el efectivo. Si el primer conteo
@@ -111,6 +113,11 @@ var CSTEPS = [
   { k: 3, t: "Divisas digitales", help: "Zelle, Binance y PayPal: lo que llegó hoy." },
   { k: 4, t: "Afuera", help: "Cuenta lo que queda de los productos de afuera." },
   { k: 5, t: "Revisar y enviar", help: "Revisa la diferencia total. Si pasa de Ref 5, explica en la nota qué pasó." }];
+// Con dos cajas (12/12) el cierre es uno solo: el efectivo de las dos gavetas se cuenta junto
+function cashDosGavetas() {
+  var cj = (CASH && CASH.cajas) || [];
+  return cj.length > 1 ? " <b>Hoy se cobró en " + cj.map(esc).join(" y ") + ": cuenta el efectivo de las dos gavetas y escribe el total.</b>" : "";
+}
 function cashTab(t) {
   CASHTAB = t;
   document.querySelectorAll("#cashBody [data-ctab]").forEach(function (b) { b.classList.toggle("on", b.dataset.ctab === t); b.setAttribute("aria-selected", b.dataset.ctab === t ? "true" : "false"); });
@@ -174,7 +181,7 @@ function cashStep(n) {
   CSTEP = n;
   document.querySelectorAll("#cashBody [data-s]").forEach(function (el) { el.classList.toggle("offstep", n !== 5 ? Number(el.dataset.s) !== n : el.dataset.s === "4"); });
   document.querySelectorAll("#cashBody [data-cstep]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.cstep) === n); });
-  var st = CSTEPS.find(function (x) { return x.k === n; }); $("cstepHelp").innerHTML = st ? st.help : "";
+  var st = CSTEPS.find(function (x) { return x.k === n; }); $("cstepHelp").innerHTML = st ? st.help + (n === 1 ? cashDosGavetas() : "") : "";
   var last = n === list[list.length - 1];
   var card = document.querySelector("#cashBody .cierre"); if (card) card.classList.toggle("blind", !BLIND.revealed);
   cashCiego();

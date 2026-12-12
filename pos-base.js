@@ -79,11 +79,13 @@ function notice(msg, kind) {
   n.innerHTML = '<span class="nmsg">' + esc(msg) + '</span><button type="button" data-nok>Entendido</button>';
 }
 // La laptop de caja (el equipo «Caja» en una computadora, no la tablet con ese nombre): ahí sobran la sección «Maids» y
-// el botón de volumen, que maneja la propia laptop (Edgar, 6/12)
+// el botón de volumen, que maneja la propia laptop (Edgar, 6/12). Lo mismo en la segunda PC de caja, «Caja 2» (12/12):
+// el nombre se reconoce igual que en la base (pos_es_caja)
+function esNombreCaja(n) { return /^caja( [1-9])?$/i.test(String(n || "").trim()); }
 function enLaptopCaja() {
   try {
     var ua = navigator.userAgent || "";
-    return (localStorage.getItem("pos-equipo") || "") === "Caja" && /Windows NT|Macintosh|X11/.test(ua) && !/Android|Mobile|iPad|iPhone/.test(ua);
+    return esNombreCaja(localStorage.getItem("pos-equipo")) && /Windows NT|Macintosh|X11/.test(ua) && !/Android|Mobile|iPad|iPhone/.test(ua);
   } catch (e) { return false; }
 }
 function sonVisible() { return SON.nombres.length > 0 && !enLaptopCaja(); }
@@ -145,6 +147,10 @@ function fail(e) { console.error(e); toast(errMsg(e), true); if (/PIN incorrecto
 if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY) { show("noconfig", true); throw new Error("Falta configurar Supabase en config.js"); }
 var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
+// Consultas que se repiten solas (estado, pedido abierto, WhatsApp, misiones): una a la vez. Una que no vuelve en 20 s
+// (la base corta a los 8 s; lo demás sería la red colgada) ya no frena a las siguientes (día de mucha venta, Parte 1).
+var PIDE_MAX_MS = 20000;
+function pideEnCamino(m) { return !!(m && m.vuela && Date.now() - (m.desde || 0) < PIDE_MAX_MS); }
 
 var METHODS = [
   ["efectivo_usd", "Efectivo $", "REF"], ["efectivo_bs", "Efectivo Bs", "BS"], ["pago_movil", "Pago móvil", "BS"],

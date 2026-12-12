@@ -53,8 +53,28 @@ $("health").addEventListener("click", function () {
   if (bad.length) notice(bad.map(function (k) { return HEALTH[k][1]; }).join(" "), "err");
   else notice(Object.keys(HEALTH).map(function (k) { return HEALTH[k][1]; }).join(" "), "ok");
 });
+// Una sola consulta del estado a la vez: quien pide mientras hay una en camino recibe la siguiente, que sale
+// apenas vuelve la que va (así lo que se acaba de hacer ya sale en ella). Como máximo una en camino y una en
+// espera: con el servidor lento las tablets no amontonan pedidos (día de mucha venta, Parte 1, 12/12).
+var ST_PIDE = { vuela: null, desde: 0, cola: null, n: 0, puesto: 0 };
 function refreshState() {
+  if (pideEnCamino(ST_PIDE)) {
+    if (!ST_PIDE.cola) {
+      var c = ST_PIDE.vuela.then(seguir, seguir);
+      ST_PIDE.cola = c;
+    }
+    return ST_PIDE.cola;
+  }
+  var p = refreshStateAhora(), fin = function () { if (ST_PIDE.vuela === p) ST_PIDE.vuela = null; };
+  ST_PIDE.vuela = p; ST_PIDE.desde = Date.now(); ST_PIDE.cola = null; p.then(fin, fin);
+  return p;
+  function seguir() { if (ST_PIDE.cola === c) ST_PIDE.cola = null; return refreshState(); }
+}
+function refreshStateAhora() {
+  var n = ++ST_PIDE.n;
   return q(sb.rpc("pos_state")).then(function (s) {
+    if (n < ST_PIDE.puesto) return;   // una más nueva ya llegó (esta quedó colgada y volvió tarde)
+    ST_PIDE.puesto = n;
     ST = s; healthDraw(true); readyCheck(s);
     $("rate").classList.toggle("bad", !s.rate);
     // La fecha solo si falta la tasa de un día hábil (auditoría del 30/11, K11: el fin de semana vale la del viernes)
@@ -126,7 +146,8 @@ function readyNoteOn(n) {
 }
 function readyNoteOff() { var n = $("readyNote"); if (n) n.classList.remove("show"); document.body.classList.remove("rn-on"); }
 function today() { return new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10); }
-setInterval(function () { if (U && !document.hidden) refreshState().catch(function () {}); }, 5000);
+// La vuelta de 5 s no pide si ya hay una consulta en camino (llega en un momento)
+setInterval(function () { if (U && !document.hidden && !pideEnCamino(ST_PIDE)) refreshState().catch(function () {}); }, 5000);
 function drawBanners() {
   var h = "";
   // Avisos cortos, en pastillas (d1). «Caja cerrada» solo a quien cobra: la mesera no puede resolverlo

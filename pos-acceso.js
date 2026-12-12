@@ -19,7 +19,7 @@ setInterval(function () { if (U) deviceHello(); }, 300000);
 function setDevName(n) { try { localStorage.setItem("pos-equipo", n); } catch (e) {} $("devNameTxt").textContent = n || "sin nombre"; }
 setDevName(devName());
 $("devRename").addEventListener("click", function () {
-  ask({ title: "Nombre de este equipo", help: "Escribe exactamente «Caja» solo en la laptop de caja. Ejemplos: Tablet Edo, Tablet Feria.", value: devName() || "Tablet " }).then(function (v) {
+  ask({ title: "Nombre de este equipo", help: "Escribe exactamente «Caja» solo en la laptop de caja, y «Caja 2» en la segunda PC de caja. Ejemplos: Tablet Edo, Tablet Feria.", value: devName() || "Tablet " }).then(function (v) {
     if (v === null) return; setDevName(String(v).trim().slice(0, 30));
   });
 });

@@ -853,7 +853,7 @@ function drpBolsoMover(id, dentro) {
   DRP.ocupada = true;
   rpc("drp_bolso_mover", { p_compra: Number(id), p_dentro: !!dentro }).then(function () {
     drpQuien(quien);
-    return rpc("mis_estado").then(function (e) { drpQuien(quien); SHIBU.est = e; shibuChip(); });
+    return shibuEstado().then(function (e) { drpQuien(quien); SHIBU.est = e; shibuChip(); });
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
 }
 

@@ -98,11 +98,35 @@ function shibuPronto() {
   clearTimeout(SHIBU.pronto);
   SHIBU.pronto = setTimeout(function () { shibuPoll(false); }, 2500);
 }
+// mis_estado, una consulta a la vez por maid: quien pide mientras hay una en camino para la misma maid recibe
+// la siguiente, que sale apenas vuelve la que va (así lo que se acaba de hacer ya sale en ella). Como máximo una
+// en camino y una en espera; si entra otra maid, la suya sale aparte (nunca recibe lo de la anterior).
+// Es la consulta más pesada de la tablet (día de mucha venta, Parte 1, 12/12).
+var MIS_PIDE = { quien: null, vuela: null, desde: 0, cola: null };
+function shibuEstado() {
+  if (!U) return Promise.reject({ otraMaid: true });   // como drpQuien y vmDeQuien: nadie lo muestra
+  var m = MIS_PIDE, quien = U.id;
+  if (pideEnCamino(m) && m.quien === quien) {
+    if (!m.cola) {
+      var c = m.vuela.then(seguir, seguir);
+      m.cola = c;
+    }
+    return m.cola;
+  }
+  var p = rpc("mis_estado"), fin = function () { if (m.vuela === p) { m.vuela = null; m.quien = null; } };
+  m.vuela = p; m.desde = Date.now(); m.quien = quien; m.cola = null; p.then(fin, fin);
+  return p;
+  function seguir() {
+    if (m.cola === c) m.cola = null;
+    if (!U || U.id !== quien) throw { otraMaid: true };
+    return shibuEstado();
+  }
+}
 // Revisa las misiones. Al entrar, la bienvenida sale una vez al día.
 function shibuPoll(alEntrar) {
   if (!U || (typeof SR !== "undefined" && SR.on)) return Promise.resolve();
   var quien = U.id, ses = SHIBU.sesion, n = ++SHIBU.seq;
-  return rpc("mis_estado").then(function (e) {
+  return shibuEstado().then(function (e) {
     if (!U || U.id !== quien || !shibuVigente(ses) || n !== SHIBU.seq) return;   // ya hay otra más nueva
     // Una celebración que ya salió en esta sesión no se repite (la base todavía no había anotado que se vio)
     if (e && e.nuevos) e.nuevos = e.nuevos.filter(function (x) { return !SHIBU.celebrados[x.id]; });
@@ -350,7 +374,7 @@ document.addEventListener("click", function (ev) {
   rpc("com_elegir_mapa", { p_compra: Number(box.dataset.compra), p_catalogo: cat }).then(function (r) {
     if (!shibuVigente(ses)) return;
     toast(cat ? "Tu misión media de hoy: " + ((r && r.texto) || "la nueva") : "Te quedas con tu misión media de hoy");
-    return rpc("mis_estado").then(function (e) { if (shibuVigente(ses)) { SHIBU.est = e; shibuChip(); } }, function () {});
+    return shibuEstado().then(function (e) { if (shibuVigente(ses)) { SHIBU.est = e; shibuChip(); } }, function () {});
   }).then(function () {
     if (!shibuVigente(ses)) return;
     var e = SHIBU.est, mis = $("shibuMis");
@@ -517,7 +541,7 @@ function shibuPerfil(tab) {
   HUB.tab = tab || "hoy"; HUB.firma = "";
   shibuPerfilDibuja();
   if (!d.open) d.showModal();
-  rpc("mis_estado").then(function (e) { if (!shibuVigente(ses)) return; SHIBU.est = e; shibuChip(); if (d.open) shibuHubAlDia(); }).catch(function () {});
+  shibuEstado().then(function (e) { if (!shibuVigente(ses)) return; SHIBU.est = e; shibuChip(); if (d.open) shibuHubAlDia(); }).catch(function () {});
   shibuVentasPide(true);
   if (HUB.tab === "logros" && typeof logrosPide === "function") logrosPide(false);
   if (shibuHayDrops(SHIBU.est) && typeof drpPide === "function") drpPide(true);

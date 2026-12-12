@@ -430,6 +430,13 @@ begin
   return resto;
 end $$;
 
+-- ¿Es un equipo de caja? «Caja» (la laptop) y «Caja 2», «Caja 3»… («Caja 1» también) (Edgar, 12/12: una 2.ª PC de caja cobra en la misma caja
+-- abierta, con un solo cierre). Lo que cobran no es «cobro fuera de caja».
+create or replace function public.pos_es_caja(p_nombre text) returns boolean
+language sql immutable set search_path = public as $$
+  select coalesce(trim(p_nombre), '') ~* '^caja( [1-9])?$' $$;
+revoke execute on function public.pos_es_caja(text) from anon, public, authenticated;
+
 create or replace function public.pos_emp_name(p_emp bigint) returns text
 language sql stable security definer set search_path = public as $$
   select case when position('·' in e.job_title) > 0 then trim(split_part(e.job_title, '·', 2))
@@ -805,23 +812,36 @@ begin
                 from public.pos_sessions s where s.status = 'abierta'),
     'tables', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'area', t.area, 'number', t.number) order by t.position), '[]'::jsonb)
                from public.pos_tables t where t.active),
+    -- Prueba de carga del 12/12: las tablets piden esto cada 5 s. Los platos de cada cuenta se cuentan en una sola pasada y la
+    -- etiqueta y el nombre se arman aquí mismo (igual que pos_order_label y pos_emp_name; 99-dia-fuerte.sql compara que coincidan):
+    -- unas 10 consultas menos por cuenta abierta, ~20 % más rápido con 27 cuentas abiertas
     'orders', (select coalesce(jsonb_agg(jsonb_build_object(
-                 'id', o.id, 'kind', o.kind, 'table_id', o.table_id, 'label', public.pos_order_label(o.id), 'day_number', o.day_number,
-                 'opened_at', o.opened_at, 'opened_by', public.pos_emp_name(o.opened_by), 'opened_by_id', o.opened_by,
-                 'total', tt.total,
-                 'paid', tt.paid,
+                 'id', o.id, 'kind', o.kind, 'table_id', o.table_id,
+                 'label', case when o.kind = 'mesa' then coalesce((select t.area || ' ' || t.number from public.pos_tables t where t.id = o.table_id), 'Mesa')
+                               when o.kind = 'delivery' then case when o.channel = 'yummy' then 'Yummy' else 'Delivery' end || case when o.label <> '' then ': ' || o.label else '' end
+                               else 'Para llevar' || case when o.label <> '' then ': ' || o.label else '' end end,
+                 'day_number', o.day_number, 'opened_at', o.opened_at,
+                 'opened_by', (select case when position('·' in e.job_title) > 0 then trim(split_part(e.job_title, '·', 2)) else split_part(trim(e.name), ' ', 1) end
+                               from public.employees e where e.id = o.opened_by),
+                 'opened_by_id', o.opened_by,
+                 -- (lo mismo que pos_totals: subtotal sin anulados, descuento hasta el subtotal, servicio y delivery redondeados)
+                 'total', round(it.sub - least(o.discount, it.sub), 2) + round((it.sub - least(o.discount, it.sub)) * o.service_pct / 100, 2) + round(o.delivery_fee, 2),
+                 'paid', coalesce((select sum(p.amount_ref) from public.pos_payments p where p.order_id = o.id and not p.is_tip), 0),
                  'precuenta_at', o.precuenta_at, 'phone', o.phone, 'channel', o.channel,
-                 'pending', (select count(*) from public.pos_items i where i.order_id = o.id and i.status = 'pendiente'),
-                 'items', (select count(*) from public.pos_items i where i.order_id = o.id and i.status <> 'anulado'),
+                 'pending', it.pending, 'items', it.items,
                  -- Listos en cocina: los platos y, aparte, sus extras (auditoría 30/11, S15: un ramen con dos extras decía «3 platos»)
-                 'ready', (select count(*) from public.pos_items i where i.order_id = o.id and i.status = 'enviado' and i.ready_at is not null and i.served_at is null
-                             and i.extra_de is null),
-                 'ready_x', (select count(*) from public.pos_items i where i.order_id = o.id and i.status = 'enviado' and i.ready_at is not null and i.served_at is null
-                               and i.extra_de is not null),
+                 'ready', it.ready, 'ready_x', it.ready_x,
                  -- Quién está tomando el pedido ahora (avisó en los últimos 30 s)
                  'atiende', (select jsonb_build_object('id', a.employee_id, 'name', public.pos_emp_name(a.employee_id), 'dev', a.device, 'desde', a.started_at)
                              from public.pos_atendiendo a where a.order_id = o.id and a.seen_at > now() - interval '30 seconds')) order by o.opened_at), '[]'::jsonb)
-               from public.pos_orders o cross join lateral public.pos_totals(o.id) tt where o.status = 'abierta'),
+               from public.pos_orders o
+               cross join lateral (select coalesce(sum(i.qty * i.unit_price) filter (where i.status <> 'anulado'), 0) as sub,
+                                          count(*) filter (where i.status = 'pendiente') as pending,
+                                          count(*) filter (where i.status <> 'anulado') as items,
+                                          count(*) filter (where i.status = 'enviado' and i.ready_at is not null and i.served_at is null and i.extra_de is null) as ready,
+                                          count(*) filter (where i.status = 'enviado' and i.ready_at is not null and i.served_at is null and i.extra_de is not null) as ready_x
+                                   from public.pos_items i where i.order_id = o.id) it
+               where o.status = 'abierta'),
     'printer_backlog', (select count(*) from public.pos_print_jobs where status <> 'impreso' and created_at > now() - interval '1 day'),
     'unverified', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'method', p.method, 'amount', p.amount, 'reference', p.reference,
                     'label', coalesce(public.pos_order_label(p.order_id), 'Abono'), 'by', public.pos_emp_name(p.created_by), 'at', p.created_at) order by p.created_at), '[]'::jsonb)
@@ -1644,7 +1664,7 @@ begin
       select nullif(trim(d.name), '') into devname from public.pos_devices d where d.id = trim(p.device_id);
     end if;
     dev := left(coalesce(devname, nullif(trim(p.device), ''), 'Sin nombre'), 30);
-    seen := case when coalesce(p_offline, false) then coalesce(trim(p.device), '') = 'Caja' else coalesce(devname, '') = 'Caja' end;
+    seen := case when coalesce(p_offline, false) then public.pos_es_caja(p.device) else public.pos_es_caja(devname) end;
     insert into public.pos_payments (order_id, method, currency, amount, amount_ref, rate, reference, created_by, session_id, person, incoming_id, device, alert_seen,
                                      is_tip, tab_employee_id)
     values (p_order, p.method, cur, round(p.amount, 2), ref, case when cur = 'BS' then rt end, left(coalesce(trim(p.reference), ''), 40), p_emp, sess, p.person, p.incoming_id,
@@ -1974,6 +1994,11 @@ begin
                  from public.pos_payments p where p.session_id = s.id and p.method <> 'cuenta'),
     -- Salidas: las anuladas (K8) salen con su monto de antes y quién, cuándo y por qué se anularon
     'outs', public.pos_salidas(s.id),
+    -- Las cajas en las que se cobró en este turno (con dos, el cierre pide contar las dos gavetas juntas: 12/12)
+    'cajas', (select coalesce(jsonb_agg(x.d order by x.d), '[]'::jsonb)
+              from (select min(trim(p.device)) d from public.pos_payments p
+                    where p.session_id = s.id and public.pos_es_caja(p.device) and p.method <> 'cuenta'
+                    group by lower(trim(p.device))) x),
     'sellos', (select count(*) from public.pos_orders where session_id = s.id and status = 'cobrada' and sello),
     -- Cobros sin datos del cliente (K9)
     'sin_datos', (select count(*) from public.pos_orders where session_id = s.id and status = 'cobrada' and sin_datos <> ''),
@@ -2234,7 +2259,7 @@ language sql stable security definer set search_path = public as $$
                        from public.pos_payments p where p.session_id = p_session group by 1, 2) x),
     'off_caja', (select coalesce(jsonb_agg(jsonb_build_object('order', public.pos_order_label(p.order_id), 'by', public.pos_emp_name(p.created_by), 'device', p.device,
                    'method', p.method, 'amount', p.amount, 'amount_ref', p.amount_ref, 'at', p.created_at) order by p.created_at), '[]'::jsonb)
-                 from public.pos_payments p where p.session_id = p_session and p.device <> 'Caja' and p.amount > 0),
+                 from public.pos_payments p where p.session_id = p_session and not public.pos_es_caja(p.device) and p.amount > 0),
     'tips', (select coalesce(sum(amount_ref), 0) from public.pos_payments where session_id = p_session and is_tip),
     -- Lo vendido por Yummy en el mes del turno (cada mes arranca de cero)
     'yummy_mes', (select jsonb_build_object('ref', coalesce(round(sum(p.amount_ref), 2), 0), 'pedidos', count(distinct p.order_id))

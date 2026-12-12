@@ -9,16 +9,23 @@
 
 -- ---------------------------------------------------------------- Ajustes y quién juega
 -- pos_kv 'misiones': {"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "Tonkotsu"}
+-- (dentro de mis_estado, ichiraku.mis_cache = '1', se calcula una vez y se guarda en ichiraku.mis_aj: antes se leía unas 95
+-- veces por llamada; prueba de carga del 12/12)
 create or replace function public.mis_ajustes() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
-           "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.25,
-           "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [3, 8, 15, 30, 50],
-           "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
-           "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
-           "mejoras_dias": 30}'::jsonb
-         || coalesce((select value from public.pos_kv where key = 'misiones'), '{}'::jsonb)
-$$;
+language plpgsql stable security definer set search_path = public as $$
+declare memo boolean := coalesce(current_setting('ichiraku.mis_cache', true), '') = '1'; v jsonb;
+begin
+  if memo and coalesce(current_setting('ichiraku.mis_aj', true), '') <> '' then return current_setting('ichiraku.mis_aj')::jsonb; end if;
+  v := '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
+         "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.25,
+         "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [3, 8, 15, 30, 50],
+         "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
+         "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
+         "mejoras_dias": 30}'::jsonb
+       || coalesce((select value from public.pos_kv where key = 'misiones'), '{}'::jsonb);
+  if memo then perform set_config('ichiraku.mis_aj', v::text, true); end if;
+  return v;
+end $$;
 -- Memoria de una llamada a mis_estado (Edgar, 6/12: el panel de Shibu tardaba 0,9 s y a veces 8). Dentro de mis_estado
 -- (ichiraku.mis_cache = '1') la vitrina de la semana, el costo y los puntos de cada premio y las estrellas de todas se
 -- calculaban decenas de veces cada uno; ahora se calculan una vez por llamada y se reutilizan: nada de eso cambia dentro de
@@ -1349,11 +1356,18 @@ create or replace function public.com_de_botin(p_efecto text) returns boolean la
 create or replace function public.com_instantaneo(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('fichas3', 'regalo', 'premio_sorpresa', 'insignia', 'cambio', 'reloj') $$;
 -- duelo_hasta: hasta qué hora (de 0 a 24, hora de Venezuela) se puede comprar el Control de consola (auditoría 25/11, s5)
+-- (dentro de mis_estado se calcula una vez y se guarda en ichiraku.com_reg: antes ~180 veces por llamada; prueba de carga, 12/12)
 create or replace function public.com_reglas() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select '{"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18,
-           "desbloqueo": true, "desbloquea_primera": 1, "desbloquea_cada": 1}'::jsonb
-         || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb) $$;
+language plpgsql stable security definer set search_path = public as $$
+declare memo boolean := coalesce(current_setting('ichiraku.mis_cache', true), '') = '1'; v jsonb;
+begin
+  if memo and coalesce(current_setting('ichiraku.com_reg', true), '') <> '' then return current_setting('ichiraku.com_reg')::jsonb; end if;
+  v := '{"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18,
+         "desbloqueo": true, "desbloquea_primera": 1, "desbloquea_cada": 1}'::jsonb
+       || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb);
+  if memo then perform set_config('ichiraku.com_reg', v::text, true); end if;
+  return v;
+end $$;
 -- La hora límite del Control de consola (si en los ajustes no es un número de 0 a 24, la de siempre: 6 p. m.)
 create or replace function public.com_duelo_hasta() returns int
 language sql stable security definer set search_path = public as $$
@@ -1364,18 +1378,26 @@ language sql stable security definer set search_path = public as $$
 -- nivel 1 o más, con candado para quien no llega (así no sale casi todo con candado; auditoría 30/11, E11).
 -- No cambia en el día. p_emp y p_nivel ya no cambian el sorteo (quedan para no tocar a quien la llama).
 -- (La de antes, sin el nivel, se borra al final del archivo, cuando ya nadie la llama.)
+-- Depende solo del día (el catálogo y las reglas no cambian dentro de una llamada): dentro de mis_estado se calcula una vez
+-- (mis_memo); antes se recalculaba por cada objeto del catálogo, unas 40 veces por llamada (prueba de carga, 12/12)
 create or replace function public.com_sorteo(p_emp bigint, p_fecha date, p_nivel int) returns int[]
-language sql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public as $$
+declare m jsonb := public.mis_memo('sorteo|' || p_fecha); ids int[];
+begin
+  if m is not null then return array(select x::int from jsonb_array_elements_text(m) with ordinality t(x, n) order by n); end if;
   -- Edgar, 10/12: 1 de botín, 1 base y 1 que se desbloquea (con «vitrina» más grande, los que sobran son base)
   with k as (select k.id, k.nivel, public.com_de_botin(k.efecto) as botin, md5(p_fecha::text || ':objeto:' || k.id::text) o
              from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)),
        n as (select greatest(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0) as v)
-  select coalesce(array_agg(x.id order by x.p, x.o), '{}') from (
+  select coalesce(array_agg(x.id order by x.p, x.o), '{}') into ids from (
     (select k.id, k.o, 0 as p from k where k.botin order by k.o limit least((select v from n), 1))
     union all
     (select k.id, k.o, 1 as p from k where k.nivel = 0 and not k.botin order by k.o limit greatest((select v from n) - 2, 0))
     union all
-    (select k.id, k.o, 2 as p from k where k.nivel >= 1 and not k.botin order by k.o limit case when (select v from n) >= 2 then 1 else 0 end)) x $$;
+    (select k.id, k.o, 2 as p from k where k.nivel >= 1 and not k.botin order by k.o limit case when (select v from n) >= 2 then 1 else 0 end)) x;
+  perform public.mis_memo_poner('sorteo|' || p_fecha, to_jsonb(ids));
+  return ids;
+end $$;
 
 -- ---------------------------------------------------------------- Objetos que se desbloquean cocinando (Edgar, 9/12)
 -- Los de nivel 0 (los base) son de todas desde el inicio. Los demás se desbloquean con cada receta nueva del libro que le
@@ -1796,6 +1818,7 @@ begin
   -- Cada misión se mide una sola vez en esta llamada (ver mis_medir_seguro); se apaga al final
   perform set_config('ichiraku.mis_cache', '1', true); perform set_config('ichiraku.mis_medidas', '', true);
   perform set_config('ichiraku.mis_memo', '', true);   -- lo que no cambia en la llamada se calcula una vez (mis_memo)
+  perform set_config('ichiraku.mis_aj', '', true); perform set_config('ichiraku.com_reg', '', true);   -- (mis_ajustes y com_reglas)
   -- Cada paso por su cuenta: si uno falla (una misión mal configurada, por ejemplo), la tablet igual muestra lo demás
   begin perform public.mis_asignar(f); exception when others then null; end;
   begin perform public.mis_pendientes_revisar(p_emp); exception when others then null; end;   -- lo que el cierre no alcanzó
@@ -1868,6 +1891,7 @@ begin
     'drops', dr);
   perform set_config('ichiraku.mis_cache', '', true); perform set_config('ichiraku.mis_medidas', '', true);
   perform set_config('ichiraku.mis_memo', '', true);
+  perform set_config('ichiraku.mis_aj', '', true); perform set_config('ichiraku.com_reg', '', true);
   return res;
 end $$;
 

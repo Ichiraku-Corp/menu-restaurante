@@ -2,7 +2,7 @@
 "use strict";
 // ---------------------------------------------------------------- WhatsApp (supabase/whatsapp.sql + función «whatsapp»)
 // Pedidos por aceptar, reservas y chats. Si el SQL de WhatsApp aún no está instalado, todo esto se queda oculto.
-var WA = { on: null, data: null, tab: "orders", conv: null, seen: {}, timer: null };
+var WA = { on: null, data: null, tab: "orders", conv: null, seen: {}, timer: null, vuela: null, desde: 0, n: 0, puesto: 0 };
 var PAY_WA = { pago_movil: "Pago móvil", zelle: "Zelle", binance: "Binance", paypal: "PayPal", efectivo: "Efectivo al recibir" };
 // Cada 20 s, y cada 5 s con la ventana de WhatsApp abierta: la caja ve lo nuevo sin cargar el servidor (5/12: era cada 8 s
 // en todas las tablets, y cada vuelta revisa el PIN)
@@ -10,14 +10,18 @@ function waStart() {
   if (WA.on === false) return; waPoll(); clearInterval(WA.timer);
   WA.timer = setInterval(function () {
     var abierta = $("waDlg") && $("waDlg").open;
-    if (U && !document.hidden && (abierta || Date.now() - (WA.at || 0) >= 19000)) waPoll();
+    if (U && !document.hidden && !pideEnCamino(WA) && (abierta || Date.now() - (WA.at || 0) >= 19000)) waPoll();   // no si ya va una
   }, 5000);
 }
 function waStop() { clearInterval(WA.timer); show("btnWa", false); }
 function waPoll() {
   if (!U) return Promise.resolve();
   WA.at = Date.now();
-  return rpc("wa_pending").then(function (d) {
+  var pideN = ++WA.n, p = rpc("wa_pending"), fin = function () { if (WA.vuela === p) WA.vuela = null; };
+  WA.vuela = p; WA.desde = Date.now(); p.then(fin, fin);
+  return p.then(function (d) {
+    if (pideN < WA.puesto) return;   // una más nueva ya llegó
+    WA.puesto = pideN;
     WA.on = true; WA.data = d; show("btnWa", true);
     var n = d.orders.length + d.reservations.length, unread = num(d.unread);
     $("waBadge").textContent = n + unread; $("waBadge").classList.toggle("hidden", !(n + unread));
