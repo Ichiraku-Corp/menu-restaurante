@@ -7,7 +7,7 @@
 // Se abre con abrirJuegos(). Con «reducir movimiento» en el equipo no hay giros ni confeti: el resultado sale de una vez.
 // Parte 4 (Edgar, 12–13/12): la sección «Jugar» salió de Mi perfil. Ahora los juegos se abren desde la mochila con una
 // ficha de póker (abrirJuegos({carta, item, juego, nombre})): la roja da una tirada de ruleta, la negra 3 manos de blackjack
-// y la amarilla una tirada de tragaperras, sin cobrar tokens (jgo_ficha_* en drops.sql). Al terminar se vuelve a la mochila.
+// y la amarilla una tirada de tragamonedas, sin cobrar tokens (jgo_ficha_* en drops.sql). Al terminar se vuelve a la mochila.
 "use strict";
 var JGO = {
   emp: null,          // de quién es lo que está en pantalla (si entra otra persona, todo vuelve a empezar)
@@ -27,6 +27,12 @@ var JGO_ORDEN = [
   ["ramen", "shibu", "sushi", "estrella", "taiyaki", "dango"],
   ["sushi", "dango", "ramen", "taiyaki", "shibu", "estrella"],
   ["taiyaki", "estrella", "dango", "shibu", "ramen", "sushi"]];
+// Con la ficha amarilla cada carrete lleva 2 caras de Shibu y la moneda de los tokens (Edgar, 12/12: «mete al menos unas
+// 4 caras de Shibu que no dan nada»): son de adorno, nunca el premio (jgo_ficha_carretes decide dónde para cada carrete)
+var JGO_ORDEN_FICHA = [
+  ["ramen", "shibu", "moneda", "estrella", "shibu", "dango", "sushi", "taiyaki"],
+  ["moneda", "dango", "shibu", "ramen", "taiyaki", "shibu", "estrella", "sushi"],
+  ["taiyaki", "shibu", "moneda", "ramen", "shibu", "estrella", "dango", "sushi"]];
 var JGO_QUIETO = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
 function jgoPts(n) { return tokTxt(n); }
@@ -758,6 +764,11 @@ function jgoFichaTextos() {
   $("jgoOtra").textContent = f ? "Siguiente mano" : JGO_TXT.otra;
   var lista = f ? JGO_CAS_FICHA : JGO_CAS_PAGO;
   if (JGO_CASILLAS.join() !== lista.join()) { JGO_CASILLAS = lista.slice(); jgoRuedaCrear(); }
+  var tiras = f && f.juego === "slot" ? JGO_ORDEN_FICHA : JGO_ORDEN;   // (los carretes de la ficha amarilla)
+  JGO_CAR.forEach(function (c, i) {
+    if (c.orden === tiras[i]) return;
+    c.orden = tiras[i]; c.over = {}; c.celdas.forEach(function (x) { x._k = null; }); jgoCarPinta(c); jgoCarQuieto(c);
+  });
   jgoPremiosRul(); jgoPintaCont(); jgoBotones();
 }
 // La ficha ya se usó: la mochila se vuelve a pedir (así no se ve la ficha que ya no está)

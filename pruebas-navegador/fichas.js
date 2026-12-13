@@ -2,8 +2,9 @@
 // y drops.js, más las de las fichas de aquí:
 //  f1 Mi perfil ya no tiene la sección «Jugar» (ni el atajo de «Hoy») y su menú no se desliza, tampoco en la Fire
 //  f2 las 3 fichas en la mochila, con su dibujo; al tocar una: qué juego abre y el botón «Jugar»
-//  f3 la ficha amarilla abre la tragaperras sin cobrar tokens: «Girar con la ficha», el premio (dos cartas) y «Volver a la
-//     mochila», que vuelve a la mochila sin la ficha
+//  f3 la ficha amarilla abre la tragamonedas sin cobrar tokens: «Girar con la ficha», los carretes con 2 caras de Shibu cada uno
+//     (de adorno) y la moneda, el premio (dos cartas) y «Volver a la mochila», que vuelve a la mochila sin la ficha (y los
+//     carretes de siempre)
 //  f4 la ficha roja abre la ruleta de 12 casillas (con sus dibujos) y paga lo que dice la casilla
 //  f5 la ficha negra da 3 manos de blackjack: ganar +2, el empate no da nada y después de la 3.ª, «Volver a la mochila»; si sale
 //     después de la 1.ª, la ficha sigue en la mochila («quedan 2 manos») y al volver sigue en la mano 2 de 3
@@ -31,6 +32,10 @@ const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
 const FICHAS = `(function () { var R = window.__R, S = window.__S, M = window.__MIS, D = window.__DRP;
   function ficha(item, nombre) { return { id: ++D.seq, item: item, tipo: 'ficha', nombre: nombre, rareza: 'poco', zona: null, tercios: 0, base: null, icono: item,
     receta: null, acabado: '', origen: 'mesa', visto: true, at: new Date().toISOString(), en_libro: null }; }
+  // (se hace lugar para las 3 fichas: salen 3 ingredientes que están solos en su espacio, y la mochila queda en 18 de 20)
+  var solos = {}; D.cartas.forEach(function (c) { var k = c.item + '|' + (c.acabado || ''); solos[k] = (solos[k] || 0) + 1; });
+  var fuera = D.cartas.filter(function (c) { return c.tipo === 'ingrediente' && !c.acabado && c.visto && solos[c.item + '|'] === 1; }).slice(0, 3);
+  D.cartas = D.cartas.filter(function (c) { return fuera.indexOf(c) < 0; });
   D.cartas.unshift(ficha('ficha-amarilla', 'Ficha amarilla'), ficha('ficha-roja', 'Ficha roja'), ficha('ficha-negra', 'Ficha negra'));
   var F = window.__FICHAS = { usadas: [], llamadas: [], manos: {}, seq: 50000 };
   function quien(a) { var e = S.staff.find(function (x) { return x.id === a.p_emp; }); if (!e || e.pin !== a.p_pin) throw { message: 'PIN incorrecto. Vuelve a entrar.' }; return e; }
@@ -124,13 +129,15 @@ const FICHAS = `(function () { var R = window.__R, S = window.__S, M = window.__
   await seccion(p, "mochila");
   const f2 = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-ranura[data-dclave]")].filter((x) => /assets\/drops\/ficha-/.test((x.querySelector("img") || {}).src || ""))
     .map((x) => x.getAttribute("aria-label")));
-  ok(f2.length === 3 && f2.some((t) => /^Ficha amarilla, tragaperras · 1 tirada gratis/.test(t)) && f2.some((t) => /^Ficha negra, blackjack · 3 manos gratis/.test(t)),
+  const cap2 = await p.textContent("#perfilBody .drp-cap");
+  ok(/18 de 20 espacios/.test(cap2), "f2: la mochila de la prueba tiene lugar: «" + cap2.trim().split("\n")[0] + "»");
+  ok(f2.length === 3 && f2.some((t) => /^Ficha amarilla, tragamonedas · 1 tirada gratis/.test(t)) && f2.some((t) => /^Ficha negra, blackjack · 3 manos gratis/.test(t)),
     "f2: las 3 fichas están en la mochila, con su dibujo y lo que dan (" + f2.join(" / ") + ")");
   ok(await ranura(p, "ficha-amarilla"), "f2: (toco la ficha amarilla)");
   await p.waitForTimeout(300);
   const det = await p.evaluate(() => ({ txt: (document.querySelector("#perfilBody .drp-det") || {}).textContent || "",
     boton: (document.querySelector('#perfilBody .drp-det [data-daccion="jugar"]') || {}).textContent || "" }));
-  ok(/Una tirada gratis en la tragaperras: siempre da algo/.test(det.txt) && /Jugar\s*Tragaperras/.test(det.boton) && !/Vender/.test(det.txt),
+  ok(/Una tirada gratis en la tragamonedas: siempre da algo/.test(det.txt) && /Jugar\s*Tragamonedas/.test(det.boton) && !/Vender/.test(det.txt),
     "f2: la ficha dice qué juego abre y trae el botón «Jugar» (no se vende): «" + det.boton.trim() + "»");
   await foto(p, "f1-mochila-ficha");
 
@@ -141,7 +148,9 @@ const FICHAS = `(function () { var R = window.__R, S = window.__S, M = window.__
   const f3 = await p.evaluate(() => ({ perfil: document.getElementById("perfilDlg").open, slot: !document.getElementById("jgoSlot").classList.contains("hidden"),
     ficha: document.getElementById("jgoDlg").classList.contains("con-ficha"), pill: document.getElementById("jgoPuntos").textContent,
     girar: document.getElementById("jgoGirar").textContent, premios: document.querySelector("#jgoSlot .jgo-premios").textContent,
-    hoy: document.querySelector("#jgoDlg .jgo-hoy").textContent, img: getComputedStyle(document.querySelector("#jgoPuntosBox .jgo-moneda")).backgroundImage }));
+    hoy: document.querySelector("#jgoDlg .jgo-hoy").textContent, img: getComputedStyle(document.querySelector("#jgoPuntosBox .jgo-moneda")).backgroundImage,
+    shibus: JGO_CAR.reduce((n, c) => n + c.orden.filter((s) => s === "shibu").length, 0), moneda: JGO_CAR.every((c) => c.orden.indexOf("moneda") >= 0) }));
+  ok(f3.shibus >= 4 && f3.moneda, "f3: con la ficha, los carretes llevan " + f3.shibus + " caras de Shibu de adorno (Edgar: «al menos unas 4») y la moneda");
   ok(!f3.perfil && f3.slot && f3.ficha && f3.pill === "Ficha amarilla" && f3.girar === "Girar con la ficha" && /siempre da algo/.test(f3.premios) && f3.hoy === "1 tirada gratis"
      && /ficha-amarilla\.png/.test(f3.img),
     "f3: se abre la tragaperras con la ficha: «" + f3.pill + "», «" + f3.girar + "», «" + f3.hoy + "»");
@@ -159,8 +168,9 @@ const FICHAS = `(function () { var R = window.__R, S = window.__S, M = window.__
   await p.waitForSelector("#perfilDlg[open]", { timeout: 4000 }).catch(() => {});
   await p.waitForTimeout(900);
   const v3 = await p.evaluate(() => ({ jgo: document.getElementById("jgoDlg").open, perfil: document.getElementById("perfilDlg").open, tab: HUB.tab,
+    tiras: JGO_CAR.every((c, i) => c.orden === JGO_ORDEN[i]),
     amarilla: [...document.querySelectorAll("#perfilBody .drp-ranura img")].some((x) => /ficha-amarilla/.test(x.src)) }));
-  ok(!v3.jgo && v3.perfil && v3.tab === "mochila" && !v3.amarilla, "f3: «Volver a la mochila» vuelve a la mochila, ya sin la ficha amarilla");
+  ok(!v3.jgo && v3.perfil && v3.tab === "mochila" && !v3.amarilla && v3.tiras, "f3: «Volver a la mochila» vuelve a la mochila, ya sin la ficha amarilla (y los carretes de siempre)");
 
   // ---- f4 La ruleta con la ficha roja
   ok(await ranura(p, "ficha-roja"), "f4: (toco la ficha roja)"); await p.waitForTimeout(300);

@@ -13,7 +13,7 @@ var DRP_FILTROS = [{ id: "todo", txt: "Todo" }, { id: "ingredientes", txt: "Ingr
 // Las fichas de póker (Parte 4, Edgar 12/12): cada una abre su juego gratis desde la mochila
 var DRP_FICHA = { "ficha-roja": { juego: "rul", nombre: "Ruleta", linea: "Ruleta · 1 tirada", que: "Una tirada gratis en la ruleta: tokens, un ingrediente, una receta o un potenciador (5 de las 12 casillas son de Shibu y no dan nada)." },
                   "ficha-negra": { juego: "bj", nombre: "Blackjack", linea: "Blackjack · 3 manos", que: "3 manos gratis de blackjack: ganar una mano da +2 tokens y un blackjack, +3." },
-                  "ficha-amarilla": { juego: "slot", nombre: "Tragaperras", linea: "Tragaperras · 1 tirada", que: "Una tirada gratis en la tragaperras: siempre da algo (ingredientes, tokens y a veces algo valioso)." } };
+                  "ficha-amarilla": { juego: "slot", nombre: "Tragamonedas", linea: "Tragamonedas · 1 tirada", que: "Una tirada gratis en la tragamonedas: siempre da algo (ingredientes, tokens y a veces algo valioso)." } };
 // La ficha negra que ya empezó se queda en la mochila hasta su 3.ª mano (drp_mochila dice cuántas lleva)
 function drpFichaManos(c) { return c && c.item === "ficha-negra" ? Math.max(0, Math.min(3, Number(c.manos) || 0)) : 0; }
 function drpFichaQuedan(c) { var q = 3 - drpFichaManos(c); return q === 1 ? "queda 1 mano" : "quedan " + q + " manos"; }
