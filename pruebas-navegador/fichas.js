@@ -217,7 +217,7 @@ const FICHAS = `(function () { var R = window.__R, S = window.__S, M = window.__
   ok(/^Ficha negra, blackjack · quedan 2 manos/.test(sigue), "f5: si sale después de la 1.ª mano, la ficha negra sigue en la mochila: «" + sigue + "»");
   await ranura(p, "ficha-negra"); await p.waitForTimeout(300);
   const det5 = await p.textContent("#perfilBody .drp-det .dd-que");
-  ok(/Ya jugaste 1 de sus 3 manos: te quedan 2 manos/.test(det5), "f5: al tocarla dice «" + det5 + "»");
+  ok(/^3 manos gratis de blackjack: .* Te quedan 2 manos\.$/.test(det5), "f5: al tocarla dice lo que hace y cuántas manos le quedan: «" + det5 + "»");
   await foto(p, "f5a-ficha-negra-empezada");
   await jugar(p); await p.waitForSelector("#jgoDlg[open]"); await p.waitForTimeout(900);
   const vuelve = await p.evaluate(() => ({ rep: document.getElementById("jgoRepartir").textContent, pill: document.getElementById("jgoPuntos").textContent, bub: document.getElementById("jgoBub").textContent }));

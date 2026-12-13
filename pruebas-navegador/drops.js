@@ -512,8 +512,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.waitForTimeout(250);
   const rp = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det");
     return { txt: d.textContent, botones: [...d.querySelectorAll("[data-daccion]")].map((b) => b.dataset.daccion + ":" + b.textContent.trim()).join(" | ") }; });
-  ok(/Ya está en tu libro \(nivel 2\): esta repetida la sube al nivel 3, o se vende\./.test(rp.txt) && /^subir:Subir al nivel 3 \| vender:Vender/.test(rp.botones),
-    "Parte 7: la página repetida dice que sube su receta al nivel 3 y tiene «Subir» y «Vender» (" + rp.botones + ")");
+  ok(/Sube tu receta al nivel 3\./.test(rp.txt) && /^subir:Subir al nivel 3 \| vender:Vender/.test(rp.botones),
+    "Parte 7: la página repetida dice que sube su receta al nivel 3 (solo lo que hace, Edgar 13/12) y tiene «Subir» y «Vender» (" + rp.botones + ")");
   await foto(p, "05e-repetida");
   await p.evaluate(() => document.querySelector('#perfilBody .drp-det [data-daccion="subir"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
