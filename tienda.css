@@ -264,7 +264,6 @@ button.vm-slot:active { transform:scale(.98); }
 .vi-tit b { font-weight:900; font-size:15.5px; line-height:1.2; }
 .vi-tit small { font-weight:800; font-size:12.5px; color:#7C5A00; }
 .vi-que b { font-weight:800; }
-.vi-cuando { margin-top:3px !important; font-size:12.5px; color:#4A5577; }
 .vi-estado { margin-top:7px !important; padding-top:6px; border-top:1.5px dashed #C9CFDD; font-weight:800; font-size:13px; }
 .vm-info.si .vi-estado { color:#2E7D4F; }
 .vm-info.no .vi-estado { color:#B3261E; }
@@ -352,7 +351,6 @@ button.vm-slot:active { transform:scale(.98); }
   .vm-lcd { padding:4px 10px; }
   .lcd-fila b { font-size:18px; }
   .vm-boton-caja { padding:2px 0 4px; }
-  .vi-cuando { display:none; }
   /* Mientras elige (s3): la explicación cede primero su lugar a las opciones (queda su encabezado y se desliza) */
   .vm-panel.eligiendo > .vm-info { flex-shrink:8; min-height:44px; }
   .vm-elige { padding:6px 8px; }
@@ -606,6 +604,16 @@ img.obj-px { image-rendering:crisp-edges; image-rendering:pixelated; -webkit-use
 .vm-sala.v2 .vm-slot.com.v3.n2 .vm-obj { background:#FFF2C6; } .vm-sala.v2 .vm-slot.com.v3.n3 .vm-obj { background:#E4DEFF; }
 .vm-sala.v2 .vm-slot.com.v3.falta .vm-obj, .vm-sala.v2 .vm-slot.com.v3.bloq .vm-obj { filter:grayscale(.6) brightness(.85); }
 .vm-sala.v2 .vm-slot.com.v3 .vm-nombre { white-space:nowrap; min-height:0; display:block; -webkit-line-clamp:unset; }
+/* Parte 9 (Edgar 13/12): la rareza del potenciador de botín, arriba a la derecha de su casilla y en su tarjeta */
+.vm-r { display:inline-block; padding:2px 7px; border-radius:999px; font:900 10px/1.2 "Poppins", sans-serif; letter-spacing:.2px; white-space:nowrap;
+  background:#fff; color:var(--ink); box-shadow:inset 0 0 0 1.5px #B9BED0; }
+.vm-r.r-poco { background:var(--d-poco); color:#fff; box-shadow:none; }
+.vm-r.r-raro { background:var(--d-raro); color:#fff; box-shadow:none; }
+.vm-r.r-leg { background:var(--d-leg); color:#fff; box-shadow:none; }
+.vm-sala.v2 .vm-slot.com.v3 > .vm-r { position:absolute; z-index:3; top:5px; right:5px; border:2px solid var(--ink); box-shadow:1px 2px 0 rgba(0,0,0,.35); }
+.vm-sala.v2 .vm-slot.com.v3.r-raro .vm-obj { border-color:var(--d-raro); }
+.vm-sala.v2 .vm-slot.com.v3.r-leg .vm-obj { border-color:var(--d-leg); box-shadow:0 0 0 2px var(--d-leg), 2px 3px 0 rgba(0,0,0,.35); }
+.vi-tit small .vm-r { margin-left:6px; vertical-align:1px; }
 .vm-sala.v2 .vm-nombre { margin-top:4px; font-size:12px; }
 /* el código y el precio, sobre la casilla */
 .vm-sala.v2 .vm-vidrio.filas .vm-etiqueta { display:contents; }

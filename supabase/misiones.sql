@@ -243,6 +243,12 @@ create table if not exists public.com_catalogo (
   dias       int check (dias between 1 and 30),
   orden      int not null default 0,
   updated_at timestamptz not null default now());
+-- Parte 9 (Edgar, 13/12): la rareza de cada potenciador (cuánto sale en la expendedora: común, poco común, raro o legendario)
+-- y si también puede salir dentro de un pack
+alter table public.com_catalogo add column if not exists rareza text not null default 'comun';
+alter table public.com_catalogo drop constraint if exists com_catalogo_rareza_check;
+alter table public.com_catalogo add constraint com_catalogo_rareza_check check (rareza in ('comun', 'poco', 'raro', 'leg'));
+alter table public.com_catalogo add column if not exists en_packs boolean not null default false;
 
 create table if not exists public.com_compras (
   id          bigserial primary key,
@@ -1592,7 +1598,9 @@ create or replace function public.com_listo(p_efecto text) returns boolean langu
                       'doble_media', 'sorpresa', 'cambio', 'mapa', 'reloj', 'trebol', 'ficha_dorada', 'carta', 'bandera',
                       'regalo', 'duelo', 'cupon', 'premio_sorpresa', 'insignia',
                       'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol',
-                      'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente') $$;
+                      'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente',
+                      'bt_par', 'bt_trio', 'bt_doble_par', 'bt_full', 'bt_cuatro', 'bt_familia', 'bt_hielera', 'bt_valramero',
+                      'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador') $$;
 -- Los objetos de botín por mesa (Edgar, 10/12): el Gato y los 9 nuevos
 create or replace function public.com_de_botin(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto = 'drp_suerte' or p_efecto like 'bt\_%' $$;
@@ -1628,16 +1636,25 @@ language sql stable security definer set search_path = public as $$
 create or replace function public.com_sorteo(p_emp bigint, p_fecha date, p_nivel int) returns int[]
 language plpgsql stable security definer set search_path = public as $$
 declare clave text := 'sorteo|' || p_fecha || '|' || coalesce(p_emp::text, ''); m jsonb := public.mis_memo(clave); ids int[]; sem text := p_fecha::text;
+  tier text;
 begin
   if m is not null then return array(select x::int from jsonb_array_elements_text(m) with ordinality t(x, n) order by n); end if;
   -- (drops.sql se instala después de este archivo: sin ella, la máquina del día)
   if to_regprocedure('public.drp_semilla(bigint,date)') is not null then sem := public.drp_semilla(p_emp, p_fecha); end if;
   -- Edgar, 10/12: 1 de botín, 1 base y 1 que se desbloquea (con «vitrina» más grande, los que sobran son base)
-  with k as (select k.id, k.nivel, public.com_de_botin(k.efecto) as botin, md5(sem || ':objeto:' || k.id::text) o
+  -- Parte 9 (Edgar, 13/12): el de botín sale por rareza: cada día uno común o poco común (el común, el doble de seguido);
+  -- 1 de cada 5 días, uno raro; 1 de cada 20 días, el legendario. Si no hay ninguno de esa rareza, uno común o poco común.
+  tier := case when ('x' || substr(md5(sem || '#botin'), 1, 7))::bit(28)::int % 100 < 5 then 'leg'
+               when ('x' || substr(md5(sem || '#botin'), 1, 7))::bit(28)::int % 100 < 25 then 'raro' else 'comun' end;
+  if tier <> 'comun' and not exists (select 1 from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)
+                                       and public.com_de_botin(k.efecto) and k.rareza = tier) then tier := 'comun'; end if;
+  with k as (select k.id, k.nivel, k.rareza, public.com_de_botin(k.efecto) as botin, md5(sem || ':objeto:' || k.id::text) o
              from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)),
        n as (select greatest(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0) as v)
   select coalesce(array_agg(x.id order by x.p, x.o), '{}') into ids from (
-    (select k.id, k.o, 0 as p from k where k.botin order by k.o limit least((select v from n), 1))
+    (select k.id, k.o, 0 as p from k where k.botin and case when tier = 'comun' then k.rareza in ('comun', 'poco') else k.rareza = tier end
+     order by -ln((('x' || substr(k.o, 1, 7))::bit(28)::int + 1)::numeric / 268435457) / case k.rareza when 'comun' then 2 else 1 end, k.o
+     limit least((select v from n), 1))
     union all
     (select k.id, k.o, 1 as p from k where k.nivel = 0 and not k.botin order by k.o limit greatest((select v from n) - 2, 0))
     union all
@@ -1716,7 +1733,9 @@ end $$;
 create or replace function public.com_ocupa(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('x2_todo', 'x2_hoy', 'x2_dificil', 'x2_finde', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil',
                       'trebol', 'bandera', 'duelo', 'tope5', 'paraguas', 'te', 'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol',
-                      'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente') $$;
+                      'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente',
+                      'bt_par', 'bt_trio', 'bt_doble_par', 'bt_full', 'bt_cuatro', 'bt_familia', 'bt_hielera', 'bt_valramero',
+                      'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador') $$;
 -- Sin fecha límite (Parte 3, Edgar 12/12): lo que va en el bolso funciona mientras esté adentro y lo que espera a usarse
 -- (Campana, Omamori, Espejito, Tarjeta de sellos) se queda hasta usarlo. Se guarda este día como «hasta» (las cuentas de
 -- días siguen funcionando) y la tablet dice «No vence».
@@ -1938,13 +1957,13 @@ end $$;
 create or replace function public.com_bloqueo(p_emp bigint, p_fecha date, p_comodin int, p_nivel int) returns text
 language sql stable security definer set search_path = public as $$
   with r as (select public.com_reglas() j),
-  sem as (select c.* from public.com_compras c where c.employee_id = p_emp
+  sem as (select c.* from public.com_compras c where c.employee_id = p_emp and not (c.datos ? 'pack')
             and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)
   select case
     when k.nivel is null or not public.com_listo(k.efecto) then 'no'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0 and not (k.id = any (public.com_sorteo(p_emp, p_fecha, p_nivel))) then 'sorteo'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0
-         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id
+         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not (c.datos ? 'pack')
                        and public.pos_dia_turno(c.at) = p_fecha) then 'comprado'
     -- Con los drops: se compra si está desbloqueado (cocinando); sin drops, el candado de nivel de estrellas de antes
     when public.com_desbloqueo_activo() and not public.com_libre(p_emp, k.id) then 'receta'
@@ -1978,7 +1997,7 @@ create or replace function public.com_estado(p_emp bigint, p_fecha date, p_nivel
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'catalogo', coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'efecto', k.efecto,
-                    'nivel', k.nivel, 'puntos', k.puntos, 'dias', k.dias, 'bloqueo', public.com_bloqueo(p_emp, p_fecha, k.id, p_nivel),
+                    'nivel', k.nivel, 'puntos', k.puntos, 'dias', k.dias, 'rareza', k.rareza, 'bloqueo', public.com_bloqueo(p_emp, p_fecha, k.id, p_nivel),
                     'falta', public.com_falta(p_emp, k.id),
                     'elige', case when k.efecto in ('regalo', 'duelo') then 'companera' when k.efecto = 'insignia' then 'insignia'
                                   when k.efecto = 'cambio' then 'mision' end)
@@ -1987,6 +2006,7 @@ language sql stable security definer set search_path = public as $$
                   and (coalesce((public.com_reglas() ->> 'vitrina')::int, 3) = 0 or k.id = any (public.com_sorteo(p_emp, p_fecha, p_nivel)))), '[]'::jsonb),
     'vitrina', coalesce((public.com_reglas() ->> 'vitrina')::int, 3),
     'activos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'comodin', c.comodin_id, 'nombre', k.nombre, 'icono', k.icono, 'efecto', c.efecto,
+                    'rareza', k.rareza, 'de_pack', c.datos ? 'pack',
                     'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > p_fecha, 'dias', c.hasta - greatest(c.desde, p_fecha) + 1,
                     'sin_fin', c.hasta >= public.com_sin_fin(),
                     'ocupa', public.com_ocupa(c.efecto), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto),

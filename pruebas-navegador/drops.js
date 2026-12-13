@@ -285,7 +285,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.click('#perfilBody .drp-ranura.obj[data-dobj="901"]'); await p.waitForTimeout(200);
   const nv = await p.evaluate(() => ({ marca: [...document.querySelectorAll("#perfilBody .drp-ranura.obj .dr-dias")].map((x) => x.textContent).join(","),
     det: (document.querySelector("#perfilBody .drp-det .dd-cuantas") || {}).textContent || "" }));
-  ok(nv.marca === "∞,∞" && /No vence: funciona mientras ocupe su espacio/.test(nv.det), "lo puesto no vence: «∞» en su espacio y «No vence» al tocarlo (" + JSON.stringify(nv) + ")");
+  ok(nv.marca === "∞,∞" && nv.det === "", "lo puesto no vence: «∞» en su espacio; al tocarlo dice solo lo que hace (Edgar, 13/12) (" + JSON.stringify(nv) + ")");
   await foto(p, "01b-bolso-no-vence");
   // Los ingredientes en pixel art (Edgar, 9/12): cada espacio lleva su dibujo propio de 32 × 32, sin suavizar
   const ingPx = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-ranura.t-ingrediente")].map((c) => {
@@ -315,8 +315,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/legendario al azar/.test(de.txt) && /Activar/.test(de.txt), "al tocar la masa especial se lee que se vuelve un legendario y sale «Activar»");
   await tocar("^Fideos"); await p.waitForTimeout(300);
   const fi = await detalle();
-  ok(/^Fideos/.test(fi.sel) && /Tienes 4: van juntas en 1 espacio/.test(fi.txt) && /Va en tu receta Ramen shoyu/.test(fi.txt) && fi.boton === "Vender por 1/3 token" && !fi.sale,
-    "al tocar los fideos, al lado: «Tienes 4…», en qué receta va y «Vender por 1/3 token» (" + fi.boton + ")");
+  ok(/^Fideos/.test(fi.sel) && !/Tienes 4/.test(fi.txt) && /Va en tu receta Ramen shoyu/.test(fi.txt) && fi.boton === "Vender por 1/3 token" && !fi.sale,
+    "al tocar los fideos, al lado: en qué receta va (solo lo que hace, Edgar 13/12) y «Vender por 1/3 token» (" + fi.boton + ")");
   await foto(p, "02-vender");
   await p.evaluate(() => document.querySelector('#perfilBody .drp-det [data-daccion="vender"]').click());
   await p.waitForTimeout(1200);
@@ -720,8 +720,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => window.__DRP.dar(60)); await poll(p); await p.waitForTimeout(400);
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /E3/.test(x.textContent)); s.scrollIntoView({ block: "center" }); s.click(); });
   await p.waitForTimeout(300);
-  ok(/Cada nivel baja 10 % lo que se quema al cocinar/.test(await p.textContent("#vmInfo")) && /un plato de nivel 1 se te quema el 50 %; con este nivel, el 40 %/.test(await p.textContent("#vmInfo")),
-    "al elegir la Sartén de chef la tarjeta dice cuánto baja (hoy 50 %, con el nivel 40 %)");
+  ok(/Cada nivel baja 10 % lo que se quema al cocinar, para siempre\./.test(await p.textContent("#vmInfo")) && !/Llevas|se te quema el/.test(await p.textContent("#vmInfo")),
+    "al elegir la Sartén de chef la tarjeta dice solo cuánto baja cada nivel (Edgar, 13/12)");
   const bb3 = await (await p.$("#vmComprar")).boundingBox();
   await p.mouse.move(bb3.x + bb3.width / 2, bb3.y + bb3.height / 2); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
   await p.waitForTimeout(2600);

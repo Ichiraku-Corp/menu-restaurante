@@ -414,16 +414,15 @@ function drpAccionesHtml(g) {
 function drpQueHace(c) {
   if (c.tipo === "ficha") {
     var m = drpFichaManos(c);
-    if (m) return "Ya jugaste " + (m === 1 ? "1 de sus 3 manos" : m + " de sus 3 manos") + ": te " + drpFichaQuedan(c) + ". Toca «Jugar» para seguir.";
-    return (DRP_FICHA[c.item] || {}).que || "Abre un juego gratis.";
+    return ((DRP_FICHA[c.item] || {}).que || "Abre un juego gratis.") + (m ? " Te " + drpFichaQuedan(c) + "." : "");
   }
   if (c.tipo === "pack") return typeof vmDropQue === "function" ? vmDropQue({ tipo: "pack", ref: c.item }).replace(/\s*Se abre en tu mochila\.$/, "") : "Ábrelo para ver qué cartas trae.";
   if (c.tipo === "receta") {
-    if (c.en_libro) return drpNivel(c) >= 5 ? "Ya está en tu libro en nivel 5, el máximo: esta repetida se vende."
-      : "Ya está en tu libro (nivel " + drpNivel(c) + "): esta repetida la sube al nivel " + (drpNivel(c) + 1) + ", o se vende.";
+    if (c.en_libro) return drpNivel(c) >= 5 ? "Tu receta ya está en nivel 5, el máximo: esta se vende."
+      : "Sube tu receta al nivel " + (drpNivel(c) + 1) + ".";
     return "Pégala en tu libro y podrás cocinar " + String(c.nombre || "").replace(/^Receta:\s*/, "") + ".";
   }
-  if (c.tipo === "plato") return "Un plato que cocinaste: se vende por " + drpValor(c.tercios) + ".";
+  if (c.tipo === "plato") return "Se vende por " + drpValor(c.tercios) + ".";
   if (DRP_EFECTO[c.acabado]) return DRP_EFECTO[c.acabado];
   var k = c.base || c.item, en = ((DRP.est && DRP.est.recetas) || []).filter(function (r) {
     return r.tiene && (r.ingredientes || []).some(function (x) { return x.item === k; });
@@ -435,12 +434,11 @@ function drpDetalleHtml(g) {
   if (DRP.sel && /^obj:/.test(DRP.sel)) {
     var oid = DRP.sel.slice(4), o = ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === oid; });
     if (o) {
+      var orz = typeof vmComRareza === "function" ? vmComRareza(o) : "";
       return '<div class="drp-det obj" aria-live="polite"><span class="dd-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
-        '<p class="dd-que">' + esc(o.texto || "") + '</p><p class="dd-cuantas">' +
-        // Sin fecha límite (Parte 3, Edgar 12/12): no vence; afuera espera sin gastarse
-        (o.sin_fin ? (o.fuera ? "Guardado: no hace efecto; vuelve a funcionar cuando lo pongas en su espacio. No vence." : "No vence: funciona mientras ocupe su espacio.")
-          : (o.fuera ? "Guardado: no hace efecto, pero sus días siguen contando. " : "") +
-            (o.empieza ? "Empieza después." : Number(o.dias) === 1 ? "Le queda 1 día." : "Le quedan " + (Number(o.dias) || 1) + " días.")) + "</p>" +
+        (orz ? '<p class="dd-chips"><span class="dd-r r-' + orz + '">' + DRP_RAREZA[orz] + "</span></p>" : "") +
+        // (Edgar, 13/12: solo lo que hace; si vence o no ya lo dice su espacio, «∞» o los días)
+        '<p class="dd-que">' + esc(o.texto || "") + "</p>" +
         // (con mesas propias abiertas lo puesto no se cambia: Edgar 13/12)
         (o.movible && drpMesasAbiertas() > 0 ? '<p class="dd-mesas">Con mesas abiertas no se ponen ni se sacan potenciadores: termina tus mesas para cambiarlo.</p>' : "") +
         "</div>" +
@@ -458,8 +456,7 @@ function drpDetalleHtml(g) {
   var ficha = '<span class="drp-ranura dd-ficha r-' + r + (a ? " a-" + a : "") + " t-" + esc(c.tipo || "ingrediente") + (c.zona ? " z-" + esc(c.zona) : "") + '" aria-hidden="true">' +
     drpRanuraArte(c) + (n > 1 ? '<span class="dr-cant">×' + n + "</span>" : "") + "</span>";
   return '<div class="drp-det" aria-live="polite">' + drpCarta(c, { n: n }) + ficha + '<div class="dd-txt"><h3>' + esc(nom) + "</h3>" + (chips ? '<p class="dd-chips">' + chips + "</p>" : "") +
-    '<p class="dd-que">' + esc(drpQueHace(c)) + '</p><p class="dd-cuantas">' + (n > 1 ? "Tienes " + n + ": van juntas en 1 espacio" : "Tienes 1") +
-    (c.tercios > 0 && c.tipo !== "pack" ? " · cada una vale " + drpValor(c.tercios) : "") + "</p></div>" + drpAccionesHtml(g) + "</div>";
+    '<p class="dd-que">' + esc(drpQueHace(c)) + "</p></div>" + drpAccionesHtml(g) + "</div>";
 }
 function drpMochilaHtml() {
   var cartas = DRP.est.cartas || [], inf = drpMochilaInfo(), cuenta = {};
@@ -972,8 +969,20 @@ function drpDlgPack() {
     return drpCarta(c, { extra: (i === p.vistas - 1 ? " gira" : "") + (ultima ? " ultima" : "") + " e" + i });
   }).join("") + "</div>";
   p.salio = true;
-  drpDlg(p.r.nombre || "Pack", todas ? "Todo pasó a tu mochila." : espera ? "¡La última es la más rara! Tócala para verla." : "Dándose vuelta…", cuerpo,
+  var pot = todas && p.r.potenciador;
+  if (pot) {
+    cuerpo += drpPackPotHtml(pot, !p.potVisto);
+    if (!p.potVisto) { p.potVisto = true; SON.tocar("drop", { rareza: pot.rareza === "comun" ? "poco" : pot.rareza }); }
+  }
+  drpDlg(p.r.nombre || "Pack", todas ? (pot ? "¡Y trajo un potenciador! Quedó guardado en tus espacios de potenciador." : "Todo pasó a tu mochila.") : espera ? "¡La última es la más rara! Tócala para verla." : "Dándose vuelta…", cuerpo,
     todas ? [{ txt: "Listo", si: true }] : [{ txt: "Ver todas", accion: "todas" }]);
+}
+// El potenciador del pack (Parte 9, Edgar 13/12: «1 de cada 10 packs trae un potenciador»): su dibujo, su rareza y dónde quedó
+function drpPackPotHtml(o, sale) {
+  var t = { comodin: o.comodin, icono: o.icono, rareza: o.rareza, efecto: "bt_" }, r = typeof vmComRareza === "function" ? vmComRareza(t) : "";
+  return '<div class="drp-pot' + (sale ? " sale" : "") + (r ? " r-" + r : "") + '" role="status"><span class="dp-ico" aria-hidden="true">' + drpObjIcono(t) + "</span>" +
+    '<div class="dp-txt"><small>Potenciador de regalo</small><b>' + esc(o.nombre || "") + "</b>" + (r ? ' <span class="dd-r r-' + r + '">' + DRP_RAREZA[r] + "</span>" : "") +
+    "<p>" + esc(o.texto || "") + "</p></div></div>";
 }
 function drpPackAbre() {
   var p = DRP.pack; if (!p || p.fase !== "pack") return;
@@ -1018,7 +1027,12 @@ function drpListaAbre(orderId) {
         (x.nivel ? ' <small class="dbt-nv" title="Su receta está en nivel ' + esc(String(x.nivel)) + '">Nv ' + esc(String(x.nivel)) + "</small>" : "") +
         "</span><b>+" + esc(num1(x.puntos)) + "</b></li>";
     }).join("");
-    var extras = (l.extras || []).map(function (x) { return '<span class="dbt-extra">+' + esc(drpPct(x.pct)) + " · " + esc(x.nombre) + "</span>"; }).join("") +
+    // (Parte 9: los nuevos también suman puntos, multiplican la chance de la mesa o aseguran el botín)
+    var extras = (l.extras || []).map(function (x) {
+      var cls = x.seguro ? " seguro" : x.mult != null ? " mult" : x.puntos != null ? " pts" : "";
+      var cuanto = x.seguro ? "Botín seguro" : x.mult != null ? "×" + num1(x.mult) : x.puntos != null ? "+" + num1(x.puntos) + (Number(x.puntos) === 1 ? " punto" : " puntos") : "+" + drpPct(x.pct);
+      return '<span class="dbt-extra' + cls + '">' + esc(cuanto) + " · " + esc(x.nombre) + "</span>";
+    }).join("") +
       (l.bento ? '<span class="dbt-extra">×1,5 · Bento completo</span>' : "");
     var cuerpo = '<div class="drp-botin">' +
       '<div class="dbt-chance"><b>' + esc(drpPct(ch)) + "</b><span>" + esc(ch >= 100 ? "Botín seguro" + (ch > 100 ? " y " + drpPct(ch - 100) + " de un 2.º" : "") : "de botín al cobrar") + "</span></div>" +

@@ -309,9 +309,9 @@ ok(/Hoy te salieron estos 3 potenciadores; mañana salen otros\. Tienes 3 espaci
   "Shibu explica los potenciadores del día y las reglas de los espacios de potenciador");
 await p.click('#vmSlots .vm-slot[data-i="6"]');await p.waitForTimeout(250);
 ok(/C1 · TAZA DE SHIBU · 3 TOKENS/.test(await p.textContent("#vmMsg"))&&await p.isEnabled("#vmComprar")&&await p.isHidden("#vmElige"),"al elegir la Taza la pantalla dice su precio y el botón se prende");
-ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&/No vence: funciona mientras ocupe su espacio de potenciador\./.test(await p.textContent("#vmInfo"))
+ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&!/No vence|Espacios de potenciador:|como máximo/.test(await p.textContent("#vmInfo"))
   &&/MANTÉN\s*para comprar/.test(await p.textContent("#vmPop"))&&await p.isVisible("#vmInfo"),
-  "al tocar la carta, su globo explica qué hace y cuánto dura, con el botón MANTÉN para comprarla");
+  "al tocar la carta, su globo dice solo qué hace (Edgar, 13/12: sin cuánto dura ni los espacios), con el botón MANTÉN para comprarla");
 ok(await p.evaluate(()=>{const c=document.querySelector('#vmSlots .vm-slot[data-i="6"]'),a=c.querySelector(".vm-prod .vm-obj");
     return c.classList.contains("v3")&&!!a&&(a.children.length>0||!!a.textContent.trim())&&/Taza de Shibu/.test(c.querySelector(".vm-nombre").textContent)&&!c.querySelector(".cc-texto");}),
   "cada potenciador va como lo demás de la máquina (Parte 5): su dibujo grande y su nombre; lo que hace se lee al tocarlo (Edgar, 9/12)");
@@ -327,7 +327,7 @@ ok(await p.isVisible("#vmElige")&&/¿A quién le regalas\?/.test(await p.textCon
   "el Regalo pregunta a quién (sus compañeras) y el botón espera la respuesta");
 await p.click('#vmElige button[data-v="2"]');await p.waitForTimeout(150);
 ok(await p.isEnabled("#vmComprar")&&await p.evaluate(()=>document.querySelector('#vmElige button[data-v="2"]').classList.contains("on")),"al elegir a Nami se prende el botón");
-ok(/no ocupa lugar\./.test(await p.textContent("#vmInfo"))&&!/Elige abajo/.test(await p.textContent("#vmInfo")),"con Nami elegida, el globo ya no pide elegir: se puede comprar");
+ok(/Qué hace: Le regalas 3 tokens a otra maid/.test(await p.textContent("#vmInfo"))&&!/Elige abajo/.test(await p.textContent("#vmInfo")),"con Nami elegida, el globo ya no pide elegir: se puede comprar");
 await foto("comodines-regalo.png");
 await p.hover("#vmComprar");await p.mouse.down();await p.waitForTimeout(1500);await p.mouse.up();await p.waitForTimeout(2500);
 ok((await M()).compras[1].id===22&&(await M()).compras[1].datos.para===2,"el Regalo se compra para Nami");

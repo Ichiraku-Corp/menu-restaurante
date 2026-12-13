@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# Dibuja en pixel art (32 × 32) los 44 objetos de la expendedora Shibu Mart (los 9 de botín del 10/12 incluidos), para mostrarlos con un dibujo en vez de
+# Dibuja en pixel art (32 × 32) los 59 objetos de la expendedora Shibu Mart (los 9 de botín del 10/12 y los 15 de la tanda A de la
+# Parte 9 incluidos), para mostrarlos con un dibujo en vez de
 # su emoji. El mismo estilo de los ingredientes de los drops (scripts/drops-pixel.py): figuras con color y sombra, la
 # luz arriba a la izquierda, el contorno Azul Noche que pone el motor y uno o dos píxeles blancos de brillo, con los
 # colores de la marca (azul noche, rosado, celeste, dorado, naranja, crema y blanco). La diadema (1) es una tiara fina
 # y la corona (27) es la de un rey, para que no se confundan; la taza (2) lleva la cara de Shibu.
 # Sale en assets/objetos/obj-<id>.png (el id de com_catalogo), con el fondo transparente.
 # Uso: python3 scripts/objetos-pixel.py [carpeta para la vista previa]
-# Con la carpeta deja también ahí objetos.png: los 44 agrandados ×5, en 7 columnas, con «id · nombre» debajo; y con una
+# Con la carpeta deja también ahí objetos.png: los 59 agrandados ×5, en 7 columnas, con «id · nombre» debajo; y con una
 # lista de ids después de la carpeta (36,37…), solo esos en la hoja.
 import math, os, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -779,6 +780,168 @@ def tarjeta_cliente(L):
     L.mapa(["www"], 4, 8, PAL)
 
 
+# ------------------------------------------------------------------ 45-59: Parte 9, tanda A (botín por la mesa)
+def naipe(L, cx, cy, ang, simbolo, w=12, h=17, ox=0, oy=0):
+    """Una carta blanca girada «ang» grados con su figura: «c» corazón, «d» rombo, «e» estrella. La figura va al centro,
+    o corrida (ox, oy) hacia el lado que queda a la vista cuando las cartas se tapan en abanico."""
+    a = math.radians(ang); ca, sa = math.cos(a), math.sin(a)
+    esq = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+    L.poli([(cx + x * ca - y * sa, cy + x * sa + y * ca) for (x, y) in esq], BLANCO, modo="plano")
+    cx, cy = cx + ox * ca - oy * sa, cy + ox * sa + oy * ca
+    if simbolo == "c":
+        L.poli(corazon(cx, cy, w * 0.55, ang), ROSA, modo="plano")
+    elif simbolo == "d":
+        r = w * 0.32
+        L.poli([(cx + x * ca - y * sa, cy + x * sa + y * ca) for (x, y) in ((0, -r * 1.35), (r, 0), (0, r * 1.35), (-r, 0))],
+               CELESTE, modo="plano")
+    else:
+        L.poli([(cx + x * ca - y * sa, cy + x * sa + y * ca) for (x, y) in
+                [(px - cx, py - cy) for (px, py) in estrella(cx, cy, w * 0.36)]], ORO, modo="plano")
+
+
+def par(L):
+    # dos cartas iguales (corazón)
+    naipe(L, 11.5, 17, -12, "c"); naipe(L, 20.5, 16, 10, "c")
+    L.mapa(["w", "w"], 7, 10, PAL)
+
+
+def trio(L):
+    # tres cartas iguales (rombo celeste), en abanico
+    naipe(L, 9, 18.5, -18, "d", 11, 16); naipe(L, 23, 18.5, 18, "d", 11, 16); naipe(L, 16, 15.5, 0, "d", 11, 16)
+    L.mapa(["w", "w"], 12, 9, PAL)
+
+
+def doble_par(L):
+    # dos pares: arriba dos cartas de corazón y abajo dos de rombo
+    naipe(L, 7.6, 9.6, -8, "c", 10, 14); naipe(L, 13.4, 10.4, 6, "c", 10, 14)
+    naipe(L, 18.6, 21.6, -6, "d", 10, 14); naipe(L, 24.4, 22.4, 8, "d", 10, 14)
+
+
+def full_house(L):
+    # full house: una mano de 5 cartas, 3 iguales (rombo celeste) y 2 iguales (corazón), en abanico
+    for (x, y, a, sim) in ((5.6, 19.8, -26, "d"), (10.6, 16.6, -13, "d"), (16, 15.4, 0, "d"), (21.4, 16.6, 13, "c"),
+                           (26.4, 19.8, 26, "c")):
+        naipe(L, x, y, a, sim, 9, 14, -1.6, -1.6)
+
+
+def cuatro_tipo(L):
+    # cuatro cartas iguales (estrella dorada), en abanico
+    for (x, y, a) in ((6.4, 19.5, -24), (12.2, 16.4, -8), (19.8, 16.4, 8), (25.6, 19.5, 24)):
+        naipe(L, x, y, a, "e", 10, 15, -1.4, -1.4)
+
+
+def familia(L):
+    # una mesa redonda con 5 platos distintos alrededor (ramen, bebida, dango, té y sushi) y un corazón al centro
+    L.elipse(16, 16.6, 14.8, 14, MADERA)
+    L.elipse(16, 16.2, 12.4, 11.6, GALLETA, modo="plano")
+    for k, mat in enumerate((ROJO, CELESTE, ROSA_C, VERDE, NARANJA)):
+        a = math.radians(-90 + 72 * k)
+        x, y = 16 + 7.6 * math.cos(a), 16.2 + 7.2 * math.sin(a)
+        L.elipse(x, y, 3.4, 3.2, BLANCO, modo="plano")
+        L.elipse(x, y, 2.2, 2.0, mat)
+    L.poli(corazon(16, 16.6, 4.6), ROSA, modo="plano")
+    L.mapa(["ww", "w."], 6, 8, PAL)
+
+
+def hielera(L):
+    # una hielera celeste con dos botellas asomando y un copo de hielo al frente
+    L.rect(9, 3, 12, 11, VERDE, r=1, modo="cilv"); L.rect(9, 2, 12, 3, ORO, modo="plano")
+    L.rect(18, 5, 21, 11, NARANJA, r=1, modo="cilv"); L.rect(18, 4, 21, 5, ROJO, modo="plano")
+    L.rect(2, 10, 29, 14, BLANCO, r=1, modo="plano")
+    L.rect(3, 14, 28, 28, CELESTE, r=2)
+    L.rect(12, 12, 19, 13, NOCHE, modo="plano")
+    L.mapa(["w.w.w", ".www.", "wwwww", ".www.", "w.w.w"], 13, 18, PAL)
+    L.mapa(["ww", "w."], 5, 16, PAL)
+
+
+def valramero(L):
+    # Lord valramero: un bowl de ramen con corona
+    L.poli([(10, 10.6), (9, 3.6), (13, 7), (16, 2.6), (19, 7), (23, 3.6), (22, 10.6)], ORO, centro=(15, 6), radios=(9, 7))
+    L.rect(10, 9, 22, 12, ORO, modo="cilh")
+    L.elipse(16, 10.6, 1.4, 1.2, ROSA)
+    L.pix([q for q in puntos(elip(16, 18, 13.6, 11)) if q[1] >= 18], ROJO)
+    L.elipse(16, 18, 13.6, 3.2, CREMA, modo="plano")
+    L.mapa(["l.l.l.l.l.l.l.l.l"], 8, 18, PAL)
+    L.elipse(21, 17.6, 2.6, 1.8, BLANCO, modo="plano"); L.elipse(21, 17.6, 1.2, 1, NARANJA, modo="plano")
+    L.rect(12, 28, 20, 30, LAQUE, modo="plano")
+    L.mapa(["w", "w"], 5, 21, PAL)
+
+
+def rey_juegos(L):
+    # El rey de los juegos: un dado con 3 puntos (3 Hokage) y una corona encima
+    L.poli([(6, 15), (11, 11), (27, 11), (22, 15)], PLATA, modo="plano")
+    L.poli([(22, 15), (27, 11), (27, 26), (22, 30)], BLANCO, modo="plano")
+    L.rect(6, 15, 22, 30, BLANCO, r=1, modo="plano")
+    for (x, y) in ((9, 18), (13, 22), (17, 26)):
+        L.rect(x, y, x + 2, y + 2, NOCHE, modo="plano")
+    L.poli([(9, 11.6), (8, 3.6), (12.6, 7.6), (16.6, 1.6), (20.6, 7.6), (25, 3.6), (24, 11.6)], ORO, centro=(16, 6), radios=(10, 7))
+    L.elipse(16.6, 9.4, 1.6, 1.4, ROSA)
+    L.mapa(["w"], 10, 6, PAL)
+
+
+def _numero(L, mat, digito):
+    L.elipse(16, 16, 14.2, 14.2, mat)
+    L.elipse(16, 16, 11, 11, mat, modo="plano")
+    filas = {"2": [".wwww.", "ww..ww", "....ww", "...ww.", "..ww..", ".ww...", "ww....", "wwwwww"],
+             "3": ["wwwww.", "....ww", "....ww", ".wwww.", "....ww", "....ww", "ww..ww", ".wwww."]}[digito]
+    L.mapa([f.replace("w", "W") for f in filas], 13, 12, {"W": "#FFFFFF"})
+    L.mapa(["ww", "w."], 7, 7, PAL)
+
+
+def numero2(L):
+    _numero(L, CELESTE, "2")
+
+
+def numero3(L):
+    _numero(L, ROSA, "3")
+
+
+def sol(L):
+    # el sol del mediodía: rayos dorados alrededor
+    for k in range(8):
+        a = math.radians(22.5 + 45 * k)
+        L.poli([(16 + 9.6 * math.cos(a - .32), 16 + 9.6 * math.sin(a - .32)), (16 + 15.2 * math.cos(a), 16 + 15.2 * math.sin(a)),
+                (16 + 9.6 * math.cos(a + .32), 16 + 9.6 * math.sin(a + .32))], FUEGO_C, modo="plano")
+    L.elipse(16, 16, 9.4, 9.4, ORO)
+    L.mapa(["k...k", ".....", "k...k", ".kkk."], 14, 14, PAL)
+    L.mapa(["p", ".", "."], 12, 18, PAL); L.mapa(["p"], 21, 18, PAL)
+    L.mapa(["ww", "w."], 11, 10, PAL)
+
+
+def luna(L):
+    # la luna de la noche: una media luna con una estrellita
+    L.elipse(14, 17, 12.4, 12.4, PERLA)
+    hueco(L, elip(21.4, 12.4, 10.2, 10.2))
+    L.poli(estrella(25.4, 23.4, 4.4), ORO, modo="plano")
+    L.mapa(["l", ".", "l"], 6, 18, PAL)
+    L.mapa(["w", "w"], 4, 14, PAL)
+
+
+def lentes3d(L):
+    # lentes 3D: marco blanco con un vidrio rojo y otro celeste
+    L.linea([(3, 13), (0.8, 9)], BLANCO, g=1.6, modo="liso"); L.linea([(29, 13), (31.2, 9)], BLANCO, g=1.6, modo="liso")
+    L.rect(1, 11, 30, 23, BLANCO, r=2, modo="plano")
+    L.rect(3, 13, 14, 21, ROJO, r=1, modo="plano")
+    L.rect(18, 13, 29, 21, CELESTE, r=1, modo="plano")
+    hueco(L, lambda px, py: 14 < px < 18 and py > 19.5)
+    L.mapa(["ww", "w."], 4, 14, PAL); L.mapa(["ww", "w."], 19, 14, PAL)
+
+
+def despertador(L):
+    # el despertador de la primera mesa: celeste, sonando (campanas doradas y rayitas)
+    L.elipse_r(9, 7.4, 4.2, 3, -40, ORO); L.elipse_r(23, 7.4, 4.2, 3, 40, ORO)
+    L.rect(15, 4, 17, 7, PLATA, modo="cilv")
+    L.linea([(10.6, 26), (8.4, 29.6)], NOCHE, g=2.2, modo="liso", sesgo=1)
+    L.linea([(21.4, 26), (23.6, 29.6)], NOCHE, g=2.2, modo="liso", sesgo=1)
+    L.elipse(16, 18, 10.6, 10.6, CELESTE)
+    L.elipse(16, 18, 7.6, 7.6, BLANCO)
+    L.mapa(["k", "k", "k", "k", "k"], 16, 13, PAL)
+    L.mapa(["k", ".k", "..k"], 13, 18, PAL)
+    L.mapa(["p"], 16, 18, PAL)
+    L.mapa(["y.", ".y", "y."], 1, 15, PAL); L.mapa([".y", "y.", ".y"], 29, 15, PAL)
+    L.mapa(["ww", "w."], 10, 13, PAL)
+
+
 # ------------------------------------------------------------------ catálogo
 OBJETOS = {
     1: ("Diadema dorada", diadema), 2: ("Taza de Shibu", taza), 3: ("Campana de cocina", campana),
@@ -796,6 +959,11 @@ OBJETOS = {
     36: ("Mazo de dangos", mazo_dangos), 37: ("Calculabot", calculabot), 38: ("Cinta de Miso", cinta_miso),
     39: ("Moño de Dango", mono_dango), 40: ("Mando de Imo", mando_imo), 41: ("Sello Hokage", sello_hokage),
     42: ("Bento completo", bento), 43: ("Linterna de la tarde", linterna), 44: ("Tarjeta de cliente", tarjeta_cliente),
+    45: ("Par", par), 46: ("Trío", trio), 47: ("Doble par", doble_par), 48: ("Full house", full_house),
+    49: ("Cuatro de un tipo", cuatro_tipo), 50: ("Familia", familia), 51: ("Hielera", hielera),
+    52: ("Lord valramero", valramero), 53: ("El rey de los juegos", rey_juegos), 54: ("Número 2", numero2),
+    55: ("Número 3", numero3), 56: ("El sol", sol), 57: ("La luna", luna), 58: ("Lentes 3D", lentes3d),
+    59: ("Despertador", despertador),
 }
 
 

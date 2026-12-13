@@ -60,12 +60,17 @@ create function pg_temp.vitrina_s(p_s text) returns text language sql stable as 
 create function pg_temp.vitrina(p_fecha date, p_emp bigint) returns text language sql stable as $$
   select string_agg(fila || slot || '=' || ref || '@' || precio, ' ' order by fila, slot) from public.drp_vitrina(p_fecha, p_emp) $$;
 -- El sorteo de potenciadores de antes (com_sorteo hasta la Parte 4), con la semilla que se le dé
+-- (Parte 9: el de botín sale por rareza: 5 % legendario, 20 % raro y si no común o poco común, el común el doble de seguido)
 create function pg_temp.sorteo_s(p_s text) returns int[] language sql stable as $$
-  with k as (select k.id, k.nivel, public.com_de_botin(k.efecto) as botin, md5(p_s || ':objeto:' || k.id::text) o
+  with t as (select case when ('x' || substr(md5(p_s || '#botin'), 1, 7))::bit(28)::int % 100 < 5 then 'leg'
+                         when ('x' || substr(md5(p_s || '#botin'), 1, 7))::bit(28)::int % 100 < 25 then 'raro' else 'comun' end as tier),
+       k as (select k.id, k.nivel, k.rareza, public.com_de_botin(k.efecto) as botin, md5(p_s || ':objeto:' || k.id::text) o
              from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)),
        n as (select greatest(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0) as v)
   select coalesce(array_agg(x.id order by x.p, x.o), '{}') from (
-    (select k.id, k.o, 0 as p from k where k.botin order by k.o limit least((select v from n), 1))
+    (select k.id, k.o, 0 as p from k, t where k.botin and case when t.tier = 'comun' then k.rareza in ('comun', 'poco') else k.rareza = t.tier end
+     order by -ln((('x' || substr(k.o, 1, 7))::bit(28)::int + 1)::numeric / 268435457) / case k.rareza when 'comun' then 2 else 1 end, k.o
+     limit least((select v from n), 1))
     union all
     (select k.id, k.o, 1 as p from k where k.nivel = 0 and not k.botin order by k.o limit greatest((select v from n) - 2, 0))
     union all

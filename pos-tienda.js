@@ -52,14 +52,11 @@ function vmMejoras() {
                     bloqueo: c.precio == null ? "maximo_cocina" : c.hoy ? "cocina_hoy" : null });
   return out;
 }
+// (Edgar, 13/12: cada cosa del juego dice solo lo que hace)
 function vmMejoraQue(t) {
-  if (t.id === "mochila") return "+" + t.mas + " espacios en tu mochila, para siempre. Llevas " + t.lleva + " de " + t.max + "; cada una cuesta más que la anterior.";
-  if (t.id === "cocina") {
-    var luego = Math.max(t.piso || 0, (t.quema || 0) - t.mas);
-    return "Cada nivel baja " + t.mas + " % lo que se quema al cocinar, para siempre. Hoy, un plato de nivel 1 se te quema el " + t.quema + " %" +
-      (t.puntos != null ? "; con este nivel, el " + luego + " %" : "") + ". Llevas " + t.lleva + " de " + t.max + " niveles; sale 1 de cada 3 días.";
-  }
-  return "+1 espacio de potenciador, para siempre. Tienes " + t.lleva + " de " + t.max + " espacios.";
+  if (t.id === "mochila") return "+" + t.mas + " espacios en tu mochila, para siempre.";
+  if (t.id === "cocina") return "Cada nivel baja " + t.mas + " % lo que se quema al cocinar, para siempre.";
+  return "+1 espacio de potenciador, para siempre.";
 }
 function vmMejoraArte(t) {
   return '<span class="vm-mejora"><img src="assets/drops/mejora-' + esc(t.id) + '.png" alt="" draggable="false" decoding="async"><b>' +
@@ -181,21 +178,6 @@ function vmBloqueoCorto(t) {
            bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
            tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda" }[t.bloqueo] || "";
 }
-// Cuánto dura un comodín, en palabras (para el globo de Shibu)
-function vmComDura(t) {
-  var e = t.efecto;
-  // El Control de consola cuenta lo vendido desde que se compra y tiene hora límite (auditoría 25/11, s5)
-  if (e === "duelo") return "Vale hoy: cuenta lo que vendan desde que la compras. Se compra hasta las " + vmHora(vmDueloHasta()) + ".";
-  // Sin fecha límite (Parte 3, Edgar 12/12): lo del bolso funciona mientras esté adentro y lo que espera a usarse se queda
-  if (["sorpresa", "bandera"].indexOf(e) >= 0) return "Vale hoy.";
-  if (["x3_proxima", "ficha_dorada", "carta"].indexOf(e) >= 0) return "Vale para la próxima y no vence: se queda hasta que lo uses.";
-  if (e === "x2_finde") return "Duplica cada sábado y domingo. No vence: funciona mientras ocupe su espacio de potenciador.";
-  if (e === "doble_media" || e === "mapa") return "Vale para mañana.";
-  if (e === "reloj") return "No ocupa lugar.";
-  if (e === "cupon") return "Vale para tu próximo premio de la máquina y no vence.";
-  if (["fichas3", "regalo", "premio_sorpresa", "insignia", "cambio"].indexOf(e) >= 0) return "Es al momento y no ocupa lugar.";
-  return "No vence: funciona mientras ocupe su espacio de potenciador.";
-}
 // (las recetas del libro van en la firma: cuando llegan, la fila de comida cambia la foto por el dibujo del plato)
 function vmFirma() {
   return JSON.stringify([vmItems(), vmPuntos(), ((SHIBU.est && SHIBU.est.canjes) || []).length, vmRegalo(), vmComInfo().activos,
@@ -222,11 +204,6 @@ function vmMensajeInicial() {
     return;
   }
   vmMensaje("ELIGE ALGO DE LA MÁQUINA"); vmGlobo("");
-}
-// Lo del bolso, debajo de lo que hace cada objeto: cuántos lleva y cuántos compró esta semana (y el tope de las que multiplican)
-function vmBolsoLinea() {
-  var c = vmComInfo(), r = c.reglas || {};
-  return c.catalogo ? "Espacios de potenciador: " + (c.ocupados || 0) + " de " + (c.espacios || 1) + " · esta semana: " + (c.semana || 0) + " de " + (r.semana || 3) + ". " + VM_TOPE : "";
 }
 // Los objetos del día: cuántos caben en el bolso, cuántos se compran por semana y el tope de los que multiplican (E10)
 function vmGloboObjetos() {
@@ -398,7 +375,7 @@ function vmSlotMejora(t, i, cod, pts) {
 var VM_ARTE = {};
 // Los objetos en pixel art (Edgar, 9/12: «actualiza los iconos de objetos en el mart a pixel art»): assets/objetos/obj-<id>.png,
 // 32 × 32, los dibuja scripts/objetos-pixel.py. Un objeto nuevo que todavía no tiene dibujo sigue con su ícono.
-var VM_OBJ_PX = 44;   // los 35 del 9/12 y los 9 de botín del 10/12
+var VM_OBJ_PX = 59;   // los 35 del 9/12, los 9 de botín del 10/12 y los 15 de la Parte 9 (13/12)
 function vmObjPx(id) { id = Number(id); return id >= 1 && id <= VM_OBJ_PX ? "assets/objetos/obj-" + id + ".png" : ""; }
 function vmObjIcono(id, icono, cls) {
   var px = vmObjPx(id);
@@ -408,13 +385,21 @@ function vmArte(t) {
   var a = VM_ARTE[t.id];
   return a ? '<img src="' + esc(a) + '" alt="" loading="lazy">' : vmObjIcono(t.id, t.icono);
 }
+// La rareza de los potenciadores de botín (Parte 9, Edgar 13/12): el de botín de la máquina sale por rareza (común, poco
+// común, raro o legendario) y los packs también los traen. Los demás potenciadores no tienen rareza.
+function vmComRareza(t) {
+  var r = t && t.rareza, e = String((t && t.efecto) || "");
+  return (e === "drp_suerte" || e.indexOf("bt_") === 0) && typeof DRP_RAREZA !== "undefined" && DRP_RAREZA[r] ? r : "";
+}
+function vmRarezaChip(t) { var r = vmComRareza(t); return r ? '<span class="vm-r r-' + r + '">' + DRP_RAREZA[r] + "</span>" : ""; }
 function vmSlotCom(t, i, cod, pts) {
-  var ok = !t.bloqueo && pts >= t.puntos;
-  // (Parte 5, propuesta: el potenciador como lo demás de la máquina: su dibujo grande, el nombre y abajo el código y el precio)
+  var ok = !t.bloqueo && pts >= t.puntos, rz = vmComRareza(t);
+  // (Parte 5, propuesta: el potenciador como lo demás de la máquina: su dibujo grande, el nombre y abajo el código y el precio;
+  // Parte 9: el de botín, con su rareza arriba a la derecha)
   if (document.querySelector(".vm-sala.v2")) return '<button type="button" class="vm-slot com v3 n' + (Number(t.nivel) || 0) + " " + (ok ? "alcanza" : "falta") +
-    (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") + (VM.sel === i ? " sel" : "") + '" data-i="' + i + '" aria-label="' +
-    esc(cod + ", " + t.nombre + ", " + tokTxt(t.puntos) + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
-    '<span class="vm-prod"><span class="vm-obj">' + vmArte(t) + "</span></span>" +
+    (rz ? " r-" + rz : "") + (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") + (VM.sel === i ? " sel" : "") + '" data-i="' + i + '" aria-label="' +
+    esc(cod + ", " + t.nombre + (rz ? ", " + DRP_RAREZA[rz].toLowerCase() : "") + ", " + tokTxt(t.puntos) + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
+    '<span class="vm-prod"><span class="vm-obj">' + vmArte(t) + "</span></span>" + vmRarezaChip(t) +
     (t.bloqueo ? '<span class="vm-bloq">' + (t.bloqueo === "nivel" || t.bloqueo === "receta" ? "🔒 " : t.bloqueo === "comprado" ? "✓ " : "") + esc(vmBloqueoCorto(t)) + "</span>" : "") +
     '<span class="vm-nombre">' + esc(t.nombre) + '</span><span class="vm-etiqueta"><b>' + cod + "</b><span>" + tokIco() + t.puntos + "</span></span></button>";
   return '<button type="button" class="vm-slot com carta-c n' + (Number(t.nivel) || 0) + " " + (ok ? "alcanza" : "falta") + (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") +
@@ -526,12 +511,12 @@ var VM_GUIA = "Elige abajo y luego mantén el botón rosado.";
 function vmDropQue(t) {
   if (t.tipo === "pack") {
     var z = { "pack-tokio": "ramen, postres y bebidas", "pack-dessert": "postres y bebidas", "pack-edo": "Edo" }[t.ref];
-    return z ? "5 cartas de " + z + ": 3 comunes, 1 poco común y 1 sorpresa. Se abre en tu mochila." :
+    return z ? "5 cartas de " + z + ": 3 comunes, 1 poco común y 1 sorpresa." :
       { "pack-chef": "1 página de receta que no tienes (si ya las tienes todas, una repetida) y 4 ingredientes de cualquier zona.", "pack-special": "5 cartas de cualquier zona; una trae neón, dorado o especial.",
         "pack-idol": "3 cartas: 2 poco comunes y 1 rara asegurada, que 1 de cada 4 veces es legendaria." }[t.ref] || "Un pack de cartas.";
   }
-  return "Ingrediente " + ((typeof DRP_RAREZA !== "undefined" && DRP_RAREZA[t.rareza]) || "").toLowerCase() + (t.zona ? " de " + ((typeof DRP_ZONA !== "undefined" && DRP_ZONA[t.zona]) || t.zona) : "") +
-    ". Sirve para cocinar las recetas de tu libro; vendido vale " + drpValor(t.tercios) + ".";
+  // (el ingrediente, como en la mochila: en qué receta de su libro va)
+  return typeof drpQueHace === "function" ? drpQueHace({ tipo: "ingrediente", item: t.ref }) : "Sirve para cocinar las recetas de tu libro.";
 }
 function vmInfoIcono(t) {
   return vmEsCom(t) ? '<span class="vi-ico cc-arte">' + vmArte(t) + "</span>" : vmEsDrop(t) ? '<span class="vi-ico vi-drp">' + vmDropArte(t) + "</span>"
@@ -552,13 +537,13 @@ function vmInfoPinta() {
   if (estado.indexOf("Mantén presionado") === 0) estado = "";   // (el botón de abajo ya lo dice)
   box.className = "vm-info " + (av && !VM.ocupada ? cls.trim() : listo ? "si" : "no");
   box.innerHTML = '<div class="vi-cab">' + vmInfoIcono(t) +
-      '<span class="vi-tit"><b>' + esc(t.nombre) + "</b><small>" + vmCodigo(VM.sel) + " · " + (precio == null ? "Al máximo" : precio === 0 ? "Gratis" : tokTxt(precio)) + "</small></span></div>" +
-    (com ? '<p class="vi-que"><b>Qué hace:</b> ' + esc(t.texto || "") + '</p><p class="vi-cuando">' + esc(vmComDura(t)) + " " + esc(vmBolsoLinea()) + "</p>" :
+      '<span class="vi-tit"><b>' + esc(t.nombre) + "</b><small>" + vmCodigo(VM.sel) + " · " + (precio == null ? "Al máximo" : precio === 0 ? "Gratis" : tokTxt(precio)) +
+      (com ? vmRarezaChip(t) : "") + "</small></span></div>" +
+    // (Edgar, 13/12: solo lo que hace; lo que dura, los espacios y lo que queda en la semana ya no van)
+    (com ? '<p class="vi-que"><b>Qué hace:</b> ' + esc(t.texto || "") + "</p>" :
       drop ? '<p class="vi-que">' + esc(vmDropQue(t)) + "</p>" :
       mej ? '<p class="vi-que">' + esc(vmMejoraQue(t)) + "</p>" :
-      '<p class="vi-que">Se canjea por tokens y te lo preparan en cocina.</p>' +
-      (t.ventana === "rota" && t.quedan != null && !t.bloqueo ? '<p class="vi-cuando">' + (t.quedan === 1 ? "Queda 1" : "Quedan " + t.quedan) + " esta semana.</p>" :
-       t.ventana === "premium" ? '<p class="vi-cuando">Premio premium.</p>' : "")) +
+      '<p class="vi-que">Te lo preparan en cocina.</p>') +
     (estado ? '<p class="vi-estado' + (estado === VM_GUIA ? " vi-guia" : "") + '">' + esc(estado) + "</p>" : "");
   vmPopUbica();
 }

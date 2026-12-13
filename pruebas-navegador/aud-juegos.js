@@ -195,7 +195,8 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   // (Edgar, 9/12: la explicación sale al tocar: el globo de cada objeto dice el tope ×3, y el botón MANTÉN se ve en la Fire)
   await carta(p,3);await p.waitForTimeout(300);
   const info=await texto(p,"#vmInfo");
-  ok(/Juntas, una misión vale como máximo ×3\./.test(info),"E10: al tocar un objeto, su globo dice que juntas una misión vale como máximo ×3 («"+info+"»)");
+  // (Edgar, 13/12: cada objeto dice solo lo que hace; el tope ×3 lo dice Shibu al abrir la máquina, en recorrido-shibu.js)
+  ok(/Qué hace:/.test(info)&&!/como máximo ×3/.test(info),"E10: al tocar un objeto, su tarjeta dice solo lo que hace («"+info+"»)");
   const boton=await p.evaluate(()=>{const r=document.getElementById("vmComprar").getBoundingClientRect(),c=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return r.bottom<=innerHeight&&!!c&&(c.id==="vmComprar"||!!c.closest("#vmComprar"));});
   ok(boton,"E10: con la Campana elegida, el botón MANTÉN se ve entero");
