@@ -319,7 +319,7 @@ function drpDeFiltro(c, f) {
   return f === "todo" ? true : f === "recetas" ? c.tipo === "receta" : f === "platos" ? c.tipo === "plato" : f === "packs" ? c.tipo === "pack" : c.tipo === "ingrediente";
 }
 // ---- La mochila clara y compacta (Edgar, 9/12): cada pila de cartas iguales ocupa un espacio. Empieza con 10; +2 en cada
-// nivel de estrellas y +4 con cada «Mochila más grande» de la expendedora (hasta 3). Si se llena, lo que suelten las mesas
+// nivel y +4 con cada «Mochila más grande» de la expendedora (hasta 3). Si se llena, lo que suelten las mesas
 // se pierde. Arriba: cuántos espacios usa y el bolso de objetos (empieza con 1 espacio; se compran hasta 3). Abajo, la
 // grilla de espacios (los libres, y los que se abren con el próximo nivel o la próxima mejora) y, al lado, lo de la carta o
 // el objeto que tocó, con sus botones. Lo que hacen el neón, el dorado y el especial se lee solo ahí, al tocarlo.
@@ -354,16 +354,16 @@ function drpRanura(g) {
     '" data-dclave="' + esc(g.clave) + '" aria-pressed="' + sel + '" aria-label="' + esc(drpEtiqueta(c, g.ids.length)) + '">' + drpRanuraArte(c) +
     (g.ids.length > 1 ? '<span class="dr-cant">×' + g.ids.length + "</span>" : "") + (g.nuevo ? '<span class="dr-nuevo">NUEVA</span>' : "") + "</button>";
 }
-// Los espacios libres y los que vienen con el próximo nivel de estrellas (+2). La «Mochila más grande» se compra solo en la
+// Los espacios libres y los que vienen con el próximo nivel (+2). La «Mochila más grande» se compra solo en la
 // expendedora (Parte 5, Edgar 12/12: «las mejoras de espacio solo en la tienda»)
 function drpRanurasMas(inf) {
   if (inf.espacios == null) return "";
   var m = inf.m, h = "", libres = Math.max(0, inf.espacios - inf.usados);
   for (var i = 0; i < libres; i++) h += '<span class="drp-ranura libre" aria-hidden="true"></span>';
-  var es = (SHIBU.est && SHIBU.est.estrellas) || {}, niv = es.niveles || [3, 8, 15, 30, 50], n = Number(m.nivel) || 0, pn = Number(m.por_nivel) || 0;
+  var es = (SHIBU.est && SHIBU.est.estrellas) || {}, niv = es.niveles || [25, 150, 450, 1000, 2000], n = Number(m.nivel) || 0, pn = Number(m.por_nivel) || 0;
   if (n < niv.length && pn > 0) {
-    h += '<span class="drp-ranura cerrada nivel" role="img" aria-label="' + esc("+" + pn + " espacios al llegar al nivel " + (n + 1) + " de estrellas (" + niv[n] + " estrellas)") +
-      '"><b>Nivel ' + (n + 1) + "</b><small>" + niv[n] + " ⭐</small></span>";
+    h += '<span class="drp-ranura cerrada nivel" role="img" aria-label="' + esc("+" + pn + " espacios al llegar al nivel " + (n + 1) + " (" + niv[n] + " de experiencia)") +
+      '"><b>Nivel ' + (n + 1) + "</b><small>" + niv[n] + " XP</small></span>";
     for (var k = 1; k < pn; k++) h += '<span class="drp-ranura cerrada nivel" aria-hidden="true"></span>';
   }
   return h;
@@ -607,7 +607,7 @@ function drpLibroHojas(i) {
   // Cuánto se quema hoy (Edgar, 9/12) y, si todavía no le salió nunca, qué objetos de la máquina desbloquea al salirle
   var co = DRP.est.cocina, ob = DRP.est.objetos, prox = ob && ob.activo && !r.cocinadas ? (ob.proximos || []) : [];
   var pq = r.quema != null ? Number(r.quema) : co ? Number(co.quema) : null;
-  var quema = pq != null ? '<p class="db-quema" title="Baja con el nivel del plato, tus estrellas, la Sartén de chef (en la máquina) y el Gato de la suerte o el Olfato de chef puestos en tus espacios de potenciador">' +
+  var quema = pq != null ? '<p class="db-quema" title="Baja con el nivel del plato, tu nivel, la Sartén de chef (en la máquina) y el Gato de la suerte o el Olfato de chef puestos en tus espacios de potenciador">' +
       DRP_LLAMA + "Se quema el " + (pq || 0) + " %</p>" : "";
   var desb = prox.length ? '<p class="db-desb">' + prox.map(function (o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.id, o.icono, "db-obj") : ""; }).join("") +
       "<span>Si te sale, desbloquea " + esc(prox.map(function (o) { return o.nombre; }).join(" y ")) + "</span></p>" : "";

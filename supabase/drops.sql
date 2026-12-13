@@ -807,13 +807,45 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
 on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono, efecto = excluded.efecto,
   nivel = excluded.nivel, puntos = excluded.puntos, dias = excluded.dias, orden = excluded.orden, updated_at = now();
 
--- La misión extra de todos los días pasa a ser «Cocina 1 receta» (1 punto, fuera del servicio). La de antes, «Vende 3
--- artículos de la tienda del menú» (#58), se cumplió 2 veces en 14 días: queda apagada. Vale desde el día siguiente.
+-- La misión extra de todos los días pasó a ser «Cocina 1 receta» (1 punto, fuera del servicio). La de antes, «Vende 3
+-- artículos de la tienda del menú» (#58), se cumplió 2 veces en 14 días: queda apagada.
+-- Parte 8 (Edgar, 13/12): ya no hay extra. «Cocina 1 receta» es una misión fácil más, que solo sale a quien tiene páginas
+-- en el libro, y se suma «Vende 3 platos de tu libro» (regular, para quien tiene 3 páginas de platos de la carta).
 insert into public.mis_catalogo (numero, texto, nivel, dias, tipo, params, activa, para, extra) values
-  (114, 'Cocina 1 receta', 1, 'todos', 'drp_cocina', '{"n": 1}', true, 'todas', true)
+  (114, 'Cocina 1 receta', 1, 'todos', 'drp_cocina', '{"n": 1}', true, 'todas', false)
 on conflict (numero) do update set texto = excluded.texto, nivel = excluded.nivel, dias = excluded.dias, tipo = excluded.tipo,
   params = excluded.params, activa = excluded.activa, para = excluded.para, extra = excluded.extra, updated_at = now();
 update public.mis_catalogo set extra = false, activa = false, updated_at = now() where numero = 58 and (extra or activa);
+-- (nace prendida; si después se apaga desde Gestión, volver a aplicar este archivo no la prende)
+insert into public.mis_catalogo (numero, texto, nivel, dias, tipo, params, activa, para, extra) values
+  (116, 'Vende 3 platos de tu libro', 2, 'todos', 'drp_platos', '{"n": 3, "paginas": 3}', true, 'meseras', false)
+on conflict (numero) do nothing;
+
+-- Los premios en ítems de las misiones (Parte 8, Edgar 13/12). Van a la mochila como «cofre de misión» (si no cabe, se
+-- pierde, como el botín) y solo con los drops prendidos (si no, la misión da solo sus tokens).
+-- La misión del día: fácil, 1 ingrediente común; regular, 1 poco común (de cualquier zona); difícil, 1 ficha de póker.
+create or replace function public.drp_premio_mision(p_emp bigint, p_nivel int, p_logro bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare it text;
+begin
+  if not coalesce((public.drp_ajustes() ->> 'activo')::boolean, false) or coalesce(p_nivel, 0) not between 1 and 3 then return null; end if;
+  if p_nivel = 3 then it := (array['ficha-roja', 'ficha-negra', 'ficha-amarilla'])[1 + floor(random() * 3)::int];
+  else
+    it := public.drp_ingrediente(p_emp, 'todas', case when p_nivel = 2 then 'poco' else 'comun' end, false);
+    if it is null then it := public.drp_ingrediente(p_emp, 'todas', 'comun', false); end if;
+  end if;
+  return public.drp_dar(p_emp, it, case when p_nivel = 3 then '' else public.drp_acabado() end, 'cofre', null,
+                        jsonb_build_object('logro', p_logro, 'mision', 'dia'));
+end $$;
+-- La misión de la semana: 1 Chef pack y 1 ficha de póker (los 10 tokens los da mis_semana_revisar)
+create or replace function public.drp_premio_semana(p_emp bigint, p_logro bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare dat jsonb := jsonb_build_object('logro', p_logro, 'mision', 'semana');
+begin
+  if not coalesce((public.drp_ajustes() ->> 'activo')::boolean, false) then return '[]'::jsonb; end if;
+  return jsonb_build_array(public.drp_dar(p_emp, 'pack-chef', '', 'cofre', null, dat),
+                           public.drp_dar(p_emp, (array['ficha-roja', 'ficha-negra', 'ficha-amarilla'])[1 + floor(random() * 3)::int], '', 'cofre', null, dat));
+end $$;
 
 -- ---------------------------------------------------------------- Ayudas de la tablet
 create or replace function public.drp_rango(p_rareza text) returns int language sql immutable set search_path = public as $$
@@ -1801,7 +1833,8 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_cocina_aj(), public.drp_cocina_sale(date), public.drp_cocina_nivel(bigint), public.drp_quema(bigint, date, int), public.drp_cocina_hoy(bigint, date),
   public.jgo_ficha_reglas(bigint), public.jgo_ficha_usar(bigint, bigint, text, boolean), public.jgo_ficha_ingrediente(bigint, text),
   public.jgo_ficha_premio(bigint, text, text, bigint), public.jgo_ficha_texto(jsonb), public.jgo_ficha_trag_premio(numeric),
-  public.jgo_ficha_carretes(text), public.jgo_ficha_casillas()
+  public.jgo_ficha_carretes(text), public.jgo_ficha_casillas(),
+  public.drp_premio_mision(bigint, int, bigint), public.drp_premio_semana(bigint, bigint)
   from anon, public, authenticated;
 do $$
 declare t text;

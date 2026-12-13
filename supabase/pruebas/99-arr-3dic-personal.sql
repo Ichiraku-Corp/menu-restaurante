@@ -378,7 +378,10 @@ select public.pos_add(:zoe, '8601', :ob, jsonb_build_array(jsonb_build_object('d
 select public.pos_open(:zoe, '8601', null, 'P6 c') as oc \gset
 select public.pos_add(:zoe, '8601', :oc, jsonb_build_array(jsonb_build_object('dish_id', :tonk, 'variant', 'Gr', 'qty', 1))) \g /dev/null
 reset role;
--- Tres clientes le dan 5 estrellas en tres días distintos: llega a 3 ⭐, el nivel 1 («Debut»)
+-- Tres clientes le dan 5 estrellas en tres días distintos: 3 ⭐ (Parte 8: 15 de experiencia; sus mesas siguen abiertas y no
+-- suman). Para la prueba el nivel 1 («Debut») es a los 15: llega al nivel 1
+insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
+update public.pos_kv set value = value || '{"estrellas_niveles": [15, 150, 450, 1000, 2000]}' where key = 'misiones';
 insert into public.opiniones (order_id, token, rating, answered_at, updated_at, created_at) values
   (:oa, 'p6-a', 5, now() - interval '5 days', now() - interval '5 days', now() - interval '5 days'),
   (:ob, 'p6-b', 5, now() - interval '4 days', now() - interval '4 days', now() - interval '4 days'),
@@ -393,8 +396,9 @@ select public.mis_estrellas(:zoe, public.mis_hoy()) as est \gset
 select prueba.ok(:nivel_antes = 1 and (:'est'::jsonb ->> 'nivel')::int = 1 and :'est'::jsonb ->> 'nombre' = 'Debut'
   and public.mis_nivel(:zoe, public.mis_hoy()) = 1,
   'P6: el nivel 1 que Zoe ya ganó no se pierde cuando un cliente cambia su 5 por un 1 (antes bajaba a 0)');
-select prueba.ok((:'est'::jsonb ->> 'total')::int = 1 and (:'est'::jsonb ->> 'siguiente')::int = 8 and (:'est'::jsonb ->> 'falta')::int = 7,
-  'P6: el total sí baja (1 ⭐) y le faltan 7 para el nivel 2 (8 ⭐)');
+select prueba.ok((:'est'::jsonb ->> 'total')::int = 1 and (:'est'::jsonb ->> 'xp')::int = 5 and (:'est'::jsonb ->> 'siguiente')::int = 150
+  and (:'est'::jsonb ->> 'falta')::int = 145,
+  'P6: las estrellas y la experiencia sí bajan (1 ⭐, 5 de experiencia) y le faltan 145 para el nivel 2 (150)');
 -- Lo guardado solo sube: si vuelve a subir, sube; y un nivel más bajo nunca lo pisa
 set role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true) \g /dev/null
@@ -403,14 +407,14 @@ reset role;
 select prueba.ok((public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 1 and (public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'total')::int = 3,
   'P6: si el cliente vuelve a cambiarla a 5, sigue en el nivel 1 con 3 ⭐');
 update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where key = 'misiones';
-select prueba.ok((public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 3,
-  'P6: con niveles más bajos sube con las estrellas que tiene (nivel 3)');
+select prueba.ok((public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 5,
+  'P6: con niveles más bajos sube con la experiencia que tiene (15: nivel 5)');
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', true) \g /dev/null
 select public.mis_estado(:zoe, '8601') -> 'estrellas' as e3 \gset
 reset role;
 update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
-select prueba.ok((:'e3'::jsonb ->> 'nivel')::int = 3 and (public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 3,
+select prueba.ok((:'e3'::jsonb ->> 'nivel')::int = 5 and (public.mis_estrellas(:zoe, public.mis_hoy()) ->> 'nivel')::int = 5,
   'P6: el nivel que la tablet le mostró queda guardado: si los niveles vuelven a subir, no lo pierde');
 select prueba.ok(not has_table_privilege('authenticated', 'public.mis_estrellas_max', 'select')
   and not has_table_privilege('anon', 'public.mis_estrellas_max', 'select'),

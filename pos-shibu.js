@@ -11,7 +11,10 @@ var SHIBU = { frases: null, est: null, timer: null, vistos: {}, desde: {}, chipP
   pronto: 0, rectFiesta: null, topVisto: {}, comVistos: {}, sesion: 0, seq: 0, celebrados: {}, saludado: false };
 // Lo que contesta la base tarde (de una maid que ya salió, o una revisión vieja) no se pinta (revisión del 25/11)
 function shibuVigente(ses) { return !!U && ses === SHIBU.sesion; }
-var NIVEL_TXT = { 0: "Extra del día", 1: "Fácil", 2: "Media", 3: "Difícil" };
+var NIVEL_TXT = { 0: "Extra del día", 1: "Fácil", 2: "Regular", 3: "Difícil" };
+// Parte 8 (Edgar, 13/12): cada una tiene su misión del día, que además de sus tokens da algo para la mochila, y su misión
+// de la semana (10 tokens, 1 Chef pack y 1 ficha de póker). Sin drops, solo los tokens.
+var PREMIO_DIA = { 1: "ingrediente común", 2: "ingrediente poco común", 3: "ficha de póker" };
 // Comodines (Edgar, 25/11): de dónde salió una misión propia de la maid (con el nombre aprobado de la carta; auditoría 25/11, s9)
 var ORIGEN_TXT = { extra_facil: "🗒️ Libreta de pedidos", extra_dificil: "📓 Cuaderno de retos", doble_media: "📒 Agenda de mañana",
                    sorpresa: "🥠 Galleta de la fortuna", cambio: "🔄 Cambiada", mapa: "📋 De la carta del menú" };
@@ -36,7 +39,7 @@ function shibuFraseConPose(tipo) {
   return { t: shibuNovata(l[i]), pose: pose };
 }
 function shibuPoseSrc(pose) { return pose && pose !== "cara" ? "assets/shibu/" + pose + ".webp" : (SHIBU.frases && SHIBU.frases.imagen) || ""; }
-// Mejora de nivel (Edgar, 25/11): desde el nivel 1 de estrellas, Shibu la llama por su nombre en vez de «novata»
+// Mejora de nivel (Edgar, 25/11): desde el nivel 1, Shibu la llama por su nombre en vez de «novata»
 function shibuNovata(t) {
   var e = SHIBU.est, mj = e && e.mejoras, n = e && e.estrellas ? e.estrellas.nivel || 0 : 0;
   if (!t || !mj || mj.nombre == null || n < mj.nombre) return t;
@@ -184,7 +187,7 @@ function shibuChip() {
   var e = SHIBU.est, ok = !!(U && e && e.juega);
   show("btnShibu", ok);
   if (!ok) return;
-  var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length;
+  var m = shibuConSemana(e, e.misiones || []), hechas = m.filter(function (x) { return x.hecha; }).length;
   var pts = SHIBU.retener && SHIBU.chipPts != null ? SHIBU.chipPts : (e.puntos || 0);
   if (!SHIBU.retener) SHIBU.chipPts = pts;
   // En pantallas angostas se esconde primero «★ 1/4 ·» y en el teléfono también «Mi perfil» (queda el ícono con los puntos)
@@ -316,6 +319,7 @@ function shibuAvance(x) {
   if (x.al_cierre) return "Se sabe al cerrar la caja";
   if (shibuSinMeta(x)) return "Hoy no cuenta: no hay ventas tuyas de antes para comparar";
   var a = Number(x.actual) || 0, m = Number(x.meta) || 0;
+  if (x.semana) return (x.tipo === "ventas" ? ref(Math.min(a, m)) + " de " + ref(m) : Math.min(a, m) + " de " + m) + " · " + shibuTermina(x.quedan);
   if (MIS_PLATA.indexOf(x.tipo) >= 0) {
     if (x.tipo === "vs_ayer" || x.tipo === "vs_semana" || x.tipo === "top_ventas") return "Llevas " + ref(a) + " · hay que pasar " + ref(Math.max(m - 0.01, 0));
     return ref(Math.min(a, m)) + " de " + ref(m);
@@ -328,17 +332,35 @@ function shibuSello(cae, d) {
   return '<span class="mis-sello' + (cae ? " cae" : "") + '"' + (cae ? ' style="--d:' + d.toFixed(2) + 's"' : "") +
     ' aria-hidden="true"><b>シブ</b><i>CUMPLIDA</i><em>★</em></span>';
 }
+// La misión de la semana (Parte 8): de lunes a domingo, con su propia meta. Va como una tarjeta más, al final.
+function shibuSemanaMision(e) {
+  var s = e && e.semana; if (!s) return null;
+  return { semana: true, slot: 20, nivel: 0, texto: s.texto, puntos: Number(s.puntos) || 0, tipo: s.tipo, actual: s.actual, meta: s.meta,
+           hecha: !!s.hecha, quedan: Number(s.quedan), origen: "semana" };
+}
+function shibuConSemana(e, lista) { var s = shibuSemanaMision(e); return s ? lista.concat([s]) : lista; }
+function shibuTermina(n) { return n <= 0 ? "termina hoy" : n === 1 ? "termina mañana" : "termina el domingo"; }
+// La misión del día de cada una (no las del grupo de los días de antes ni las de los pergaminos)
+function shibuEsDiaria(x) { var s = Number(x.slot); return !x.semana && s >= 1 && s <= 3 && !!x.origen && x.origen !== "dia"; }
+// Lo que da además de los tokens (con los drops prendidos)
+function shibuPremioCosas(x) {
+  if (!shibuHayDrops(SHIBU.est)) return [];
+  if (x.semana) return ["Chef pack", "ficha de póker"];
+  return shibuEsDiaria(x) && PREMIO_DIA[x.nivel] ? [PREMIO_DIA[x.nivel]] : [];
+}
 // op.desde(x): de qué % arranca la barra para llenarse animada; op.sellar: los sellos caen ahora; op.sello0: cuándo cae el primero
 function shibuTarjetas(lista, op) {
   op = op || {};
   if (!lista.length) return '<p class="muted">Hoy Shibu no dejó misiones.</p>';
   return '<div class="mis-list">' + lista.map(function (x, i) {
     var pct = shibuPct(x), desde = op.desde && !shibuQuieto() ? op.desde(x) : pct, cae = !!(op.sellar && x.hecha), d = (op.sello0 || 0) + i * 0.45;
-    var oculto = x.sorpresa && !x.hecha;
-    return '<div class="mis-card n' + shibuNiv(x) + (x.hecha ? " hecha" : "") + (cae ? " fiesta" : "") + (x.origen && x.origen !== "dia" ? " propia" : "") +
+    var oculto = x.sorpresa && !x.hecha, cosas = shibuPremioCosas(x);
+    var premio = (oculto ? "? tokens" : tokTxt(x.puntos)) + (cosas.length ? " + " + esc(cosas.join(" + ")) : "");
+    return '<div class="mis-card ' + (x.semana ? "semana" : "n" + shibuNiv(x)) + (x.hecha ? " hecha" : "") + (cae ? " fiesta" : "") +
+      (x.origen && x.origen !== "dia" && x.origen !== "diaria" && !x.semana ? " propia" : "") +
       '" style="animation-delay:' + (cae ? d + 0.28 : i * 0.18).toFixed(2) + 's">' +
-      '<div class="mis-nivel"><span>' + (x.extra ? "＋" : "★".repeat(x.nivel)) + "</span> " + esc(NIVEL_TXT[shibuNiv(x)] || "") + " · " +
-      (oculto ? "? tokens" : tokTxt(x.puntos)) +
+      (x.semana ? '<div class="mis-nivel"><span>📅</span> Misión de la semana · ' + premio :
+      '<div class="mis-nivel"><span>' + (x.extra ? "＋" : "★".repeat(x.nivel)) + "</span> " + esc(NIVEL_TXT[shibuNiv(x)] || "") + " · " + premio) +
       (x.equipo ? ' <em class="mis-eq">Equipo</em>' : "") + (ORIGEN_TXT[x.origen] ? ' <em class="mis-org">' + ORIGEN_TXT[x.origen] + "</em>" : "") +
       shibuComBadge(x) + "</div>" +
       '<div class="mis-texto">' + esc(x.texto) + "</div>" +
@@ -356,11 +378,12 @@ function shibuComBadge(x) {
   if (f.campanita) t.push("🔔 ×3 a la próxima");
   return t.length ? '<em class="mis-com" title="Lo que suman tus potenciadores">' + esc(t.join(" ")) + "</em>" : "";
 }
-// Mapa de Shibu (comodín): el día que vale, la maid elige su misión media entre 3 (o se queda con la suya)
+// La Carta del menú (comodín): el día que vale, la maid elige su misión del día entre 3 de su dificultad (o se queda con la
+// suya; antes de la Parte 8, la media)
 function shibuMapaHtml(e) {
   var m = e && e.comodines && e.comodines.mapa;
   if (!m || m.hecha || !(m.opciones || []).length) return "";
-  return '<div class="mapa-box" data-compra="' + Number(m.compra) + '"><b>📋 Carta del menú: elige tu misión media de hoy</b>' +
+  return '<div class="mapa-box" data-compra="' + Number(m.compra) + '"><b>📋 Carta del menú: elige tu misión del día</b>' +
     "<small>La de hoy: " + esc(m.actual || "") + "</small>" +
     '<div class="mapa-ops">' + m.opciones.map(function (o) {
       return '<button type="button" class="mapa-op" data-mapa="' + Number(o.id) + '">' + esc(o.texto) + "</button>";
@@ -373,12 +396,12 @@ document.addEventListener("click", function (ev) {
   var cat = Number(b.dataset.mapa) || null, ses = SHIBU.sesion;
   rpc("com_elegir_mapa", { p_compra: Number(box.dataset.compra), p_catalogo: cat }).then(function (r) {
     if (!shibuVigente(ses)) return;
-    toast(cat ? "Tu misión media de hoy: " + ((r && r.texto) || "la nueva") : "Te quedas con tu misión media de hoy");
+    toast(cat ? "Tu misión del día: " + ((r && r.texto) || "la nueva") : "Te quedas con tu misión del día");
     return shibuEstado().then(function (e) { if (shibuVigente(ses)) { SHIBU.est = e; shibuChip(); } }, function () {});
   }).then(function () {
     if (!shibuVigente(ses)) return;
     var e = SHIBU.est, mis = $("shibuMis");
-    if (mis && $("shibuDlg").open) { mis.innerHTML = shibuTarjetas((e && e.misiones) || []) + shibuMapaHtml(e); shibuLlena(mis); }
+    if (mis && $("shibuDlg").open) { mis.innerHTML = shibuTarjetas(shibuConSemana(e, (e && e.misiones) || [])) + shibuMapaHtml(e); shibuLlena(mis); }
     if ($("perfilDlg").open && HUB.tab === "hoy") shibuHubPanel(false);
   }).catch(function (err) { box.classList.remove("ocupado"); toast(errMsg(err) || "No se pudo elegir"); });
 });
@@ -391,7 +414,7 @@ function shibuComCuando(x) {
   if (x.efecto === "carta") return "En tu próxima mano de blackjack";
   if (x.efecto === "cupon") return "En tu próximo premio · " + (x.sin_fin ? "no vence" : x.dias <= 1 ? "vence hoy" : "vale " + x.dias + " días");
   if (x.efecto === "duelo") return "Hoy con " + (x.con || "tu compañera") + ": si vendes más, +4";
-  if (x.efecto === "mapa") return "Hoy eliges tu misión media";
+  if (x.efecto === "mapa") return "Hoy eliges tu misión del día";
   if (x.sin_fin) return x.efecto === "x2_finde" ? "Cada sábado y domingo · no vence" : "No vence";   // (Parte 3, Edgar 12/12)
   return x.dias <= 1 ? "Hoy" : "Quedan " + x.dias + " días";
 }
@@ -427,11 +450,13 @@ function shibuBienvenida() {
   $("shibuBody").innerHTML = '<div class="shibu-top">' + shibuPose("bienvenida", "entra", fp.pose) + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe · vigilando</small></div>' +
     '<p class="shibu-globo" id="shibuTxt"></p></div></div>' +
     "<h3>Tus misiones de hoy, " + esc(String(e.nombre || U.name).split(" ")[0]) + "</h3>" +
-    (e.estrellas ? '<p class="shibu-estrellas"><span>⭐ <b>' + (e.estrellas.total || 0) + "</b> " + ((e.estrellas.total || 0) === 1 ? "estrella" : "estrellas") +
-      "</span><span>este mes " + ((e.estrellas.mes || 0) > 0 ? "+" : "") + (e.estrellas.mes || 0) + "</span>" +
+    // (Parte 8) su experiencia: 1 por mesa cobrada que abrió (la caja, por cuenta) y 5 por estrella
+    (e.estrellas ? '<p class="shibu-estrellas"><span>✨ <b>' + (Number(e.estrellas.xp) || 0) + "</b> de experiencia</span>" +
+      "<span>este mes " + ((e.estrellas.xp_mes || 0) > 0 ? "+" : "") + (e.estrellas.xp_mes || 0) + "</span>" +
       (e.estrellas.nivel ? "<span>Nivel " + e.estrellas.nivel + " · " + esc(e.estrellas.nombre || "") + "</span>" : "") + "</p>" : "") +
-    '<div id="shibuMis">' + shibuTarjetas(e.misiones || [], { desde: function () { return 0; } }) + shibuMapaHtml(e) + "</div>" +
-    '<p class="muted shibu-pie">Cada misión da sus tokens para la expendedora. Los juegos se abren con las fichas de póker que caen en las mesas.</p>';
+    '<div id="shibuMis">' + shibuTarjetas(shibuConSemana(e, e.misiones || []), { desde: function () { return 0; } }) + shibuMapaHtml(e) + "</div>" +
+    // (Parte 8) cada tarjeta ya dice lo que da: el pie, corto, para que se vea entero en la tablet sin desplazarse
+    '<p class="muted shibu-pie">Los tokens son para la expendedora y las fichas de póker abren los juegos.</p>';
   $("shibuOk").textContent = "¡A trabajar!";
   $("shibuDlg").dataset.modo = "saludo";
   $("shibuDlg").showModal();
@@ -448,25 +473,32 @@ function shibuCelebra() {
   var com = nuevos.reduce(function (s, x) { return s + (x.comodin || 0); }, 0);
   // Los avisos de avance que quedaban ya no hacen falta: ahora celebra
   SHIBU.avisos = SHIBU.avisos.filter(function (a) { return a.com; }); var avisos = $("shibuAvisos"); if (avisos) avisos.innerHTML = "";
-  // «Las tres»: el día completo son las 3 del día (fácil, media y difícil); la extra suma aparte
-  var regulares = (e.misiones || []).filter(function (x) { return !x.extra && (x.slot == null || x.slot <= 3); });
-  var todas = nuevos.some(function (x) { return x.nivel > 0 && (x.slot == null || x.slot <= 3); }) && regulares.length > 0 && regulares.every(function (x) { return x.hecha; });
+  // (Parte 8) La misión de la semana es la grande: la celebra el Shibu grande. La del día, una por persona.
+  var semana = nuevos.some(function (x) { return Number(x.slot) === 20; });
+  var diaria = nuevos.some(function (x) { var s = Number(x.slot); return s >= 1 && s <= 3; });
   var lista = nuevos.map(function (n) {
     var k = n.slot != null ? n.slot : n.nivel;
+    if (Number(k) === 20) return Object.assign(shibuSemanaMision(e) || { semana: true, slot: 20, nivel: 0, texto: n.texto, puntos: n.puntos, tipo: "", origen: "semana" },
+                                               { texto: n.texto, puntos: n.puntos, actual: 1, meta: 1, hecha: true, _id: n.id, comodin: 0, sorpresa: false });
     var x = (e.misiones || []).find(function (m) { return shibuClave(m) === k && m.texto === n.texto; });
     return Object.assign(x ? Object.assign({}, x) : { nivel: n.nivel, slot: k, extra: k === 0, texto: n.texto, puntos: n.puntos, tipo: "", actual: 1, meta: 1, origen: n.origen },
                          { hecha: true, _id: n.id, comodin: n.comodin || 0, sorpresa: false });
   });
+  // lo que va a la mochila (lo anuncia aparte el «cofre de misión»; aquí, para que sepa que viene)
+  var cosas = [];
+  lista.forEach(function (y) { shibuPremioCosas(y).forEach(function (c) { cosas.push("1 " + c); }); });
   var quieto = shibuQuieto(), sello0 = quieto ? 0 : 0.95, tPremio = quieto ? 0 : sello0 + (lista.length - 1) * 0.45 + 0.55;
   var confeti = "";
   if (!quieto) for (var i = 0; i < 18; i++) confeti += '<i style="left:' + (5 + i * 5.2).toFixed(1) + "%;animation-delay:" + (i % 6 * 0.12).toFixed(2) + 's"></i>';
-  var fc = shibuFraseConPose(todas ? "dia_completo" : "mision");
+  var fc = shibuFraseConPose(semana ? "dia_completo" : "mision");
   $("shibuBody").innerHTML = '<div class="shibu-confeti" aria-hidden="true">' + confeti + "</div>" +
-    '<div class="shibu-top">' + shibuPose(todas ? "dia_completo" : "mision", "salta", fc.pose) + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe</small></div><p class="shibu-globo" id="shibuTxt"></p></div></div>' +
-    '<div class="shibu-fiesta"><div class="fiesta-titulo">' + (todas ? "¡Las 3 misiones de hoy!" : nuevos.length > 1 ? "¡Misiones cumplidas!" : "¡Misión cumplida!") + "</div>" +
+    '<div class="shibu-top">' + shibuPose(semana ? "dia_completo" : "mision", "salta", fc.pose) + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe</small></div><p class="shibu-globo" id="shibuTxt"></p></div></div>' +
+    '<div class="shibu-fiesta"><div class="fiesta-titulo">' + (nuevos.length > 1 ? "¡Misiones cumplidas!" : semana ? "¡Misión de la semana cumplida!"
+      : diaria ? "¡Misión del día cumplida!" : "¡Misión cumplida!") + "</div>" +
     shibuTarjetas(lista, { sellar: true, sello0: sello0, desde: function (x) { var d = SHIBU.desde[x._id]; return d == null ? 60 : d; } }) +
     '<div class="fiesta-premio" style="animation-delay:' + tPremio.toFixed(2) + 's"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + pts + "</b> token" + (pts === 1 ? "" : "s") +
-    (com ? ' <small class="fiesta-com">(+' + com + " de tus potenciadores)</small>" : "") + "</div></div>";
+    (com ? ' <small class="fiesta-com">(+' + com + " de tus potenciadores)</small>" : "") +
+    (cosas.length ? '<small class="fiesta-cosas">🎁 ' + esc(cosas.join(" · ")) + " a tu mochila</small>" : "") + "</div></div>";
   $("shibuOk").textContent = "Seguir";
   var d = $("shibuDlg");
   d.dataset.modo = "fiesta";
@@ -476,6 +508,13 @@ function shibuCelebra() {
   $("shibuBody").scrollTop = 0;
   shibuLlena($("shibuBody"));
   shibuEscribe($("shibuTxt"), fc.t);
+  // (Parte 8) con dos tarjetas o el Shibu grande no cabe todo en la tablet: cuando sale el premio, la ventana baja hasta él
+  var ids = d.dataset.ids;
+  setTimeout(function () {
+    var b = $("shibuBody");
+    if (d.open && d.dataset.modo === "fiesta" && d.dataset.ids === ids && b.scrollHeight > b.clientHeight + 4)
+      b.scrollTo({ top: b.scrollHeight, behavior: quieto ? "auto" : "smooth" });
+  }, Math.round((tPremio + 0.35) * 1000));
 }
 // Dónde estaba el premio de la celebración: de ahí salen volando las monedas
 function shibuGuardaPremio() { var p = $("shibuBody").querySelector(".fiesta-premio"); if (p) SHIBU.rectFiesta = p.getBoundingClientRect(); }
@@ -587,7 +626,7 @@ function shibuVentasPide(siempre) {
 function shibuHubLado() {
   var e = SHIBU.est; if (!e) return;
   var nombre = String(e.nombre || (U && U.name) || ""), mio = (e.ranking || []).filter(function (x) { return x.yo; })[0];
-  var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
+  var m = shibuConSemana(e, e.misiones || []), hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var v = HUB.ventas;
   var info = { hoy: "★ " + hechas + "/" + m.length, ventas: v && v.hoy ? ref(v.hoy.monto) + " hoy" : "", top: mio ? mio.puesto + ".º del mes" : "",
                logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "token", "tokens"),
@@ -598,12 +637,12 @@ function shibuHubLado() {
   });
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
-  var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, info, HUB.tab, es.total, es.mes, es.nivel, e.mejoras,
+  var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, info, HUB.tab, es.total, es.mes, es.xp, es.siguiente, es.nivel, e.mejoras,
                               (e.comodines || {}).insignias, es.dias, es.dias_mejoras, tabs.length]);
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
   $("perfilLado").innerHTML =
-    // (Edgar, 13/12: compacto pero preciso) el nombre, los tokens y la barra de estrellas hacia el siguiente nivel; el marco dice el nivel
+    // (Edgar, 13/12: compacto pero preciso) el nombre, los tokens y la barra de experiencia hacia el siguiente nivel; el marco dice el nivel
     '<div class="carnet marco-' + shibuMarco(es.nivel) + '">' +
       '<div class="carnet-fila"><b class="carnet-nombre">' + esc(nombre) + "</b>" +
         '<div class="perfil-saldos"><span class="pts">' + tokIco() + '<b id="hubPts">' + pts + "</b> token" + (pts === 1 ? "" : "s") + "</span></div></div>" +
@@ -639,9 +678,9 @@ window.addEventListener("resize", function () {
   var nav = $("perfilDlg").open && document.querySelector("#perfilLado .hub-nav");
   if (nav) shibuHubNavBordes(nav);
 });
-// Estrellas de los clientes (Edgar, 25/11): cada opinión de 4 o 5 suma 1 (hasta 2 por día) y las de 1 o 2 restan 1. Niveles
-// a las 3, 8, 15, 30 y 50 (auditoría 30/11, E11); el carnet cambia de marco con el nivel (bronce, plata, oro y el de
-// Leyenda, que brilla)
+// El nivel (Parte 8, Edgar 13/12) sale de la experiencia: 1 por mesa cobrada que abrió (la caja, por cuenta que cobró) y 5
+// por estrella de los clientes (cada opinión de 4 o 5 suma 1, hasta 2 por día; las de 1 o 2 restan 1). Niveles a los 25,
+// 150, 450, 1000 y 2000, y nadie baja; el carnet cambia de marco con el nivel (bronce, plata, oro y el de Leyenda, que brilla)
 function shibuMarco(n) {
   var mj = (SHIBU.est && SHIBU.est.mejoras) || { bronce: 1, plata: 3, oro: 4, animado: 5 };
   function ok(k) { return mj[k] != null && n >= mj[k]; }
@@ -672,22 +711,22 @@ function shibuRegaloHtml(e) {
   return h;
 }
 function shibuEstrellasCarnet(es) {
-  es = es || {}; var total = es.total || 0, n = es.nivel || 0, sig = es.siguiente;
-  // (Edgar, 13/12) la barra de experiencia y los números: estrellas que tiene / las que pide el siguiente nivel («7/15 ⭐»)
-  var pct = sig ? Math.max(0, Math.min(100, Math.round(total / sig * 100))) : 100;
+  es = es || {}; var xp = Number(es.xp) || 0, n = es.nivel || 0, sig = es.siguiente;
+  // (Edgar, 13/12) la barra de experiencia y los números: la que tiene / la que pide el siguiente nivel («186/450 XP»)
+  var pct = sig ? Math.max(0, Math.min(100, Math.round(xp / sig * 100))) : 100;
   // (y el nivel de ahora al lado, «Nv 1»: Edgar, 13/12)
-  return '<div class="carnet-estrellas" role="img" aria-label="' + esc("Nivel " + n + ": " + (sig ? total + " de " + sig + " estrellas para el nivel " + (n + 1)
-      : shibuS(total, "estrella", "estrellas") + ", nivel máximo")) + '">' +
+  return '<div class="carnet-estrellas" role="img" aria-label="' + esc("Nivel " + n + ": " + (sig ? xp + " de " + sig + " de experiencia para el nivel " + (n + 1)
+      : xp + " de experiencia, nivel máximo")) + '">' +
     '<span class="ce-nv" aria-hidden="true">Nv ' + n + "</span>" +
     '<span class="ce-barra" aria-hidden="true"><i style="width:' + pct + '%"></i></span>' +
-    '<span class="ce-num" aria-hidden="true"><b id="hubEst">' + total + "</b>" + (sig ? "/" + sig : "") + ' <i>⭐</i></span>' +
+    '<span class="ce-num" aria-hidden="true"><b id="hubEst">' + xp + "</b>" + (sig ? "/" + sig : "") + ' <i class="ce-xp">XP</i></span>' +
   "</div>";
 }
 // La sección elegida. «soloSiCambio»: al refrescar, no se redibuja si los datos son los mismos (y no salta el scroll)
 function shibuHubPanel(soloSiCambio) {
   var e = SHIBU.est, p = $("perfilBody"); if (!e || !p) return;
   var tab = HUB.tab;
-  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios, e.mejoras, e.estrellas])
+  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.semana, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios, e.mejoras, e.estrellas])
     : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top])
     : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
     : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma()
@@ -716,7 +755,7 @@ function shibuHubCab(titulo, sub) {
 
 // ---- Hoy: sus misiones, atajos a la expendedora y a los juegos, y sus últimos premios
 function shibuHubHoy(e) {
-  var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
+  var m = shibuConSemana(e, e.misiones || []), hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
   return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") + shibuRegaloHtml(e) +
     (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +

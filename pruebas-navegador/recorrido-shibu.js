@@ -17,7 +17,7 @@ const FALSO_MIS=`(function(){ var R=window.__R,S=window.__S;
               {nivel:0,extra:true,texto:'Vende 3 artículos de la tienda del menú',puntos:1,tipo:'unidades',actual:1,meta:3,hecha:false}],
     tienda:[{id:1,nombre:'Refresco',puntos:6,dish_id:29,ventana:'fija'},{id:2,nombre:'Taiyaki',puntos:7,dish_id:24,ventana:'fija'},{id:3,nombre:'Amaterasu',puntos:10,dish_id:7,ventana:'rota',quedan:4},
             {id:4,nombre:'Dorayaki',puntos:6,dish_id:25,ventana:'rota',quedan:2},{id:5,nombre:'Milk Tea',puntos:10,dish_id:32,ventana:'premium',bloqueo:'nivel'}],
-    estrellas:{total:7,mes:3,nivel:1,nombre:'Debut',siguiente:15,siguiente_nombre:'Idol del local',falta:8,niveles:[5,15,30,60,100],nombres:['Debut','Idol del local','Estrella','Superestrella','Leyenda']},
+    estrellas:{total:7,mes:3,xp:61,xp_mes:19,mesas:26,nivel:1,nombre:'Debut',siguiente:150,siguiente_nombre:'Idol del local',falta:89,niveles:[25,150,450,1000,2000],nombres:['Debut','Idol del local','Estrella','Superestrella','Leyenda']},
     mejoras:{bronce:1,nombre:1,ventana:2,plata:3,oro:4,canje:4,gratis:4,animado:5,llavero:5,corona:5,premium:2},compras:[],elegidos:[],vistosCom:[],coronaSakura:false,
     // Logros (Edgar, 3/12): 3 ganados de 87, uno visible con avance, uno misterioso y los nuevos que anuncia la tablet
     logros:{ganados:3,total:87,puntos:4,nuevos:[]},logrosVistos:[],logrosPedidos:0,
@@ -111,8 +111,8 @@ ok(!!poseB&&await poseVista("#shibuBody .shibu-top")===poseB&&await p.evaluate((
 ok(await p.evaluate(()=>{const d=document.getElementById("shibuDlg").getBoundingClientRect(),b=document.getElementById("shibuOk").getBoundingClientRect(),t=document.querySelector("#shibuBody .shibu-top > :first-child").getBoundingClientRect();
     return b.bottom<=d.bottom&&b.top>=d.top&&t.top>=d.top&&document.activeElement===document.getElementById("shibuOk");}),
   "Shibu y el botón «¡A trabajar!» se ven enteros (si las misiones no caben, se desplazan adentro) y el botón queda listo para tocar");
-ok(/⭐\s*7\s*estrellas/.test(await p.textContent("#shibuBody .shibu-estrellas"))&&/este mes \+3/.test(await p.textContent("#shibuBody .shibu-estrellas"))&&/Nivel 1 · Debut/.test(await p.textContent("#shibuBody .shibu-estrellas")),
-  "la bienvenida dice sus estrellas de los clientes, las del mes y su nivel (Nivel 1 · Debut)");
+ok(/✨\s*61\s*de experiencia/.test(await p.textContent("#shibuBody .shibu-estrellas"))&&/este mes \+19/.test(await p.textContent("#shibuBody .shibu-estrellas"))&&/Nivel 1 · Debut/.test(await p.textContent("#shibuBody .shibu-estrellas")),
+  "la bienvenida dice su experiencia, la del mes y su nivel (Nivel 1 · Debut; Parte 8)");
 await foto("bienvenida.png");
 await p.click("#shibuOk");await p.waitForTimeout(300);
 ok((await M()).marcar.some(x=>x.emp===1&&x.saludo===true),"al cerrar, la base anota que ya la saludó hoy");
@@ -151,15 +151,15 @@ await p.click("#btnShibu");await p.waitForSelector("#perfilDlg[open]");await p.w
 ok(await p.evaluate(()=>{const d=document.getElementById("perfilDlg").getBoundingClientRect();return d.width>=1270&&d.height>=790;})
   &&(await p.$$eval("#perfilLado .hub-tab .ht-txt b",l=>l.map(x=>x.textContent))).join(",")==="Hoy,Mis ventas,Top maid,Logros,Expendedora",
   "«Mi perfil» cubre la pantalla y tiene sus secciones: Hoy, Mis ventas, Top maid, Logros y Expendedora (sin «Jugar»: los juegos se abren con las fichas de póker, Parte 4)");
-// (Edgar, 13/12: el carnet compacto) solo el nombre, los tokens y la barra de estrellas con sus números
+// (Edgar, 13/12: el carnet compacto) solo el nombre, los tokens y la barra de experiencia con sus números (Parte 8)
 ok(/^Mesera$/.test((await p.textContent("#perfilLado .carnet-nombre")).trim())&&!/Top maid|MAID|ICHIRAKU/.test(await p.textContent("#perfilLado .carnet"))&&/9\s*tokens/.test(await p.textContent("#perfilLado .perfil-saldos"))
   &&!/ficha/i.test(await p.textContent("#perfilLado .perfil-saldos"))&&!(await p.$("#perfilJugar")),
   "el carnet compacto muestra el nombre y los tokens (sin fichas, sin el puesto ni la cinta), y ya no hay botón «Jugar»");
-ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.contains("marco-bronce"))&&/^7\/15\s*⭐$/.test((await p.textContent("#perfilLado .ce-num")).trim())
+ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.contains("marco-bronce"))&&/^61\/150\s*XP$/.test((await p.textContent("#perfilLado .ce-num")).trim())
   &&(await p.textContent("#perfilLado .ce-nv")).trim()==="Nv 1"
   &&!/este mes|Faltan|Nivel|estrellas/.test(await p.textContent("#perfilLado .carnet"))
-  &&await p.evaluate(()=>document.querySelector("#perfilLado .ce-barra i").style.width)==="47%",
-  "con nivel 1 el carnet tiene marco bronce, «Nv 1» y la barra con sus números «7/15 ⭐» (47 %), sin «este mes» ni «Faltan…»");
+  &&await p.evaluate(()=>document.querySelector("#perfilLado .ce-barra i").style.width)==="41%",
+  "con nivel 1 el carnet tiene marco bronce, «Nv 1» y la barra con sus números «61/150 XP» (41 %), sin «este mes» ni «Faltan…»");
 ok(await p.evaluate(()=>document.querySelector('#perfilLado [data-hub="hoy"]').classList.contains("on"))&&await p.locator("#perfilBody .mis-card").count()===4
   &&await p.isVisible('#perfilBody .hub-atajo[data-hub="tienda"]')&&!(await p.$("#perfilJugar2")),"abre en «Hoy»: sus misiones y el atajo a la Expendedora (sin el de «Jugar»)");
 await foto("perfil-hoy.png");
@@ -224,8 +224,8 @@ ok(/^Quedan 4$/.test(await p.textContent('#vmSlots .vm-slot[data-i="2"] .vm-qued
 ok(/PREMIUM/.test(await p.textContent('#vmSlots .vm-slot[data-i="4"] .vm-cinta-premium'))&&/🔒 Nivel 2/.test(await p.textContent('#vmSlots .vm-slot[data-i="4"] .vm-bloq'))
   &&await p.evaluate(()=>document.querySelector('#vmSlots .vm-slot[data-i="4"]').classList.contains("b-nivel")),"la ventana premium lleva su cinta y el candado «Nivel 2»");
 await p.click('#vmSlots .vm-slot[data-i="4"]');await p.waitForTimeout(200);
-ok(/B2 · MILK TEA · SE ABRE CON EL NIVEL 2 DE ESTRELLAS \(15 ⭐\)/.test(await p.textContent("#vmMsg"))&&await p.isDisabled("#vmComprar"),
-  "al elegir la premium, la pantalla dice que se abre con el nivel 2 (15 ⭐) y el botón no se prende");
+ok(/B2 · MILK TEA · SE ABRE CON EL NIVEL 2 \(150 DE EXPERIENCIA\)/.test(await p.textContent("#vmMsg"))&&await p.isDisabled("#vmComprar"),
+  "al elegir la premium, la pantalla dice que se abre con el nivel 2 (150 de experiencia) y el botón no se prende");
 await p.click('#vmSlots .vm-slot[data-i="2"]');await p.waitForTimeout(200);
 ok(/TE FALTAN 1 TOKEN\b/.test(await p.textContent("#vmMsg"))&&await p.isDisabled("#vmComprar"),"si elige algo que no le alcanza, la pantalla dice cuánto le falta y el botón no se prende");
 await p.click('#vmSlots .vm-slot[data-i="1"]');await p.waitForTimeout(200);
@@ -286,11 +286,11 @@ ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#perfilBody .mis
 ok(/Tus potenciadores/.test(await p.textContent("#perfilBody"))&&/Diadema dorada\s*Quedan 5 días/.test(await p.textContent("#perfilBody .hub-com"))
   &&await p.isVisible('#perfilBody .hub-atajo.comodines'),"«Tus comodines» dice cuánto le queda a cada uno y hay un atajo a los comodines de la máquina");
 ok(await p.locator("#perfilBody .mapa-box .mapa-op").count()===4&&/La de hoy: Comanda promedio/.test(await p.textContent("#perfilBody .mapa-box")),
-  "con el Mapa de Shibu elige su misión media entre 3 (o se queda con la suya)");
+  "con la Carta del menú elige su misión del día entre 3 (o se queda con la suya)");
 await foto("comodines-hoy.png");
 await p.click('#perfilBody .mapa-op[data-mapa="302"]');await p.waitForTimeout(900);
 ok((await M()).elegidos[0]===302&&await p.locator("#perfilBody .mapa-box").count()===0&&/Vende 4 postres en una comanda/.test(await p.textContent("#perfilBody .mis-card:nth-child(2)"))
-  &&/📋 De la carta del menú/.test(await p.textContent("#perfilBody .mis-card:nth-child(2)")),"al elegir, esa es su misión media de hoy y el mapa se va");
+  &&/📋 De la carta del menú/.test(await p.textContent("#perfilBody .mis-card:nth-child(2)")),"al elegir, esa es su misión de hoy y la carta se va");
 ok(/🍜/.test(await p.textContent("#perfilLado .carnet-insignias")),"el carnet muestra su insignia de honor");
 await p.click('#perfilLado [data-hub="top"]');await p.waitForTimeout(500);
 ok(/👑\s*SAKURA/.test(await p.evaluate(()=>(document.querySelector("#perfilBody .tp-fila.f1 .tp-nom")||{}).textContent||"")),"en el Top maid, la de nivel Leyenda lleva corona");

@@ -23,15 +23,24 @@ select prueba.ok(public.mis_params_dia('{"n": 5}', '2026-12-05') = '{"n": 5}'::j
 select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where numero in (61, 62, 98, 111, 113) and activa) = '{61,98}',
   'la #62, la #111 y la #113 quedan apagadas; la #61 y la #98 siguen prendidas');
 
--- 3) La misión del día: si sale la #61, sale con la cantidad de ese día (sábado 5/12 y miércoles 2/12). Desde el 1/12 es
---    solo de las meseras (auditoría 30/11, E4): a las cajeras no les sale.
-update public.mis_catalogo set activa = false where nivel = 1 and not extra and numero <> 61;
+-- 3) La misión del día (Parte 8: la de cada una): si le sale la #61, sale con la cantidad de ese día (sábado 5/12 y
+--    miércoles 2/12). Desde el 1/12 es solo de las meseras (auditoría 30/11, E4): a las cajeras no les sale. (Para la prueba
+--    solo queda prendida la #61: a la mesera le toca esa, sea cual sea su dificultad.)
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
+  ('Mei Registros', 'Maid', false, extensions.crypt('8801', extensions.gen_salt('bf'))),
+  ('Luz Registros', 'Caja', true, extensions.crypt('8802', extensions.gen_salt('bf')));
+select (select id from public.employees where name = 'Mei Registros') as mesera, (select id from public.employees where name = 'Luz Registros') as cajera \gset
+update public.employees set juega_misiones = true where id = :cajera;
+create temp table activas_antes as select id, activa from public.mis_catalogo;
+update public.mis_catalogo set activa = (numero = 61);
 delete from public.mis_dia where fecha in ('2026-12-05', '2026-12-02');
-select public.mis_asignar('2026-12-05'); select public.mis_asignar('2026-12-02');
-select prueba.ok((select string_agg(fecha || ' ' || grupo || ': ' || texto || ' (' || (params ->> 'n') || ')', ' | ' order by fecha, grupo)
-                    from public.mis_dia where fecha in ('2026-12-05', '2026-12-02') and nivel = 1)
-                 = '2026-12-02 meseras: Registra los datos de 10 clientes nuevos (10) | 2026-12-05 meseras: Registra los datos de 20 clientes nuevos (20)',
-  'la misión fácil del día sale con 20 el sábado y con 10 el miércoles, para las meseras');
+select public.mis_asignar_persona(e, d::date) from unnest(array[:mesera, :cajera]::bigint[]) e, unnest(array['2026-12-05', '2026-12-02']) d;
+select prueba.ok((select string_agg(fecha || ': ' || texto || ' (' || (params ->> 'n') || ')', ' | ' order by fecha)
+                    from public.mis_personal where employee_id = :mesera and fecha in ('2026-12-05', '2026-12-02'))
+                 = '2026-12-02: Registra los datos de 10 clientes nuevos (10) | 2026-12-05: Registra los datos de 20 clientes nuevos (20)'
+             and not exists (select 1 from public.mis_personal where employee_id = :cajera and fecha in ('2026-12-05', '2026-12-02')),
+  'la misión del día sale con 20 el sábado y con 10 el miércoles, a la mesera; a la cajera no le sale');
+update public.mis_catalogo k set activa = a.activa from activas_antes a where a.id = k.id;
 
 -- 4) Lo que se mide es la cantidad del día: con 12 clientes nuevos, el miércoles se cumple y el sábado no (las mesas las
 --    abrió ella: desde el 1/12 cada cliente nuevo cuenta para quien abrió la mesa)
@@ -46,10 +55,10 @@ begin
   perform set_config('ichiraku.prueba_cnt', e::text, true);
 end $$;
 select prueba.ok(public.mis_medir(current_setting('ichiraku.prueba_cnt')::bigint, '2026-12-02', 'clientes_nuevos',
-                   (select params from public.mis_dia where fecha = '2026-12-02' and grupo = 'meseras' and nivel = 1)) = '{"actual": 12, "meta": 10}'::jsonb,
+                   (select params from public.mis_personal where employee_id = :mesera and fecha = '2026-12-02')) = '{"actual": 12, "meta": 10}'::jsonb,
   'el miércoles, con 12 clientes nuevos registrados, la meta es 10: cumplida');
 select prueba.ok((public.mis_medir(current_setting('ichiraku.prueba_cnt')::bigint, '2026-12-02', 'clientes_nuevos',
-                   (select params from public.mis_dia where fecha = '2026-12-05' and grupo = 'meseras' and nivel = 1)) ->> 'meta') = '20',
+                   (select params from public.mis_personal where employee_id = :mesera and fecha = '2026-12-05')) ->> 'meta') = '20',
   'con los datos del sábado, la meta es 20');
 
 -- 5) Las de los pergaminos (misión propia) también salen con la cantidad del día

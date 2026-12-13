@@ -73,10 +73,13 @@ select public.gestion_mision_guardar((select id from public.mis_catalogo order b
 select prueba.ok(true, 'una misión con sus datos bien escritos sí se guarda');
 
 -- 6) Una misión mal escrita directo en la base (sin pasar por Gestión) sale sin avance: no tumba la pantalla de la maid
---    ni le quita las otras misiones
-select min(slot) as sa, max(slot) as sb from (select slot from public.com_misiones(:kai, :'hoy') where slot < 10 order by slot limit 2) x \gset
-update public.mis_dia set params = params || '{"n": "abc"}' where fecha = :'hoy' and grupo = public.mis_grupo(:kai) and nivel = :sa;
-update public.mis_dia set tipo = 'atendidas', params = '{"n": 0}' where fecha = :'hoy' and grupo = public.mis_grupo(:kai) and nivel = :sb;
+--    ni le quita las otras misiones (Parte 8: su misión del día, mal escrita, y la de un pergamino, que se cumple)
+select min(slot) as sa from public.com_misiones(:kai, :'hoy') where slot between 1 and 3 \gset
+update public.mis_personal set tipo = 'atendidas', params = params || '{"n": "abc"}' where employee_id = :kai and fecha = :'hoy' and slot = :sa;
+insert into public.mis_personal (employee_id, fecha, slot, nivel, texto, tipo, params, puntos, origen)
+values (:kai, :'hoy', 11, 1, 'Atiende 0 comandas en el turno', 'atendidas', '{"n": 0}', 1, 'extra_facil')
+on conflict (employee_id, fecha, slot) do update set tipo = excluded.tipo, params = excluded.params;
+select 11 as sb \gset
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 set role authenticated;
 select public.mis_estado(:kai, '8201') as e2 \gset

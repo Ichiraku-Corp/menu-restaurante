@@ -75,15 +75,18 @@ select public.mis_estrellas(:mei, :'hoy') as est \gset
 select prueba.ok((:'est'::jsonb ->> 'total')::int = 4
   and (:'est'::jsonb ->> 'mes')::int = 2 + case when date_trunc('month', :'hoy'::date - 1) = date_trunc('month', :'hoy'::date) then 2 else 0 end,
   'E3: 8 opiniones de 5 estrellas en dos días dan 4 estrellas y no 8 como antes (tope de 2 por maid al día): da ' || (:'est'::jsonb ->> 'total'));
--- Una de 1 estrella hoy sí resta (el tope es para las que suman) y el nivel que alcanzó no se pierde
+-- Una de 1 estrella hoy sí resta (el tope es para las que suman) y el nivel que alcanzó no se pierde. (Parte 8: el nivel sale
+-- de la experiencia, 1 por mesa y 5 por estrella: con 8 mesas y 4 estrellas llegó a 28, el nivel 1, desde 25; con la de 1
+-- estrella queda con 9 mesas y 3 estrellas, 24, pero sigue en el nivel 1)
 select pg_temp.opinion(:mei, 1, pg_temp.a_las(:'hoy', 12.9)) \gset x_
+select public.mis_estrellas(:mei, :'hoy') as est1 \gset
+select prueba.ok((:'est1'::jsonb ->> 'total')::int = 3 and (:'est1'::jsonb ->> 'xp')::int = 24 and (:'est1'::jsonb ->> 'nivel')::int = 1,
+  'E3: una opinión de 1 estrella sigue restando 1 (3 estrellas, 24 de experiencia) y el nivel 1 que alcanzó no se pierde');
+-- Con los niveles de 1 en 1, Mei es nivel 5, pero con solo 2 días trabajados: sin premio gratis ni premio extra al día
 update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where key = 'misiones';
-select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 3 and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 4,
-  'E3: una opinión de 1 estrella sigue restando 1 (3 estrellas) y el nivel 4 que alcanzó no se pierde');
--- Nivel 4 con solo 2 días trabajados: sin premio gratis ni premio extra al día
 select public.tienda_limites(:mei, :'hoy') as lim \gset
 select prueba.ok(not (:'lim'::jsonb ->> 'regalo')::boolean and (:'lim'::jsonb ->> 'canjes_dia')::int = 2,
-  'E3: con el nivel 4 pero 2 días trabajados no hay premio gratis ni premio extra al día (piden además 30 días trabajados)');
+  'E3: con el nivel 5 pero 2 días trabajados no hay premio gratis ni premio extra al día (piden además 30 días trabajados)');
 -- Nami: nivel 5 (5 estrellas en 3 días) y 30 días trabajados (anotó algo cobrado cada uno de los últimos 30 días)
 select count(pg_temp.pedido(:nami, pg_temp.a_las(:'hoy'::date - g, 13), array['Teuchi'], 10)) from generate_series(1, 30) g \gset x_
 select count(pg_temp.opinion(:nami, 5, pg_temp.a_las(:'hoy'::date - 3 + (g / 2), 15 + g / 10.0))) from generate_series(0, 4) g \gset x_
@@ -112,10 +115,10 @@ select prueba.ok((:'el'::jsonb ->> 'nivel')::int = 5 and (:'el'::jsonb ->> 'dias
 update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
 
 -- ---------------------------------------------------------------- E11) Niveles de estrellas más cerca y el sorteo de cartas
-select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[3, 8, 15, 30, 50]'::jsonb
+select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[25, 150, 450, 1000, 2000]'::jsonb
   and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 1 and public.mis_estrellas(:mei, :'hoy') ->> 'nombre' = 'Debut'
-  and (public.mis_estrellas(:mei, :'hoy') ->> 'siguiente')::int = 8 and (public.mis_estrellas(:mei, :'hoy') ->> 'falta')::int = 5,
-  'E11: niveles a las 3, 8, 15, 30 y 50 estrellas: con 3 Mei ya es Debut y le faltan 5 para Idol del local (antes 5, 15, 30, 60 y 100)');
+  and (public.mis_estrellas(:mei, :'hoy') ->> 'siguiente')::int = 150 and (public.mis_estrellas(:mei, :'hoy') ->> 'falta')::int = 126,
+  'E11 (Parte 8: por experiencia): niveles a los 25, 150, 450, 1000 y 2000; Mei sigue en Debut (ya lo alcanzó) y le faltan 126 para Idol del local');
 -- El sorteo de cada día (3 objetos), el mismo para todas (Edgar, 9/12): 2 de nivel 0, que compra cualquiera, y 1 de nivel 1
 -- o más (con candado para quien no llega): así no sale casi todo con candado
 select count(*) filter (where (k ->> 'nivel')::int = 0) as de0, count(*) filter (where (k ->> 'nivel')::int >= 1) as alto,

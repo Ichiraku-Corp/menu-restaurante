@@ -14,15 +14,19 @@ select prueba.ok(exists (select 1 from public.mis_catalogo where numero = 115 an
              and public.mis_tipo_medible('permisos_wa') and not public.mis_tipo_cierre('permisos_wa'),
   'la #115 está prendida: fácil, solo de las cajeras, pide 3 permisos y se mide durante el día');
 
--- 2) Sale todos los días como la misión fácil de las cajeras (dos días seguidos), y a las meseras no
+-- 2) Es la misión fácil de las cajeras (Parte 8: cada una tiene la suya; el día que a la cajera le toca la fácil, es esta) y
+--    a las meseras no les sale. (Para la prueba se apagan las regulares y difíciles de caja: a la cajera le toca la fácil.)
+update public.employees set juega_misiones = true where id = :caja;
+update public.mis_catalogo set activa = false where para = 'cajeras' and nivel > 1;
 delete from public.mis_dia where fecha in ('2026-12-10', '2026-12-11');
-select public.mis_asignar('2026-12-10'); select public.mis_asignar('2026-12-11');
-select prueba.ok((select count(*) from public.mis_dia d join public.mis_catalogo k on k.id = d.catalogo_id
-                  where d.fecha in ('2026-12-10', '2026-12-11') and d.grupo = 'cajeras' and d.nivel = 1 and k.numero = 115
-                    and d.texto = 'Consigue que 3 clientes acepten las promos por WhatsApp' and d.puntos = 1) = 2
-             and not exists (select 1 from public.mis_dia d join public.mis_catalogo k on k.id = d.catalogo_id
-                             where d.fecha in ('2026-12-10', '2026-12-11') and d.grupo = 'meseras' and k.numero = 115),
-  'la #115 es la misión fácil de las cajeras todos los días (1 punto) y a las meseras no les sale');
+delete from public.mis_personal where fecha in ('2026-12-10', '2026-12-11') and employee_id in (:caja, :mesera);
+select public.mis_asignar_persona(e, d::date) from unnest(array[:caja, :mesera]::bigint[]) e, unnest(array['2026-12-10', '2026-12-11']) d;
+select prueba.ok((select count(*) from public.mis_personal p join public.mis_catalogo k on k.id = p.catalogo_id
+                  where p.employee_id = :caja and p.fecha in ('2026-12-10', '2026-12-11') and p.slot = 1 and k.numero = 115
+                    and p.texto = 'Consigue que 3 clientes acepten las promos por WhatsApp' and p.puntos = 2) = 2
+             and not exists (select 1 from public.mis_personal p join public.mis_catalogo k on k.id = p.catalogo_id
+                             where p.employee_id = :mesera and p.fecha in ('2026-12-10', '2026-12-11') and k.numero = 115),
+  'el día que a la cajera le toca la fácil, es la #115 (2 tokens), los dos días; a las meseras no les sale');
 
 -- 3) Lo que cuenta: los permisos nuevos con teléfono que consigue quien guarda los datos
 set role authenticated;

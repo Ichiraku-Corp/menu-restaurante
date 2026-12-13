@@ -21,12 +21,18 @@ select prueba.ok((select count(*) from public.mis_catalogo where numero between 
 -- Aquí se prueba el motor solo: se apagan todas (la selección de Edgar se prueba en 99-misiones-elegidas.sql)
 update public.mis_catalogo set activa = false;
 
--- 1) Con 3 misiones activas (una por nivel), el día toma una de cada nivel
+-- 1) Con 3 misiones activas (una por dificultad), cada una tiene su misión del día (Parte 8, Edgar 13/12): una sola, al
+--    azar, en el lugar de su dificultad, con 2, 3 o 5 tokens
 update public.mis_catalogo set activa = true where numero in (26, 4, 14);
 delete from public.mis_dia where fecha = :'hoy';
-select public.mis_asignar(:'hoy');
-select prueba.ok((select count(*) = 3 and sum(puntos) = 6 from public.mis_dia where fecha = :'hoy'), 'el día toma 3 misiones: 1, 2 y 3 puntos');
--- Para la prueba se fijan misiones que se pueden cumplir con un pedido chico
+select public.mis_asignar_persona(:mesera, :'hoy');
+select prueba.ok((select count(*) = 1 and bool_and(slot = nivel and origen = 'diaria' and puntos = (array[2, 3, 5])[nivel]
+                         and catalogo_id in (select id from public.mis_catalogo where numero in (26, 4, 14)))
+                  from public.mis_personal where employee_id = :mesera and fecha = :'hoy'),
+  'la mesera tiene una sola misión del día, en el lugar de su dificultad, con 2, 3 o 5 tokens');
+-- Para la prueba se fijan misiones que se pueden cumplir con un pedido chico, como en un día de antes de la Parte 8 (las 3
+-- del grupo, en mis_dia: los días que empezaron así siguen igual)
+delete from public.mis_personal where employee_id = :mesera and fecha = :'hoy';
 delete from public.mis_dia where fecha = :'hoy';
 insert into public.mis_dia (fecha, nivel, texto, tipo, params, puntos) values
   (:'hoy', 1, 'Vende 1 postre', 'unidades', '{"n": 1, "cat": "Postres"}', 1),

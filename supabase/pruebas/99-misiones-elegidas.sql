@@ -1,5 +1,6 @@
 -- Misiones elegidas por Edgar (24/11): lo que aprobó está prendido con sus cambios; meseras y cajeras tienen sus misiones;
--- la de la tienda es la extra de todos los días; una misión con «frecuencia» sale ese % de los días; el plato de la semana y la promo del
+-- cada una, su misión del día (Parte 8, Edgar 13/12: al azar, 50 % fácil, 35 % regular y 15 % difícil; ya no hay extra);
+-- una misión con «frecuencia» sale ese % de los días; el plato de la semana y la promo del
 -- día; y las formas nuevas de medir (clientes que vuelven, opiniones, rachas, cierre de caja cuadrado…).
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
@@ -9,8 +10,8 @@ select setseed(0.24);
 
 -- 1) La selección quedó como la decidió Edgar
 select prueba.ok((select value ->> 'fecha' from public.pos_kv where key = 'misiones_elegidas') = '2026-11-24'
-  and (select count(*) from public.mis_catalogo where activa) = 72,
-  'la selección de Edgar está aplicada: 72 misiones prendidas (las 78 del 30/11 menos la #15, #40, #44, #48, #54 y #55 (E2) y la #99 (E9), apagadas el 1/12, más la #115 de los permisos de WhatsApp del 9/12)');
+  and (select count(*) from public.mis_catalogo where activa) = 73,
+  'la selección de Edgar está aplicada: 73 misiones prendidas (las 78 del 30/11 menos la #15, #40, #44, #48, #54 y #55 (E2) y la #99 (E9), apagadas el 1/12, más la #115 de los permisos de WhatsApp del 9/12 y la #116 de los platos del libro de la Parte 8)');
 select prueba.ok(not exists (select 1 from public.mis_catalogo where activa and numero in
     (4, 6, 38, 39, 49, 50, 51, 57, 66, 67, 68, 70, 71, 74, 78, 79, 80, 81, 82, 84, 85, 90, 93, 95, 96, 100)),
   'las rechazadas, las pendientes y las que esperan (semanales #70 y #71, anulación por error #80) quedan apagadas');
@@ -27,9 +28,9 @@ select prueba.ok((select texto = 'Cierra 3 comandas de $30 o más' and params ->
 select prueba.ok((select activa and nivel = 3 and tipo = 'equipo_meta' and params ->> 'pct' = '150' and para = 'todas' from public.mis_catalogo where numero = 101),
   'la #101 que pidió Edgar (el local pasa la meta por 50 % = 3 puntos) está prendida para todas');
 select prueba.ok((select array_agg(numero order by numero) from public.mis_catalogo where activa and para = 'cajeras') = '{75,97,98,108,109,110,112,115}'
-  and (select array_agg(numero) from public.mis_catalogo where extra) = '{114}'
+  and not exists (select 1 from public.mis_catalogo where extra)
   and public.mis_ajustes() ->> 'plato_semana' = 'Tonkotsu',
-  'las de caja son para las cajeras, la extra de todos los días es «Cocina 1 receta» (#114, drops 9/12) y el plato de la semana es Tonkotsu');
+  'las de caja son para las cajeras, ya no hay misión extra (Parte 8) y el plato de la semana es Tonkotsu');
 -- Cada tipo de día, las meseras y las cajeras tienen misión fácil, media y difícil (sin contar las que dependen de algo)
 select prueba.ok(not exists (
     select 1 from unnest(array['flojos', 'normales', 'fuertes']) t cross join unnest(array['meseras', 'cajeras']) g cross join generate_series(1, 3) n
@@ -39,17 +40,41 @@ select prueba.ok(not exists (
                         and not coalesce((k.params ->> 'semana')::boolean, false))),
   'todos los días, meseras y cajeras tienen para elegir misión fácil, media y difícil');
 
--- 2) Cada grupo recibe las suyas, más la extra («Cocina 1 receta» desde los drops, 9/12)
+-- 2) Cada una recibe su misión del día (Parte 8): una sola, de su grupo, al azar (50 % fácil, 35 % regular y 15 % difícil),
+--    en el lugar de su dificultad, con 2, 3 o 5 tokens
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values
+  ('Nami Elegidas', 'Maid nivel 1', false, extensions.crypt('7676', extensions.gen_salt('bf'))),
+  ('Luz Elegidas', 'Caja', true, extensions.crypt('7777', extensions.gen_salt('bf')));
+select (select id from public.employees where name = 'Nami Elegidas') nami, (select id from public.employees where name = 'Luz Elegidas') luz \gset
+update public.employees set juega_misiones = true where id = :luz;
 select '2031-03-04'::date as dia \gset
-select public.mis_asignar(:'dia');
-select prueba.ok((select count(*) from public.mis_dia where fecha = :'dia' and grupo = 'meseras') = 4
-  and (select count(*) from public.mis_dia where fecha = :'dia' and grupo = 'cajeras') = 4
-  and (select bool_and(d.catalogo_id = (select id from public.mis_catalogo where numero = 114) and d.puntos = 1)
-       from public.mis_dia d where d.fecha = :'dia' and d.nivel = 0),
-  'cada día, las meseras y las cajeras tienen 3 misiones más la extra «Cocina 1 receta» (1 punto)');
-select prueba.ok(not exists (select 1 from public.mis_dia d join public.mis_catalogo k on k.id = d.catalogo_id
-                             where d.fecha = :'dia' and ((d.grupo = 'meseras' and k.para = 'cajeras') or (d.grupo = 'cajeras' and k.para = 'meseras'))),
+select public.mis_asignar_persona(:nami, :'dia'), public.mis_asignar_persona(:luz, :'dia');
+select prueba.ok((select count(*) from public.mis_personal where employee_id = :nami and fecha = :'dia') = 1
+  and (select count(*) from public.mis_personal where employee_id = :luz and fecha = :'dia') = 1
+  and (select bool_and(slot between 1 and 3 and slot = nivel and origen = 'diaria' and puntos = (array[2, 3, 5])[nivel])
+       from public.mis_personal where fecha = :'dia' and employee_id in (:nami, :luz))
+  and not exists (select 1 from public.mis_dia where fecha = :'dia'),
+  'cada día, cada una tiene una sola misión del día, en el lugar de su dificultad, con 2, 3 o 5 tokens (ya no hay misiones del grupo)');
+select prueba.ok(not exists (select 1 from public.mis_personal p join public.mis_catalogo k on k.id = p.catalogo_id
+                             where p.fecha = :'dia' and ((p.employee_id = :nami and k.para = 'cajeras') or (p.employee_id = :luz and k.para = 'meseras'))),
   'a las meseras no les tocan misiones de caja ni a las cajeras las de mesera');
+-- En 300 días: la dificultad sale al azar, más o menos en esa proporción, y nunca una de equipo, una racha, una de
+-- opiniones (en pausa, i17) ni una de cocinar (Nami no tiene páginas en el libro)
+select count(public.mis_asignar_persona(:nami, d::date)) from generate_series('2034-01-01'::date, '2034-01-01'::date + 299, interval '1 day') d \gset x_
+select string_agg(nivel || ':' || n, ' ' order by nivel) as reparto from (
+  select nivel, count(*) n from public.mis_personal where employee_id = :nami and fecha between '2034-01-01' and '2034-01-01'::date + 299 group by nivel) z \gset
+select prueba.ok((select count(*) = 300 and count(*) filter (where nivel = 1) between 120 and 180 and count(*) filter (where nivel = 2) between 75 and 135
+                         and count(*) filter (where nivel = 3) between 25 and 65
+                  from public.mis_personal where employee_id = :nami and fecha between '2034-01-01' and '2034-01-01'::date + 299),
+  'en 300 días le tocan unas 50 % fáciles, 35 % regulares y 15 % difíciles (' || :'reparto' || ')');
+select prueba.ok(not exists (select 1 from public.mis_personal p where p.employee_id = :nami and p.fecha between '2034-01-01' and '2034-01-01'::date + 299
+                             and (p.tipo like 'equipo\_%' or p.tipo = 'racha' or public.mis_tipo_opinion(p.tipo) or p.tipo in ('drp_cocina', 'drp_platos'))),
+  'no le salen las de equipo, las rachas, las de opiniones ni las de cocinar (no tiene páginas en el libro)');
+select prueba.ok(not exists (select 1 from public.mis_personal a join public.mis_personal b on b.employee_id = a.employee_id and b.fecha = a.fecha + 1
+                             where a.employee_id = :nami and a.fecha between '2034-01-01' and '2034-01-01'::date + 298 and a.catalogo_id = b.catalogo_id
+                               and (select count(*) from public.com_candidatas(:nami, b.fecha, b.nivel, 'x') c
+                                    where c.nivel = b.nivel and c.dias in ('todos', public.mis_tipo_dia(b.fecha))) > 0),
+  'no repite la misión de ayer cuando hay otra de esa dificultad');
 select prueba.ok(public.mis_grupo((select id from public.employees where job_title ~* '^\s*caj' limit 1)) = 'cajeras'
   and public.mis_grupo((select id from public.employees where coalesce(job_title, '') !~* '^\s*caj' limit 1)) = 'meseras',
   'quien tiene cargo de caja va con las cajeras; las demás, con las meseras');
@@ -64,29 +89,33 @@ select min(d::date) as dia_si from generate_series('2032-01-01'::date, '2032-03-
   where public.mis_azar(d::date, :m43) < 40 and public.mis_tipo_dia(d::date) = 'normales' \gset
 select min(d::date) as dia_no from generate_series('2032-01-01'::date, '2032-03-01'::date, interval '1 day') d
   where public.mis_azar(d::date, :m43) >= 40 \gset
-select public.mis_asignar(:'dia_si');
-select public.mis_asignar(:'dia_no');
-select prueba.ok((select catalogo_id = :m43 from public.mis_dia where fecha = :'dia_si' and grupo = 'meseras' and nivel = 2)
-  and (select catalogo_id is distinct from :m43 from public.mis_dia where fecha = :'dia_no' and grupo = 'meseras' and nivel = 2),
-  'el día que le toca, la #43 sale como misión media de las meseras; el día que no, no sale');
+-- (para la prueba solo quedan prendidas las regulares de las meseras: a Nami le toca una regular)
+create temp table activas_antes as select id, activa from public.mis_catalogo;
+update public.mis_catalogo set activa = false where nivel <> 2 and para in ('todas', 'meseras');
+select public.mis_asignar_persona(:nami, :'dia_si'), public.mis_asignar_persona(:nami, :'dia_no');
+select prueba.ok((select catalogo_id = :m43 from public.mis_personal where employee_id = :nami and fecha = :'dia_si')
+  and (select catalogo_id is distinct from :m43 from public.mis_personal where employee_id = :nami and fecha = :'dia_no'),
+  'el día que le toca, la #43 sale primero entre las regulares; el día que no, no sale');
+update public.mis_catalogo k set activa = a.activa from activas_antes a where a.id = k.id;
 
--- 4) El plato de la semana va en el texto; sin plato no sale. La promo del día solo sale con una promo activa.
-update public.mis_catalogo set activa = false where numero <> 52 and nivel = 1 and not extra;
-select public.mis_asignar('2031-05-06');
-select prueba.ok((select texto from public.mis_dia where fecha = '2031-05-06' and grupo = 'meseras' and nivel = 1) = 'Vende 1 del plato de la semana (Tonkotsu)',
+-- 4) El plato de la semana va en el texto; sin plato no sale. La promo del día solo sale con una promo activa. (Para la
+--    prueba solo queda prendida la de cada caso: a Nami le toca esa o ninguna.)
+update public.mis_catalogo set activa = (numero = 52);
+select public.mis_asignar_persona(:nami, '2031-05-06');
+select prueba.ok((select texto from public.mis_personal where employee_id = :nami and fecha = '2031-05-06') = 'Vende 1 del plato de la semana (Tonkotsu)',
   'la misión del plato de la semana dice cuál es: «Vende 1 del plato de la semana (Tonkotsu)»');
 update public.pos_kv set value = value || '{"plato_semana": ""}' where key = 'misiones';
-select public.mis_asignar('2031-05-07');
-select prueba.ok(not exists (select 1 from public.mis_dia where fecha = '2031-05-07' and grupo = 'meseras' and nivel = 1),
+select public.mis_asignar_persona(:nami, '2031-05-07');
+select prueba.ok(not exists (select 1 from public.mis_personal where employee_id = :nami and fecha = '2031-05-07'),
   'sin plato de la semana elegido, esa misión no sale');
-update public.mis_catalogo set activa = (numero = 54) where nivel = 1 and not extra;
+update public.mis_catalogo set activa = (numero = 54);
 delete from public.promos;
-select public.mis_asignar('2031-05-13');   -- martes (flojo) sin promo
+select public.mis_asignar_persona(:nami, '2031-05-13');   -- martes (flojo) sin promo
 insert into public.promos (name, percent, days, start_time, end_time, category_ids)
 values ('Martes de prueba', 10, '{2}', '12:00', '22:00', array[(select id from public.categories where name = 'Ramen')]);
-select public.mis_asignar('2031-05-20');   -- martes con promo
-select prueba.ok(not exists (select 1 from public.mis_dia where fecha = '2031-05-13' and grupo = 'meseras' and nivel = 1)
-  and (select k.numero from public.mis_dia d join public.mis_catalogo k on k.id = d.catalogo_id where d.fecha = '2031-05-20' and d.grupo = 'meseras' and d.nivel = 1) = 54,
+select public.mis_asignar_persona(:nami, '2031-05-20');   -- martes con promo
+select prueba.ok(not exists (select 1 from public.mis_personal where employee_id = :nami and fecha = '2031-05-13')
+  and (select k.numero from public.mis_personal p join public.mis_catalogo k on k.id = p.catalogo_id where p.employee_id = :nami and p.fecha = '2031-05-20') = 54,
   'la misión de la promo del día solo sale el día que hay una promo activa');
 
 -- 5) Las formas nuevas de medir, con pedidos de prueba de una maid y una cajera nuevas
@@ -170,21 +199,22 @@ select prueba.ok((public.mis_medir(:caja, :'hoy', 'cierre_cuadrado', '{"monto": 
   and public.mis_tipo_cierre('cierre_cuadrado'),
   'la #97: la cajera que cerró con diferencia menor a Ref 1 la cumple (al cerrar la caja); con Ref 0,50 de diferencia no llega a Ref 0,50');
 
--- 6) La tablet ve las de su grupo y la extra al final
+-- 6) La tablet le muestra su misión del día (una, de su grupo) y la de la semana (Parte 8)
 delete from public.mis_dia where fecha = :'hoy';
+delete from public.mis_personal where fecha = :'hoy' and employee_id in (:maid, :caja);
 update public.mis_catalogo set activa = true where numero in (1, 2, 3, 58, 75, 97, 98);
-select public.mis_asignar(:'hoy');
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
 select public.mis_estado(:maid, '7171') as em \gset
 select public.mis_estado(:caja, '7272') as ec \gset
 reset role;
 select prueba.ok(:'em'::jsonb ->> 'grupo' = 'meseras' and :'ec'::jsonb ->> 'grupo' = 'cajeras'
-  and jsonb_array_length(:'em'::jsonb -> 'misiones') = 4
-  and (:'em'::jsonb -> 'misiones' -> 3 ->> 'extra')::boolean and :'em'::jsonb -> 'misiones' -> 3 ->> 'texto' = 'Cocina 1 receta'
+  and jsonb_array_length(:'em'::jsonb -> 'misiones') = 1 and jsonb_array_length(:'ec'::jsonb -> 'misiones') = 1
+  and not (:'em'::jsonb -> 'misiones' -> 0 ->> 'extra')::boolean
   and not exists (select 1 from jsonb_array_elements(:'em'::jsonb -> 'misiones') x
-                  where x ->> 'texto' in (select texto from public.mis_catalogo where para = 'cajeras')),
-  'la tablet de la maid muestra sus 3 misiones y la extra («Cocina 1 receta») al final, sin las de caja');
+                  where x ->> 'texto' in (select texto from public.mis_catalogo where para = 'cajeras'))
+  and :'em'::jsonb -> 'semana' ->> 'tipo' in ('mesas', 'ventas', 'opiniones') and :'ec'::jsonb -> 'semana' ->> 'tipo' = 'cobradas',
+  'la tablet le muestra su misión del día (una, sin las de caja ni la extra) y su misión de la semana (la cajera: cobrar cuentas)');
 
 -- 7) Top maid del mes: las meseras por los puntos de misiones del mes (sin juegos, sin el mes pasado y sin cajeras)
 delete from public.mis_logros where employee_id in (:maid, :caja);

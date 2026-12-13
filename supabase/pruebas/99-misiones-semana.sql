@@ -40,16 +40,18 @@ select prueba.ok((select params = '{"n": 8}'::jsonb and texto = 'Atiende 8 coman
              and not (select activa from public.mis_catalogo where numero = 22),
   'la #8 pide 8 comandas, la #101 la meta por 25 % y la #22 queda apagada');
 
--- 4) La misión del día sale con la cantidad de ese día: si la difícil de las meseras es la #3, el martes 15/12 pide 2 y
---    el sábado 19/12 pide 5 (y eso es lo que se mide)
-update public.mis_catalogo set activa = false where nivel = 3 and not extra and numero <> 3;
+-- 4) La misión del día sale con la cantidad de ese día: si a la mesera le toca la #3 (difícil), el martes 15/12 pide 2 y el
+--    sábado 19/12 pide 5 (y eso es lo que se mide). (Para la prueba solo queda prendida la #3: le toca esa.)
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Mei Semana', 'Maid', false, extensions.crypt('8701', extensions.gen_salt('bf')));
+select id as mesera from public.employees where name = 'Mei Semana' \gset
+update public.mis_catalogo set activa = (numero = 3);
 delete from public.mis_dia where fecha in ('2026-12-15', '2026-12-19');
-select public.mis_asignar('2026-12-15'); select public.mis_asignar('2026-12-19');
-select prueba.ok((select string_agg(fecha || ': ' || texto || ' (' || (params ->> 'n') || ')', ' | ' order by fecha)
-                    from public.mis_dia where fecha in ('2026-12-15', '2026-12-19') and nivel = 3 and grupo = 'meseras')
-                 = '2026-12-15: Cierra 2 comandas de $30 o más (2) | 2026-12-19: Cierra 5 comandas de $30 o más (5)',
-  'la difícil del martes pide 2 comandas de $30 y la del sábado 5');
-select prueba.ok(not (params ? 'n_dia'), 'la misión del día no lleva la tabla de días') from public.mis_dia where fecha = '2026-12-15' and nivel = 3 and grupo = 'meseras';
+select public.mis_asignar_persona(:mesera, '2026-12-15'), public.mis_asignar_persona(:mesera, '2026-12-19');
+select prueba.ok((select string_agg(fecha || ': ' || texto || ' (' || (params ->> 'n') || ') ' || puntos, ' | ' order by fecha)
+                    from public.mis_personal where employee_id = :mesera and fecha in ('2026-12-15', '2026-12-19'))
+                 = '2026-12-15: Cierra 2 comandas de $30 o más (2) 5 | 2026-12-19: Cierra 5 comandas de $30 o más (5) 5',
+  'la difícil del martes pide 2 comandas de $30 y la del sábado 5 (5 tokens: Parte 8)');
+select prueba.ok(not (params ? 'n_dia'), 'la misión del día no lleva la tabla de días') from public.mis_personal where employee_id = :mesera and fecha = '2026-12-15';
 
 -- 5) Una sola vez: si después se cambia desde la base, volver a correrlo no lo pisa
 update public.mis_catalogo set params = '{"n": 9}', texto = 'Atiende 9 comandas en el turno' where numero = 8;

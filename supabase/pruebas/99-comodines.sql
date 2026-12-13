@@ -203,7 +203,7 @@ select prueba.ok(jsonb_array_length(:'em'::jsonb -> 'comodines' -> 'mapa' -> 'op
   'ese día la tablet le muestra su media de hoy y 3 opciones para cambiarla');
 select (:'em'::jsonb -> 'comodines' -> 'mapa' -> 'opciones' -> 1 ->> 'id')::bigint as opc \gset
 select prueba.falla(format('select public.com_elegir_mapa(%s, %L, %s, %s)', :luz, '8103', :'rmap'::jsonb ->> 'id', (select max(id) + 1000 from public.mis_catalogo)),
-  'no está en tu mapa', 'no puede elegir una misión que no está en su mapa');
+  'no está en tu carta', 'no puede elegir una misión que no está en su carta');
 set role authenticated;
 select public.com_elegir_mapa(:luz, '8103', (:'rmap'::jsonb ->> 'id')::bigint, :opc);
 reset role;
@@ -371,9 +371,11 @@ select prueba.ok((select (t ->> 'extra')::boolean and t ->> 'bloqueo' is null fr
   'con el nivel 2 se abre la ventana extra que rota');
 select prueba.ok((select bool_and((r ->> 'corona')::boolean) from jsonb_array_elements(public.mis_ranking(:'hoy', :mei)) r), 'en el Top maid, las de nivel 5 llevan corona');
 update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
+-- (el nivel que alcanzó queda guardado y no baja: para la prueba se borra el nivel 5 de mentira de arriba)
+delete from public.mis_estrellas_max where employee_id = :mei;
 select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 2
   and public.tienda_bloqueo(:extra, :'hoy', public.tienda_limites(:mei, :'hoy'), public.mis_estrellas(:mei, :'hoy')) = 'nivel',
-  'sin estrellas vuelve a 2 premios al día y la ventana extra queda cerrada');
+  'sin ese nivel vuelve a 2 premios al día y la ventana extra queda cerrada');
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '8101', :extra), 'se abre con el nivel 2', 'la ventana extra no se compra sin el nivel 2');
 
 -- 17) El sorteo de la máquina: los 3 objetos del día son los mismos para todas (Edgar, 9/12; antes, cada maid los suyos):

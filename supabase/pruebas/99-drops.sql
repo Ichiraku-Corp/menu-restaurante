@@ -87,14 +87,33 @@ select prueba.ok((select array_agg(id order by id) from public.com_catalogo wher
   and (select bool_and(dias = 3 and nivel is not null) from public.com_catalogo where efecto like 'drp_%')
   and (select string_agg(puntos::text, ' ' order by id) from public.com_catalogo where id between 32 and 35) = '16 12 14 19',
   'los 4 objetos del bolso en la expendedora: Gato de la suerte (16), Bolsillo extra (12), Olfato de chef (14) y Trébol de packs (19); ya no vencen (Edgar, 13/12: × 7 ÷ días)');
-select prueba.ok((select extra and activa and tipo = 'drp_cocina' from public.mis_catalogo where numero = 114)
+select prueba.ok((select not extra and activa and nivel = 1 and tipo = 'drp_cocina' from public.mis_catalogo where numero = 114)
   and (select not extra and not activa from public.mis_catalogo where numero = 58)
-  and (select count(*) from public.mis_catalogo where extra) = 1,
-  'la misión extra de todos los días es «Cocina 1 receta» (#114); «Vende 3 artículos de la tienda del menú» (#58) queda apagada');
-select public.mis_asignar(:'hoy'::date + 40);
-select prueba.ok((select texto = 'Cocina 1 receta' and tipo = 'drp_cocina' and puntos = 1 from public.mis_dia
-                  where fecha = :'hoy'::date + 40 and grupo = 'meseras' and nivel = 0),
-  'el sorteo de un día nuevo pone «Cocina 1 receta» como la extra (1 punto)');
+  and (select count(*) from public.mis_catalogo where extra) = 0
+  and (select activa and not extra and nivel = 2 and tipo = 'drp_platos' and para = 'meseras' and params = '{"n": 3, "paginas": 3}'::jsonb
+       from public.mis_catalogo where numero = 116),
+  'Parte 8: ya no hay misión extra; «Cocina 1 receta» (#114) es una fácil más y «Vende 3 platos de tu libro» (#116), una regular; la #58 queda apagada');
+-- Solo le salen a quien tiene las páginas que piden (con solo esas dos prendidas)
+create temp table activas_drops as select id, activa from public.mis_catalogo;
+update public.mis_catalogo set activa = (numero in (114, 116));
+select public.mis_asignar_persona(:mei, :'hoy'::date + 40);
+select prueba.ok(not exists (select 1 from public.mis_personal where employee_id = :mei and fecha = :'hoy'::date + 40),
+  'sin páginas en el libro no le sale «Cocina 1 receta» ni «Vende 3 platos de tu libro»');
+insert into public.drp_libro (employee_id, receta_id) select :mei, id from public.drp_recetas where dish_id is null order by orden limit 1;
+select public.mis_asignar_persona(:mei, :'hoy'::date + 41);
+select prueba.ok((select texto = 'Cocina 1 receta' and tipo = 'drp_cocina' and slot = 1 and puntos = 2 and origen = 'diaria'
+                  from public.mis_personal where employee_id = :mei and fecha = :'hoy'::date + 41)
+  and not exists (select 1 from public.com_candidatas(:mei, :'hoy'::date + 41, 2, 'prueba') x where x.numero = 116),
+  'con una página le sale «Cocina 1 receta» (fácil, 2 tokens); «Vende 3 platos de tu libro» pide 3 páginas de platos de la carta');
+insert into public.drp_libro (employee_id, receta_id) select :mei, id from public.drp_recetas where dish_id is not null order by orden limit 3;
+select prueba.ok(exists (select 1 from public.com_candidatas(:mei, :'hoy'::date + 42, 2, 'prueba') x where x.numero = 116),
+  'con 3 páginas de platos de la carta ya le puede salir «Vende 3 platos de tu libro»');
+delete from public.drp_libro where employee_id = :mei;
+delete from public.mis_personal where employee_id = :mei and fecha >= :'hoy'::date + 40;
+-- De aquí en adelante, sin misiones (las de la base de la prueba se apagan) ni misión de la semana: los premios de las
+-- misiones también son cartas (Parte 8; se prueban en 99-parte8.sql) y aquí se cuenta solo lo que sueltan las mesas
+update public.mis_catalogo set activa = false;
+update public.pos_kv set value = value || '{"semanal": {"activa": false}}' where key = 'misiones';
 
 -- 2) Botín al cobrar (Edgar, 10/12): cada plato suma puntos según lo que se cobró (menos de Ref 5: 1; de 5 a 9: 2; de 10 a
 --    15: 3; de 16 en adelante: 5; los empaques no suman) y al cobrar la mesa se tira una vez con esa chance (1 % por punto).

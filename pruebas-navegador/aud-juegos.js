@@ -1,7 +1,7 @@
 // Arreglos de la economía de los juegos en la tablet y en Gestión (auditoría del 30/11, decisiones de Edgar del 1/12), en la
 // Fire acostada (962×601) y Gestión (1280×800), con el Supabase falso y las funciones falsas de recorrido-shibu.js:
 //  E3  la máquina y el carnet avisan que los regalos de su nivel piden 30 días trabajados (y cuántos lleva)
-//  E11 los niveles de estrellas (3, 8, 15, 30 y 50) y el sorteo de cartas de su nivel o del siguiente
+//  E11 los niveles (desde la Parte 8, por experiencia: 25, 150, 450, 1000 y 2000) y el sorteo de cartas de su nivel o del siguiente
 //  E4  Gestión › Clientes lista aparte los clientes nuevos con el mismo teléfono creados el mismo día (no se unen)
 //  E5  «Vende más que ayer» sin ventas de antes para comparar: «Hoy no cuenta», sin barra
 //  E6  el Top maid dice que cuentan las misiones del día (no las extra de las cartas)
@@ -31,9 +31,10 @@ const EXTRA=`(function(){ var R=window.__R, orig=R.mis_estado;
 })();`;
 const PORT=8931,URL="http://localhost:"+PORT;
 const foto=async(p,id)=>{if(CAP)await p.screenshot({path:path.join(CAP,id+(ANTES?"-antes":"-despues")+".png")});};
-const NIV=ANTES?[5,15,30,60,100]:[3,8,15,30,50],NOMBRES=["Debut","Idol del local","Estrella","Superestrella","Leyenda"];
+const NIV=ANTES?[5,15,30,60,100]:[25,150,450,1000,2000],NOMBRES=["Debut","Idol del local","Estrella","Superestrella","Leyenda"];
 const MEJORAS={bronce:1,nombre:1,ventana:2,plata:3,oro:4,canje:4,gratis:4,animado:5,llavero:5,corona:5,premium:2};
-function est(total,mes,nivel,extra){const sig=NIV.find(v=>v>total);return Object.assign({total:total,mes:mes,nivel:nivel,nombre:nivel?NOMBRES[nivel-1]:"",
+// (Parte 8) el primer número es la experiencia: el nivel y lo que falta salen de ella; «total» y «mes», las estrellas
+function est(total,mes,nivel,extra){const sig=NIV.find(v=>v>total);return Object.assign({total:total,mes:mes,xp:total,xp_mes:mes,nivel:nivel,nombre:nivel?NOMBRES[nivel-1]:"",
   siguiente:sig||null,siguiente_nombre:sig?NOMBRES[nivel]:null,falta:sig?Math.max(1,sig-total):null,niveles:NIV,nombres:NOMBRES},extra||{});}
 function com(extra){return Object.assign({reglas:{activos:2,semana:3,suman:true,duelo_hasta:18},vitrina:3,semana:0,ocupados:0,activos:[],insignias:[],avisos:[],mapa:null,
   bandera:null,duelos:[],hora_feliz:0,companeras:[{id:2,nombre:"Nami",anota:true},{id:3,nombre:"Luz",anota:true}],catalogo:[]},extra||{});}
@@ -201,22 +202,22 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   ok(err.length===0,"E10: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
 }
-// ---------------------------------------------------------------- E11: niveles 3, 8, 15, 30 y 50 y el sorteo de su nivel o el siguiente
+// ---------------------------------------------------------------- E11: los niveles (por experiencia: Parte 8) y el sorteo de su nivel o el siguiente
 {
   const cat=ANTES?[CARTA.taza,CARTA.diadema,CARTA.pin]:[CARTA.taza,CARTA.galleta,CARTA.libreta];
-  const {ctx,p,err}=await tablet(b,{nombre:"Mei",estrellas:est(3,3,ANTES?0:1),comodines:com({catalogo:cat})});
+  const {ctx,p,err}=await tablet(b,{nombre:"Mei",estrellas:est(ANTES?3:40,3,ANTES?0:1),comodines:com({catalogo:cat})});
   await perfil(p,"tienda","comodines");
   await foto(p,"E11");
   const carnet=(await texto(p,"#perfilLado .carnet-estrellas .ce-num")).trim();
-  ok(/^3\/8\s*⭐$/.test(carnet)&&/nivel 2/.test(await p.getAttribute("#perfilLado .carnet-estrellas","aria-label")),"E11: con 3 estrellas el carnet dice «3/8 ⭐» hacia el nivel 2 («"+carnet+"»)");
+  ok(/^40\/150\s*XP$/.test(carnet)&&/nivel 2/.test(await p.getAttribute("#perfilLado .carnet-estrellas","aria-label")),"E11: con 40 de experiencia el carnet dice «40/150 XP» hacia el nivel 2 («"+carnet+"»)");
   ok((await p.$$eval("#vmSlots .vm-slot.com",l=>l.length))===3&&(await p.$$eval("#vmSlots .vm-slot.com.b-nivel",l=>l.map(x=>x.getAttribute("aria-label")).join())).includes("Libreta"),
     "E11: sus 3 cartas del día son de su nivel o del siguiente (la Libreta, de nivel 1, con candado)");
   // Sin «niveles» en lo que manda la base, la tablet usa los de ahora
   if(!ANTES){
-    await p.evaluate(()=>{delete window.__AJ.estrellas.niveles;window.__AJ.estrellas.nivel=0;window.__AJ.estrellas.total=1;VM.sel=null;shibuPoll(false);});await p.waitForTimeout(700);
+    await p.evaluate(()=>{delete window.__AJ.estrellas.niveles;window.__AJ.estrellas.nivel=0;window.__AJ.estrellas.total=1;window.__AJ.estrellas.xp=5;VM.sel=null;shibuPoll(false);});await p.waitForTimeout(700);
     await carta(p,7);await p.waitForTimeout(300);
-    ok(/NIVEL 1 DE ESTRELLAS \(3 ⭐\)/.test(await texto(p,"#vmMsg"))||/nivel 1 de estrellas \(3 ⭐\)/i.test(await texto(p,"#vmInfo")),
-      "E11: sin la lista de niveles, la tablet usa los nuevos (el nivel 1 se abre con 3 ⭐)");
+    ok(/NIVEL 1 \(25 DE EXPERIENCIA\)/.test(await texto(p,"#vmMsg"))||/nivel 1 \(25 de experiencia\)/i.test(await texto(p,"#vmInfo")),
+      "E11: sin la lista de niveles, la tablet usa los de ahora (el nivel 1 se abre con 25 de experiencia)");
   }
   ok(err.length===0,"E11: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();

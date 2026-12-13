@@ -160,7 +160,7 @@ insert into public.log_catalogo (id, nombre, rareza, puntos, condicion, pista, m
   (78, 'Semana brillante', 'raro', 3, 'Gana 8 estrellas en una misma semana (lunes a domingo).', 'Una semana llena de estrellas.', true, 'todas', false, 'estrellas_semana', '{"n": 8}'),
   (79, 'Cliente número diez', 'raro', 3, 'Abre la comanda de un cliente registrado en su 10.ª visita a Ichiraku.', 'Una visita muy redonda.', true, 'todas', false, 'visita', '{"n": 10}'),
   (80, 'Diez días de oro', 'raro', 3, 'El local pasa la meta 10 días seguidos y trabajaste al menos 6 de ellos.', 'Días seguidos en que todo sale bien.', true, 'todas', false, 'meta_seguidos', '{"n": 10, "trabajo": 6}'),
-  (81, 'Día perfecto', 'raro', 3, 'Cumple las 3 misiones del día: fácil, media y difícil.', '', false, 'todas', false, 'dia_perfecto', '{"n": 1}'),
+  (81, 'Día perfecto', 'raro', 3, 'Cumple la misión del día y la de la semana en el mismo turno.', '', false, 'todas', false, 'dia_perfecto', '{"n": 1}'),
   (82, 'Mano derecha de Shibu', 'raro', 3, 'Cumple 60 misiones.', 'Shibu ya casi te respeta. Casi.', true, 'todas', false, 'misiones', '{"n": 60}'),
   (83, 'Racha de diez', 'raro', 3, '10 turnos seguidos con al menos una misión cumplida.', 'Shibu no te ve fallar.', true, 'todas', false, 'racha_misiones', '{"n": 10}'),
   (84, 'Remontada', 'raro', 3, 'Termina un mes en el podio del Top maid después de quedar fuera el mes anterior.', 'De afuera del podio... para adentro.', true, 'meseras', false, 'remontada', '{"n": 1}'),
@@ -483,9 +483,10 @@ begin
         select c.id, jsonb_build_array((select count(*) from l where not c.params ? 'nivel' or l.nivel = (c.params ->> 'nivel')::int), c.n) as par
         from c where c.tipo = 'misiones'
         union all
-        -- días con las 3 del día cumplidas (fácil, media y difícil)
-        select c.id, jsonb_build_array((select count(*) from (select l.fecha from l where l.slot between 1 and 3 group by l.fecha
-               having count(distinct l.slot) = 3) d), c.n)
+        -- días con la misión del día y la de la semana cumplidas (Parte 8; antes, las 3 del día: fácil, media y difícil)
+        select c.id, jsonb_build_array((select count(*) from (select l.fecha from l where l.slot between 1 and 3 or l.slot = 20 group by l.fecha
+               having count(distinct l.slot) filter (where l.slot between 1 and 3) = 3
+                   or (bool_or(l.slot between 1 and 3) and bool_or(l.slot = 20))) d), c.n)
         from c where c.tipo = 'dia_perfecto'
         union all
         select c.id, jsonb_build_array(coalesce((select max(m.k) from (select count(distinct l.fecha) as k from l

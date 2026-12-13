@@ -250,8 +250,8 @@ select prueba.ok((select array_agg(nivel order by nivel) from public.mis_logros 
 -- Un día en que la única fácil prendida es la de opiniones: el sorteo no la elige, ni las cartas la ofrecen
 create temp table activas_antes as select id, activa from public.mis_catalogo;
 update public.mis_catalogo set activa = (numero = 69) where nivel = 1 and not extra;
-select public.mis_asignar('2031-05-06');
-select prueba.ok(not exists (select 1 from public.mis_dia where fecha = '2031-05-06' and grupo = 'meseras' and nivel = 1)
+select public.mis_asignar_persona(:mei, '2031-05-06');
+select prueba.ok(not exists (select 1 from public.mis_personal where employee_id = :mei and fecha = '2031-05-06' and (slot = 1 or public.mis_tipo_opinion(tipo)))
   and not exists (select 1 from public.com_candidatas(:mei, '2031-05-06', 1, 'prueba') x where public.mis_tipo_opinion(x.tipo))
   and not exists (select 1 from public.com_candidatas(:mei, '2031-05-06', 0, 'prueba') x where x.tipo in ('opiniones', 'nombrada', 'sin_quejas')),
   'i17: las de opiniones (y la de «ninguna opinión de 3 o menos») no salen en el sorteo del día ni con las cartas');

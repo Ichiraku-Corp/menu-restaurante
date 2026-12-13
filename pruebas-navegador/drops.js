@@ -268,7 +268,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   });
   ok(/18 de 20 espacios/.test(m1.cap), "arriba, los espacios que usa: «18 de 20 espacios» (" + m1.cap + ")");
   ok(m1.llenas === 18 && m1.libres === 2, "18 espacios con cartas (las iguales juntas) y 2 libres (" + m1.llenas + " y " + m1.libres + ")");
-  ok(m1.nivel === 2 && /Nivel 2/.test(m1.nivelTxt) && /15/.test(m1.nivelTxt), "2 espacios cerrados que se abren en el nivel 2 de estrellas (" + m1.nivelTxt + ")");
+  ok(m1.nivel === 2 && /Nivel 2/.test(m1.nivelTxt) && /150 XP/.test(m1.nivelTxt), "2 espacios cerrados que se abren en el nivel 2 (150 de experiencia: " + m1.nivelTxt + ")");
   ok(m1.mejora === 0 && !m1.mejoraTxt, "la mochila ya no vende espacios: sin los cerrados «+4» de la Mochila más grande, que se compra en la expendedora (Parte 5)");
   ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
   ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");

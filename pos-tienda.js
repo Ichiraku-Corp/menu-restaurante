@@ -145,14 +145,14 @@ function vmItems() {
 // Lo que cuesta ahora: con el Cupón de Shibu (comodín), los premios cuestan 30 % menos
 function vmPrecio(t) { return !vmPorPuntos(t) && t.precio != null ? t.precio : t.puntos; }
 function vmPuntos() { return (SHIBU.est && SHIBU.est.puntos) || 0; }
-// Economía (Edgar, 25/11): el nivel 4 de estrellas regala un premio; cada premio dice por qué no se puede pedir ahora
+// Economía (Edgar, 25/11): el nivel 4 regala un premio; cada premio dice por qué no se puede pedir ahora
 // (la base lo decide: tope del mes, 2 al día, 1 grande por semana, nivel de la ventana premium o unidades de la semana)
 function vmRegalo() { return !!(SHIBU.est && SHIBU.est.regalo); }
-// En qué nivel de estrellas se abre: el comodín dice el suyo; la premium y la ventana extra, el de su mejora
+// En qué nivel se abre (y con cuánta experiencia, Parte 8): el comodín dice el suyo; la premium y la ventana extra, el de su mejora
 function vmNivelAbre(t) {
-  var e = SHIBU.est || {}, niv = (e.estrellas && e.estrellas.niveles) || [3, 8, 15, 30, 50];
+  var e = SHIBU.est || {}, niv = (e.estrellas && e.estrellas.niveles) || [25, 150, 450, 1000, 2000];
   var n = vmEsCom(t) ? t.nivel : t.abre || e.premium_nivel || 2;
-  return { n: n, estrellas: niv[n - 1] };
+  return { n: n, xp: niv[n - 1] };
 }
 // Hasta qué hora se compra el Control de consola (la base lo manda en las reglas; si no, 6 p. m.) y la hora en palabras
 function vmDueloHasta() { var h = (vmComInfo().reglas || {}).duelo_hasta; return /^\d{1,2}$/.test(String(h)) && Number(h) <= 24 ? Number(h) : 18; }
@@ -160,7 +160,7 @@ function vmHora(h) { return ((h + 11) % 12 + 1) + (h >= 12 && h < 24 ? " p. m." 
 function vmBloqueoLcd(t) {
   var p = vmNivelAbre(t), r = vmComInfo().reglas || {};
   return { recarga: "RECARGANDO · VUELVE EL DÍA 1", hoy: "YA PEDISTE TUS PREMIOS DE HOY · VUELVE MAÑANA", grande: "1 PREMIO GRANDE POR SEMANA · VUELVE EL LUNES",
-           nivel: "SE ABRE CON EL NIVEL " + p.n + " DE ESTRELLAS (" + p.estrellas + " ⭐)", agotado: "AGOTADO ESTA SEMANA · VUELVE EL LUNES",
+           nivel: "SE ABRE CON EL NIVEL " + p.n + " (" + p.xp + " DE EXPERIENCIA)", agotado: "AGOTADO ESTA SEMANA · VUELVE EL LUNES",
            semana: "YA COMPRASTE " + (r.semana || 3) + " CARTAS ESTA SEMANA · VUELVE EL LUNES", uno_semana: "ES UNA POR SEMANA · VUELVE EL LUNES",
            activo: "YA LO TIENES PUESTO", activos: "TUS ESPACIOS DE POTENCIADOR ESTÁN LLENOS · SACA UNO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
           
@@ -212,7 +212,7 @@ function vmMensajeInicial() {
   if (e.canjes_dia && e.canjes_hoy >= e.canjes_dia) {
     vmMensaje("YA PEDISTE TUS " + e.canjes_dia + " PREMIOS DE COMIDA DE HOY", "falta"); vmGlobo("Por hoy ya pediste tu comida. Lo demás de la máquina sigue abierto."); return;
   }
-  if (vmRegalo()) { vmMensaje("🎁 TIENES 1 PREMIO GRATIS", "ok"); vmGlobo("¡Llegaste al nivel 4 de estrellas! Elige la comida que quieras: va por la casa."); return; }
+  if (vmRegalo()) { vmMensaje("🎁 TIENES 1 PREMIO GRATIS", "ok"); vmGlobo("¡Llegaste al nivel 4! Elige la comida que quieras: va por la casa."); return; }
   // Con el nivel pero sin los días trabajados que piden el premio gratis y el premio extra del día (auditoría 30/11, E3):
   // la pantalla lo dice (en la Fire el globo de Shibu no se ve)
   var dias = typeof shibuDiasRegalo === "function" ? shibuDiasRegalo(e, ["gratis", "canje"]) : null;

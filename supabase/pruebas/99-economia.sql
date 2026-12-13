@@ -121,9 +121,11 @@ select pg_temp.opinion(array[:mei]::bigint[], 2, now() - interval '4 days') \gse
 select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 2, 'una opinión de 1 o 2 estrellas resta 1');
 select count(pg_temp.opinion(array[:mei]::bigint[], 5, now() - interval '3 days' + g * interval '1 day' / 2)) from generate_series(1, 3) g \gset x_
 select public.mis_estrellas(:mei, :'hoy') as est \gset
-select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 5 and (:'est'::jsonb ->> 'nivel')::int = 1 and :'est'::jsonb ->> 'nombre' = 'Debut'
-  and (:'est'::jsonb ->> 'siguiente')::int = 8 and (:'est'::jsonb ->> 'falta')::int = 3 and :'est'::jsonb ->> 'siguiente_nombre' = 'Idol del local',
-  'con 5 estrellas está en el nivel 1 (Debut, desde las 3); el siguiente, Idol del local, es a las 8 (niveles 3, 8, 15, 30 y 50: auditoría 30/11, E11)');
+select prueba.ok((:'est'::jsonb ->> 'total')::int = 5 and (:'est'::jsonb ->> 'xp')::int = (:'est'::jsonb ->> 'mesas')::int + 25
+  and (:'est'::jsonb ->> 'mesas')::int > 0 and (:'est'::jsonb ->> 'nivel')::int = 1 and :'est'::jsonb ->> 'nombre' = 'Debut'
+  and (:'est'::jsonb ->> 'siguiente')::int = 150 and (:'est'::jsonb ->> 'falta')::int = 150 - (:'est'::jsonb ->> 'xp')::int
+  and :'est'::jsonb ->> 'siguiente_nombre' = 'Idol del local',
+  'con 5 estrellas su experiencia es 1 por mesa + 5 por estrella: nivel 1 (Debut, desde 25); el siguiente, Idol del local, a los 150 (Parte 8: 25, 150, 450, 1000 y 2000)');
 select pg_temp.opinion(array[:mei]::bigint[], 1, now() - interval '1 hour') \gset x_
 select prueba.ok((public.mis_estrellas(:mei, :'hoy') ->> 'total')::int = 4 and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 1,
   'si el total baja, el nivel ganado no se pierde');
@@ -138,10 +140,10 @@ update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]
 insert into public.pos_kv (key, value) select 'misiones', '{"estrellas_niveles": [1, 2, 3, 4, 5], "mejoras_dias": 0}' where not exists (select 1 from public.pos_kv where key = 'misiones');
 select item_id as premium from public.tienda_vitrina(:'hoy') where ventana = 'premium' \gset
 set role authenticated;
-select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :sol, '7105', :premium), 'se abre con el nivel 2 de estrellas', 'sin el nivel 2 la ventana premium no se abre');
+select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :sol, '7105', :premium), 'se abre con el nivel 2 (', 'sin el nivel 2 la ventana premium no se abre');
 select public.tienda_canjear(:luz, '7103', :premium) as c4 \gset
 reset role;
-select prueba.ok((:'c4'::jsonb ->> 'id') is not null, 'con el nivel 2 de estrellas se abre la ventana premium');
+select prueba.ok((:'c4'::jsonb ->> 'id') is not null, 'con el nivel 2 se abre la ventana premium');
 update public.tienda_canjes set at = at - interval '1 day' where employee_id = :mei;
 select public.mis_saldo(:mei) as s1, (select coalesce(max(id), 0) from public.mis_puntos where employee_id = :mei) as p0 \gset
 set role authenticated;

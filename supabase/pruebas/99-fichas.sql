@@ -52,12 +52,13 @@ select prueba.ok((select bool_and(x ->> 'tipo' <> 'ficha' or x ->> 'item' like '
   'f1: en la mochila se ve como «Ficha …», de tipo ficha');
 -- Los 3 colores salen parejos (1 de cada 3)
 update public.pos_kv set value = value || '{"tope_tiradas_dia": 200}'::jsonb where key = 'drops';
-select count(*) as antes_f from public.drp_cartas where employee_id = :nami and item_id like 'ficha-%' \gset
+-- (solo las de las mesas: con 90 mesas también puede cumplir su misión del día o la de la semana, que dan fichas: Parte 8)
+select count(*) as antes_f from public.drp_cartas where employee_id = :nami and item_id like 'ficha-%' and origen = 'mesa' \gset
 select pg_temp.mesa(:nami, 'Fichas color ' || g) from generate_series(1, 90) g \g /dev/null
 select string_agg(item_id || '=' || n, ' ' order by item_id) as colores from (
-  select item_id, count(*) n from public.drp_cartas where employee_id = :nami and item_id like 'ficha-%' group by item_id) z \gset
+  select item_id, count(*) n from public.drp_cartas where employee_id = :nami and item_id like 'ficha-%' and origen = 'mesa' group by item_id) z \gset
 select prueba.ok((select count(*) = 3 and min(n) >= 15 and max(n) <= 50 and sum(n) = 90 from (
-                    select count(*) n from public.drp_cartas where employee_id = :nami and item_id like 'ficha-%' group by item_id) z),
+                    select count(*) n from public.drp_cartas where employee_id = :nami and item_id like 'ficha-%' and origen = 'mesa' group by item_id) z),
   'f1: en 90 mesas salen las tres, parejas (' || :'colores' || ')');
 update public.drp_cartas set estado = 'vendida' where employee_id = :nami and item_id like 'ficha-%';
 -- Con la chance en 0 y sin botín, la mesa no tira nada (como antes)
