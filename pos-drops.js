@@ -387,7 +387,8 @@ function drpBolsoHtml() {
   }
   if (fuera.length) h += '<span class="dbo-sep" aria-hidden="true"></span>' + fuera.map(drpObjRanura).join("");
   var sub = dentro.length > esp ? dentro.length + " potenciadores en " + shibuS(esp, "espacio", "espacios") + ": saca uno para que quepan"
-    : dentro.length + " de " + esp + " · solo hacen efecto los puestos" + (drpMesasAbiertas() > 0 ? " · con mesas abiertas no se cambian" : "");
+    // (con mesas abiertas, el aviso va en el detalle del potenciador, junto al botón apagado: aquí no cabe en la Fire)
+    : dentro.length + " de " + esp + " · solo hacen efecto los puestos";
   return '<div class="drp-bo"><div class="dbo-tit"><b>Espacios de potenciador</b><span>' + esc(sub) + '</span></div><div class="dbo-fila">' + h + "</div></div>";
 }
 function drpAccionesHtml(g) {
