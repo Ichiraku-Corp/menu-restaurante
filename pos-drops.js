@@ -84,6 +84,7 @@ function drpValorLargo(t) {
 // Lo que dice la carta abajo: su zona y lo que vale. Lo que hacen el neón, el dorado y el especial se ve solo al tocarla
 // (Edgar, 9/12: «así la información está más compacta y precisa»)
 function drpLinea(c) {
+  if (c.linea) return c.linea;   // (lo que diga quien la muestra: «En tu libro», «Nivel 3»)
   if (c.tipo === "ficha") return drpFichaManos(c) ? "Blackjack · " + drpFichaQuedan(c) : (DRP_FICHA[c.item] || {}).linea || "Ficha de póker";
   if (c.tipo === "receta") return c.en_libro ? "Repetida · " + drpValor(c.tercios) : "Página nueva";
   if (c.tipo === "plato") return "Plato · " + drpValor(c.tercios);
@@ -399,7 +400,10 @@ function drpAccionesHtml(g) {
   if (c.tipo === "ficha") b.push('<button type="button" class="b2" data-daccion="jugar"' + ocup + "><b>Jugar</b> <small>" + esc((DRP_FICHA[c.item] || {}).nombre || "") + "</small></button>");
   else if (c.tipo === "pack") b.push('<button type="button" class="b2" data-daccion="abrir"' + ocup + "><b>Abrir</b> <small>pack</small></button>");
   else if (c.tipo === "receta" && !c.en_libro) b.push('<button type="button" class="b2" data-daccion="pegar"' + ocup + "><b>Pegar</b> <small>en el libro</small></button>");
-  else {
+  else if (c.tipo === "receta" && drpNivel(c) < 5) {
+    b.push('<button type="button" class="b2" data-daccion="subir"' + ocup + "><b>Subir</b> <small>al nivel " + (drpNivel(c) + 1) + "</small></button>");
+    if (c.tercios > 0) b.push(vender("b3"));
+  } else {
     if (c.acabado === "especial") b.push('<button type="button" class="b2" data-daccion="activar"' + ocup + "><b>Activar</b> <small>especial</small></button>");
     if (c.tercios > 0) b.push(vender(c.acabado === "especial" ? "b3" : ""));
   }
@@ -415,8 +419,9 @@ function drpQueHace(c) {
   }
   if (c.tipo === "pack") return typeof vmDropQue === "function" ? vmDropQue({ tipo: "pack", ref: c.item }).replace(/\s*Se abre en tu mochila\.$/, "") : "Ábrelo para ver qué cartas trae.";
   if (c.tipo === "receta") {
-    return c.en_libro ? "Ya está en tu libro: esta es repetida y se puede vender."
-      : "Pégala en tu libro y podrás cocinar " + String(c.nombre || "").replace(/^Receta:\s*/, "") + ".";
+    if (c.en_libro) return drpNivel(c) >= 5 ? "Ya está en tu libro en nivel 5, el máximo: esta repetida se vende."
+      : "Ya está en tu libro (nivel " + drpNivel(c) + "): esta repetida la sube al nivel " + (drpNivel(c) + 1) + ", o se vende.";
+    return "Pégala en tu libro y podrás cocinar " + String(c.nombre || "").replace(/^Receta:\s*/, "") + ".";
   }
   if (c.tipo === "plato") return "Un plato que cocinaste: se vende por " + drpValor(c.tercios) + ".";
   if (DRP_EFECTO[c.acabado]) return DRP_EFECTO[c.acabado];
@@ -564,13 +569,28 @@ function drpLibroIndiceHojas(i) {
   var K = drpLibroK(), j = Math.min(K, Math.max(1, -(i || -1))), c = drpLibroCortes(), a = 2 * j - 1, b = 2 * j;
   var fila = function (r, k) {
     return '<li><button type="button" data-dlibro="i:' + k + '" class="' + (r.tiene ? "" : "falta") + (lista.indexOf(k) < 0 ? " fuera" : "") + '">' +
-      '<span class="db-i-nom">' + (r.tiene ? esc(r.nombre) : "???") + '</span><span class="db-i-pag">' + (2 * K + 2 * k + 1) + "</span></button></li>";
+      '<span class="db-i-nom">' + (r.tiene ? esc(r.nombre) : "???") + "</span>" +
+      (r.tiene ? '<span class="db-i-nv" title="Nivel ' + drpNivel(r) + '">Nv ' + drpNivel(r) + "</span>" : "") +
+      '<span class="db-i-pag">' + (2 * K + 2 * k + 1) + "</span></button></li>";
   };
   var filas = function (p) { return rs.slice(c[p - 1], c[p]).map(function (r, k) { return fila(r, k + c[p - 1]); }).join(""); };
   return ['<section class="db-hoja izq db-ind" aria-label="Página ' + a + ': índice">' +
       (a === 1 ? '<h3 class="db-tit">Recetario</h3><p class="db-cuenta">' + tiene + " de " + rs.length + " recetas</p>" : "") +
       "<ol>" + filas(a) + '</ol><span class="db-num">' + a + "</span></section>",
     '<section class="db-hoja der db-ind" aria-label="Página ' + b + ': índice"><ol>' + filas(b) + '</ol><span class="db-num">' + b + "</span></section>"];
+}
+// El nivel de la receta (Parte 7, Edgar 13/12): del 1 (al pegar la página) al 5; sube 1 cada vez que el plato sale bien o con
+// una página repetida. Cada nivel suma 1 % de que salga y, si es un plato de la carta, 10 % de sus puntos de botín al venderlo
+function drpNivel(r) { return Math.max(1, Math.min(5, Number(r && r.nivel) || 1)); }
+function drpRayas(n, cls) {
+  var h = ""; for (var i = 1; i <= 5; i++) h += "<i" + (i <= n ? ' class="si"' : "") + "></i>";
+  return '<span class="' + (cls || "db-rayas") + '" aria-hidden="true">' + h + "</span>";
+}
+function drpNivelHtml(r) {
+  var n = drpNivel(r);
+  return '<p class="db-nivel" title="Sube 1 nivel cada vez que te sale bien o con una página repetida, hasta el 5. Cada nivel suma 1 % de que salga' +
+    (r.dish_id ? " y 10 % de los puntos de botín de este plato cuando lo vendes" : "") + '.">' + drpRayas(n) + "<b>Nivel " + n + "</b>" +
+    (r.dish_id ? "<span>· +" + n * 10 + " % de botín</span>" : "") + "</p>";
 }
 // Las dos páginas de una receta (i ≥ 0) o de una hoja del índice (i = -1, -2…)
 function drpLibroHojas(i) {
@@ -586,11 +606,12 @@ function drpLibroHojas(i) {
   var est = drpRecetaEstado(r, drpCuenta()), faltan = est.filas.reduce(function (t, f) { return t + f.falta; }, 0);
   // Cuánto se quema hoy (Edgar, 9/12) y, si todavía no le salió nunca, qué objetos de la máquina desbloquea al salirle
   var co = DRP.est.cocina, ob = DRP.est.objetos, prox = ob && ob.activo && !r.cocinadas ? (ob.proximos || []) : [];
-  var quema = co ? '<p class="db-quema" title="Baja con la Sartén de chef (en la máquina) y con el Gato de la suerte o el Olfato de chef puestos en tus espacios de potenciador">' +
-      DRP_LLAMA + "Se quema el " + (Number(co.quema) || 0) + " %</p>" : "";
+  var pq = r.quema != null ? Number(r.quema) : co ? Number(co.quema) : null;
+  var quema = pq != null ? '<p class="db-quema" title="Baja con el nivel del plato, tus estrellas, la Sartén de chef (en la máquina) y el Gato de la suerte o el Olfato de chef puestos en tus espacios de potenciador">' +
+      DRP_LLAMA + "Se quema el " + (pq || 0) + " %</p>" : "";
   var desb = prox.length ? '<p class="db-desb">' + prox.map(function (o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.id, o.icono, "db-obj") : ""; }).join("") +
       "<span>Si te sale, desbloquea " + esc(prox.map(function (o) { return o.nombre; }).join(" y ")) + "</span></p>" : "";
-  return ['<section class="db-hoja izq" aria-label="Página ' + n1 + ": " + esc(r.nombre) + '"><div class="db-plato">' + drpPlatoImg(r) + "</div><h3>" + esc(r.nombre) + "</h3>" +
+  return ['<section class="db-hoja izq" aria-label="Página ' + n1 + ": " + esc(r.nombre) + '"><div class="db-plato">' + drpPlatoImg(r) + "</div><h3>" + esc(r.nombre) + "</h3>" + drpNivelHtml(r) +
       '<p class="db-vale">El plato vale ' + tokTxt(Number(r.valor) || 0) + "</p>" +
       (r.cocinadas || r.quemadas ? '<p class="db-veces">' + (r.cocinadas ? "Cocinado " + shibuS(r.cocinadas, "vez", "veces") : "") +
         (r.quemadas ? (r.cocinadas ? " · " : "") + shibuS(r.quemadas, "quemado", "quemados") : "") + "</p>" : "") + quema + desb +
@@ -629,6 +650,7 @@ function drpLibroHtml() {
       '<button type="button" class="db-esq der" data-dlibro="next" aria-label="Página siguiente"' + (v.next == null ? " disabled" : "") + ">›</button></div>" +
     "</div>" +
     '<p class="hub-nota">El plato vale 1,5 veces lo que valen sus cartas. Un ingrediente raro o legendario sirve en lugar del normal y sube el valor; con uno dorado, el plato vale el triple; el neón tapa cualquier ingrediente. ' +
+    "Cada vez que te sale bien (o con una página repetida), la receta sube 1 nivel, hasta el 5: +1 % de que salga y, en los platos de la carta, +10 % de su botín al venderlo. " +
     (olfato ? "Tu Olfato de chef está activo: los ingredientes de la receta marcada salen más." : "Con el Olfato de chef puesto en un espacio de potenciador, los ingredientes de la receta marcada salen más.") + "</p>";
 }
 // Pasar la hoja: «prev», «next», «indice» o «i:<n>» (desde el índice)
@@ -771,9 +793,17 @@ function drpActivar(id) {
   rpc("drp_activar", { p_carta: Number(id) }).then(function (r) {
     drpQuien(quien);
     DRP.sel = null;
-    if (r.libro) {
+    if (r.subio) {
+      var rr = r.receta || {}, n = Math.max(1, Math.min(5, Number(r.nivel) || 2));
+      SON.tocar("logro");
+      drpDlg("¡Subió de nivel!", "Tu receta " + (rr.nombre || "") + " pasó al nivel " + n + (n >= 5 ? ", el máximo." : "."),
+        '<div class="drp-cartas">' + drpCarta({ tipo: "receta", nombre: rr.nombre, rareza: "poco", en_libro: true, linea: "Nivel " + n }, {}) + "</div>" +
+        '<p class="dd-nivel">' + drpRayas(n, "db-rayas dd-rayas") + "<b>Nivel " + n + "</b><span>+" + n + " % de que salga" +
+          (rr.dish_id ? " · +" + n * 10 + " % de botín al venderlo" : "") + "</span></p>",
+        [{ txt: "Ver el libro", si: true, accion: "libro" }, { txt: "Listo" }]);
+    } else if (r.libro) {
       drpDlg("¡Página nueva!", "La receta " + ((r.receta || {}).nombre || "") + " pasó a tu libro (" + r.paginas + " de " + r.total + ").",
-        '<div class="drp-cartas">' + drpCarta({ tipo: "receta", nombre: (r.receta || {}).nombre, rareza: "poco", en_libro: true }, {}) + "</div>",
+        '<div class="drp-cartas">' + drpCarta({ tipo: "receta", nombre: (r.receta || {}).nombre, rareza: "poco", en_libro: true, linea: "En tu libro · nivel 1" }, {}) + "</div>",
         [{ txt: "Ver el libro", si: true, accion: "libro" }, { txt: "Listo" }]);
     } else if (r.carta) {
       SON.tocar("drop", { rareza: "leg" });
@@ -793,7 +823,7 @@ function drpCocinar(receta) {
     drpRuleta(rec, pq, !!r.quemado, function () {
       if (!U || U.id !== quien) return;
       if (r.quemado) drpRuletaQuemado(rec, pq); else drpRuletaListo(r, quien);
-    });
+    }, Number(r.quemado ? r.nivel : r.nivel_antes) || null);
     // La misión «Cocina 1 receta» ya se revisó en la base: la celebración sale en la próxima revisión
     if (typeof shibuPronto === "function") shibuPronto();
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
@@ -832,9 +862,9 @@ function drpRuletaHtml(rec, pq) {
     '</svg><span class="dd-sello"></span></figure>' +
     '<p class="dd-leyenda"><span class="ok"><i></i>Sale ' + ps + ' %</span><span class="mal"><i></i>Se quema ' + pq + " %</span></p></div>";
 }
-function drpRuleta(rec, pq, quemado, fin) {
+function drpRuleta(rec, pq, quemado, fin, nivel) {
   var ps = 100 - pq, T = drpQuieto() ? 0 : DRP_RULETA_MS;
-  drpDlg("Cocinando " + (rec.nombre || "") + "…", "¿Sale o se quema?", drpRuletaHtml(rec, pq), []);
+  drpDlg("Cocinando " + (rec.nombre || "") + "…", (nivel ? "Nivel " + nivel + " · " : "") + "¿Sale o se quema?", drpRuletaHtml(rec, pq), []);
   // Dónde frena: dentro de su color, lejos de los bordes (la base ya decidió; la ruleta solo lo muestra)
   var desde = quemado ? ps * 3.6 : 0, hasta = quemado ? 360 : ps * 3.6;
   var meta = desde + (hasta - desde) * (0.2 + Math.random() * 0.6), total = 360 + meta;
@@ -884,6 +914,9 @@ function drpRuletaListo(r, quien) {
     drpDlg(r.primera ? "¡Aprendiste " + art + " " + nom + "!" : "Cocinaste " + nom,
       "Tu plato vale " + tokTxt(Number(r.vale) || 0) + (plato.acabado === "dorado" ? " (dorado: el triple)" : "") + ". Véndelo o guárdalo en tu mochila.",
       '<div class="dd-receta"><span class="dd-foto">' + foto + "</span><div><b>Lo que lleva:</b>" + lleva + "</div></div>" +
+      // Parte 7: cada plato que sale bien sube 1 nivel su receta (hasta el 5)
+      (r.subio ? '<p class="dd-nivel">' + drpRayas(Number(r.nivel) || 1, "db-rayas dd-rayas") + "<b>¡Subió a nivel " + (Number(r.nivel) || 1) +
+        (Number(r.nivel) >= 5 ? ", el máximo!" : "!") + "</b>" + (rec.dish_id ? "<span>+" + (Number(r.nivel) || 1) * 10 + " % de botín al venderlo</span>" : "") + "</p>" : "") +
       '<div class="drp-cartas">' + drpCarta(Object.assign({}, plato, { tipo: "plato", receta: rec.id, nombre: nom }), { extra: " ultima" }) + "</div>",
       [{ txt: "Vender por " + drpValor(Number(r.vale) * 3), si: true, accion: "vender", id: plato.id }, { txt: "Guardar" }]);
     // Los objetos que desbloqueó esta receta nueva: el aviso de los logros, enseguida (encima de la ventana del plato)
@@ -981,7 +1014,9 @@ function drpListaAbre(orderId) {
     var zonas = l.zonas || (l.zona ? [l.zona] : ["tokio", "feria", "edo"]), items = l.items || [];
     var titulo = { tokio: "Ramen", feria: "Postres y bebidas", edo: "Edo" };
     var platos = (l.detalle || []).map(function (x) {
-      return "<li><span>" + esc(x.nombre) + (Number(x.n) !== 1 ? " <small>×" + esc(num1(x.n)) + "</small>" : "") + "</span><b>+" + esc(num1(x.puntos)) + "</b></li>";
+      return "<li><span>" + esc(x.nombre) + (Number(x.n) !== 1 ? " <small>×" + esc(num1(x.n)) + "</small>" : "") +
+        (x.nivel ? ' <small class="dbt-nv" title="Su receta está en nivel ' + esc(String(x.nivel)) + '">Nv ' + esc(String(x.nivel)) + "</small>" : "") +
+        "</span><b>+" + esc(num1(x.puntos)) + "</b></li>";
     }).join("");
     var extras = (l.extras || []).map(function (x) { return '<span class="dbt-extra">+' + esc(drpPct(x.pct)) + " · " + esc(x.nombre) + "</span>"; }).join("") +
       (l.bento ? '<span class="dbt-extra">×1,5 · Bento completo</span>' : "");
@@ -989,7 +1024,7 @@ function drpListaAbre(orderId) {
       '<div class="dbt-chance"><b>' + esc(drpPct(ch)) + "</b><span>" + esc(ch >= 100 ? "Botín seguro" + (ch > 100 ? " y " + drpPct(ch - 100) + " de un 2.º" : "") : "de botín al cobrar") + "</span></div>" +
       '<div class="dbt-barra" aria-hidden="true"><i style="width:' + Math.min(ch, 100) + '%"></i></div>' +
       (ch > 100 ? '<div class="dbt-barra dos" aria-hidden="true"><i style="width:' + Math.min(ch - 100, 100) + '%"></i></div>' : "") +
-      '<p class="dbt-sub">' + esc(shibuS(Number(l.puntos) || 0, "punto", "puntos") + (Number(l.extra) ? " y " + drpPct(l.extra) + " de tus potenciadores" : "")) + "</p>" +
+      '<p class="dbt-sub">' + esc(num1(l.puntos) + (Number(l.puntos) === 1 ? " punto" : " puntos") + (Number(l.extra) ? " y " + drpPct(l.extra) + " de tus potenciadores" : "")) + "</p>" +
       (platos ? '<ul class="dbt-platos">' + platos + "</ul>" : '<p class="dbt-vacio">Todavía no hay platos que sumen puntos.</p>') +
       (extras ? '<div class="dbt-extras">' + extras + "</div>" : "") +
       (l.no_cuenta ? '<p class="dbt-no">' + (l.pasada_caja ? "Esta mesa te la pasó la caja: cuenta en tus ventas, pero no da botín ni misiones."
@@ -1012,7 +1047,8 @@ function drpListaAbre(orderId) {
       '<div class="drp-tabla-extra"><span><b>Pack</b> ' + deCada(pb.pack) + '</span><span><b>Página de receta</b> ' + deCada(pb.pagina) + "</span>" +
         "<span>Neón, dorada o especial: a veces, sobre cualquier carta</span></div>" +
       '<p class="hub-nota">Cada plato suma por su precio: menos de Ref 5, 1 punto; de Ref 5 a 9, 2; de Ref 10 a 15, 3; de Ref 16 en adelante, 5. ' +
-      "Cada punto es " + esc(drpPct(l.por_punto)) + " de botín. Al cobrar la mesa se tira una vez; pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º.</p>";
+      "Cada punto es " + esc(drpPct(l.por_punto)) + " de botín. Al cobrar la mesa se tira una vez; pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º. " +
+      "Si la receta del plato está en el libro de quien abrió la mesa, suma 10 % más de sus puntos por cada nivel (Nv).</p>";
     drpDlg("Botín de la mesa", l.activo === false ? "Los drops están en pausa." : "", cuerpo, [{ txt: "Cerrar" }]);
   }).catch(function (err) { if (!(err && err.otraMaid)) drpDlg("No se pudo ver el botín", errMsg(err), "", [{ txt: "Cerrar" }]); });
 }
@@ -1085,7 +1121,7 @@ document.addEventListener("click", function (ev) {
     var det = ac.closest(".drp-det"), id = g.ids[0], el = ac.closest(".drp-carta") || (det && det.querySelector(".drp-carta"));
     if (ac.dataset.daccion === "vender") drpVender(id, el);
     else if (ac.dataset.daccion === "abrir") drpAbrir(id);
-    else if (ac.dataset.daccion === "pegar" || ac.dataset.daccion === "activar") drpActivar(id);
+    else if (ac.dataset.daccion === "pegar" || ac.dataset.daccion === "activar" || ac.dataset.daccion === "subir") drpActivar(id);
     else if (ac.dataset.daccion === "jugar") { var fc = drpFichaDe(g); drpJugarFicha(fc, fc.id); }
     return;
   }

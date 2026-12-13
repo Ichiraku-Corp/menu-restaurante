@@ -56,7 +56,7 @@ function vmMejoraQue(t) {
   if (t.id === "mochila") return "+" + t.mas + " espacios en tu mochila, para siempre. Llevas " + t.lleva + " de " + t.max + "; cada una cuesta más que la anterior.";
   if (t.id === "cocina") {
     var luego = Math.max(t.piso || 0, (t.quema || 0) - t.mas);
-    return "Cada nivel baja " + t.mas + " % lo que se quema al cocinar, para siempre. Hoy se te quema el " + t.quema + " %" +
+    return "Cada nivel baja " + t.mas + " % lo que se quema al cocinar, para siempre. Hoy, un plato de nivel 1 se te quema el " + t.quema + " %" +
       (t.puntos != null ? "; con este nivel, el " + luego + " %" : "") + ". Llevas " + t.lleva + " de " + t.max + " niveles; sale 1 de cada 3 días.";
   }
   return "+1 espacio de potenciador, para siempre. Tienes " + t.lleva + " de " + t.max + " espacios.";
@@ -715,7 +715,7 @@ function vmComprarMejora(i, t) {
   }).then(function (r) {
     vmDeQuien(quien);
     vmCae(i, t, function () {
-      var esp = Number(r.espacios) || 0, txt = sarten ? "Tu Sartén de chef subió al nivel " + (Number(r.nivel) || 1) + ": ahora se te quema el " + r.quema + " %."
+      var esp = Number(r.espacios) || 0, txt = sarten ? "Tu Sartén de chef subió al nivel " + (Number(r.nivel) || 1) + ": ahora se te quema un " + ((t && t.mas) || 10) + " % menos."
         : mochila ? "Tu mochila" + (esp ? " ahora tiene " + esp + " espacios." : " es más grande.")
         : (esp ? "Ahora tienes " + esp + " espacios de potenciador." : "Tienes un espacio de potenciador más.");
       vmSaldo(antes); vmRecibo();

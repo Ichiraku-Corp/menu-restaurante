@@ -526,6 +526,18 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
   margin-top:calc(1 * var(--px)) !important; padding:calc(1 * var(--px)) calc(1.5 * var(--px)); border:2px dashed #E2CDA2; border-radius:calc(2 * var(--px)); }
 .db-desb img.db-obj { width:calc(6 * var(--px)); height:calc(6 * var(--px)); image-rendering:pixelated; flex:none; }
 .db-veces { color:#2E8A4E; font-weight:800 !important; }
+/* El nivel de la receta (Parte 7, Edgar 13/12): 5 rayitas y «Nivel N», y en los platos de la carta lo que suma de botín */
+.db-nivel { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:calc(1 * var(--px)); color:#7A2E22; font-weight:800 !important; }
+.db-nivel span:not(.db-rayas) { color:#8A6A44; font-weight:700; }
+.db-rayas { display:inline-flex; gap:calc(.6 * var(--px)); }
+.db-rayas i { width:calc(2.2 * var(--px)); height:calc(3.2 * var(--px)); border:2px solid #C8B08A; border-radius:2px; background:#FFF8EA; box-sizing:border-box; }
+.db-rayas i.si { background:#EA5BA6; border-color:#B83C80; }
+.db-ind .db-i-nv { order:3; flex:none; padding:0 calc(1 * var(--px)); border-radius:999px; background:#F6E6C9; color:#7A2E22; font-size:.8em; font-weight:800; line-height:1.5; }
+.db-ind .db-i-pag { order:4; }
+.dd-nivel { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; margin:6px 0 2px; font:800 15px/1.3 Poppins, sans-serif; color:#7A2E22; }
+.dd-nivel span:not(.db-rayas) { font-weight:700; color:var(--d-muted, #6B7395); }
+.dd-rayas { --px:5px; }
+.dbt-nv { margin-left:4px; padding:0 6px; border-radius:999px; background:#FBE3F0; color:#B83C80; font-weight:800; }
 .db-hoja ul { list-style:none; margin:0; padding:0; display:grid; }
 .db-hoja li { display:grid; grid-template-columns:calc(10 * var(--px)) minmax(0, 1fr) auto; align-items:center; gap:calc(2 * var(--px));
   padding:calc(.5 * var(--px)) 0; border-bottom:2px dashed #E2CDA2; font:700 max(12px, calc(3.4 * var(--px)))/1.2 Poppins, sans-serif; }

@@ -68,14 +68,17 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     cocina: { quema: 50, base: 60, piso: 10, mejora: 10, suerte: 10, nivel: 0, max: 3, gato: true, olfato: false, precio: 25, sale: true, hoy: false, cada_dias: 3 },
     // Los objetos que se desbloquean cocinando recetas nuevas: la próxima desbloquea 2
     objetos: { activo: true, libres: 12, total: 29, proximos: [{ id: 4, nombre: 'Delantal estrella', icono: '⭐' }] },
-    quemar: false, quemadas: [] };
+    quemar: false, quemadas: [],
+    // Parte 7 (Edgar, 13/12): el nivel de cada receta del libro (1 si no está aquí) y la lista de la mesa con niveles
+    niveles: {}, listaNivel: false };
   D.dar = function (n) { M.puntos[1] += n; };
   function precioMochila() { return D.mejoras < 3 ? [15, 30, 50][D.mejoras] : null; }   // (Edgar 10/12: a la mitad)
   function precioBolso() { return D.bolsoEsp < 3 ? [20, 40][D.bolsoEsp - 1] : null; }
   function carta(item, acabado, extra) {
     var x = I[item];
     var c = { id: ++D.seq, item: item, tipo: x[0], nombre: x[1], rareza: x[2], zona: x[3], tercios: x[4], base: x[5] || null, icono: x[6] || item, receta: x[7] || null,
-              acabado: acabado || '', origen: 'mesa', visto: true, at: new Date().toISOString(), en_libro: x[0] === 'receta' ? D.libro.indexOf(x[7]) >= 0 : null };
+              acabado: acabado || '', origen: 'mesa', visto: true, at: new Date().toISOString(), en_libro: x[0] === 'receta' ? D.libro.indexOf(x[7]) >= 0 : null,
+              nivel: x[0] === 'receta' && D.libro.indexOf(x[7]) >= 0 ? (D.niveles[x[7]] || 1) : null };
     return Object.assign(c, extra || {});
   }
   [['fideos'], ['fideos'], ['fideos'], ['fideos'], ['caldo', 'neon'], ['huevo'], ['huevo'], ['cebollin'], ['cebollin'], ['cebollin'], ['cerdo'], ['te', 'dorado'],
@@ -112,10 +115,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     return { juega: true, activo: true, fecha: '2026-12-09', mesas_abiertas: D.mesas, sin_mesas: true, puntos: M.puntos[1],
       semana: { tercios: D.semana, tope: 45, cerrada: D.semana >= 45, abre: '2026-12-14' }, guardado: D.total % 3,
       ajustes: { base: 0.2, tope_suerte: 0.4, factor_plato: 1.5, tope_semana: 15 }, suerte: 1.1, efectos: { suerte: 0.1, bolsillo: false, olfato: false, trebol: true },
-      cartas: D.cartas,
+      cartas: D.cartas.map(function (c) { if (c.tipo === 'receta') { c.en_libro = D.libro.indexOf(c.receta) >= 0; c.nivel = c.en_libro ? (D.niveles[c.receta] || 1) : null; } return c; }),
       mochila: { espacios: 12 + 4 * D.mejoras, usados: 0, nivel: 1, base: 10, por_nivel: 2, mejora: 4, mejoras: D.mejoras, max_mejoras: 3, precio: precioMochila() },
       cocina: Object.assign({}, D.cocina), objetos: JSON.parse(JSON.stringify(D.objetos)),
       recetas: REC.map(function (r) { return { id: r[0], nombre: r[1], dish_id: r[2], valor: r[4], tiene: D.libro.indexOf(r[0]) >= 0, marcada: D.marcadas[D.marcadas.length - 1] === r[0],
+        nivel: D.libro.indexOf(r[0]) >= 0 ? (D.niveles[r[0]] || 1) : null, quema: D.cocina.quema - ((D.niveles[r[0]] || 1) - 1),
         cocinadas: D.cocinadas.filter(function (x) { return x === r[0]; }).length, quemadas: D.quemadas.filter(function (x) { return x === r[0]; }).length,
         ingredientes: r[3].map(function (x) { return { item: x[0], n: x[1], nombre: (I[x[0]] || [])[1] || NOM[x[0]] || x[0], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) }; }),
       bolso: { espacios: D.bolsoEsp, ocupados: 2, max: 3, precio: precioBolso(), objetos: [
@@ -146,12 +150,19 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     n.forEach(function (x) { x.origen = 'pack'; x.visto = false; D.cartas.push(x); });
     return { pack: c.item, nombre: c.nombre, cartas: n }; };
   R.drp_activar = function (a) { quien(a); var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
+    // Parte 7: una página repetida sube 1 nivel su receta (en nivel 5 ya no: se vende)
+    if (c.tipo === 'receta' && D.libro.indexOf(c.receta) >= 0) { var nv = D.niveles[c.receta] || 1;
+      if (nv >= 5) throw { message: 'Esa receta ya está en nivel 5: esta página repetida se vende' };
+      D.cartas = D.cartas.filter(function (x) { return x !== c; }); D.niveles[c.receta] = nv + 1;
+      return { subio: true, nivel: nv + 1, receta: { id: c.receta, nombre: c.nombre.replace('Receta: ', ''), dish_id: null } }; }
     D.cartas = D.cartas.filter(function (x) { return x !== c; });
     if (c.tipo === 'receta') { D.libro.push(c.receta); return { libro: c.receta, receta: { id: c.receta, nombre: c.nombre.replace('Receta: ', ''), dish_id: 4 }, paginas: D.libro.length, total: 6 }; }
     var n = carta('caldo-eterno'); n.origen = 'especial'; D.cartas.push(n); return { carta: n }; };
   R.drp_cocinar = function (a) { quien(a); var r = REC.find(function (x) { return x[0] === a.p_receta; });
     var rec = { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) };
-    if (D.quemar) { D.quemadas.push(r[0]); return { quemado: true, quema: D.cocina.quema, receta: rec, usadas: [], puntos: M.puntos[1] }; }
+    var nv = D.niveles[r[0]] || 1, pq = D.cocina.quema - (nv - 1);
+    if (D.quemar) { D.quemadas.push(r[0]); return { quemado: true, quema: pq, receta: rec, usadas: [], puntos: M.puntos[1], nivel: nv }; }
+    D.niveles[r[0]] = Math.min(5, nv + 1);
     D.cocinadas.push(r[0]);
     var usar = [];
     r[3].forEach(function (x) { for (var k = 0; k < x[1]; k++) { var c = D.cartas.find(function (y) { return y.tipo === 'ingrediente' && usar.indexOf(y) < 0 && (y.item === x[0] || y.base === x[0]) && y.acabado !== 'neon' && y.acabado !== 'especial'; })
@@ -162,7 +173,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     D.cartas.push(p);
     var primera = D.cocinadas.filter(function (x) { return x === r[0]; }).length === 1, nuevos = primera ? D.objetos.proximos : [];
     if (primera) { D.objetos.libres += nuevos.length; D.objetos.proximos = [{ id: 7, nombre: 'Libreta de pedidos', icono: '🗒️' }]; }
-    return { plato: p, vale: vale, primera: primera, desbloqueados: nuevos, quema: D.cocina.quema,
+    return { plato: p, vale: vale, primera: primera, desbloqueados: nuevos, quema: pq, nivel: D.niveles[r[0]], nivel_antes: nv, subio: nv < 5,
       receta: { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) },
       usadas: usar.map(function (x) { return x.id; }), puntos: M.puntos[1] }; };
   R.drp_cambiar_maquina = function (a) { var e = quien(a); D.cambios.push(a); var pr = D.cambioPrecio;
@@ -192,9 +203,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   // El botín de la mesa (Edgar, 10/12): 18 puntos de sus platos y +7 % del Gato de la suerte = 25 %
   R.drp_lista = function (a) { quien(a); D.listas.push(a.p_order);
     var items = Object.keys(I).filter(function (k) { return I[k][0] === 'ingrediente'; }).map(function (k) { return { id: k, nombre: I[k][1], rareza: I[k][2], icono: k, zona: I[k][3] }; });
-    return { zona: 'tokio', zonas: ['tokio', 'feria'], activo: true, puntos: 18, extra: 7, chance: 25, por_punto: 1, tope: 200, no_cuenta: false, hecha: null, bento: false,
+    var nv = D.listaNivel;   // (Parte 7: las Gyozas con su receta en nivel 2 valen 2,4)
+    return { zona: 'tokio', zonas: ['tokio', 'feria'], activo: true, puntos: nv ? 18.4 : 18, extra: 7, chance: nv ? 25.4 : 25, por_punto: 1, tope: 200, no_cuenta: false, hecha: null, bento: false,
       detalle: [{ nombre: 'Hokage', n: 1, puntos: 5 }, { nombre: 'Ramen de la casa', n: 2, puntos: 6 }, { nombre: 'Dangos', n: 2, puntos: 4 },
-                { nombre: 'Gyozas', n: 1, puntos: 2 }, { nombre: 'Té verde', n: 1, puntos: 1 }],
+                nv ? { nombre: 'Gyozas', n: 1, puntos: 2.4, nivel: 2 } : { nombre: 'Gyozas', n: 1, puntos: 2 }, { nombre: 'Té verde', n: 1, puntos: 1 }],
       extras: [{ efecto: 'drp_suerte', nombre: 'Gato de la suerte', pct: 7 }], objetos: ['Gato de la suerte'],
       por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }) }; };
 })();`;
@@ -422,11 +434,13 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     document.querySelector('#perfilBody [data-dcocinar="matcha-latte"]').click(); });
   await p.waitForSelector("#drpDlg[open] .dd-ruleta"); await p.waitForTimeout(350);
   const r1 = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, figs: document.querySelectorAll("#drpDlg .dd-ruleta").length,
+    sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent || "",
     arcos: document.querySelectorAll("#drpDlg .dd-ruleta .ok, #drpDlg .dd-ruleta .mal").length, botones: document.querySelectorAll("#drpDlg .dd-bot button").length,
     ley: [...document.querySelectorAll("#drpDlg .dd-leyenda span")].map((x) => x.textContent).join(" | ") }));
   const a1 = await aguja(); await p.waitForTimeout(250); const a2 = await aguja();
   ok(r1.t === "Cocinando Matcha latte…" && r1.figs === 1 && r1.arcos === 2 && r1.ley === "Sale 50 % | Se quema 50 %" && r1.botones === 0 && a1 !== null && a2 !== a1,
     "cocinar: sale el reloj del horno con las dos chances juntas (dorado sale, fuego se quema) y la perilla gira (" + r1.ley + " · " + a1 + "° → " + a2 + "°)");
+  ok(r1.sub === "Nivel 1 · ¿Sale o se quema?", "Parte 7: la ruleta dice el nivel del plato (" + r1.sub + ")");
   await foto(p, "05a-ruleta");
   await p.waitForFunction(() => document.querySelector("#drpDlg .dd-ruleta-caja.listo"), null, { timeout: 6000 });
   const a3 = await aguja(), sl = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: document.querySelector("#drpDlg .dd-sub").textContent,
@@ -437,6 +451,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.waitForFunction(() => /Aprendiste/.test(document.querySelector("#drpDlg h2").textContent), null, { timeout: 4000 }); await p.waitForTimeout(400);
   const ck = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, vale: (document.querySelector("#drpDlg .dd-sub") || {}).textContent }));
   ok(ck.t === "¡Aprendiste el Matcha latte!" && /vale 6 tokens \(dorado: el triple\)/.test(ck.vale), "después: «¡Aprendiste el Matcha latte!», y con el té dorado vale el triple (" + ck.vale + ")");
+  const sube1 = await p.evaluate(() => ({ t: (document.querySelector("#drpDlg .dd-nivel") || {}).textContent || "", si: document.querySelectorAll("#drpDlg .dd-nivel .db-rayas i.si").length }));
+  ok(sube1.t === "¡Subió a nivel 2!" && sube1.si === 2, "Parte 7: al salir bien, «¡Subió a nivel 2!» con 2 de 5 rayitas (" + sube1.t + ")");
   const sn = await p.evaluate(() => window.__son.filter((x) => /^(ruleta|horno|quemado):/.test(x)));
   ok(sn.join(",") === "ruleta:true:audio,horno:true:audio" || sn.join(",") === "ruleta:false:sin-audio,horno:false:sin-audio",
     "suenan los tics de la ruleta y el «¡ding!» del horno (" + sn.join(", ") + ")");
@@ -467,6 +483,47 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     "si se quema suenan la ruleta y el chisporroteo con las notas que caen (" + son.join(", ") + ")");
   await foto(p, "05c-se-quemo");
   await p.evaluate(() => { window.__DRP.quemar = false; }); await p.click('#drpDlg [data-dboton="0"]'); await p.waitForTimeout(400);
+  // ---- Parte 7 (Edgar, 13/12): el nivel de cada receta. El Matcha latte salió bien una vez: nivel 2 (2 de 5 rayitas) y se
+  // quema 1 % menos; la quemada no sube (el Okonomiyaki sigue en 1). Un plato de la carta dice lo que suma de botín
+  await p.evaluate(() => drpPide(true)); await p.waitForTimeout(400);
+  const lv = await p.evaluate(() => { const hoja = (i) => { DRP.libroI = i; drpLibroPinta(""); const h = document.querySelector("#perfilBody .db-hoja.izq:not(.db-ind)");
+      return { t: (h.querySelector("h3") || {}).textContent || "", n: (h.querySelector(".db-nivel") || {}).textContent || "", si: h.querySelectorAll(".db-nivel .db-rayas i.si").length,
+               rayas: h.querySelectorAll(".db-nivel .db-rayas i").length, q: (h.querySelector(".db-quema") || {}).textContent || "" }; };
+    return { matcha: hoja(0), okono: hoja(5) }; });
+  ok(lv.matcha.t === "Matcha latte" && lv.matcha.n === "Nivel 2" && lv.matcha.si === 2 && lv.matcha.rayas === 5 && lv.matcha.q === "Se quema el 49 %"
+    && lv.okono.t === "Okonomiyaki" && lv.okono.n === "Nivel 1" && lv.okono.si === 1 && lv.okono.q === "Se quema el 50 %",
+    "Parte 7: el Matcha latte salió bien y pasó al nivel 2 (2 de 5 rayitas; se quema el 49 %); el Okonomiyaki se quemó y sigue en 1 (" + lv.matcha.n + " · " + lv.matcha.q + " / " + lv.okono.n + ")");
+  await p.evaluate(() => { window.__DRP.libro.push("taiyaki"); window.__DRP.niveles.taiyaki = 3; return drpPide(true); }); await p.waitForTimeout(400);
+  const lt = await p.evaluate(() => { DRP.libroI = 2; drpLibroPinta(""); const h = document.querySelector("#perfilBody .db-hoja.izq:not(.db-ind)");
+    const n = (h.querySelector(".db-nivel") || {}).textContent || "", tip = (h.querySelector(".db-nivel") || { getAttribute: () => "" }).getAttribute("title") || "";
+    DRP.libroI = -1; drpLibroPinta("");
+    return { n: n, tip: tip, ind: [...document.querySelectorAll("#perfilBody .db-ind li button")].map((b) => b.textContent.replace(/\s+/g, " ").trim()) }; });
+  ok(/^Nivel 3· \+30 % de botín$/.test(lt.n) && /10 % de los puntos de botín de este plato/.test(lt.tip)
+    && lt.ind.some((t) => /^Matcha latteNv 2/.test(t)) && lt.ind.some((t) => /^TaiyakiNv 3/.test(t)) && lt.ind.some((t) => /^\?\?\?\d/.test(t)),
+    "Parte 7: el Taiyaki (plato de la carta) en nivel 3 dice «+30 % de botín»; el índice dice el nivel de cada receta que tiene y nada en las que faltan (" + lt.n + " · " + lt.ind.slice(0, 3).join(" | ") + ")");
+  await foto(p, "05d-indice-niveles");
+  await p.evaluate(() => { window.__DRP.libro = window.__DRP.libro.filter((x) => x !== "taiyaki"); delete window.__DRP.niveles.taiyaki; return drpPide(true); }); await p.waitForTimeout(300);
+  // La página repetida del Matcha latte (ya en el libro, nivel 2): «Subir al nivel 3» o «Vender»; al subir, «¡Subió de nivel!»
+  await seccion(p, "mochila"); await p.waitForTimeout(300);
+  await p.evaluate(() => { DRP.filtro = "todo"; DRP.sel = null; drpRedibuja(); }); await p.waitForTimeout(300);
+  const hay = await p.evaluate(() => { const ls = [...document.querySelectorAll("#perfilBody .drp-ranura[data-dclave]")], c = ls.find((x) => /Matcha latte/.test(x.getAttribute("aria-label") || ""));
+    if (c) { c.click(); return ""; } return ls.map((x) => x.getAttribute("aria-label")).join(" | "); });
+  ok(hay === "", "Parte 7: la página repetida del Matcha latte está en la mochila" + (hay ? " (no está: " + hay.slice(0, 300) + ")" : ""));
+  await p.waitForTimeout(250);
+  const rp = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det");
+    return { txt: d.textContent, botones: [...d.querySelectorAll("[data-daccion]")].map((b) => b.dataset.daccion + ":" + b.textContent.trim()).join(" | ") }; });
+  ok(/Ya está en tu libro \(nivel 2\): esta repetida la sube al nivel 3, o se vende\./.test(rp.txt) && /^subir:Subir al nivel 3 \| vender:Vender/.test(rp.botones),
+    "Parte 7: la página repetida dice que sube su receta al nivel 3 y tiene «Subir» y «Vender» (" + rp.botones + ")");
+  await foto(p, "05e-repetida");
+  await p.evaluate(() => document.querySelector('#perfilBody .drp-det [data-daccion="subir"]').click());
+  await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
+  const sd = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent || "",
+    n: (document.querySelector("#drpDlg .dd-nivel") || {}).textContent || "", si: document.querySelectorAll("#drpDlg .dd-nivel .db-rayas i.si").length,
+    niv: window.__DRP.niveles["matcha-latte"] }));
+  ok(sd.t === "¡Subió de nivel!" && sd.sub === "Tu receta Matcha latte pasó al nivel 3." && sd.n === "Nivel 3+3 % de que salga" && sd.si === 3 && sd.niv === 3,
+    "Parte 7: al usarla, «¡Subió de nivel!»: el Matcha latte pasa al nivel 3 (" + sd.sub + " · " + sd.n + ")");
+  await foto(p, "05f-subio-nivel");
+  await p.click('#drpDlg [data-dboton="1"]'); await p.waitForTimeout(400);
 
   // ---- d4c Con los platos del menú (Parte 6, Edgar 13/12) el libro tiene 47 recetas: el índice ocupa 3 hojas (la 1.ª con
   // el título, la cuenta y 7 + 9 recetas; las otras, 9 + 9), las recetas empiezan en la página 7, las esquinas pasan por las 3
@@ -481,9 +538,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await seccion(p, "mochila"); await seccion(p, "libro");
   const ind = () => p.evaluate(() => {
     const hs = [...document.querySelectorAll("#perfilBody .db-abierto > .db-hoja")];
+    // (el nombre y la página, sin el «Nv» de la Parte 7)
+    const sinNv = (li) => li ? [...li.querySelectorAll(".db-i-nom, .db-i-pag")].map((x) => x.textContent).join("") : "";
     return { paginas: hs.map((h) => h.getAttribute("aria-label")).join(" / "), filas: hs.map((h) => h.querySelectorAll("li").length).join("+"),
       tit: hs[0] && hs[0].querySelector("h3") ? hs[0].querySelector("h3").textContent : "", cuenta: (hs[0] && hs[0].querySelector(".db-cuenta") || {}).textContent || "",
-      primera: (hs[0] && hs[0].querySelector("li") || {}).textContent || "", ultima: ([...document.querySelectorAll("#perfilBody .db-abierto .db-ind li")].pop() || {}).textContent || "",
+      primera: sinNv(hs[0] && hs[0].querySelector("li")), ultima: sinNv([...document.querySelectorAll("#perfilBody .db-abierto .db-ind li")].pop()),
       nums: [...document.querySelectorAll("#perfilBody .db-abierto > .db-hoja > .db-num")].map((x) => x.textContent).join(","),
       prev: document.querySelector('#perfilBody .db-esq[data-dlibro="prev"]').disabled, next: document.querySelector('#perfilBody .db-esq[data-dlibro="next"]').disabled,
       marca: document.querySelector("#perfilBody .db-marca").getAttribute("aria-current") === "true",
@@ -524,7 +583,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok((await ind()).paginas === "Página 1: índice / Página 2: índice", "d4c: la cinta «Índice» vuelve a la 1.ª hoja del índice");
   await p.fill("#drpLibroBuscar", "plato 41"); await p.waitForTimeout(700);
   const bq = await ind(), res = await p.textContent("#drpLibroRes");
-  const visibles = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .db-abierto .db-ind li button:not(.fuera)")].map((x) => x.textContent).join("|"));
+  const visibles = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .db-abierto .db-ind li button:not(.fuera)")]
+    .map((x) => [...x.querySelectorAll(".db-i-nom, .db-i-pag")].map((y) => y.textContent).join("")).join("|"));
   ok(bq.paginas === "Página 5: índice / Página 6: índice" && visibles === "Plato 4199" && /1 receta/.test(res),
     "d4c: el buscador, desde el índice, va a la hoja donde está lo que encontró y lo resalta (" + visibles + " · " + res + ")");
   await p.click('#perfilBody .db-ind [data-dlibro="i:46"]'); await p.waitForTimeout(700);
@@ -660,15 +720,15 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => window.__DRP.dar(60)); await poll(p); await p.waitForTimeout(400);
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /E3/.test(x.textContent)); s.scrollIntoView({ block: "center" }); s.click(); });
   await p.waitForTimeout(300);
-  ok(/Cada nivel baja 10 % lo que se quema al cocinar/.test(await p.textContent("#vmInfo")) && /se te quema el 50 %; con este nivel, el 40 %/.test(await p.textContent("#vmInfo")),
+  ok(/Cada nivel baja 10 % lo que se quema al cocinar/.test(await p.textContent("#vmInfo")) && /un plato de nivel 1 se te quema el 50 %; con este nivel, el 40 %/.test(await p.textContent("#vmInfo")),
     "al elegir la Sartén de chef la tarjeta dice cuánto baja (hoy 50 %, con el nivel 40 %)");
   const bb3 = await (await p.$("#vmComprar")).boundingBox();
   await p.mouse.move(bb3.x + bb3.width / 2, bb3.y + bb3.height / 2); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
   await p.waitForTimeout(2600);
   const sa = await p.evaluate(() => ({ ampliar: window.__DRP.ampliar.join(","), msg: document.getElementById("vmMsg").textContent,
     e3: ([...document.querySelectorAll("#vmSlots .vm-slot.mejora")][2] || {}).textContent || "" }));
-  ok(/cocina/.test(sa.ampliar) && /SARTÉN DE CHEF SUBIÓ AL NIVEL 1: AHORA SE TE QUEMA EL 40 %/.test(sa.msg) && /Ya subió hoy/.test(sa.e3),
-    "mantener el botón sube la Sartén al nivel 1 (ahora se quema 40 %) y hoy ya no se sube otra vez (" + sa.msg + " · " + sa.e3.replace(/\s+/g, " ").trim() + ")");
+  ok(/cocina/.test(sa.ampliar) && /SARTÉN DE CHEF SUBIÓ AL NIVEL 1: AHORA SE TE QUEMA UN 10 % MENOS/.test(sa.msg) && /Ya subió hoy/.test(sa.e3),
+    "mantener el botón sube la Sartén al nivel 1 (ahora se quema un 10 % menos) y hoy ya no se sube otra vez (" + sa.msg + " · " + sa.e3.replace(/\s+/g, " ").trim() + ")");
   // La bandeja: «Vender cartas ↓» baja hasta ella; tocar una carta saca su pestaña «Vender» entera (no la corta la fila)
   await p.evaluate(() => document.getElementById("vmIrVender").click()); await p.waitForTimeout(700);
   await p.evaluate(() => document.querySelectorAll("#drpBandeja .drp-carta")[1].click()); await p.waitForTimeout(400);
@@ -769,6 +829,15 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     const bar = await p.evaluate(() => { const i = document.querySelector("#drpDlg .dbt-barra i"); return i ? i.style.width : ""; });
     ok(bar === "25%", "la barra llega a 25 % (" + bar + ")");
     await foto(p, "10-lista");
+    // Parte 7: el plato cuya receta está en el libro de quien abrió la mesa dice su nivel y suma más (las Gyozas en nivel 2: 2,4)
+    await p.evaluate(() => { document.getElementById("drpDlg").close(); window.__DRP.listaNivel = true; });
+    await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
+    const ln = await p.evaluate(() => ({ t: document.getElementById("drpDlg").textContent, nv: [...document.querySelectorAll("#drpDlg .dbt-nv")].map((x) => x.textContent).join(",") }));
+    ok(/Gyozas Nv 2\+2,4/.test(ln.t) && ln.nv === "Nv 2" && /18,4 puntos y 7 % de tus potenciadores/.test(ln.t) && /25,4 %de botín al cobrar/.test(ln.t)
+      && /suma 10 % más de sus puntos por cada nivel \(Nv\)/.test(ln.t),
+      "Parte 7: en la lista de la mesa, las Gyozas con su receta en nivel 2 dicen «Nv 2» y suman 2,4; los puntos van con coma (18,4) (" + ln.nv + ")");
+    await foto(p, "10b-lista-niveles");
+    await p.evaluate(() => { window.__DRP.listaNivel = false; });
   }
   ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));
 

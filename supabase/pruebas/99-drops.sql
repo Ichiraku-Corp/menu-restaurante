@@ -26,10 +26,11 @@ insert into public.mis_puntos (employee_id, delta, motivo) select e, 100, 'prueb
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 -- Botín con 100 % por punto y tope 100 (cada mesa con puntos suelta un botín) para poder contar; los puntos y la chance de
 -- verdad se prueban en 2 y 2b. La mochila con lugar de sobra: sus espacios se prueban en 12c
--- Al cocinar nunca se quema (quema 0): lo que se quema se prueba en 17b
+-- Al cocinar nunca se quema (éxito 100): lo que se quema se prueba en 17b. Las páginas que caen son siempre nuevas
+-- (repetida 0): las repetidas se prueban en 17c
 -- Cada botín que cae trae 1 ítem (cuantos): los 2, 3 o 5 ítems se prueban en 99-arreglos-juego.sql
-insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb)
-on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb;
+insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb)
+on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb;
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 update public.pos_kv set value = value - 'comodines' - 'sin_mesas' - 'tienda_por_dia' - 'mejoras' where key = 'misiones';
 -- Un pedido abierto de una maid: un plato de cada sección pedida, a Ref p_precio cada uno (sin mesa: para llevar)
@@ -204,6 +205,27 @@ select prueba.ok(:dos_gatos = 70 and :sin_sumar = 63 and :sin_bento = 27,
 update public.pos_orders set status = 'anulada' where id = :o20;
 update public.pos_kv set value = value || '{"botin": {"por_punto": 100, "tope": 100}}'::jsonb where key = 'drops';
 
+-- 2c) Parte 7 (Edgar, 13/12): la receta de un plato en el libro de quien abrió la mesa suma +10 % de sus puntos por cada
+--     nivel, desde el 1; los platos sin su receta en el libro suman lo de siempre
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Zoe Drop', 'Maid', false, extensions.crypt('8319', extensions.gen_salt('bf')));
+select id as zoe from public.employees where name = 'Zoe Drop' \gset
+insert into public.drp_libro (employee_id, receta_id, nivel) values (:zoe, 'dango', 3), (:zoe, 'taiyaki', 5);
+update public.pos_kv set value = value || '{"botin": {"por_punto": 1, "tope": 200}}'::jsonb where key = 'drops';
+select pg_temp.pedido(:zoe, 'Tokio', 7, array[]::text[], 0) o21 \gset
+select pg_temp.item(:o21, 'Dangos', 3, 2);
+select pg_temp.item(:o21, 'Taiyaki', 12);
+select pg_temp.item(:o21, 'Chilly D Ace', 12);
+select public.drp_botin(:o21, :zoe, :'hoy') b21 \gset
+select prueba.ok((select string_agg((d ->> 'puntos') || '/' || coalesce(d ->> 'nivel', '-'), ',' order by o)
+                  from jsonb_array_elements(:'b21'::jsonb -> 'detalle') with ordinality x(d, o)) = '2.6/3,4.5/5,3/-'
+  and (:'b21'::jsonb ->> 'puntos')::numeric = 10.1 and (:'b21'::jsonb ->> 'chance')::numeric = 10.1,
+  'botín por nivel: 2 Dangos (1 punto) en nivel 3 = 2,6; Taiyaki (3) en nivel 5 = 4,5; Chilly D Ace sin su receta = 3; en total 10,1 %');
+update public.drp_libro set nivel = 1 where employee_id = :zoe and receta_id = 'dango';
+select prueba.ok((public.drp_botin(:o21, :zoe, :'hoy') ->> 'puntos')::numeric = 9.7,
+  'desde el nivel 1 ya suma: los 2 Dangos en nivel 1 valen 2,2');
+update public.pos_orders set status = 'anulada' where id = :o21;
+update public.pos_kv set value = value || '{"botin": {"por_punto": 100, "tope": 100}}'::jsonb where key = 'drops';
+
 -- 3) Solo la mesa da botín (Edgar, 10/12): las 5 estrellas del cliente y las misiones cumplidas ya no tiran
 insert into public.opiniones (order_id, token) values (:o1, 'drp-prueba-1');
 update public.opiniones set rating = 5 where order_id = :o1;
@@ -277,12 +299,12 @@ reset role;
 select prueba.ok((:'r5'::jsonb ->> 'ganados')::int = 15 and (:'r5'::jsonb ->> 'cerrada')::boolean and (:'r5'::jsonb ->> 'semana')::int = 51,
   'un legendario (15 puntos) que pasa el tope se vende igual y cierra la semana');
 
--- 7) Activar: la página pasa al libro; el especial se vuelve un legendario al azar
+-- 7) Activar: la página pasa al libro (una repetida sube 1 nivel su receta: Parte 7); el especial se vuelve un legendario al azar
 select pg_temp.carta(:mei, 'receta-matcha-latte') p1, pg_temp.carta(:mei, 'receta-matcha-latte') p2, pg_temp.carta(:mei, 'azucar', 'especial') x1,
        pg_temp.carta(:mei, 'azucar') x2 \gset
 set role authenticated;
 select public.drp_activar(:mei, '8301', :p1) a1 \gset
-select prueba.falla(format('select public.drp_activar(%s, %L, %s)', :mei, '8301', :p2), 'ya está en tu libro', 'una página repetida no se pega dos veces: se vende');
+select public.drp_activar(:mei, '8301', :p2) a1b \gset
 select public.drp_activar(:mei, '8301', :x1) a2 \gset
 select prueba.falla(format('select public.drp_activar(%s, %L, %s)', :mei, '8301', :x2), 'no se activa', 'un ingrediente normal no se activa');
 reset role;
@@ -290,6 +312,10 @@ select prueba.ok(:'a1'::jsonb ->> 'libro' = 'matcha-latte' and (:'a1'::jsonb ->>
   and exists (select 1 from public.drp_libro where employee_id = :mei and receta_id = 'matcha-latte')
   and (select estado from public.drp_cartas where id = :p1) = 'usada',
   'la página del Matcha latte pasa a su libro (1 de 47)');
+select prueba.ok((:'a1b'::jsonb ->> 'subio')::boolean and (:'a1b'::jsonb ->> 'nivel')::int = 2 and :'a1b'::jsonb -> 'receta' ->> 'id' = 'matcha-latte'
+  and (select nivel from public.drp_libro where employee_id = :mei and receta_id = 'matcha-latte') = 2
+  and (select estado = 'usada' and (datos ->> 'subio')::boolean from public.drp_cartas where id = :p2),
+  'una página repetida sube 1 nivel su receta (Parte 7): el Matcha latte pasa al nivel 2');
 select prueba.ok((select i.rareza = 'leg' and i.tipo = 'ingrediente' and c.origen = 'especial' and c.estado = 'mochila'
                   from public.drp_cartas c join public.drp_items i on i.id = c.item_id where c.id = (:'a2'::jsonb -> 'carta' ->> 'id')::bigint)
   and (select estado from public.drp_cartas where id = :x1) = 'usada',
@@ -323,6 +349,18 @@ select public.drp_cocinar(:mei, '8301', 'matcha-latte') c3 \gset
 reset role;
 select prueba.ok((:'c3'::jsonb ->> 'vale')::int = 2 and (select estado from public.drp_cartas where id = :k7) = 'usada',
   'sin té, un arroz neón lo tapa (y el plato se valora con lo que vale el neón)');
+select pg_temp.carta(:mei, 'receta-matcha-latte') p3 \gset
+set role authenticated;
+select prueba.falla(format('select public.drp_activar(%s, %L, %s)', :mei, '8301', :p3), 'ya está en nivel 5', 'en nivel 5 una página repetida ya no sube: se vende');
+select public.drp_estado(:mei, '8301') e8 \gset
+reset role;
+select prueba.ok((:'c1'::jsonb ->> 'nivel_antes')::int = 2 and (:'c1'::jsonb ->> 'nivel')::int = 3 and (:'c1'::jsonb ->> 'subio')::boolean
+  and (:'c2'::jsonb ->> 'nivel')::int = 4 and (:'c3'::jsonb ->> 'nivel')::int = 5
+  and (select nivel from public.drp_libro where employee_id = :mei and receta_id = 'matcha-latte') = 5
+  and (select (r ->> 'nivel')::int from jsonb_array_elements(:'e8'::jsonb -> 'recetas') r where r ->> 'id' = 'matcha-latte') = 5
+  and (select r -> 'nivel' from jsonb_array_elements(:'e8'::jsonb -> 'recetas') r where r ->> 'id' = 'gyozas') = 'null'::jsonb
+  and (select (c ->> 'nivel')::int from jsonb_array_elements(:'e8'::jsonb -> 'cartas') c where (c ->> 'id')::bigint = :p3) = 5,
+  'cada plato que sale bien sube 1 nivel su receta (Parte 7): el Matcha latte pasa del 2 al 5 con 3 platos, y la tablet lo sabe (también en la página repetida)');
 insert into public.drp_libro (employee_id, receta_id) values (:mei, 'ramen-shoyu');
 select pg_temp.vaciar(:mei);
 select pg_temp.carta(:mei, 'fideos') l1, pg_temp.carta(:mei, 'caldo-eterno') l2, pg_temp.carta(:mei, 'cerdo') l3, pg_temp.carta(:mei, 'naruto') l4,
@@ -656,8 +694,8 @@ insert into public.mis_puntos (employee_id, delta, motivo) values (:mei, 100, 'p
 set role authenticated;
 select prueba.falla(format('select public.com_comprar(%s, %L, %s)', :mei, '8301', :sig), 'todavía no está desbloqueado', 'un objeto con candado no se compra');
 reset role;
--- Se quema: quema 100 (y piso 100) para que pase siempre
-update public.pos_kv set value = value || '{"cocina": {"quema": 100, "piso": 100}}'::jsonb where key = 'drops';
+-- Se quema: éxito 0 (y piso 100) para que pase siempre
+update public.pos_kv set value = value || '{"cocina": {"exito": 0, "piso": 100}}'::jsonb where key = 'drops';
 insert into public.drp_libro (employee_id, receta_id) values (:mei, 'yakisoba') on conflict do nothing;
 select pg_temp.vaciar(:mei);
 select pg_temp.carta(:mei, 'fideos') y1, pg_temp.carta(:mei, 'verduras') y2, pg_temp.carta(:mei, 'cerdo') y3, pg_temp.carta(:mei, 'salsas') y4 \gset
@@ -676,16 +714,30 @@ select prueba.ok((select (r ->> 'cocinadas')::int = 0 and (r ->> 'quemadas')::in
   and (select count(*) from public.com_desbloqueos where employee_id = :mei) = :desb0
   and (public.mis_medir(:mei, :'hoy', 'drp_cocina', '{"n": 1}') ->> 'actual')::int = :coc0 + 1,
   'el libro dice 1 quemada y 0 cocinadas; quemada no desbloquea objetos, pero sí cuenta para «Cocina 1 receta»');
-update public.pos_kv set value = value || '{"cocina": {"quema": 0, "piso": 0}}'::jsonb where key = 'drops';
+update public.pos_kv set value = value || '{"cocina": {"exito": 100, "piso": 0}}'::jsonb where key = 'drops';
 select pg_temp.carta(:mei, 'fideos'), pg_temp.carta(:mei, 'verduras'), pg_temp.carta(:mei, 'cerdo'), pg_temp.carta(:mei, 'salsas');
 set role authenticated;
 select public.drp_cocinar(:mei, '8301', 'yakisoba') q2 \gset
 reset role;
 select prueba.ok((:'q2'::jsonb ->> 'primera')::boolean and jsonb_array_length(:'q2'::jsonb -> 'desbloqueados') = 1
-  and (select count(*) from public.com_desbloqueos where employee_id = :mei) = :desb0 + 1,
-  'la 1.ª vez que el Yakisoba sale bien cuenta como receta nueva (la quemada no) y desbloquea 1 objeto');
--- Cuánto se quema: 60, −10 por nivel de la Sartén, −10 el Gato y −10 el Olfato en el bolso, nunca menos de 10
-update public.pos_kv set value = value || '{"cocina": {"quema": 60, "mejora": 10, "suerte": 10, "piso": 10, "precios": [50, 100, 150], "cada_dias": 1}}'::jsonb where key = 'drops';
+  and (select count(*) from public.com_desbloqueos where employee_id = :mei) = :desb0 + 1
+  and (:'q1'::jsonb ->> 'nivel')::int = 1 and (:'q2'::jsonb ->> 'nivel_antes')::int = 1 and (:'q2'::jsonb ->> 'nivel')::int = 2,
+  'la 1.ª vez que el Yakisoba sale bien cuenta como receta nueva (la quemada no) y desbloquea 1 objeto; la quemada no le sube el nivel y la buena sí (nivel 2)');
+-- Cuánto se quema (Parte 7, Edgar 13/12): sale el 25 % + 1 % por nivel del plato + 5 % por nivel de estrellas + 10 por
+-- nivel de la Sartén + 10 el Gato + 10 el Olfato puestos; se quema el resto, nunca menos de 10
+update public.pos_kv set value = value || '{"cocina": {"exito": 25, "por_nivel": 1, "estrella": 5, "mejora": 10, "suerte": 10, "piso": 10, "precios": [50, 100, 150], "cada_dias": 1}}'::jsonb where key = 'drops';
+insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Zoe Estrellas', 'Maid', false, extensions.crypt('8320', extensions.gen_salt('bf')));
+select id as zoe2 from public.employees where name = 'Zoe Estrellas' \gset
+select (public.drp_quema(:zoe2, :'hoy') ->> 'quema')::int ze0, (public.drp_quema(:zoe2, :'hoy', 5) ->> 'quema')::int ze0b, public.mis_nivel(:zoe2, :'hoy') zn0 \gset
+insert into public.mis_estrellas_max (employee_id, nivel) values (:zoe2, 2);
+select (public.drp_quema(:zoe2, :'hoy') ->> 'quema')::int ze2, (public.drp_quema(:zoe2, :'hoy', 5) ->> 'quema')::int ze2b, public.mis_nivel(:zoe2, :'hoy') zn2,
+       public.drp_quema(:zoe2, :'hoy', 3) zj \gset
+select prueba.ok(:zn0 = 0 and :ze0 = 74 and :ze0b = 70 and :zn2 = 2 and :ze2 = 64 and :ze2b = 60
+  and (:'zj'::jsonb ->> 'quema')::int = 62 and (:'zj'::jsonb ->> 'plato')::int = 3 and (:'zj'::jsonb ->> 'estrellas')::int = 2
+  and (:'zj'::jsonb ->> 'exito')::int = 25,
+  'sin estrellas, un plato de nivel 1 se quema el 74 % (sale 26) y uno de nivel 5, el 70; con 2 niveles de estrellas, 64 y 60 (sale 36 y 40)');
+delete from public.mis_estrellas_max where employee_id = :zoe2;
+update public.pos_kv set value = value || '{"cocina": {"estrella": 0}}'::jsonb where key = 'drops';
 select (public.drp_quema(:nami, :'hoy') ->> 'quema')::int qn0 \gset
 insert into public.mis_ampliaciones (employee_id, tipo, puntos) values (:nami, 'cocina', 50), (:nami, 'cocina', 100);
 select (public.drp_quema(:nami, :'hoy') ->> 'quema')::int qn2 \gset
@@ -697,12 +749,12 @@ insert into public.mis_ampliaciones (employee_id, tipo, puntos) values (:nami, '
 select (public.drp_quema(:nami, :'hoy') ->> 'quema')::int qn3 \gset
 update public.com_compras set fuera = true where employee_id = :nami and comodin_id = 34;
 select (public.drp_quema(:nami, :'hoy') ->> 'quema')::int qfuera \gset
-select prueba.ok(:qn0 = 60 and :qn2 = 40 and :qng = 30 and :qngo = 20 and :qn3 = 10 and :qfuera = 20
+select prueba.ok(:qn0 = 74 and :qn2 = 54 and :qng = 44 and :qngo = 34 and :qn3 = 24 and :qfuera = 34
   and (:'qj'::jsonb ->> 'gato')::boolean and (:'qj'::jsonb ->> 'olfato')::boolean and (:'qj'::jsonb ->> 'nivel')::int = 2,
-  'se quema 60 %; con la Sartén nivel 2, 40; con el Gato, 30; con el Olfato, 20; con la Sartén al 3, 10 (el piso); el Olfato fuera del bolso ya no cuenta (20)');
+  'un plato de nivel 1 se quema 74 %; con la Sartén nivel 2, 54; con el Gato, 44; con el Olfato, 34; con la Sartén al 3, 24; el Olfato fuera ya no cuenta (34)');
 update public.com_compras set fuera = false where employee_id = :nami and comodin_id = 34;
-update public.pos_kv set value = value || '{"cocina": {"quema": 60, "mejora": 10, "suerte": 15, "piso": 10, "precios": [50, 100, 150], "cada_dias": 1}}'::jsonb where key = 'drops';
-select prueba.ok((public.drp_quema(:nami, :'hoy') ->> 'quema')::int = 10, 'nunca baja de 10 %: la Sartén al 3 con el Gato y el Olfato (60 − 30 − 30) se queda en 10');
+update public.pos_kv set value = value || '{"cocina": {"suerte": 20}}'::jsonb where key = 'drops';
+select prueba.ok((public.drp_quema(:nami, :'hoy') ->> 'quema')::int = 10, 'nunca baja de 10 %: la Sartén al 3 con el Gato y el Olfato (74 − 30 − 40) se queda en 10');
 -- La Sartén: sale en la máquina 1 de cada 3 días (uno al azar de cada 3 días seguidos, igual para todas) y ese día se sube un nivel
 update public.pos_kv set value = value || '{"cocina": {"cada_dias": 3}}'::jsonb where key = 'drops';
 select prueba.ok((select bool_and(n = 1) from (
@@ -724,9 +776,9 @@ select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303'
 select (public.drp_estado(:luz, '8303') -> 'cocina') ecoc \gset
 reset role;
 select prueba.ok((:'s1'::jsonb ->> 'pagado')::int = 25 and (:'s1'::jsonb ->> 'nivel')::int = 1 and (:'s1'::jsonb ->> 'precio')::int = 50
-  and (:'ecoc'::jsonb ->> 'quema')::int = 50 and (:'ecoc'::jsonb ->> 'sale')::boolean and (:'ecoc'::jsonb ->> 'hoy')::boolean
+  and (:'ecoc'::jsonb ->> 'quema')::int = 64 and (:'ecoc'::jsonb ->> 'sale')::boolean and (:'ecoc'::jsonb ->> 'hoy')::boolean
   and (:'ecoc'::jsonb ->> 'nivel')::int = 1 and (:'ecoc'::jsonb ->> 'max')::int = 3,
-  'el día que sale, el 1.er nivel cuesta 25 tokens (el 2.º, 50; Edgar 10/12: la mitad): ahora se quema 50 %, y la tablet lo sabe');
+  'el día que sale, el 1.er nivel cuesta 25 tokens (el 2.º, 50; Edgar 10/12: la mitad): ahora un plato de nivel 1 se quema el 64 % (75 − 1 − 10), y la tablet lo sabe');
 update public.mis_ampliaciones set at = at - interval '2 days' where employee_id = :luz and tipo = 'cocina';
 set role authenticated;
 select public.drp_ampliar(:luz, '8303', 'cocina') s2 \gset
@@ -739,9 +791,28 @@ update public.mis_ampliaciones set at = at - interval '2 days' where employee_id
 set role authenticated;
 select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'cocina'), 'ya está al máximo', 'la Sartén llega hasta el nivel 3');
 reset role;
-select prueba.ok((:'s2'::jsonb ->> 'pagado')::int = 50 and (:'s3'::jsonb ->> 'pagado')::int = 75 and (:'s3'::jsonb ->> 'quema')::int = 30
+select prueba.ok((:'s2'::jsonb ->> 'pagado')::int = 50 and (:'s3'::jsonb ->> 'pagado')::int = 75 and (:'s3'::jsonb ->> 'quema')::int = 44
   and :'s3'::jsonb -> 'precio' = 'null'::jsonb,
-  'la Sartén cuesta 25, 50 y 75 tokens; al nivel 3 se quema 30 % (60 − 30)');
+  'la Sartén cuesta 25, 50 y 75 tokens; al nivel 3, un plato de nivel 1 se quema el 44 % (75 − 1 − 30)');
+
+-- 17c) Páginas repetidas (Parte 7, Edgar 13/12): si ya tiene páginas en el libro, 1 de cada 4 es de una receta suya que no
+--      llega a nivel 5 (contando las repetidas que ya esperan en su mochila); las demás, de recetas que no tiene
+select pg_temp.carta(:mei, 'receta-yakisoba'), pg_temp.carta(:mei, 'receta-yakisoba'), pg_temp.carta(:mei, 'receta-yakisoba');
+update public.pos_kv set value = value || '{"cocina": {"repetida": 100}}'::jsonb where key = 'drops';
+select array_agg(distinct substr(public.drp_pagina(:mei), 8)) as rep from generate_series(1, 60) \gset
+update public.pos_kv set value = value || '{"cocina": {"repetida": 0}}'::jsonb where key = 'drops';
+select array_agg(distinct substr(public.drp_pagina(:mei), 8)) as nuevas from generate_series(1, 60) \gset
+select prueba.ok(cardinality(:'rep'::text[]) >= 1
+  and (:'rep'::text[] <@ (select array_agg(receta_id) from public.drp_libro where employee_id = :mei and nivel < 5))
+  and not ('matcha-latte' = any (:'rep'::text[])) and not ('yakisoba' = any (:'rep'::text[]))
+  and not (:'nuevas'::text[] && (select array_agg(receta_id) from public.drp_libro where employee_id = :mei)),
+  'las repetidas son de recetas de su libro bajo nivel 5 (no el Matcha latte en 5, ni el Yakisoba en 2 con 3 repetidas esperando); las demás, nuevas');
+update public.drp_cartas set estado = 'usada' where employee_id = :mei and item_id = 'receta-yakisoba' and estado = 'mochila';
+update public.pos_kv set value = value || '{"cocina": {"repetida": 25}}'::jsonb where key = 'drops';
+select count(*) filter (where (select true from public.drp_libro l where l.employee_id = :mei and 'receta-' || l.receta_id = p.pg)) as n_rep
+from (select public.drp_pagina(:mei) as pg from generate_series(1, 2000)) p \gset
+select prueba.ok(:n_rep between 400 and 600, format('con «repetida» 25, 1 de cada 4 páginas es repetida (%s de 2000)', :n_rep));
+update public.pos_kv set value = value || '{"cocina": {"repetida": 0}}'::jsonb where key = 'drops';
 
 -- 18) Drops apagados, quién juega y permisos
 update public.pos_kv set value = value || '{"activo": false}'::jsonb where key = 'drops';

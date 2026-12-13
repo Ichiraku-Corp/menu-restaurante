@@ -22,8 +22,8 @@ insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) val
   ('Mei Menu', 'Maid', false, extensions.crypt('9601', extensions.gen_salt('bf')));
 select (select id from public.employees where name = 'Mei Menu') mei \gset
 -- Al cocinar nunca se quema (lo que se quema se prueba en 99-drops.sql) y la mochila con lugar de sobra
-insert into public.pos_kv (key, value) values ('drops', '{"mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb)
-on conflict (key) do update set value = '{"mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb;
+insert into public.pos_kv (key, value) values ('drops', '{"mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}}'::jsonb)
+on conflict (key) do update set value = '{"mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}}'::jsonb;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
 create function pg_temp.carta(p_emp bigint, p_item text) returns bigint language sql as $$
   select (public.drp_dar(p_emp, p_item, '', 'prueba', null) ->> 'id')::bigint $$;
