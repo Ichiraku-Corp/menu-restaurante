@@ -145,12 +145,12 @@ select prueba.ok(:'p6'::jsonb ->> 'tipo' = 'objeto'
                  and (select c.puntos = 0 and c.hasta = public.com_sin_fin() and not c.usado and (c.datos ->> 'ficha')::boolean and public.com_movible(c.efecto)
                              and not c.fuera and k.nivel <= public.mis_nivel(:mei, :'hoy'::date)
                       from public.com_compras c join public.com_catalogo k on k.id = c.comodin_id where c.id = (:'p6'::jsonb -> 'objeto' ->> 'id')::bigint)
-                 and public.jgo_ficha_texto(:'p6'::jsonb) like '¡% para tu bolso!',
-  'f3: un potenciador: un objeto del bolso a su alcance, gratis y sin vencer («' || public.jgo_ficha_texto(:'p6'::jsonb) || '»)');
--- Con el bolso lleno, queda afuera
+                 and public.jgo_ficha_texto(:'p6'::jsonb) like '¡% para tu espacio de potenciador!',
+  'f3: un potenciador a su alcance, gratis y sin vencer, a su espacio de potenciador («' || public.jgo_ficha_texto(:'p6'::jsonb) || '»)');
+-- Con los espacios de potenciador llenos, queda guardado
 select public.jgo_ficha_premio(:mei, 'tragamonedas', 'potenciador', :px) as p7 \gset
-select prueba.ok((:'p7'::jsonb -> 'objeto' ->> 'fuera')::boolean and public.jgo_ficha_texto(:'p7'::jsonb) like '%quedó afuera%',
-  'f3: con el bolso lleno, el potenciador queda afuera hasta que le haga espacio');
+select prueba.ok((:'p7'::jsonb -> 'objeto' ->> 'fuera')::boolean and public.jgo_ficha_texto(:'p7'::jsonb) like '%quedó guardado%',
+  'f3: con los espacios de potenciador llenos, queda guardado hasta que le haga lugar');
 select prueba.ok(public.jgo_ficha_premio(:mei, 'ruleta', 'shibu', :px) = '{"tipo": "nada"}'::jsonb
                  and public.jgo_ficha_texto('{"tipo": "nada"}'::jsonb) = 'Salió Shibu: sin premio esta vez',
   'f3: Shibu: nada');
@@ -262,11 +262,13 @@ select prueba.falla(format('select public.jgo_ficha_tragamonedas(%s, %L, %s)', :
 select prueba.falla(format('select public.jgo_ficha_ruleta(%s, %L, %s)', :mei, '9401', :fa2), 'Esa ficha no está en tu mochila', 'f6: la ficha amarilla no abre la ruleta');
 select prueba.falla(format('select public.jgo_ficha_tragamonedas(%s, %L, %s)', :mei, '0000', :fa2), 'PIN', 'f6: con un PIN equivocado no se juega');
 reset role;
--- Con una mesa propia abierta no se juega
+-- Con una mesa propia abierta también se juega (Edgar, 13/12)
 insert into public.pos_orders (kind, label, status, opened_by) values ('mesa', 'Fichas abierta', 'abierta', :mei) returning id as oab \gset
+select (public.drp_dar(:mei, 'ficha-amarilla', '', 'prueba', null) ->> 'id')::bigint as fa3 \gset
 set role authenticated;
-select prueba.falla(format('select public.jgo_ficha_tragamonedas(%s, %L, %s)', :mei, '9401', :fa2), 'Termina tus mesas', 'f6: con una mesa propia abierta, la ficha espera');
+select public.jgo_ficha_tragamonedas(:mei, '9401', :fa3) is not null as jugo_mesa \gset
 reset role;
+select prueba.ok(:'jugo_mesa' and (select estado <> 'mochila' from public.drp_cartas where id = :fa3), 'f6: con una mesa propia abierta, la ficha se juega igual');
 update public.pos_orders set status = 'anulada' where id = :oab;
 -- Con los juegos apagados tampoco
 insert into public.pos_kv (key, value) values ('misiones', '{"juegos": false}'::jsonb) on conflict (key) do update set value = public.pos_kv.value || '{"juegos": false}'::jsonb;

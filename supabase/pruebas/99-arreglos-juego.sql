@@ -59,11 +59,11 @@ insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on confl
 update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "comodines": {"vitrina": 0, "activos": 10, "activos_max": 10, "semana": 20, "suman": true, "uno_semana": [], "desbloqueo": false}}'::jsonb
 where key = 'misiones';
 select public.com_comprar(:mei, '9301', 6) as c_coletero, public.com_comprar(:mei, '9301', 3) as c_campana \gset
-select prueba.ok(:'c_coletero'::jsonb ->> 'mensaje' = 'No vence: funciona mientras esté en tu bolso'
+select prueba.ok(:'c_coletero'::jsonb ->> 'mensaje' = 'No vence: funciona mientras ocupe su espacio de potenciador'
   and :'c_campana'::jsonb ->> 'mensaje' = 'No vence: se queda hasta que lo uses'
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_coletero'::jsonb ->> 'id')::bigint)
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_campana'::jsonb ->> 'id')::bigint),
-  'j3: el Coletero (del bolso) y la Campana (espera a usarse) ya no vencen');
+  'j3: el Coletero (ocupa su espacio de potenciador) y la Campana (espera a usarse) ya no vencen');
 select prueba.ok(exists (select 1 from public.com_activas(:mei, :'hoy'::date + 60) a where a.efecto = 'mas1_mision')
   and exists (select 1 from public.com_activas(:mei, :'hoy'::date + 60) a where a.efecto = 'x3_proxima'),
   'j3: dentro de dos meses siguen activos (mientras no se usen)');

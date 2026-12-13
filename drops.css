@@ -195,6 +195,8 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-det .dd-a.a-especial { background:linear-gradient(90deg,#FF4D6D,#FFC928,#2FB2E8,#7B3FD0); color:#fff; }
 .drp-det .dd-que { margin:0; font:700 13px/1.35 Poppins, sans-serif; }
 .drp-det .dd-cuantas { margin:0; font:600 12px/1.3 Poppins, sans-serif; color:var(--d-muted); }
+/* con mesas abiertas, los potenciadores puestos no se cambian (Edgar 13/12) */
+.drp-det .dd-mesas { margin:4px 0 0; font:700 12px/1.3 Poppins, sans-serif; color:#C2410C; }
 .drp-det .drp-acciones { position:static; transform:none; width:auto; flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:stretch; gap:8px; }
 .drp-det .drp-acciones button { font-size:15px; }
 .drp-det .drp-acciones .da-nota { max-width:none; }
@@ -534,9 +536,22 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .db-hoja .dl-bot { display:flex; flex-wrap:wrap; gap:calc(2 * var(--px)); margin-top:calc(2 * var(--px)); }
 .db-hoja .dl-bot button { font:900 max(12px, calc(3.4 * var(--px)))/1 Poppins, sans-serif; padding:calc(2.2 * var(--px)) calc(3 * var(--px));
   border-radius:calc(2 * var(--px)); border:2px solid var(--tinta); background:#EA5BA6; color:#fff; box-shadow:2px 3px 0 var(--tinta); cursor:pointer; }
-.db-hoja .dl-bot button.olfato { background:#FFF6E2; color:var(--tinta); }
+.db-hoja .dl-bot button.olfato { background:#FFF6E2; color:var(--tinta); gap:.28em; }
 .db-hoja .dl-bot button.olfato[aria-pressed="true"] { background:#2FB2E8; color:#fff; }
 .db-hoja .dl-bot button:disabled { background:#E8DCC2; color:#8A7A60; box-shadow:none; cursor:default; }
+/* Lo que lleva (Parte 6): los botones van siempre a la vista; si la lista no cabe, se achica y se desliza. Con 5 o 6
+   ingredientes las filas son más bajas (el dibujo a su tamaño de 32 en la tablet grande), para que todo quepa sin deslizar */
+.db-hoja.der:not(.falta) { grid-template-rows:auto minmax(0, max-content) auto; }
+.db-hoja.der:not(.falta) > ul { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.db-hoja.der.n5 li, .db-hoja.der.n6 li { grid-template-columns:calc(8 * var(--px)) minmax(0, 1fr) auto; padding:calc(.1 * var(--px)) 0; }
+.db-hoja.der.n5 .db-ing, .db-hoja.der.n6 .db-ing { width:calc(8 * var(--px)); height:calc(8 * var(--px)); }
+@media (max-width:1180px) {
+  /* en la tablet chica, «Olfato» corto para que los dos botones vayan en una línea; con 6 (el Hokage), sin aire entre las filas */
+  .db-hoja .dl-bot .db-largo { display:none; }
+  .db-hoja.der.n6 h4 { margin-bottom:0; }
+  .db-hoja.der.n6 li { padding:0; border-bottom-width:1px; }
+  .db-hoja.der.n6 .dl-bot { margin-top:calc(1 * var(--px)); }
+}
 .db-misterio { width:calc(40 * var(--px)); height:calc(40 * var(--px)); margin:calc(5 * var(--px)) auto calc(1 * var(--px)); border:3px dashed #C8B08A; border-radius:50%;
   display:grid; place-items:center; font:900 calc(16 * var(--px))/1 Poppins, sans-serif; color:#D8C49C; }
 .db-hoja.falta h3 { color:#A89270; }

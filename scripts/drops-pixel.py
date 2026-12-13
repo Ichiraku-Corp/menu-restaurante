@@ -628,6 +628,92 @@ def koshihikari(L):
     L.mapa(["J", ".", ".", "j"], 29, 2, PAL); L.mapa(["J"], 2, 3, PAL)
 
 
+# ------------------------------------------------------------------ Parte 6 (Edgar 13/12): los 5 ingredientes nuevos de los
+# platos del menú. Papa y plátano en Edo; café, tapioca y flor de jamaica en la Feria; los 5 comunes.
+PAPA = M("#7A4A1E", "#A87038", "#CC9656", "#E8BE80", brillo="#FFF0D0")
+PAPA_B = M("#6A3E18", "#93602E", "#B8824A", "#D6A86C")
+PLATANO = M("#A86E0C", "#D89E1C", "#F4C838", "#FFE680", brillo="#FFFBE0")
+PUNTA = M("#3A2410", "#5A3A1A", "#7A5228", "#9A6C3A", modo="liso")
+GRANO = M("#2E180A", "#4E2C14", "#74441E", "#9C6436", brillo="#E8C8A0")
+PERLA = M("#100810", "#26182A", "#44304A", "#6E567A", brillo="#FFFFFF")
+TAZON = M("#9AA6C2", "#C8D0E2", "#EEF2F8", "#FFFFFF", brillo="#FFFFFF")
+TE_LECHE = M("#9A6A3A", "#BE8A56", "#DCAE7A", "#F2D2A6", modo="liso")
+PETALO_JAM = M("#5E0820", "#94123A", "#C8245A", "#EE5E8C", brillo="#FFD0DC")
+CENTRO_JAM = M("#3A0410", "#5A0A1C", "#7A1428", "#9A2238", modo="liso")
+
+
+def papa(L):
+    # dos papas: una atrás, más chica y más oscura, y una grande adelante, con sus «ojos»
+    L.elipse_r(21.5, 11, 8, 6, 18, PAPA_B)
+    L.elipse_r(14, 19, 11.2, 8.4, -14, PAPA)
+    L.mapa(["k", ".", ".", "."], 9, 15, {"k": "#6A3E18"})
+    L.mapa(["kk"], 17, 22, {"k": "#7A4A1E"})
+    L.mapa(["k"], 12, 23, {"k": "#7A4A1E"})
+    L.mapa(["k"], 20, 16, {"k": "#7A4A1E"})
+    L.mapa(["k"], 24, 9, {"k": "#5A3414"})
+    L.mapa(["jj", "j."], 8, 13, {"j": "#FFF0D0"})
+
+
+def platano(L):
+    # el plátano maduro: amarillo con pintas negras, curvo como una sonrisa, con sus puntas oscuras
+    cx, cy, R = 16, 3.5, 14.5
+    def borde(sig):
+        P = []
+        for k in range(17):
+            t = k / 16
+            th = math.radians(162 - 144 * t)
+            w = 0.6 + 4.6 * math.sin(math.pi * t) ** 0.7
+            x, y = cx + R * math.cos(th), cy + R * math.sin(th)
+            P.append((x + sig * w * math.cos(th), y + sig * w * math.sin(th)))
+        return P
+    L.poli(borde(1) + borde(-1)[::-1], PLATANO, centro=(16, 15), radios=(13, 6))
+    L.elipse(2.6, 9.2, 1.7, 1.5, PUNTA)
+    L.linea([(28.8, 9.4), (30.2, 7.2)], PUNTA, g=1.6)
+    L.mapa(["k...", "....", "..k."], 7, 15, {"k": "#3A2410"})
+    L.mapa(["kk"], 14, 19, {"k": "#3A2410"})
+    L.mapa(["k", "k"], 21, 16, {"k": "#3A2410"})
+    L.mapa(["k"], 25, 13, {"k": "#3A2410"})
+    L.mapa(["jjj", "...", "..."], 9, 13, {"j": "#FFF8D0"})
+
+
+def cafe(L):
+    # tres granos de café, cada uno con su raya del medio
+    for (cx, cy, ang, rx, ry) in ((11, 12, -28, 7.6, 5.4), (21.5, 13.5, 22, 7.2, 5.2), (15.5, 22.5, -6, 7.8, 5.6)):
+        L.elipse_r(cx, cy, rx, ry, ang, GRANO)
+    for (cx, cy, ang, rx) in ((11, 12, -28, 7.6), (21.5, 13.5, 22, 7.2), (15.5, 22.5, -6, 7.8)):
+        a = math.radians(ang); ca, sa = math.cos(a), math.sin(a)
+        pts = []
+        for k in range(9):
+            u = -rx * 0.75 + rx * 1.5 * k / 8
+            v = 0.9 * math.sin(math.pi * k / 8)
+            pts.append((cx + u * ca - v * sa, cy + u * sa + v * ca))
+        L.linea(pts, M("#1A0C04", "#22100A", "#2A140C", "#341A10", modo="liso"), g=1.0, borde=False)
+    L.mapa(["jj"], 7, 9, {"j": "#E8C8A0"})
+    L.mapa(["jj"], 19, 10, {"j": "#E8C8A0"})
+    L.mapa(["jj"], 11, 19, {"j": "#E8C8A0"})
+
+
+def tapioca(L):
+    # el tazón de perlas de tapioca, negras y brillantes, unas encima de otras
+    L.elipse(16, 21, 13.2, 8.4, TAZON)
+    L.elipse(16, 17.6, 12.2, 4.6, M("#C8D0E2", "#DCE2EE", "#EEF2F8", "#FFFFFF", modo="plano"), borde=False)
+    for (cx, cy) in ((9.5, 17.5), (14, 17), (18.5, 17), (23, 17.6), (11.6, 14.4), (16.2, 13.8), (20.8, 14.4), (13.8, 11.2), (18.4, 11)):
+        L.elipse(cx, cy, 2.6, 2.6, PERLA)
+    for (x, y) in ((9, 16), (13, 16), (18, 16), (22, 16), (11, 13), (15, 12), (20, 13), (13, 10), (17, 10)):
+        L.mapa(["j"], x, y, {"j": "#FFFFFF"})
+
+
+def jamaica(L):
+    # la flor de jamaica: 5 pétalos rojos, el centro oscuro y el estambre largo con la punta amarilla
+    for k in range(5):
+        a = math.radians(-90 + 72 * k + 12)
+        L.elipse_r(15 + 7.4 * math.cos(a), 16 + 7.4 * math.sin(a), 6.6, 5.0, math.degrees(a), PETALO_JAM)
+    L.elipse(15, 16, 3.4, 3.4, CENTRO_JAM)
+    L.linea([(15.5, 15.5), (21, 10), (25, 6.5)], M("#B8143A", "#D82450", "#F04A70", "#FF8AA6", modo="liso"), g=1.2, borde=False)
+    L.mapa([".yy", "yYy", ".y."], 24, 4, {"y": "#FFD23A", "Y": "#FFF2A6"})
+    L.mapa(["j.", "jj"], 9, 10, {"j": "#FFD0DC"})
+
+
 def pagina(L):
     L.poli([(5, 2), (22, 2), (27, 7), (27, 30), (5, 30)], PAPEL)
     L.poli([(22, 2), (27, 7), (22, 7)], M("#B8A27C", "#D6C29C", "#E8D8B8", "#F6EBD6", modo="plano"))
@@ -645,7 +731,8 @@ DIBUJOS = {"fideos": fideos, "cebollin": cebollin, "huevo": huevo, "maiz": maiz,
            "harina-arroz": harina, "matcha": matcha, "mora-silvestre": mora, "sakura-eterna": sakura,
            "arroz": arroz, "nori": nori, "salsas": salsas, "pollo": pollo, "verduras": verduras, "queso": queso,
            "empanizado": empanizado, "camaron": camaron, "masa-gyoza": gyoza, "camaron-tempura": camaron_tempura,
-           "gyoza-artesanal": gyoza_artesanal, "arroz-koshihikari": koshihikari, "pagina": pagina}
+           "gyoza-artesanal": gyoza_artesanal, "arroz-koshihikari": koshihikari,
+           "papa": papa, "platano": platano, "cafe": cafe, "tapioca": tapioca, "jamaica": jamaica, "pagina": pagina}
 
 
 # ------------------------------------------------------------------ versiones neón, dorada y especial (Edgar, 9/12)
@@ -768,6 +855,7 @@ ZONA = {
     "harina-arroz": "feria", "matcha": "feria", "mora-silvestre": "feria", "sakura-eterna": "feria",
     "arroz": "edo", "nori": "edo", "salsas": "edo", "pollo": "edo", "verduras": "edo", "queso": "edo", "empanizado": "edo",
     "camaron": "edo", "masa-gyoza": "edo", "camaron-tempura": "edo", "gyoza-artesanal": "edo", "arroz-koshihikari": "edo",
+    "papa": "edo", "platano": "edo", "cafe": "feria", "tapioca": "feria", "jamaica": "feria",
     "pagina": "receta",
 }
 FONDO = {"tokio": (226, 232, 250), "feria": (253, 230, 241), "edo": (227, 244, 230), "receta": (255, 251, 239)}

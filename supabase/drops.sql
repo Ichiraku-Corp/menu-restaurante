@@ -176,7 +176,7 @@ insert into public.drp_items (id, tipo, nombre, rareza, zona, tercios, base, ico
   ('fideos-mano', 'ingrediente', 'Fideos hechos a mano', 'leg', 'tokio', 45, 'fideos', 'fideos', 'Versión premium de los fideos', 22),
   ('cerdo-iberico', 'ingrediente', 'Cerdo ibérico', 'leg', 'tokio', 45, 'cerdo', 'cerdo', 'Versión premium del cerdo', 23),
   ('azucar', 'ingrediente', 'Azúcar', 'comun', 'feria', 1, null, 'azucar', 'Azúcar', 30),
-  ('fruta', 'ingrediente', 'Fruta', 'comun', 'feria', 1, null, 'fruta', 'Mora, parchita, limón, flor de jamaica, plátano', 31),
+  ('fruta', 'ingrediente', 'Fruta', 'comun', 'feria', 1, null, 'fruta', 'Mora, parchita, limón', 31),
   ('leche', 'ingrediente', 'Leche', 'comun', 'feria', 1, null, 'leche', 'Leche en polvo, chantilly', 32),
   ('te', 'ingrediente', 'Té', 'comun', 'feria', 1, null, 'te', 'Té verde', 33),
   ('relleno-dulce', 'ingrediente', 'Relleno dulce', 'poco', 'feria', 3, null, 'relleno', 'Untable', 34),
@@ -185,6 +185,10 @@ insert into public.drp_items (id, tipo, nombre, rareza, zona, tercios, base, ico
   ('matcha', 'ingrediente', 'Matcha ceremonial', 'raro', 'feria', 15, 'te', 'te', 'Versión premium del té', 37),
   ('mora-silvestre', 'ingrediente', 'Mora silvestre', 'raro', 'feria', 15, 'fruta', 'fruta', 'Versión premium de la fruta', 38),
   ('sakura-eterna', 'ingrediente', 'Sakura eterna', 'leg', 'feria', 45, 'fruta', 'fruta', 'Versión premium de la fruta', 39),
+  -- Parte 6 (Edgar 13/12): los ingredientes nuevos de los platos del menú, los 5 comunes
+  ('cafe', 'ingrediente', 'Café', 'comun', 'feria', 1, null, 'cafe', 'Café', 40),
+  ('tapioca', 'ingrediente', 'Tapioca', 'comun', 'feria', 1, null, 'tapioca', 'Perlas de tapioca', 41),
+  ('jamaica', 'ingrediente', 'Flor de jamaica', 'comun', 'feria', 1, null, 'jamaica', 'Flor de jamaica', 42),
   ('arroz', 'ingrediente', 'Arroz', 'comun', 'edo', 1, null, 'arroz', 'Arroz de sushi, arroz', 50),
   ('nori', 'ingrediente', 'Nori', 'comun', 'edo', 1, null, 'nori', 'Alga nori, alga para sushi', 51),
   ('salsas', 'ingrediente', 'Salsas', 'comun', 'edo', 1, null, 'salsas', 'Agridulce, mayonesa, siracha, mostaza, chile, aceite de sésamo', 52),
@@ -196,7 +200,9 @@ insert into public.drp_items (id, tipo, nombre, rareza, zona, tercios, base, ico
   ('masa-gyoza', 'ingrediente', 'Masa de gyoza', 'poco', 'edo', 3, null, 'gyoza', 'Gyozas caseras', 58),
   ('camaron-tempura', 'ingrediente', 'Camarón tempura', 'raro', 'edo', 15, 'camaron', 'camaron', 'Versión premium del camarón', 59),
   ('gyoza-artesanal', 'ingrediente', 'Masa de gyoza artesanal', 'raro', 'edo', 15, 'masa-gyoza', 'gyoza', 'Versión premium de la masa de gyoza', 60),
-  ('arroz-koshihikari', 'ingrediente', 'Arroz koshihikari', 'leg', 'edo', 45, 'arroz', 'arroz', 'Versión premium del arroz', 61)
+  ('arroz-koshihikari', 'ingrediente', 'Arroz koshihikari', 'leg', 'edo', 45, 'arroz', 'arroz', 'Versión premium del arroz', 61),
+  ('papa', 'ingrediente', 'Papa', 'comun', 'edo', 1, null, 'papa', 'Papa', 62),
+  ('platano', 'ingrediente', 'Plátano', 'comun', 'edo', 1, null, 'platano', 'Plátano maduro', 63)
 on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona,
   base = excluded.base, icono = excluded.icono, insumos = excluded.insumos, orden = excluded.orden;   -- (el valor de venta se cambia en Gestión: no se pisa)
 
@@ -224,15 +230,54 @@ select x.id, x.nombre, null, x.ing::jsonb, x.orden from (values
   ('mochi-fresa', 'Mochi de fresa', '[{"item": "harina-arroz", "n": 1}, {"item": "fruta", "n": 1}, {"item": "relleno-dulce", "n": 1}]', 14),
   ('matcha-latte', 'Matcha latte', '[{"item": "te", "n": 1}, {"item": "leche", "n": 1}, {"item": "azucar", "n": 1}]', 15),
   ('purin', 'Purin', '[{"item": "huevo", "n": 1}, {"item": "leche", "n": 1}, {"item": "azucar", "n": 1}]', 16)) x(id, nombre, ing, orden)
-on conflict (id) do update set nombre = excluded.nombre, dish_id = null, ingredientes = excluded.ingredientes, orden = excluded.orden, activa = true;
--- Las 4 recetas de antes que eran platos del menú (Té Verde, Jugo Natural, Luffy y Amaterasu) se van: si alguien ya las tenía
--- en el libro o en la mochila, quedan apagadas en vez de borrarse
-update public.drp_recetas set activa = false where id in ('te-verde', 'jugo-natural', 'luffy', 'amaterasu');
-delete from public.drp_items i where i.receta in ('te-verde', 'jugo-natural', 'luffy', 'amaterasu')
-  and not exists (select 1 from public.drp_cartas c where c.item_id = i.id);
-delete from public.drp_recetas r where r.id in ('te-verde', 'jugo-natural', 'luffy', 'amaterasu')
-  and not exists (select 1 from public.drp_libro l where l.receta_id = r.id)
-  and not exists (select 1 from public.drp_items i where i.receta = r.id);
+on conflict (id) do update set nombre = excluded.nombre, ingredientes = excluded.ingredientes, orden = excluded.orden, activa = true;
+-- (Las 4 recetas de antes que eran platos del menú se fueron el 9/12; en la Parte 6 vuelven todos los platos del menú, abajo.)
+
+-- Parte 6 (Edgar 13/12, lista aprobada «Sí, todas así»): los platos del menú en el recetario, cada uno enlazado a su plato de la
+-- carta (por nombre y categoría). Las 16 genéricas se quedan; Gyozas, Taiyaki y Dangos, que ya estaban en el libro, pasan a ser
+-- las del menú (abajo). Sin el plato en la carta, la receta queda igual, sin enlace; si después el plato cambia de nombre en
+-- Gestión, instalar de nuevo no le quita el enlace (y si se borra el plato, la receta queda sin enlace: on delete set null).
+insert into public.drp_recetas (id, nombre, dish_id, ingredientes, orden)
+select x.id, x.nombre, (select d.id from public.dishes d join public.categories c on c.id = d.category_id
+                        where d.name = x.nombre and c.name = x.cat order by d.id limit 1), x.ing::jsonb, x.orden from (values
+  ('pollo-saiyan', 'Pollo Saiyan', 'Entradas', '[{"item": "pollo", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "salsas", "n": 1}, {"item": "azucar", "n": 1}]', 20),
+  ('pollo-kobayashi', 'Pollo Kobayashi', 'Entradas', '[{"item": "pollo", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "salsas", "n": 1}, {"item": "fruta", "n": 1}]', 21),
+  ('pollo-kyojuro', 'Pollo Kyojuro', 'Entradas', '[{"item": "pollo", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "salsas", "n": 2}]', 22),
+  ('imo-mochi', 'Imo mochi', 'Entradas', '[{"item": "papa", "n": 1}, {"item": "queso", "n": 1}, {"item": "empanizado", "n": 1}]', 23),
+  ('asuka-corn-dog', 'Asuka Corn Dog', 'Entradas', '[{"item": "cerdo", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "papa", "n": 1}]', 24),
+  ('amaterasu', 'Amaterasu', 'Especiales', '[{"item": "fideos", "n": 1}, {"item": "pollo", "n": 1}, {"item": "huevo", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "queso", "n": 1}]', 26),
+  ('kyubi', 'Kyubi', 'Especiales', '[{"item": "arroz", "n": 1}, {"item": "pollo", "n": 1}, {"item": "masa-gyoza", "n": 1}, {"item": "maiz", "n": 1}, {"item": "cebollin", "n": 1}]', 27),
+  ('tteokbokki', 'Tteokbokki', 'Especiales', '[{"item": "harina-arroz", "n": 1}, {"item": "salsas", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "queso", "n": 1}]', 28),
+  ('ramen-hokage', 'Hokage', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "pollo", "n": 1}, {"item": "camaron", "n": 1}, {"item": "naruto", "n": 1}]', 30),
+  ('ramen-tonkotsu', 'Tonkotsu', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "naruto", "n": 1}, {"item": "nori", "n": 1}]', 31),
+  ('ramen-kakashi', 'Kakashi', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "pollo", "n": 1}, {"item": "huevo", "n": 1}, {"item": "nori", "n": 1}]', 32),
+  ('ramen-kisame', 'Kisame', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "camaron", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "huevo", "n": 1}]', 33),
+  ('ramen-chilly', 'Chilly D Ace', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "pollo", "n": 1}, {"item": "verduras", "n": 1}, {"item": "salsas", "n": 1}]', 34),
+  ('ramen-teuchi', 'Teuchi', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "verduras", "n": 1}, {"item": "naruto", "n": 1}]', 35),
+  ('ramen-sanji', 'Sanji', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "pollo", "n": 1}, {"item": "empanizado", "n": 1}, {"item": "verduras", "n": 1}]', 36),
+  ('ramen-luffy', 'Luffy', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "cerdo", "n": 1}, {"item": "huevo", "n": 1}, {"item": "maiz", "n": 1}]', 37),
+  ('ramen-rengoku', 'Rengoku', 'Ramen', '[{"item": "fideos", "n": 1}, {"item": "caldo", "n": 1}, {"item": "cebollin", "n": 1}, {"item": "pollo", "n": 1}]', 38),
+  ('gompachiroll', 'Gompachiroll', 'Sushi', '[{"item": "arroz", "n": 1}, {"item": "nori", "n": 1}, {"item": "verduras", "n": 1}, {"item": "queso", "n": 1}, {"item": "huevo", "n": 1}]', 40),
+  ('all-blue-roll', 'All Blue Roll', 'Sushi', '[{"item": "arroz", "n": 1}, {"item": "nori", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "queso", "n": 1}, {"item": "platano", "n": 1}]', 41),
+  ('roll-agatsuma', 'Roll Agatsuma', 'Sushi', '[{"item": "arroz", "n": 1}, {"item": "platano", "n": 1}, {"item": "tocineta", "n": 1}, {"item": "queso", "n": 1}, {"item": "empanizado", "n": 1}]', 42),
+  ('tokyo-tiramisu', 'Tokyo Tiramisú', 'Postres', '[{"item": "masa-taiyaki", "n": 1}, {"item": "cafe", "n": 1}, {"item": "leche", "n": 1}, {"item": "azucar", "n": 1}]', 44),
+  ('fruit-sandu', 'Fruit Sandu', 'Postres', '[{"item": "fruta", "n": 1}, {"item": "leche", "n": 1}, {"item": "azucar", "n": 1}]', 45),
+  ('dorayaki', 'Dorayaki', 'Postres', '[{"item": "masa-taiyaki", "n": 1}, {"item": "relleno-dulce", "n": 1}, {"item": "huevo", "n": 1}]', 46),
+  ('japan-cake', 'Japan Cake', 'Postres', '[{"item": "masa-taiyaki", "n": 1}, {"item": "azucar", "n": 1}, {"item": "leche", "n": 1}]', 47),
+  ('mochi', 'Mochi', 'Postres', '[{"item": "harina-arroz", "n": 1}, {"item": "relleno-dulce", "n": 1}, {"item": "leche", "n": 1}]', 48),
+  ('limonada-rosa', 'Limonada rosa', 'Bebidas', '[{"item": "fruta", "n": 2}, {"item": "azucar", "n": 1}]', 50),
+  ('jugo-natural', 'Jugo Natural', 'Bebidas', '[{"item": "fruta", "n": 1}, {"item": "azucar", "n": 1}]', 51),
+  ('bubble-tea', 'Bubble Tea', 'Bebidas', '[{"item": "te", "n": 1}, {"item": "azucar", "n": 1}, {"item": "tapioca", "n": 1}]', 52),
+  ('milk-tea', 'Milk Tea', 'Bebidas', '[{"item": "te", "n": 1}, {"item": "leche", "n": 1}, {"item": "tapioca", "n": 1}, {"item": "azucar", "n": 1}]', 53),
+  ('te-verde', 'Té Verde', 'Bebidas', '[{"item": "te", "n": 2}]', 54),
+  ('jugo-sakura', 'Jugo Sakura', 'Bebidas', '[{"item": "jamaica", "n": 1}, {"item": "fruta", "n": 1}, {"item": "azucar", "n": 1}]', 55)) x(id, nombre, cat, ing, orden)
+on conflict (id) do update set nombre = excluded.nombre, dish_id = coalesce(excluded.dish_id, drp_recetas.dish_id),
+  ingredientes = excluded.ingredientes, orden = excluded.orden, activa = true;
+update public.drp_recetas r set dish_id = z.dish
+from (select x.id, (select d.id from public.dishes d join public.categories c on c.id = d.category_id
+                    where d.name = x.plato and c.name = x.cat order by d.id limit 1) as dish
+      from (values ('gyozas', 'Gyozas', 'Entradas'), ('taiyaki', 'Taiyaki', 'Postres'), ('dango', 'Dangos', 'Postres')) x(id, plato, cat)) z
+where r.id = z.id and z.dish is not null and r.dish_id is distinct from z.dish;
 
 -- Cada receta tiene su página (para el libro) y su plato (lo que se cocina). Página repetida: se vende; vale más la receta
 -- que lleva más ingredientes (2 o 3: 1 punto; 4: 2 puntos; 5: 3 puntos).
@@ -690,8 +735,9 @@ create trigger drp_tras_anular after update of status on public.pos_orders
   for each row when (old.status = 'cobrada' and new.status is distinct from 'cobrada') execute function public.drp_tras_anular();
 
 -- ============================================================================ La tablet y la expendedora
--- Todo con el PIN de la maid (pos_auth). La mochila, el libro, los packs y el bolso se usan solo sin comandas propias
--- abiertas (mis_sin_mesas); el aviso del drop sale igual durante el servicio (mis_estado → drp_tablet).
+-- Todo con el PIN de la maid (pos_auth). La mochila, el libro, los packs, la máquina y los juegos se usan también con
+-- comandas propias abiertas (Edgar 13/12); lo único que espera a que las termine es poner o sacar los potenciadores de sus
+-- espacios (mis_sin_mesas, drp_libre). El aviso del drop sale igual durante el servicio (mis_estado → drp_tablet).
 
 -- avisado: la tablet ya mostró el aviso de 3 segundos; visto: la maid ya la vio en la mochila
 alter table public.drp_cartas add column if not exists avisado boolean not null default false;
@@ -760,7 +806,8 @@ language sql stable security definer set search_path = public as $$
   select coalesce(sum(v.tercios), 0)::int from public.drp_ventas v
   where v.employee_id = p_emp and v.semana = public.tienda_lunes(p_fecha) $$;
 
--- Sin comandas propias abiertas (si la regla está prendida); si no, el aviso de la tablet
+-- Para poner o sacar un potenciador de su espacio: sin comandas propias abiertas (si la regla está prendida). Con una mesa
+-- abierta lo puesto se queda como está (Edgar 13/12), así no se cambia justo antes de cobrarla
 create or replace function public.drp_libre(p_emp bigint) returns void
 language plpgsql stable security definer set search_path = public as $$
 declare n int;
@@ -768,17 +815,17 @@ begin
   if not public.mis_sin_mesas() then return; end if;
   n := public.mis_mesas_abiertas(p_emp);
   if n > 0 then
-    raise exception 'Termina tus mesas y vuelve: te % % abierta%', case when n = 1 then 'queda' else 'quedan' end, n, case when n = 1 then '' else 's' end;
+    raise exception 'Con mesas abiertas no se cambian los potenciadores puestos: te % % abierta%', case when n = 1 then 'queda' else 'quedan' end, n,
+      case when n = 1 then '' else 's' end;
   end if;
 end $$;
 
--- Puede usar la mochila ahora: juega, los drops están prendidos y no tiene mesas propias abiertas
+-- Puede usar la mochila ahora: juega y los drops están prendidos (con mesas propias abiertas también, Edgar 13/12)
 create or replace function public.drp_puede(p_emp bigint) returns void
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.mis_juega(p_emp) then raise exception 'La mochila es para las meseras y cajeras'; end if;
   if not coalesce((public.drp_ajustes() ->> 'activo')::boolean, false) then raise exception 'Los drops están apagados por ahora'; end if;
-  perform public.drp_libre(p_emp);
 end $$;
 
 -- Las cartas de la mochila, como las muestra la tablet (los packs primero; después páginas, platos e ingredientes)
@@ -1243,13 +1290,12 @@ declare precio int; aid bigint; f date := public.mis_hoy();
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'La expendedora es para las meseras y cajeras'; end if;
-  perform public.drp_libre(p_emp);
   if coalesce(p_tipo, '') not in ('mochila', 'bolso', 'cocina') then raise exception 'Eso no se amplía'; end if;
   perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
   precio := public.drp_precio_ampliar(p_emp, p_tipo);
   if precio is null then
     raise exception '%', case p_tipo when 'mochila' then 'Tu mochila ya está al máximo' when 'cocina' then 'Tu Sartén de chef ya está al máximo'
-                             else 'Tu bolso ya tiene todos sus espacios' end; end if;
+                             else 'Ya tienes todos los espacios de potenciador' end; end if;
   if p_tipo = 'cocina' then
     if not public.drp_cocina_sale(f) then
       raise exception 'La Sartén de chef no está hoy en la máquina: sale 1 de cada % días', greatest(coalesce((public.drp_cocina_aj() ->> 'cada_dias')::int, 3), 1); end if;
@@ -1276,21 +1322,22 @@ begin
   return jsonb_build_object('marcada', p_receta);
 end $$;
 
--- Sacar un objeto del bolso o volver a ponerlo (fuera del servicio). Afuera no hace efecto, pero sigue contando sus días.
+-- Sacar un potenciador de su espacio o volver a ponerlo (sin mesas propias abiertas: Edgar 13/12). Guardado no hace efecto,
+-- pero sigue contando sus días.
 create or replace function public.drp_bolso_mover(p_emp bigint, p_pin text, p_compra bigint, p_dentro boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); c public.com_compras; niv int;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  if not public.mis_juega(p_emp) then raise exception 'El bolso es para las meseras y cajeras'; end if;
+  if not public.mis_juega(p_emp) then raise exception 'Los espacios de potenciador son para las meseras y cajeras'; end if;
   perform public.drp_libre(p_emp);
   perform pg_advisory_xact_lock(hashtext('comodines'), p_emp::int);
   select * into c from public.com_compras where id = p_compra and employee_id = p_emp for update;
   if c.id is null or c.usado or c.hasta < f then raise exception 'Ese potenciador ya se acabó'; end if;
-  if not public.com_movible(c.efecto) then raise exception 'Ese potenciador no se saca del bolso'; end if;
+  if not public.com_movible(c.efecto) then raise exception 'Ese potenciador no se saca de su espacio'; end if;
   niv := public.mis_nivel(p_emp, f);
   if coalesce(p_dentro, true) and c.fuera then
-    if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tu bolso está lleno: saca otro potenciador primero'; end if;
+    if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tus espacios de potenciador están llenos: saca otro potenciador primero'; end if;
     update public.com_compras set fuera = false where id = c.id;
   elsif not coalesce(p_dentro, true) and not c.fuera then
     update public.com_compras set fuera = true where id = c.id;
@@ -1492,14 +1539,10 @@ on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, r
 -- sin mesas propias abiertas. Una jugada a la vez por persona.
 create or replace function public.jgo_ficha_reglas(p_emp bigint) returns void
 language plpgsql security definer set search_path = public as $$
-declare aj jsonb := public.mis_ajustes(); n int;
+declare aj jsonb := public.mis_ajustes();
 begin
   if not public.mis_juega(p_emp) then raise exception 'Los juegos son para las meseras y cajeras'; end if;
   if not coalesce((aj ->> 'juegos')::boolean, true) then raise exception 'Los juegos están apagados por hoy'; end if;
-  n := public.mis_mesas_abiertas(p_emp);
-  if public.mis_sin_mesas() and n > 0 then
-    raise exception 'Termina tus mesas y vuelve: te % % abierta%', case when n = 1 then 'queda' else 'quedan' end, n, case when n = 1 then '' else 's' end;
-  end if;
   perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);
 end $$;
 
@@ -1578,8 +1621,9 @@ create or replace function public.jgo_ficha_texto(p jsonb) returns text language
     when 'tokens' then '¡+' || (p ->> 'n') || ' token' || case when (p ->> 'n')::int = 1 then '' else 's' end || '!'
     when 'cartas' then '¡' || case when jsonb_array_length(p -> 'cartas') > 1 then jsonb_array_length(p -> 'cartas') || ' × ' else '' end
                        || coalesce(p -> 'cartas' -> 0 ->> 'nombre', 'Una carta') || ' para tu mochila!'
-    when 'objeto' then '¡' || coalesce(p -> 'objeto' ->> 'nombre', 'Un potenciador') || ' para tu bolso!'
-                       || case when coalesce((p -> 'objeto' ->> 'fuera')::boolean, false) then ' Tu bolso está lleno: quedó afuera hasta que le hagas espacio.' else '' end
+    when 'objeto' then '¡' || coalesce(p -> 'objeto' ->> 'nombre', 'Un potenciador') || ' para tu espacio de potenciador!'
+                       || case when coalesce((p -> 'objeto' ->> 'fuera')::boolean, false)
+                               then ' Tus espacios de potenciador están llenos: quedó guardado hasta que le hagas lugar.' else '' end
     else 'Salió Shibu: sin premio esta vez' end $$;
 
 -- La tragaperras con la ficha amarilla (r de 0 a 100): «más tokens». Siempre da algo.

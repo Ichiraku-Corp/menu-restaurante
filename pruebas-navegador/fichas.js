@@ -39,7 +39,7 @@ const FICHAS = `(function () { var R = window.__R, S = window.__S, M = window.__
   D.cartas.unshift(ficha('ficha-amarilla', 'Ficha amarilla'), ficha('ficha-roja', 'Ficha roja'), ficha('ficha-negra', 'Ficha negra'));
   var F = window.__FICHAS = { usadas: [], llamadas: [], manos: {}, seq: 50000 };
   function quien(a) { var e = S.staff.find(function (x) { return x.id === a.p_emp; }); if (!e || e.pin !== a.p_pin) throw { message: 'PIN incorrecto. Vuelve a entrar.' }; return e; }
-  function usar(a, item) { quien(a); if (D.mesas > 0) throw { message: 'Termina tus mesas y vuelve: te queda 1 abierta' };
+  function usar(a, item) { quien(a);   // (con mesas abiertas también se juega: Edgar 13/12)
     var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
     if (!c || c.item !== item) throw { message: 'Esa ficha no está en tu mochila' };
     D.cartas = D.cartas.filter(function (x) { return x !== c; }); F.usadas.push(c.id); S.jgo.jugadas++; }
@@ -65,7 +65,6 @@ const FICHAS = `(function () { var R = window.__R, S = window.__S, M = window.__
   function termina(m, e) { m.estado = e; m.premio = e === 'blackjack' ? 3 : e === 'gano' ? 2 : 0; M.puntos[1] += m.premio; }
   // (como drops.sql: la negra se queda en la mochila, con las manos que lleva, hasta que se reparte la 3.ª)
   R.jgo_ficha_bj = function (a) { F.llamadas.push('bj'); var n = F.manos[a.p_carta] || 0; quien(a);
-    if (D.mesas > 0) throw { message: 'Termina tus mesas y vuelve: te queda 1 abierta' };
     if (n >= 3) throw { message: 'Ya jugaste las 3 manos de esta ficha' };
     var fc = D.cartas.find(function (x) { return x.id === a.p_carta; });
     if (!fc || fc.item !== 'ficha-negra') throw { message: 'Esa ficha no está en tu mochila' };

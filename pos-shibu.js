@@ -527,8 +527,11 @@ function shibuHayDrops(e) { return !!(e && e.drops && e.drops.activo && typeof d
 function shibuIc(d) {
   return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
 }
-// La foto del premio es la del plato del menú (si el premio tiene plato y el plato tiene foto)
+// La foto del premio es la del plato del menú (si el premio tiene plato y el plato tiene foto). Si el plato está en el
+// libro de recetas con su dibujo, va el dibujo en pixel art (Parte 6, Edgar 13/12)
 function shibuFoto(t) {
+  var px = t && t.dish_id && typeof drpPlatoPx === "function" ? drpPlatoPx(t.dish_id) : "";
+  if (px) return px;
   var d = t && t.dish_id && typeof MENU !== "undefined" ? (MENU.dishes || []).find(function (x) { return x.id === t.dish_id; }) : null, u = d && d.photo_url;
   return u && /^(assets\/|data:image\/|https:\/\/)/.test(u) ? '<img src="' + esc(u) + '" alt="" loading="lazy">' : '<span class="premio-sin-foto" aria-hidden="true">★</span>';
 }

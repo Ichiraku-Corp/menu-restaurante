@@ -12,7 +12,7 @@ var VM_COLS = 3, VM_MANTENER_MS = 1200, VM_ESPERA_MS = 20000;
 // agrandan la mochila y el bolso para siempre. Cada estante tiene su letra (A, B, C, D, E) y cada casilla su número (A1,
 // A2, A3…). Sin drops, la máquina tiene solo las dos primeras filas.
 // (VM.modo ya no cambia la vitrina: dice a qué fila ir al abrir, «premios» o «comodines», desde los atajos de «Hoy»)
-var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Potenciadores", sub: "para tu bolso" },
+var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Potenciadores", sub: "van a tus espacios" },
                 { id: "ingredientes", txt: "Ingredientes", sub: "cartas sueltas para cocinar" }, { id: "packs", txt: "Packs", sub: "se abren en tu mochila" },
                 { id: "mejoras", txt: "Mejoras", sub: "más espacio, para siempre" }];
 function vmEsCom(t) { return !!t && t.fila === "objetos"; }
@@ -31,9 +31,8 @@ function vmFilaItems(f) {
   if (f === "mejoras") return vmMejoras();
   var x = typeof DRP !== "undefined" && DRP.est ? (DRP.est.expendedora || {})[f] : null;
   if (!x) return [];
-  var mesas = typeof drpMesasAbiertas === "function" ? drpMesasAbiertas() : 0;
   return x.map(function (o) {
-    return Object.assign({}, o, { id: o.slot, puntos: o.precio, bloqueo: o.comprado ? "comprado" : mesas > 0 ? "mesas" : null });
+    return Object.assign({}, o, { id: o.slot, puntos: o.precio, bloqueo: o.comprado ? "comprado" : null });
   });
 }
 // Las mejoras (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces: 15, 30 y 50 tokens; Edgar 10/12) y un espacio más en
@@ -41,16 +40,16 @@ function vmFilaItems(f) {
 // comprar, dicen «Al máximo».
 function vmMejoras() {
   var d = typeof DRP !== "undefined" && DRP.est ? DRP.est : null; if (!d) return [];
-  var mesas = typeof drpMesasAbiertas === "function" ? drpMesasAbiertas() : 0, m = d.mochila, b = d.bolso, out = [];
+  var m = d.mochila, b = d.bolso, out = [];
   if (m) out.push({ id: "mochila", tipo: "mejora", nombre: "Mochila más grande", puntos: m.precio, mas: Number(m.mejora) || 4, lleva: Number(m.mejoras) || 0,
-                    max: Number(m.max_mejoras) || 3, espacios: m.espacios, bloqueo: m.precio == null ? "maximo" : mesas > 0 ? "mesas_mejora" : null });
-  if (b) out.push({ id: "bolso", tipo: "mejora", nombre: "Espacio del bolso", puntos: b.precio, mas: 1, lleva: Number(b.espacios) || 1, max: Number(b.max) || 3,
-                    espacios: b.espacios, bloqueo: b.precio == null ? "bolso_max" : mesas > 0 ? "mesas_mejora" : null });
+                    max: Number(m.max_mejoras) || 3, espacios: m.espacios, bloqueo: m.precio == null ? "maximo" : null });
+  if (b) out.push({ id: "bolso", tipo: "mejora", nombre: "Espacio de potenciador", puntos: b.precio, mas: 1, lleva: Number(b.espacios) || 1, max: Number(b.max) || 3,
+                    espacios: b.espacios, bloqueo: b.precio == null ? "bolso_max" : null });
   // La «Sartén de chef» (Edgar, 9/12): sale 1 de cada 3 días (el mismo para todas); ese día se sube un nivel (−10 % de quemar)
   var c = d.cocina;
   if (c && c.sale) out.push({ id: "cocina", tipo: "mejora", nombre: "Sartén de chef", puntos: c.precio, mas: Number(c.mejora) || 10, lleva: Number(c.nivel) || 0,
                     max: Number(c.max) || 3, quema: Number(c.quema), piso: Number(c.piso),
-                    bloqueo: c.precio == null ? "maximo_cocina" : c.hoy ? "cocina_hoy" : mesas > 0 ? "mesas_mejora" : null });
+                    bloqueo: c.precio == null ? "maximo_cocina" : c.hoy ? "cocina_hoy" : null });
   return out;
 }
 function vmMejoraQue(t) {
@@ -60,7 +59,7 @@ function vmMejoraQue(t) {
     return "Cada nivel baja " + t.mas + " % lo que se quema al cocinar, para siempre. Hoy se te quema el " + t.quema + " %" +
       (t.puntos != null ? "; con este nivel, el " + luego + " %" : "") + ". Llevas " + t.lleva + " de " + t.max + " niveles; sale 1 de cada 3 días.";
   }
-  return "+1 espacio en tu bolso de potenciadores, para siempre. Tu bolso tiene " + t.lleva + " de " + t.max + " espacios.";
+  return "+1 espacio de potenciador, para siempre. Tienes " + t.lleva + " de " + t.max + " espacios.";
 }
 function vmMejoraArte(t) {
   return '<span class="vm-mejora"><img src="assets/drops/mejora-' + esc(t.id) + '.png" alt="" draggable="false" decoding="async"><b>' +
@@ -163,8 +162,8 @@ function vmBloqueoLcd(t) {
   return { recarga: "RECARGANDO · VUELVE EL DÍA 1", hoy: "YA PEDISTE TUS PREMIOS DE HOY · VUELVE MAÑANA", grande: "1 PREMIO GRANDE POR SEMANA · VUELVE EL LUNES",
            nivel: "SE ABRE CON EL NIVEL " + p.n + " DE ESTRELLAS (" + p.estrellas + " ⭐)", agotado: "AGOTADO ESTA SEMANA · VUELVE EL LUNES",
            semana: "YA COMPRASTE " + (r.semana || 3) + " CARTAS ESTA SEMANA · VUELVE EL LUNES", uno_semana: "ES UNA POR SEMANA · VUELVE EL LUNES",
-           activo: "YA LO TIENES EN EL BOLSO", activos: "TU BOLSO ESTÁ LLENO · SACA UN OBJETO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
-           mesas: "TERMINA TUS MESAS Y VUELVE: VA A TU MOCHILA", mesas_mejora: "TERMINA TUS MESAS Y VUELVE",
+           activo: "YA LO TIENES PUESTO", activos: "TUS ESPACIOS DE POTENCIADOR ESTÁN LLENOS · SACA UNO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
+          
            maximo: "TU MOCHILA YA ESTÁ AL MÁXIMO", bolso_max: "TU BOLSO YA TIENE TODOS SUS ESPACIOS",
            maximo_cocina: "TU SARTÉN DE CHEF YA ESTÁ AL MÁXIMO", cocina_hoy: "HOY YA SUBISTE TU SARTÉN · EL PRÓXIMO NIVEL, CUANDO VUELVA A SALIR",
            receta: "SE DESBLOQUEA COCINANDO " + vmFaltaTxt(t).toUpperCase() + " DEL LIBRO",
@@ -177,7 +176,7 @@ function vmFaltaTxt(t) { var n = Number(t && t.falta) || 1; return n === 1 ? "1 
 function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};
   return { recarga: "Recargando", hoy: "Mañana", grande: "1 por semana", nivel: "Nivel " + vmNivelAbre(t).n, agotado: "Agotado",
-           semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: "En el bolso", activos: "Bolso lleno", mesas: "Sin mesas", mesas_mejora: "Sin mesas", maximo: "Al máximo", bolso_max: "Al máximo",
+           semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: "Ya puesto", activos: "Sin espacio", maximo: "Al máximo", bolso_max: "Al máximo",
            maximo_cocina: "Al máximo", cocina_hoy: "Ya subió hoy", receta: (Number(t.falta) || 1) === 1 ? "1 receta" : t.falta + " recetas",
            bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
            tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda" }[t.bloqueo] || "";
@@ -190,14 +189,18 @@ function vmComDura(t) {
   // Sin fecha límite (Parte 3, Edgar 12/12): lo del bolso funciona mientras esté adentro y lo que espera a usarse se queda
   if (["sorpresa", "bandera"].indexOf(e) >= 0) return "Vale hoy.";
   if (["x3_proxima", "ficha_dorada", "carta"].indexOf(e) >= 0) return "Vale para la próxima y no vence: se queda hasta que lo uses.";
-  if (e === "x2_finde") return "Duplica cada sábado y domingo. No vence: funciona mientras esté en tu bolso.";
+  if (e === "x2_finde") return "Duplica cada sábado y domingo. No vence: funciona mientras ocupe su espacio de potenciador.";
   if (e === "doble_media" || e === "mapa") return "Vale para mañana.";
   if (e === "reloj") return "No ocupa lugar.";
   if (e === "cupon") return "Vale para tu próximo premio de la máquina y no vence.";
   if (["fichas3", "regalo", "premio_sorpresa", "insignia", "cambio"].indexOf(e) >= 0) return "Es al momento y no ocupa lugar.";
-  return "No vence: funciona mientras esté en tu bolso.";
+  return "No vence: funciona mientras ocupe su espacio de potenciador.";
 }
-function vmFirma() { return JSON.stringify([vmItems(), vmPuntos(), ((SHIBU.est && SHIBU.est.canjes) || []).length, vmRegalo(), vmComInfo().activos]); }
+// (las recetas del libro van en la firma: cuando llegan, la fila de comida cambia la foto por el dibujo del plato)
+function vmFirma() {
+  return JSON.stringify([vmItems(), vmPuntos(), ((SHIBU.est && SHIBU.est.canjes) || []).length, vmRegalo(), vmComInfo().activos,
+                         typeof DRP !== "undefined" && DRP.est ? (DRP.est.recetas || []).length : 0]);
+}
 // Las cartas que multiplican se juntan, pero una misión nunca vale más de ×3 (Edgar, 1/12; auditoría 30/11, E10)
 var VM_TOPE = "Juntas, una misión vale como máximo ×3.";
 // Lo primero que dice la pantalla: si la máquina se recarga, si ya pidió lo del día o si tiene un premio gratis
@@ -223,13 +226,13 @@ function vmMensajeInicial() {
 // Lo del bolso, debajo de lo que hace cada objeto: cuántos lleva y cuántos compró esta semana (y el tope de las que multiplican)
 function vmBolsoLinea() {
   var c = vmComInfo(), r = c.reglas || {};
-  return c.catalogo ? "Bolso: " + (c.ocupados || 0) + " de " + (c.espacios || 1) + " · esta semana: " + (c.semana || 0) + " de " + (r.semana || 3) + ". " + VM_TOPE : "";
+  return c.catalogo ? "Espacios de potenciador: " + (c.ocupados || 0) + " de " + (c.espacios || 1) + " · esta semana: " + (c.semana || 0) + " de " + (r.semana || 3) + ". " + VM_TOPE : "";
 }
 // Los objetos del día: cuántos caben en el bolso, cuántos se compran por semana y el tope de los que multiplican (E10)
 function vmGloboObjetos() {
   var c = vmComInfo(), r = c.reglas || {};
   if (!c.catalogo || !c.catalogo.length) return;
-  vmGlobo("Hoy te salieron estos " + c.catalogo.length + " potenciadores; mañana salen otros. En tu bolso caben " + (c.espacios || 3) +
+  vmGlobo("Hoy te salieron estos " + c.catalogo.length + " potenciadores; mañana salen otros. Tienes " + shibuS(c.espacios || 3, "espacio de potenciador", "espacios de potenciador") +
     " y puedes comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE);
 }
 // Abrir la tienda es abrir Mi perfil en la expendedora
@@ -452,7 +455,7 @@ function vmRecibo() {
 // Lo que lleva en el bolso (lo que sacó del bolso no cuenta): el objeto y hasta cuándo vale
 function vmReciboBolso(com) {
   var a = (com.activos || []).filter(function (x) { return !x.fuera; });
-  return '<b class="rec-tit">MI BOLSO · ' + (com.ocupados || 0) + " DE " + (com.espacios || 3) + "</b>" + (a.length ? "<ol>" + a.slice(0, 5).map(function (x) {
+  return '<b class="rec-tit">ESPACIOS DE POTENCIADOR · ' + (com.ocupados || 0) + " DE " + (com.espacios || 3) + "</b>" + (a.length ? "<ol>" + a.slice(0, 5).map(function (x) {
     return "<li><span>" + (vmObjPx(x.comodin) ? vmObjIcono(x.comodin, x.icono, "rec-ico") + " " : esc((x.icono || "") + " ")) + esc(x.nombre) + "</span><span>" +
       esc(typeof shibuComCuando === "function" ? shibuComCuando(x) : "") + "</span></li>";
   }).join("") + "</ol>" : "<p>Vacío: compra un potenciador en la máquina.</p>");
@@ -697,11 +700,11 @@ function vmComprarDrop(i, t) {
     });
   }).catch(function (err) { vmFalla(err, huella); });
 }
-// Una mejora (Edgar, 9/12): la base la cobra y agranda la mochila o el bolso para siempre
+// Una mejora (Edgar, 9/12): la base la cobra y agranda la mochila o suma un espacio de potenciador, para siempre
 function vmComprarMejora(i, t) {
   var antes = vmPuntos(), quien = U.id, huella = vmHuella(), mochila = t.id === "mochila", sarten = t.id === "cocina";
   VM.ocupada = true; vmBoton();
-  vmMensaje(sarten ? "MEJORANDO TU SARTÉN…" : mochila ? "AGRANDANDO TU MOCHILA…" : "AGRANDANDO TU BOLSO…");
+  vmMensaje(sarten ? "MEJORANDO TU SARTÉN…" : mochila ? "AGRANDANDO TU MOCHILA…" : "SUMANDO UN ESPACIO DE POTENCIADOR…");
   vmEspera(Promise.resolve().then(function () { return rpc("drp_ampliar", { p_tipo: t.id }); })).then(function (r) {
     vmDeQuien(quien);
     if (SHIBU.est && r && r.puntos != null) { SHIBU.est.puntos = r.puntos; shibuChip(); }
@@ -713,10 +716,11 @@ function vmComprarMejora(i, t) {
     vmDeQuien(quien);
     vmCae(i, t, function () {
       var esp = Number(r.espacios) || 0, txt = sarten ? "Tu Sartén de chef subió al nivel " + (Number(r.nivel) || 1) + ": ahora se te quema el " + r.quema + " %."
-        : (mochila ? "Tu mochila" : "Tu bolso") + (esp ? " ahora tiene " + esp + " espacios." : " es más grande.");
+        : mochila ? "Tu mochila" + (esp ? " ahora tiene " + esp + " espacios." : " es más grande.")
+        : (esp ? "Ahora tienes " + esp + " espacios de potenciador." : "Tienes un espacio de potenciador más.");
       vmSaldo(antes); vmRecibo();
       vmMensaje("¡LISTO! " + txt.toUpperCase().replace(/\.$/, ""), "ok");
-      vmGlobo(sarten ? "¡Sartén de chef nivel " + (Number(r.nivel) || 1) + "! Se te queman menos platos." : mochila ? "¡Mochila más grande! Ahora te caben más cartas." : "¡Bolso más grande! Ahora te cabe un potenciador más.");
+      vmGlobo(sarten ? "¡Sartén de chef nivel " + (Number(r.nivel) || 1) + "! Se te queman menos platos." : mochila ? "¡Mochila más grande! Ahora te caben más cartas." : "¡Un espacio de potenciador más! Ahora puedes tener un potenciador más puesto.");
       VM.aviso = { txt: txt, tipo: "ok", item: t };
       VM.ocupada = false; VM.sel = null; VM.selClave = null; VM.firma = vmFirma(); vmPintaSlots();
       if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();

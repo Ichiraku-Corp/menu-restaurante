@@ -127,7 +127,8 @@ select coalesce((public.pos_cash_summary_core(:s2) -> 'methods' -> 'efectivo_usd
        (select ds.total = (select coalesce(sum(t.subtotal - t.discount + t.delivery), 0) from public.pos_orders o, public.pos_totals(o.id) t
                            -- por día de turno, como las guarda la base (de madrugada el día de calendario no coincide: auditoría A6)
                            where o.status = 'cobrada' and o.closed_at >= public.pos_turno_desde(ds.sale_date) and o.closed_at < public.pos_turno_desde(ds.sale_date + 1))
-          from public.daily_sales ds where ds.sale_date = public.pos_dia_turno(now())) as d2_ventas \gset
+          -- (el día del turno de ese cobro, no el de ahora: entre las 6 y las 9 a. m. el cobro de hace 3 horas es del día anterior)
+          from public.daily_sales ds where ds.sale_date = public.pos_dia_turno((select closed_at from public.pos_orders where id = :o1))) as d2_ventas \gset
 -- Ya cerrada también la caja del turno 2, llega otro cobro sin internet del turno 1: no espera a que abran otra caja
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null

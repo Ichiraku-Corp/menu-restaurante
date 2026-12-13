@@ -53,7 +53,8 @@ var DRP_SVG = {
 function drpSvg(ico) { return '<svg viewBox="0 0 32 32" aria-hidden="true">' + (DRP_SVG[ico] || DRP_SVG.plato) + "</svg>"; }
 // Los ingredientes y la página de receta en pixel art, cada uno con su dibujo (Edgar, 9/12: assets/drops/ing-<id>.png, los
 // dibuja scripts/ingredientes-pixel.py); si llega uno que no tiene dibujo, queda el de antes
-var DRP_PIXEL = ["fideos", "cebollin", "huevo", "maiz", "tocineta", "caldo", "cerdo", "naruto", "caldo-12h", "chashu", "huevo-marinado", "caldo-eterno", "fideos-mano", "cerdo-iberico", "azucar", "fruta", "leche", "te", "relleno-dulce", "masa-taiyaki", "harina-arroz", "matcha", "mora-silvestre", "sakura-eterna", "arroz", "nori", "salsas", "pollo", "verduras", "queso", "empanizado", "camaron", "masa-gyoza", "camaron-tempura", "gyoza-artesanal", "arroz-koshihikari", "pagina"];
+var DRP_PIXEL = ["fideos", "cebollin", "huevo", "maiz", "tocineta", "caldo", "cerdo", "naruto", "caldo-12h", "chashu", "huevo-marinado", "caldo-eterno", "fideos-mano", "cerdo-iberico", "azucar", "fruta", "leche", "te", "relleno-dulce", "masa-taiyaki", "harina-arroz", "matcha", "mora-silvestre", "sakura-eterna", "arroz", "nori", "salsas", "pollo", "verduras", "queso", "empanizado", "camaron", "masa-gyoza", "camaron-tempura", "gyoza-artesanal", "arroz-koshihikari",
+                 "papa", "platano", "cafe", "tapioca", "jamaica", "pagina"];
 // Con neón, dorado o especial, la carta lleva su versión del dibujo (el especial además cambia de color en el CSS)
 function drpPixel(id, acabado) {
   if (DRP_PIXEL.indexOf(id) < 0) return "";
@@ -290,22 +291,16 @@ function drpInfo(e, tab) {
 function drpFirma(tab) {
   return [tab, DRP.at, DRP.err, DRP.filtro, DRP.sel, !!DRP.est, drpMesasAbiertas(), DRP.ocupada].join("|");
 }
-function drpBloqueoHtml(que) {
-  var n = drpMesasAbiertas();
-  return '<div class="drp-bloqueo" role="status"><div class="db-reloj">' + drpSvg("reloj") + "</div><h3>Termina tus mesas y vuelve</h3>" +
-    "<p>" + (n === 1 ? "Te queda 1 mesa abierta." : "Te quedan " + n + " mesas abiertas.") + " " + esc(que || "La mochila, el libro y los juegos se abren sin mesas propias abiertas.") +
-    "</p><p>Lo que suelten tus mesas te llega igual: lo ves al cobrar.</p></div>";
-}
 function drpPanel(tab) {
   var cab = tab === "libro" ? shibuHubCab("Libro de recetas", DRP.est && DRP.est.libro ? DRP.est.libro.paginas + " de " + DRP.est.libro.total +
       " páginas. Solo puedes cocinar lo que está en tu libro." : "Solo puedes cocinar lo que está en tu libro.")
-    : shibuHubCab("Mochila", "Tus cartas. Vende, cocina, abre packs o activa un especial, fuera del servicio.");
+    : shibuHubCab("Mochila", "Tus cartas. Vende, cocina, abre packs o activa un especial.");
   if (!DRP.est) {
     if (DRP.err) return cab + '<div class="hub-vacio"><b>No se pudo abrir tu mochila.</b><span>' + esc(DRP.err) + '</span><button type="button" id="drpReintentar">Reintentar</button></div>';
     return cab + '<div class="hub-cargando" role="status" aria-label="Abriendo tu mochila"><i></i><i></i><i></i></div>';
   }
   if (DRP.est.activo === false) return cab + '<div class="drp-vacio"><b>Los drops están en pausa.</b>Vuelven cuando Gestión los prenda.</div>';
-  if (drpMesasAbiertas() > 0) return cab + drpBloqueoHtml();
+  // (con mesas propias abiertas también se ve y se usa todo: Edgar 13/12; solo los potenciadores puestos no se cambian)
   return cab + (tab === "libro" ? drpLibroHtml() : drpMochilaHtml());
 }
 // Las cartas iguales se juntan en una pila (×4)
@@ -374,12 +369,13 @@ function drpRanurasMas(inf) {
 }
 // El dibujo del potenciador (el mismo pixel art de la expendedora) o, si no tiene, su ícono
 function drpObjIcono(o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.comodin, o.icono) : esc(o.icono || "✨"); }
-// El bolso: los potenciadores que hacen efecto (empieza con 1 espacio; los otros 2 se compran solo en la expendedora)
+// Los espacios de potenciador (antes «bolso», Edgar 13/12): los potenciadores puestos hacen efecto (empieza con 1 espacio; los
+// otros 2 se compran solo en la expendedora)
 function drpObjRanura(o) {
   // (sin fecha límite, Parte 3: «∞» en vez de los días que le quedan)
   var sel = DRP.sel === "obj:" + o.id, dias = o.sin_fin ? "∞" : o.empieza ? "Luego" : (Number(o.dias) || 1) + " d";
   return '<button type="button" class="drp-ranura obj' + (o.fuera ? " fuera" : "") + (sel ? " sel" : "") + '" data-dobj="' + esc(o.id) + '" aria-pressed="' + sel + '" aria-label="' +
-    esc(o.nombre + (o.fuera ? ", fuera del bolso" : "") + ", " + (o.sin_fin ? "no vence" : o.empieza ? "empieza después" : shibuS(Number(o.dias) || 1, "día", "días"))) + '">' +
+    esc(o.nombre + (o.fuera ? ", guardado" : "") + ", " + (o.sin_fin ? "no vence" : o.empieza ? "empieza después" : shibuS(Number(o.dias) || 1, "día", "días"))) + '">' +
     '<span class="dr-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><span class="dr-dias">' + esc(dias) + "</span></button>";
 }
 function drpBolsoHtml() {
@@ -387,12 +383,12 @@ function drpBolsoHtml() {
   var esp = Math.max(Number(b.espacios) || 1, 1), h = "";
   dentro.forEach(function (o) { h += drpObjRanura(o); });
   for (var i = dentro.length; i < esp; i++) {
-    h += '<button type="button" class="drp-ranura obj libre" data-dir="objetos" aria-label="Espacio libre del bolso: pon un potenciador de la expendedora"><span class="dr-mas" aria-hidden="true">+</span></button>';
+    h += '<button type="button" class="drp-ranura obj libre" data-dir="objetos" aria-label="Espacio de potenciador libre: pon uno de la expendedora"><span class="dr-mas" aria-hidden="true">+</span></button>';
   }
   if (fuera.length) h += '<span class="dbo-sep" aria-hidden="true"></span>' + fuera.map(drpObjRanura).join("");
   var sub = dentro.length > esp ? dentro.length + " potenciadores en " + shibuS(esp, "espacio", "espacios") + ": saca uno para que quepan"
-    : dentro.length + " de " + esp + " · solo lo de adentro hace efecto";
-  return '<div class="drp-bo"><div class="dbo-tit"><b>Bolso</b><span>' + esc(sub) + '</span></div><div class="dbo-fila">' + h + "</div></div>";
+    : dentro.length + " de " + esp + " · solo hacen efecto los puestos" + (drpMesasAbiertas() > 0 ? " · con mesas abiertas no se cambian" : "");
+  return '<div class="drp-bo"><div class="dbo-tit"><b>Espacios de potenciador</b><span>' + esc(sub) + '</span></div><div class="dbo-fila">' + h + "</div></div>";
 }
 function drpAccionesHtml(g) {
   var c = g.carta, s = (DRP.est && DRP.est.semana) || {}, b = [], cerrada = !!s.cerrada, ocup = DRP.ocupada ? " disabled" : "";
@@ -428,7 +424,7 @@ function drpQueHace(c) {
   }).map(function (r) { return r.nombre; });
   return en.length ? "Va en " + (en.length === 1 ? "tu receta " : "tus recetas ") + en.join(", ") + "." : "Sirve para cocinar: todavía no va en ninguna receta de tu libro.";
 }
-// Al lado de la grilla: lo de la carta (o el objeto del bolso) que tocó, con sus botones
+// Al lado de la grilla: lo de la carta (o el potenciador) que tocó, con sus botones
 function drpDetalleHtml(g) {
   if (DRP.sel && /^obj:/.test(DRP.sel)) {
     var oid = DRP.sel.slice(4), o = ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === oid; });
@@ -436,11 +432,15 @@ function drpDetalleHtml(g) {
       return '<div class="drp-det obj" aria-live="polite"><span class="dd-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
         '<p class="dd-que">' + esc(o.texto || "") + '</p><p class="dd-cuantas">' +
         // Sin fecha límite (Parte 3, Edgar 12/12): no vence; afuera espera sin gastarse
-        (o.sin_fin ? (o.fuera ? "Fuera del bolso: no hace efecto; vuelve a funcionar cuando lo pongas. No vence." : "No vence: funciona mientras esté en el bolso.")
-          : (o.fuera ? "Fuera del bolso: no hace efecto, pero sus días siguen contando. " : "") +
-            (o.empieza ? "Empieza después." : Number(o.dias) === 1 ? "Le queda 1 día." : "Le quedan " + (Number(o.dias) || 1) + " días.")) + "</p></div>" +
-        (o.movible ? '<span class="drp-acciones"><button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' + (DRP.ocupada ? " disabled" : "") +
-          "><b>" + (o.fuera ? "Poner en el bolso" : "Sacar del bolso") + "</b></button></span>" : "") + "</div>";
+        (o.sin_fin ? (o.fuera ? "Guardado: no hace efecto; vuelve a funcionar cuando lo pongas en su espacio. No vence." : "No vence: funciona mientras ocupe su espacio.")
+          : (o.fuera ? "Guardado: no hace efecto, pero sus días siguen contando. " : "") +
+            (o.empieza ? "Empieza después." : Number(o.dias) === 1 ? "Le queda 1 día." : "Le quedan " + (Number(o.dias) || 1) + " días.")) + "</p>" +
+        // (con mesas propias abiertas lo puesto no se cambia: Edgar 13/12)
+        (o.movible && drpMesasAbiertas() > 0 ? '<p class="dd-mesas">Con mesas abiertas no se ponen ni se sacan potenciadores: termina tus mesas para cambiarlo.</p>' : "") +
+        "</div>" +
+        (o.movible ? '<span class="drp-acciones"><button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' +
+          (DRP.ocupada || drpMesasAbiertas() > 0 ? " disabled" : "") +
+          "><b>" + (o.fuera ? "Poner en su espacio" : "Sacar de su espacio") + "</b></button></span>" : "") + "</div>";
     }
   }
   if (!g) return '<div class="drp-det vacio"><p><b>Toca un espacio</b> para ver qué es la carta y venderla, abrirla, pegarla en tu libro o activarla.</p></div>';
@@ -497,13 +497,19 @@ function drpRecetaEstado(r, cu) {
   return { filas: filas, ok: ok };
 }
 // El Libro de recetas es un recetario de verdad, en pixel art (Edgar, 9/12: «el libro no parece un libro»): el libro
-// abierto está dibujado (assets/drops/libro.png, 190 × 120, agrandado sin suavizar) y el texto va encima. Las páginas 1 y 2
-// son el índice; después, dos páginas por receta: a la izquierda el plato, a la derecha lo que lleva. Las hojas se pasan
-// con las esquinas de abajo (o deslizando, o con las flechas del teclado) y se dan vuelta como una hoja de verdad; la cinta
-// «Índice» vuelve al principio. El buscador encuentra por nombre o ingrediente, solo entre las recetas que ya tiene.
-// Los 16 platos del libro, cada uno con su dibujo en pixel art (assets/drops/plato-<id>.png y su versión dorada)
+// abierto está dibujado (assets/drops/libro.png, 190 × 120, agrandado sin suavizar) y el texto va encima. Las primeras
+// páginas son el índice (con más de 16 recetas, el índice ocupa más de una hoja); después, dos páginas por receta: a la
+// izquierda el plato, a la derecha lo que lleva. Las hojas se pasan con las esquinas de abajo (o deslizando, o con las
+// flechas del teclado) y se dan vuelta como una hoja de verdad; la cinta «Índice» vuelve al principio. El buscador
+// encuentra por nombre o ingrediente, solo entre las recetas que ya tiene.
+// Los platos del libro, cada uno con su dibujo en pixel art (assets/drops/plato-<id>.png y su versión dorada): los 16
+// genéricos y, desde la Parte 6 (Edgar, 13/12), los 31 platos del menú, que también se ven en la fila de comida de la máquina
 var DRP_PLATOS_PX = ["ramen-shoyu", "ramen-miso", "yakisoba", "onigiri", "maki-roll", "oyakodon", "katsudon", "gyozas", "karaage", "ebi-tempura",
-                     "okonomiyaki", "taiyaki", "dango", "mochi-fresa", "matcha-latte", "purin"];
+                     "okonomiyaki", "taiyaki", "dango", "mochi-fresa", "matcha-latte", "purin",
+                     "ramen-hokage", "ramen-tonkotsu", "ramen-kakashi", "ramen-kisame", "ramen-chilly", "ramen-teuchi", "ramen-sanji", "ramen-luffy", "ramen-rengoku",
+                     "pollo-saiyan", "pollo-kobayashi", "pollo-kyojuro", "imo-mochi", "asuka-corn-dog", "amaterasu", "kyubi", "tteokbokki",
+                     "gompachiroll", "all-blue-roll", "roll-agatsuma", "tokyo-tiramisu", "fruit-sandu", "dorayaki", "japan-cake", "mochi",
+                     "limonada-rosa", "jugo-natural", "bubble-tea", "milk-tea", "te-verde", "jugo-sakura"];
 // La llamita de «Se quema» (pixel art, en el color del texto)
 var DRP_LLAMA = '<svg class="db-llama" viewBox="0 0 8 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M4 0h1v1h1v2h1v1h1v4H7v1H6v1H2V9H1V8H0V5h1V4h1v1h1V2h1z"/></svg>';
 function drpNorm(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
@@ -513,6 +519,12 @@ function drpPlatoImg(r, cls, acabado) {
     return '<img class="' + (cls || "db-plato-px") + '" src="assets/drops/plato-' + esc(r.id) + (acabado === "dorado" ? "-dorado" : "") + '.png" alt="" draggable="false" decoding="async">';
   }
   return drpFotoPlato(r && r.dish_id) || drpSvg("plato");
+}
+// El dibujo de un plato del menú (por su dish_id) si una receta del libro es ese plato y tiene dibujo; si no, "".
+// Lo usa la fila de comida de la máquina (shibuFoto): sin drops (o antes de que lleguen), queda la foto del menú
+function drpPlatoPx(dishId) {
+  var r = dishId ? ((DRP.est && DRP.est.recetas) || []).find(function (x) { return x.dish_id === dishId && DRP_PLATOS_PX.indexOf(x.id) >= 0; }) : null;
+  return r ? '<img class="px-plato" src="assets/drops/plato-' + esc(r.id) + '.png" alt="" draggable="false" decoding="async">' : "";
 }
 function drpLibroLista() {
   var rs = (DRP.est && DRP.est.recetas) || [], q = drpNorm(DRP.libroQ || "").trim(), out = [];
@@ -524,25 +536,46 @@ function drpLibroLista() {
   });
   return out;
 }
-// Las dos páginas del índice: el título, cuántas tiene y la lista con su número de página
-function drpLibroIndiceHojas() {
-  var rs = (DRP.est && DRP.est.recetas) || [], lista = drpLibroLista(), tiene = rs.filter(function (r) { return r.tiene; }).length;
-  var mitad = Math.min(rs.length, Math.max(4, Math.ceil(rs.length / 2) - 1));
-  var fila = function (r, i) {
-    return '<li><button type="button" data-dlibro="i:' + i + '" class="' + (r.tiene ? "" : "falta") + (lista.indexOf(i) < 0 ? " fuera" : "") + '">' +
-      '<span class="db-i-nom">' + (r.tiene ? esc(r.nombre) : "???") + '</span><span class="db-i-pag">' + (2 * i + 3) + "</span></button></li>";
-  };
-  return ['<section class="db-hoja izq db-ind" aria-label="Página 1: índice"><h3 class="db-tit">Recetario</h3>' +
-      '<p class="db-cuenta">' + tiene + " de " + rs.length + " recetas</p><ol>" + rs.slice(0, mitad).map(function (r, k) { return fila(r, k); }).join("") + "</ol>" +
-      '<span class="db-num">1</span></section>',
-    '<section class="db-hoja der db-ind" aria-label="Página 2: índice"><ol>' + rs.slice(mitad).map(function (r, k) { return fila(r, k + mitad); }).join("") + "</ol>" +
-      '<span class="db-num">2</span></section>'];
+// Cuántas hojas (de dos páginas) ocupa el índice: la página 1 lleva el título, la cuenta y 7 recetas; las demás, 9.
+// Hasta 16 recetas cabe en una hoja, como antes; con más sigue en la hoja siguiente (Parte 6: 47 recetas, 3 hojas)
+function drpLibroK() {
+  var n = ((DRP.est && DRP.est.recetas) || []).length;
+  return n <= 16 ? 1 : 1 + Math.ceil((n - 16) / 18);
 }
-// Las dos páginas de una receta (i ≥ 0) o del índice (i = -1)
+// El orden de las hojas al pasarlas: las del índice (-1, -2… -K) y después las recetas (0, 1, 2…)
+function drpLibroPos(i) { return i < 0 ? -i - 1 : drpLibroK() + i; }
+// Dónde termina cada página del índice: las recetas de la página p son las de corte[p - 1] a corte[p]
+function drpLibroCortes() {
+  var n = ((DRP.est && DRP.est.recetas) || []).length, K = drpLibroK(), c = [0];
+  if (K === 1) return [0, Math.min(n, Math.max(4, Math.ceil(n / 2) - 1)), n];
+  for (var p = 1; p <= 2 * K; p++) c.push(Math.min(n, 7 + 9 * (p - 1)));
+  return c;
+}
+// En qué hoja del índice está la receta k (-1, -2…)
+function drpLibroHojaDe(k) {
+  var c = drpLibroCortes();
+  for (var p = 1; p < c.length; p++) if (k < c[p]) return -Math.ceil(p / 2);
+  return -1;
+}
+// Las dos páginas de una hoja del índice (i = -1, -2…): en la primera, el título y cuántas tiene; la lista con su número de página
+function drpLibroIndiceHojas(i) {
+  var rs = (DRP.est && DRP.est.recetas) || [], lista = drpLibroLista(), tiene = rs.filter(function (r) { return r.tiene; }).length;
+  var K = drpLibroK(), j = Math.min(K, Math.max(1, -(i || -1))), c = drpLibroCortes(), a = 2 * j - 1, b = 2 * j;
+  var fila = function (r, k) {
+    return '<li><button type="button" data-dlibro="i:' + k + '" class="' + (r.tiene ? "" : "falta") + (lista.indexOf(k) < 0 ? " fuera" : "") + '">' +
+      '<span class="db-i-nom">' + (r.tiene ? esc(r.nombre) : "???") + '</span><span class="db-i-pag">' + (2 * K + 2 * k + 1) + "</span></button></li>";
+  };
+  var filas = function (p) { return rs.slice(c[p - 1], c[p]).map(function (r, k) { return fila(r, k + c[p - 1]); }).join(""); };
+  return ['<section class="db-hoja izq db-ind" aria-label="Página ' + a + ': índice">' +
+      (a === 1 ? '<h3 class="db-tit">Recetario</h3><p class="db-cuenta">' + tiene + " de " + rs.length + " recetas</p>" : "") +
+      "<ol>" + filas(a) + '</ol><span class="db-num">' + a + "</span></section>",
+    '<section class="db-hoja der db-ind" aria-label="Página ' + b + ': índice"><ol>' + filas(b) + '</ol><span class="db-num">' + b + "</span></section>"];
+}
+// Las dos páginas de una receta (i ≥ 0) o de una hoja del índice (i = -1, -2…)
 function drpLibroHojas(i) {
   var rs = (DRP.est && DRP.est.recetas) || [];
-  if (i < 0 || !rs.length) return drpLibroIndiceHojas();
-  var r = rs[Math.min(rs.length - 1, i)], n1 = 2 * i + 3, n2 = 2 * i + 4;
+  if (i < 0 || !rs.length) return drpLibroIndiceHojas(i < 0 ? i : -1);
+  var r = rs[Math.min(rs.length - 1, i)], n1 = 2 * drpLibroK() + 2 * i + 1, n2 = n1 + 1;
   if (!r.tiene) {
     return ['<section class="db-hoja izq falta" aria-label="Página ' + n1 + ': por descubrir"><div class="db-misterio" aria-hidden="true">?</div><h3>???</h3>' +
         '<p class="db-vale">Página por descubrir</p><span class="db-num">' + n1 + "</span></section>",
@@ -552,7 +585,7 @@ function drpLibroHojas(i) {
   var est = drpRecetaEstado(r, drpCuenta()), faltan = est.filas.reduce(function (t, f) { return t + f.falta; }, 0);
   // Cuánto se quema hoy (Edgar, 9/12) y, si todavía no le salió nunca, qué objetos de la máquina desbloquea al salirle
   var co = DRP.est.cocina, ob = DRP.est.objetos, prox = ob && ob.activo && !r.cocinadas ? (ob.proximos || []) : [];
-  var quema = co ? '<p class="db-quema" title="Baja con la Sartén de chef (en la máquina) y con el Gato de la suerte o el Olfato de chef en tu bolso">' +
+  var quema = co ? '<p class="db-quema" title="Baja con la Sartén de chef (en la máquina) y con el Gato de la suerte o el Olfato de chef puestos en tus espacios de potenciador">' +
       DRP_LLAMA + "Se quema el " + (Number(co.quema) || 0) + " %</p>" : "";
   var desb = prox.length ? '<p class="db-desb">' + prox.map(function (o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.id, o.icono, "db-obj") : ""; }).join("") +
       "<span>Si te sale, desbloquea " + esc(prox.map(function (o) { return o.nombre; }).join(" y ")) + "</span></p>" : "";
@@ -561,24 +594,28 @@ function drpLibroHojas(i) {
       (r.cocinadas || r.quemadas ? '<p class="db-veces">' + (r.cocinadas ? "Cocinado " + shibuS(r.cocinadas, "vez", "veces") : "") +
         (r.quemadas ? (r.cocinadas ? " · " : "") + shibuS(r.quemadas, "quemado", "quemados") : "") + "</p>" : "") + quema + desb +
       '<span class="db-num">' + n1 + "</span></section>",
-    '<section class="db-hoja der" aria-label="Página ' + n2 + ': lo que lleva"><h4>Lo que lleva</h4><ul>' + est.filas.map(function (f) {
+    // (con 5 o más ingredientes, las filas se achican para que los botones quepan en la hoja: Parte 6, el Hokage lleva 6)
+    '<section class="db-hoja der' + (est.filas.length >= 6 ? " n6" : est.filas.length === 5 ? " n5" : "") + '" aria-label="Página ' + n2 + ': lo que lleva"><h4>Lo que lleva</h4><ul>' + est.filas.map(function (f) {
       return "<li>" + (drpPixel(f.x.item) ? drpPixel(f.x.item).replace('class="dc-px"', 'class="db-ing"') : '<span class="db-ing"></span>') +
         '<span class="db-nom">' + esc(f.x.nombre) + (f.n > 1 ? " ×" + f.n : "") + "</span>" +
         (f.falta > 0 ? '<span class="no">Falta' + (f.falta > 1 ? " " + f.falta : "") + "</span>" : f.neon > 0 ? '<span class="neon">Neón</span>' : '<span class="ok">✓</span>') + "</li>";
     }).join("") + "</ul>" +
     '<div class="dl-bot"><button type="button" data-dcocinar="' + esc(r.id) + '"' + (est.ok && !DRP.ocupada ? "" : " disabled") + ">" + (est.ok ? "Cocinar" : "Faltan " + faltan) + "</button>" +
-      '<button type="button" class="olfato" data-dmarcar="' + esc(r.id) + '" aria-pressed="' + !!r.marcada + '">' + (r.marcada ? "Marcada para el Olfato" : "Marcar para el Olfato") + "</button></div>" +
+      // (en la tablet chica dice solo «Olfato», para que los dos botones vayan en una línea)
+      '<button type="button" class="olfato" data-dmarcar="' + esc(r.id) + '" aria-pressed="' + !!r.marcada + '"><span class="db-largo">' + (r.marcada ? "Marcada para el" : "Marcar para el") +
+        "</span>Olfato</button></div>" +
     '<span class="db-num">' + n2 + "</span></section>"];
 }
-// Adónde llevan las esquinas: el índice es la primera hoja; después, las recetas (solo las del buscador, si busca)
+// Adónde llevan las esquinas: primero las hojas del índice; después, las recetas (solo las del buscador, si busca)
 function drpLibroVecinas() {
-  var lista = drpLibroLista(), i = DRP.libroI == null ? -1 : DRP.libroI;
+  var lista = drpLibroLista(), i = DRP.libroI == null ? -1 : DRP.libroI, K = drpLibroK();
+  if (i < 0) return { prev: i < -1 ? i + 1 : null, next: i > -K ? i - 1 : (lista.length ? lista[0] : null) };
   var ant = lista.filter(function (k) { return k < i; }).pop(), sig = lista.filter(function (k) { return k > i; })[0];
-  return { prev: i < 0 ? null : (ant == null ? -1 : ant), next: sig == null ? null : sig };
+  return { prev: ant == null ? -K : ant, next: sig == null ? null : sig };
 }
 function drpLibroHtml() {
   var rs = DRP.est.recetas || [], olfato = !!(DRP.est.efectos && DRP.est.efectos.olfato);
-  if (DRP.libroI == null || DRP.libroI >= rs.length) DRP.libroI = -1;   // el libro abre en el índice
+  if (DRP.libroI == null || DRP.libroI >= rs.length || DRP.libroI < -drpLibroK()) DRP.libroI = -1;   // el libro abre en el índice
   var lista = drpLibroLista(), q = DRP.libroQ || "", v = drpLibroVecinas(), h = drpLibroHojas(DRP.libroI);
   return '<div class="drp-book">' +
     '<div class="db-barra"><label class="db-buscar"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>' +
@@ -591,7 +628,7 @@ function drpLibroHtml() {
       '<button type="button" class="db-esq der" data-dlibro="next" aria-label="Página siguiente"' + (v.next == null ? " disabled" : "") + ">›</button></div>" +
     "</div>" +
     '<p class="hub-nota">El plato vale 1,5 veces lo que valen sus cartas. Un ingrediente raro o legendario sirve en lugar del normal y sube el valor; con uno dorado, el plato vale el triple; el neón tapa cualquier ingrediente. ' +
-    (olfato ? "Tu Olfato de chef está activo: los ingredientes de la receta marcada salen más." : "Con el Olfato de chef en el bolso, los ingredientes de la receta marcada salen más.") + "</p>";
+    (olfato ? "Tu Olfato de chef está activo: los ingredientes de la receta marcada salen más." : "Con el Olfato de chef puesto en un espacio de potenciador, los ingredientes de la receta marcada salen más.") + "</p>";
 }
 // Pasar la hoja: «prev», «next», «indice» o «i:<n>» (desde el índice)
 function drpLibroIr(que) {
@@ -602,7 +639,7 @@ function drpLibroIr(que) {
   else nuevo = Number(String(que).replace("i:", ""));
   if (nuevo == null || !isFinite(nuevo) || nuevo === actual) return;
   DRP.libroI = nuevo;
-  drpLibroPinta(nuevo > actual ? "der" : "izq");
+  drpLibroPinta(drpLibroPos(nuevo) > drpLibroPos(actual) ? "der" : "izq");
 }
 // La hoja que se da vuelta: hacia adelante, la de la derecha se levanta y cae a la izquierda (al revés para volver).
 // Mientras gira, debajo ya está la página nueva del otro lado; al final se pinta todo de nuevo.
@@ -635,6 +672,8 @@ document.addEventListener("input", function (ev) {
   var lista = drpLibroLista(), res = document.getElementById("drpLibroRes");
   if (res) res.textContent = DRP.libroQ ? (lista.length ? shibuS(lista.length, "receta", "recetas") : "Ninguna receta tuya con «" + DRP.libroQ + "»") : "";
   if (lista.length && DRP.libroI >= 0 && lista.indexOf(DRP.libroI) < 0) DRP.libroI = lista[0];
+  // En el índice: si en esta hoja no hay ninguna de las que encontró, va a la hoja de la primera
+  else if (lista.length && DRP.libroQ && DRP.libroI < 0 && !lista.some(function (k) { return drpLibroHojaDe(k) === DRP.libroI; })) DRP.libroI = drpLibroHojaDe(lista[0]);
   drpLibroPinta("");
 });
 document.addEventListener("keydown", function (ev) {
@@ -976,15 +1015,8 @@ function drpListaAbre(orderId) {
     drpDlg("Botín de la mesa", l.activo === false ? "Los drops están en pausa." : "", cuerpo, [{ txt: "Cerrar" }]);
   }).catch(function (err) { if (!(err && err.otraMaid)) drpDlg("No se pudo ver el botín", errMsg(err), "", [{ txt: "Cerrar" }]); });
 }
-// Los juegos también esperan a que termine sus mesas
-function drpJuegosBloqueados() {
-  if (!drpActivo() && !(SHIBU.est && SHIBU.est.sin_mesas)) return false;
-  var n = drpMesasAbiertas();
-  if (n <= 0) return false;
-  drpDlg("Termina tus mesas y vuelve", (n === 1 ? "Te queda 1 mesa abierta." : "Te quedan " + n + " mesas abiertas.") + " Los juegos se abren sin mesas propias abiertas.",
-    '<div class="drp-bloqueo"><div class="db-reloj">' + drpSvg("reloj") + "</div></div>", [{ txt: "Entendido", si: true }]);
-  return true;
-}
+// Los juegos ya no esperan a que termine sus mesas (Edgar 13/12): se juega también con mesas propias abiertas
+function drpJuegosBloqueados() { return false; }
 
 // ---- La bandeja de la expendedora: sus cartas abajo, para venderlas ahí mismo (con el botón o arrastrándolas a la máquina)
 function drpBandejaHtml() {
@@ -997,7 +1029,6 @@ function drpBandejaHtml() {
   var cab = '<div class="drp-bandeja-cab"><b>Vender cartas</b><span>' + (s.cerrada ? "Semana cerrada: se vende otra vez el lunes" :
     "Toca una carta y «Vender», o arrástrala a la máquina · vendiste " + drpValor(s.tercios || 0).replace(/ tokens?$/, "") + " de " + tokTxt(Math.round((s.tope || 45) / 3)) + " esta semana") + "</span>" +
     '<button type="button" class="drp-bandeja-x" id="drpBandejaX">Cerrar</button></div>';
-  if (drpMesasAbiertas() > 0) return '<div class="drp-bandeja" id="drpBandeja">' + cab + drpBloqueoHtml("Para vender cartas, termina tus mesas.") + "</div>";
   return '<div class="drp-bandeja" id="drpBandeja">' + cab + (gs.length ? '<div class="drp-cartas" id="drpBandejaCartas">' + gs.map(function (g) {
     var sel = DRP.sel === g.clave;
     return drpCarta(g.carta, { n: g.ids.length, sel: sel, boton: true, clave: g.clave,

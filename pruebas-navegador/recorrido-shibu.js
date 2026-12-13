@@ -302,14 +302,14 @@ ok(await p.evaluate(()=>{const t=document.querySelector('#vmSlots [data-fila="ob
     return t.top>=v.top-1&&t.bottom<=v.bottom+1;})   // el vidrio bajó hasta la fila de los potenciadores
   &&/C · Potenciadores/.test(await p.textContent('#vmSlots [data-fila="objetos"]'))
   &&await p.locator("#vmSlots .vm-slot.com").count()===3&&/🔒 Nivel 3/.test(await p.textContent('#vmSlots .vm-slot[data-i="7"] .vm-bloq'))
-  &&/MI BOLSO/.test(await p.textContent("#vmRecibo")),
-  "el atajo abre la máquina en la fila de los potenciadores: sus 3 del día (el de nivel 3 con candado) y «Mi bolso» en el recibo");
+  &&/ESPACIOS DE POTENCIADOR/.test(await p.textContent("#vmRecibo")),
+  "el atajo abre la máquina en la fila de los potenciadores: sus 3 del día (el de nivel 3 con candado) y sus espacios de potenciador en el recibo");
 await p.waitForFunction(()=>/máximo ×3\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
-ok(/Hoy te salieron estos 3 potenciadores; mañana salen otros\. En tu bolso caben 3 y puedes comprar 3 por semana \(llevas 0\)\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo")),
-  "Shibu explica los potenciadores del día y las reglas del bolso");
+ok(/Hoy te salieron estos 3 potenciadores; mañana salen otros\. Tienes 3 espacios de potenciador y puedes comprar 3 por semana \(llevas 0\)\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo")),
+  "Shibu explica los potenciadores del día y las reglas de los espacios de potenciador");
 await p.click('#vmSlots .vm-slot[data-i="6"]');await p.waitForTimeout(250);
 ok(/C1 · TAZA DE SHIBU · 3 TOKENS/.test(await p.textContent("#vmMsg"))&&await p.isEnabled("#vmComprar")&&await p.isHidden("#vmElige"),"al elegir la Taza la pantalla dice su precio y el botón se prende");
-ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&/No vence: funciona mientras esté en tu bolso\./.test(await p.textContent("#vmInfo"))
+ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&/No vence: funciona mientras ocupe su espacio de potenciador\./.test(await p.textContent("#vmInfo"))
   &&/MANTÉN\s*para comprar/.test(await p.textContent("#vmPop"))&&await p.isVisible("#vmInfo"),
   "al tocar la carta, su globo explica qué hace y cuánto dura, con el botón MANTÉN para comprarla");
 ok(await p.evaluate(()=>{const c=document.querySelector('#vmSlots .vm-slot[data-i="6"]'),a=c.querySelector(".vm-prod .vm-obj");

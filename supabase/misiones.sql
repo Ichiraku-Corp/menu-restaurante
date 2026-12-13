@@ -71,7 +71,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Sus comandas abiertas (las que abrió y todavía no se cobran). Con «sin_mesas» en los ajustes (sí, si no se dice), los
--- juegos, la mochila, el libro, los packs y el bolso se abren solo sin comandas propias abiertas (drops, Edgar 9/12).
+-- potenciadores puestos no se cambian mientras tenga comandas propias abiertas; lo demás (juegos, mochila, libro, packs y
+-- máquina) se usa igual (Edgar 13/12; del 9/12 al 13/12 todo eso esperaba a que las terminara).
 create or replace function public.mis_mesas_abiertas(p_emp bigint) returns int
 language sql stable security definer set search_path = public as $$
   select count(*)::int from public.pos_orders o where o.opened_by = p_emp and o.status = 'abierta' $$;
@@ -325,7 +326,7 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
   (2,  'Taza de Shibu', 'Duplica los tokens de tus misiones de hoy', '☕', 'x2_hoy', 0, 21, 1, 12),
   (3,  'Campana de cocina', 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro potenciador que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
   (4,  'Delantal estrella', 'Duplica los tokens de tu misión difícil', '⭐', 'x2_dificil', 1, 11, 5, 14),
-  (5,  'Abanico de fin de semana', 'Duplica los tokens de tus misiones el sábado y el domingo (ocupa su espacio del bolso desde que lo compras)', '🎐', 'x2_finde', 2, 16, null, 15),
+  (5,  'Abanico de fin de semana', 'Duplica los tokens de tus misiones el sábado y el domingo (ocupa su espacio de potenciador desde que lo compras)', '🎐', 'x2_finde', 2, 16, null, 15),
   (6,  'Coletero rosa', '+1 token por cada misión que cumplas', '🎀', 'mas1_mision', 0, 14, 3, 16),
   (31, 'Reloj de la hora feliz', 'De 3 a 5 p. m., cada mesa tuya de Ref 25 o más que se cobre en esa hora te da +1 token (máximo 3 al día)', '🕒', 'hora_feliz', 0, 12, 3, 17),
   (7,  'Libreta de pedidos', 'Una misión fácil más cada día (1 token)', '🗒️', 'extra_facil', 1, 5, 3, 21),
@@ -2009,7 +2010,7 @@ begin
   if b = 'semana' then raise exception 'Ya compraste % potenciadores esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Este potenciador es uno por semana: vuelve el lunes'; end if;
   if b = 'activo' then raise exception 'Ya tienes este potenciador activo'; end if;
-  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un potenciador para hacerle lugar', public.com_espacios_de(p_emp); end if;
+  if b = 'activos' then raise exception 'Tus espacios de potenciador están llenos (tienes %): saca un potenciador para hacerle lugar', public.com_espacios_de(p_emp); end if;
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
@@ -2072,11 +2073,11 @@ begin
   elsif k.efecto in ('doble_media', 'mapa') then
     msg := 'Vale para mañana';
   elsif k.efecto = 'x2_finde' then
-    msg := 'No vence: duplica tus misiones cada sábado y domingo mientras esté en tu bolso';
+    msg := 'No vence: duplica tus misiones cada sábado y domingo mientras ocupe su espacio de potenciador';
   elsif k.efecto = 'bandera' then
     msg := 'Si hoy el local pasa la meta por 10 %, todas ganan +1';
   elsif v_hasta = public.com_sin_fin() then
-    msg := case when public.com_ocupa(k.efecto) then 'No vence: funciona mientras esté en tu bolso' else 'No vence: se queda hasta que lo uses' end;
+    msg := case when public.com_ocupa(k.efecto) then 'No vence: funciona mientras ocupe su espacio de potenciador' else 'No vence: se queda hasta que lo uses' end;
   else
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;
@@ -2135,11 +2136,7 @@ declare aj jsonb := public.mis_ajustes();
 begin
   if not public.mis_juega(p_emp) then raise exception 'Los juegos son para las meseras y cajeras'; end if;
   if not coalesce((aj ->> 'juegos')::boolean, true) then raise exception 'Los juegos están apagados por hoy'; end if;
-  -- Solo sin mesas propias abiertas (drops, Edgar 9/12): el 44 % de las jugadas pasaba con una mesa abierta
-  if public.mis_sin_mesas() and public.mis_mesas_abiertas(p_emp) > 0 then
-    raise exception 'Termina tus mesas y vuelve: te % % abierta%', case when public.mis_mesas_abiertas(p_emp) = 1 then 'queda' else 'quedan' end,
-      public.mis_mesas_abiertas(p_emp), case when public.mis_mesas_abiertas(p_emp) = 1 then '' else 's' end;
-  end if;
+  -- (con mesas propias abiertas también se juega: Edgar 13/12)
   perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);   -- dos jugadas a la vez no gastan el mismo punto
   if public.mis_saldo(p_emp) < 1 then raise exception 'No tienes tokens para jugar: cada jugada cuesta 1 token y las misiones te dan más'; end if;
   insert into public.mis_puntos (employee_id, delta, motivo) values (p_emp, -1, 'jugada:' || p_juego);

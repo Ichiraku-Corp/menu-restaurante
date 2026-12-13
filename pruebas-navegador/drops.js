@@ -10,7 +10,10 @@
 //     última (la más rara) espera brillando a que la toquen
 //  d4 el libro (un recetario en pixel art): abre en el índice; las páginas que tiene (con lo que falta, el neón que tapa) y
 //     las que no («???»); las esquinas pasan la hoja y la cinta vuelve al índice; cocinar: «¡Aprendiste el Matcha latte!»
-//  d5 la expendedora de 5 filas (A comida, B potenciadores, C ingredientes, D packs, E mejoras) con 3 cada una; comprar un
+//  d4c con los platos del menú (Parte 6) el libro tiene 47 recetas: el índice en 3 hojas, las recetas desde la página 7 y
+//     el buscador va a la hoja de lo que encontró
+//  d5 la expendedora de 5 filas (A comida, B potenciadores, C ingredientes, D packs, E mejoras) con 3 cada una; en la fila
+//     de comida, el plato con receta en el libro sale con su dibujo en pixel art (Parte 6); comprar un
 //     pack (se mantiene el botón) llama a drp_comprar; en la fila de las mejoras la Mochila más grande se compra
 //     (drp_ampliar); abajo la bandeja: vender con el botón o arrastrando la carta a la máquina
 //  d5b «Cambiar» (Parte 5; Edgar, 13/12: 5 tokens, sin límite): el botón en el letrero con el precio que manda la base, pide
@@ -18,7 +21,8 @@
 //  d6b si la mochila está llena, el aviso dice qué se perdió
 //  d6 el aviso del drop al cobrar: arriba, dice la mesa, no tapa ningún toque, se va solo en unos 3 segundos y se marca avisado;
 //     el legendario sale morado
-//  d7 con una mesa propia abierta: «Termina tus mesas y vuelve» en la mochila y al jugar una ficha de póker
+//  d7 con una mesa propia abierta (Edgar, 13/12): la mochila se ve y se usa igual y las fichas se juegan; solo los
+//     potenciadores puestos no se ponen ni se sacan («Sacar de su espacio» apagado, con su explicación)
 //  d8 la lista de la mesa desde el ticket («🎁 Drops»)
 //  y sin errores de JavaScript. Saca las capturas para la aprobación (CAPTURAS=carpeta).
 // Uso: node pruebas-navegador/drops.js (puerto 8964; RAIZ=otra/carpeta prueba otra copia)
@@ -79,12 +83,14 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     .forEach(function (x, i) { D.cartas.push(carta(x[0], x[1], i >= 16 && i <= 18 ? { visto: false } : null)); });
   D.cartas.push(carta('plato-ramen-shoyu', '', { rareza: 'leg', datos: { rareza: 'leg' } }));
   function quien(a) { var e = S.staff.find(function (x) { return x.id === a.p_emp; }); if (!e || e.pin !== a.p_pin) throw { message: 'PIN incorrecto. Vuelve a entrar.' }; return e; }
-  function libre() { if (D.mesas > 0) throw { message: 'Termina tus mesas y vuelve: te queda 1 abierta' }; }
+  // (Edgar 13/12: con mesas propias abiertas solo no se cambian los potenciadores puestos)
+  function libre() { if (D.mesas > 0) throw { message: 'Con mesas abiertas no se cambian los potenciadores puestos: te queda 1 abierta' }; }
   // Los platos del libro son comida japonesa en pixel art, no un calco de los platos del local (Edgar, 9/12)
   var REC = [['matcha-latte', 'Matcha latte', null, [['te', 1], ['leche', 1], ['azucar', 1]], 2], ['onigiri', 'Onigiri', null, [['arroz', 1], ['nori', 1], ['salsas', 1]], 2],
-             ['taiyaki', 'Taiyaki', null, [['masa-taiyaki', 1], ['relleno-dulce', 1]], 3], ['gyozas', 'Gyozas', null, [['masa-gyoza', 1], ['cerdo', 1], ['verduras', 1]], 3],
+             ['taiyaki', 'Taiyaki', 24, [['masa-taiyaki', 1], ['relleno-dulce', 1]], 3], ['gyozas', 'Gyozas', null, [['masa-gyoza', 1], ['cerdo', 1], ['verduras', 1]], 3],
              ['ramen-shoyu', 'Ramen shoyu', null, [['fideos', 1], ['caldo', 1], ['cerdo', 1], ['naruto', 1], ['cebollin', 1]], 5],
              ['okonomiyaki', 'Okonomiyaki', null, [['empanizado', 1], ['verduras', 1], ['tocineta', 1], ['huevo', 1], ['salsas', 1]], 4]];
+  window.__REC = REC;   // (la prueba d4c le agrega 41 recetas un rato)
   var NOM = { 'relleno-dulce': 'Relleno dulce', 'masa-gyoza': 'Masa de gyoza', pollo: 'Pollo', queso: 'Queso', tocineta: 'Tocineta', arroz: 'Arroz', nori: 'Nori',
               salsas: 'Salsas', verduras: 'Verduras' };
   R.mis_estado = function (a) { var e = misEstado(a);
@@ -128,22 +134,22 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       libro: { paginas: D.libro.length, total: 6 } }; };
   R.drp_visto = function (a) { quien(a); if (a.p_aviso) D.avisado = D.avisado.concat(a.p_ids); else { D.visto = D.visto.concat(a.p_ids);
     D.cartas.forEach(function (c) { if (a.p_ids.indexOf(c.id) >= 0) c.visto = true; }); } return null; };
-  R.drp_vender = function (a) { var e = quien(a); libre(); var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
+  R.drp_vender = function (a) { var e = quien(a); var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
     if (!c) throw { message: 'Esa carta ya no está en tu mochila' };
     D.cartas = D.cartas.filter(function (x) { return x !== c; }); D.vendidas.push(c.id);
     var antes = D.total; D.total += c.tercios; D.semana += c.tercios; var g = Math.floor(D.total / 3) - Math.floor(antes / 3); M.puntos[e.id] += g;
     return { carta: c.id, nombre: c.nombre, tercios: c.tercios, ganados: g, puntos: M.puntos[e.id], guardado: D.total % 3, semana: D.semana, tope: 45, cerrada: D.semana >= 45 }; };
-  R.drp_abrir = function (a) { quien(a); libre(); var c = D.cartas.find(function (x) { return x.id === a.p_carta && x.tipo === 'pack'; });
+  R.drp_abrir = function (a) { quien(a); var c = D.cartas.find(function (x) { return x.id === a.p_carta && x.tipo === 'pack'; });
     if (!c) throw { message: 'Ese pack ya no está en tu mochila' };
     D.cartas = D.cartas.filter(function (x) { return x !== c; }); D.abiertos.push(c.id);
     var n = [carta('fideos'), carta('huevo', 'neon'), carta('maiz'), carta('cerdo'), carta('chashu')];
     n.forEach(function (x) { x.origen = 'pack'; x.visto = false; D.cartas.push(x); });
     return { pack: c.item, nombre: c.nombre, cartas: n }; };
-  R.drp_activar = function (a) { quien(a); libre(); var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
+  R.drp_activar = function (a) { quien(a); var c = D.cartas.find(function (x) { return x.id === a.p_carta; });
     D.cartas = D.cartas.filter(function (x) { return x !== c; });
     if (c.tipo === 'receta') { D.libro.push(c.receta); return { libro: c.receta, receta: { id: c.receta, nombre: c.nombre.replace('Receta: ', ''), dish_id: 4 }, paginas: D.libro.length, total: 6 }; }
     var n = carta('caldo-eterno'); n.origen = 'especial'; D.cartas.push(n); return { carta: n }; };
-  R.drp_cocinar = function (a) { quien(a); libre(); var r = REC.find(function (x) { return x[0] === a.p_receta; });
+  R.drp_cocinar = function (a) { quien(a); var r = REC.find(function (x) { return x[0] === a.p_receta; });
     var rec = { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) };
     if (D.quemar) { D.quemadas.push(r[0]); return { quemado: true, quema: D.cocina.quema, receta: rec, usadas: [], puntos: M.puntos[1] }; }
     D.cocinadas.push(r[0]);
@@ -159,15 +165,15 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     return { plato: p, vale: vale, primera: primera, desbloqueados: nuevos, quema: D.cocina.quema,
       receta: { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) },
       usadas: usar.map(function (x) { return x.id; }), puntos: M.puntos[1] }; };
-  R.drp_cambiar_maquina = function (a) { var e = quien(a); libre(); D.cambios.push(a); var pr = D.cambioPrecio;
+  R.drp_cambiar_maquina = function (a) { var e = quien(a); D.cambios.push(a); var pr = D.cambioPrecio;
     if (M.puntos[e.id] < pr) throw { message: 'Te faltan ' + (pr - M.puntos[e.id]) + ' tokens para cambiar la máquina' };
     M.puntos[e.id] -= pr; D.vuelta++; return { vuelta: D.vuelta, pagado: pr, puntos: M.puntos[e.id], precio: pr }; };
-  R.drp_comprar = function (a) { var e = quien(a); libre(); D.compras.push(a);
+  R.drp_comprar = function (a) { var e = quien(a); D.compras.push(a);
     var precio = a.p_fila === 'packs' ? [12, 7, 9][a.p_slot - 1] : [1, 2, 8][a.p_slot - 1];
     if (M.puntos[e.id] < precio) throw { message: 'Te faltan puntos' }; M.puntos[e.id] -= precio;
     var c = a.p_fila === 'packs' ? carta('pack-tokio') : carta('cerdo'); c.origen = 'tienda'; D.cartas.push(c);
     return { carta: c, puntos: M.puntos[e.id] }; };
-  R.drp_ampliar = function (a) { var e = quien(a); libre(); D.ampliar.push(a.p_tipo);
+  R.drp_ampliar = function (a) { var e = quien(a); D.ampliar.push(a.p_tipo);
     if (a.p_tipo === 'cocina') { var c = D.cocina;
       if (c.precio == null) throw { message: 'Tu Sartén de chef ya está al máximo' };
       if (c.hoy) throw { message: 'Hoy ya subiste tu Sartén de chef: el próximo nivel, la próxima vez que salga' };
@@ -175,13 +181,13 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       var pago = c.precio; M.puntos[e.id] -= pago; c.nivel++; c.quema = Math.max(c.piso, c.quema - c.mejora); c.precio = c.nivel < 3 ? [25, 50, 75][c.nivel] : null; c.hoy = true;
       return { tipo: 'cocina', pagado: pago, puntos: M.puntos[e.id], precio: c.precio, nivel: c.nivel, quema: c.quema }; }
     var precio = a.p_tipo === 'mochila' ? precioMochila() : precioBolso();
-    if (precio == null) throw { message: a.p_tipo === 'mochila' ? 'Tu mochila ya está al máximo' : 'Tu bolso ya tiene todos sus espacios' };
+    if (precio == null) throw { message: a.p_tipo === 'mochila' ? 'Tu mochila ya está al máximo' : 'Ya tienes todos los espacios de potenciador' };
     if (M.puntos[e.id] < precio) throw { message: 'Te faltan ' + (precio - M.puntos[e.id]) + ' puntos' };
     M.puntos[e.id] -= precio; if (a.p_tipo === 'mochila') D.mejoras++; else D.bolsoEsp++;
     return { tipo: a.p_tipo, pagado: precio, puntos: M.puntos[e.id], precio: a.p_tipo === 'mochila' ? precioMochila() : precioBolso(),
              espacios: a.p_tipo === 'mochila' ? 12 + 4 * D.mejoras : D.bolsoEsp }; };
   R.drp_marcar = function (a) { quien(a); D.marcadas.push(a.p_receta); return { marcada: a.p_receta }; };
-  R.drp_bolso_mover = function (a) { quien(a); D.mover.push(a); return { id: a.p_compra, fuera: !a.p_dentro, ocupados: 1, espacios: 3 }; };
+  R.drp_bolso_mover = function (a) { quien(a); libre(); D.mover.push(a); return { id: a.p_compra, fuera: !a.p_dentro, ocupados: 1, espacios: 3 }; };
   R.drp_botin_visto = function (a) { quien(a); D.botinVisto = D.botinVisto.concat(a.p_tiradas); return null; };
   // El botín de la mesa (Edgar, 10/12): 18 puntos de sus platos y +7 % del Gato de la suerte = 25 %
   R.drp_lista = function (a) { quien(a); D.listas.push(a.p_order);
@@ -267,7 +273,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.click('#perfilBody .drp-ranura.obj[data-dobj="901"]'); await p.waitForTimeout(200);
   const nv = await p.evaluate(() => ({ marca: [...document.querySelectorAll("#perfilBody .drp-ranura.obj .dr-dias")].map((x) => x.textContent).join(","),
     det: (document.querySelector("#perfilBody .drp-det .dd-cuantas") || {}).textContent || "" }));
-  ok(nv.marca === "∞,∞" && /No vence: funciona mientras esté en el bolso/.test(nv.det), "lo del bolso no vence: «∞» en su espacio y «No vence» al tocarlo (" + JSON.stringify(nv) + ")");
+  ok(nv.marca === "∞,∞" && /No vence: funciona mientras ocupe su espacio/.test(nv.det), "lo puesto no vence: «∞» en su espacio y «No vence» al tocarlo (" + JSON.stringify(nv) + ")");
   await foto(p, "01b-bolso-no-vence");
   // Los ingredientes en pixel art (Edgar, 9/12): cada espacio lleva su dibujo propio de 32 × 32, sin suavizar
   const ingPx = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-ranura.t-ingrediente")].map((c) => {
@@ -462,6 +468,76 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await foto(p, "05c-se-quemo");
   await p.evaluate(() => { window.__DRP.quemar = false; }); await p.click('#drpDlg [data-dboton="0"]'); await p.waitForTimeout(400);
 
+  // ---- d4c Con los platos del menú (Parte 6, Edgar 13/12) el libro tiene 47 recetas: el índice ocupa 3 hojas (la 1.ª con
+  // el título, la cuenta y 7 + 9 recetas; las otras, 9 + 9), las recetas empiezan en la página 7, las esquinas pasan por las 3
+  // hojas del índice y el buscador, desde el índice, va a la hoja donde está lo que encontró
+  await p.evaluate(() => {
+    const R = window.__REC, D = window.__DRP;
+    window.__REC_ANTES = R.slice(); window.__LIBRO_ANTES = D.libro.slice(); DRP.libroI = -1;
+    for (let k = 0; k < 41; k++) R.push(["menu-" + k, "Plato " + (k + 1), null, [["te", 1], ["azucar", 1]], 1]);
+    D.libro.push("menu-20", "menu-40");
+    return drpPide(true);
+  });
+  await seccion(p, "mochila"); await seccion(p, "libro");
+  const ind = () => p.evaluate(() => {
+    const hs = [...document.querySelectorAll("#perfilBody .db-abierto > .db-hoja")];
+    return { paginas: hs.map((h) => h.getAttribute("aria-label")).join(" / "), filas: hs.map((h) => h.querySelectorAll("li").length).join("+"),
+      tit: hs[0] && hs[0].querySelector("h3") ? hs[0].querySelector("h3").textContent : "", cuenta: (hs[0] && hs[0].querySelector(".db-cuenta") || {}).textContent || "",
+      primera: (hs[0] && hs[0].querySelector("li") || {}).textContent || "", ultima: ([...document.querySelectorAll("#perfilBody .db-abierto .db-ind li")].pop() || {}).textContent || "",
+      nums: [...document.querySelectorAll("#perfilBody .db-abierto > .db-hoja > .db-num")].map((x) => x.textContent).join(","),
+      prev: document.querySelector('#perfilBody .db-esq[data-dlibro="prev"]').disabled, next: document.querySelector('#perfilBody .db-esq[data-dlibro="next"]').disabled,
+      marca: document.querySelector("#perfilBody .db-marca").getAttribute("aria-current") === "true",
+      // (la última receta de cada página queda dentro de la hoja y encima del número de página)
+      cabe: hs.every((h) => { const li = [...h.querySelectorAll("li")].pop(), n = h.querySelector(".db-num"); if (!li || !n) return true;
+        const a = li.getBoundingClientRect(), b = n.getBoundingClientRect(), r = h.getBoundingClientRect(); return a.bottom <= b.top + 1 && a.bottom <= r.bottom; }) };
+  });
+  const tiene = await p.evaluate(() => window.__DRP.libro.filter((id) => window.__REC.some((r) => r[0] === id)).length);
+  const i1 = await ind();
+  ok(i1.paginas === "Página 1: índice / Página 2: índice" && i1.filas === "7+9" && i1.tit === "Recetario" && i1.cuenta === tiene + " de 47 recetas" &&
+     i1.primera === "Matcha latte7" && i1.ultima === "???37" && i1.prev === true && i1.next === false && i1.marca && i1.cabe,
+    "d4c: con 47 recetas, la 1.ª hoja del índice: título, «" + i1.cuenta + "», 7 + 9 recetas y la primera receta en la página 7 (" + JSON.stringify(i1) + ")");
+  await foto(p, "04d-libro-indice-1");
+  await p.click('#perfilBody .db-esq[data-dlibro="next"]'); await p.waitForTimeout(150);
+  const giro1 = await p.evaluate(() => (document.querySelector("#perfilBody .db-vuelta") || {}).className || "");
+  await p.waitForTimeout(600);
+  const i2 = await ind();
+  ok(giro1 === "db-vuelta der" && i2.paginas === "Página 3: índice / Página 4: índice" && i2.filas === "9+9" && i2.tit === "" && i2.cuenta === "" &&
+     i2.primera === "???39" && i2.nums === "3,4" && i2.prev === false && i2.next === false && i2.marca && i2.cabe,
+    "d4c: la esquina pasa a la 2.ª hoja del índice (páginas 3 y 4, 9 + 9, sin título) dando vuelta la hoja hacia adelante (" + JSON.stringify(i2) + ")");
+  await foto(p, "04e-libro-indice-2");
+  await p.click('#perfilBody .db-esq[data-dlibro="next"]'); await p.waitForTimeout(700);
+  const i3 = await ind();
+  ok(i3.paginas === "Página 5: índice / Página 6: índice" && i3.filas === "9+4" && i3.ultima === "Plato 4199" && i3.nums === "5,6" && i3.cabe,
+    "d4c: la 3.ª hoja del índice (páginas 5 y 6) termina en la última receta, en la página 99 (" + JSON.stringify(i3) + ")");
+  await foto(p, "04f-libro-indice-3");
+  await p.click('#perfilBody .db-esq[data-dlibro="next"]'); await p.waitForTimeout(700);
+  const r0 = await p.evaluate(() => ({ t: (document.querySelector("#perfilBody .db-abierto > .db-hoja.izq h3") || {}).textContent,
+    nums: [...document.querySelectorAll("#perfilBody .db-abierto > .db-hoja > .db-num")].map((x) => x.textContent).join(","),
+    marca: document.querySelector("#perfilBody .db-marca").getAttribute("aria-current") }));
+  ok(r0.t === "Matcha latte" && r0.nums === "7,8" && r0.marca === null, "d4c: después del índice, la primera receta en las páginas 7 y 8 (" + JSON.stringify(r0) + ")");
+  await p.click('#perfilBody .db-esq[data-dlibro="prev"]'); await p.waitForTimeout(150);
+  const giro2 = await p.evaluate(() => (document.querySelector("#perfilBody .db-vuelta") || {}).className || "");
+  await p.waitForTimeout(600);
+  ok(giro2 === "db-vuelta izq" && (await ind()).paginas === "Página 5: índice / Página 6: índice",
+    "d4c: hacia atrás vuelve a la última hoja del índice, dando vuelta la hoja hacia atrás (" + giro2 + ")");
+  await p.click('#perfilBody .db-marca'); await p.waitForTimeout(700);
+  ok((await ind()).paginas === "Página 1: índice / Página 2: índice", "d4c: la cinta «Índice» vuelve a la 1.ª hoja del índice");
+  await p.fill("#drpLibroBuscar", "plato 41"); await p.waitForTimeout(700);
+  const bq = await ind(), res = await p.textContent("#drpLibroRes");
+  const visibles = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .db-abierto .db-ind li button:not(.fuera)")].map((x) => x.textContent).join("|"));
+  ok(bq.paginas === "Página 5: índice / Página 6: índice" && visibles === "Plato 4199" && /1 receta/.test(res),
+    "d4c: el buscador, desde el índice, va a la hoja donde está lo que encontró y lo resalta (" + visibles + " · " + res + ")");
+  await p.click('#perfilBody .db-ind [data-dlibro="i:46"]'); await p.waitForTimeout(700);
+  const r46 = await p.evaluate(() => ({ t: (document.querySelector("#perfilBody .db-abierto > .db-hoja.izq h3") || {}).textContent,
+    nums: [...document.querySelectorAll("#perfilBody .db-abierto > .db-hoja > .db-num")].map((x) => x.textContent).join(","),
+    next: document.querySelector('#perfilBody .db-esq[data-dlibro="next"]').disabled }));
+  ok(r46.t === "Plato 41" && r46.nums === "99,100" && r46.next === true, "d4c: del índice salta a la receta 47, en las páginas 99 y 100, la última hoja (" + JSON.stringify(r46) + ")");
+  await p.fill("#drpLibroBuscar", ""); await p.waitForTimeout(300);
+  // (vuelve al libro de 6 recetas para lo que sigue)
+  await p.evaluate(() => { const R = window.__REC; R.length = 0; R.push(...window.__REC_ANTES); window.__DRP.libro = window.__LIBRO_ANTES; DRP.libroI = -1; return drpPide(true); });
+  await seccion(p, "mochila"); await seccion(p, "libro");
+  ok((await ind()).cuenta === tiene - 2 + " de 6 recetas", "d4c: de vuelta, el libro de 6 recetas en una sola hoja de índice");
+
   // ---- d5 La expendedora de 4 filas y la bandeja
   await seccion(p, "tienda"); await p.waitForTimeout(600);
   const vm = await p.evaluate(() => ({ filas: [...document.querySelectorAll("#vmSlots .vm-fila-tit")].map((x) => x.firstChild.textContent.trim()).join(" | "),
@@ -469,9 +545,21 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     bandeja: document.querySelectorAll("#drpBandeja .drp-carta").length }));
   ok(vm.filas === "A · Comida | B · Potenciadores | C · Ingredientes | D · Packs | E · Mejoras", "la máquina tiene 5 filas de arriba hacia abajo (" + vm.filas + ")");
   ok(vm.cods === "A1,A2,A3,B1,B2,B3,C1,C2,C3,D1,D2,D3,E1,E2,E3", "3 casillas por fila: A1 a E3 (" + vm.cods + ")");
+  // Parte 6 (Edgar, 13/12): en la fila de comida, el plato que tiene su receta en el libro sale con su dibujo en pixel art (sin el
+  // marco blanco de las fotos y sin suavizar); los que no, con la foto del menú
+  await p.waitForFunction(() => { const i = document.querySelector("#vmSlots img.px-plato"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 5000 }).catch(() => {});
+  const filaA = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot")].filter((s) => /^A/.test((s.querySelector(".vm-etiqueta b") || {}).textContent || "")).map((s) => {
+    const i = s.querySelector(".vm-prod img"), n = s.querySelector(".vm-nombre").textContent;
+    if (!i) return n + ":sin imagen";
+    const cs = getComputedStyle(i), r = i.getBoundingClientRect();
+    return n + ":" + (i.classList.contains("px-plato") ? "px " + i.getAttribute("src").replace("assets/drops/", "") + " " + i.naturalWidth + " " + cs.imageRendering + " " +
+      cs.borderTopWidth + " " + cs.objectFit + (r.height >= 60 ? " grande" : " " + Math.round(r.height) + "px") : "foto " + i.getAttribute("src").replace("assets/dishes/", ""));
+  }).join(" | "));
+  ok(filaA === "Refresco:foto refresco.webp | Taiyaki:px plato-taiyaki.png 48 pixelated 0px contain grande | Amaterasu:foto amaterasu.webp",
+    "fila de comida: el Taiyaki (su receta está en el libro) sale con su dibujo en pixel art; el Refresco y el Amaterasu, con su foto (" + filaA + ")");
   ok(vm.bandeja > 5, "abajo, la bandeja con sus cartas para vender (" + vm.bandeja + " pilas)");
   const rec = await p.textContent("#vmRecibo");
-  ok(/MI BOLSO · 2 DE 2/.test(rec) && /Gato de la suerte/.test(rec) && /Trébol de packs/.test(rec), "el recibo de la máquina dice qué lleva en el bolso (" + rec.replace(/\s+/g, " ").trim() + ")");
+  ok(/ESPACIOS DE POTENCIADOR · 2 DE 2/.test(rec) && /Gato de la suerte/.test(rec) && /Trébol de packs/.test(rec), "el recibo de la máquina dice qué lleva en sus espacios de potenciador (" + rec.replace(/\s+/g, " ").trim() + ")");
   await foto(p, "06-expendedora");
   // Cada oferta, al deslizar el vidrio hasta ella, muestra su nombre y su etiqueta dentro del vidrio y sin que nada las tape. Desde la
   // Parte 5 el código (arriba a la izquierda) y el precio (abajo a la derecha) van encima del dibujo, como pegatinas: lo de arriba
@@ -517,8 +605,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(ir.tab === "tienda" && ir.ve, "la fila de las mejoras (E) de la expendedora (" + JSON.stringify(ir) + ")");
   const mj = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.mejora")].map((s) => s.querySelector(".vm-etiqueta").textContent + " " + s.querySelector(".vm-nombre").textContent +
     (s.querySelector(".vm-mejora img") && s.querySelector(".vm-mejora img").naturalWidth === 32 ? " px" : "")).join(" | "));
-  ok(mj === "E150 Mochila más grande px | E240 Espacio del bolso px | E325 Sartén de chef px",
-    "la fila E: la Mochila más grande (50 tokens, la 3.ª), el Espacio del bolso (40) y, hoy que sale, la Sartén de chef (25), en pixel art (" + mj + ")");
+  ok(mj === "E150 Mochila más grande px | E240 Espacio de potenciador px | E325 Sartén de chef px",
+    "la fila E: la Mochila más grande (50 tokens, la 3.ª), el Espacio de potenciador (40) y, hoy que sale, la Sartén de chef (25), en pixel art (" + mj + ")");
   const bqr = await p.evaluate(() => { const s = document.querySelector("#vmSlots .vm-slot.com.b-receta"); return s ? (s.querySelector(".vm-bloq") || {}).textContent : ""; });
   ok(bqr === "🔒 2 recetas", "un objeto todavía bloqueado dice cuántas recetas nuevas faltan para desbloquearlo (" + bqr + ")");
   await p.evaluate(() => window.__DRP.dar(80)); await poll(p); await p.waitForTimeout(400);
@@ -642,16 +730,27 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await poll(p); await p.waitForTimeout(400);
   ok(!(await p.evaluate(() => document.getElementById("drpAviso").classList.contains("ve"))), "en el siguiente sondeo ya no sale");
 
-  // ---- d7 Con una mesa propia abierta
+  // ---- d7 Con una mesa propia abierta (Edgar, 13/12): la mochila se ve y se usa igual; solo los potenciadores puestos no se cambian
   await p.evaluate(() => { window.__DRP.mesas = 1; }); await poll(p);
   await perfil(p); await seccion(p, "mochila");
-  ok(/Termina tus mesas y vuelve/.test(await p.textContent("#perfilBody")), "con una mesa abierta la mochila dice «Termina tus mesas y vuelve»");
-  await foto(p, "09-bloqueo");
-  // (Parte 4: los juegos se abren con las fichas de la mochila; si la mochila quedó abierta de antes, la ficha también espera)
-  await p.evaluate(() => drpJugarFicha({ item: "ficha-roja", nombre: "Ficha roja" }, 1)); await p.waitForTimeout(500);
-  ok(await p.evaluate(() => document.getElementById("drpDlg").open && !document.getElementById("jgoDlg").open && /Termina tus mesas/.test(document.getElementById("drpDlg").textContent)),
-    "y la ficha de póker también espera: sale el aviso y no se abren los juegos");
-  await p.evaluate(() => { document.getElementById("drpDlg").close(); document.getElementById("perfilDlg").close(); window.__DRP.mesas = 0; });
+  const m7 = await p.evaluate(() => ({ txt: document.querySelector("#perfilBody").textContent, cartas: document.querySelectorAll("#perfilBody .drp-ranura[data-dclave]").length,
+    sub: (document.querySelector("#perfilBody .drp-bo .dbo-tit") || {}).textContent || "" }));
+  ok(!/Termina tus mesas/.test(m7.txt) && m7.cartas > 0 && /Espacios de potenciador/.test(m7.sub) && /con mesas abiertas no se cambian/.test(m7.sub),
+    "d7: con una mesa abierta la mochila se ve igual, con sus cartas; los espacios de potenciador avisan que lo puesto no se cambia (" + m7.cartas + " · " + m7.sub + ")");
+  await foto(p, "09a-con-mesa");
+  await p.evaluate(() => { const o = document.querySelector('#perfilBody .drp-ranura.obj[data-dobj="901"]'); if (o) o.click(); }); await p.waitForTimeout(300);
+  const d7 = await p.evaluate(() => { const b = document.querySelector("#perfilBody .drp-det.obj [data-dbolso]"), n = document.querySelector("#perfilBody .drp-det.obj .dd-mesas");
+    return { boton: b ? b.textContent + (b.disabled ? " (apagado)" : "") : "", nota: n ? n.textContent : "" }; });
+  ok(d7.boton === "Sacar de su espacio (apagado)" && /no se ponen ni se sacan potenciadores/.test(d7.nota),
+    "d7: al tocar un potenciador puesto, «Sacar de su espacio» está apagado y dice por qué (" + JSON.stringify(d7) + ")");
+  await foto(p, "09-con-mesa");
+  // (Parte 4: los juegos se abren con las fichas de la mochila: con una mesa abierta también, Edgar 13/12)
+  await p.evaluate(() => drpJugarFicha({ item: "ficha-roja", nombre: "Ficha roja" }, 1)); await p.waitForTimeout(600);
+  ok(await p.evaluate(() => document.getElementById("jgoDlg").open && !document.getElementById("drpDlg").open),
+    "d7: y la ficha de póker abre su juego igual, sin aviso de mesas");
+  // (al cerrar el juego de una ficha vuelve a la mochila: se cierra después)
+  await p.evaluate(() => { const j = document.getElementById("jgoDlg"); if (j.open) j.close(); }); await p.waitForTimeout(600);
+  await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); window.__DRP.mesas = 0; });
   await poll(p);
 
   // ---- d8 La lista de la mesa desde el ticket

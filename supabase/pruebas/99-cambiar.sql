@@ -201,19 +201,21 @@ select prueba.falla(format('select public.drp_cambiar_maquina(%s, %L)', :luz, '9
 reset role;
 select prueba.ok(public.drp_cambio_n(:luz, :'hoy') = (select n from luz_antes) and public.mis_saldo(:luz) = 3,
   'c6: y no se cobra ni se anota nada');
+-- con una mesa propia abierta también se cambia (Edgar, 13/12); este es el 1.º de los 6 cambios de «sin límite», abajo
 insert into public.pos_orders (kind, label, status, opened_by) values ('mesa', 'Cambio abierta', 'abierta', :mei) returning id as oab \gset
+select public.mis_saldo(:mei) as s6 \gset
 set role authenticated;
-select prueba.falla(format('select public.drp_cambiar_maquina(%s, %L)', :mei, '9501'), 'Termina tus mesas', 'c6: con una mesa propia abierta, espera');
+select public.drp_cambiar_maquina(:mei, '9501') ->> 'vuelta' as v_mesa \gset
 reset role;
+select prueba.ok(:v_mesa = 4, 'c6: con una mesa propia abierta también se cambia la máquina');
 update public.pos_orders set status = 'anulada' where id = :oab;
 update public.pos_kv set value = value || '{"activo": false}'::jsonb where key = 'drops';
 set role authenticated;
 select prueba.falla(format('select public.drp_cambiar_maquina(%s, %L)', :mei, '9501'), 'apagados', 'c6: con los drops apagados no se cambia');
 reset role;
 update public.pos_kv set value = value - 'activo' where key = 'drops';
--- Sin límite: 6 cambios más, siempre 5 tokens
-select public.mis_saldo(:mei) as s6 \gset
-select public.drp_cambiar_maquina(:mei, '9501') from generate_series(1, 6) \g /dev/null
+-- Sin límite: 6 cambios más (el de la mesa abierta y 5), siempre 5 tokens
+select public.drp_cambiar_maquina(:mei, '9501') from generate_series(1, 5) \g /dev/null
 select prueba.ok(public.drp_cambio_n(:mei, :'hoy') = 9 and public.mis_saldo(:mei) = :s6 - 30
   and (select count(*) = 9 and sum(puntos) = 45 from public.drp_cambios where employee_id = :mei and fecha = :'hoy'),
   'c6: no tiene límite por día: 9 cambios, 45 tokens');
