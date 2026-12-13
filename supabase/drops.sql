@@ -125,7 +125,7 @@ create table if not exists public.drp_ventas (
 create index if not exists drp_ventas_emp on public.drp_ventas (employee_id, semana);
 alter table public.drp_ventas enable row level security;
 
--- Compras de la expendedora del día (cada oferta, una vez por maid y por día)
+-- Compras de la expendedora del día (cada oferta, una vez por maid y por día; con «Cambiar», una vez por vuelta de la máquina)
 create table if not exists public.drp_compras (
   id          bigserial primary key,
   employee_id bigint not null references public.employees(id) on delete cascade,
@@ -135,8 +135,29 @@ create table if not exists public.drp_compras (
   ref         text not null,
   puntos      int not null default 0,
   at          timestamptz not null default now(),
-  unique (employee_id, fecha, fila, slot));
+  cambio      int not null default 0 check (cambio >= 0),   -- la vuelta de la máquina en que la compró (0 = la del día; Parte 5)
+  constraint drp_compras_vuelta_key unique (employee_id, fecha, fila, slot, cambio));
 alter table public.drp_compras enable row level security;
+-- (Parte 5) Las bases de antes: la columna de la vuelta y la unicidad por vuelta, en vez de una compra por casilla y por día
+alter table public.drp_compras add column if not exists cambio int not null default 0 check (cambio >= 0);
+alter table public.drp_compras drop constraint if exists drp_compras_employee_id_fecha_fila_slot_key;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.drp_compras'::regclass and conname = 'drp_compras_vuelta_key') then
+    alter table public.drp_compras add constraint drp_compras_vuelta_key unique (employee_id, fecha, fila, slot, cambio);
+  end if;
+end $$;
+
+-- «Cambiar» la máquina (Parte 5; Edgar, 13/12: sin límite, 5 tokens cada vez): una fila por vuelta. La maid que cambió ve
+-- otros potenciadores, ingredientes y packs hasta que empieza el día siguiente; las demás siguen con la máquina del día.
+create table if not exists public.drp_cambios (
+  id          bigserial primary key,
+  employee_id bigint not null references public.employees(id) on delete cascade,
+  fecha       date not null,
+  vuelta      int not null check (vuelta >= 1),
+  puntos      int not null default 0 check (puntos >= 0),
+  at          timestamptz not null default now(),
+  unique (employee_id, fecha, vuelta));
+alter table public.drp_cambios enable row level security;
 
 -- ---------------------------------------------------------------- Lo que hay (se puede volver a correr: actualiza)
 insert into public.drp_items (id, tipo, nombre, rareza, zona, tercios, base, icono, insumos, orden) values
@@ -775,25 +796,48 @@ language sql stable security definer set search_path = public as $$
   from public.drp_cartas c join public.drp_items i on i.id = c.item_id
   where c.employee_id = p_emp and c.estado = 'mochila' $$;
 
+-- «Cambiar» (Parte 5): cuántas veces cambió hoy la máquina la maid (0 = nunca: ve la del día, igual para todas), lo que
+-- cuesta cada vez («cambio» en los ajustes de los drops; 5 tokens) y la semilla de los sorteos de su máquina
+create or replace function public.drp_cambio_n(p_emp bigint, p_fecha date) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((select max(c.vuelta) from public.drp_cambios c where c.employee_id = p_emp and c.fecha = p_fecha), 0) $$;
+create or replace function public.drp_precio_cambio() returns int
+language sql stable security definer set search_path = public as $$
+  select case when x ~ '^\d{1,3}$' and x::int between 1 and 500 then x::int else 5 end
+  from (select coalesce(public.drp_ajustes() ->> 'cambio', '') as x) z $$;
+create or replace function public.drp_semilla(p_emp bigint, p_fecha date) returns text
+language sql stable security definer set search_path = public as $$
+  select case when n > 0 then p_fecha::text || ':m' || p_emp::text || ':' || n::text else p_fecha::text end
+  from (select public.drp_cambio_n(p_emp, p_fecha) as n) z $$;
+
 -- La expendedora del día: 3 ingredientes (un común, un poco común y un raro, o 1 de cada 5 días un legendario) y 3 de los
--- 6 packs. Iguales para todas; cambian al empezar el día de turno. (La comida es tienda_hoy y los objetos, com_sorteo.)
+-- 6 packs. Iguales para todas; cambian al empezar el día de turno. (La comida es tienda_hoy y los potenciadores, com_sorteo.)
+-- Con «Cambiar» (Parte 5) la maid ve la suya: la semilla lleva su id y la vuelta. Sin cambios, la semilla es la fecha y sale
+-- lo mismo de siempre (la chance del legendario es mis_azar(fecha, 3003) escrita con la semilla).
+create or replace function public.drp_vitrina(p_fecha date, p_emp bigint)
+returns table (fila text, slot int, ref text, precio int)
+language sql stable security definer set search_path = public as $$
+  with s as (select public.drp_semilla(p_emp, p_fecha) as t)
+  (select 'ingredientes'::text, 1, i.id, i.precio from public.drp_items i, s
+   where i.tipo = 'ingrediente' and i.activo and i.rareza = 'comun' order by md5(s.t || ':ing1:' || i.id) limit 1)
+  union all
+  (select 'ingredientes'::text, 2, i.id, i.precio from public.drp_items i, s
+   where i.tipo = 'ingrediente' and i.activo and i.rareza = 'poco' order by md5(s.t || ':ing2:' || i.id) limit 1)
+  union all
+  (select 'ingredientes'::text, 3, i.id, i.precio from public.drp_items i, s
+   where i.tipo = 'ingrediente' and i.activo
+     and i.rareza = case when (('x' || substr(md5(s.t || '#3003'), 1, 7))::bit(28)::int % 100) < 20 then 'leg' else 'raro' end
+   order by md5(s.t || ':ing3:' || i.id) limit 1)
+  union all
+  select 'packs'::text, (row_number() over (order by z.o))::int, z.id, z.precio from (
+    select i.id, i.precio, md5(s.t || ':pack:' || i.id) as o from public.drp_items i, s
+    where i.tipo = 'pack' and i.activo order by 3 limit greatest(coalesce((public.drp_ajustes() ->> 'tienda_por_fila')::int, 3), 0)) z
+$$;
+-- La del día, igual para todas (sin cambios)
 create or replace function public.drp_vitrina(p_fecha date)
 returns table (fila text, slot int, ref text, precio int)
 language sql stable security definer set search_path = public as $$
-  (select 'ingredientes'::text, 1, i.id, i.precio from public.drp_items i
-   where i.tipo = 'ingrediente' and i.activo and i.rareza = 'comun' order by md5(p_fecha::text || ':ing1:' || i.id) limit 1)
-  union all
-  (select 'ingredientes'::text, 2, i.id, i.precio from public.drp_items i
-   where i.tipo = 'ingrediente' and i.activo and i.rareza = 'poco' order by md5(p_fecha::text || ':ing2:' || i.id) limit 1)
-  union all
-  (select 'ingredientes'::text, 3, i.id, i.precio from public.drp_items i
-   where i.tipo = 'ingrediente' and i.activo and i.rareza = case when public.mis_azar(p_fecha, 3003) < 20 then 'leg' else 'raro' end
-   order by md5(p_fecha::text || ':ing3:' || i.id) limit 1)
-  union all
-  select 'packs'::text, (row_number() over (order by z.o))::int, z.id, z.precio from (
-    select i.id, i.precio, md5(p_fecha::text || ':pack:' || i.id) as o from public.drp_items i
-    where i.tipo = 'pack' and i.activo order by 3 limit greatest(coalesce((public.drp_ajustes() ->> 'tienda_por_fila')::int, 3), 0)) z
-$$;
+  select * from public.drp_vitrina(p_fecha, null::bigint) $$;
 
 -- ---------------------------------------------------------------- Lo que va en mis_estado (sin PIN: ya lo pidió mis_estado)
 create or replace function public.drp_tablet(p_emp bigint) returns jsonb
@@ -830,11 +874,12 @@ $$;
 -- Todo lo de la mochila, el libro, el bolso y las filas nuevas de la expendedora
 create or replace function public.drp_estado(p_emp bigint, p_pin text) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare f date := public.mis_hoy(); a jsonb := public.drp_ajustes(); niv int; ya int; total int; tope int; b jsonb;
+declare f date := public.mis_hoy(); a jsonb := public.drp_ajustes(); niv int; ya int; total int; tope int; b jsonb; vuelta int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then return jsonb_build_object('juega', false); end if;
   niv := public.mis_nivel(p_emp, f);
+  vuelta := public.drp_cambio_n(p_emp, f);
   ya := public.drp_semana(p_emp, f);
   tope := (a ->> 'tope_semana')::int * 3;
   select coalesce(sum(v.tercios), 0)::int into total from public.drp_ventas v where v.employee_id = p_emp;
@@ -890,9 +935,12 @@ begin
     'expendedora', coalesce((select jsonb_object_agg(q.fila, q.ofertas) from (
                     select v.fila, jsonb_agg(jsonb_build_object('slot', v.slot, 'ref', v.ref, 'precio', v.precio, 'nombre', i.nombre, 'tipo', i.tipo,
                              'rareza', i.rareza, 'zona', i.zona, 'icono', i.icono, 'tercios', i.tercios,
-                             'comprado', exists (select 1 from public.drp_compras x where x.employee_id = p_emp and x.fecha = f and x.fila = v.fila and x.slot = v.slot))
+                             'comprado', exists (select 1 from public.drp_compras x where x.employee_id = p_emp and x.fecha = f and x.fila = v.fila
+                                                   and x.slot = v.slot and x.cambio = vuelta))
                            order by v.slot) as ofertas
-                    from public.drp_vitrina(f) v join public.drp_items i on i.id = v.ref group by v.fila) q), '{}'::jsonb),
+                    from public.drp_vitrina(f, p_emp) v join public.drp_items i on i.id = v.ref group by v.fila) q), '{}'::jsonb),
+    -- «Cambiar» la máquina (Parte 5): lo que cuesta y cuántas veces la cambió hoy
+    'cambio', jsonb_build_object('precio', public.drp_precio_cambio(), 'vuelta', vuelta),
     'libro', jsonb_build_object('paginas', (select count(*) from public.drp_libro l join public.drp_recetas r on r.id = l.receta_id and r.activa where l.employee_id = p_emp),
                                 'total', (select count(*) from public.drp_recetas r where r.activa)));
 end $$;
@@ -1146,25 +1194,44 @@ end $$;
 -- Comprar en las filas nuevas de la expendedora: ingredientes y packs (la comida es tienda_canjear y los objetos, com_comprar)
 create or replace function public.drp_comprar(p_emp bigint, p_pin text, p_fila text, p_slot int) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare f date := public.mis_hoy(); v record; it public.drp_items; c jsonb; cid bigint;
+declare f date := public.mis_hoy(); v record; it public.drp_items; c jsonb; cid bigint; vuelta int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
   if coalesce(p_fila, '') not in ('ingredientes', 'packs') then raise exception 'Esa fila se compra con su botón de siempre'; end if;
-  select * into v from public.drp_vitrina(f) x where x.fila = p_fila and x.slot = p_slot;
+  perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);   -- (antes de leer la máquina: «Cambiar» toma el mismo)
+  vuelta := public.drp_cambio_n(p_emp, f);
+  select * into v from public.drp_vitrina(f, p_emp) x where x.fila = p_fila and x.slot = p_slot;
   if v.ref is null then raise exception 'Esa oferta ya no está: la máquina cambió'; end if;
   select * into it from public.drp_items where id = v.ref;
-  perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
-  if exists (select 1 from public.drp_compras where employee_id = p_emp and fecha = f and fila = p_fila and slot = p_slot) then
+  if exists (select 1 from public.drp_compras where employee_id = p_emp and fecha = f and fila = p_fila and slot = p_slot and cambio = vuelta) then
     raise exception 'Ya la compraste hoy: mañana salen otras'; end if;
   if public.mis_saldo(p_emp) < v.precio then raise exception 'Te faltan % tokens para %', v.precio - public.mis_saldo(p_emp), it.nombre; end if;
   if not public.drp_cabe(p_emp, it.id, '', case when it.tipo = 'pack' then 0 else it.tercios end, '') then
     raise exception 'Tu mochila está llena: vende, cocina o abre un pack para hacer espacio'; end if;
-  insert into public.drp_compras (employee_id, fecha, fila, slot, ref, puntos) values (p_emp, f, p_fila, p_slot, v.ref, v.precio) returning id into cid;
+  insert into public.drp_compras (employee_id, fecha, fila, slot, ref, puntos, cambio) values (p_emp, f, p_fila, p_slot, v.ref, v.precio, vuelta) returning id into cid;
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -v.precio, 'drop_compra', cid);
   c := public.drp_dar(p_emp, v.ref, '', 'tienda', null, jsonb_build_object('compra', cid));
   update public.drp_cartas set visto = true, avisado = true where id = (c ->> 'id')::bigint;
   return jsonb_build_object('carta', c, 'puntos', public.mis_saldo(p_emp));
+end $$;
+
+-- «Cambiar» la máquina (Parte 5; Edgar, 13/12: sin límite, 5 tokens cada vez): otros potenciadores, ingredientes y packs
+-- de hoy, solo para ella, hasta que empieza el día siguiente. La comida y las mejoras no cambian. Lo de la vuelta anterior
+-- que ya compró queda comprado; lo nuevo se compra aparte.
+create or replace function public.drp_cambiar_maquina(p_emp bigint, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare f date := public.mis_hoy(); precio int := public.drp_precio_cambio(); n int; cid bigint;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  perform public.drp_puede(p_emp);
+  perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
+  if public.mis_saldo(p_emp) < precio then
+    raise exception 'Te faltan % tokens para cambiar la máquina', precio - public.mis_saldo(p_emp); end if;
+  n := public.drp_cambio_n(p_emp, f) + 1;
+  insert into public.drp_cambios (employee_id, fecha, vuelta, puntos) values (p_emp, f, n, precio) returning id into cid;
+  insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -precio, 'drop_cambio', cid);
+  return jsonb_build_object('vuelta', n, 'pagado', precio, 'puntos', public.mis_saldo(p_emp), 'precio', precio);
 end $$;
 
 -- Ampliar para siempre en la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces), un espacio
@@ -1219,11 +1286,11 @@ begin
   perform public.drp_libre(p_emp);
   perform pg_advisory_xact_lock(hashtext('comodines'), p_emp::int);
   select * into c from public.com_compras where id = p_compra and employee_id = p_emp for update;
-  if c.id is null or c.usado or c.hasta < f then raise exception 'Ese objeto ya se acabó'; end if;
-  if not public.com_movible(c.efecto) then raise exception 'Ese objeto no se saca del bolso'; end if;
+  if c.id is null or c.usado or c.hasta < f then raise exception 'Ese potenciador ya se acabó'; end if;
+  if not public.com_movible(c.efecto) then raise exception 'Ese potenciador no se saca del bolso'; end if;
   niv := public.mis_nivel(p_emp, f);
   if coalesce(p_dentro, true) and c.fuera then
-    if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tu bolso está lleno: saca otro objeto primero'; end if;
+    if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tu bolso está lleno: saca otro potenciador primero'; end if;
     update public.com_compras set fuera = false where id = c.id;
   elsif not coalesce(p_dentro, true) and not c.fuera then
     update public.com_compras set fuera = true where id = c.id;
@@ -1297,7 +1364,9 @@ begin
          'cocinadas', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen = 'cocina' and c.estado <> 'quemada' and c.at >= t0),
          'quemadas', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen = 'cocina' and c.estado = 'quemada' and c.at >= t0),
          'vendido', (select coalesce(sum(v.puntos), 0) from public.drp_ventas v where v.employee_id = e.id and v.at >= t0),
-         'gastado', (select coalesce(sum(x.puntos), 0) from public.drp_compras x where x.employee_id = e.id and x.fecha >= d0),
+         'gastado', (select coalesce(sum(x.puntos), 0) from public.drp_compras x where x.employee_id = e.id and x.fecha >= d0)
+                    + (select coalesce(sum(x.puntos), 0) from public.drp_cambios x where x.employee_id = e.id and x.fecha >= d0),
+         'cambios', (select count(*) from public.drp_cambios x where x.employee_id = e.id and x.fecha >= d0),
          'semana', public.drp_semana(e.id, f),
          'mochila', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.estado = 'mochila'),
          'libro', (select count(*) from public.drp_libro l join public.drp_recetas r on r.id = l.receta_id and r.activa where l.employee_id = e.id)) as j
@@ -1509,7 +1578,7 @@ create or replace function public.jgo_ficha_texto(p jsonb) returns text language
     when 'tokens' then '¡+' || (p ->> 'n') || ' token' || case when (p ->> 'n')::int = 1 then '' else 's' end || '!'
     when 'cartas' then '¡' || case when jsonb_array_length(p -> 'cartas') > 1 then jsonb_array_length(p -> 'cartas') || ' × ' else '' end
                        || coalesce(p -> 'cartas' -> 0 ->> 'nombre', 'Una carta') || ' para tu mochila!'
-    when 'objeto' then '¡' || coalesce(p -> 'objeto' ->> 'nombre', 'Un objeto') || ' para tu bolso!'
+    when 'objeto' then '¡' || coalesce(p -> 'objeto' ->> 'nombre', 'Un potenciador') || ' para tu bolso!'
                        || case when coalesce((p -> 'objeto' ->> 'fuera')::boolean, false) then ' Tu bolso está lleno: quedó afuera hasta que le hagas espacio.' else '' end
     else 'Salió Shibu: sin premio esta vez' end $$;
 
@@ -1620,7 +1689,8 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
   public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz),
   public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
-  public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint),
+  public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_vitrina(date, bigint),
+  public.drp_cambio_n(bigint, date), public.drp_precio_cambio(), public.drp_semilla(bigint, date), public.drp_tablet(bigint),
   public.drp_precios(), public.drp_espacios(bigint, int), public.drp_pilas(bigint), public.drp_cabe(bigint, text, text, int, text),
   public.drp_revisar_espacio(bigint, int, text), public.drp_precio_ampliar(bigint, text),
   public.drp_cocina_aj(), public.drp_cocina_sale(date), public.drp_cocina_nivel(bigint), public.drp_quema(bigint, date), public.drp_cocina_hoy(bigint, date),
@@ -1631,7 +1701,7 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
 do $$
 declare t text;
 begin
-  foreach t in array array['drp_items', 'drp_recetas', 'drp_cartas', 'drp_libro', 'drp_tiradas', 'drp_ventas', 'drp_compras'] loop
+  foreach t in array array['drp_items', 'drp_recetas', 'drp_cartas', 'drp_libro', 'drp_tiradas', 'drp_ventas', 'drp_compras', 'drp_cambios'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
@@ -1641,7 +1711,7 @@ declare f text;
 begin
   foreach f in array array['drp_estado(bigint, text)', 'drp_visto(bigint, text, bigint[], boolean)', 'drp_vender(bigint, text, bigint)',
                            'drp_activar(bigint, text, bigint)', 'drp_cocinar(bigint, text, text, bigint[])', 'drp_abrir(bigint, text, bigint)',
-                           'drp_comprar(bigint, text, text, integer)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
+                           'drp_comprar(bigint, text, text, integer)', 'drp_cambiar_maquina(bigint, text)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
                            'drp_lista(bigint, text, bigint, text)', 'drp_botin_visto(bigint, text, bigint[])', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
                            'gestion_drops_precios(jsonb)', 'jgo_ficha_tragamonedas(bigint, text, bigint)', 'jgo_ficha_ruleta(bigint, text, bigint)',
                            'jgo_ficha_bj(bigint, text, bigint)'] loop

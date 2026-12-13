@@ -99,7 +99,7 @@ select prueba.ok((select (m ->> 'comodin')::int from jsonb_array_elements(:'e1':
   'la tablet ve lo que sumaron los comodines, cuánto valdrán las que faltan (×2 y +1) y sus 2 comodines activos');
 
 -- 3) Reglas: el bolso de 3 (drops, 9/12), no el mismo dos veces, los de un solo uso no ocupan lugar, 3 por semana
-select prueba.falla(format('select public.com_comprar(%s, %L, 2)', :mei, '8101'), 'ya tienes esta carta activa', 'la misma Taza no se compra dos veces mientras dura');
+select prueba.falla(format('select public.com_comprar(%s, %L, 2)', :mei, '8101'), 'ya tienes este potenciador activo', 'la misma Taza no se compra dos veces mientras dura');
 select prueba.ok(public.com_ocupados(:mei, :'hoy') = 2 and public.com_bloqueo(:mei, :'hoy', 3, 0) is null and public.com_bloqueo(:mei, :'hoy', 32, 0) is null,
   'con la Taza y el Lazo (2 de 3 espacios del bolso) todavía entra un objeto que dura, y la Campanita (un solo uso) no ocupa lugar');
 set role authenticated;
@@ -108,7 +108,7 @@ reset role;
 select prueba.ok((select usado from public.com_compras where id = (:'r3'::jsonb ->> 'id')::bigint) and (:'r3'::jsonb ->> 'mensaje') like 'Tu nueva misión:%',
   'la Comandera nueva no ocupa lugar: se usa al momento aunque ya tenga 2 cartas activas');
 select prueba.falla(format('select public.com_comprar(%s, %L, 16)', :mei, '8101'), 'no está en la máquina', 'el Monedero de fichas ya no se vende (una sola moneda, 6/12)');
-select prueba.falla(format('select public.com_comprar(%s, %L, 19)', :mei, '8101'), 'ya compraste 3 cartas esta semana', 'el cuarto comodín de la semana no sale');
+select prueba.falla(format('select public.com_comprar(%s, %L, 19)', :mei, '8101'), 'ya compraste 3 potenciadores esta semana', 'el cuarto comodín de la semana no sale');
 
 -- Desde aquí: todas con el nivel 5 de estrellas y reglas más amplias (las reglas por defecto ya se probaron); los regalos
 -- de nivel 4 y 5 sin pedir días trabajados (los 30 días se prueban en 99-aud-juegos.sql, E3)
@@ -298,7 +298,7 @@ select public.com_comprar(:luz, '8103', 22, jsonb_build_object('para', :sol)) as
 reset role;
 select prueba.ok(public.mis_saldo(:sol) = :so0 + 3 and exists (select 1 from public.com_avisos where employee_id = :sol and texto like '%te regaló 3 tokens%'),
   'el Regalo le da 3 tokens a la compañera y le avisa');
-select prueba.falla(format('select public.com_comprar(%s, %L, 22, %L)', :luz, '8103', jsonb_build_object('para', :mei)), 'una por semana', 'el Regalo es uno por semana');
+select prueba.falla(format('select public.com_comprar(%s, %L, 22, %L)', :luz, '8103', jsonb_build_object('para', :mei)), 'uno por semana', 'el Regalo es uno por semana');
 select prueba.falla(format('select public.com_comprar(%s, %L, 23, %L)', :luz, '8103', jsonb_build_object('para', :luz)), 'elige a una compañera', 'no se reta a sí misma');
 set role authenticated;
 select public.com_comprar(:luz, '8103', 23, jsonb_build_object('para', :mei)) as rdue \gset

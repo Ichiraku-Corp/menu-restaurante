@@ -650,7 +650,7 @@ select prueba.ok(jsonb_array_length(public.com_proximos(:nami)) = 1 and jsonb_ar
   'la próxima receta nueva desbloquea 1, también la primera; la tablet sabe cuántos tiene');
 insert into public.mis_puntos (employee_id, delta, motivo) values (:mei, 100, 'prueba');
 set role authenticated;
-select prueba.falla(format('select public.com_comprar(%s, %L, %s)', :mei, '8301', :sig), 'todavía no está desbloqueada', 'un objeto con candado no se compra');
+select prueba.falla(format('select public.com_comprar(%s, %L, %s)', :mei, '8301', :sig), 'todavía no está desbloqueado', 'un objeto con candado no se compra');
 reset role;
 -- Se quema: quema 100 (y piso 100) para que pase siempre
 update public.pos_kv set value = value || '{"cocina": {"quema": 100, "piso": 100}}'::jsonb where key = 'drops';

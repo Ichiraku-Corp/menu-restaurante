@@ -141,8 +141,3 @@
   .lg-nom { font-size:15px; }
 }
 
-/* ---- El total de logros en el Top maid: una placa en el pedestal y una copa chica en la lista */
-.ol-logros text { font:900 16.5px/1 "Poppins", sans-serif; fill:#fff; letter-spacing:.02em; font-variant-numeric:tabular-nums; }
-.olimpo-resto .ol-lg { display:inline-flex; align-items:center; gap:3px; margin-left:2px; padding:1px 7px 1px 4px; border-radius:99px; background:#1B2D6B; color:#fff;
-  font-style:normal; font-size:12.5px; vertical-align:1px; }
-.olimpo-resto .ol-copa { width:13px; height:13px; color:#FFC928; }

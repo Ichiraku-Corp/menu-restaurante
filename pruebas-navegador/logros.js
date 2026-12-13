@@ -127,11 +127,11 @@ const desc = (x) => JSON.stringify(x);
       const f = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .lg-card")].map((c) => c.classList.contains("ganado")));
       ok(g.length === 3 && g.every(Boolean) && f.length === 4 && !f.some(Boolean), "l2: " + k + ": «Ganados» muestra los 3 y «Por ganar» los 4 que faltan");
       await seccion(p, "top");
-      const t = await p.evaluate(() => ({ podio: [...document.querySelectorAll("#perfilBody svg.olimpo .ol-logros text")].map((x) => x.textContent),
-        lista: [...document.querySelectorAll("#perfilBody .olimpo-resto .ol-lg")].map((x) => x.textContent.trim()),
-        aria: document.querySelector("#perfilBody svg.olimpo").getAttribute("aria-label") }));
-      ok(t.podio.join(",") === "3,5,12" && t.lista.join(",") === "2 logros" && /1\.ª Sakura con 34 tokens y 12 logros/.test(t.aria),
-        "l3: " + k + ": el Top maid lleva el total de logros de cada una: en el podio (" + t.podio.join(",") + ") y en la lista (" + t.lista.join(",") + ")");
+      const t = await p.evaluate(() => ({ lgs: [...document.querySelectorAll("#perfilBody .tp-fila .tp-lgs")].map((x) => x.textContent),
+        cab: (document.querySelector("#perfilBody .tp-arc-cab") || {}).textContent || "",
+        aria: document.querySelector("#perfilBody .tp-arc").getAttribute("aria-label") }));
+      ok(t.lgs.join(",") === "12,3,5,2" && /LOGROS/.test(t.cab) && /1\.ª Sakura con 34 tokens y 12 logros/.test(t.aria) && /4\.ª Yumi con 9 tokens y 2 logros/.test(t.aria),
+        "l3: " + k + ": el Top maid lleva el total de logros de cada una en su columna LOGROS (" + t.lgs.join(",") + ")");
       // ---------------------------------------------------------------- l4: el aviso, con Mi perfil abierto (encima de la ventana)
       await nuevo(p, [{ id: 501, n: 66, nombre: "Mil tazones", rareza: "raro", puntos: 3 }]); await p.waitForTimeout(800);
       let a = await aviso(p);

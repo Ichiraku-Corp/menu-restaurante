@@ -4,7 +4,7 @@
 // el texto chico sobre rosa legible (d15); en Gestión, lo que pide acción arriba (d5) e interruptores grandes (d10).
 // La ventanita del plato (d9) y el PIN de pie (d17) están en recorrido-extras.js. Mi perfil (Edgar, 2/12) en la tablet de pie
 // y el teléfono: la expendedora entera (p1), la tira de secciones con margen (p2; con «Logros», 3/12, son seis), «Cerrar» fuera del carnet (p3), la inicial
-// con aire (p4), los atajos de «Hoy» sin hueco (p5) y el podio legible (p6). Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
+// con aire (p4), los atajos de «Hoy» sin hueco (p5) y el Top maid legible (p6). Uso: node pruebas-navegador/arr-diseno.js (puerto 8941)
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http"), { chromium } = require("playwright");
 const { medirContraste } = require("./contraste");
@@ -465,16 +465,16 @@ function sembrarMesas() {
         const c5 = await f.evaluate(() => { const caja = document.querySelector("#perfilBody .hub-atajos").getBoundingClientRect(), filas = {};
           [...document.querySelectorAll("#perfilBody .hub-atajo")].forEach((b) => { const r = b.getBoundingClientRect(), y = Math.round(r.top); filas[y] = Math.max(filas[y] || 0, r.right); });
           return { filas: Object.keys(filas).length, huecos: Object.values(filas).filter((d) => caja.right - d > 2).length }; });
-        ok(c5.huecos === 0, "p5: " + k + ": los atajos de «Hoy» (Expendedora y Cartas) llenan sus filas, sin hueco (" + JSON.stringify(c5) + ")");
-        // p6) En la tablet, el premio de la 1.ª y los puntos del podio se leen (unos 12 px en la pantalla; antes, de 7,6 a 9,6) y caben en su lugar
+        ok(c5.huecos === 0, "p5: " + k + ": los atajos de «Hoy» (Expendedora y Potenciadores) llenan sus filas, sin hueco (" + JSON.stringify(c5) + ")");
+        // p6) El Top maid (Parte 5: la tabla arcade): en la tablet los tokens y el premio de la 1.ª se leen (15 y 12 px o más) y la
+        // tabla cabe en la sección sin que nada se corte (el nombre largo termina en «…»)
         await seccion("top");
-        const c6 = await f.evaluate(() => { const s = document.querySelector("#perfilBody svg.olimpo"), e = s.getBoundingClientRect().width / 720;
-          const px = (t) => Math.round(parseFloat(getComputedStyle(t).fontSize) * e * 10) / 10, P = [2, 3, 1];
-          const pts = [...s.querySelectorAll(".ol-pts")], premio = s.querySelector(".ol-placa .ol-premio");
-          return { pts: pts.map(px), premio: premio ? px(premio) : 0, caben: pts.every((t, i) => t.getBBox().width <= SHIBU_PODIO[P[i]].w - 8)
-            && !!premio && premio.getBBox().width <= premio.previousElementSibling.getBBox().width - 8 }; });
-        if (tablet) ok(c6.premio >= 11.5 && Math.min(...c6.pts) >= 11.5 && c6.caben, "p6: " + k + ": «+10 al cerrar el mes» y los puntos del podio se leen y caben (" + JSON.stringify(c6) + ")");
-        else ok(c6.caben, "p6: " + k + ": en el teléfono el premio y los puntos también caben en su lugar (" + JSON.stringify(c6) + ")");
+        const c6 = await f.evaluate(() => { const s = document.querySelector("#perfilBody .tp-arc"), fs = (t) => Math.round(parseFloat(getComputedStyle(t).fontSize) * 10) / 10;
+          const pts = [...s.querySelectorAll(".tp-fila .tp-pts")], pie = s.querySelector(".tp-arc-pie"), caja = document.getElementById("perfilBody").getBoundingClientRect(), r = s.getBoundingClientRect();
+          const cortadas = [...s.querySelectorAll(".tp-fila > span:not(.tp-nom), .tp-arc-cab > span, .tp-arc-pie")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className || x.textContent);
+          return { pts: pts.map(fs), pie: fs(pie), cortadas: cortadas, caben: r.left >= caja.left - 1 && r.right <= caja.right + 1 && !cortadas.length && pie.getBoundingClientRect().right <= r.right + 0.5 }; });
+        if (tablet) ok(c6.pie >= 12 && Math.min(...c6.pts) >= 15 && c6.caben, "p6: " + k + ": en la tabla del Top maid los tokens y el premio se leen y todo cabe (" + JSON.stringify(c6) + ")");
+        else ok(c6.caben, "p6: " + k + ": en el teléfono la tabla del Top maid también cabe (" + JSON.stringify(c6) + ")");
         // p1) En la tablet de pie la expendedora entra entera y el botón MANTÉN se ve, sin nada encima (antes el panel pegado
         // abajo tapaba la segunda fila y cortaba el botón). Desde los drops el vidrio se desliza por sus 4 filas: el primer
         // estante se lee entero y nada tapa los precios ni los nombres que quedan a la vista
@@ -484,11 +484,12 @@ function sembrarMesas() {
               const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === el || el.contains(t)); };
             const v = document.querySelector("#perfilBody .vm").getBoundingClientRect(), L = (s) => [...document.querySelectorAll(s)], vid = document.getElementById("vmSlots").getBoundingClientRect();
             const vista = (el) => { const r = el.getBoundingClientRect(); return r.top >= vid.top - 0.5 && r.bottom <= vid.bottom + 0.5; };
-            const et = L("#vmSlots .vm-etiqueta").filter(vista), no = L("#vmSlots .vm-nombre").filter(vista);
+            // (Parte 5: el código y el precio son pegatinas sobre el dibujo; la etiqueta ya no es una caja)
+            const et = L("#vmSlots .vm-etiqueta b, #vmSlots .vm-etiqueta > span").filter(vista), no = L("#vmSlots .vm-nombre").filter(vista);
             return { entera: v.top >= 0 && v.left >= 0 && v.bottom <= innerHeight + 0.5 && v.right <= innerWidth + 0.5, boton: ve(document.getElementById("vmComprar")),
               precios: et.filter(ve).length + "/" + et.length, nombres: no.filter(ve).length + "/" + no.length,
-              primera: L("#vmSlots .vm-slot").slice(0, 3).every((s) => [".vm-etiqueta", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); })),
-              elegido: (() => { const s = document.querySelector("#vmSlots .vm-slot.sel"); return !s || [".vm-etiqueta", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); }); })(),
+              primera: L("#vmSlots .vm-slot").slice(0, 3).every((s) => [".vm-etiqueta b", ".vm-etiqueta > span", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); })),
+              elegido: (() => { const s = document.querySelector("#vmSlots .vm-slot.sel"); return !s || [".vm-etiqueta b", ".vm-etiqueta > span", ".vm-nombre"].every((q) => { const e = s.querySelector(q); return !e || ve(e); }); })(),
               scroll: document.getElementById("vmSlots").scrollHeight - document.getElementById("vmSlots").clientHeight }; });
           const todos = (x) => { const [a, n] = x.split("/").map(Number); return n >= 3 && a === n; };
           // (Edgar, 9/12: la máquina entera a la vista sin deslizar; el botón MANTÉN sale en el globo de lo que se toca, al lado)

@@ -299,18 +299,10 @@
 .vt-que small { font-size:12.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vt-monto { font-weight:900; font-variant-numeric:tabular-nums; white-space:nowrap; }
 
-/* ---- Top maid del mes: el podio olímpico griego */
+/* ---- Top maid del mes (la tabla arcade, al final del archivo) y la estatua de la celebración del premio del mes */
 .olimpo-caja { margin:16px 0 6px; }
 .olimpo-tit { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-.olimpo { display:block; width:100%; height:auto; border:2.5px solid var(--ink); border-radius:18px; box-shadow:4px 5px 0 var(--ink); background:#FDF5E6; }
-.ol-friso { font:900 15px/1 "Cinzel", "Poppins", serif; letter-spacing:.32em; fill:var(--ink); }
 .ol-num { font-family:"Cinzel", "Poppins", serif; font-weight:900; fill:#B5AB9A; paint-order:stroke; stroke:#fff; stroke-width:1.2px; }
-.ol-nombre { font-family:"Cinzel", "Poppins", serif; font-weight:900; fill:var(--ink); letter-spacing:.06em; }
-.ol-pts { font-family:"Poppins", sans-serif; font-weight:800; fill:#6B5E4A; letter-spacing:.03em; }
-/* Edgar, 2/12: arreglos de Mi perfil (6). El premio de la 1.ª en su placa de oro, en azul tinta y grande */
-.ol-premio { font:800 16px/1 "Poppins", sans-serif; letter-spacing:.04em; fill:var(--ink); }
-.ol-vacio { font:900 26px/1 "Cinzel", serif; fill:#B5AB9A; }
-.ol-tu text { font:900 11px/1 "Poppins", sans-serif; fill:#fff; letter-spacing:.06em; }
 .ol-rayos { animation:olRayos 40s linear infinite; }
 @keyframes olRayos { to { transform:rotate(360deg); } }
 .ol-glint { animation:olGlint 3.4s ease-in-out infinite; }
@@ -318,16 +310,6 @@
 .ol-destello { animation:olDestello 1.9s ease-in-out infinite; }
 @keyframes olDestello { 0%, 100% { transform:scale(.35); opacity:.25; } 50% { transform:scale(1.1); opacity:1; } }
 .ol-estatua.e1 { filter:drop-shadow(0 0 7px rgba(255,201,40,.85)); }
-.olimpo-resto { list-style:none; margin:12px 0 0; padding:0; display:grid; gap:6px; }
-.olimpo-resto li { display:grid; grid-template-columns:52px minmax(0, 1fr) auto; align-items:center; gap:8px; padding:7px 14px;
-  border:2px solid var(--ink); border-radius:12px; background:linear-gradient(100deg, #FFFFFF, #EEE8DD); }
-.olimpo-resto em { font:900 15px/1 "Cinzel", serif; font-style:normal; color:#8C8170; }
-.olimpo-resto b { font:900 15px/1.2 "Cinzel", "Poppins", serif; letter-spacing:.04em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.olimpo-resto b small { font:700 12px "Poppins", sans-serif; color:var(--muted); letter-spacing:0; }
-.olimpo-resto span { font-weight:800; font-variant-numeric:tabular-nums; color:#6B5E4A; }
-.olimpo-resto li.yo { background:linear-gradient(100deg, #FFF6FB, #FDE3EF); box-shadow:inset 6px 0 0 var(--accent); }
-.olimpo-campeona { margin:10px 0 0; padding:8px 12px; border:2px solid var(--ink); border-radius:12px; background:#FFF3C4; font-weight:700; }
-.olimpo-campeona b { font-family:"Cinzel", "Poppins", serif; font-weight:900; letter-spacing:.05em; }
 .olimpo-nota { margin:8px 2px 0; font-size:12px; color:var(--muted); }
 /* La estatua sola, en la celebración del premio del mes */
 .olimpo-estatua { display:block; width:min(300px, 80%); height:auto; margin:0 auto 4px; }
@@ -506,78 +488,49 @@
   .hub-tab .ic { width:20px; height:20px; }
   .ht-txt b { font-size:13.5px; line-height:1.2; }
 }
-/* Auditoría 30/11, E7: «2.ª (EMPATE)» en el escalón de las empatadas del Top maid */
-.ol-num.empate { fill:#6B5E4A; stroke-width:0; letter-spacing:.04em; }
 /* Auditoría 30/11, E15: la línea fija de la cajera en el Top maid */
 .hub-nota.top-cajera { margin:-6px 2px 12px; font-size:14px; font-weight:700; color:var(--ink); }
 
-/* ---- Parte 5 (propuestas del Top maid) */
-.tp-premio { justify-self:center; margin:0 auto; padding:5px 16px; border:2.5px solid var(--ink); border-radius:10px; background:linear-gradient(#FFE58A, #FFC928);
-  color:var(--ink); font:900 14px/1 "Poppins", sans-serif; letter-spacing:.04em; text-transform:uppercase; box-shadow:2px 3px 0 var(--ink); width:max-content; }
-.tp-datos { display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap; font:800 13px/1 "Poppins", sans-serif; }
-.tp-datos b { display:flex; align-items:center; gap:3px; } .tp-datos img { width:16px; height:16px; }
-.tp-lg { display:inline-flex; align-items:center; gap:2px; font-style:normal; } .tp-lg .ol-copa { width:13px; height:13px; color:#FFC928; }
-.tp-tu { display:inline-block; padding:2px 8px; border:2px solid var(--ink); border-radius:999px; background:#EA5BA6; color:#fff; font:900 11px/1 "Poppins", sans-serif; }
-/* A · escenario */
-.tp-esc { position:relative; display:grid; gap:12px; padding:16px 16px 18px; overflow:hidden; border:3px solid var(--ink); border-radius:20px;
-  background:radial-gradient(120% 80% at 50% 0%, #2F3F8F 0%, #1B2D6B 45%, #101B45 100%); box-shadow:5px 6px 0 var(--ink); }
-.tp-foco { position:absolute; top:-40px; width:180px; height:420px; background:linear-gradient(180deg, rgba(255,240,170,.55), rgba(255,240,170,0) 75%);
-  clip-path:polygon(42% 0, 58% 0, 100% 100%, 0 100%); mix-blend-mode:screen; pointer-events:none; animation:tpFoco 5s ease-in-out infinite alternate; }
-.tp-foco.f1 { left:calc(50% - 90px); } .tp-foco.f2 { left:10%; transform:rotate(14deg); background:linear-gradient(180deg, rgba(234,91,166,.55), rgba(234,91,166,0) 75%); animation-delay:-2s; }
-.tp-foco.f3 { right:10%; transform:rotate(-14deg); background:linear-gradient(180deg, rgba(47,178,232,.55), rgba(47,178,232,0) 75%); animation-delay:-1s; }
-@keyframes tpFoco { from { opacity:.65; } to { opacity:1; } }
-.tp-neon { position:relative; justify-self:center; padding:6px 18px; border:3px solid #FF8CC4; border-radius:14px; color:#fff; font:900 26px/1 "Poppins", sans-serif; letter-spacing:.12em;
-  text-shadow:0 0 6px #FF8CC4, 0 0 16px #EA5BA6; box-shadow:0 0 14px rgba(234,91,166,.75), inset 0 0 12px rgba(234,91,166,.5); }
-.tp-neon span { color:#FFE066; text-shadow:0 0 8px #FFC928; font-size:18px; letter-spacing:.1em; }
-.tp-podios { position:relative; display:grid; grid-template-columns:1fr 1.15fr 1fr; align-items:end; gap:10px; max-width:640px; width:100%; justify-self:center; }
-.tp-p { display:grid; justify-items:center; gap:6px; color:#fff; text-align:center; }
-.tp-p .tp-nombre { font:900 17px/1.15 "Poppins", sans-serif; text-shadow:0 2px 0 rgba(0,0,0,.4); } .tp-p.p1 .tp-nombre { font-size:21px; color:#FFE066; }
-.tp-p .tp-nombre small { display:block; font-size:11px; color:#FFC4E1; }
-.tp-p .tp-datos { color:#fff; }
-.tp-p .tp-corona { font-size:30px; line-height:1; filter:drop-shadow(0 0 8px rgba(255,201,40,.8)); }
-.tp-base { width:100%; display:grid; place-items:center; border:3px solid var(--ink); border-bottom:0; border-radius:12px 12px 0 0;
-  background:linear-gradient(180deg, #EA5BA6, #B8337B); box-shadow:inset 0 4px 0 rgba(255,255,255,.35), 0 0 18px rgba(234,91,166,.45); }
-.tp-p.p1 .tp-base { background:linear-gradient(180deg, #FFE066, #E0A800); box-shadow:inset 0 4px 0 rgba(255,255,255,.5), 0 0 26px rgba(255,201,40,.65); }
-.tp-p.p3 .tp-base { background:linear-gradient(180deg, #5EC4F0, #2585B8); box-shadow:inset 0 4px 0 rgba(255,255,255,.4), 0 0 18px rgba(47,178,232,.45); }
-.tp-base b { color:#fff; font:900 44px/1 "Poppins", sans-serif; -webkit-text-stroke:2.5px var(--ink); paint-order:stroke; }
-/* B · arcade */
+/* ---- Top maid del mes: la tabla de récords de una máquina arcade (Parte 5; Edgar, 13/12, eligió la «B · Arcade»). Una pantalla
+   negra con líneas de barrido; las 3 primeras en oro, plata y bronce, las demás en celeste; la de la tablet, marcada en rosa */
 .tp-arc { position:relative; display:grid; gap:6px; padding:16px 18px 14px; border:6px solid #2A2A3E; border-radius:22px; background:#05060F; color:#FFF;
   font-family:"Courier New", ui-monospace, monospace; box-shadow:5px 6px 0 var(--ink), inset 0 0 40px rgba(47,178,232,.18); overflow:hidden; }
 .tp-arc::after { content:""; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(180deg, rgba(255,255,255,.05) 0 2px, transparent 2px 4px); }
-.tp-arc-tit { justify-self:center; color:#FF5EAD; font-weight:900; font-size:28px; letter-spacing:.14em; text-shadow:0 0 10px #EA5BA6, 3px 3px 0 #2FB2E8; }
-.tp-arc-tit span { color:#FFE066; font-size:18px; text-shadow:0 0 8px #FFC928; }
-.tp-arc-cab, .tp-fila { display:grid; grid-template-columns:70px minmax(0, 1fr) 90px 60px 80px; align-items:center; gap:8px; padding:4px 10px; }
+.tp-arc-tit { justify-self:center; color:#FF5EAD; font-weight:900; font-size:28px; letter-spacing:.14em; text-align:center; text-shadow:0 0 10px #EA5BA6, 3px 3px 0 #2FB2E8; }
+.tp-arc-tit span { color:#FFE066; font-size:18px; text-shadow:0 0 8px #FFC928; white-space:nowrap; }
+.tp-arc-cab, .tp-fila { display:grid; grid-template-columns:76px minmax(0, 1fr) 90px 54px 78px; align-items:center; gap:8px; padding:4px 10px; }
 .tp-arc-cab { color:#2FB2E8; font-weight:900; font-size:13px; letter-spacing:.12em; border-bottom:2px dashed #2FB2E8; }
-.tp-fila { font-weight:900; font-size:22px; letter-spacing:.06em; }
-.tp-fila .tp-nom { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .tp-fila .tp-pts, .tp-fila .tp-est, .tp-fila .tp-lgs { text-align:right; }
-.tp-fila.f1 { color:#FFE066; text-shadow:0 0 10px rgba(255,201,40,.8); font-size:26px; } .tp-fila.f2 { color:#E6ECF5; text-shadow:0 0 8px rgba(230,236,245,.5); }
-.tp-fila.f3 { color:#F0A26A; text-shadow:0 0 8px rgba(240,162,106,.55); }
+.tp-arc-cab span:nth-child(n+3) { text-align:right; }
+.tp-filas { display:grid; gap:2px; }
+.tp-fila { min-height:38px; color:#9FE8FF; font-weight:900; font-size:19px; letter-spacing:.06em; text-shadow:0 0 6px rgba(47,178,232,.45); font-variant-numeric:tabular-nums; }
+.tp-fila .tp-rank { display:grid; line-height:1; }
+.tp-fila .tp-rank small { margin-top:2px; color:#FF8CC4; font-size:10px; letter-spacing:.1em; text-shadow:none; }
+.tp-fila .tp-nom { display:flex; align-items:center; gap:6px; min-width:0; }
+.tp-fila .tp-nom b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.tp-fila .tp-corona { font-style:normal; font-size:.85em; text-shadow:none; }
+.tp-fila .tp-tu { flex:none; color:#FF5EAD; font-style:normal; font-size:.7em; letter-spacing:.08em; text-shadow:0 0 8px rgba(234,91,166,.9); }
+.tp-fila .tp-pts, .tp-fila .tp-est, .tp-fila .tp-lgs { text-align:right; }
+.tp-fila.f1 { color:#FFE066; text-shadow:0 0 10px rgba(255,201,40,.8); font-size:26px; min-height:46px; }
+.tp-fila.f2 { color:#E6ECF5; text-shadow:0 0 8px rgba(230,236,245,.5); font-size:23px; min-height:42px; }
+.tp-fila.f3 { color:#F0A26A; text-shadow:0 0 8px rgba(240,162,106,.55); font-size:22px; min-height:42px; }
 .tp-fila.f1 .tp-rank { animation:tpParpadeo 1s steps(2) infinite; }
-.tp-fila.yo { background:rgba(234,91,166,.18); border-radius:8px; }
-.tp-arc-pie { justify-self:center; margin-top:4px; color:#2FB2E8; font-weight:900; font-size:15px; letter-spacing:.12em; }
+.tp-fila.f3 + .tp-fila:not(.f1):not(.f2):not(.f3) { margin-top:4px; border-top:1px dashed rgba(47,178,232,.35); padding-top:8px; }
+.tp-fila.yo { background:rgba(234,91,166,.2); border-radius:8px; box-shadow:inset 4px 0 0 #FF5EAD; }
+.tp-fila.vacio { color:#4A5578; text-shadow:none; }
+.tp-arc-pie { justify-self:center; margin-top:4px; color:#2FB2E8; font-weight:900; font-size:15px; letter-spacing:.12em; text-align:center; }
 .tp-parpadeo { animation:tpParpadeo 1.2s steps(2) infinite; }
 @keyframes tpParpadeo { 50% { opacity:.25; } }
-/* C · cartas coleccionables */
-.tp-cartas { display:grid; gap:12px; padding:14px 16px 18px; border:3px solid var(--ink); border-radius:20px; background:linear-gradient(160deg, #FCE4F1, #E6F4FC); box-shadow:5px 6px 0 var(--ink); }
-.tp-cartas-tit { justify-self:center; color:var(--ink); font:900 22px/1 "Poppins", sans-serif; letter-spacing:.12em; }
-.tp-mano { display:grid; grid-template-columns:repeat(3, minmax(0, 190px)); justify-content:center; align-items:end; gap:16px; }
-.tp-carta { position:relative; display:grid; justify-items:center; gap:7px; padding:12px 10px 10px; overflow:hidden; border:4px solid var(--ink); border-radius:18px;
-  background:linear-gradient(170deg, #fff, #EEF1F8); box-shadow:4px 6px 0 var(--ink); text-align:center; }
-.tp-carta.c2 { transform:rotate(-6deg) translateY(6px); border-color:#8A93A8; box-shadow:4px 6px 0 #5B6377; background:linear-gradient(170deg, #fff, #DDE3EE); }
-.tp-carta.c3 { transform:rotate(6deg) translateY(10px); border-color:#B9733E; box-shadow:4px 6px 0 #7C4A22; background:linear-gradient(170deg, #fff, #F6DEC8); }
-.tp-carta.c1 { padding-top:16px; border-color:#C99A00; box-shadow:5px 7px 0 #8A6A00, 0 0 24px rgba(255,201,40,.6); background:linear-gradient(170deg, #FFFBEA, #FFE58A); z-index:1; }
-.tp-brillo { position:absolute; inset:-40% -60%; background:linear-gradient(115deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%); animation:tpBrillo 3.2s ease-in-out infinite;
-  pointer-events:none; }
-@keyframes tpBrillo { from { transform:translateX(-40%); } to { transform:translateX(40%); } }
-.tp-rango { position:absolute; top:6px; left:8px; display:grid; place-items:center; width:30px; height:30px; border:2.5px solid var(--ink); border-radius:50%; background:#fff;
-  font:900 16px/1 "Poppins", sans-serif; }
-.tp-carta .tp-tu { position:absolute; top:8px; right:8px; }
-.tp-cara { position:relative; display:grid; place-items:center; width:84px; height:84px; border:3px solid var(--ink); border-radius:50%; background:#EA5BA6; color:#fff;
-  font:900 40px/1 "Poppins", sans-serif; box-shadow:inset 0 -6px 0 rgba(0,0,0,.15); }
-.tp-carta.c1 .tp-cara { width:100px; height:100px; background:#F5BE14; } .tp-carta.c2 .tp-cara { background:#8EA0C4; } .tp-carta.c3 .tp-cara { background:#D68A52; }
-.tp-cara .tp-corona { position:absolute; top:-22px; font-size:28px; }
-.tp-carta .tp-nombre { color:var(--ink); font:900 17px/1.15 "Poppins", sans-serif; } .tp-carta.c1 .tp-nombre { font-size:20px; }
-.tp-carta .tp-datos { color:var(--ink); }
-.tp-pie { width:100%; padding:3px 0; border-top:2px dashed rgba(27,45,107,.25); color:var(--ink); font:900 11px/1.2 "Poppins", sans-serif; letter-spacing:.14em; text-transform:uppercase; }
-@media (prefers-reduced-motion: reduce) { .tp-foco, .tp-brillo, .tp-parpadeo, .tp-fila.f1 .tp-rank { animation:none !important; } }
-@media (max-width: 760px) { .tp-mano { gap:8px; } .tp-arc-cab, .tp-fila { grid-template-columns:50px minmax(0, 1fr) 60px 40px 50px; font-size:16px; } .tp-fila.f1 { font-size:18px; } }
+/* La Top maid del mes pasado, en una placa de la misma máquina */
+.olimpo-campeona { display:flex; align-items:center; gap:8px; margin:10px 0 0; padding:9px 14px; border:3px solid #2A2A3E; border-radius:14px; background:#05060F;
+  color:#9FE8FF; font:900 15px/1.25 "Courier New", ui-monospace, monospace; letter-spacing:.06em; box-shadow:3px 4px 0 var(--ink); }
+.olimpo-campeona i { font-style:normal; }
+.olimpo-campeona b { color:#FFE066; text-shadow:0 0 8px rgba(255,201,40,.7); text-transform:uppercase; letter-spacing:.08em; }
+@media (prefers-reduced-motion: reduce) { .tp-parpadeo, .tp-fila.f1 .tp-rank { animation:none !important; } }
+@media (max-width: 760px) {
+  .tp-arc { padding:12px 10px 12px; border-width:5px; }
+  .tp-arc-tit { font-size:22px; } .tp-arc-tit span { font-size:15px; }
+  .tp-arc-cab, .tp-fila { grid-template-columns:54px minmax(0, 1fr) 62px 40px 54px; gap:6px; padding:4px 6px; }
+  .tp-arc-cab { font-size:11px; letter-spacing:.06em; }
+  .tp-fila { font-size:16px; } .tp-fila.f1 { font-size:19px; } .tp-fila.f2, .tp-fila.f3 { font-size:17.5px; }
+  .tp-arc-pie { font-size:12.5px; letter-spacing:.08em; }
+}

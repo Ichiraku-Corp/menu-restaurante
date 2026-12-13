@@ -323,7 +323,7 @@ alter table public.com_avisos enable row level security;
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
   (1,  'Diadema dorada', 'Duplica los tokens de tus misiones', '👑', 'x2_todo', 3, 20, 7, 11),
   (2,  'Taza de Shibu', 'Duplica los tokens de tus misiones de hoy', '☕', 'x2_hoy', 0, 21, 1, 12),
-  (3,  'Campana de cocina', 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro objeto que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
+  (3,  'Campana de cocina', 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro potenciador que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
   (4,  'Delantal estrella', 'Duplica los tokens de tu misión difícil', '⭐', 'x2_dificil', 1, 11, 5, 14),
   (5,  'Abanico de fin de semana', 'Duplica los tokens de tus misiones el sábado y el domingo (ocupa su espacio del bolso desde que lo compras)', '🎐', 'x2_finde', 2, 16, null, 15),
   (6,  'Coletero rosa', '+1 token por cada misión que cumplas', '🎀', 'mas1_mision', 0, 14, 3, 16),
@@ -1388,17 +1388,21 @@ language sql stable security definer set search_path = public as $$
 -- El sorteo de la máquina: los objetos del día («vitrina» en los ajustes: 3; 0 = todos). Edgar, 9/12: los mismos para todas
 -- (antes, cada maid veía los suyos). Salen de la fecha: todos menos uno de nivel 0, que puede comprar cualquiera, y uno de
 -- nivel 1 o más, con candado para quien no llega (así no sale casi todo con candado; auditoría 30/11, E11).
--- No cambia en el día. p_emp y p_nivel ya no cambian el sorteo (quedan para no tocar a quien la llama).
--- (La de antes, sin el nivel, se borra al final del archivo, cuando ya nadie la llama.)
--- Depende solo del día (el catálogo y las reglas no cambian dentro de una llamada): dentro de mis_estado se calcula una vez
--- (mis_memo); antes se recalculaba por cada objeto del catálogo, unas 40 veces por llamada (prueba de carga, 12/12)
+-- No cambia en el día, salvo para la maid que «Cambia» la máquina (Parte 5): la semilla lleva su id y la vuelta
+-- (drp_semilla) y ve otros hasta que empieza el día siguiente. p_nivel ya no cambia el sorteo (queda para no tocar a quien
+-- la llama). (La de antes, sin el nivel, se borra al final del archivo, cuando ya nadie la llama.)
+-- Depende solo del día y de la vuelta de la maid (el catálogo y las reglas no cambian dentro de una llamada): dentro de
+-- mis_estado se calcula una vez (mis_memo); antes se recalculaba por cada objeto del catálogo, unas 40 veces por llamada
+-- (prueba de carga, 12/12)
 create or replace function public.com_sorteo(p_emp bigint, p_fecha date, p_nivel int) returns int[]
 language plpgsql stable security definer set search_path = public as $$
-declare m jsonb := public.mis_memo('sorteo|' || p_fecha); ids int[];
+declare clave text := 'sorteo|' || p_fecha || '|' || coalesce(p_emp::text, ''); m jsonb := public.mis_memo(clave); ids int[]; sem text := p_fecha::text;
 begin
   if m is not null then return array(select x::int from jsonb_array_elements_text(m) with ordinality t(x, n) order by n); end if;
+  -- (drops.sql se instala después de este archivo: sin ella, la máquina del día)
+  if to_regprocedure('public.drp_semilla(bigint,date)') is not null then sem := public.drp_semilla(p_emp, p_fecha); end if;
   -- Edgar, 10/12: 1 de botín, 1 base y 1 que se desbloquea (con «vitrina» más grande, los que sobran son base)
-  with k as (select k.id, k.nivel, public.com_de_botin(k.efecto) as botin, md5(p_fecha::text || ':objeto:' || k.id::text) o
+  with k as (select k.id, k.nivel, public.com_de_botin(k.efecto) as botin, md5(sem || ':objeto:' || k.id::text) o
              from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)),
        n as (select greatest(coalesce((public.com_reglas() ->> 'vitrina')::int, 3), 0) as v)
   select coalesce(array_agg(x.id order by x.p, x.o), '{}') into ids from (
@@ -1407,7 +1411,7 @@ begin
     (select k.id, k.o, 1 as p from k where k.nivel = 0 and not k.botin order by k.o limit greatest((select v from n) - 2, 0))
     union all
     (select k.id, k.o, 2 as p from k where k.nivel >= 1 and not k.botin order by k.o limit case when (select v from n) >= 2 then 1 else 0 end)) x;
-  perform public.mis_memo_poner('sorteo|' || p_fecha, to_jsonb(ids));
+  perform public.mis_memo_poner(clave, to_jsonb(ids));
   return ids;
 end $$;
 
@@ -1986,26 +1990,26 @@ declare f date := public.mis_hoy(); k record; est jsonb; niv int; b text; cid bi
   v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int;
 begin
   perform public.pos_auth(p_emp, p_pin);
-  if not public.mis_juega(p_emp) then raise exception 'Las cartas son para las meseras y cajeras'; end if;
+  if not public.mis_juega(p_emp) then raise exception 'Los potenciadores son para las meseras y cajeras'; end if;
   select * into k from public.com_catalogo where id = p_comodin;
-  if k.id is null then raise exception 'Esa carta no está en la máquina'; end if;
+  if k.id is null then raise exception 'Ese potenciador no está en la máquina'; end if;
   perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);   -- sus puntos se gastan de a uno (tienda y comodines)
   perform pg_advisory_xact_lock(hashtext('comodines'), p_emp::int);
   if k.efecto = 'bandera' then perform pg_advisory_xact_lock(hashtext('comodines'), 0); end if;
   est := public.mis_estrellas(p_emp, f); niv := coalesce((est ->> 'nivel')::int, 0);
   b := public.com_bloqueo(p_emp, f, k.id, niv);
-  if b = 'no' then raise exception 'Esa carta no está en la máquina'; end if;
-  if b = 'sorteo' then raise exception 'Esa carta no te salió hoy en la máquina'; end if;
+  if b = 'no' then raise exception 'Ese potenciador no está en la máquina'; end if;
+  if b = 'sorteo' then raise exception 'Ese potenciador no te salió hoy en la máquina'; end if;
   if b = 'comprado' then raise exception 'Ya la compraste hoy: mañana salen otras'; end if;
-  if b = 'nivel' then raise exception 'Esta carta se abre con el nivel % de estrellas (% ⭐)', k.nivel, (est -> 'niveles') ->> (k.nivel - 1); end if;
+  if b = 'nivel' then raise exception 'Este potenciador se abre con el nivel % de estrellas (% ⭐)', k.nivel, (est -> 'niveles') ->> (k.nivel - 1); end if;
   if b = 'receta' then
     nv := coalesce(public.com_falta(p_emp, k.id), 1);
-    raise exception 'Esta carta todavía no está desbloqueada: se desbloquea cocinando % del libro',
+    raise exception 'Este potenciador todavía no está desbloqueado: se desbloquea cocinando % del libro',
       case when nv = 1 then '1 receta nueva' else nv || ' recetas nuevas' end; end if;
-  if b = 'semana' then raise exception 'Ya compraste % cartas esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
-  if b = 'uno_semana' then raise exception 'Esta carta es una por semana: vuelve el lunes'; end if;
-  if b = 'activo' then raise exception 'Ya tienes esta carta activa'; end if;
-  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un objeto para hacerle lugar', public.com_espacios_de(p_emp); end if;
+  if b = 'semana' then raise exception 'Ya compraste % potenciadores esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
+  if b = 'uno_semana' then raise exception 'Este potenciador es uno por semana: vuelve el lunes'; end if;
+  if b = 'activo' then raise exception 'Ya tienes este potenciador activo'; end if;
+  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un potenciador para hacerle lugar', public.com_espacios_de(p_emp); end if;
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;

@@ -192,17 +192,20 @@ await p.click("#hubReintentar");await p.waitForSelector("#perfilBody .vt-kpis",{
 ok(/Ref 25,00/.test(await p.textContent("#perfilBody .vt-kpi.hoy")),"al reintentar, salen sus ventas");
 // Top maid
 await p.click('#perfilLado [data-hub="top"]');await p.waitForTimeout(700);
+// (Parte 5; Edgar, 13/12: «B · Arcade») La tabla de récords de una máquina arcade: todas en la misma tabla
 ok(await p.evaluate(()=>{
-    const s=document.querySelector("#perfilBody svg.olimpo"); if(!s) return false;
-    const n=[...s.querySelectorAll(".ol-nombre")].map(x=>x.textContent);
-    return /TOP MAID · NOVIEMBRE/.test(s.querySelector(".ol-friso").textContent)&&n.join(",")==="MESERA,HANA,SAKURA"
-      &&!!s.querySelector(".ol-estatua.e1")&&!!s.querySelector(".ol-laurel")&&s.querySelectorAll(".ol-tu").length===1&&/1\.ª Sakura con 34 tokens/.test(s.getAttribute("aria-label"));}),
-  "el Top maid es un podio olímpico: templo con el mes, la Top 1 al centro con su estatua de oro y laurel, y «TÚ» sobre su puesto");
-ok(await p.evaluate(()=>[...document.querySelectorAll("#perfilBody svg.olimpo .ol-pts")].map(x=>x.textContent).join("|"))==="20 · ⭐7|18 · ⭐3|34 · ⭐12"&&await p.evaluate(()=>document.querySelectorAll("#perfilBody svg.olimpo .ol-tok").length)===3
-  &&/9 tokens · ⭐1/.test(await p.textContent("#perfilBody .olimpo-resto")),"en el podio y en las tablillas cada maid muestra también sus estrellas");
-ok(/4\.º\s*Yumi\s*9 tokens/.test(await p.textContent("#perfilBody .olimpo-resto"))&&/Top maid de octubre:\s*Sakura/.test(await p.textContent("#perfilBody .olimpo-campeona"))
+    const s=document.querySelector("#perfilBody .tp-arc"); if(!s) return false;
+    const filas=[...s.querySelectorAll(".tp-fila")].map(f=>f.querySelector(".tp-rank").textContent+" "+f.querySelector(".tp-nom b").textContent);
+    return /HIGH SCORE\s*NOVIEMBRE/.test(s.querySelector(".tp-arc-tit").textContent)&&filas.join(",")==="1ST SAKURA,2ND MESERA,3RD HANA,4TH YUMI"
+      &&!!s.querySelector(".tp-fila.f1")&&!!s.querySelector(".tp-fila.f2")&&!!s.querySelector(".tp-fila.f3")
+      &&s.querySelectorAll(".tp-fila.yo").length===1&&/◀ TÚ/.test(s.querySelector(".tp-fila.yo").textContent)&&/MESERA/.test(s.querySelector(".tp-fila.yo").textContent)
+      &&/1\.ª Sakura con 34 tokens/.test(s.getAttribute("aria-label"))&&/4\.ª Yumi con 9 tokens/.test(s.getAttribute("aria-label"));}),
+  "el Top maid es la tabla de récords arcade: HIGH SCORE con el mes, cada maid en su fila (1ST, 2ND, 3RD en oro, plata y bronce, y 4TH) y «◀ TÚ» en la suya");
+ok(await p.evaluate(()=>[...document.querySelectorAll("#perfilBody .tp-fila")].map(f=>[".tp-pts",".tp-est",".tp-lgs"].map(c=>f.querySelector(c).textContent).join("/")).join("|"))==="34/12/12|20/7/3|18/3/5|9/1/2",
+  "cada fila muestra sus tokens, sus estrellas y sus logros");
+ok(/Top maid de octubre:\s*Sakura/.test(await p.textContent("#perfilBody .olimpo-campeona"))&&/\+10 TOKENS PARA LA 1\.ª AL CERRAR EL MES/.test(await p.textContent("#perfilBody .tp-arc-pie"))
   &&/la 1\.ª gana \+10, la 2\.ª \+6 y la 3\.ª \+3 tokens/.test(await p.textContent("#perfilBody .olimpo-caja")),
-  "desde el 4.º puesto sigue en tablillas, sale la campeona del mes pasado y el premio de fin de mes");
+  "abajo, la Top maid del mes pasado y el premio de fin de mes");
 await foto("top-maid.png");
 // 4) La Expendedora, dentro de Mi perfil
 await p.click('#perfilLado [data-hub="tienda"]');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(700);
@@ -280,7 +283,7 @@ ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#perfilBody .mis
       &&sor&&/\? tokens/.test(sor.textContent)&&/🥠 Galleta de la fortuna/.test(sor.textContent)&&/🔔 ×3 a la próxima/.test(sor.textContent)
       &&/×2 \+1/.test(c[1].querySelector(".mis-com").textContent);}),
   "en «Hoy» salen sus misiones de la Libreta de pedidos y de la Galleta de la fortuna (con «? tokens», cada una con el nombre de su carta), y lo que suman sus cartas: ×2, +1 y la Campana");
-ok(/Tus cartas/.test(await p.textContent("#perfilBody"))&&/Diadema dorada\s*Quedan 5 días/.test(await p.textContent("#perfilBody .hub-com"))
+ok(/Tus potenciadores/.test(await p.textContent("#perfilBody"))&&/Diadema dorada\s*Quedan 5 días/.test(await p.textContent("#perfilBody .hub-com"))
   &&await p.isVisible('#perfilBody .hub-atajo.comodines'),"«Tus comodines» dice cuánto le queda a cada uno y hay un atajo a los comodines de la máquina");
 ok(await p.locator("#perfilBody .mapa-box .mapa-op").count()===4&&/La de hoy: Comanda promedio/.test(await p.textContent("#perfilBody .mapa-box")),
   "con el Mapa de Shibu elige su misión media entre 3 (o se queda con la suya)");
@@ -290,27 +293,28 @@ ok((await M()).elegidos[0]===302&&await p.locator("#perfilBody .mapa-box").count
   &&/📋 De la carta del menú/.test(await p.textContent("#perfilBody .mis-card:nth-child(2)")),"al elegir, esa es su misión media de hoy y el mapa se va");
 ok(/🍜/.test(await p.textContent("#perfilLado .carnet-insignias")),"el carnet muestra su insignia de honor");
 await p.click('#perfilLado [data-hub="top"]');await p.waitForTimeout(500);
-ok(/👑 SAKURA/.test(await p.evaluate(()=>[...document.querySelectorAll("#perfilBody svg.olimpo .ol-nombre")].map(x=>x.textContent).join(","))),"en el Top maid, la de nivel Leyenda lleva corona");
+ok(/👑\s*SAKURA/.test(await p.evaluate(()=>(document.querySelector("#perfilBody .tp-fila.f1 .tp-nom")||{}).textContent||"")),"en el Top maid, la de nivel Leyenda lleva corona");
 await foto("comodines-corona.png");
 // La máquina de comodines
 await p.click('#perfilLado [data-hub="hoy"]');await p.waitForTimeout(300);
 await p.click('#perfilBody .hub-atajo.comodines');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(600);
 ok(await p.evaluate(()=>{const t=document.querySelector('#vmSlots [data-fila="objetos"]').getBoundingClientRect(),v=document.getElementById("vmSlots").getBoundingClientRect();
-    return t.top>=v.top-1&&t.bottom<=v.bottom+1;})   // el vidrio bajó hasta la fila de los objetos
-  &&/C · Objetos/.test(await p.textContent('#vmSlots [data-fila="objetos"]'))
+    return t.top>=v.top-1&&t.bottom<=v.bottom+1;})   // el vidrio bajó hasta la fila de los potenciadores
+  &&/C · Potenciadores/.test(await p.textContent('#vmSlots [data-fila="objetos"]'))
   &&await p.locator("#vmSlots .vm-slot.com").count()===3&&/🔒 Nivel 3/.test(await p.textContent('#vmSlots .vm-slot[data-i="7"] .vm-bloq'))
   &&/MI BOLSO/.test(await p.textContent("#vmRecibo")),
-  "el atajo abre la máquina en la fila de los objetos: sus 3 objetos del día (el de nivel 3 con candado) y «Mi bolso» en el recibo");
+  "el atajo abre la máquina en la fila de los potenciadores: sus 3 del día (el de nivel 3 con candado) y «Mi bolso» en el recibo");
 await p.waitForFunction(()=>/máximo ×3\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
-ok(/Hoy te salieron estos 3 objetos; mañana salen otros\. En tu bolso caben 3 y puedes comprar 3 por semana \(llevas 0\)\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo")),
-  "Shibu explica los objetos del día y las reglas del bolso");
+ok(/Hoy te salieron estos 3 potenciadores; mañana salen otros\. En tu bolso caben 3 y puedes comprar 3 por semana \(llevas 0\)\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo")),
+  "Shibu explica los potenciadores del día y las reglas del bolso");
 await p.click('#vmSlots .vm-slot[data-i="6"]');await p.waitForTimeout(250);
 ok(/C1 · TAZA DE SHIBU · 3 TOKENS/.test(await p.textContent("#vmMsg"))&&await p.isEnabled("#vmComprar")&&await p.isHidden("#vmElige"),"al elegir la Taza la pantalla dice su precio y el botón se prende");
 ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&/No vence: funciona mientras esté en tu bolso\./.test(await p.textContent("#vmInfo"))
   &&/MANTÉN\s*para comprar/.test(await p.textContent("#vmPop"))&&await p.isVisible("#vmInfo"),
   "al tocar la carta, su globo explica qué hace y cuánto dura, con el botón MANTÉN para comprarla");
-ok(await p.evaluate(()=>{const c=document.querySelector('#vmSlots .vm-slot[data-i="6"]'),x=c.querySelector(".cc-texto");return c.classList.contains("carta-c")&&!!c.querySelector(".cc-arte")&&(!x||!x.offsetHeight);}),
-  "cada comodín es una carta con su dibujo y su nombre; lo que hace se lee al tocarla (Edgar, 9/12)");
+ok(await p.evaluate(()=>{const c=document.querySelector('#vmSlots .vm-slot[data-i="6"]'),a=c.querySelector(".vm-prod .vm-obj");
+    return c.classList.contains("v3")&&!!a&&(a.children.length>0||!!a.textContent.trim())&&/Taza de Shibu/.test(c.querySelector(".vm-nombre").textContent)&&!c.querySelector(".cc-texto");}),
+  "cada potenciador va como lo demás de la máquina (Parte 5): su dibujo grande y su nombre; lo que hace se lee al tocarlo (Edgar, 9/12)");
 await foto("comodines-maquina.png");
 await p.hover("#vmComprar");await p.mouse.down();await p.waitForTimeout(1500);await p.mouse.up();
 await p.waitForSelector("#vmHueco .vm-premio .cc-mini",{timeout:6000});await p.waitForTimeout(800);
@@ -337,7 +341,7 @@ await p.click("#perfilClose");await p.waitForTimeout(200);
 await p.evaluate(()=>{const M=window.__MIS;M.nuevos[1]=[{id:12,nivel:1,slot:11,texto:'Vende 2 bebidas',puntos:1,comodin:1,origen:'extra_facil'}];M.misiones[3].hecha=true;M.misiones[3].comodin=1;M.puntos[1]+=2;
   M.comodines.avisos=[{id:502,icono:'⚔️',texto:'Luz te retó a un duelo de ventas hoy: ¡que gane la mejor!'}];});
 await p.evaluate(()=>shibuPoll(false));await p.waitForSelector("#shibuDlg[open] .shibu-fiesta",{timeout:4000});await p.waitForTimeout(1600);
-ok(/\+2\s*tokens/.test(await p.textContent(".fiesta-premio"))&&/\(\+1 de tus cartas\)/.test(await p.textContent(".fiesta-premio"))&&/🗒️ Libreta de pedidos/.test(await p.textContent("#shibuBody .mis-card.fiesta")),
+ok(/\+2\s*tokens/.test(await p.textContent(".fiesta-premio"))&&/\(\+1 de tus potenciadores\)/.test(await p.textContent(".fiesta-premio"))&&/🗒️ Libreta de pedidos/.test(await p.textContent("#shibuBody .mis-card.fiesta")),
   "al cumplir la del pergamino con el ×2, la celebración suma los tokens de la misión y los del comodín");
 await foto("comodines-celebracion.png");
 ok((await M()).vistosCom.indexOf(502)<0,"el aviso del duelo espera a que se cierre la celebración (no se pierde detrás)");

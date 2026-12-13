@@ -75,7 +75,7 @@ select prueba.ok(public.com_ocupados(:mei, :'hoy') = :ocup0 + 1
 select prueba.ok(exists (select 1 from jsonb_array_elements(public.com_estado(:mei, :'hoy', 0) -> 'activos') x
                          where (x ->> 'sin_fin')::boolean and x ->> 'efecto' = 'bt_mazo'),
   'j3: la tablet recibe «sin_fin» para mostrar «No vence»');
-select prueba.falla(format('select public.com_comprar(%s, %L, 36)', :mei, '9301'), 'activa', 'j3: el mismo objeto no se tiene dos veces');
+select prueba.falla(format('select public.com_comprar(%s, %L, 36)', :mei, '9301'), 'activo', 'j3: el mismo potenciador no se tiene dos veces');
 -- La Agenda de mañana y la Carta del menú siguen siendo de mañana, y la Foto de equipo de hoy
 select public.com_comprar(:mei, '9301', 9) as c_agenda \gset
 select prueba.ok((select desde = :'hoy'::date + 1 and hasta = :'hoy'::date + 1 from public.com_compras where id = (:'c_agenda'::jsonb ->> 'id')::bigint),

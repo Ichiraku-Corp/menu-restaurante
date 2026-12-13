@@ -86,18 +86,18 @@ try{
   const {ctx,p,err}=await tablet(b,{nombre:"Mei",ranking:rk,estrellas:est(7,3,1)});
   await perfil(p,"top");
   await foto(p,"E7");
-  const nums=await p.$$eval("#perfilBody svg.olimpo .ol-num",l=>l.map(x=>x.textContent));
-  const noms=await p.$$eval("#perfilBody svg.olimpo .ol-nombre",l=>l.map(x=>x.textContent));
-  const pts=await p.$$eval("#perfilBody svg.olimpo .ol-pts",l=>l.map(x=>x.textContent));
-  ok(nums.join("|")==="2.ª (EMPATE)|III|I"&&noms.join("|")==="MEI · LUZ|SOL|NAMI"&&pts.join("|")==="20 CADA UNA|9 · ⭐1|34 · ⭐12",
-    "E7: las empatadas en el 2.º van juntas en su escalón con «2.ª (EMPATE)» y Sol queda en el escalón de bronce ("+nums.join(", ")+" / "+noms.join(", ")+" / "+pts.join(", ")+")");
-  ok(/4\.º\s*Rin\s*4 tokens/.test(await texto(p,"#perfilBody .olimpo-resto"))&&!/Sol/.test(await texto(p,"#perfilBody .olimpo-resto"))&&await p.locator("#perfilBody svg.olimpo .ol-tu").count()===1,
-    "E7: en las tablillas sigue Rin, 4.ª (y «TÚ» sobre el escalón de las empatadas)");
-  const aria=await p.getAttribute("#perfilBody svg.olimpo","aria-label");
-  ok(/2\.ª \(empate\) Mei y Luz con 20 tokens/.test(aria)&&/3\.ª Sol con 9 tokens/.test(aria),"E7: el lector de pantalla dice «2.ª (empate) Mei y Luz» y «3.ª Sol» ("+aria+")");
+  // (Parte 5: la tabla arcade) cada una en su fila con el puesto que manda la base; las empatadas dicen «EMPATE»
+  const filas=await p.$$eval("#perfilBody .tp-fila",l=>l.map(f=>f.querySelector(".tp-rank").textContent+" "+f.querySelector(".tp-nom b").textContent+" "+f.querySelector(".tp-pts").textContent
+    +" "+(f.className.match(/\bf[123]\b/)||["-"])[0]));
+  ok(filas.join("|")==="1ST NAMI 34 f1|2NDEMPATE MEI 20 f2|2NDEMPATE LUZ 20 f2|3RD SOL 9 f3|4TH RIN 4 -",
+    "E7: las empatadas en el 2.º tienen cada una su fila «2ND · EMPATE» (de plata) y Sol queda 3RD, de bronce; después Rin, 4TH ("+filas.join(", ")+")");
+  ok(await p.locator("#perfilBody .tp-fila.yo").count()===1&&/MEI\s*◀ TÚ/.test(await texto(p,"#perfilBody .tp-fila.yo")),"E7: «◀ TÚ» en la fila de Mei, una de las empatadas");
+  const aria=await p.getAttribute("#perfilBody .tp-arc","aria-label");
+  ok(/2\.ª \(empate\) Mei \(tú\) y Luz con 20 tokens/.test(aria)&&/3\.ª Sol con 9 tokens/.test(aria)&&/4\.ª Rin con 4 tokens/.test(aria),
+    "E7: el lector de pantalla dice «2.ª (empate) Mei (tú) y Luz», «3.ª Sol» y «4.ª Rin» ("+aria+")");
   const nota=await texto(p,"#perfilBody .olimpo-caja > .olimpo-nota:last-child");
-  ok(/si empatan, cada una cobra el premio de su puesto/.test(nota)&&/misiones del día \(no los de los juegos ni los de las misiones extra de las cartas\)/.test(nota),
-    "E6/E7: la nota dice que con empate cada una cobra su premio y que cuentan las misiones del día, no las extra de las cartas");
+  ok(/si empatan, cada una cobra el premio de su puesto/.test(nota)&&/misiones del día \(no los de los juegos ni los de las misiones extra de los potenciadores\)/.test(nota),
+    "E6/E7: la nota dice que con empate cada una cobra su premio y que cuentan las misiones del día, no las extra de los potenciadores");
   await p.evaluate(()=>{const n=document.querySelector("#perfilBody .olimpo-caja > .olimpo-nota:last-child");n.scrollIntoView({block:"end"});});await p.waitForTimeout(200);
   await foto(p,"E6");
   ok(err.length===0,"E7: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
@@ -234,7 +234,7 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   await p.evaluate(()=>{const c=document.querySelector("#perfilBody .hub-com");if(c)c.scrollIntoView({block:"center"});});await p.waitForTimeout(300);
   await foto(p,"E13");
   ok(/Foto de equipo\s*La compró Nami · si el local pasa la meta por 10 %, \+1 para todas/.test(await texto(p,"#perfilBody .hub-com")),
-    "E13: en «Tus cartas» la Foto de equipo dice «si el local pasa la meta por 10 %, +1 para todas»");
+    "E13: en «Tus potenciadores» la Foto de equipo dice «si el local pasa la meta por 10 %, +1 para todas»");
   await p.evaluate(()=>{VM.modo="comodines";document.querySelector('#perfilLado [data-hub="tienda"]').click();});await p.waitForTimeout(600);
   await p.evaluate(()=>{SHIBU.est.comodines.catalogo[0].bloqueo="meta";VM.firma="";vmAlDia();});await p.waitForTimeout(300);
   await carta(p,21);await p.waitForTimeout(300);

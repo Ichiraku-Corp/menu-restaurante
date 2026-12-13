@@ -415,7 +415,7 @@ function vmSlotCom(t, i, cod, pts) {
     (t.bloqueo ? '<span class="vm-bloq">' + (t.bloqueo === "nivel" || t.bloqueo === "receta" ? "🔒 " : t.bloqueo === "comprado" ? "✓ " : "") + esc(vmBloqueoCorto(t)) + "</span>" : "") +
     '<span class="vm-nombre">' + esc(t.nombre) + '</span><span class="vm-etiqueta"><b>' + cod + "</b><span>" + tokIco() + t.puntos + "</span></span></button>";
   return '<button type="button" class="vm-slot com carta-c n' + (Number(t.nivel) || 0) + " " + (ok ? "alcanza" : "falta") + (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") +
-    (VM.sel === i ? " sel" : "") + '" data-i="' + i + '" aria-label="' + esc(cod + ", carta " + t.nombre + ", " + tokTxt(t.puntos) + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
+    (VM.sel === i ? " sel" : "") + '" data-i="' + i + '" aria-label="' + esc(cod + ", potenciador " + t.nombre + ", " + tokTxt(t.puntos) + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
     '<span class="cc-cab"><b>' + cod + "</b><span>" + tokIco() + t.puntos + "</span></span>" +
     '<span class="vm-prod cc-arte">' + vmArte(t) + "</span>" +
     (t.bloqueo ? '<span class="vm-bloq">' + (t.bloqueo === "nivel" || t.bloqueo === "receta" ? "🔒 " : t.bloqueo === "comprado" ? "✓ " : "") + esc(vmBloqueoCorto(t)) + "</span>" : "") +
@@ -437,6 +437,9 @@ function vmTeclado() {
 function vmSaldo(desde) {
   var b = $("vmSaldo"); if (!b) return;
   if (desde != null) shibuCuentaEn(b, desde, vmPuntos(), 900); else b.textContent = vmPuntos();
+  // (el precio de «Cambiar» llega con el estado de los drops, que puede venir después de dibujar la máquina)
+  var c = $("vmCambiar"), n = vmCambioPrecio(), pb = c && c.querySelector("b");
+  if (pb && c.getAttribute("aria-label") !== "Cambiar la máquina por " + n + " tokens") { pb.innerHTML = tokIco() + n; c.setAttribute("aria-label", "Cambiar la máquina por " + n + " tokens"); }
 }
 function vmRecibo() {
   if (!$("vmRecibo")) return;
@@ -460,18 +463,22 @@ function vmMensaje(txt, tipo) {
 }
 // ---- Cambiar la máquina (Parte 5, Edgar 12/12: «roll de 5 tokens: cambia todo menos la comida, solo para esa maid»): salen
 // otros potenciadores, ingredientes y packs para ella sola; la comida y las mejoras quedan como están. Lo cobra la base.
+// Lo que cuesta «Cambiar» lo manda la base (drp_estado → cambio.precio; 5 tokens si una base vieja no lo manda)
 var VM_CAMBIO = 5;
+function vmCambioPrecio() { var c = typeof DRP !== "undefined" && DRP.est && DRP.est.cambio, n = c && Number(c.precio); return n > 0 ? n : VM_CAMBIO; }
 function vmCambiarHtml() {
-  return vmHayDrops() ? '<button type="button" class="vm-cambiar" id="vmCambiar" aria-label="Cambiar la máquina por ' + VM_CAMBIO + ' tokens">' +
-    '<span class="vc-ico" aria-hidden="true">↻</span><span class="vc-txt">Cambiar</span><b>' + tokIco() + VM_CAMBIO + "</b></button>" : "";
+  var n = vmCambioPrecio();
+  return vmHayDrops() ? '<button type="button" class="vm-cambiar" id="vmCambiar" aria-label="Cambiar la máquina por ' + n + ' tokens">' +
+    '<span class="vc-ico" aria-hidden="true">↻</span><span class="vc-txt">Cambiar</span><b>' + tokIco() + n + "</b></button>" : "";
 }
 function vmCambiarPide() {
   if (VM.ocupada || !U) return;
-  if (vmPuntos() < VM_CAMBIO) { vmGlobo("Cambiar la máquina cuesta " + tokTxt(VM_CAMBIO) + ": te faltan tokens."); return; }
+  var n = vmCambioPrecio();
+  if (vmPuntos() < n) { vmGlobo("Cambiar la máquina cuesta " + tokTxt(n) + ": te faltan tokens."); return; }
   if (typeof drpDlg !== "function") return;
-  drpDlg("¿Cambiar la máquina?", "Por " + tokTxt(VM_CAMBIO) + " salen otros potenciadores, ingredientes y packs de hoy, solo para ti. La comida y las mejoras no cambian.",
+  drpDlg("¿Cambiar la máquina?", "Por " + tokTxt(n) + " salen otros potenciadores, ingredientes y packs de hoy, solo para ti. La comida y las mejoras no cambian.",
     '<div class="vm-cambio-ej" aria-hidden="true"><span>B</span><span>C</span><span>D</span><i>↻</i></div>',
-    [{ txt: "Cambiar por " + tokTxt(VM_CAMBIO), si: true, accion: "vmcambiar" }, { txt: "No" }]);
+    [{ txt: "Cambiar por " + tokTxt(n), si: true, accion: "vmcambiar" }, { txt: "No" }]);
 }
 function vmCambiar() {
   if (VM.ocupada || !U) return;

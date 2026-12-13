@@ -1,16 +1,20 @@
 // Drops de las mesas (Edgar, 9/12; fase 1) en la tablet, con el Supabase falso y las funciones falsas de recorrido-shibu.js
 // más las de drops de aquí:
 //  d1 Mi perfil trae «Mochila» y «Libro» (antes de la Expendedora); la mochila clara y compacta (Edgar, 9/12): «18 de 20
-//     espacios», cada pila de cartas iguales en un espacio (×4), los libres, los cerrados (+2 con el nivel 2, +4 con la
-//     Mochila más grande), el bolso con 2 objetos y su 3.er espacio cerrado (25 pts), los filtros y la venta de la semana;
-//     el neón, el dorado y el especial se ven en su espacio pero lo que hacen se lee solo al tocarlos
+//     espacios», cada pila de cartas iguales en un espacio (×4), los libres, los cerrados del nivel (+2 con el nivel 2) y,
+//     desde la Parte 5, sin espacios a la venta (la Mochila más grande y el espacio del bolso se compran en la expendedora),
+//     el bolso con sus 2 potenciadores y los filtros; el neón, el dorado y el especial se ven en su espacio pero lo que
+//     hacen se lee solo al tocarlos
 //  d2 tocar un espacio muestra al lado la carta, lo que es y sus botones; vender llama a drp_vender y la pila baja
-//  d3 abrir un pack: salen tapadas, se dan vuelta una por una y la más rara queda al final
+//  d3 abrir un pack (Parte 5): primero el pack solo; se toca, tiembla y salen las cartas tapadas; se dan vuelta solas y la
+//     última (la más rara) espera brillando a que la toquen
 //  d4 el libro (un recetario en pixel art): abre en el índice; las páginas que tiene (con lo que falta, el neón que tapa) y
 //     las que no («???»); las esquinas pasan la hoja y la cinta vuelve al índice; cocinar: «¡Aprendiste el Matcha latte!»
-//  d5 la expendedora de 5 filas (A comida, B objetos, C ingredientes, D packs, E mejoras) con 3 cada una; comprar un pack (se
-//     mantiene el botón) llama a drp_comprar; el espacio cerrado «+4» de la mochila lleva a las mejoras y la Mochila más
-//     grande se compra (drp_ampliar); abajo la bandeja: vender con el botón o arrastrando la carta a la máquina
+//  d5 la expendedora de 5 filas (A comida, B potenciadores, C ingredientes, D packs, E mejoras) con 3 cada una; comprar un
+//     pack (se mantiene el botón) llama a drp_comprar; en la fila de las mejoras la Mochila más grande se compra
+//     (drp_ampliar); abajo la bandeja: vender con el botón o arrastrando la carta a la máquina
+//  d5b «Cambiar» (Parte 5; Edgar, 13/12: 5 tokens, sin límite): el botón en el letrero con el precio que manda la base, pide
+//     confirmación, llama a drp_cambiar_maquina, cobra y la máquina muestra lo nuevo; sin tokens, Shibu avisa y no pregunta
 //  d6b si la mochila está llena, el aviso dice qué se perdió
 //  d6 el aviso del drop al cobrar: arriba, dice la mesa, no tapa ningún toque, se va solo en unos 3 segundos y se marca avisado;
 //     el legendario sale morado
@@ -52,6 +56,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   var INS = { te: 'Té verde', fruta: 'Mora, parchita, limón, flor de jamaica, plátano', azucar: 'Azúcar', fideos: 'Fideos de ramen', caldo: 'Caldo de cerdo, caldo de pollo' };
   var D = window.__DRP = { seq: 7000, mesas: 0, vendidas: [], compras: [], visto: [], avisado: [], abiertos: [], cocinadas: [], marcadas: [], mover: [], listas: [],
     semana: 6, total: 6, libro: ['matcha-latte', 'ramen-shoyu', 'okonomiyaki'], nuevos: [], legendarios: [], cartas: [], mejoras: 2, bolsoEsp: 2, ampliar: [],
+    // «Cambiar» la máquina (Parte 5): las vueltas, lo que cuesta y las llamadas
+    vuelta: 0, cambioPrecio: 5, cambios: [],
     // Las mesas cobradas que no soltaron nada (Edgar, 10/12) y las que la tablet ya avisó
     sinBotin: [], botinVisto: [],
     // Se quema al cocinar (60 %, −10 el Gato que tiene en el bolso) y la Sartén de chef, que hoy sale en la máquina (Edgar, 9/12)
@@ -109,9 +115,12 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       bolso: { espacios: D.bolsoEsp, ocupados: 2, max: 3, precio: precioBolso(), objetos: [
         { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Cada mesa tuya suma +7 % de botín, y al cocinar se te quema 10 % menos', efecto: 'drp_suerte', dias: 27778, sin_fin: true, empieza: false, fuera: false, movible: true },
         { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', texto: 'Packs: 1 de cada 15 botines en vez de 1 de cada 20', efecto: 'drp_trebol', dias: 27778, sin_fin: true, empieza: false, fuera: false, movible: true }] },
+      cambio: { precio: D.cambioPrecio, vuelta: D.vuelta },
       expendedora: {
-        ingredientes: [{ slot: 1, ref: 'empanizado', precio: 1, nombre: 'Empanizado', tipo: 'ingrediente', rareza: 'comun', zona: 'edo', icono: 'empanizado', tercios: 1, comprado: false },
-                       { slot: 2, ref: 'cerdo', precio: 2, nombre: 'Cerdo', tipo: 'ingrediente', rareza: 'poco', zona: 'tokio', icono: 'cerdo', tercios: 3, comprado: false },
+        ingredientes: [D.vuelta % 2 ? { slot: 1, ref: 'fideos', precio: 1, nombre: 'Fideos', tipo: 'ingrediente', rareza: 'comun', zona: 'tokio', icono: 'fideos', tercios: 1, comprado: false }
+                         : { slot: 1, ref: 'empanizado', precio: 1, nombre: 'Empanizado', tipo: 'ingrediente', rareza: 'comun', zona: 'edo', icono: 'empanizado', tercios: 1, comprado: false },
+                       D.vuelta % 2 ? { slot: 2, ref: 'naruto', precio: 2, nombre: 'Naruto', tipo: 'ingrediente', rareza: 'poco', zona: 'tokio', icono: 'naruto', tercios: 3, comprado: false }
+                         : { slot: 2, ref: 'cerdo', precio: 2, nombre: 'Cerdo', tipo: 'ingrediente', rareza: 'poco', zona: 'tokio', icono: 'cerdo', tercios: 3, comprado: false },
                        { slot: 3, ref: 'chashu', precio: 8, nombre: 'Chashu flameado', tipo: 'ingrediente', rareza: 'raro', zona: 'tokio', icono: 'cerdo', tercios: 15, comprado: false }],
         packs: [{ slot: 1, ref: 'pack-special', precio: 12, nombre: 'Special pack', tipo: 'pack', rareza: 'raro', comprado: D.compras.some(function (x) { return x.p_fila === 'packs' && x.p_slot === 1; }) },
                 { slot: 2, ref: 'pack-dessert', precio: 7, nombre: 'Dessert pack', tipo: 'pack', rareza: 'poco', zona: 'feria', comprado: false },
@@ -150,6 +159,9 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     return { plato: p, vale: vale, primera: primera, desbloqueados: nuevos, quema: D.cocina.quema,
       receta: { id: r[0], nombre: r[1], dish_id: r[2], ingredientes: r[3].map(function (x) { return { item: x[0], nombre: (I[x[0]] || [])[1] || x[0], n: x[1], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) },
       usadas: usar.map(function (x) { return x.id; }), puntos: M.puntos[1] }; };
+  R.drp_cambiar_maquina = function (a) { var e = quien(a); libre(); D.cambios.push(a); var pr = D.cambioPrecio;
+    if (M.puntos[e.id] < pr) throw { message: 'Te faltan ' + (pr - M.puntos[e.id]) + ' tokens para cambiar la máquina' };
+    M.puntos[e.id] -= pr; D.vuelta++; return { vuelta: D.vuelta, pagado: pr, puntos: M.puntos[e.id], precio: pr }; };
   R.drp_comprar = function (a) { var e = quien(a); libre(); D.compras.push(a);
     var precio = a.p_fila === 'packs' ? [12, 7, 9][a.p_slot - 1] : [1, 2, 8][a.p_slot - 1];
     if (M.puntos[e.id] < precio) throw { message: 'Te faltan puntos' }; M.puntos[e.id] -= precio;
@@ -239,10 +251,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/18 de 20 espacios/.test(m1.cap), "arriba, los espacios que usa: «18 de 20 espacios» (" + m1.cap + ")");
   ok(m1.llenas === 18 && m1.libres === 2, "18 espacios con cartas (las iguales juntas) y 2 libres (" + m1.llenas + " y " + m1.libres + ")");
   ok(m1.nivel === 2 && /Nivel 2/.test(m1.nivelTxt) && /15/.test(m1.nivelTxt), "2 espacios cerrados que se abren en el nivel 2 de estrellas (" + m1.nivelTxt + ")");
-  ok(m1.mejora === 4 && /^\+4\s*50$/.test(m1.mejoraTxt), "4 cerrados que abre la Mochila más grande, a 50 tokens (la 3.ª; Edgar 10/12: a la mitad) (" + m1.mejoraTxt + ")");
+  ok(m1.mejora === 0 && !m1.mejoraTxt, "la mochila ya no vende espacios: sin los cerrados «+4» de la Mochila más grande, que se compra en la expendedora (Parte 5)");
   ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
   ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");
-  ok(m1.bolso === "obj,obj,cerrada:+140", "el bolso: el Gato y el Trébol en sus 2 espacios y el 3.º cerrado, a 40 tokens (con la moneda) (" + m1.bolso + ")");
+  ok(m1.bolso === "obj,obj", "el bolso: el Gato y el Trébol en sus 2 espacios, sin el 3.º a la venta: se compra en la expendedora (Parte 5) (" + m1.bolso + ")");
   ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
     "los filtros con cuántas hay (" + m1.filtros + ")");
   ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
@@ -309,13 +321,25 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await foto(p, "03a-packs");
   await p.evaluate(() => document.querySelector('#perfilBody .drp-det [data-daccion="abrir"]').click());
   await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
-  ok((await p.$$("#drpDlg .drp-carta.dorso")).length === 5, "el pack sale con sus 5 cartas tapadas");
-  for (let i = 0; i < 3; i++) { await p.click("#drpDlg .drp-carta.dorso.siguiente"); await p.waitForTimeout(350); }
+  // (Parte 5) Primero el pack solo: se toca, tiembla y se rompe, y salen las cartas
+  const pk0 = await p.evaluate(() => ({ pack: !!document.querySelector("#drpDlg [data-dpack] img"), cartas: document.querySelectorAll("#drpDlg .drp-carta").length,
+    txt: (document.querySelector("#drpDlg .dap-txt") || {}).textContent || "", sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent || "" }));
+  ok(pk0.pack && pk0.cartas === 0 && /Toca el pack para abrirlo/.test(pk0.txt) && /5 cartas adentro/.test(pk0.sub),
+    "al abrir un pack sale primero el pack solo, con su dibujo: «5 cartas adentro» y «Toca el pack para abrirlo» (" + pk0.sub + ")");
+  await foto(p, "03b-pack-cerrado");
+  await p.evaluate(() => document.querySelector("#drpDlg [data-dpack]").click()); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => !!document.querySelector("#drpDlg .drp-abre.abriendo") && document.querySelector("#drpDlg [data-dpack]").disabled),
+    "al tocarlo tiembla y se abre (y no se puede tocar dos veces)");
+  await p.waitForSelector("#drpDlg .drp-cartas", { timeout: 5000 });
+  ok((await p.$$("#drpDlg .drp-carta.dorso")).length === 5, "salen sus 5 cartas tapadas");
+  await p.waitForSelector("#drpDlg .drp-carta.dorso.siguiente.espera", { timeout: 8000 }); await p.waitForTimeout(150);
+  const pkm = await p.evaluate(() => ({ tapadas: document.querySelectorAll("#drpDlg .drp-carta.dorso").length, sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent || "" }));
+  ok(pkm.tapadas === 1 && /La última es la más rara/.test(pkm.sub), "se dan vuelta solas una por una y la última espera brillando a que la toquen (" + pkm.sub + ")");
   await foto(p, "03-pack");
-  for (let i = 0; i < 2; i++) { await p.click("#drpDlg .drp-carta.dorso.siguiente"); await p.waitForTimeout(350); }
+  await p.evaluate(() => document.querySelector("#drpDlg .drp-carta.dorso.siguiente").click()); await p.waitForTimeout(450);
   const pk = await p.evaluate(() => ({ tapadas: document.querySelectorAll("#drpDlg .drp-carta.dorso").length, ultima: (document.querySelector("#drpDlg .drp-carta.ultima .dc-n") || {}).textContent,
     listo: [...document.querySelectorAll("#drpDlg [data-dboton]")].map((x) => x.textContent).join(",") }));
-  ok(pk.tapadas === 0 && pk.ultima === "Chashu flameado" && pk.listo === "Listo", "se dan vuelta una por una y la más rara (el chashu) queda al final");
+  ok(pk.tapadas === 0 && pk.ultima === "Chashu flameado" && pk.listo === "Listo", "al tocarla sale la más rara (el chashu), la última, y queda «Listo»");
   await p.click('#drpDlg [data-dboton="0"]'); await p.waitForTimeout(500);
 
   // ---- d4 El libro y cocinar
@@ -413,8 +437,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await foto(p, "05-cocina");
   await p.waitForTimeout(1300);
   const ob = await p.evaluate(() => { const a = document.getElementById("logroAviso"); return a ? { t: a.textContent, px: !!a.querySelector("img.obj-px"), obj: a.classList.contains("obj") } : null; });
-  ok(ob && ob.obj && /OBJETO DESBLOQUEADO/.test(ob.t) && /Delantal estrella/.test(ob.t) && /En la máquina/.test(ob.t) && ob.px,
-    "la receta nueva desbloquea objetos: sale el aviso «OBJETO DESBLOQUEADO» (como el de los logros) con el dibujo del objeto (" + (ob && ob.t) + ")");
+  ok(ob && ob.obj && /POTENCIADOR DESBLOQUEADO/.test(ob.t) && /Delantal estrella/.test(ob.t) && /En la máquina/.test(ob.t) && ob.px,
+    "la receta nueva desbloquea potenciadores: sale el aviso «POTENCIADOR DESBLOQUEADO» (como el de los logros) con su dibujo (" + (ob && ob.t) + ")");
   await foto(p, "05b-objeto-desbloqueado");
   await p.click('#drpDlg [data-dboton="1"]'); await p.waitForTimeout(400);
   // Si se quema: la aguja frena en el rojo; el plato quemado, el sello y Shibu riéndose, sin la explicación larga
@@ -443,23 +467,26 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   const vm = await p.evaluate(() => ({ filas: [...document.querySelectorAll("#vmSlots .vm-fila-tit")].map((x) => x.firstChild.textContent.trim()).join(" | "),
     cods: [...document.querySelectorAll("#vmSlots .vm-slot")].map((s) => (s.querySelector(".vm-etiqueta b, .cc-cab b") || {}).textContent).join(","),
     bandeja: document.querySelectorAll("#drpBandeja .drp-carta").length }));
-  ok(vm.filas === "A · Comida | B · Objetos | C · Ingredientes | D · Packs | E · Mejoras", "la máquina tiene 5 filas de arriba hacia abajo (" + vm.filas + ")");
+  ok(vm.filas === "A · Comida | B · Potenciadores | C · Ingredientes | D · Packs | E · Mejoras", "la máquina tiene 5 filas de arriba hacia abajo (" + vm.filas + ")");
   ok(vm.cods === "A1,A2,A3,B1,B2,B3,C1,C2,C3,D1,D2,D3,E1,E2,E3", "3 casillas por fila: A1 a E3 (" + vm.cods + ")");
   ok(vm.bandeja > 5, "abajo, la bandeja con sus cartas para vender (" + vm.bandeja + " pilas)");
   const rec = await p.textContent("#vmRecibo");
   ok(/MI BOLSO · 2 DE 2/.test(rec) && /Gato de la suerte/.test(rec) && /Trébol de packs/.test(rec), "el recibo de la máquina dice qué lleva en el bolso (" + rec.replace(/\s+/g, " ").trim() + ")");
   await foto(p, "06-expendedora");
-  // Cada oferta, al deslizar el vidrio hasta ella, muestra su nombre y su etiqueta (código y precio) dentro del vidrio y sin que la carta las tape
+  // Cada oferta, al deslizar el vidrio hasta ella, muestra su nombre y su etiqueta dentro del vidrio y sin que nada las tape. Desde la
+  // Parte 5 el código (arriba a la izquierda) y el precio (abajo a la derecha) van encima del dibujo, como pegatinas: lo de arriba
+  // en ese punto tiene que ser la pegatina; el nombre va debajo del dibujo, sin cruzarlo
   const tapadas = await p.evaluate(async () => {
     const mal = [], cruza = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
     for (const s of document.querySelectorAll("#vmSlots .vm-slot:not(.vacio)")) {
       if (!s.querySelector(".vm-etiqueta")) continue;
       s.scrollIntoView({ block: "center" }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const cod = s.querySelector(".vm-etiqueta b").textContent, arte = s.querySelector(".vm-prod > *"), vr = (s.closest(".vm-estantes") || s.parentNode).getBoundingClientRect();
-      for (const sel of [".vm-etiqueta", ".vm-nombre"]) {
+      for (const sel of [".vm-etiqueta b", ".vm-etiqueta > span", ".vm-nombre"]) {
         const el = s.querySelector(sel); if (!el) continue;
         const r = el.getBoundingClientRect();
-        if (arte && cruza(arte.getBoundingClientRect(), r)) mal.push(cod + sel + " tapada");
+        if (sel === ".vm-nombre") { if (arte && cruza(arte.getBoundingClientRect(), r)) mal.push(cod + sel + " tapada"); }
+        else { const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!t || !el.contains(t)) mal.push(cod + sel + " tapada"); }
         if (r.top < vr.top - 1 || r.bottom > vr.bottom + 1) mal.push(cod + sel + " fuera del vidrio");
       }
     }
@@ -483,12 +510,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.waitForTimeout(2600);
   const cp = await p.evaluate(() => ({ compras: JSON.stringify(window.__DRP.compras.map((x) => [x.p_fila, x.p_slot])), msg: document.getElementById("vmMsg").textContent }));
   ok(cp.compras === '[["packs",1]]' && /VA A TU MOCHILA/.test(cp.msg), "mantener el botón con el D1 compra el Special pack (drp_comprar packs 1) y va a la mochila (" + cp.msg + ")");
-  // Las mejoras (Edgar, 9/12): el espacio cerrado «+4» de la mochila lleva a la fila E; la Mochila más grande se compra igual
-  await seccion(p, "mochila");
-  await p.evaluate(() => document.querySelector('#perfilBody .drp-ranura.mejora[data-dir="mejoras"]').click()); await p.waitForTimeout(900);
+  // Las mejoras (Edgar, 9/12; desde la Parte 5 la mochila ya no las vende): la fila E; la Mochila más grande se compra ahí
+  await p.evaluate(() => vmVeFila("mejoras")); await p.waitForTimeout(900);
   const ir = await p.evaluate(() => { const h = document.querySelector('#vmSlots [data-fila="mejoras"]'), v = document.querySelector("#vmSlots").getBoundingClientRect(), r = h && h.getBoundingClientRect();
     return { tab: HUB.tab, ve: !!r && r.top >= v.top - 2 && r.top < v.bottom - 40 }; });
-  ok(ir.tab === "tienda" && ir.ve, "el espacio cerrado «+4» de la mochila lleva a la expendedora, a la fila de las mejoras (" + JSON.stringify(ir) + ")");
+  ok(ir.tab === "tienda" && ir.ve, "la fila de las mejoras (E) de la expendedora (" + JSON.stringify(ir) + ")");
   const mj = await p.evaluate(() => [...document.querySelectorAll("#vmSlots .vm-slot.mejora")].map((s) => s.querySelector(".vm-etiqueta").textContent + " " + s.querySelector(".vm-nombre").textContent +
     (s.querySelector(".vm-mejora img") && s.querySelector(".vm-mejora img").naturalWidth === 32 ? " px" : "")).join(" | "));
   ok(mj === "E150 Mochila más grande px | E240 Espacio del bolso px | E325 Sartén de chef px",
@@ -507,6 +533,41 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(am.ampliar === "mochila" && /TU MOCHILA AHORA TIENE 24 ESPACIOS/.test(am.msg), "mantener el botón compra la Mochila más grande (drp_ampliar) y ahora tiene 24 espacios (" + am.msg + ")");
   ok(/Al máximo/.test(am.e1) && /MÁX/.test(am.e1), "con las 3 compradas, la Mochila más grande dice «Al máximo» (" + am.e1.replace(/\s+/g, " ").trim() + ")");
   await foto(p, "06d-mejoras");
+  // ---- d5b «Cambiar» la máquina (Parte 5; Edgar, 13/12: 5 tokens cada vez, sin límite)
+  const ingDe = () => p.evaluate(() => vmItems().filter((t) => t && t.fila === "ingredientes").map((t) => t.ref).join(","));
+  const cb0 = await p.evaluate(() => { const b = document.getElementById("vmCambiar"); return b ? { txt: b.textContent.replace(/\s+/g, " ").trim(), aria: b.getAttribute("aria-label"),
+    letrero: !!b.closest(".vm-letrero") } : null; });
+  ok(!!cb0 && /Cambiar/.test(cb0.txt) && /5/.test(cb0.txt) && cb0.aria === "Cambiar la máquina por 5 tokens" && cb0.letrero,
+    "d5b: en el letrero de la máquina está «Cambiar» con su precio, 5 tokens (" + JSON.stringify(cb0) + ")");
+  const ing0 = await ingDe(), pts0 = await p.evaluate(() => SHIBU.est.puntos);
+  await p.evaluate(() => document.getElementById("vmCambiar").click()); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(300);
+  const dc = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent || "",
+    bot: [...document.querySelectorAll("#drpDlg button")].map((x) => x.textContent).join(","), llamadas: window.__DRP.cambios.length }));
+  ok(dc.t === "¿Cambiar la máquina?" && /otros potenciadores, ingredientes y packs de hoy, solo para ti/.test(dc.sub) && /La comida y las mejoras no cambian/.test(dc.sub)
+    && /Cambiar por 5 tokens/.test(dc.bot) && /\bNo\b/.test(dc.bot) && dc.llamadas === 0,
+    "d5b: antes pide confirmación, sin cobrar todavía: qué cambia (potenciadores, ingredientes y packs, solo para ella) y qué no (" + dc.sub + ")");
+  await foto(p, "06e-cambiar");
+  await p.evaluate(() => document.querySelector('#drpDlg [data-dacc="vmcambiar"]').click());
+  await p.waitForFunction(() => /Lo nuevo es solo para ti, hasta mañana\./.test(document.getElementById("vmGlobo").textContent), null, { timeout: 15000 }).catch(() => {});
+  const dc2 = await p.evaluate(() => ({ llamadas: window.__DRP.cambios.length, pts: SHIBU.est.puntos, dlg: document.getElementById("drpDlg").open,
+    globo: document.getElementById("vmGlobo").textContent, msg: document.getElementById("vmMsg").textContent }));
+  const ing1 = await ingDe();
+  ok(dc2.llamadas === 1 && dc2.pts === pts0 - 5 && !dc2.dlg && ing1 !== ing0 && /^fideos,naruto,/.test(ing1) && /MIRA LO NUEVO/.test(dc2.msg)
+    && /¡Cambié la máquina! Lo nuevo es solo para ti, hasta mañana\./.test(dc2.globo),
+    "d5b: al confirmar llama una vez a drp_cambiar_maquina, cobra 5 tokens y la máquina muestra lo nuevo; Shibu dice que es solo para ella, hasta mañana (" + ing0 + " → " + ing1 + ")");
+  // El precio lo manda la base: si cambia, el botón también
+  await p.evaluate(() => { window.__DRP.cambioPrecio = 7; return drpPide(true).then(() => vmSaldo()); }); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => document.getElementById("vmCambiar").getAttribute("aria-label") === "Cambiar la máquina por 7 tokens" && /7/.test(document.querySelector("#vmCambiar b").textContent)),
+    "d5b: el precio sale de la base (drp_estado → cambio.precio): con 7, el botón dice 7");
+  await p.evaluate(() => { window.__DRP.cambioPrecio = 5; return drpPide(true).then(() => vmSaldo()); });
+  // Sin los tokens: Shibu avisa y no pregunta ni cobra
+  const sobra = await p.evaluate(() => { const n = window.__MIS.puntos[1]; window.__MIS.puntos[1] = 3; return n; }); await poll(p); await p.waitForTimeout(300);
+  await p.evaluate(() => document.getElementById("vmCambiar").click());
+  await p.waitForFunction(() => /Cambiar la máquina cuesta 5 tokens: te faltan tokens\./.test(document.getElementById("vmGlobo").textContent), null, { timeout: 10000 }).catch(() => {});
+  ok(await p.evaluate(() => !document.getElementById("drpDlg").open && window.__DRP.cambios.length === 1
+      && /Cambiar la máquina cuesta 5 tokens: te faltan tokens\./.test(document.getElementById("vmGlobo").textContent)),
+    "d5b: con menos de 5 tokens, Shibu dice cuánto cuesta y no pregunta ni llama a la base");
+  await p.evaluate((n) => { window.__MIS.puntos[1] = n; }, sobra); await poll(p); await p.waitForTimeout(300);
   // La Sartén de chef: dice cuánto baja y se compra igual que las otras mejoras
   await p.evaluate(() => window.__DRP.dar(60)); await poll(p); await p.waitForTimeout(400);
   await p.evaluate(() => { const s = [...document.querySelectorAll("#vmSlots .vm-slot")].find((x) => /E3/.test(x.textContent)); s.scrollIntoView({ block: "center" }); s.click(); });
@@ -601,10 +662,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   if (vis) {
     await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
     const li = await p.textContent("#drpDlg");
-    ok(/Botín de la mesa/.test(li) && /25 %de botín al cobrar/.test(li) && /18 puntos y 7 % de tus objetos/.test(li) && /Hokage\+5/.test(li) && /Ramen de la casa ×2\+6/.test(li)
-      && /\+7 % · Gato de la suerte/.test(li) && /Lo que sale en cada botín/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li)
-      && /Caldo eterno/.test(li) && /1 en 200 del botín/.test(li) && /70 % del botín/.test(li) && /Cada punto es 1 % de botín/.test(li) && !/tirada/.test(li),
-      "la lista: 25 % de botín (18 puntos de sus platos, uno por uno, y +7 % del Gato), lo que sale de cada botín (Tokio y postres juntos) y cómo se cuentan los puntos (" + li.slice(0, 160) + "…)");
+    ok(/Botín de la mesa/.test(li) && /25 %de botín al cobrar/.test(li) && /18 puntos y 7 % de tus potenciadores/.test(li) && /Hokage\+5/.test(li) && /Ramen de la casa ×2\+6/.test(li)
+      && /\+7 % · Gato de la suerte/.test(li) && /Lo que puede salir en cada botín/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li)
+      && /Caldo eterno/.test(li) && /Legendario\s*1 de cada 200/.test(li) && /Raro\s*1 de cada 100/.test(li) && /Común\s*70 %/.test(li) && /Pack\s*1 de cada 20/.test(li)
+      && /Cada punto es 1 % de botín/.test(li) && !/tirada/.test(li),
+      "la lista: 25 % de botín (18 puntos de sus platos, uno por uno, y +7 % del Gato), la tabla de lo que puede salir (una columna por rareza con cuántas veces sale, «1 de cada 200» el legendario; Tokio y postres juntos) y cómo se cuentan los puntos (" + li.slice(0, 160) + "…)");
     const bar = await p.evaluate(() => { const i = document.querySelector("#drpDlg .dbt-barra i"); return i ? i.style.width : ""; });
     ok(bar === "25%", "la barra llega a 25 % (" + bar + ")");
     await foto(p, "10-lista");
