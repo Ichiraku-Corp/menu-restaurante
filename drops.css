@@ -597,3 +597,70 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 /* los objetos del bolso, en pixel art como en la expendedora */
 .drp-ranura.obj .dr-emoji img.obj-px { display:block; width:40px; height:40px; }
 .drp-det.obj .dd-emoji img.obj-px { width:56px; height:56px; }
+
+/* ---- La tabla de drops (Parte 5, propuesta): columnas por rareza (con su color y cuántas veces sale) y filas por zona con
+   el dibujo de cada ingrediente */
+.drp-tabla-caja { overflow-x:auto; margin:4px 0 8px; border:2.5px solid var(--ink); border-radius:16px; box-shadow:3px 4px 0 var(--ink); background:#fff; }
+.drp-tabla { width:100%; border-collapse:collapse; table-layout:fixed; }
+.drp-tabla th, .drp-tabla td { padding:8px 6px; vertical-align:top; border-bottom:1.5px solid #E6E9F2; }
+.drp-tabla tbody tr:last-child th, .drp-tabla tbody tr:last-child td { border-bottom:0; }
+.drp-tabla thead th { position:relative; padding:9px 6px 8px; text-align:center; color:#fff; font:900 13px/1.15 "Poppins", sans-serif; }
+.drp-tabla thead th:first-child { width:96px; background:#F4F1FA; color:var(--ink); }
+.drp-tabla thead th small { display:block; margin-top:3px; font:700 11.5px/1.2 "Poppins", sans-serif; opacity:.95; }
+.drp-tabla thead th.r-comun { background:#6C7A9C; } .drp-tabla thead th.r-poco { background:var(--d-poco, #2E9E5B); }
+.drp-tabla thead th.r-raro { background:var(--d-raro, #D63A3A); } .drp-tabla thead th.r-leg { background:var(--d-leg, #7B3FD6); }
+.drp-tabla tbody th { text-align:left; font:900 13px/1.2 "Poppins", sans-serif; color:var(--ink); background:#FAF8FD; }
+.drp-tabla td { text-align:center; }
+.drp-tabla td.r-poco { background:rgba(46,158,91,.06); } .drp-tabla td.r-raro { background:rgba(214,58,58,.06); } .drp-tabla td.r-leg { background:rgba(123,63,214,.07); }
+.dt-ing { display:inline-flex; flex-direction:column; align-items:center; gap:2px; width:62px; margin:2px; vertical-align:top; }
+.dt-px { display:grid; place-items:center; width:44px; height:44px; border:2px solid var(--ink); border-radius:10px; background:#F4F1FA; }
+.dt-px img { width:36px; height:36px; image-rendering:pixelated; }
+.dt-px svg { width:30px; height:30px; }
+.r-raro .dt-px { box-shadow:0 0 0 2px rgba(214,58,58,.35); } .r-leg .dt-px { box-shadow:0 0 0 2px rgba(123,63,214,.45), 0 0 10px rgba(123,63,214,.35); }
+.dt-ing small { max-width:100%; font:700 10.5px/1.15 "Poppins", sans-serif; color:var(--ink); text-align:center; overflow:hidden; text-overflow:ellipsis; display:-webkit-box;
+  -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.dt-nada { color:#B4BACB; font-weight:800; }
+.dt-ver { font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
+.drp-tabla-extra { display:flex; flex-wrap:wrap; gap:6px 8px; margin:0 0 10px; }
+.drp-tabla-extra span { padding:4px 10px; border:2px solid var(--ink); border-radius:999px; background:#FFF6D8; font:700 12px/1.2 "Poppins", sans-serif; color:var(--ink); }
+.drp-tabla-extra span:last-child { background:#F4F1FA; }
+
+/* ---- Abrir un pack (Parte 5, propuesta): el pack con rayos que flota; al tocarlo tiembla, se rompe con un destello y salen
+   las cartas; la última espera brillando y sale con un estallido del color de su rareza */
+.drp-abre { position:relative; display:grid; justify-items:center; gap:12px; padding:18px 0 6px; overflow:hidden; }
+.drp-abre-pack { position:relative; z-index:1; width:176px; min-height:0; padding:0; border:0; background:none; cursor:pointer; animation:dapFlota 1.8s ease-in-out infinite; }
+.drp-abre-pack .drp-pack { width:176px; }
+.drp-abre-pack .drp-pack img { filter:drop-shadow(4px 6px 0 rgba(27,45,107,.35)); }
+.dap-rayos { position:absolute; z-index:-1; left:50%; top:50%; width:340px; height:340px; margin:-170px 0 0 -170px; border-radius:50%;
+  background:repeating-conic-gradient(rgba(255,201,40,.55) 0 9deg, rgba(255,201,40,0) 9deg 22deg);
+  -webkit-mask-image:radial-gradient(circle, #000 25%, transparent 68%); mask-image:radial-gradient(circle, #000 25%, transparent 68%); animation:dapGira 7s linear infinite; }
+.dap-txt { margin:0; color:var(--ink); font:900 16px/1.2 "Poppins", sans-serif; animation:dapLatido 1.2s ease-in-out infinite; }
+@keyframes dapFlota { 50% { transform:translateY(-8px) rotate(1.5deg); } }
+@keyframes dapGira { to { transform:rotate(360deg); } }
+@keyframes dapLatido { 50% { opacity:.55; } }
+.drp-abre.abriendo .drp-abre-pack { animation:dapTiembla .6s ease-in-out both, dapRompe .5s ease-in .6s forwards; cursor:default; }
+.drp-abre.abriendo::after { content:""; position:absolute; left:50%; top:46%; width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:50%; background:#fff;
+  box-shadow:0 0 60px 30px #fff, 0 0 120px 60px rgba(255,201,40,.8); opacity:0; animation:dapFlash .55s ease-out .7s forwards; }
+@keyframes dapTiembla { 15% { transform:rotate(-9deg) scale(1.04); } 30% { transform:rotate(9deg) scale(1.08); } 45% { transform:rotate(-8deg) scale(1.1); }
+  60% { transform:rotate(7deg) scale(1.12); } 80% { transform:rotate(-4deg) scale(1.14); } 100% { transform:rotate(0) scale(1.15); } }
+@keyframes dapRompe { to { transform:scale(1.5); opacity:0; filter:brightness(2.4) blur(3px); } }
+@keyframes dapFlash { 0% { opacity:0; transform:scale(.2); } 40% { opacity:1; } 100% { opacity:0; transform:scale(9); } }
+.drp-cartas.sale .drp-carta { animation:dapSale .55s cubic-bezier(.34,1.56,.64,1) both; }
+.drp-cartas.sale .e1 { animation-delay:.07s; } .drp-cartas.sale .e2 { animation-delay:.14s; } .drp-cartas.sale .e3 { animation-delay:.21s; }
+.drp-cartas.sale .e4 { animation-delay:.28s; } .drp-cartas.sale .e5 { animation-delay:.35s; } .drp-cartas.sale .e6 { animation-delay:.42s; }
+@keyframes dapSale { from { transform:translateY(60px) scale(.3) rotate(-18deg); opacity:0; } }
+.drp-carta.dorso.espera { animation:dapEspera 1s ease-in-out infinite; }
+@keyframes dapEspera { 50% { transform:translateY(-6px) scale(1.04); box-shadow:0 0 0 4px #FFE066, 0 0 30px rgba(255,201,40,.9); } }
+.drp-carta.ultima.gira { position:relative; z-index:2; }
+.drp-carta.ultima.gira::after { content:""; position:absolute; z-index:-1; left:50%; top:50%; width:260px; height:260px; margin:-130px 0 0 -130px; border-radius:50%;
+  background:repeating-conic-gradient(var(--estallido, rgba(255,201,40,.75)) 0 10deg, transparent 10deg 24deg);
+  -webkit-mask-image:radial-gradient(circle, #000 20%, transparent 70%); mask-image:radial-gradient(circle, #000 20%, transparent 70%);
+  animation:dapEstallido 1.1s ease-out both; pointer-events:none; }
+.drp-carta.ultima.r-poco { --estallido:rgba(46,158,91,.75); } .drp-carta.ultima.r-raro { --estallido:rgba(214,58,58,.8); }
+.drp-carta.ultima.r-leg { --estallido:rgba(123,63,214,.85); }
+@keyframes dapEstallido { 0% { transform:scale(.2) rotate(0); opacity:0; } 30% { opacity:1; } 100% { transform:scale(1.3) rotate(60deg); opacity:0; } }
+@media (prefers-reduced-motion: reduce) {
+  .drp-abre-pack, .dap-rayos, .dap-txt, .drp-cartas.sale .drp-carta, .drp-carta.dorso.espera, .drp-carta.ultima.gira::after, .drp-abre.abriendo::after { animation:none !important; }
+}
+/* (las que se dan vuelta solas no dicen «Toca para verla»: solo la última, que espera) */
+.drp-cartas .drp-carta.dorso:not(.espera) .dc-pie { visibility:hidden; }

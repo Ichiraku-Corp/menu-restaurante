@@ -64,9 +64,9 @@ function logrosSigue() {
     SON.tocar("logro", { rareza: "raro" });
     el.className = "logro-aviso obj r-raro";
     el.innerHTML = '<div class="la-tarjeta"><span class="la-copa la-obj">' + (typeof vmObjIcono === "function" ? vmObjIcono(x.id, x.icono) : esc(x.icono || "")) + "</span>" +
-      '<span class="la-txt"><small>OBJETO DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +
+      '<span class="la-txt"><small>POTENCIADOR DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +
       '<span class="la-pts">En la máquina</span>' + chispas + "</div>";
-    el.setAttribute("aria-label", "Objeto desbloqueado: " + x.nombre + ". Ya lo puedes comprar en la máquina.");
+    el.setAttribute("aria-label", "Potenciador desbloqueado: " + x.nombre + ". Ya lo puedes comprar en la máquina.");
   } else {
     SON.tocar("logro", { rareza: r });
     el.className = "logro-aviso r-" + r;

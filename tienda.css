@@ -579,3 +579,53 @@ img.obj-px { image-rendering:crisp-edges; image-rendering:pixelated; -webkit-use
 .carta-c .cc-arte img.obj-px { height:84%; }
 .vm-capsula img.obj-px { position:relative; z-index:1; width:56%; height:56%; }
 .vm-recibo img.rec-ico { width:16px; height:16px; vertical-align:-3px; }
+
+/* ---- Parte 5 (propuesta, Edgar 12/12: «mejor presentación e íconos más grandes»): sin espirales ni placa abajo, cada producto
+   en su casilla clara con el dibujo grande; el código (A1) va en una pastillita arriba a la izquierda y el precio, como una
+   etiqueta sobre el dibujo; abajo, solo el nombre. Así el dibujo usa casi toda la casilla, también en la Fire (antes, 40 px).
+   Los potenciadores, igual que lo demás; los títulos de las columnas, en una pastilla. */
+.vm-sala.v2 .vm-espiral { display:none; }
+.vm-sala.v2 .vm-col { gap:7px; }
+.vm-sala.v2 .vm-fila-tit, .vm-sala.v2 .vm-col-tit { justify-self:center; max-width:100%; padding:3px 10px; border-radius:999px; background:rgba(255,255,255,.14);
+  font-size:10.5px; letter-spacing:.06em; }
+.vm-sala.v2 .vm-vidrio.filas .vm-slot { grid-template-rows:minmax(0, 1fr) auto; padding:6px 6px 5px; border-radius:14px;
+  background:linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,.03)); box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.10); }
+.vm-sala.v2 .vm-vidrio.filas .vm-slot.sel { box-shadow:0 0 0 3px #FFE066, 0 0 22px rgba(255,224,102,.55); }
+.vm-sala.v2 .vm-prod { position:relative; }
+.vm-sala.v2 .vm-prod img { width:auto; height:100%; max-width:94%; max-height:100%; border-radius:12px; }
+.vm-sala.v2 .vm-vidrio.filas .vm-slot.drp .vm-prod > .vm-ficha { bottom:0; height:100%; max-width:94%; }
+.vm-sala.v2 .vm-vidrio.filas .vm-slot.drp .vm-prod > .drp-pack { height:100%; width:auto; max-width:94%; }
+.vm-sala.v2 .vm-vidrio.filas .vm-slot.drp .vm-prod > .drp-pack img { border:0; border-radius:0; background:none; }
+.vm-sala.v2 .vm-slot.mejora .vm-prod .vm-mejora { height:100%; max-height:none; }
+.vm-sala.v2 .vm-slot.mejora .vm-mejora img { width:100%; height:100%; }
+.vm-sala.v2 .vm-slot.mejora .vm-mejora b { font-size:12px; right:-8px; top:2px; }
+.vm-sala.v2 .vm-slot.com.v3 .vm-obj { position:absolute; left:50%; bottom:0; transform:translateX(-50%); height:100%; max-width:94%; aspect-ratio:1; display:grid; place-items:center;
+  border:2.5px solid var(--ink); border-radius:12px; background:#FCE4F1; box-shadow:2px 3px 0 rgba(0,0,0,.35); }
+.vm-sala.v2 .vm-slot.com.v3 .vm-obj img { width:86%; height:86%; max-width:none; object-fit:contain; border:0; border-radius:0; background:none; image-rendering:pixelated; filter:none; }
+.vm-sala.v2 .vm-slot.com.v3 .vm-obj i { font-size:40px; font-style:normal; }
+.vm-sala.v2 .vm-slot.com.v3.n2 .vm-obj { background:#FFF2C6; } .vm-sala.v2 .vm-slot.com.v3.n3 .vm-obj { background:#E4DEFF; }
+.vm-sala.v2 .vm-slot.com.v3.falta .vm-obj, .vm-sala.v2 .vm-slot.com.v3.bloq .vm-obj { filter:grayscale(.6) brightness(.85); }
+.vm-sala.v2 .vm-slot.com.v3 .vm-nombre { white-space:nowrap; min-height:0; display:block; -webkit-line-clamp:unset; }
+.vm-sala.v2 .vm-nombre { margin-top:4px; font-size:12px; }
+/* el código y el precio, sobre la casilla */
+.vm-sala.v2 .vm-vidrio.filas .vm-etiqueta { display:contents; }
+.vm-sala.v2 .vm-vidrio.filas .vm-etiqueta b { position:absolute; z-index:3; top:5px; left:5px; padding:2px 6px; border-radius:7px; font-size:10.5px; line-height:1.15;
+  box-shadow:1px 2px 0 rgba(0,0,0,.35); }
+.vm-sala.v2 .vm-vidrio.filas .vm-etiqueta span { position:absolute; z-index:3; right:5px; bottom:26px; display:flex; align-items:center; gap:3px; padding:2px 8px 2px 4px;
+  border:2px solid var(--ink); border-radius:999px; font-size:13.5px; line-height:1.15; box-shadow:2px 2px 0 rgba(0,0,0,.4); transform:rotate(-3deg); }
+.vm-sala.v2 .vm-vidrio.filas .vm-etiqueta span .tok-ico, .vm-sala.v2 .vm-vidrio.filas .vm-etiqueta span i { flex:none; }
+.vm-sala.v2 .vm-quedan, .vm-sala.v2 .vm-cinta-premium { left:auto; right:5px; top:5px; }
+/* el botón «Cambiar» (Parte 5): en el letrero, a la izquierda; mientras cambia, la vitrina se vela y después brilla */
+.vm-letrero .vm-cambiar { position:absolute; z-index:3; left:10px; top:50%; transform:translateY(-50%); min-height:0; display:flex; align-items:center; gap:5px;
+  padding:4px 10px 4px 7px; border:2.5px solid var(--ink); border-radius:999px; background:linear-gradient(#FFE58A, #FFC928); color:var(--ink);
+  font:900 12.5px/1 "Poppins", sans-serif; box-shadow:2px 3px 0 rgba(0,0,0,.45); cursor:pointer; }
+.vm-letrero .vm-cambiar:active { transform:translateY(calc(-50% + 2px)); box-shadow:0 1px 0 rgba(0,0,0,.45); }
+.vm-cambiar .vc-ico { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--ink); color:#FFE066; font-size:14px; }
+.vm-cambiar b { display:flex; align-items:center; gap:3px; padding:2px 6px; border-radius:999px; background:#fff; border:1.5px solid var(--ink); font-size:12px; }
+.vm-vidrio.cambiando .vm-estantes { filter:blur(2px) brightness(.8); transition:filter .2s; }
+.vm-vidrio.cambio .vm-col[data-col="objetos"], .vm-vidrio.cambio .vm-col[data-col="ingredientes"], .vm-vidrio.cambio .vm-col[data-col="packs"] { animation:vmCambio .8s ease-out both; }
+@keyframes vmCambio { 0% { transform:scale(.94); filter:brightness(1.8); } 60% { transform:scale(1.02); } 100% { transform:none; filter:none; } }
+@media (prefers-reduced-motion: reduce) { .vm-vidrio.cambio .vm-col { animation:none !important; } }
+.vm-cambio-ej { display:flex; justify-content:center; align-items:center; gap:8px; margin:6px 0 2px; }
+.vm-cambio-ej span { display:grid; place-items:center; width:44px; height:44px; border:2.5px solid var(--ink); border-radius:12px; background:#FCE4F1; font:900 18px/1 "Poppins", sans-serif; }
+.vm-cambio-ej i { font:900 26px/1 "Poppins", sans-serif; font-style:normal; color:#EA5BA6; }

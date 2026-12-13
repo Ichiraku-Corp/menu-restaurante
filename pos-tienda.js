@@ -12,7 +12,7 @@ var VM_COLS = 3, VM_MANTENER_MS = 1200, VM_ESPERA_MS = 20000;
 // agrandan la mochila y el bolso para siempre. Cada estante tiene su letra (A, B, C, D, E) y cada casilla su número (A1,
 // A2, A3…). Sin drops, la máquina tiene solo las dos primeras filas.
 // (VM.modo ya no cambia la vitrina: dice a qué fila ir al abrir, «premios» o «comodines», desde los atajos de «Hoy»)
-var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Objetos", sub: "para tu bolso" },
+var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Potenciadores", sub: "para tu bolso" },
                 { id: "ingredientes", txt: "Ingredientes", sub: "cartas sueltas para cocinar" }, { id: "packs", txt: "Packs", sub: "se abren en tu mochila" },
                 { id: "mejoras", txt: "Mejoras", sub: "más espacio, para siempre" }];
 function vmEsCom(t) { return !!t && t.fila === "objetos"; }
@@ -60,7 +60,7 @@ function vmMejoraQue(t) {
     return "Cada nivel baja " + t.mas + " % lo que se quema al cocinar, para siempre. Hoy se te quema el " + t.quema + " %" +
       (t.puntos != null ? "; con este nivel, el " + luego + " %" : "") + ". Llevas " + t.lleva + " de " + t.max + " niveles; sale 1 de cada 3 días.";
   }
-  return "+1 espacio en tu bolso de objetos, para siempre. Tu bolso tiene " + t.lleva + " de " + t.max + " espacios.";
+  return "+1 espacio en tu bolso de potenciadores, para siempre. Tu bolso tiene " + t.lleva + " de " + t.max + " espacios.";
 }
 function vmMejoraArte(t) {
   return '<span class="vm-mejora"><img src="assets/drops/mejora-' + esc(t.id) + '.png" alt="" draggable="false" decoding="async"><b>' +
@@ -229,7 +229,7 @@ function vmBolsoLinea() {
 function vmGloboObjetos() {
   var c = vmComInfo(), r = c.reglas || {};
   if (!c.catalogo || !c.catalogo.length) return;
-  vmGlobo("Hoy te salieron estos " + c.catalogo.length + " objetos; mañana salen otros. En tu bolso caben " + (c.espacios || 3) +
+  vmGlobo("Hoy te salieron estos " + c.catalogo.length + " potenciadores; mañana salen otros. En tu bolso caben " + (c.espacios || 3) +
     " y puedes comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE);
 }
 // Abrir la tienda es abrir Mi perfil en la expendedora
@@ -273,8 +273,8 @@ function vmDibuja(cont) {
   cont.innerHTML =
     '<div class="vm-sala v2">' +
     '<div class="vm" role="group" aria-label="Máquina de premios de Shibu">' +
-      '<div class="vm-letrero"><span class="vm-focos" aria-hidden="true">' + focos + '</span>' +
-        '<span class="vm-marca"><b>SHIBU MART</b><small>' + (vmHayDrops() ? 'Comida, objetos, ingredientes, packs y mejoras<span class="vm-marca-pt"> · se pagan con tokens</span>' : "Premios para maids · se pagan con tokens") + "</small></span></div>" +
+      '<div class="vm-letrero"><span class="vm-focos" aria-hidden="true">' + focos + '</span>' + vmCambiarHtml() +
+        '<span class="vm-marca"><b>SHIBU MART</b><small>' + (vmHayDrops() ? 'Comida, potenciadores, ingredientes, packs y mejoras<span class="vm-marca-pt"> · se pagan con tokens</span>' : "Premios para maids · se pagan con tokens") + "</small></span></div>" +
       '<div class="vm-cuerpo">' +
         '<div class="vm-vidrio" id="vmVidrio"><div class="vm-modos" id="vmModos" role="tablist" aria-label="Vitrinas de la máquina"></div>' +
           '<div class="vm-estantes" id="vmSlots"></div><i class="vm-reflejo" aria-hidden="true"></i></div>' +
@@ -407,6 +407,13 @@ function vmArte(t) {
 }
 function vmSlotCom(t, i, cod, pts) {
   var ok = !t.bloqueo && pts >= t.puntos;
+  // (Parte 5, propuesta: el potenciador como lo demás de la máquina: su dibujo grande, el nombre y abajo el código y el precio)
+  if (document.querySelector(".vm-sala.v2")) return '<button type="button" class="vm-slot com v3 n' + (Number(t.nivel) || 0) + " " + (ok ? "alcanza" : "falta") +
+    (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") + (VM.sel === i ? " sel" : "") + '" data-i="' + i + '" aria-label="' +
+    esc(cod + ", " + t.nombre + ", " + tokTxt(t.puntos) + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
+    '<span class="vm-prod"><span class="vm-obj">' + vmArte(t) + "</span></span>" +
+    (t.bloqueo ? '<span class="vm-bloq">' + (t.bloqueo === "nivel" || t.bloqueo === "receta" ? "🔒 " : t.bloqueo === "comprado" ? "✓ " : "") + esc(vmBloqueoCorto(t)) + "</span>" : "") +
+    '<span class="vm-nombre">' + esc(t.nombre) + '</span><span class="vm-etiqueta"><b>' + cod + "</b><span>" + tokIco() + t.puntos + "</span></span></button>";
   return '<button type="button" class="vm-slot com carta-c n' + (Number(t.nivel) || 0) + " " + (ok ? "alcanza" : "falta") + (t.bloqueo ? " bloq b-" + esc(t.bloqueo) : "") +
     (VM.sel === i ? " sel" : "") + '" data-i="' + i + '" aria-label="' + esc(cod + ", carta " + t.nombre + ", " + tokTxt(t.puntos) + (t.bloqueo ? ", " + vmBloqueoCorto(t) : "")) + '">' +
     '<span class="cc-cab"><b>' + cod + "</b><span>" + tokIco() + t.puntos + "</span></span>" +
@@ -445,12 +452,47 @@ function vmReciboBolso(com) {
   return '<b class="rec-tit">MI BOLSO · ' + (com.ocupados || 0) + " DE " + (com.espacios || 3) + "</b>" + (a.length ? "<ol>" + a.slice(0, 5).map(function (x) {
     return "<li><span>" + (vmObjPx(x.comodin) ? vmObjIcono(x.comodin, x.icono, "rec-ico") + " " : esc((x.icono || "") + " ")) + esc(x.nombre) + "</span><span>" +
       esc(typeof shibuComCuando === "function" ? shibuComCuando(x) : "") + "</span></li>";
-  }).join("") + "</ol>" : "<p>Vacío: compra un objeto en la máquina.</p>");
+  }).join("") + "</ol>" : "<p>Vacío: compra un potenciador en la máquina.</p>");
 }
 function vmMensaje(txt, tipo) {
   var m = $("vmMsg"); if (!m) return;
   m.textContent = txt; m.className = "lcd-msg" + (tipo ? " " + tipo : "");
 }
+// ---- Cambiar la máquina (Parte 5, Edgar 12/12: «roll de 5 tokens: cambia todo menos la comida, solo para esa maid»): salen
+// otros potenciadores, ingredientes y packs para ella sola; la comida y las mejoras quedan como están. Lo cobra la base.
+var VM_CAMBIO = 5;
+function vmCambiarHtml() {
+  return vmHayDrops() ? '<button type="button" class="vm-cambiar" id="vmCambiar" aria-label="Cambiar la máquina por ' + VM_CAMBIO + ' tokens">' +
+    '<span class="vc-ico" aria-hidden="true">↻</span><span class="vc-txt">Cambiar</span><b>' + tokIco() + VM_CAMBIO + "</b></button>" : "";
+}
+function vmCambiarPide() {
+  if (VM.ocupada || !U) return;
+  if (vmPuntos() < VM_CAMBIO) { vmGlobo("Cambiar la máquina cuesta " + tokTxt(VM_CAMBIO) + ": te faltan tokens."); return; }
+  if (typeof drpDlg !== "function") return;
+  drpDlg("¿Cambiar la máquina?", "Por " + tokTxt(VM_CAMBIO) + " salen otros potenciadores, ingredientes y packs de hoy, solo para ti. La comida y las mejoras no cambian.",
+    '<div class="vm-cambio-ej" aria-hidden="true"><span>B</span><span>C</span><span>D</span><i>↻</i></div>',
+    [{ txt: "Cambiar por " + tokTxt(VM_CAMBIO), si: true, accion: "vmcambiar" }, { txt: "No" }]);
+}
+function vmCambiar() {
+  if (VM.ocupada || !U) return;
+  var quien = U.id; VM.ocupada = true;
+  vmMensaje("CAMBIANDO LA MÁQUINA…", "ok");
+  var vid = $("vmVidrio"); if (vid) vid.classList.add("cambiando");
+  vmEspera(rpc("drp_cambiar_maquina", {})).then(function () {
+    return Promise.all([shibuEstado(), typeof drpPide === "function" ? drpPide(true) : null]).then(function (x) { return x[0]; });
+  }).then(function (e) {
+    if (!U || U.id !== quien) return;
+    SHIBU.est = e; shibuChip(); VM.ocupada = false; VM.sel = null; VM.selClave = null;
+    VM.firma = vmFirma(); vmPintaSlots(); vmSaldo();
+    if (vid) { vid.classList.remove("cambiando"); void vid.offsetWidth; vid.classList.add("cambio"); setTimeout(function () { vid.classList.remove("cambio"); }, 900); }
+    vmMensaje("¡LISTO! MIRA LO NUEVO DE HOY", "ok"); vmGlobo("¡Cambié la máquina! Lo nuevo es solo para ti, hasta mañana.");
+    if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();
+  }, function (err) {
+    VM.ocupada = false; if (vid) vid.classList.remove("cambiando");
+    var m = String(errMsg(err) || "No se pudo cambiar la máquina"); vmMensaje(m.toUpperCase(), "falta"); vmGlobo(m);
+  });
+}
+document.addEventListener("click", function (ev) { if (ev.target.closest && ev.target.closest("#vmCambiar")) vmCambiarPide(); });
 function vmGlobo(txt) {
   var g = $("vmGlobo"); if (!g) return;
   clearTimeout(VM.globoT);
@@ -667,7 +709,7 @@ function vmComprarMejora(i, t) {
         : (mochila ? "Tu mochila" : "Tu bolso") + (esp ? " ahora tiene " + esp + " espacios." : " es más grande.");
       vmSaldo(antes); vmRecibo();
       vmMensaje("¡LISTO! " + txt.toUpperCase().replace(/\.$/, ""), "ok");
-      vmGlobo(sarten ? "¡Sartén de chef nivel " + (Number(r.nivel) || 1) + "! Se te queman menos platos." : mochila ? "¡Mochila más grande! Ahora te caben más cartas." : "¡Bolso más grande! Ahora te cabe un objeto más.");
+      vmGlobo(sarten ? "¡Sartén de chef nivel " + (Number(r.nivel) || 1) + "! Se te queman menos platos." : mochila ? "¡Mochila más grande! Ahora te caben más cartas." : "¡Bolso más grande! Ahora te cabe un potenciador más.");
       VM.aviso = { txt: txt, tipo: "ok", item: t };
       VM.ocupada = false; VM.sel = null; VM.selClave = null; VM.firma = vmFirma(); vmPintaSlots();
       if (typeof shibuHubLado === "function" && $("perfilDlg").open) shibuHubLado();

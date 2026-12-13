@@ -1029,6 +1029,8 @@ function shibuOlimpo(e) {
   });
   if (lugar[1]) s += shibuDestellos([[290, 168, 9], [432, 160, 11], [300, 226, 7], [424, 232, 8], [360, 124, 7]]);
   s += "</svg>";
+  // (Parte 5, propuestas del Top maid: A escenario, B arcade, C cartas; se elige una y queda sola)
+  if (window.SHIBU_TOP_DISENO && typeof shibuTopAlt === "function") s = shibuTopAlt(window.SHIBU_TOP_DISENO, lugar, premios, mes);
   // Del 4.º puesto en adelante, en tablillas de mármol
   var resto = r.filter(function (x) { return !(Number(x.puesto) >= 1 && Number(x.puesto) <= 3); }), h = '<section class="olimpo-caja" aria-label="Top maid de ' + esc(mes) + '"><h3 class="olimpo-tit">Top maid de ' + esc(mes) + "</h3>" + s;
   if (!r.length) h += '<p class="olimpo-nota">Todavía nadie suma tokens de misiones este mes: la primera se lleva el taiyaki de oro.</p>';
@@ -1113,3 +1115,49 @@ document.addEventListener("click", function (ev) {
   else if (ev.target.closest("#maidsVentas")) shibuPerfil("ventas");
   else if (ev.target.closest("#maidsTienda")) shibuPerfil("tienda");
 });
+
+// ---- Parte 5 (propuesta, Edgar 12/12: «Top maid: 2 o 3 propuestas de diseño para elegir»): el podio en tres estilos
+function shibuTopAlt(dis, lugar, premios, mes) {
+  var cop = function (n) { return '<i class="tp-lg">' + shibuCopaMini() + n + "</i>"; };
+  var uno = function (p) {
+    var g = lugar[p] || [], q = g[0];
+    if (!q) return { p: p, vacio: true };
+    return { p: p, nombre: g.map(function (x) { return (x.corona ? "👑 " : "") + shibuCorto(x.nombre, g.length > 1 ? 7 : 12); }).join(" · "), empate: g.length > 1,
+             pts: q.puntos, est: q.estrellas, lg: q.logros, yo: g.some(function (x) { return x.yo; }) };
+  };
+  var P = [uno(1), uno(2), uno(3)], tu = '<span class="tp-tu">TÚ</span>';
+  var datos = function (x) {
+    return '<span class="tp-datos"><b><img src="assets/token.svg" alt="">' + x.pts + "</b>" + (x.est != null ? "<span>⭐" + x.est + "</span>" : "") + (x.lg != null ? cop(x.lg) : "") + "</span>";
+  };
+  var premio = premios[0] ? '<div class="tp-premio">+' + premios[0] + " al cerrar el mes</div>" : "";
+  if (dis === "escenario") {
+    var podio = function (x, alto) {
+      if (x.vacio) return '<div class="tp-p p' + x.p + ' vacio"><div class="tp-base" style="height:' + alto + 'px"><b>' + x.p + "</b></div></div>";
+      return '<div class="tp-p p' + x.p + (x.yo ? " yo" : "") + '">' + (x.p === 1 ? '<span class="tp-corona">👑</span>' : "") + (x.yo ? tu : "") +
+        '<div class="tp-nombre">' + esc(x.nombre) + (x.empate ? " <small>empate</small>" : "") + "</div>" + datos(x) +
+        '<div class="tp-base" style="height:' + alto + 'px"><b>' + x.p + "</b></div></div>";
+    };
+    return '<div class="tp-esc" role="img" aria-label="Top maid de ' + esc(mes) + '"><span class="tp-foco f1"></span><span class="tp-foco f2"></span><span class="tp-foco f3"></span>' +
+      '<div class="tp-neon">TOP MAID <span>' + esc(mes.toUpperCase()) + "</span></div>" +
+      '<div class="tp-podios">' + podio(P[1], 92) + podio(P[0], 132) + podio(P[2], 66) + "</div>" + premio + "</div>";
+  }
+  if (dis === "arcade") {
+    var ord = ["1ST", "2ND", "3RD"];
+    return '<div class="tp-arc" role="img" aria-label="Top maid de ' + esc(mes) + '"><div class="tp-arc-tit">HIGH SCORE <span>' + esc(mes.toUpperCase()) + "</span></div>" +
+      '<div class="tp-arc-cab"><span>RANK</span><span>MAID</span><span>TOKENS</span><span>⭐</span><span>LOGROS</span></div>' +
+      P.map(function (x, i) {
+        if (x.vacio) return '<div class="tp-fila f' + x.p + ' vacio"><span class="tp-rank">' + ord[i] + '</span><span class="tp-nom">- - -</span><span></span><span></span><span></span></div>';
+        return '<div class="tp-fila f' + x.p + (x.yo ? " yo" : "") + '"><span class="tp-rank">' + ord[i] + '</span><span class="tp-nom">' + esc(x.nombre.toUpperCase()) +
+          (x.yo ? " ◀ TÚ" : "") + '</span><span class="tp-pts">' + x.pts + '</span><span class="tp-est">' + (x.est != null ? x.est : "") + '</span><span class="tp-lgs">' + (x.lg != null ? x.lg : "") + "</span></div>";
+      }).join("") + '<div class="tp-arc-pie"><span class="tp-parpadeo">★ ' + (premios[0] ? "+" + premios[0] + " TOKENS AL CERRAR EL MES" : "TOP MAID") + " ★</span></div></div>";
+  }
+  // cartas
+  var carta = function (x) {
+    if (x.vacio) return '<div class="tp-carta c' + x.p + ' vacio"><span class="tp-rango">' + x.p + '</span><div class="tp-cara">?</div></div>';
+    return '<div class="tp-carta c' + x.p + (x.yo ? " yo" : "") + '"><span class="tp-brillo" aria-hidden="true"></span><span class="tp-rango">' + x.p + "</span>" + (x.yo ? tu : "") +
+      '<div class="tp-cara">' + esc(String(x.nombre).replace(/^👑 /, "").charAt(0).toUpperCase()) + (x.p === 1 ? '<span class="tp-corona">👑</span>' : "") + "</div>" +
+      '<div class="tp-nombre">' + esc(x.nombre) + "</div>" + datos(x) + '<div class="tp-pie">' + ["", "Oro", "Plata", "Bronce"][x.p] + "</div></div>";
+  };
+  return '<div class="tp-cartas" role="img" aria-label="Top maid de ' + esc(mes) + '"><div class="tp-cartas-tit">TOP MAID · ' + esc(mes.toUpperCase()) + "</div>" +
+    '<div class="tp-mano">' + carta(P[1]) + carta(P[0]) + carta(P[2]) + "</div>" + premio + "</div>";
+}
