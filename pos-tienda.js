@@ -375,7 +375,7 @@ function vmSlotMejora(t, i, cod, pts) {
 var VM_ARTE = {};
 // Los objetos en pixel art (Edgar, 9/12: «actualiza los iconos de objetos en el mart a pixel art»): assets/objetos/obj-<id>.png,
 // 32 × 32, los dibuja scripts/objetos-pixel.py. Un objeto nuevo que todavía no tiene dibujo sigue con su ícono.
-var VM_OBJ_PX = 59;   // los 35 del 9/12, los 9 de botín del 10/12 y los 15 de la Parte 9 (13/12)
+var VM_OBJ_PX = 73;   // los 35 del 9/12, los 9 de botín del 10/12 y los 15 + 14 de las tandas A y B de la Parte 9 (13/12)
 function vmObjPx(id) { id = Number(id); return id >= 1 && id <= VM_OBJ_PX ? "assets/objetos/obj-" + id + ".png" : ""; }
 function vmObjIcono(id, icono, cls) {
   var px = vmObjPx(id);
@@ -426,8 +426,9 @@ function vmSaldo(desde) {
   var b = $("vmSaldo"); if (!b) return;
   if (desde != null) shibuCuentaEn(b, desde, vmPuntos(), 900); else b.textContent = vmPuntos();
   // (el precio de «Cambiar» llega con el estado de los drops, que puede venir después de dibujar la máquina)
-  var c = $("vmCambiar"), n = vmCambioPrecio(), pb = c && c.querySelector("b");
-  if (pb && c.getAttribute("aria-label") !== "Cambiar la máquina por " + n + " tokens") { pb.innerHTML = tokIco() + n; c.setAttribute("aria-label", "Cambiar la máquina por " + n + " tokens"); }
+  var c = $("vmCambiar"), pb = c && c.querySelector("b");
+  if (pb && c.getAttribute("aria-label") !== vmCambioEtiqueta()) {
+    pb.innerHTML = vmCambioB(); c.setAttribute("aria-label", vmCambioEtiqueta()); c.classList.toggle("gratis", vmCambioGratis()); }
 }
 function vmRecibo() {
   if (!$("vmRecibo")) return;
@@ -454,19 +455,23 @@ function vmMensaje(txt, tipo) {
 // Lo que cuesta «Cambiar» lo manda la base (drp_estado → cambio.precio; 5 tokens si una base vieja no lo manda)
 var VM_CAMBIO = 5;
 function vmCambioPrecio() { var c = typeof DRP !== "undefined" && DRP.est && DRP.est.cambio, n = c && Number(c.precio); return n > 0 ? n : VM_CAMBIO; }
+// Con la Membresía puesta (Parte 9, tanda B), la primera vuelta del día es gratis (drp_estado → cambio.gratis)
+function vmCambioGratis() { var c = typeof DRP !== "undefined" && DRP.est && DRP.est.cambio; return !!(c && c.gratis); }
+function vmCambioEtiqueta() { return vmCambioGratis() ? "Cambiar la máquina gratis" : "Cambiar la máquina por " + vmCambioPrecio() + " tokens"; }
+function vmCambioB() { return vmCambioGratis() ? "Gratis" : tokIco() + vmCambioPrecio(); }
 function vmCambiarHtml() {
-  var n = vmCambioPrecio();
-  return vmHayDrops() ? '<button type="button" class="vm-cambiar" id="vmCambiar" aria-label="Cambiar la máquina por ' + n + ' tokens">' +
-    '<span class="vc-ico" aria-hidden="true">↻</span><span class="vc-txt">Cambiar</span><b>' + tokIco() + n + "</b></button>" : "";
+  return vmHayDrops() ? '<button type="button" class="vm-cambiar' + (vmCambioGratis() ? " gratis" : "") + '" id="vmCambiar" aria-label="' + vmCambioEtiqueta() + '">' +
+    '<span class="vc-ico" aria-hidden="true">↻</span><span class="vc-txt">Cambiar</span><b>' + vmCambioB() + "</b></button>" : "";
 }
 function vmCambiarPide() {
   if (VM.ocupada || !U) return;
-  var n = vmCambioPrecio();
-  if (vmPuntos() < n) { vmGlobo("Cambiar la máquina cuesta " + tokTxt(n) + ": te faltan tokens."); return; }
+  var n = vmCambioPrecio(), gratis = vmCambioGratis();
+  if (!gratis && vmPuntos() < n) { vmGlobo("Cambiar la máquina cuesta " + tokTxt(n) + ": te faltan tokens."); return; }
   if (typeof drpDlg !== "function") return;
-  drpDlg("¿Cambiar la máquina?", "Por " + tokTxt(n) + " salen otros potenciadores, ingredientes y packs de hoy, solo para ti. La comida y las mejoras no cambian.",
+  drpDlg("¿Cambiar la máquina?", (gratis ? "Gratis con tu Membresía:" : "Por " + tokTxt(n)) +
+    " salen otros potenciadores, ingredientes y packs de hoy, solo para ti. La comida y las mejoras no cambian.",
     '<div class="vm-cambio-ej" aria-hidden="true"><span>B</span><span>C</span><span>D</span><i>↻</i></div>',
-    [{ txt: "Cambiar por " + tokTxt(n), si: true, accion: "vmcambiar" }, { txt: "No" }]);
+    [{ txt: gratis ? "Cambiar gratis" : "Cambiar por " + tokTxt(n), si: true, accion: "vmcambiar" }, { txt: "No" }]);
 }
 function vmCambiar() {
   if (VM.ocupada || !U) return;

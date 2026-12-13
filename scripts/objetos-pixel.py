@@ -942,6 +942,185 @@ def despertador(L):
     L.mapa(["ww", "w."], 10, 13, PAL)
 
 
+# ------------------------------------------------------------------ Parte 9, tanda B (contadores y azar)
+def reloj_arena(L):
+    # reloj de arena: tapas de madera, vidrio celeste claro y arena dorada que cae
+    L.rect(5, 2, 27, 5, MADERA, r=1)
+    L.rect(5, 27, 27, 30, MADERA, r=1)
+    L.poli([(8, 5.4), (24, 5.4), (17.2, 16), (14.8, 16)], CIELO, modo="plano")
+    L.poli([(14.8, 16), (17.2, 16), (24, 26.6), (8, 26.6)], CIELO, modo="plano")
+    L.poli([(11.4, 9.6), (20.6, 9.6), (16.8, 15), (15.2, 15)], GALLETA, modo="plano", borde=False)
+    L.poli([(9.6, 26.6), (22.4, 26.6), (16, 19.4)], GALLETA, modo="plano", borde=False)
+    L.mapa(["o", "o", "o", "."], 16, 16, PAL)
+    L.linea([(6.6, 5.4), (6.6, 26.6)], MADERA, g=1.6, modo="liso")
+    L.linea([(25.4, 5.4), (25.4, 26.6)], MADERA, g=1.6, modo="liso")
+    L.mapa(["w", "w"], 10, 7, PAL)
+
+
+def _tarjeta(L, mat, banda):
+    L.rect(2, 7, 29, 25, mat, r=2)
+    L.rect(4, 9, 27, 12, banda, r=1, modo="plano")
+    L.mapa(["ww", "w."], 4, 14, PAL)
+
+
+def tarjeta_regular(L):
+    # tarjeta de puntos: 3 sellos (2 puestos y 1 por poner)
+    _tarjeta(L, BLANCO, CELESTE)
+    L.elipse(9, 18.6, 3.2, 3.2, ROSA)
+    L.elipse(16, 18.6, 3.2, 3.2, ROSA)
+    L.elipse(23, 18.6, 3.2, 3.2, LINEA, modo="plano")
+    L.elipse(23, 18.6, 2, 2, BLANCO, modo="plano", borde=False)
+
+
+def tarjeta_dorada(L):
+    # tarjeta de puntos dorada: 5 sellos (3 puestos y 2 por poner)
+    _tarjeta(L, ORO, BLANCO)
+    for k, x in enumerate((6, 11, 16, 21, 26)):
+        L.elipse(x, 19, 2.2, 2.2, ROSA if k < 3 else BLANCO, modo="plano")
+
+
+def ensayo(L):
+    # ensayo y error: un matraz de laboratorio con líquido rosado y burbujas
+    L.rect(12, 1, 20, 4, MADERA, r=1)
+    L.poli([(13, 4), (19, 4), (19, 11), (27.4, 27.6), (4.6, 27.6), (13, 11)], CIELO, modo="plano")
+    L.poli([(9.4, 18.6), (22.6, 18.6), (27.4, 27.6), (4.6, 27.6)], ROSA, modo="plano", borde=False)
+    L.elipse(12, 23, 1.6, 1.6, ROSA_C, modo="plano", borde=False)
+    L.elipse(19.4, 21.4, 1.2, 1.2, ROSA_C, modo="plano", borde=False)
+    L.mapa(["w"], 15, 15, PAL); L.mapa(["w"], 17, 12, PAL)
+    L.mapa(["y.y", ".y.", "y.y"], 25, 4, PAL)
+    L.mapa(["w", "w"], 14, 6, PAL)
+
+
+def mochi(L):
+    # señorita mochi: un mochi blanco con cachetes rosados y un lazo rosado
+    L.elipse(16, 20, 13, 9.6, PERLA)
+    L.poli([(16, 10.6), (8.6, 6), (9.6, 13.6)], ROSA, modo="plano")
+    L.poli([(16, 10.6), (23.4, 6), (22.4, 13.6)], ROSA, modo="plano")
+    L.elipse(16, 10.6, 2, 2, ROSA_C, modo="plano")
+    L.mapa(["k.....k"], 13 - 1, 19, PAL)
+    L.mapa([".k.k."], 14, 21, PAL)
+    L.mapa(["pp.......pp"], 10, 21, PAL)
+    L.mapa(["ww", "w."], 7, 15, PAL)
+
+
+def tarro_galletas(L):
+    # tarro de galletas: vidrio, tapa rosada y galletas con chispas
+    L.rect(13, 2, 19, 5, ROSA, r=1)
+    L.rect(6, 4, 26, 9, ROSA, r=2)
+    L.rect(5, 9, 27, 30, CIELO, r=4, modo="plano")
+    for (x, y, rx) in ((11, 24.6, 4.4), (20.6, 25, 4.6), (15.6, 18.4, 4.2)):
+        L.elipse(x, y, rx, rx * .86, GALLETA)
+    L.mapa(["k.k", "...", ".k."], 10, 23, {"k": "#7A4A24"})
+    L.mapa(["k..", "..k"], 19, 24, {"k": "#7A4A24"})
+    L.mapa([".k", "k."], 15, 17, {"k": "#7A4A24"})
+    L.mapa(["w", "w", "w"], 8, 12, PAL)
+
+
+def neko_cola(L):
+    # neko cola: una lata rosada con orejas de gato y carita
+    L.poli([(9, 8), (10.6, 1.6), (15, 6.4)], ROSA, modo="plano")
+    L.poli([(17, 6.4), (21.4, 1.6), (23, 8)], ROSA, modo="plano")
+    L.rect(8, 6, 24, 30, ROSA, r=2, modo="cilv")
+    L.rect(8, 6, 24, 8, PLATA, modo="plano")
+    L.rect(8, 14, 24, 22, BLANCO, modo="plano")
+    L.mapa(["k...k", ".....", "..k..", ".k.k."], 14, 16, PAL)
+    L.mapa(["l", ".", "l"], 10, 17, PAL); L.mapa(["l", ".", "l"], 22, 17, PAL)
+    L.mapa(["w", "w", "w"], 10, 9, PAL)
+
+
+def jarra_propinas(L):
+    # jarra de propinas: vidrio con tokens dorados y un corazón
+    L.rect(5, 5, 27, 9, PLATA, r=1)
+    L.rect(6, 8, 26, 30, CIELO, r=3, modo="plano")
+    L.elipse(11, 26.6, 4, 2.4, ORO); L.elipse(19.6, 26.4, 4.4, 2.6, ORO); L.elipse(15, 23.2, 4, 2.4, ORO)
+    L.poli(corazon(16, 15, 8), ROSA, modo="plano")
+    L.elipse(24.6, 2.6, 2.6, 2, ORO)
+    L.mapa(["w", "w", "w"], 8, 11, PAL)
+
+
+def gallina(L):
+    # gallina dorada: de perfil, con cresta roja y patas naranjas
+    L.linea([(13, 25), (11.6, 30)], NARANJA, g=1.6, modo="liso"); L.linea([(19, 25), (20.4, 30)], NARANJA, g=1.6, modo="liso")
+    L.poli([(3, 12.6), (8.6, 9), (10.6, 19)], ORO)
+    L.elipse(15, 19, 10.4, 8, ORO)
+    L.elipse(23, 11, 4.8, 4.8, ORO)
+    L.pix(union(lambda T: T.elipse(20.6, 6.6, 1.8, 1.8, ROJO), lambda T: T.elipse(23.2, 5.4, 2, 2, ROJO),
+                lambda T: T.elipse(25.8, 6.8, 1.8, 1.8, ROJO)), ROJO, modo="plano")
+    L.poli([(27.4, 10.4), (31, 12), (27.4, 13.6)], NARANJA, modo="plano")
+    L.elipse(26.6, 15.4, 1.2, 1.8, ROJO, modo="plano")
+    L.elipse_r(14, 19.4, 5.8, 3.4, -12, ORO_PLANO)
+    L.mapa(["k"], 24, 10, PAL)
+    L.mapa(["ww", "w."], 9, 13, PAL)
+
+
+def guantelete(L):
+    # guantelete de maid: guante de armadura plateado con puño de encaje y lazo rosado
+    L.elipse_r(8.4, 14.6, 2.8, 4.6, -24, PLATA)
+    L.rect(9, 3, 24, 21, PLATA, r=3)
+    L.mapa(["l", "l", "l", "l", "l", "l", "l"], 13, 4, PAL); L.mapa(["l", "l", "l", "l", "l", "l", "l"], 16, 4, PAL)
+    L.mapa(["l", "l", "l", "l", "l", "l", "l"], 20, 4, PAL)
+    L.rect(7, 20, 26, 27, PLATA, r=1, modo="cilv")
+    for x in (8, 12, 16, 20, 24):
+        L.elipse(x + .5, 28.4, 2.4, 2.2, BLANCO, modo="plano")
+    L.poli([(16, 23.6), (11.6, 21.4), (11.6, 25.8)], ROSA, modo="plano"); L.poli([(16, 23.6), (20.4, 21.4), (20.4, 25.8)], ROSA, modo="plano")
+    L.elipse(16, 23.6, 1.4, 1.4, ROSA_C, modo="plano")
+    L.mapa(["ww", "w."], 11, 5, PAL)
+
+
+def dado_pan(L):
+    # dado de pan: un cubo de pan de molde con 5 chispas de chocolate
+    L.poli([(6, 15), (11, 11), (27, 11), (22, 15)], MADERA, modo="plano")
+    L.poli([(22, 15), (27, 11), (27, 26), (22, 30)], CAFE, modo="plano")
+    L.rect(6, 15, 22, 30, GALLETA, r=1, modo="plano")
+    for (x, y) in ((8, 17), (18, 17), (13, 21), (8, 26), (18, 26)):
+        L.rect(x, y, x + 2, y + 2, CAFE, modo="plano", borde=False)
+    L.mapa(["w"], 13, 12, PAL)
+
+
+def dado_d20(L):
+    # dado d20: un icosaedro celeste con el 20
+    L.poli([(16, 1.4), (28.6, 8.6), (28.6, 23.4), (16, 30.6), (3.4, 23.4), (3.4, 8.6)], CELESTE, modo="plano")
+    L.poli([(16, 7.4), (25.6, 23.2), (6.4, 23.2)], CIELO, modo="plano")
+    L.mapa(["kk.kkk", "..kk.k", ".k.k.k", "k..k.k", "kkkkkk"], 13, 15, PAL)
+    L.mapa(["w"], 16, 4, PAL); L.mapa(["w", "w"], 5, 11, PAL)
+
+
+def guantes_magicos(L):
+    # guantes mágicos: un guante blanco de mago con brillos dorados
+    L.elipse_r(7.4, 18.4, 2.6, 4.8, -30, BLANCO)
+    for (x0, y0) in ((9, 5), (13, 3), (17, 4), (21, 6)):
+        L.rect(x0, y0, x0 + 2, 14, BLANCO, r=1)
+    L.rect(9, 12, 23, 25, BLANCO, r=3)
+    L.rect(8, 24, 24, 30, CELESTE, r=1, modo="cilv")
+    L.mapa(["l", "l", "l", "l", "l"], 13, 16, PAL); L.mapa(["l", "l", "l", "l", "l"], 16, 16, PAL); L.mapa(["l", "l", "l", "l", "l"], 19, 16, PAL)
+    L.poli(estrella(27, 6, 3.6), ORO, modo="plano")
+    L.poli(estrella(4.4, 5.4, 2.6), ORO, modo="plano")
+    L.poli(estrella(27.6, 20, 2.4), ORO, modo="plano")
+
+
+def vale_refresco(L):
+    # el vale de la Neko cola: un boleto crema con una lata rosada y una estrella dorada
+    L.rect(1, 8, 30, 24, CREMA, r=2)
+    hueco(L, elip(1, 16, 2.4, 2.4)); hueco(L, elip(30.5, 16, 2.4, 2.4))
+    L.mapa(["l", ".", "l", ".", "l", ".", "l", ".", "l", ".", "l", ".", "l"], 20, 10, PAL)
+    L.rect(7, 10, 15, 22, ROSA, r=1, modo="cilv")
+    L.rect(7, 10, 15, 11, PLATA, modo="plano")
+    L.rect(7, 14, 15, 18, BLANCO, modo="plano")
+    L.mapa(["k.k", "...", ".k."], 10, 15, PAL)
+    L.poli(estrella(25.4, 16, 3.6), ORO, modo="plano")
+    L.mapa(["ww", "w."], 3, 10, PAL)
+
+
+def membresia(L):
+    # membresía: una tarjeta azul noche con estrella dorada (VIP)
+    L.rect(2, 7, 29, 25, NOCHE, r=2)
+    L.poli(estrella(9.4, 16, 5), ORO, modo="plano")
+    L.rect(17, 12, 26, 14, ORO, modo="plano")
+    L.rect(17, 17, 24, 18, PLATA, modo="plano")
+    L.rect(17, 21, 21, 22, PLATA, modo="plano")
+    L.mapa(["SS", "S."], 4, 9, PAL)
+
+
 # ------------------------------------------------------------------ catálogo
 OBJETOS = {
     1: ("Diadema dorada", diadema), 2: ("Taza de Shibu", taza), 3: ("Campana de cocina", campana),
@@ -964,6 +1143,11 @@ OBJETOS = {
     52: ("Lord valramero", valramero), 53: ("El rey de los juegos", rey_juegos), 54: ("Número 2", numero2),
     55: ("Número 3", numero3), 56: ("El sol", sol), 57: ("La luna", luna), 58: ("Lentes 3D", lentes3d),
     59: ("Despertador", despertador),
+    60: ("Reloj de arena", reloj_arena), 61: ("Tarjeta de puntos regular", tarjeta_regular),
+    62: ("Tarjeta de puntos dorada", tarjeta_dorada), 63: ("Ensayo y error", ensayo), 64: ("Señorita mochi", mochi),
+    65: ("Tarro de galletas", tarro_galletas), 66: ("Neko cola", neko_cola), 67: ("Jarra de propinas", jarra_propinas),
+    68: ("Gallina dorada", gallina), 69: ("Guantelete de maid", guantelete), 70: ("Dado de pan", dado_pan),
+    71: ("Dado d20", dado_d20), 72: ("Guantes mágicos", guantes_magicos), 73: ("Membresía", membresia),
 }
 
 
@@ -1017,6 +1201,14 @@ def main():
     ims = {i: imagen(i) for i in OBJETOS}
     for i, im in ims.items():
         im.save(os.path.join(dest, f"obj-{i}.png"), optimize=True)
+    # el vale de refresco de la Neko cola (Parte 9, tanda B) va con las cartas de la mochila
+    L = Lienzo(32, 32); vale_refresco(L); col, _ = L.pintar()
+    vale = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    for y in range(32):
+        for x in range(32):
+            if col[y][x] is not None:
+                vale.putpixel((x, y), col[y][x] + (255,))
+    vale.save(os.path.join(RAIZ, "assets", "drops", "vale-refresco.png"), optimize=True)
     if len(sys.argv) > 1:
         os.makedirs(sys.argv[1], exist_ok=True)
         solo = [int(x) for x in sys.argv[2].split(",")] if len(sys.argv) > 2 else None

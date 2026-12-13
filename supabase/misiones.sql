@@ -1600,7 +1600,9 @@ create or replace function public.com_listo(p_efecto text) returns boolean langu
                       'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol',
                       'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente',
                       'bt_par', 'bt_trio', 'bt_doble_par', 'bt_full', 'bt_cuatro', 'bt_familia', 'bt_hielera', 'bt_valramero',
-                      'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador') $$;
+                      'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador',
+                      'bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_ensayo', 'bt_mochi', 'bt_galletas', 'bt_neko', 'bt_jarra',
+                      'bt_gallina', 'bt_guantelete', 'bt_dado_pan', 'bt_d20', 'bt_guantes', 'bt_membresia') $$;
 -- Los objetos de botín por mesa (Edgar, 10/12): el Gato y los 9 nuevos
 create or replace function public.com_de_botin(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto = 'drp_suerte' or p_efecto like 'bt\_%' $$;
@@ -1735,7 +1737,9 @@ create or replace function public.com_ocupa(p_efecto text) returns boolean langu
                       'trebol', 'bandera', 'duelo', 'tope5', 'paraguas', 'te', 'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol',
                       'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente',
                       'bt_par', 'bt_trio', 'bt_doble_par', 'bt_full', 'bt_cuatro', 'bt_familia', 'bt_hielera', 'bt_valramero',
-                      'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador') $$;
+                      'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador',
+                      'bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_ensayo', 'bt_mochi', 'bt_galletas', 'bt_neko', 'bt_jarra',
+                      'bt_gallina', 'bt_guantelete', 'bt_dado_pan', 'bt_d20', 'bt_guantes', 'bt_membresia') $$;
 -- Sin fecha límite (Parte 3, Edgar 12/12): lo que va en el bolso funciona mientras esté adentro y lo que espera a usarse
 -- (Campana, Omamori, Espejito, Tarjeta de sellos) se queda hasta usarlo. Se guarda este día como «hasta» (las cuentas de
 -- días siguen funcionando) y la tablet dice «No vence».
@@ -2061,7 +2065,8 @@ begin
   if p_descontar and p_pts > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -p_pts, 'canje', cid); end if;
   if it.dish_id is not null then
     nota := case when p_regalo then 'Premio gratis (nivel ' || coalesce(public.mis_mejora('gratis'), 4) || ') de '
-                 when p_nota = 'Premio sorpresa' then 'Premio sorpresa de ' else 'Premio de misiones de ' end || coalesce(quien, '');
+                 when p_nota = 'Premio sorpresa' then 'Premio sorpresa de ' when p_nota = 'Vale de refresco' then 'Vale de refresco de '
+                 else 'Premio de misiones de ' end || coalesce(quien, '');
     oid := public.pos_open(p_emp, p_pin, null, left('Premio: ' || coalesce(quien, ''), 40));
     perform public.pos_add(p_emp, p_pin, oid, jsonb_build_array(jsonb_build_object('dish_id', it.dish_id, 'variant', it.variant, 'qty', 1, 'notes', nota)));
     -- Ref 0, pero con lo que vale en la carta (list_price) para el cierre

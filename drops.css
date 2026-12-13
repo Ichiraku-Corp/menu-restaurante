@@ -175,6 +175,9 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-ranura.obj .dr-emoji { font-size:26px; line-height:1; }
 .drp-ranura.obj .dr-dias { position:absolute; right:-6px; bottom:-6px; font:900 10px/1 Poppins, sans-serif; padding:3px 5px; border-radius:999px; background:var(--ink); color:#fff;
   border:2px solid #fff; white-space:nowrap; }
+/* los contadores de la tanda B (Parte 9): «12/30» o «+5», abajo a la izquierda */
+.drp-ranura.obj .dr-cuenta { position:absolute; left:-6px; bottom:-6px; font:900 10px/1 Poppins, sans-serif; padding:3px 5px; border-radius:999px;
+  background:#2FB2E8; color:#fff; border:2px solid #fff; white-space:nowrap; }
 .drp-ranura.obj.fuera { opacity:.6; border-style:dashed; background:#F4F4F7; }
 .drp-ranura.obj.libre { cursor:pointer; background:transparent; }
 .drp-ranura.obj.libre .dr-mas { font:900 24px/1 Poppins, sans-serif; color:#B9BED0; }
@@ -405,6 +408,8 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-botin .dbt-extra.pts { background:#BFE6FA; }
 .drp-botin .dbt-extra.mult { background:#FFC9E3; }
 .drp-botin .dbt-extra.seguro { background:var(--d-leg); color:#fff; }
+.drp-botin .dbt-extra.dado { background:#E4DEFF; }
+.drp-botin .dbt-extra.menos { background:#F9DCA4; }
 /* Parte 9: el potenciador que trae 1 de cada 10 packs, debajo de las cartas */
 .drp-pot { display:flex; align-items:center; gap:12px; max-width:460px; margin:12px auto 0; padding:10px 14px; border:2.5px solid var(--ink); border-radius:16px;
   background:#FFF8E1; box-shadow:2px 3px 0 rgba(0,0,0,.25); text-align:left; }
@@ -712,3 +717,6 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 }
 /* (las que se dan vuelta solas no dicen «Toca para verla»: solo la última, que espera) */
 .drp-cartas .drp-carta.dorso:not(.espera) .dc-pie { visibility:hidden; }
+
+/* Parte 9, tanda B: el contador del potenciador en su detalle */
+.drp-det .dd-cuenta { display:inline-block; font:800 12px/1 Poppins, sans-serif; padding:5px 9px; border-radius:999px; background:#CCE3FD; color:#1B2D6B; margin-left:6px; }

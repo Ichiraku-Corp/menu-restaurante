@@ -640,3 +640,6 @@ img.obj-px { image-rendering:crisp-edges; image-rendering:pixelated; -webkit-use
 /* El dibujo del plato en pixel art (Parte 6, Edgar 13/12): sin el marco blanco de las fotos y agrandado sin suavizar */
 .vm-sala .vm-prod img.px-plato, .vm-sala .vm-cayendo img.px-plato, .vm-sala .vm-premio img.px-plato, .vm-info .vi-foto img.px-plato {
   background:none; border:0; border-radius:0; box-shadow:none; image-rendering:pixelated; aspect-ratio:1; }
+
+/* Parte 9, tanda B: «Cambiar» gratis con la Membresía */
+.vm-cambiar.gratis b { background:#4CC062; color:#fff; }

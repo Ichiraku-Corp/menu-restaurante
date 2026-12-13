@@ -79,11 +79,11 @@ select prueba.ok((select count(*) from public.drp_items where tipo = 'ingredient
                   where not exists (select 1 from public.drp_items i where i.id = e ->> 'item' and i.tipo = 'ingrediente' and i.base is null)),
   'el catálogo: 41 ingredientes (21 comunes, 8 poco comunes, 7 raros y 5 legendarios, cada premium de la zona de su normal), 47 recetas (las 16 de comida japonesa, de las que 13 no son platos del menú, y los 31 platos del menú de la Parte 6) que usan los 29 ingredientes normales, con su página y su plato, y 6 packs');
 select prueba.ok((select array_agg(id order by id) from public.com_catalogo where public.com_de_botin(efecto))
-      = array[32, 36, 37, 38, 39, 40, 41, 42, 43, 44] || array(select generate_series(45, 59))
+      = array[32, 36, 37, 38, 39, 40, 41, 42, 43, 44] || array(select generate_series(45, 73))
   and (select bool_and(nivel = 0 and dias = 3 and public.com_listo(efecto)) from public.com_catalogo where public.com_de_botin(efecto))
   and (select string_agg(nombre || ' ' || puntos, ', ' order by id) from public.com_catalogo where id between 36 and 44)
       = 'Mazo de dangos 12, Calculabot 14, Cinta de Miso 14, Moño de Dango 12, Mando de Imo 14, Sello Hokage 19, Bento completo 16, Linterna de la tarde 9, Tarjeta de cliente 9',
-  'los 10 objetos de botín (Edgar, 10/12): el Gato de la suerte y 9 nuevos, desde el inicio (nivel 0); ya no vencen y cuestan × 7 ÷ 3 días (Edgar, 13/12); más los 15 de la Parte 9');
+  'los 10 objetos de botín (Edgar, 10/12): el Gato de la suerte y 9 nuevos, desde el inicio (nivel 0); ya no vencen y cuestan × 7 ÷ 3 días (Edgar, 13/12); más los 15 + 14 de la Parte 9');
 select prueba.ok((select array_agg(id order by id) from public.com_catalogo where efecto like 'drp_%') = array[32, 33, 34, 35]
   and (select bool_and(dias = 3 and nivel is not null) from public.com_catalogo where efecto like 'drp_%')
   and (select string_agg(puntos::text, ' ' order by id) from public.com_catalogo where id between 32 and 35) = '16 12 14 19',
@@ -861,7 +861,7 @@ select prueba.ok(not has_function_privilege('anon', 'public.drp_dar(bigint, text
   and has_function_privilege('authenticated', 'public.drp_vender(bigint, text, bigint)', 'execute')
   and has_function_privilege('authenticated', 'public.drp_estado(bigint, text)', 'execute')
   and has_function_privilege('authenticated', 'public.drp_botin_visto(bigint, text, bigint[])', 'execute')
-  and not has_function_privilege('authenticated', 'public.drp_botin(bigint, bigint, date, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.drp_botin(bigint, bigint, date, timestamptz, jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.drp_botin_visto(bigint, text, bigint[])', 'execute')
   and not has_function_privilege('authenticated', 'public.com_de_botin(text)', 'execute')
   and not has_table_privilege('authenticated', 'public.drp_cartas', 'select')

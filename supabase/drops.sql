@@ -611,7 +611,13 @@ language sql immutable set search_path = public as $$
 -- suman entre sí: una mesa con full house también cumple Par y Trío. Número 2 y 3 van por el número de la mesa (para llevar
 -- y delivery no tienen). El Despertador vale para la primera mesa del día que se le cobra a quien la abrió. El rey de los
 -- juegos pide 2 Hokage (Edgar: con 3 no pasaba nunca).
-create or replace function public.drp_botin(p_order bigint, p_emp bigint, p_fecha date, p_hora timestamptz default null) returns jsonb
+-- Parte 9, tanda B (Edgar, 13/12): Ensayo y error (+1 por cada mesa suya de hoy), Señorita mochi (su bono), Dado de pan
+-- (+1 a 6 %), Jarra de propinas (−10 %), Gallina dorada y Guantelete de maid (×1,5; el guantelete, si es el único puesto)
+-- y Dado d20 (1 = sin botín, 2 a 19 = ×0,2 a ×1,9, 20 = seguro). Los dados se tiran al cobrar y llegan en p_tiros
+-- ({"pan": 4, "d20": [17]}); sin cobrar, la lista solo dice que se tiran. La chance nunca baja de 0.
+drop function if exists public.drp_botin(bigint, bigint, date, timestamptz);
+create or replace function public.drp_botin(p_order bigint, p_emp bigint, p_fecha date, p_hora timestamptz default null,
+                                            p_tiros jsonb default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes() -> 'botin'; suman boolean := coalesce((public.com_reglas() ->> 'suman')::boolean, true);
   cnt jsonb; r record; pts numeric := 0; pct numeric := 0; mazo numeric := 0; u numeric; linea numeric; calc boolean := false; pn numeric;
@@ -623,6 +629,8 @@ declare a jsonb := public.drp_ajustes() -> 'botin'; suman boolean := coalesce((p
   cuenta jsonb := '{}'::jsonb; clave text; unidades numeric := 0; u_beb numeric := 0; u_ram numeric := 0; u_hok numeric := 0;
   maxi numeric := 0; pares int := 0; distintos int := 0; hay_full boolean := false; mesa_n int; hora time; v numeric;
   mult numeric := 1; seguro boolean := false;
+  n_ensayo int; n_mochi int; n_jarra int; n_gallina int; n_guante int; n_pan int; n_d20 int; n_guantes int;
+  bono int := 0; otros int; k_ens int; d20s int[]; m20 numeric := 1;
 begin
   x := coalesce((a ->> 'por_punto')::numeric, 1); tope := coalesce((a ->> 'tope')::numeric, 200);
   pn := greatest(coalesce((a ->> 'nivel')::numeric, 10), 0);   -- % de los puntos del plato por cada nivel de su receta (Parte 7)
@@ -640,6 +648,10 @@ begin
   n_rey := coalesce((cnt ->> 'bt_rey')::int, 0); n_num2 := coalesce((cnt ->> 'bt_num2')::int, 0); n_num3 := coalesce((cnt ->> 'bt_num3')::int, 0);
   n_sol := coalesce((cnt ->> 'bt_sol')::int, 0); n_luna := coalesce((cnt ->> 'bt_luna')::int, 0);
   n_lentes := coalesce((cnt ->> 'bt_lentes')::int, 0); n_desp := coalesce((cnt ->> 'bt_despertador')::int, 0);
+  n_ensayo := coalesce((cnt ->> 'bt_ensayo')::int, 0); n_mochi := coalesce((cnt ->> 'bt_mochi')::int, 0);
+  n_jarra := coalesce((cnt ->> 'bt_jarra')::int, 0); n_gallina := coalesce((cnt ->> 'bt_gallina')::int, 0);
+  n_guante := coalesce((cnt ->> 'bt_guantelete')::int, 0); n_pan := coalesce((cnt ->> 'bt_dado_pan')::int, 0);
+  n_d20 := coalesce((cnt ->> 'bt_d20')::int, 0); n_guantes := coalesce((cnt ->> 'bt_guantes')::int, 0);
   for r in select i.id, i.dish_id, i.qty, i.unit_price, coalesce(d.name, i.name, '') as nombre, lower(coalesce(c.name, '')) as cat, d.botin,
                   lower(coalesce(c.name, '')) = 'para llevar' as empaque,
                   (select max(l.nivel) from public.drp_libro l join public.drp_recetas rc on rc.id = l.receta_id and rc.activa
@@ -742,8 +754,58 @@ begin
     ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_familia', 'mult', trim_scale(1 + 0.25 * n_familia))); end if;
   if n_rey > 0 and u_hok >= 2 then seguro := true; usados := array_append(usados, 'bt_rey');
     ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_rey', 'seguro', true)); end if;
-  chance := least(round((pts * x + pct) * mult, 1), tope);
+  -- ---------------------------------------------------------------- Parte 9, tanda B
+  -- Ensayo y error: +1 por cada mesa suya cobrada hoy antes que esta (las mismas que mira el Despertador)
+  if n_ensayo > 0 then
+    select count(*)::int into k_ens from public.pos_orders o where o.opened_by = p_emp and o.id <> p_order and o.kind = 'mesa' and o.status = 'cobrada'
+      and public.pos_dia_turno(o.closed_at) = p_fecha
+      and o.closed_at < coalesce((select o2.closed_at from public.pos_orders o2 where o2.id = p_order and o2.status = 'cobrada'), now());
+    if k_ens > 0 then v := k_ens * n_ensayo; pts := pts + v; usados := array_append(usados, 'bt_ensayo');
+      ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_ensayo', 'puntos', v)); end if;
+  end if;
+  -- Señorita mochi: el bono que juntó (+1 por cada mesa sin botín; vuelve a 0 cuando sale)
+  if n_mochi > 0 then
+    select case when suman then coalesce(sum(coalesce((c.datos ->> 'bono')::int, 0)), 0) else coalesce(max(coalesce((c.datos ->> 'bono')::int, 0)), 0) end
+      into bono from public.com_activas(p_emp, p_fecha) c where c.efecto = 'bt_mochi';
+    if bono > 0 then pts := pts + bono; usados := array_append(usados, 'bt_mochi');
+      ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_mochi', 'puntos', bono)); end if;
+  end if;
+  -- Dado de pan: +1 a 6 % (uno por dado), tirado al cobrar
+  if n_pan > 0 then
+    if p_tiros ? 'pan' then v := (p_tiros ->> 'pan')::numeric; pct := pct + v; usados := array_append(usados, 'bt_dado_pan');
+      ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_dado_pan', 'pct', v));
+    else ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_dado_pan', 'texto', '+' || n_pan || ' a ' || 6 * n_pan || ' %')); end if;
+  end if;
+  -- Jarra de propinas: −10 % por jarra
+  if n_jarra > 0 then v := 10 * n_jarra; pct := pct - v; usados := array_append(usados, 'bt_jarra');
+    ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_jarra', 'pct', -v, 'texto', '−' || v || ' %')); end if;
+  -- Gallina dorada: ×1,5
+  if n_gallina > 0 then mult := mult * (1 + 0.5 * n_gallina); usados := array_append(usados, 'bt_gallina');
+    ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_gallina', 'mult', trim_scale(1 + 0.5 * n_gallina))); end if;
+  -- Guantelete de maid: ×1,5 si no tiene puesto ningún otro potenciador
+  if n_guante > 0 then
+    select count(*)::int into otros from public.com_activas(p_emp, p_fecha) c where public.com_ocupa(c.efecto) and c.efecto <> 'bt_guantelete';
+    if otros = 0 then mult := mult * (1 + 0.5 * n_guante); usados := array_append(usados, 'bt_guantelete');
+      ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_guantelete', 'mult', trim_scale(1 + 0.5 * n_guante))); end if;
+  end if;
+  -- Guantes mágicos: si sale botín, 5 % (por guante) de 1 ítem más; lo tira drp_mesa_cobrada
+  if n_guantes > 0 then
+    ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_guantes', 'texto', (5 * n_guantes) || ' % de 1 ítem más')); end if;
+  chance := greatest(least(round((pts * x + pct) * mult, 1), tope), 0);
   if seguro then chance := greatest(chance, least(100, tope)); end if;
+  -- Dado d20 (tanda B): 1 = sin botín (aunque fuera seguro), 2 a 19 = ×0,2 a ×1,9, 20 = botín seguro
+  if n_d20 > 0 then
+    if p_tiros ? 'd20' then
+      d20s := array(select z::int from jsonb_array_elements_text(p_tiros -> 'd20') z);
+      if 1 = any (d20s) then chance := 0;
+      elsif 20 = any (d20s) then chance := greatest(chance, least(100, tope));
+      else select coalesce(exp(sum(ln(z / 10.0))), 1) into m20 from unnest(d20s) z; chance := least(round(chance * m20, 1), tope); end if;
+      usados := array_append(usados, 'bt_d20');
+      ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_d20', 'd20', to_jsonb(d20s), 'texto',
+               'd20: ' || array_to_string(d20s, ' y ') || case when 1 = any (d20s) then ' · sin botín' when 20 = any (d20s) then ' · botín seguro'
+                                                     else ' · ×' || replace(trim_scale(round(m20, 2))::text, '.', ',') end));
+    else ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_d20', 'texto', 'Se tira al cobrar')); end if;
+  end if;
   return jsonb_build_object('puntos', trim_scale(pts), 'extra', trim_scale(pct), 'chance', trim_scale(chance), 'detalle', det,
     'bento', bento, 'extras', (select coalesce(jsonb_agg(e || jsonb_build_object('nombre', k.nombre)), '[]'::jsonb)
                                from jsonb_array_elements(ext) e join public.com_catalogo k on k.efecto = e ->> 'efecto'),
@@ -775,6 +837,7 @@ create or replace function public.drp_mesa_cobrada(p_order bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes(); o public.pos_orders; f date; hechas int; z text; b jsonb; ch numeric; n int;
   cartas jsonb; mas jsonb; tid bigint; k int; tiro numeric; sale_ficha boolean; ficha jsonb;
+  act record; tiros jsonb := '{}'::jsonb; cayo boolean := false; premios jsonb := '{}'::jsonb;
 begin
   if not coalesce((a ->> 'activo')::boolean, false) then return null; end if;
   select * into o from public.pos_orders where id = p_order;
@@ -784,19 +847,33 @@ begin
   f := public.pos_dia_turno(o.closed_at);
   select count(*) into hechas from public.drp_tiradas t where t.employee_id = o.opened_by and t.fecha = f and t.motivo = 'mesa';
   if hechas >= (a ->> 'tope_tiradas_dia')::int then return null; end if;
-  b := public.drp_botin(p_order, o.opened_by, f, o.closed_at);
+  -- Parte 9, tanda B: cada dado puesto tira el suyo (Dado de pan 1 a 6, Dado d20 1 a 20) y la cuenta del botín los usa
+  select coalesce(sum(1 + floor(random() * 6)) filter (where c.efecto = 'bt_dado_pan'), 0)::int as pan,
+         coalesce(array_agg(1 + floor(random() * 20)::int) filter (where c.efecto = 'bt_d20'), '{}'::int[]) as d20,
+         (count(*) filter (where c.efecto = 'bt_guantes'))::int as guantes,
+         (count(*) filter (where c.efecto in ('bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_galletas', 'bt_neko', 'bt_jarra',
+                                              'bt_mochi', 'bt_gallina')))::int as contadores
+    into act from public.com_activas(o.opened_by, f) c;
+  if act.pan > 0 then tiros := tiros || jsonb_build_object('pan', act.pan); end if;
+  if cardinality(act.d20) > 0 then tiros := tiros || jsonb_build_object('d20', to_jsonb(act.d20)); end if;
+  b := public.drp_botin(p_order, o.opened_by, f, o.closed_at, tiros);
   ch := coalesce((b ->> 'chance')::numeric, 0);
   -- Ficha de póker (Parte 4, Edgar 12/12): una tirada aparte en cada mesa cobrada, de color al azar, aunque no tenga botín
   sale_ficha := random() * 100 < coalesce((a -> 'fichas' ->> 'chance')::numeric, 15);
-  if ch <= 0 and not sale_ficha then return null; end if;
+  -- (con contadores puestos, la mesa cuenta aunque no tenga chance de botín)
+  if ch <= 0 and not sale_ficha and act.contadores = 0 then return null; end if;
   z := public.drp_zona_orden(p_order);
   cartas := '[]'::jsonb; n := 0;
   foreach tiro in array case when ch <= 0 then array[]::numeric[] when ch > 100 then array[100, ch - 100] else array[ch] end loop
     mas := public.drp_tirar(o.opened_by, z, 1, least(tiro, 100) / 100.0, 'mesa', p_order, f);
     n := n + 1;
     if jsonb_array_length(mas) > 0 then
+      cayo := true;
       k := public.drp_cuantos();   -- cayó: trae 1, 2, 3 o 5
       if k > 1 then mas := mas || public.drp_tirar(o.opened_by, z, k - 1, 1, 'mesa', p_order, f, '{"seguro": true}'::jsonb); n := n + k - 1; end if;
+      -- Guantes mágicos (tanda B): 5 % por cada uno de 1 ítem más
+      if act.guantes > 0 and random() < 0.05 * act.guantes then
+        mas := mas || public.drp_tirar(o.opened_by, z, 1, 1, 'mesa', p_order, f, '{"seguro": true, "guantes": true}'::jsonb); n := n + 1; end if;
     end if;
     cartas := cartas || mas;
   end loop;
@@ -804,10 +881,97 @@ begin
     ficha := public.drp_dar(o.opened_by, (array['ficha-roja', 'ficha-negra', 'ficha-amarilla'])[1 + floor(random() * 3)::int], '', 'mesa', p_order);
     if ficha is not null then cartas := cartas || jsonb_build_array(ficha); end if;
   end if;
-  insert into public.drp_tiradas (employee_id, order_id, fecha, motivo, zona, n, suerte, resultado, puntos, chance, avisado)
-  values (o.opened_by, p_order, f, 'mesa', z, n, 1, cartas, (b ->> 'puntos')::numeric, ch, jsonb_array_length(cartas) > 0) returning id into tid;
+  -- Tanda B: los contadores avanzan con cada mesa (con o sin botín); lo que dan va con esta mesa (si se anula, se saca)
+  if act.contadores > 0 then
+    premios := public.drp_contadores(o.opened_by, p_order, f, z, cayo);
+    cartas := cartas || coalesce(premios -> 'cartas', '[]'::jsonb);
+    premios := premios - 'cartas';
+  end if;
+  insert into public.drp_tiradas (employee_id, order_id, fecha, motivo, zona, n, suerte, resultado, puntos, chance, avisado, datos)
+  values (o.opened_by, p_order, f, 'mesa', z, n, 1, cartas, (b ->> 'puntos')::numeric, ch, jsonb_array_length(cartas) > 0,
+          jsonb_strip_nulls(jsonb_build_object('tiros', nullif(tiros, '{}'::jsonb), 'premios', nullif(premios, '{}'::jsonb), 'cayo', cayo)))
+  returning id into tid;
   update public.drp_cartas set tirada_id = tid where order_id = p_order and origen = 'mesa' and tirada_id is null;
-  return jsonb_build_object('tirada', tid, 'puntos', b -> 'puntos', 'chance', ch, 'zona', z, 'cartas', cartas, 'objetos', b -> 'objetos', 'ficha', ficha);
+  return jsonb_build_object('tirada', tid, 'puntos', b -> 'puntos', 'chance', ch, 'zona', z, 'cartas', cartas, 'objetos', b -> 'objetos', 'ficha', ficha,
+                            'tiros', tiros, 'premios', premios);
+end $$;
+
+-- Parte 9, tanda B: los contadores de una mesa cobrada (de los potenciadores puestos). p_cayo: si la mesa soltó botín (la
+-- Señorita mochi vuelve a 0 y la Gallina dorada puede romperse, 1 de cada 5 veces). Lo que dan va con la mesa (origen
+-- 'mesa'): si la comanda se anula, drp_tras_anular lo saca y descuenta los tokens. Las tarjetas se gastan al cambiarse.
+create or replace function public.drp_contadores(p_emp bigint, p_order bigint, p_fecha date, p_zona text, p_cayo boolean) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare c record; d jsonb; cuenta int; meta int; gasta boolean; t int; k int; it text; r numeric; car jsonb;
+  cartas jsonb := '[]'::jsonb; tokens int := 0; hechos jsonb := '[]'::jsonb; postres int; refrescos int; monto numeric;
+begin
+  select coalesce(round(sum(i.qty) filter (where lower(coalesce(cg.name, '')) = 'postres')), 0)::int,
+         coalesce(round(sum(i.qty) filter (where lower(coalesce(dd.name, i.name, '')) like 'refresco%')), 0)::int
+    into postres, refrescos
+  from public.pos_items i left join public.dishes dd on dd.id = i.dish_id left join public.categories cg on cg.id = dd.category_id
+  where i.order_id = p_order and i.status <> 'anulado' and i.unit_price > 0;
+  monto := coalesce(public.drp_monto_orden(p_order), 0);
+  for c in select x.id, x.efecto, x.datos from public.com_compras x
+           where x.employee_id = p_emp and not x.usado and p_fecha between x.desde and x.hasta and not x.fuera
+             and x.efecto in ('bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_galletas', 'bt_neko', 'bt_jarra', 'bt_mochi', 'bt_gallina')
+           order by x.id for update loop
+    d := coalesce(c.datos, '{}'::jsonb); meta := public.com_meta(c.efecto); cuenta := coalesce((d ->> 'cuenta')::int, 0); gasta := false;
+    if c.efecto = 'bt_reloj' then
+      -- Reloj de arena: cada 30 mesas, 1 pack al azar, y vuelve a empezar
+      cuenta := cuenta + 1;
+      if cuenta >= meta then
+        select i.id into it from public.drp_items i where i.tipo = 'pack' and i.activo order by random() limit 1;
+        car := public.drp_dar(p_emp, it, '', 'mesa', p_order, jsonb_build_object('potenciador', c.id, 'por', c.efecto));
+        if car is not null then cartas := cartas || jsonb_build_array(car || jsonb_build_object('por', 'Reloj de arena')); end if;
+        cuenta := 0;
+      end if;
+    elsif c.efecto in ('bt_tarjeta', 'bt_tarjeta_oro') then
+      -- Tarjetas de puntos: la regular, a las 3 mesas, 1 ingrediente común; la dorada, a las 5 mesas de $20 o más, 1 al azar
+      if c.efecto = 'bt_tarjeta' or monto >= 20 then cuenta := cuenta + 1; end if;
+      if cuenta >= meta then
+        if c.efecto = 'bt_tarjeta' then it := public.drp_ingrediente(p_emp, p_zona, 'comun', false);
+        else
+          r := random() * 0.935;   -- como el botín, sin packs ni páginas: común 70, poco común 22, raro 1, legendario 0,5
+          it := public.drp_ingrediente(p_emp, p_zona, case when r < 0.005 then 'leg' when r < 0.015 then 'raro' when r < 0.235 then 'poco' else 'comun' end, false);
+          if it is null then it := public.drp_ingrediente(p_emp, p_zona, 'comun', false); end if;
+        end if;
+        car := public.drp_dar(p_emp, it, public.drp_acabado(), 'mesa', p_order, jsonb_build_object('potenciador', c.id, 'por', c.efecto));
+        if car is not null then
+          cartas := cartas || jsonb_build_array(car || jsonb_build_object('por', case when c.efecto = 'bt_tarjeta' then 'Tarjeta de puntos regular' else 'Tarjeta de puntos dorada' end));
+        end if;
+        gasta := true;
+        hechos := hechos || jsonb_build_array(jsonb_build_object('efecto', c.efecto, 'gastada', c.id));
+      end if;
+    elsif c.efecto = 'bt_galletas' then
+      -- Tarro de galletas: +1 token cada 10 postres
+      cuenta := cuenta + postres; t := cuenta / meta; cuenta := cuenta % meta;
+      if t > 0 then
+        insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, t, 'com_galletas', p_order);
+        tokens := tokens + t; hechos := hechos || jsonb_build_array(jsonb_build_object('efecto', c.efecto, 'tokens', t));
+      end if;
+    elsif c.efecto = 'bt_neko' then
+      -- Neko cola: cada 15 refrescos, 1 vale de refresco
+      cuenta := cuenta + refrescos; t := cuenta / meta; cuenta := cuenta % meta;
+      for k in 1 .. t loop
+        car := public.drp_dar(p_emp, 'vale-refresco', '', 'mesa', p_order, jsonb_build_object('potenciador', c.id, 'por', c.efecto));
+        if car is not null then cartas := cartas || jsonb_build_array(car || jsonb_build_object('por', 'Neko cola')); end if;
+      end loop;
+    elsif c.efecto = 'bt_jarra' then
+      -- Jarra de propinas: +1 token cada 5 mesas
+      cuenta := cuenta + 1;
+      if cuenta >= meta then
+        insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, 1, 'com_jarra', p_order);
+        tokens := tokens + 1; cuenta := 0; hechos := hechos || jsonb_build_array(jsonb_build_object('efecto', c.efecto, 'tokens', 1));
+      end if;
+    elsif c.efecto = 'bt_mochi' then
+      d := d || jsonb_build_object('bono', case when p_cayo then 0 else coalesce((d ->> 'bono')::int, 0) + 1 end);
+    elsif c.efecto = 'bt_gallina' then
+      if p_cayo and random() < 0.2 then
+        gasta := true; hechos := hechos || jsonb_build_array(jsonb_build_object('efecto', c.efecto, 'rota', c.id)); end if;
+    end if;
+    if meta is not null then d := d || jsonb_build_object('cuenta', cuenta); end if;
+    update public.com_compras x set datos = d, usado = x.usado or gasta, usado_at = case when gasta then now() else x.usado_at end where x.id = c.id;
+  end loop;
+  return jsonb_build_object('cartas', cartas, 'tokens', tokens, 'hechos', hechos);
 end $$;
 
 create or replace function public.drp_tras_cobro() returns trigger
@@ -840,6 +1004,10 @@ begin
       end if;
     end loop;
     update public.drp_cartas set estado = 'anulada' where order_id = new.id and estado = 'vendida' and origen in ('mesa', 'cinco');
+    -- (Parte 9, tanda B) los tokens que dio la mesa se descuentan una sola vez, aunque se anule dos veces
+    insert into public.mis_puntos (employee_id, delta, motivo, ref_id)
+    select m.employee_id, -sum(m.delta)::int, 'com_anulado', new.id from public.mis_puntos m
+    where m.ref_id = new.id and m.motivo in ('com_galletas', 'com_jarra', 'com_anulado') group by m.employee_id having sum(m.delta) > 0;
   exception when others then raise warning 'drops: %', sqlerrm;
   end;
   return null;
@@ -903,6 +1071,34 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
 on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono, efecto = excluded.efecto,
   nivel = excluded.nivel, puntos = excluded.puntos, dias = excluded.dias, orden = excluded.orden, rareza = excluded.rareza,
   en_packs = excluded.en_packs, updated_at = now();
+
+-- Parte 9, tanda B (Edgar aprobó el 13/12): 14 potenciadores de contadores y azar. Los precios salen de cuánto rinden en las
+-- mesas reales (825 mesas de 4 semanas); se consiguen como los de la tanda A (expendedora por rareza y packs). Los
+-- contadores van en com_compras.datos («cuenta»; la Señorita mochi, «bono») y solo avanzan con el potenciador puesto.
+insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden, rareza, en_packs) values
+  (60, 'Reloj de arena', 'Cada 30 mesas tuyas te da 1 pack al azar y vuelve a empezar', '⏳', 'bt_reloj', 0, 32, 3, 116, 'leg', true),
+  (61, 'Tarjeta de puntos regular', 'A las 3 mesas tuyas se cambia por 1 ingrediente común al azar', '🎫', 'bt_tarjeta', 0, 1, 3, 117, 'comun', true),
+  (62, 'Tarjeta de puntos dorada', 'A las 5 mesas tuyas de $20 o más se cambia por 1 ingrediente al azar', '🎟️', 'bt_tarjeta_oro', 0, 2, 3, 118, 'poco', true),
+  (63, 'Ensayo y error', 'Cada mesa tuya de hoy suma +1 de botín a las siguientes', '⚗️', 'bt_ensayo', 0, 17, 3, 119, 'raro', true),
+  (64, 'Señorita mochi', 'Cada mesa tuya sin botín le suma +1 de botín; cuando sale botín, vuelve a 0', '🍡', 'bt_mochi', 0, 16, 3, 120, 'raro', true),
+  (65, 'Tarro de galletas', '+1 token por cada 10 postres que vendas', '🍪', 'bt_galletas', 0, 8, 3, 121, 'comun', true),
+  (66, 'Neko cola', 'Por cada 15 refrescos que vendas, 1 vale por un refresco gratis', '🥤', 'bt_neko', 0, 14, 3, 122, 'raro', true),
+  (67, 'Jarra de propinas', '−10 % de botín en tus mesas y +1 token cada 5 mesas tuyas', '🫙', 'bt_jarra', 0, 10, 3, 123, 'poco', true),
+  (68, 'Gallina dorada', '×1,5 la chance de botín; cada vez que te da botín, 1 de cada 5 veces se rompe', '🐔', 'bt_gallina', 0, 4, 3, 124, 'poco', true),
+  (69, 'Guantelete de maid', '×1,5 la chance de botín si es el único potenciador puesto', '🧤', 'bt_guantelete', 0, 12, 3, 125, 'poco', true),
+  (70, 'Dado de pan', 'Al cobrar una mesa, +1 a 6 % de botín; al cocinar, +1 a 6 % de que salga bien', '🍞', 'bt_dado_pan', 0, 12, 3, 126, 'poco', true),
+  (71, 'Dado d20', 'Cada mesa tira un d20: 1 sin botín, 2 a 9 ×0,2 a ×0,9, 10 igual, 11 a 19 ×1,1 a ×1,9 y 20 botín seguro', '🎲', 'bt_d20', 0, 15, 3, 127, 'raro', true),
+  (72, 'Guantes mágicos', 'Cuando tu mesa suelta botín, 5 % de chance de 1 ítem más', '✨', 'bt_guantes', 0, 6, 3, 128, 'comun', true),
+  (73, 'Membresía', '«Cambiar» la expendedora gratis 1 vez al día', '💳', 'bt_membresia', 0, 15, 3, 129, 'raro', true)
+on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono, efecto = excluded.efecto,
+  nivel = excluded.nivel, puntos = excluded.puntos, dias = excluded.dias, orden = excluded.orden, rareza = excluded.rareza,
+  en_packs = excluded.en_packs, updated_at = now();
+-- A cuánto llega el contador de cada uno (null: no tiene)
+create or replace function public.com_meta(p_efecto text) returns int language sql immutable set search_path = public as $$
+  select case p_efecto when 'bt_reloj' then 30 when 'bt_tarjeta' then 3 when 'bt_tarjeta_oro' then 5 when 'bt_galletas' then 10
+                       when 'bt_neko' then 15 when 'bt_jarra' then 5 end $$;
+-- Los dados que se tiraron al cobrar (Dado de pan y Dado d20) y lo que dieron los contadores, en cada tirada de mesa
+alter table public.drp_tiradas add column if not exists datos jsonb not null default '{}'::jsonb;
 
 -- La misión extra de todos los días pasó a ser «Cocina 1 receta» (1 punto, fuera del servicio). La de antes, «Vende 3
 -- artículos de la tienda del menú» (#58), se cumplió 2 veces en 14 días: queda apagada.
@@ -1071,7 +1267,9 @@ language sql stable security definer set search_path = public as $$
     'nuevos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'item', c.item_id, 'tipo', i.tipo, 'nombre', i.nombre, 'rareza', i.rareza,
                   'zona', i.zona, 'acabado', c.acabado, 'icono', i.icono, 'origen', c.origen, 'order_id', c.order_id, 'perdida', c.estado = 'perdida',
                   'mesa', (select t.area || ' ' || t.number from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = c.order_id),
-                  'chance', (select t.chance from public.drp_tiradas t where t.id = c.tirada_id))
+                  'chance', (select t.chance from public.drp_tiradas t where t.id = c.tirada_id),
+                  -- (Parte 9, tanda B) el potenciador que la dio: Reloj de arena, tarjetas, Neko cola
+                  'por', (select k.nombre from public.com_catalogo k where k.efecto = c.datos ->> 'por' limit 1))
                   order by c.id)
                 from (select x.* from public.drp_cartas x
                       where x.employee_id = p_emp and not x.avisado and x.origen in ('mesa', 'cinco', 'cofre') and x.estado <> 'anulada'
@@ -1156,6 +1354,11 @@ begin
                 'objetos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'comodin', c.comodin_id, 'nombre', k.nombre, 'icono', k.icono,
                               'texto', k.texto, 'efecto', c.efecto, 'rareza', k.rareza, 'de_pack', c.datos ? 'pack',
                               'venta', ceil(k.puntos / 2.0)::int,
+                              'cuenta', case when public.com_meta(c.efecto) is not null then coalesce((c.datos ->> 'cuenta')::int, 0) end,
+                              'meta', public.com_meta(c.efecto),
+                              'bono', case when c.efecto = 'bt_mochi' then coalesce((c.datos ->> 'bono')::int, 0)
+                                           when c.efecto = 'bt_ensayo' then (select count(*)::int from public.pos_orders o where o.opened_by = p_emp
+                                             and o.kind = 'mesa' and o.status = 'cobrada' and public.pos_dia_turno(o.closed_at) = f) end,
                               'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > f,
                               'dias', c.hasta - greatest(c.desde, f) + 1, 'sin_fin', c.hasta >= public.com_sin_fin(), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto))
                             order by c.fuera, c.desde, c.hasta, c.id)
@@ -1169,7 +1372,7 @@ begin
                            order by v.slot) as ofertas
                     from public.drp_vitrina(f, p_emp) v join public.drp_items i on i.id = v.ref group by v.fila) q), '{}'::jsonb),
     -- «Cambiar» la máquina (Parte 5): lo que cuesta y cuántas veces la cambió hoy
-    'cambio', jsonb_build_object('precio', public.drp_precio_cambio(), 'vuelta', vuelta),
+    'cambio', jsonb_build_object('precio', public.drp_precio_cambio(), 'vuelta', vuelta, 'gratis', public.drp_cambio_gratis(p_emp, f)),
     'libro', jsonb_build_object('paginas', (select count(*) from public.drp_libro l join public.drp_recetas r on r.id = l.receta_id and r.activa where l.employee_id = p_emp),
                                 'total', (select count(*) from public.drp_recetas r where r.activa)));
 end $$;
@@ -1226,6 +1429,27 @@ begin
                             'guardado', (antes + c.tercios) % 3, 'semana', ya + c.tercios, 'tope', tope, 'cerrada', tope > 0 and ya + c.tercios >= tope);
 end $$;
 
+-- Parte 9, tanda B: canjear el vale de la Neko cola: un refresco de lata sale a cocina como premio (Ref 0, en el cierre),
+-- igual que la comida de la expendedora; hace falta la caja abierta.
+create or replace function public.drp_canjear(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c public.drp_cartas; it public.drp_items; ti bigint; r jsonb;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  perform public.drp_puede(p_emp);
+  perform pg_advisory_xact_lock(hashtext('mochila'), p_emp::int);
+  select * into c from public.drp_cartas where id = p_carta and employee_id = p_emp for update;
+  if c.id is null or c.estado <> 'mochila' then raise exception 'Esa carta ya no está en tu mochila'; end if;
+  select * into it from public.drp_items where id = c.item_id;
+  if it.tipo <> 'vale' then raise exception 'Esa carta no se canjea'; end if;
+  select t.id into ti from public.tienda_items t where t.dish_id is not null and lower(t.nombre) = 'refresco' order by t.activo desc, t.id limit 1;
+  if ti is null then raise exception 'No encuentro el refresco en la tienda: avísale a la caja'; end if;
+  r := public.tienda_entregar(p_emp, p_pin, ti, 0, false, 'Vale de refresco', false);
+  update public.drp_cartas set estado = 'usada', usado_at = now(), visto = true, avisado = true,
+    datos = datos || jsonb_build_object('canje', r -> 'id', 'order_id', r -> 'order_id') where id = c.id;
+  return jsonb_build_object('carta', c.id, 'nombre', it.nombre, 'premio', r ->> 'nombre', 'order_id', r -> 'order_id');
+end $$;
+
 -- Activar una carta: una página pasa al libro (si ya está, le sube 1 nivel a su receta); un especial se vuelve una copia de
 -- un legendario al azar
 create or replace function public.drp_activar(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
@@ -1279,7 +1503,7 @@ create or replace function public.drp_cocinar(p_emp bigint, p_pin text, p_receta
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); r public.drp_recetas; falta jsonb; usar bigint[] := '{}'; x record; k text; need int; slots int;
   tot int; dorado boolean; rz text; pts int; plato jsonb; primera boolean; neon_n int; msg text; antes int;
-  q jsonb; quemado boolean; nuevos jsonb := '[]'::jsonb; rec jsonb; nv int; nv2 int;
+  q jsonb; quemado boolean; nuevos jsonb := '[]'::jsonb; rec jsonb; nv int; nv2 int; dpan int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
@@ -1353,6 +1577,10 @@ begin
                             from jsonb_array_elements(r.ingredientes) e join public.drp_items i on i.id = e ->> 'item'));
   -- ¿Se quemó?
   q := public.drp_quema(p_emp, f, nv);
+  -- Dado de pan (Parte 9, tanda B): +1 a 6 % de que salga bien, por dado puesto, sin bajar del piso
+  select coalesce(sum(1 + floor(random() * 6)), 0)::int into dpan from public.com_activas(p_emp, f) c where c.efecto = 'bt_dado_pan';
+  if dpan > 0 then
+    q := q || jsonb_build_object('quema', greatest((q ->> 'quema')::int - dpan, (q ->> 'piso')::int), 'dado_pan', dpan); end if;
   quemado := random() * 100 < (q ->> 'quema')::numeric;
   if quemado then
     update public.drp_cartas set estado = 'quemada', tercios = 0, acabado = '', usado_at = now(),
@@ -1374,11 +1602,12 @@ begin
   -- La misión extra «Cocina 1 receta» se revisa ahora (si algo falla, la da la revisión siguiente); un plato quemado también cuenta
   begin perform public.mis_revisar(p_emp, f, false); exception when others then null; end;
   if quemado then
-    return jsonb_build_object('quemado', true, 'quema', (q ->> 'quema')::int, 'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp),
+    return jsonb_build_object('quemado', true, 'quema', (q ->> 'quema')::int, 'dado_pan', (q ->> 'dado_pan')::int, 'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp),
                               'nivel', nv);
   end if;
   return jsonb_build_object('plato', plato || jsonb_build_object('rareza', rz, 'tercios', pts * 3), 'vale', pts, 'primera', primera,
-    'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp), 'quema', (q ->> 'quema')::int, 'desbloqueados', nuevos,
+    'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp), 'quema', (q ->> 'quema')::int, 'dado_pan', (q ->> 'dado_pan')::int,
+    'desbloqueados', nuevos,
     'nivel', coalesce(nv2, nv), 'nivel_antes', nv, 'subio', coalesce(nv2, nv) > nv);
 end $$;
 
@@ -1491,6 +1720,12 @@ end $$;
 -- «Cambiar» la máquina (Parte 5; Edgar, 13/12: sin límite, 5 tokens cada vez): otros potenciadores, ingredientes y packs
 -- de hoy, solo para ella, hasta que empieza el día siguiente. La comida y las mejoras no cambian. Lo de la vuelta anterior
 -- que ya compró queda comprado; lo nuevo se compra aparte.
+-- Parte 9, tanda B: con la Membresía puesta, la primera vuelta del día es gratis (una por Membresía)
+create or replace function public.drp_cambio_gratis(p_emp bigint, p_fecha date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select (select count(*) from public.com_activas(p_emp, p_fecha) c where c.efecto = 'bt_membresia')
+       > (select count(*) from public.drp_cambios x where x.employee_id = p_emp and x.fecha = p_fecha and x.puntos = 0) $$;
+
 create or replace function public.drp_cambiar_maquina(p_emp bigint, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); precio int := public.drp_precio_cambio(); n int; cid bigint;
@@ -1498,12 +1733,14 @@ begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
   perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
+  if public.drp_cambio_gratis(p_emp, f) then precio := 0; end if;
   if public.mis_saldo(p_emp) < precio then
     raise exception 'Te faltan % tokens para cambiar la máquina', precio - public.mis_saldo(p_emp); end if;
   n := public.drp_cambio_n(p_emp, f) + 1;
   insert into public.drp_cambios (employee_id, fecha, vuelta, puntos) values (p_emp, f, n, precio) returning id into cid;
-  insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -precio, 'drop_cambio', cid);
-  return jsonb_build_object('vuelta', n, 'pagado', precio, 'puntos', public.mis_saldo(p_emp), 'precio', precio);
+  if precio > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -precio, 'drop_cambio', cid); end if;
+  return jsonb_build_object('vuelta', n, 'pagado', precio, 'puntos', public.mis_saldo(p_emp), 'precio', public.drp_precio_cambio(),
+                            'gratis', public.drp_cambio_gratis(p_emp, f));
 end $$;
 
 -- Ampliar para siempre en la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces), un espacio
@@ -1769,7 +2006,7 @@ end $$;
 -- Premios (encuesta del 13/12): la negra da 3 manos (ganar +2 tokens, blackjack +3, empate o perder 0); la amarilla, una
 -- tirada con la tabla «más tokens»; la roja, una tirada en una rueda de 12 casillas con 5 de Shibu (nada).
 alter table public.drp_items drop constraint if exists drp_items_tipo_check;
-alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha'));
+alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha', 'vale'));
 alter table public.drp_cartas drop constraint if exists drp_cartas_origen_check;
 alter table public.drp_cartas add constraint drp_cartas_origen_check
   check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha'));
@@ -1777,6 +2014,13 @@ insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) v
   ('ficha-roja', 'ficha', 'Ficha roja', 'poco', 3, 'ficha-roja', 410),
   ('ficha-negra', 'ficha', 'Ficha negra', 'poco', 3, 'ficha-negra', 411),
   ('ficha-amarilla', 'ficha', 'Ficha amarilla', 'poco', 3, 'ficha-amarilla', 412)
+on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, tercios = excluded.tercios,
+  icono = excluded.icono, orden = excluded.orden, activo = true;
+
+-- Parte 9, tanda B: el vale de la Neko cola. Va en la mochila, no se vende (0 tercios) y se canjea por un refresco de lata
+-- que sale a cocina como premio (drp_canjear, con la caja abierta).
+insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
+  ('vale-refresco', 'vale', 'Vale de refresco', 'poco', 0, 'vale-refresco', 420)
 on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, tercios = excluded.tercios,
   icono = excluded.icono, orden = excluded.orden, activo = true;
 
@@ -1985,7 +2229,8 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_ingrediente(bigint, text, text, boolean), public.drp_acabado(), public.drp_pagina(bigint), public.drp_pack(text),
   public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
   public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
-  public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz),
+  public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz, jsonb),
+  public.drp_contadores(bigint, bigint, date, text, boolean), public.drp_cambio_gratis(bigint, date), public.com_meta(text),
   public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_tercios_cocina(text), public.drp_semana(bigint, date),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_vitrina(date, bigint),
   public.drp_cambio_n(bigint, date), public.drp_precio_cambio(), public.drp_semilla(bigint, date), public.drp_tablet(bigint),
@@ -2011,7 +2256,7 @@ begin
   foreach f in array array['drp_estado(bigint, text)', 'drp_visto(bigint, text, bigint[], boolean)', 'drp_vender(bigint, text, bigint)',
                            'drp_activar(bigint, text, bigint)', 'drp_cocinar(bigint, text, text, bigint[])', 'drp_abrir(bigint, text, bigint)',
                            'drp_comprar(bigint, text, text, integer)', 'drp_cambiar_maquina(bigint, text)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
-                           'drp_vender_objeto(bigint, text, bigint)',
+                           'drp_vender_objeto(bigint, text, bigint)', 'drp_canjear(bigint, text, bigint)',
                            'drp_lista(bigint, text, bigint, text)', 'drp_botin_visto(bigint, text, bigint[])', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
                            'gestion_drops_precios(jsonb)', 'jgo_ficha_tragamonedas(bigint, text, bigint)', 'jgo_ficha_ruleta(bigint, text, bigint)',
                            'jgo_ficha_bj(bigint, text, bigint)'] loop
