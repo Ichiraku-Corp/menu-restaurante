@@ -162,7 +162,6 @@ function vmBloqueoLcd(t) {
            activo: vmComGuardado(t) ? "YA LO TIENES EN TU MOCHILA" : "YA LO TIENES PUESTO",
            activos: t.movible && vmHayDrops() ? "TU MOCHILA Y TUS ESPACIOS ESTÁN LLENOS · HAZ LUGAR PARA COMPRARLO"
              : "TUS ESPACIOS DE POTENCIADOR ESTÁN LLENOS · SACA UNO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
-           mesas: "MOCHILA LLENA Y MESAS ABIERTAS · HAZ LUGAR O TERMINA TUS MESAS",
           
            maximo: "TU MOCHILA YA ESTÁ AL MÁXIMO", bolso_max: "TU BOLSO YA TIENE TODOS SUS ESPACIOS",
            maximo_cocina: "TU SARTÉN DE CHEF YA ESTÁ AL MÁXIMO", cocina_hoy: "HOY YA SUBISTE TU SARTÉN · EL PRÓXIMO NIVEL, CUANDO VUELVA A SALIR",
@@ -179,7 +178,7 @@ function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};
   return { recarga: "Recargando", hoy: "Mañana", grande: "1 por semana", nivel: "Nivel " + vmNivelAbre(t).n, agotado: "Agotado",
            semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: vmComGuardado(t) ? "En tu mochila" : "Ya puesto",
-           activos: t.movible && vmHayDrops() ? "Sin lugar" : "Sin espacio", mesas: "Mochila llena", maximo: "Al máximo", bolso_max: "Al máximo",
+           activos: t.movible && vmHayDrops() ? "Sin lugar" : "Sin espacio", maximo: "Al máximo", bolso_max: "Al máximo",
            maximo_cocina: "Al máximo", cocina_hoy: "Ya subió hoy", receta: (Number(t.falta) || 1) === 1 ? "1 receta" : t.falta + " recetas",
            bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
            tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda" }[t.bloqueo] || "";

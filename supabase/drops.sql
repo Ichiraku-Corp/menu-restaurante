@@ -1619,8 +1619,8 @@ end $$;
 -- El potenciador que trae un pack (Parte 9, Edgar 13/12: 1 de cada 10 packs, «pack_potenciador» en los ajustes). Sale de
 -- los que van en packs, por rareza, como en la expendedora: común o poco común 75 % (el común, el doble de seguido), raro
 -- 20 % y legendario 5 %. Va a la mochila (Edgar, 13/12, como lo comprado): la maid lo pone cuando quiera (sin mesas
--- abiertas). Si la mochila está llena, se pone en un espacio de potenciador libre (sin mesas abiertas); si tampoco hay, queda
--- en la mochila igual (usa un espacio de más). No cuesta tokens ni cuenta como compra.
+-- abiertas). Si la mochila está llena, se pone en un espacio de potenciador libre (aunque tenga mesas abiertas); si tampoco
+-- hay, queda en la mochila igual (usa un espacio de más). No cuesta tokens ni cuenta como compra.
 create or replace function public.drp_pack_potenciador(p_emp bigint, p_pack bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare z numeric := random() * 100; t text; k public.com_catalogo; cid bigint; v_fuera boolean;
@@ -1634,8 +1634,7 @@ begin
     order by -ln(greatest(random(), 1e-9)) / case c.rareza when 'comun' then 2 else 1 end limit 1;
   end if;
   if k.id is null then return null; end if;
-  v_fuera := not (coalesce(public.com_mochila(p_emp) = 'llena', false) and public.com_ocupados(p_emp, public.mis_hoy()) < public.com_espacios_de(p_emp)
-                  and not (public.mis_sin_mesas() and public.mis_mesas_abiertas(p_emp) > 0));
+  v_fuera := not (coalesce(public.com_mochila(p_emp) = 'llena', false) and public.com_ocupados(p_emp, public.mis_hoy()) < public.com_espacios_de(p_emp));
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, fuera, datos)
   values (p_emp, k.id, k.efecto, 0, public.mis_hoy(), public.com_sin_fin(), v_fuera, jsonb_build_object('pack', p_pack)) returning id into cid;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'rareza', k.rareza, 'fuera', v_fuera);

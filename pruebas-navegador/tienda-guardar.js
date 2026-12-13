@@ -4,8 +4,8 @@
 //  g1 la compra no pregunta nada: va a la mochila; la pantalla dice «A TU MOCHILA» y Shibu, que quedó en la mochila
 //  g2 en la mochila se ve con las cartas y ocupa un espacio; en los espacios de potenciador queda solo lo puesto; desde la
 //     mochila se pone en su espacio o se vende, y lo puesto se guarda con «Guardar en la mochila»
-//  g3 con la mochila llena se pone solo en un espacio de potenciador libre
-//  g4 con la mochila y los espacios llenos no se compra («Sin lugar»); con la mochila llena y mesas abiertas, tampoco
+//  g3 con la mochila llena se pone solo en un espacio de potenciador libre (también con mesas abiertas)
+//  g4 con la mochila y los espacios llenos no se compra («Sin lugar»)
 //  g5 el que ya tiene en la mochila dice «En tu mochila»; el Regalo pregunta lo de siempre
 //  y sin errores de JavaScript.
 // Uso: node pruebas-navegador/tienda-guardar.js   (CAPTURA=carpeta guarda las capturas, al doble de resolución)
@@ -29,7 +29,7 @@ const FALSO = fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8")
 const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
 // Encima de las funciones falsas: la fila de potenciadores del día (Sello Hokage, Gallina dorada, Foto de equipo y el Regalo),
 // 2 espacios de potenciador (el Gato puesto) y una compra que hace lo de la base: a la mochila si le queda lugar; si no, puesto
-// en un espacio libre; si no hay en ninguno (o la mochila está llena y tiene mesas abiertas), no se compra
+// en un espacio libre (aunque tenga mesas abiertas); si no hay en ninguno, no se compra
 const EXTRA_TG = `(function () { var R = window.__R, D = window.__DRP, M = window.__MIS;
   var P = window.__TG = { compras: [], espacios: 2, seq: 950, llena: false,
     puestos: [{ id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Cada mesa tuya suma +7 % de botín, y al cocinar se te quema 10 % menos',
@@ -46,7 +46,7 @@ const EXTRA_TG = `(function () { var R = window.__R, D = window.__DRP, M = windo
   P.ocupados = function () { return P.todos().filter(function (x) { return !x.fuera; }).length; };
   function bloqueos() { var lleno = P.ocupados() >= P.espacios;
     P.cat.forEach(function (k) { k.bloqueo = P.compras.some(function (c) { return c.comodin === k.id; }) ? 'activo'
-      : k.movible ? (lleno && P.llena ? 'activos' : P.llena && D.mesas > 0 ? 'mesas' : null) : k.efecto === 'bandera' && lleno ? 'activos' : null; }); }
+      : k.movible ? (lleno && P.llena ? 'activos' : null) : k.efecto === 'bandera' && lleno ? 'activos' : null; }); }
   var me = R.mis_estado;
   R.mis_estado = function (a) { var e = me(a); bloqueos();
     e.comodines = Object.assign({}, e.comodines, { catalogo: P.cat, espacios: P.espacios, ocupados: P.ocupados(), activos: JSON.parse(JSON.stringify(P.todos())) });
@@ -61,7 +61,6 @@ const EXTRA_TG = `(function () { var R = window.__R, D = window.__DRP, M = windo
   R.com_comprar = function (a) { var k = P.cat.find(function (x) { return x.id === a.p_comodin; }), lleno = P.ocupados() >= P.espacios, fuera = false;
     if (k.movible) {
       if (P.llena && lleno) throw { message: 'Tu mochila y tus espacios de potenciador están llenos: haz lugar para comprarlo' };
-      if (P.llena && D.mesas > 0) throw { message: 'Tu mochila está llena y con mesas abiertas no se pone un potenciador: haz lugar en tu mochila o termina tus mesas' };
       fuera = !P.llena; }
     if (M.puntos[1] < k.puntos) throw { message: 'Te faltan tokens' };
     M.puntos[1] -= k.puntos; M.compras.push({ id: k.id, datos: a.p_datos });
@@ -160,11 +159,13 @@ const PORT = 8974, URL = "http://localhost:" + PORT;
       "g4: con la mochila y los espacios llenos no se compra: «Sin lugar» y la pantalla dice que haga lugar (" + JSON.stringify(g4) + ")");
     await foto("tg-3-sin-lugar");
     await p.evaluate(() => { window.__TG.compras = window.__TG.compras.filter((c) => c.comodin !== 41); window.__TG.cat.forEach((k) => { if (k.id === 41) k.bloqueo = null; });
-      window.__DRP.mesas = 1; }); await alDia();
+      window.__DRP.mesas = 1; window.__MIS.puntos[1] = 60; }); await alDia();
     await elegir("Señorita mochi");
-    const g4b = { bloq: await bloq("Señorita mochi"), lcd: await p.textContent("#vmMsg") };
-    ok(g4b.bloq === "Mochila llena" && /MOCHILA LLENA Y MESAS ABIERTAS · HAZ LUGAR O TERMINA TUS MESAS/.test(g4b.lcd),
-      "g4: con la mochila llena y una mesa abierta tampoco (no se puede poner) (" + JSON.stringify(g4b) + ")");
+    const g4b = { bloq: await bloq("Señorita mochi"), boton: !(await p.isDisabled("#vmComprar")) };
+    await comprar();
+    const m4 = await p.textContent("#vmMsg"), g4c = await globo("Tu mochila está llena: quedó puesto en su espacio de potenciador");
+    ok(g4b.bloq === "" && g4b.boton && /¡LISTO! SEÑORITA MOCHI$/.test(m4.trim()) && g4c,
+      "g3: con la mochila llena y una mesa abierta se pone igual en el espacio libre (" + JSON.stringify(g4b) + " · " + m4 + ")");
     await p.evaluate(() => { window.__DRP.mesas = 0; window.__TG.llena = false; }); await alDia();
 
     // ------------------------------------------------------------ g5 «En tu mochila» y el Regalo

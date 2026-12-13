@@ -2,8 +2,8 @@
 -- espacio en el inventario se equipa automáticamente en un espacio libre de potenciador, y si no hay espacio en ninguno, no
 -- deja comprarlo»). Los potenciadores que se pueden sacar y poner:
 --   1  con lugar en la mochila, van a la mochila (ocupan un espacio, no hacen efecto) y desde ahí se ponen
---   2  con la mochila llena, se ponen solos en un espacio de potenciador libre
---   3  con la mochila y los espacios llenos, no se compran; con la mochila llena y mesas abiertas, tampoco (lo puesto no se cambia)
+--   2  con la mochila llena, se ponen solos en un espacio de potenciador libre (aunque tenga mesas abiertas: Edgar, 13/12)
+--   3  con la mochila y los espacios llenos, no se compran
 --   4  sacar uno de su espacio lo guarda en la mochila: necesita lugar (salvo que ya tenga uno igual guardado)
 --   5  sin drops (sin mochila), como antes: entran puestos y con los espacios llenos no se compran
 --   6  la Libreta de pedidos guardada da su misión extra cuando se pone
@@ -78,17 +78,20 @@ select prueba.falla(format('select public.com_comprar(%s, %L, 68)', :kai, '9801'
 reset role;
 select pg_temp.llenar(:sol, 3);
 insert into public.pos_orders (kind, label, status, opened_by) values ('mesa', 'Sol TG', 'abierta', :sol) returning id as osol \gset
-select prueba.ok(public.com_bloqueo(:sol, :'hoy', 68, 0) = 'mesas', '3: con la mochila llena y una mesa abierta no se compra (no se puede poner)');
+select prueba.ok(public.com_bloqueo(:sol, :'hoy', 68, 0) is null, '2: con la mochila llena y una mesa abierta se compra igual');
 set role authenticated;
-select prueba.falla(format('select public.com_comprar(%s, %L, 68)', :sol, '9803'), 'tu mochila está llena y con mesas abiertas no se pone un potenciador',
-  '3: y lo dice');
+select public.com_comprar(:sol, '9803', 68) c3a \gset
 reset role;
+select prueba.ok(not (:'c3a'::jsonb ->> 'guardado')::boolean and :'c3a'::jsonb ->> 'mensaje' = 'Tu mochila está llena: quedó puesto en su espacio de potenciador'
+  and public.com_ocupados(:sol, :'hoy') = 1,
+  '2: con la mochila llena y una mesa abierta, se pone igual en el espacio libre (Edgar, 13/12)');
 update public.drp_cartas set estado = 'vendida' where id = (select max(id) from public.drp_cartas where employee_id = :sol and estado = 'mochila');
 set role authenticated;
-select public.com_comprar(:sol, '9803', 68) c3 \gset
+select public.com_comprar(:sol, '9803', 67) c3 \gset
 reset role;
-select prueba.ok((:'c3'::jsonb ->> 'guardado')::boolean and public.drp_pilas(:sol) = 3 and public.com_ocupados(:sol, :'hoy') = 0,
-  '3: con lugar en la mochila se compra aunque tenga mesas abiertas (va a la mochila: lo puesto no cambia)');
+select prueba.ok((:'c3'::jsonb ->> 'guardado')::boolean and public.drp_pilas(:sol) = 3 and public.com_ocupados(:sol, :'hoy') = 1,
+  '1: con lugar en la mochila, la Jarra de propinas va a la mochila aunque tenga mesas abiertas');
+update public.pos_orders set status = 'anulada' where id = :osol;
 
 -- 4) Sacarlo de su espacio lo guarda en la mochila: necesita lugar, salvo que ya tenga uno igual guardado
 set role authenticated;
@@ -130,13 +133,14 @@ select public.com_asignar(:rin, :'hoy');
 select prueba.ok(exists (select 1 from public.mis_personal p where p.employee_id = :rin and p.fecha = :'hoy' and p.slot = 11),
   '6: puesta en su espacio, la Libreta da su misión extra');
 
--- 7) El potenciador de un pack: a la mochila; con la mochila llena, a un espacio libre (sin mesas abiertas); si no, a la mochila igual
+-- 7) El potenciador de un pack: a la mochila; con la mochila llena, a un espacio libre (aunque tenga mesas abiertas); si
+--    tampoco hay, a la mochila igual (usa un espacio de más)
+insert into public.pos_orders (kind, label, status, opened_by) values ('mesa', 'Kai TG', 'abierta', :kai) returning id as okai \gset
 select (public.drp_pack_potenciador(:rin, 0) ->> 'fuera')::boolean p1, (public.drp_pack_potenciador(:nami, 0) ->> 'fuera')::boolean p2,
-       (public.drp_pack_potenciador(:sol, 0) ->> 'fuera')::boolean p3 \gset
-update public.pos_orders set status = 'anulada' where id = :osol;
-select (public.drp_pack_potenciador(:sol, 0) ->> 'fuera')::boolean p4 \gset
-select prueba.ok(:'p1' and :'p2' and :'p3' and not :'p4' and public.com_ocupados(:sol, :'hoy') = 1,
-  '7: el del pack va a la mochila; con la mochila llena y los espacios llenos (o mesas abiertas), a la mochila igual; con un espacio libre, se pone');
+       (public.drp_pack_potenciador(:kai, 0) ->> 'fuera')::boolean p3 \gset
+update public.pos_orders set status = 'anulada' where id = :okai;
+select prueba.ok(:'p1' and :'p2' and not :'p3' and public.com_ocupados(:kai, :'hoy') = 1,
+  '7: el del pack va a la mochila; con la mochila y los espacios llenos, a la mochila igual; con la mochila llena y un espacio libre, se pone (con mesa abierta también)');
 
 -- 8) Lo que ve la tablet
 select prueba.ok((select bool_and(case when x ->> 'efecto' in ('bandera', 'duelo', 'regalo', 'premio_sorpresa') then not (x ->> 'movible')::boolean
@@ -145,9 +149,9 @@ select prueba.ok((select bool_and(case when x ->> 'efecto' in ('bandera', 'duelo
   and (select count(*) from jsonb_array_elements(public.com_estado(:kai, :'hoy', 0) -> 'catalogo') x where x ? 'movible')
       = jsonb_array_length(public.com_estado(:kai, :'hoy', 0) -> 'catalogo'),
   '8: el catálogo de la tablet dice cuáles se guardan en la mochila');
-select prueba.ok(public.com_bloqueo(:sol, :'hoy', 68, 0) = 'activo'
-  and exists (select 1 from jsonb_array_elements(public.com_estado(:sol, :'hoy', 0) -> 'activos') x where (x ->> 'comodin')::int = 68 and (x ->> 'fuera')::boolean),
-  '8: la Gallina en la mochila sigue siendo «ya la tienes» (una de cada una) y la tablet la ve guardada');
+select prueba.ok(public.com_bloqueo(:sol, :'hoy', 67, 0) = 'activo'
+  and exists (select 1 from jsonb_array_elements(public.com_estado(:sol, :'hoy', 0) -> 'activos') x where (x ->> 'comodin')::int = 67 and (x ->> 'fuera')::boolean),
+  '8: la Jarra en la mochila sigue siendo «ya la tienes» (una de cada una) y la tablet la ve guardada');
 select prueba.ok(not has_function_privilege('authenticated', 'public.com_mochila(bigint)', 'execute') and not has_function_privilege('anon', 'public.com_mochila(bigint)', 'execute'),
   '8: lo de la mochila de la tienda es interno');
 

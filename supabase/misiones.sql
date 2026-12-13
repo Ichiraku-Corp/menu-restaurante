@@ -1987,13 +1987,11 @@ language sql stable security definer set search_path = public as $$
          and exists (select 1 from sem where sem.comodin_id = k.id) then 'uno_semana'
     when not public.com_instantaneo(k.efecto)
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha) then 'activo'
-    -- Lo que se puede guardar va a la mochila; si está llena, a un espacio de potenciador libre; si tampoco hay, no se compra
-    -- (Edgar, 13/12). Con la mochila llena y mesas abiertas tampoco: con mesas abiertas lo puesto no se cambia. La Foto de
-    -- equipo y el Control de consola (no se guardan) y todo, sin drops, como antes: con los espacios llenos no se compran.
+    -- Lo que se puede guardar va a la mochila; si está llena, a un espacio de potenciador libre (aunque tenga mesas abiertas);
+    -- si tampoco hay, no se compra (Edgar, 13/12). La Foto de equipo y el Control de consola (no se guardan) y todo, sin
+    -- drops, como antes: con los espacios llenos no se compran.
     when public.com_ocupa(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= public.com_espacios_de(p_emp)
          and (not public.com_movible(k.efecto) or coalesce(public.com_mochila(p_emp), 'llena') = 'llena') then 'activos'
-    when public.com_movible(k.efecto) and public.mis_sin_mesas() and public.mis_mesas_abiertas(p_emp) > 0
-         and public.com_mochila(p_emp) = 'llena' then 'mesas'
     -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5), con la hora del turno: pasada la
     -- medianoche (24, 25…) sigue siendo tarde hasta que empieza el turno siguiente (P5). Con 24, sin hora límite.
     when k.efecto = 'duelo' and p_fecha = public.mis_hoy() and public.com_duelo_hasta() < 24
@@ -2305,7 +2303,6 @@ begin
     if public.com_movible(k.efecto) and public.com_mochila(p_emp) is not null then
       raise exception 'Tu mochila y tus espacios de potenciador están llenos: haz lugar para comprarlo'; end if;
     raise exception 'Tus espacios de potenciador están llenos (tienes %): saca un potenciador para hacerle lugar', public.com_espacios_de(p_emp); end if;
-  if b = 'mesas' then raise exception 'Tu mochila está llena y con mesas abiertas no se pone un potenciador: haz lugar en tu mochila o termina tus mesas'; end if;
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
@@ -2340,7 +2337,7 @@ begin
   elsif k.efecto in ('regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
   end if;
   -- Adónde va (Edgar, 13/12): lo que se puede guardar cae en la mochila; si está llena, se pone en un espacio de potenciador
-  -- libre (com_bloqueo ya revisó que lo haya y que no tenga mesas abiertas). Sin drops, se pone como antes.
+  -- libre, aunque tenga mesas abiertas (com_bloqueo ya revisó que lo haya). Sin drops, se pone como antes.
   if public.com_movible(k.efecto) then v_moc := public.com_mochila(p_emp); v_fuera := coalesce(v_moc = 'libre', false); end if;
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, usado, usado_at, datos, fuera)
   values (p_emp, k.id, k.efecto, k.puntos, v_desde, v_hasta, v_usado, case when v_usado then now() end, dat, v_fuera) returning id into cid;
