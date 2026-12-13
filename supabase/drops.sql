@@ -453,10 +453,14 @@ language sql stable security definer set search_path = public as $$
          * least((select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'mochila'),
                  jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[15, 30, 50]'::jsonb)))
   from (select public.drp_ajustes() as a) z $$;
+-- Los espacios que usa: cada pila de cartas iguales y cada potenciador guardado (Edgar, 13/12: lo comprado cae en la mochila;
+-- los potenciadores iguales van juntos, como las cartas)
 create or replace function public.drp_pilas(p_emp bigint) returns int
 language sql stable security definer set search_path = public as $$
-  select count(distinct (c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')))::int
-  from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila' $$;
+  select (select count(distinct (c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')))::int
+          from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila')
+       + (select count(distinct x.comodin_id)::int from public.com_compras x
+          where x.employee_id = p_emp and x.fuera and not x.usado and x.hasta >= public.mis_hoy() and public.com_movible(x.efecto)) $$;
 -- ¿Cabe una carta más? Sí, si ya tiene una igual (va a esa pila) o si le queda un espacio libre
 create or replace function public.drp_cabe(p_emp bigint, p_item text, p_acabado text, p_tercios int, p_rareza text) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -1614,11 +1618,12 @@ end $$;
 -- Abrir un pack: sus cartas pasan a la mochila y se dan vuelta una por una, la más rara al final
 -- El potenciador que trae un pack (Parte 9, Edgar 13/12: 1 de cada 10 packs, «pack_potenciador» en los ajustes). Sale de
 -- los que van en packs, por rareza, como en la expendedora: común o poco común 75 % (el común, el doble de seguido), raro
--- 20 % y legendario 5 %. Queda guardado, fuera de sus espacios: la maid lo pone cuando quiera (sin mesas abiertas). No
--- cuesta tokens ni cuenta como compra.
+-- 20 % y legendario 5 %. Va a la mochila (Edgar, 13/12, como lo comprado): la maid lo pone cuando quiera (sin mesas
+-- abiertas). Si la mochila está llena, se pone en un espacio de potenciador libre (sin mesas abiertas); si tampoco hay, queda
+-- en la mochila igual (usa un espacio de más). No cuesta tokens ni cuenta como compra.
 create or replace function public.drp_pack_potenciador(p_emp bigint, p_pack bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare z numeric := random() * 100; t text; k public.com_catalogo; cid bigint;
+declare z numeric := random() * 100; t text; k public.com_catalogo; cid bigint; v_fuera boolean;
 begin
   t := case when z < 5 then 'leg' when z < 25 then 'raro' else 'comun' end;
   select * into k from public.com_catalogo c where c.en_packs and c.nivel is not null and public.com_listo(c.efecto)
@@ -1629,9 +1634,11 @@ begin
     order by -ln(greatest(random(), 1e-9)) / case c.rareza when 'comun' then 2 else 1 end limit 1;
   end if;
   if k.id is null then return null; end if;
+  v_fuera := not (coalesce(public.com_mochila(p_emp) = 'llena', false) and public.com_ocupados(p_emp, public.mis_hoy()) < public.com_espacios_de(p_emp)
+                  and not (public.mis_sin_mesas() and public.mis_mesas_abiertas(p_emp) > 0));
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, fuera, datos)
-  values (p_emp, k.id, k.efecto, 0, public.mis_hoy(), public.com_sin_fin(), true, jsonb_build_object('pack', p_pack)) returning id into cid;
-  return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'rareza', k.rareza);
+  values (p_emp, k.id, k.efecto, 0, public.mis_hoy(), public.com_sin_fin(), v_fuera, jsonb_build_object('pack', p_pack)) returning id into cid;
+  return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'rareza', k.rareza, 'fuera', v_fuera);
 end $$;
 
 create or replace function public.drp_abrir(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
@@ -1784,8 +1791,8 @@ begin
   return jsonb_build_object('marcada', p_receta);
 end $$;
 
--- Sacar un potenciador de su espacio o volver a ponerlo (sin mesas propias abiertas: Edgar 13/12). Guardado no hace efecto,
--- pero sigue contando sus días.
+-- Sacar un potenciador de su espacio (va a la mochila) o volver a ponerlo (sin mesas propias abiertas: Edgar 13/12). Guardado
+-- no hace efecto, pero sigue contando sus días.
 create or replace function public.drp_bolso_mover(p_emp bigint, p_pin text, p_compra bigint, p_dentro boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); c public.com_compras; niv int;
@@ -1802,6 +1809,10 @@ begin
     if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tus espacios de potenciador están llenos: saca otro potenciador primero'; end if;
     update public.com_compras set fuera = false where id = c.id;
   elsif not coalesce(p_dentro, true) and not c.fuera then
+    -- (en la mochila ocupa un espacio, salvo que ya tenga uno igual guardado: Edgar, 13/12)
+    if public.com_mochila(p_emp) = 'llena' and not exists (select 1 from public.com_compras x where x.employee_id = p_emp
+         and x.comodin_id = c.comodin_id and x.fuera and not x.usado and x.hasta >= f and x.id <> c.id) then
+      raise exception 'Tu mochila está llena: haz lugar para guardar el potenciador'; end if;
     update public.com_compras set fuera = true where id = c.id;
   end if;
   return jsonb_build_object('id', c.id, 'fuera', not coalesce(p_dentro, true), 'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp));

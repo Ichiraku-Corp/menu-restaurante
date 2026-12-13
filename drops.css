@@ -179,6 +179,12 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-ranura.obj .dr-cuenta { position:absolute; left:-6px; bottom:-6px; font:900 10px/1 Poppins, sans-serif; padding:3px 5px; border-radius:999px;
   background:#2FB2E8; color:#fff; border:2px solid #fff; white-space:nowrap; }
 .drp-ranura.obj.fuera { opacity:.6; border-style:dashed; background:#F4F4F7; }
+/* los potenciadores guardados, en la mochila con las cartas (Edgar, 13/12) */
+.drp-ranura.t-potenciador { background:#FDE6F1; }
+.drp-ranura.t-potenciador .dr-emoji { display:flex; align-items:center; justify-content:center; width:74%; height:74%; font-size:30px; line-height:1; pointer-events:none; }
+.drp-ranura.t-potenciador .dr-emoji img.obj-px { display:block; width:100%; height:100%; }
+.drp-ranura.t-potenciador .dr-cuenta { position:absolute; left:-6px; bottom:-6px; z-index:2; font:900 10px/1 Poppins, sans-serif; padding:3px 5px; border-radius:999px;
+  background:#2FB2E8; color:#fff; border:2px solid #fff; white-space:nowrap; }
 .drp-ranura.obj.libre { cursor:pointer; background:transparent; }
 .drp-ranura.obj.libre .dr-mas { font:900 24px/1 Poppins, sans-serif; color:#B9BED0; }
 .drp-ranura.obj.cerrada b { font-size:13px; }

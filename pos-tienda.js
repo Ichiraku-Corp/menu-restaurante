@@ -12,7 +12,7 @@ var VM_COLS = 3, VM_MANTENER_MS = 1200, VM_ESPERA_MS = 20000;
 // agrandan la mochila y el bolso para siempre. Cada estante tiene su letra (A, B, C, D, E) y cada casilla su número (A1,
 // A2, A3…). Sin drops, la máquina tiene solo las dos primeras filas.
 // (VM.modo ya no cambia la vitrina: dice a qué fila ir al abrir, «premios» o «comodines», desde los atajos de «Hoy»)
-var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Potenciadores", sub: "van a tus espacios" },
+var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Potenciadores", sub: "van a tu mochila" },
                 { id: "ingredientes", txt: "Ingredientes", sub: "cartas sueltas para cocinar" }, { id: "packs", txt: "Packs", sub: "se abren en tu mochila" },
                 { id: "mejoras", txt: "Mejoras", sub: "más espacio, para siempre" }];
 function vmEsCom(t) { return !!t && t.fila === "objetos"; }
@@ -159,7 +159,10 @@ function vmBloqueoLcd(t) {
   return { recarga: "RECARGANDO · VUELVE EL DÍA 1", hoy: "YA PEDISTE TUS PREMIOS DE HOY · VUELVE MAÑANA", grande: "1 PREMIO GRANDE POR SEMANA · VUELVE EL LUNES",
            nivel: "SE ABRE CON EL NIVEL " + p.n + " (" + p.xp + " DE EXPERIENCIA)", agotado: "AGOTADO ESTA SEMANA · VUELVE EL LUNES",
            semana: "YA COMPRASTE " + (r.semana || 3) + " CARTAS ESTA SEMANA · VUELVE EL LUNES", uno_semana: "ES UNA POR SEMANA · VUELVE EL LUNES",
-           activo: "YA LO TIENES PUESTO", activos: "TUS ESPACIOS DE POTENCIADOR ESTÁN LLENOS · SACA UNO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
+           activo: vmComGuardado(t) ? "YA LO TIENES EN TU MOCHILA" : "YA LO TIENES PUESTO",
+           activos: t.movible && vmHayDrops() ? "TU MOCHILA Y TUS ESPACIOS ESTÁN LLENOS · HAZ LUGAR PARA COMPRARLO"
+             : "TUS ESPACIOS DE POTENCIADOR ESTÁN LLENOS · SACA UNO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
+           mesas: "MOCHILA LLENA Y MESAS ABIERTAS · HAZ LUGAR O TERMINA TUS MESAS",
           
            maximo: "TU MOCHILA YA ESTÁ AL MÁXIMO", bolso_max: "TU BOLSO YA TIENE TODOS SUS ESPACIOS",
            maximo_cocina: "TU SARTÉN DE CHEF YA ESTÁ AL MÁXIMO", cocina_hoy: "HOY YA SUBISTE TU SARTÉN · EL PRÓXIMO NIVEL, CUANDO VUELVA A SALIR",
@@ -168,12 +171,15 @@ function vmBloqueoLcd(t) {
            comprado: "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
            tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA PASÓ LA META DE HOY POR 10 % · VUELVE MAÑANA" }[t.bloqueo] || "";
 }
+// Si el potenciador que ya tiene está guardado en la mochila (Edgar, 13/12: lo comprado cae en la mochila)
+function vmComGuardado(t) { return !!t && (vmComInfo().activos || []).some(function (x) { return x.comodin === t.id && x.fuera; }); }
 // Cuántas recetas nuevas le faltan para desbloquear un objeto (Edgar, 9/12): «1 receta nueva», «3 recetas nuevas»
 function vmFaltaTxt(t) { var n = Number(t && t.falta) || 1; return n === 1 ? "1 receta nueva" : n + " recetas nuevas"; }
 function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};
   return { recarga: "Recargando", hoy: "Mañana", grande: "1 por semana", nivel: "Nivel " + vmNivelAbre(t).n, agotado: "Agotado",
-           semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: "Ya puesto", activos: "Sin espacio", maximo: "Al máximo", bolso_max: "Al máximo",
+           semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: vmComGuardado(t) ? "En tu mochila" : "Ya puesto",
+           activos: t.movible && vmHayDrops() ? "Sin lugar" : "Sin espacio", mesas: "Mochila llena", maximo: "Al máximo", bolso_max: "Al máximo",
            maximo_cocina: "Al máximo", cocina_hoy: "Ya subió hoy", receta: (Number(t.falta) || 1) === 1 ? "1 receta" : t.falta + " recetas",
            bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
            tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda" }[t.bloqueo] || "";
@@ -729,7 +735,7 @@ function vmComprarCom(i, t) {
     var premio = r.premio && r.premio.dish_id ? shibuFoto({ dish_id: r.premio.dish_id, nombre: r.premio.nombre }) : null;
     vmCae(i, t, function () {
       vmSaldo(antes); vmRecibo();
-      vmMensaje("¡LISTO! " + t.nombre.toUpperCase(), "ok");
+      vmMensaje("¡LISTO! " + t.nombre.toUpperCase() + (r.guardado ? " · A TU MOCHILA" : ""), "ok");
       vmGlobo(r.mensaje || "");
       // Lo que dio la carta (la Cápsula gachapón, la Comandera nueva…) también en la tarjeta: el globo no se ve en todos los tamaños
       VM.aviso = { txt: r.mensaje || "Ya es tuya.", tipo: "ok", item: t, com: true };

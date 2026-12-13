@@ -59,19 +59,22 @@ insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on confl
 update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "comodines": {"vitrina": 0, "activos": 10, "activos_max": 10, "semana": 20, "suman": true, "uno_semana": [], "desbloqueo": false}}'::jsonb
 where key = 'misiones';
 select public.com_comprar(:mei, '9301', 6) as c_coletero, public.com_comprar(:mei, '9301', 3) as c_campana \gset
-select prueba.ok(:'c_coletero'::jsonb ->> 'mensaje' = 'No vence: funciona mientras ocupe su espacio de potenciador'
+-- (lo que va en un espacio de potenciador cae primero en la mochila: Edgar, 13/12; aquí se pone en su espacio)
+select public.drp_bolso_mover(:mei, '9301', (:'c_coletero'::jsonb ->> 'id')::bigint, true) is not null as puesto_coletero \gset
+select prueba.ok(:'puesto_coletero' and :'c_coletero'::jsonb ->> 'mensaje' = 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras'
   and :'c_campana'::jsonb ->> 'mensaje' = 'No vence: se queda hasta que lo uses'
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_coletero'::jsonb ->> 'id')::bigint)
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_campana'::jsonb ->> 'id')::bigint),
-  'j3: el Coletero (ocupa su espacio de potenciador) y la Campana (espera a usarse) ya no vencen');
+  'j3: el Coletero (va a la mochila y se pone en su espacio de potenciador) y la Campana (espera a usarse) ya no vencen');
 select prueba.ok(exists (select 1 from public.com_activas(:mei, :'hoy'::date + 60) a where a.efecto = 'mas1_mision')
   and exists (select 1 from public.com_activas(:mei, :'hoy'::date + 60) a where a.efecto = 'x3_proxima'),
   'j3: dentro de dos meses siguen activos (mientras no se usen)');
 select public.com_ocupados(:mei, :'hoy') as ocup0 \gset
 select public.com_comprar(:mei, '9301', 36) as c_mazo \gset
-select prueba.ok(public.com_ocupados(:mei, :'hoy') = :ocup0 + 1
+select public.drp_bolso_mover(:mei, '9301', (:'c_mazo'::jsonb ->> 'id')::bigint, true) is not null as puesto_mazo \gset
+select prueba.ok(:'puesto_mazo' and public.com_ocupados(:mei, :'hoy') = :ocup0 + 1
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_mazo'::jsonb ->> 'id')::bigint),
-  'j3: un objeto de botín (Mazo de dangos) no vence y ocupa su espacio del bolso');
+  'j3: un objeto de botín (Mazo de dangos) no vence y, puesto, ocupa su espacio de potenciador');
 select prueba.ok(exists (select 1 from jsonb_array_elements(public.com_estado(:mei, :'hoy', 0) -> 'activos') x
                          where (x ->> 'sin_fin')::boolean and x ->> 'efecto' = 'bt_mazo'),
   'j3: la tablet recibe «sin_fin» para mostrar «No vence»');

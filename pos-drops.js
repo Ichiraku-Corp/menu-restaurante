@@ -326,8 +326,26 @@ function drpDeFiltro(c, f) {
 // grilla de espacios (los libres, y los que se abren con el próximo nivel o la próxima mejora) y, al lado, lo de la carta o
 // el objeto que tocó, con sus botones. Lo que hacen el neón, el dorado y el especial se lee solo ahí, al tocarlo.
 var DRP_TIPOS = ["ficha", "ingrediente", "receta", "plato", "pack"];
+// Los potenciadores guardados van en la mochila (Edgar, 13/12: «al comprar, va automáticamente al inventario»): cada uno ocupa
+// un espacio y los iguales van juntos, como las cartas
+function drpGuardados() {
+  var m = {}, out = [];
+  ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).forEach(function (o) {
+    if (!o.fuera) return;
+    if (!m[o.comodin]) { m[o.comodin] = { o: o, ids: [] }; out.push(m[o.comodin]); }
+    m[o.comodin].ids.push(o.id);
+  });
+  return out;
+}
+function drpGuardadoRanura(g) {
+  var o = g.o, sel = DRP.sel === "obj:" + o.id, rz = typeof vmComRareza === "function" ? vmComRareza(o) : "", cu = drpObjCuenta(o);
+  return '<button type="button" class="drp-ranura t-potenciador' + (rz && rz !== "comun" ? " r-" + rz : "") + (sel ? " sel" : "") + '" data-dobj="' + esc(o.id) +
+    '" aria-pressed="' + sel + '" aria-label="' + esc(o.nombre + ", potenciador guardado" + (g.ids.length > 1 ? ", " + g.ids.length : "") + (cu ? ", " + cu.largo : "")) + '">' +
+    '<span class="dr-emoji" aria-hidden="true">' + drpObjIcono(o) + "</span>" + (cu ? '<span class="dr-cuenta">' + esc(cu.corto) + "</span>" : "") +
+    (g.ids.length > 1 ? '<span class="dr-cant">×' + g.ids.length + "</span>" : "") + "</button>";
+}
 function drpMochilaInfo() {
-  var m = (DRP.est && DRP.est.mochila) || null, usados = drpGrupos((DRP.est && DRP.est.cartas) || []).length;
+  var m = (DRP.est && DRP.est.mochila) || null, usados = drpGrupos((DRP.est && DRP.est.cartas) || []).length + drpGuardados().length;
   var esp = m && m.espacios != null ? Number(m.espacios) : null;
   return { m: m || {}, usados: usados, espacios: esp, llena: esp != null && usados >= esp, sobran: esp != null ? Math.max(0, usados - esp) : 0 };
 }
@@ -391,13 +409,13 @@ function drpObjCuenta(o) {
   return null;
 }
 function drpBolsoHtml() {
-  var b = (DRP.est && DRP.est.bolso) || {}, objs = b.objetos || [], dentro = objs.filter(function (o) { return !o.fuera; }), fuera = objs.filter(function (o) { return o.fuera; });
+  // (lo guardado va en la mochila, con las cartas: Edgar, 13/12)
+  var b = (DRP.est && DRP.est.bolso) || {}, objs = b.objetos || [], dentro = objs.filter(function (o) { return !o.fuera; });
   var esp = Math.max(Number(b.espacios) || 1, 1), h = "";
   dentro.forEach(function (o) { h += drpObjRanura(o); });
   for (var i = dentro.length; i < esp; i++) {
     h += '<button type="button" class="drp-ranura obj libre" data-dir="objetos" aria-label="Espacio de potenciador libre: pon uno de la expendedora"><span class="dr-mas" aria-hidden="true">+</span></button>';
   }
-  if (fuera.length) h += '<span class="dbo-sep" aria-hidden="true"></span>' + fuera.map(drpObjRanura).join("");
   var sub = dentro.length > esp ? dentro.length + " potenciadores en " + shibuS(esp, "espacio", "espacios") + ": saca uno para que quepan"
     // (con mesas abiertas, el aviso va en el detalle del potenciador, junto al botón apagado: aquí no cabe en la Fire)
     : dentro.length + " de " + esp + " · solo hacen efecto los puestos";
@@ -463,7 +481,7 @@ function drpDetalleHtml(g) {
         "</div>" +
         (o.movible ? '<span class="drp-acciones"><button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' +
           (DRP.ocupada || drpMesasAbiertas() > 0 ? " disabled" : "") +
-          "><b>" + (o.fuera ? "Poner en su espacio" : "Sacar de su espacio") + "</b></button>" +
+          "><b>" + (o.fuera ? "Poner en su espacio" : "Guardar en la mochila") + "</b></button>" +
           // (Parte 9: se vende a la mitad de lo que cuesta; puesto y con mesas abiertas, no)
           (Number(o.venta) > 0 ? '<button type="button" class="b3" data-dvobj="' + esc(o.id) + '"' + (DRP.ocupada || (!o.fuera && drpMesasAbiertas() > 0) ? " disabled" : "") +
             "><b>Vender</b> <small>por " + esc(tokTxt(Number(o.venta))) + "</small></button>" : "") + "</span>" : "") + "</div>";
@@ -485,6 +503,8 @@ function drpMochilaHtml() {
   if (!DRP_FILTROS.some(function (x) { return x.id === DRP.filtro; })) DRP.filtro = "todo";
   var f = DRP.filtro;
   DRP_FILTROS.forEach(function (x) { cuenta[x.id] = cartas.filter(function (c) { return drpDeFiltro(c, x.id); }).length; });
+  var guard = drpGuardados();
+  cuenta.todo += guard.reduce(function (n, g) { return n + g.ids.length; }, 0);
   var grupos = drpGrupos(cartas.filter(function (c) { return drpDeFiltro(c, f); }));
   if (f === "todo") grupos.sort(function (a, b) { return DRP_TIPOS.indexOf(a.carta.tipo) - DRP_TIPOS.indexOf(b.carta.tipo); });
   var esObj = !!DRP.sel && /^obj:/.test(DRP.sel);
@@ -493,7 +513,7 @@ function drpMochilaHtml() {
   var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en el botín de las mesas (1 de cada " + drpUnoDe("pagina", 67) + ") y en el Chef pack.",
                 platos: "Cocina una receta de tu libro y el plato aparece aquí.", packs: "Los packs salen en 1 de cada " + drpUnoDe("pack", 20) + " botines y en la expendedora." }[f];
   var grilla = f === "todo" || grupos.length
-    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? drpRanurasMas(inf) : "") + "</div>"
+    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? guard.map(drpGuardadoRanura).join("") + drpRanurasMas(inf) : "") + "</div>"
     : '<p class="drp-vacio">' + esc(vacio) + "</p>";
   return '<div class="drp-mo-cab">' + drpCapacidadHtml(inf) + drpBolsoHtml() + "</div>" +
     '<div class="drp-filtros" role="group" aria-label="Qué cartas ver">' + DRP_FILTROS.map(function (x) {
@@ -1022,7 +1042,7 @@ function drpDlgPack() {
     cuerpo += drpPackPotHtml(pot, !p.potVisto);
     if (!p.potVisto) { p.potVisto = true; SON.tocar("drop", { rareza: pot.rareza === "comun" ? "poco" : pot.rareza }); }
   }
-  drpDlg(p.r.nombre || "Pack", todas ? (pot ? "¡Y trajo un potenciador! Quedó guardado en tus espacios de potenciador." : "Todo pasó a tu mochila.") : espera ? "¡La última es la más rara! Tócala para verla." : "Dándose vuelta…", cuerpo,
+  drpDlg(p.r.nombre || "Pack", todas ? (pot ? (pot.fuera === false ? "¡Y trajo un potenciador! Tu mochila está llena: quedó puesto en un espacio de potenciador." : "¡Y trajo un potenciador! Quedó en tu mochila.") : "Todo pasó a tu mochila.") : espera ? "¡La última es la más rara! Tócala para verla." : "Dándose vuelta…", cuerpo,
     todas ? [{ txt: "Listo", si: true }] : [{ txt: "Ver todas", accion: "todas" }]);
 }
 // El potenciador del pack (Parte 9, Edgar 13/12: «1 de cada 10 packs trae un potenciador»): su dibujo, su rareza y dónde quedó

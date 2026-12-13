@@ -1957,6 +1957,16 @@ begin
   end loop;
 end $$;
 
+-- La mochila para lo que se compra (Edgar, 13/12: «al comprar, va automáticamente al inventario»): 'libre' si le queda un
+-- espacio, 'llena' si no; null sin drops (no hay mochila: lo comprado se pone como antes). Los potenciadores guardados ocupan
+-- espacio en la mochila (drp_pilas).
+create or replace function public.com_mochila(p_emp bigint) returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if to_regprocedure('public.drp_ajustes()') is null or not coalesce((public.drp_ajustes() ->> 'activo')::boolean, false) then return null; end if;
+  return case when public.drp_pilas(p_emp) < public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) then 'libre' else 'llena' end;
+end $$;
+
 -- Por qué un comodín no se puede comprar ahora (sin contar los puntos): null si se puede
 create or replace function public.com_bloqueo(p_emp bigint, p_fecha date, p_comodin int, p_nivel int) returns text
 language sql stable security definer set search_path = public as $$
@@ -1977,7 +1987,13 @@ language sql stable security definer set search_path = public as $$
          and exists (select 1 from sem where sem.comodin_id = k.id) then 'uno_semana'
     when not public.com_instantaneo(k.efecto)
          and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha) then 'activo'
-    when public.com_ocupa(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= public.com_espacios_de(p_emp) then 'activos'
+    -- Lo que se puede guardar va a la mochila; si está llena, a un espacio de potenciador libre; si tampoco hay, no se compra
+    -- (Edgar, 13/12). Con la mochila llena y mesas abiertas tampoco: con mesas abiertas lo puesto no se cambia. La Foto de
+    -- equipo y el Control de consola (no se guardan) y todo, sin drops, como antes: con los espacios llenos no se compran.
+    when public.com_ocupa(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= public.com_espacios_de(p_emp)
+         and (not public.com_movible(k.efecto) or coalesce(public.com_mochila(p_emp), 'llena') = 'llena') then 'activos'
+    when public.com_movible(k.efecto) and public.mis_sin_mesas() and public.mis_mesas_abiertas(p_emp) > 0
+         and public.com_mochila(p_emp) = 'llena' then 'mesas'
     -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5), con la hora del turno: pasada la
     -- medianoche (24, 25…) sigue siendo tarde hasta que empieza el turno siguiente (P5). Con 24, sin hora límite.
     when k.efecto = 'duelo' and p_fecha = public.mis_hoy() and public.com_duelo_hasta() < 24
@@ -2002,7 +2018,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'catalogo', coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'efecto', k.efecto,
                     'nivel', k.nivel, 'puntos', k.puntos, 'dias', k.dias, 'rareza', k.rareza, 'bloqueo', public.com_bloqueo(p_emp, p_fecha, k.id, p_nivel),
-                    'falta', public.com_falta(p_emp, k.id),
+                    'falta', public.com_falta(p_emp, k.id), 'movible', public.com_movible(k.efecto),
                     'elige', case when k.efecto in ('regalo', 'duelo') then 'companera' when k.efecto = 'insignia' then 'insignia'
                                   when k.efecto = 'cambio' then 'mision' end)
                   order by k.nivel, k.orden)
@@ -2263,7 +2279,7 @@ create or replace function public.com_comprar(p_emp bigint, p_pin text, p_comodi
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); k record; est jsonb; niv int; b text; cid bigint; v_desde date := f; v_hasta date := f;
   v_usado boolean := false; dat jsonb := '{}'::jsonb; otra bigint; quien text; msg text; mis jsonb; ent jsonb; dow int := extract(isodow from f)::int;
-  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int;
+  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int; v_moc text; v_fuera boolean := false;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'Los potenciadores son para las meseras y cajeras'; end if;
@@ -2285,7 +2301,11 @@ begin
   if b = 'semana' then raise exception 'Ya compraste % potenciadores esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Este potenciador es uno por semana: vuelve el lunes'; end if;
   if b = 'activo' then raise exception 'Ya tienes este potenciador activo'; end if;
-  if b = 'activos' then raise exception 'Tus espacios de potenciador están llenos (tienes %): saca un potenciador para hacerle lugar', public.com_espacios_de(p_emp); end if;
+  if b = 'activos' then
+    if public.com_movible(k.efecto) and public.com_mochila(p_emp) is not null then
+      raise exception 'Tu mochila y tus espacios de potenciador están llenos: haz lugar para comprarlo'; end if;
+    raise exception 'Tus espacios de potenciador están llenos (tienes %): saca un potenciador para hacerle lugar', public.com_espacios_de(p_emp); end if;
+  if b = 'mesas' then raise exception 'Tu mochila está llena y con mesas abiertas no se pone un potenciador: haz lugar en tu mochila o termina tus mesas'; end if;
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
@@ -2319,8 +2339,11 @@ begin
   elsif k.efecto = 'reloj' then v_desde := f - 1; v_hasta := f + 6;
   elsif k.efecto in ('regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
   end if;
-  insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, usado, usado_at, datos)
-  values (p_emp, k.id, k.efecto, k.puntos, v_desde, v_hasta, v_usado, case when v_usado then now() end, dat) returning id into cid;
+  -- Adónde va (Edgar, 13/12): lo que se puede guardar cae en la mochila; si está llena, se pone en un espacio de potenciador
+  -- libre (com_bloqueo ya revisó que lo haya y que no tenga mesas abiertas). Sin drops, se pone como antes.
+  if public.com_movible(k.efecto) then v_moc := public.com_mochila(p_emp); v_fuera := coalesce(v_moc = 'libre', false); end if;
+  insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, usado, usado_at, datos, fuera)
+  values (p_emp, k.id, k.efecto, k.puntos, v_desde, v_hasta, v_usado, case when v_usado then now() end, dat, v_fuera) returning id into cid;
   if k.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -k.puntos, 'comodin_compra', cid); end if;
   quien := coalesce(public.pos_emp_name(p_emp), 'Una compañera');
   -- Lo que pasa al comprarlo
@@ -2356,8 +2379,12 @@ begin
   else
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;
+  -- (en la mochila no hace efecto: la misión extra de la Libreta, por ejemplo, llega cuando se pone en su espacio)
+  if v_fuera then msg := 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras';
+  elsif v_moc = 'llena' then msg := 'Tu mochila está llena: quedó puesto en su espacio de potenciador';
+  end if;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'icono', k.icono, 'mensaje', msg,
-                            'puntos', public.mis_saldo(p_emp), 'premio', ent, 'mision', mis);
+                            'puntos', public.mis_saldo(p_emp), 'premio', ent, 'mision', mis, 'guardado', v_fuera);
 end $$;
 
 -- La Carta del menú: el día que vale, la maid elige su misión del día entre 3 de la misma dificultad (antes de la Parte 8, la
@@ -2846,7 +2873,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb),
   public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_sin_fin(), public.com_no_vence(text), public.com_movible(text), public.com_espacios(int), public.com_espacios_de(bigint),
   public.tienda_hoy(date), public.com_desbloqueo_activo(), public.com_libre(bigint, int), public.com_fila_desbloqueo(bigint),
-  public.com_falta(bigint, int), public.com_proximos(bigint), public.com_desbloquear(bigint, text, boolean)
+  public.com_falta(bigint, int), public.com_proximos(bigint), public.com_desbloquear(bigint, text, boolean), public.com_mochila(bigint)
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)

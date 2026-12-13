@@ -3,7 +3,7 @@
 //  a1 los 15 dibujos nuevos (obj-45 a obj-59, 32 × 32) cargan y la expendedora los usa (los de la tanda B llegan al 73)
 //  a2 la expendedora: el potenciador de botín del día sale con su rareza arriba a la derecha de su casilla, sin tapar el
 //     código ni el precio, y en su tarjeta al tocarlo; los que no son de botín no tienen rareza
-//  a3 los espacios de potenciador: el que salió en un pack queda guardado (fuera) y su detalle dice su rareza y lo que hace
+//  a3 el potenciador que salió en un pack queda guardado en la mochila (Edgar, 13/12) y su detalle dice su rareza y lo que hace
 //  a4 el pack que trae un potenciador (1 de cada 10): al final, debajo de las cartas, el potenciador con su dibujo, su rareza
 //     y dónde quedó
 //  a5 el botín de la mesa: cada potenciador dice lo suyo: «+2 % · Par», «+12 puntos · Full house», «×1,25 · Familia» y
@@ -130,9 +130,11 @@ const PORT = 8971, URL = "http://localhost:" + PORT;
 
     // ------------------------------------------------------------ a3 Los espacios de potenciador
     await seccion("mochila");
-    const bo = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-bo .drp-ranura[data-dobj]")].map((x) => x.dataset.dobj + (x.classList.contains("fuera") ? ":fuera" : "")).join(","));
-    ok(bo === "901,902,903:fuera", "a3: El rey de los juegos que salió en un pack está guardado, después de los 2 puestos (" + bo + ")");
-    const det = async (id) => { await p.evaluate((id) => document.querySelector('#perfilBody .drp-bo [data-dobj="' + id + '"]').click(), id); await p.waitForTimeout(350);
+    const bo = await p.evaluate(() => ({ bo: [...document.querySelectorAll("#perfilBody .drp-bo .drp-ranura[data-dobj]")].map((x) => x.dataset.dobj).join(","),
+      mo: [...document.querySelectorAll("#perfilBody .drp-ranuras > .drp-ranura.t-potenciador[data-dobj]")].map((x) => x.dataset.dobj).join(",") }));
+    ok(bo.bo === "901,902" && bo.mo === "903",
+      "a3: El rey de los juegos que salió en un pack está guardado en la mochila; en los espacios de potenciador, los 2 puestos (" + JSON.stringify(bo) + ")");
+    const det = async (id) => { await p.evaluate((id) => document.querySelector('#perfilBody [data-dobj="' + id + '"]').click(), id); await p.waitForTimeout(350);
       return p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj"); return d ? { h: d.querySelector("h3").textContent,
         chips: [...d.querySelectorAll(".dd-chips span")].map((x) => x.textContent + "|" + x.className).join(","), txt: d.textContent } : null; }); };
     const rey = await det(903);
@@ -162,7 +164,7 @@ const PORT = 8971, URL = "http://localhost:" + PORT;
                img: img ? img.getAttribute("src") + ":" + img.naturalWidth : "", dentro: r.top >= dr.top - 1 && r.bottom <= dr.bottom + 1 && r.bottom <= innerHeight,
                cls: d.className, listo: [...dlg.querySelectorAll("[data-dboton]")].map((x) => x.textContent).join(",") }; });
     ok(!!pot && pot.nom === "La luna" && pot.chip === "dd-r r-raro" && /Raro/.test(pot.txt) && pot.img === "assets/objetos/obj-57.png:32"
-      && !/Quedó guardado|No vence/.test(pot.txt) && /¡Y trajo un potenciador! Quedó guardado en tus espacios de potenciador\./.test(pot.sub) && pot.listo === "Listo",
+      && !/Quedó guardado|No vence/.test(pot.txt) && /¡Y trajo un potenciador! Quedó en tu mochila\./.test(pot.sub) && pot.listo === "Listo",
       "a4: al dar vuelta la última carta sale el potenciador del pack (La luna, rara) con su dibujo y lo que hace; dónde quedó lo dice el título (" + JSON.stringify(pot) + ")");
     ok(!!pot && pot.dentro, "a4: el potenciador se ve entero dentro de la ventana del pack");
     await foto("p9a-3-pack");

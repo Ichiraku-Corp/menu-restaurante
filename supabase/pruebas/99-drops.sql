@@ -495,13 +495,22 @@ select prueba.ok((:'am1'::jsonb ->> 'espacios')::int = 2 and (:'am1'::jsonb ->> 
   'comprar espacios del bolso: el 2.º cuesta 20 y el 3.º 40 (se descuentan de sus tokens), y ahí se acaba');
 set role authenticated;
 select public.com_comprar(:luz, '8303', 32) g1 \gset
-select public.com_comprar(:luz, '8303', 33) is not null, public.com_comprar(:luz, '8303', 2) is not null;
-select prueba.falla(format('select public.com_comprar(%s, %L, 6)', :luz, '8303'), 'tus espacios de potenciador están llenos (tienes 3)',
-  'con los espacios de potenciador llenos no entra otro que dura');
+select public.com_comprar(:luz, '8303', 33) g2 \gset
+select public.com_comprar(:luz, '8303', 2) g3 \gset
 select public.com_comprar(:luz, '8303', 3) is not null as campana \gset
+-- lo que dura cae en la mochila (Edgar, 13/12; ver 99-tienda-guardar.sql) y desde ahí se pone en sus espacios
+select public.drp_bolso_mover(:luz, '8303', (:'g1'::jsonb ->> 'id')::bigint, true) is not null;
+select public.drp_bolso_mover(:luz, '8303', (:'g2'::jsonb ->> 'id')::bigint, true) is not null;
+select public.drp_bolso_mover(:luz, '8303', (:'g3'::jsonb ->> 'id')::bigint, true) is not null;
+select public.com_comprar(:luz, '8303', 6) g6 \gset
+select prueba.falla(format('select public.drp_bolso_mover(%s, %L, %s, true)', :luz, '8303', :'g6'::jsonb ->> 'id'), 'tus espacios de potenciador están llenos',
+  'con los espacios de potenciador llenos no se pone otro que dura');
 reset role;
+select prueba.ok((:'g1'::jsonb ->> 'guardado')::boolean and (:'g6'::jsonb ->> 'guardado')::boolean and public.com_ocupados(:luz, :'hoy') = 3
+  and (select fuera from public.com_compras where id = (:'g6'::jsonb ->> 'id')::bigint),
+  'lo que dura cae en la mochila: se pone desde ahí y, con los espacios llenos, el Coletero espera en la mochila');
 select prueba.ok(:'campana' and (public.drp_bolso(:luz, :'hoy') ->> 'suerte')::numeric = 0.10 and (public.drp_bolso(:luz, :'hoy') ->> 'bolsillo')::boolean,
-  'la Campana de cocina (un solo uso) entra igual; el Gato de la suerte y el Bolsillo extra están activos');
+  'la Campana de cocina (un solo uso) entra igual; el Gato de la suerte y el Bolsillo extra, puestos, están activos');
 -- con una mesa propia abierta, lo puesto no se cambia (Edgar, 13/12)
 insert into public.pos_orders (kind, label, status, opened_by) values ('mesa', 'Luz abierta', 'abierta', :luz) returning id as oluz \gset
 set role authenticated;
@@ -511,14 +520,14 @@ reset role;
 update public.pos_orders set status = 'anulada' where id = :oluz;
 set role authenticated;
 select public.drp_bolso_mover(:luz, '8303', (:'g1'::jsonb ->> 'id')::bigint, false) is not null;
-select public.com_comprar(:luz, '8303', 6) is not null as coletero \gset
+select public.drp_bolso_mover(:luz, '8303', (:'g6'::jsonb ->> 'id')::bigint, true) is not null as coletero \gset
 select prueba.falla(format('select public.drp_bolso_mover(%s, %L, %s, true)', :luz, '8303', :'g1'::jsonb ->> 'id'), 'tus espacios de potenciador están llenos',
   'para volver a poner el Gato hay que sacar otro');
 reset role;
 select prueba.ok(:'coletero' and coalesce((public.drp_bolso(:luz, :'hoy') ->> 'suerte')::numeric, 0) = 0
   and (select fuera and hasta = public.com_sin_fin() from public.com_compras where id = (:'g1'::jsonb ->> 'id')::bigint)
   and public.com_ocupados(:luz, :'hoy') = 3,
-  'el Gato afuera ya no hace efecto y espera sin vencer (Parte 3, Edgar 12/12); su lugar lo ocupó el Coletero');
+  'el Gato en la mochila ya no hace efecto y espera sin vencer (Parte 3, Edgar 12/12); su lugar lo ocupó el Coletero');
 
 -- 12c) La mochila tiene espacios (Edgar, 9/12): 10 al empezar (las cartas iguales van juntas), +2 por nivel y +4 por cada
 --      «Mochila más grande» (30, 60 y 100 puntos, hasta 3). Lo que suelta una mesa y no cabe se pierde (el aviso lo dice);

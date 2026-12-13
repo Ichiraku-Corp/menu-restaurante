@@ -22,7 +22,7 @@
 //  d6 el aviso del drop al cobrar: arriba, dice la mesa, no tapa ningún toque, se va solo en unos 3 segundos y se marca avisado;
 //     el legendario sale morado
 //  d7 con una mesa propia abierta (Edgar, 13/12): la mochila se ve y se usa igual y las fichas se juegan; solo los
-//     potenciadores puestos no se ponen ni se sacan («Sacar de su espacio» apagado, con su explicación)
+//     potenciadores puestos no se ponen ni se sacan («Guardar en la mochila» apagado, con su explicación)
 //  d8 la lista de la mesa desde el ticket («🎁 Drops»)
 //  y sin errores de JavaScript. Saca las capturas para la aprobación (CAPTURAS=carpeta).
 // Uso: node pruebas-navegador/drops.js (puerto 8964; RAIZ=otra/carpeta prueba otra copia)
@@ -801,8 +801,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => { const o = document.querySelector('#perfilBody .drp-ranura.obj[data-dobj="901"]'); if (o) o.click(); }); await p.waitForTimeout(300);
   const d7 = await p.evaluate(() => { const b = document.querySelector("#perfilBody .drp-det.obj [data-dbolso]"), n = document.querySelector("#perfilBody .drp-det.obj .dd-mesas");
     return { boton: b ? b.textContent + (b.disabled ? " (apagado)" : "") : "", nota: n ? n.textContent : "" }; });
-  ok(d7.boton === "Sacar de su espacio (apagado)" && /no se ponen ni se sacan potenciadores/.test(d7.nota),
-    "d7: al tocar un potenciador puesto, «Sacar de su espacio» está apagado y dice por qué (" + JSON.stringify(d7) + ")");
+  ok(d7.boton === "Guardar en la mochila (apagado)" && /no se ponen ni se sacan potenciadores/.test(d7.nota),
+    "d7: al tocar un potenciador puesto, «Guardar en la mochila» está apagado y dice por qué (" + JSON.stringify(d7) + ")");
   await foto(p, "09-con-mesa");
   // (Parte 4: los juegos se abren con las fichas de la mochila: con una mesa abierta también, Edgar 13/12)
   await p.evaluate(() => drpJugarFicha({ item: "ficha-roja", nombre: "Ficha roja" }, 1)); await p.waitForTimeout(600);

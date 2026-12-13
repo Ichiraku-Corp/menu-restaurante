@@ -95,15 +95,15 @@ const PORT = 8972, URL = "http://localhost:" + PORT;
     ok(v.saldo === s0 + 8 && v.vendidas === 1, "w2: vender el Tokio pack da 8 tokens (" + s0 + " → " + v.saldo + ")");
 
     // ------------------------------------------------------------ w3 El potenciador se vende
-    await p.evaluate(() => document.querySelector('#perfilBody .drp-bo [data-dobj="903"]').click()); await p.waitForTimeout(350);
+    await p.evaluate(() => document.querySelector('#perfilBody [data-dobj="903"]').click()); await p.waitForTimeout(350);
     const ob = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj"); const b = d && d.querySelector("[data-dvobj]");
       return { boton: b ? b.textContent.replace(/\s+/g, " ").trim() : "", activo: !!b && !b.disabled }; });
     ok(ob.boton === "Vender por 6 tokens" && ob.activo, "w3: El rey de los juegos guardado se vende por 6 tokens, la mitad de lo que cuesta (12) (" + ob.boton + ")");
     await p.evaluate(() => document.querySelector("#perfilBody .drp-det.obj").scrollIntoView({ block: "end" })); await p.waitForTimeout(200);
     await foto("p9v-2-potenciador");
     await p.evaluate(() => document.querySelector("#perfilBody .drp-det.obj [data-dvobj]").click()); await p.waitForTimeout(900);
-    const ob2 = await p.evaluate(() => ({ llamada: window.__PV.vobj.join(","), queda: !!document.querySelector('#perfilBody .drp-bo [data-dobj="903"]') }));
-    ok(ob2.llamada === "903" && !ob2.queda, "w3: al venderlo se llama a la base y sale de los espacios (" + JSON.stringify(ob2) + ")");
+    const ob2 = await p.evaluate(() => ({ llamada: window.__PV.vobj.join(","), queda: !!document.querySelector('#perfilBody [data-dobj="903"]') }));
+    ok(ob2.llamada === "903" && !ob2.queda, "w3: al venderlo se llama a la base y sale de la mochila (" + JSON.stringify(ob2) + ")");
     await p.evaluate(() => document.querySelector('#perfilBody .drp-bo [data-dobj="901"]').click()); await p.waitForTimeout(350);
     const gato = await p.evaluate(() => { const b = document.querySelector("#perfilBody .drp-det.obj [data-dvobj]"); return b ? b.textContent.replace(/\s+/g, " ").trim() : ""; });
     ok(gato === "Vender por 8 tokens", "w3: el Gato de la suerte puesto (16) se vende por 8 (" + gato + ")");
