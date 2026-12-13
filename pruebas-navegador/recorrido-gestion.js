@@ -42,6 +42,18 @@ function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; c
     const ini = await page.textContent("#iniMeta");
     ok(/Meta de hoy/.test(ini) && /Ref 320,45 de Ref 620,00 · 52 %/.test(ini) && /Faltan Ref 299,55/.test(ini) && /promedio de los últimos 8 (lunes|martes|miércoles|jueves|viernes|sábados|domingos) \(Ref 617,94\)/.test(ini),
       "Inicio muestra la meta del día: lo cobrado, la meta, cuánto falta y de dónde sale");
+    // (Edgar, 13/12) Sin conexión un momento: Inicio pide de nuevo solo (2 veces) y no borra lo que mostraba; cuando vuelve, normal
+    await page.evaluate(() => { window.__NRED = 0; window.__RPC = window.__RPC || {};
+      window.__RPC.gestion_inicio = function () { window.__NRED++; throw { message: "TypeError: Failed to fetch (krjryvtnzgwwhanmbdrn.supabase.co)" }; }; });
+    await page.click("#iniRefresh"); await page.waitForTimeout(5300);
+    const red1 = await page.evaluate(() => ({ n: window.__NRED, kpis: document.getElementById("iniKpis").textContent, fecha: document.getElementById("iniFecha").textContent,
+      meta: !document.getElementById("iniMeta").hidden, panel: /vuelve a ejecutar/.test(document.getElementById("indRango").textContent) }));
+    ok(red1.n === 3 && /Ventas de hoy/.test(red1.kpis) && /sin conexión ahora: reintento solo en un minuto/.test(red1.fecha) && !/Failed to fetch/i.test(red1.kpis + red1.fecha)
+       && red1.meta && !red1.panel, "sin conexión, Inicio lo intenta 3 veces, deja a la vista lo de hace un momento y avisa sin el error en inglés (" + JSON.stringify(red1) + ")");
+    await page.evaluate(() => { delete window.__RPC.gestion_inicio; });
+    await page.click("#iniRefresh"); await page.waitForTimeout(600);
+    ok(/se actualiza solo cada minuto\.$/.test(await page.textContent("#iniFecha")) && /Ventas de hoy/.test(await page.textContent("#iniKpis")),
+      "cuando vuelve la conexión, Inicio se ve normal otra vez");
     // Indicadores (KPI): cuatro grupos, cada número con su comparación (flecha y texto; verde si mejora, rojo si empeora)
     await page.waitForSelector("#indBody .indg", { state: "attached", timeout: 3000 });
     const ind = await page.evaluate(() => ({ grupos: [...document.querySelectorAll("#indBody .indg h3")].map((h) => h.textContent).join(","),

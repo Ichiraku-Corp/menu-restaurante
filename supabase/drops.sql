@@ -22,7 +22,8 @@ language sql stable security definer set search_path = public as $$
            "tienda_por_fila": 3, "dias_cinco": 2,
            "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [15, 30, 50]},
            "cocina": {"quema": 60, "mejora": 10, "suerte": 10, "piso": 10, "precios": [25, 50, 75], "cada_dias": 3},
-           "botin": {"por_punto": 1, "tope": 200}}'::jsonb
+           "botin": {"por_punto": 1, "tope": 200},
+           "cuantos": {"1": 70, "2": 19, "3": 10, "5": 1}}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'drops'), '{}'::jsonb)
 $$;
 
@@ -222,12 +223,12 @@ select 'plato-' || r.id, 'plato', r.nombre, 'comun', r.id, 'plato', 200 + r.orde
 on conflict (id) do update set nombre = excluded.nombre, receta = excluded.receta, orden = excluded.orden;
 
 insert into public.drp_items (id, tipo, nombre, rareza, zona, precio, icono, orden) values
-  ('pack-tokio', 'pack', 'Tokio pack', 'poco', 'tokio', 7, 'pack-tokio', 300),
-  ('pack-dessert', 'pack', 'Dessert pack', 'poco', 'feria', 7, 'pack-dessert', 301),
-  ('pack-edo', 'pack', 'Edo pack', 'poco', 'edo', 7, 'pack-edo', 302),
-  ('pack-chef', 'pack', 'Chef pack', 'poco', null, 9, 'pack-chef', 303),
-  ('pack-special', 'pack', 'Special pack', 'raro', null, 12, 'pack-special', 304),
-  ('pack-idol', 'pack', 'Idol pack', 'leg', null, 15, 'pack-idol', 305)
+  ('pack-tokio', 'pack', 'Tokio pack', 'poco', 'tokio', 15, 'pack-tokio', 300),     -- desde 15 tokens (Parte 3, Edgar 12/12)
+  ('pack-dessert', 'pack', 'Dessert pack', 'poco', 'feria', 15, 'pack-dessert', 301),
+  ('pack-edo', 'pack', 'Edo pack', 'poco', 'edo', 15, 'pack-edo', 302),
+  ('pack-chef', 'pack', 'Chef pack', 'poco', null, 20, 'pack-chef', 303),
+  ('pack-special', 'pack', 'Special pack', 'raro', null, 25, 'pack-special', 304),
+  ('pack-idol', 'pack', 'Idol pack', 'leg', null, 30, 'pack-idol', 305)
 on conflict (id) do update set nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona,
   icono = excluded.icono, orden = excluded.orden;   -- (el precio se cambia en Gestión: no se pisa)
 
@@ -567,12 +568,31 @@ begin
     'objetos', coalesce((select jsonb_agg(k.nombre order by k.orden) from public.com_catalogo k where k.efecto = any (usados)), '[]'::jsonb));
 end $$;
 
--- Una comanda cobrada: una tirada con la chance de su botín (y otra con lo que pase de 100 %). Es de quien abrió la mesa (la
--- regla de «Mis ventas»); sin Yummy, cuentas de empleado ni cortesías. Tope de mesas con botín por día. Una sola vez por comanda.
+-- Cuántos ítems trae el botín de una mesa cuando cae (Parte 3, Edgar 12/12): 1 (70 %), 2 (19 %), 3 (10 %) o 5 (1 %).
+-- Se cambia en pos_kv 'drops' → cuantos: {"<cuántos>": <peso>}.
+create or replace function public.drp_cuantos() returns int
+language plpgsql volatile security definer set search_path = public as $$
+declare d jsonb := public.drp_ajustes() -> 'cuantos'; t numeric := 0; r numeric; x record;
+begin
+  if jsonb_typeof(d) <> 'object' then return 1; end if;
+  select coalesce(sum(greatest(v::numeric, 0)), 0) into t from jsonb_each_text(d) e(k, v) where k ~ '^[1-9]$' and v ~ '^[0-9]+(\.[0-9]+)?$';
+  if t <= 0 then return 1; end if;
+  r := random() * t;
+  for x in select k::int as n, greatest(v::numeric, 0) as w from jsonb_each_text(d) e(k, v)
+           where k ~ '^[1-9]$' and v ~ '^[0-9]+(\.[0-9]+)?$' order by k::int loop
+    if r < x.w then return x.n; end if;
+    r := r - x.w;
+  end loop;
+  return 1;
+end $$;
+
+-- Una comanda cobrada: una tirada con la chance de su botín (y otra con lo que pase de 100 %). Si cae, trae 1, 2, 3 o 5
+-- ítems (drp_cuantos). Es de quien abrió la mesa (la regla de «Mis ventas»); sin Yummy, cuentas de empleado ni cortesías.
+-- Tope de mesas con botín por día. Una sola vez por comanda.
 create or replace function public.drp_mesa_cobrada(p_order bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes(); o public.pos_orders; f date; hechas int; z text; b jsonb; ch numeric; n int;
-  cartas jsonb; tid bigint;
+  cartas jsonb; mas jsonb; tid bigint; k int; tiro numeric;
 begin
   if not coalesce((a ->> 'activo')::boolean, false) then return null; end if;
   select * into o from public.pos_orders where id = p_order;
@@ -586,9 +606,16 @@ begin
   ch := coalesce((b ->> 'chance')::numeric, 0);
   if ch <= 0 then return null; end if;
   z := public.drp_zona_orden(p_order);
-  cartas := public.drp_tirar(o.opened_by, z, 1, least(ch, 100) / 100.0, 'mesa', p_order, f);
-  n := 1;
-  if ch > 100 then cartas := cartas || public.drp_tirar(o.opened_by, z, 1, (ch - 100) / 100.0, 'mesa', p_order, f); n := 2; end if;
+  cartas := '[]'::jsonb; n := 0;
+  foreach tiro in array case when ch > 100 then array[100, ch - 100] else array[ch] end loop
+    mas := public.drp_tirar(o.opened_by, z, 1, least(tiro, 100) / 100.0, 'mesa', p_order, f);
+    n := n + 1;
+    if jsonb_array_length(mas) > 0 then
+      k := public.drp_cuantos();   -- cayó: trae 1, 2, 3 o 5
+      if k > 1 then mas := mas || public.drp_tirar(o.opened_by, z, k - 1, 1, 'mesa', p_order, f, '{"seguro": true}'::jsonb); n := n + k - 1; end if;
+    end if;
+    cartas := cartas || mas;
+  end loop;
   insert into public.drp_tiradas (employee_id, order_id, fecha, motivo, zona, n, suerte, resultado, puntos, chance, avisado)
   values (o.opened_by, p_order, f, 'mesa', z, n, 1, cartas, (b ->> 'puntos')::numeric, ch, jsonb_array_length(cartas) > 0) returning id into tid;
   update public.drp_cartas set tirada_id = tid where order_id = p_order and origen = 'mesa' and tirada_id is null;
@@ -646,21 +673,22 @@ alter table public.drp_cartas add constraint drp_cartas_estado_check check (esta
 create index if not exists drp_cartas_at on public.drp_cartas (at);
 
 -- Las 4 cosas nuevas del bolso, en la fila de objetos de la expendedora (documento aprobado): 3 días cada una
+-- (Parte 3, Edgar 13/12: lo del bolso ya no vence, así que cuestan «precio × 7 ÷ días», como una semana de antes)
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
-  (32, 'Gato de la suerte', 'Cada mesa tuya suma +7 % de botín, y al cocinar se te quema 10 % menos', '🐈', 'drp_suerte', 0, 7, 3, 81),
-  (33, 'Bolsillo extra', 'Cada botín trae 15 % de chance de un ingrediente común más', '👝', 'drp_bolsillo', 0, 5, 3, 82),
-  (34, 'Olfato de chef', 'Salen más seguido los ingredientes de la receta que marques en tu libro (no en los packs), y al cocinar se te quema 10 % menos', '👃', 'drp_olfato', 1, 6, 3, 83),
-  (35, 'Trébol de packs', 'Packs: 1 de cada 15 botines en vez de 1 de cada 20', '🃏', 'drp_trebol', 1, 8, 3, 84),
+  (32, 'Gato de la suerte', 'Cada mesa tuya suma +7 % de botín, y al cocinar se te quema 10 % menos', '🐈', 'drp_suerte', 0, 16, 3, 81),
+  (33, 'Bolsillo extra', 'Cada botín trae 15 % de chance de un ingrediente común más', '👝', 'drp_bolsillo', 0, 12, 3, 82),
+  (34, 'Olfato de chef', 'Salen más seguido los ingredientes de la receta que marques en tu libro (no en los packs), y al cocinar se te quema 10 % menos', '👃', 'drp_olfato', 1, 14, 3, 83),
+  (35, 'Trébol de packs', 'Packs: 1 de cada 15 botines en vez de 1 de cada 20', '🃏', 'drp_trebol', 1, 19, 3, 84),
   -- Botín por mesa (Edgar, 10/12): se combinan con lo que se vende; se tienen desde el inicio (nivel 0)
-  (36, 'Mazo de dangos', 'Cada Dango que pida tu mesa suma +5 % de botín', '🍡', 'bt_mazo', 0, 5, 3, 91),
-  (37, 'Calculabot', 'El primer plato que comandas en cada mesa da el doble de puntos de botín', '🤖', 'bt_calc', 0, 6, 3, 92),
-  (38, 'Cinta de Miso', 'Cada ramen de tu mesa da +1 punto de botín', '🎗️', 'bt_miso', 0, 6, 3, 93),
-  (39, 'Moño de Dango', 'Cada bebida o postre de tu mesa da +1 punto de botín', '🎀', 'bt_dango', 0, 5, 3, 94),
-  (40, 'Mando de Imo', 'Cada entrada, sushi o especial de tu mesa da +1 punto de botín', '🎮', 'bt_imo', 0, 6, 3, 95),
-  (41, 'Sello Hokage', 'Cada Hokage de tu mesa da +5 puntos de botín más', '🔖', 'bt_hokage', 0, 8, 3, 96),
-  (42, 'Bento completo', 'Si tu mesa pide entrada, ramen, bebida y postre, sus puntos de botín valen ×1,5', '🍱', 'bt_bento', 0, 7, 3, 97),
-  (43, 'Linterna de la tarde', 'Tus mesas que se cobran de 3 a 6 p. m. suman +5 % de botín', '🏮', 'bt_linterna', 0, 4, 3, 98),
-  (44, 'Tarjeta de cliente', 'Si tu mesa tiene cliente con WhatsApp y permiso para escribirle, suma +5 % de botín', '💳', 'bt_cliente', 0, 4, 3, 99)
+  (36, 'Mazo de dangos', 'Cada Dango que pida tu mesa suma +5 % de botín', '🍡', 'bt_mazo', 0, 12, 3, 91),
+  (37, 'Calculabot', 'El primer plato que comandas en cada mesa da el doble de puntos de botín', '🤖', 'bt_calc', 0, 14, 3, 92),
+  (38, 'Cinta de Miso', 'Cada ramen de tu mesa da +1 punto de botín', '🎗️', 'bt_miso', 0, 14, 3, 93),
+  (39, 'Moño de Dango', 'Cada bebida o postre de tu mesa da +1 punto de botín', '🎀', 'bt_dango', 0, 12, 3, 94),
+  (40, 'Mando de Imo', 'Cada entrada, sushi o especial de tu mesa da +1 punto de botín', '🎮', 'bt_imo', 0, 14, 3, 95),
+  (41, 'Sello Hokage', 'Cada Hokage de tu mesa da +5 puntos de botín más', '🔖', 'bt_hokage', 0, 19, 3, 96),
+  (42, 'Bento completo', 'Si tu mesa pide entrada, ramen, bebida y postre, sus puntos de botín valen ×1,5', '🍱', 'bt_bento', 0, 16, 3, 97),
+  (43, 'Linterna de la tarde', 'Tus mesas que se cobran de 3 a 6 p. m. suman +5 % de botín', '🏮', 'bt_linterna', 0, 9, 3, 98),
+  (44, 'Tarjeta de cliente', 'Si tu mesa tiene cliente con WhatsApp y permiso para escribirle, suma +5 % de botín', '💳', 'bt_cliente', 0, 9, 3, 99)
 on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono, efecto = excluded.efecto,
   nivel = excluded.nivel, puntos = excluded.puntos, dias = excluded.dias, orden = excluded.orden, updated_at = now();
 
@@ -844,7 +872,7 @@ begin
                 'max', greatest(coalesce((public.com_reglas() ->> 'activos_max')::int, 3), 1), 'precio', public.drp_precio_ampliar(p_emp, 'bolso'),
                 'objetos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'comodin', c.comodin_id, 'nombre', k.nombre, 'icono', k.icono,
                               'texto', k.texto, 'efecto', c.efecto, 'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > f,
-                              'dias', c.hasta - greatest(c.desde, f) + 1, 'fuera', c.fuera, 'movible', public.com_movible(c.efecto))
+                              'dias', c.hasta - greatest(c.desde, f) + 1, 'sin_fin', c.hasta >= public.com_sin_fin(), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto))
                             order by c.fuera, c.desde, c.hasta, c.id)
                           from public.com_compras c join public.com_catalogo k on k.id = c.comodin_id
                           where c.employee_id = p_emp and not c.usado and c.hasta >= f and public.com_ocupa(c.efecto)), '[]'::jsonb)),
@@ -1362,7 +1390,7 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_bolso(bigint, date),
   public.drp_ingrediente(bigint, text, text, boolean), public.drp_acabado(), public.drp_pagina(bigint), public.drp_pack(text),
   public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
-  public.drp_mesa_cobrada(bigint), public.drp_tras_cobro(), public.drp_tras_anular(),
+  public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
   public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz),
   public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint),

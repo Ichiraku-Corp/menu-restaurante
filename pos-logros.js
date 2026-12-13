@@ -72,8 +72,9 @@ function logrosSigue() {
     el.className = "logro-aviso r-" + r;
     el.innerHTML = '<div class="la-tarjeta"><span class="la-copa">' + LOGRO_COPA + "</span>" +
       '<span class="la-txt"><small>LOGRO DESBLOQUEADO</small><b>' + esc(x.nombre) + "</b></span>" +
-      '<span class="la-pts">' + logroPts(x.puntos) + "</span>" + chispas + "</div>";
-    el.setAttribute("aria-label", "Logro desbloqueado: " + x.nombre + ", " + logroPts(x.puntos) + " (" + LOGRO_RAREZA[r] + ")");
+      '<span class="la-pts">' + logroPts(x.puntos) + (x.puntos > 0 ? "<small>Reclámalo en Logros</small>" : "") + "</span>" + chispas + "</div>";
+    el.setAttribute("aria-label", "Logro desbloqueado: " + x.nombre + ", " + logroPts(x.puntos) + " (" + LOGRO_RAREZA[r] + ")" +
+                    (x.puntos > 0 ? ". Reclama sus tokens en la sección Logros." : ""));
   }
   if (popover) { try { if (!el.matches(":popover-open")) el.showPopover(); } catch (err) { /* ya estaba abierto */ } }
   else {
@@ -119,8 +120,12 @@ function logrosPide(siempre) {
   });
 }
 // Lo que dice la pestaña: «23 de 87»
-function logrosInfo(e) { var lg = e && e.logros; return lg ? lg.ganados + " de " + lg.total : ""; }
-function logrosFirma() { return LOGROS.at + "|" + LOGROS.err + "|" + LOGROS.filtro + "|" + !!LOGROS.lista; }
+// (con logros por reclamar, eso: Parte 3, Edgar 12/12)
+function logrosInfo(e) {
+  var lg = e && e.logros; if (!lg) return "";
+  return Number(lg.por_cobrar) > 0 ? "¡" + lg.por_cobrar + " por reclamar!" : lg.ganados + " de " + lg.total;
+}
+function logrosFirma() { return LOGROS.at + "|" + LOGROS.err + "|" + LOGROS.filtro + "|" + !!LOGROS.lista + "|" + (LOGROS.cobrando || ""); }
 var LOGRO_MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
 // «4 dic» (con el año si no es este); «largo»: «4 de diciembre», para quien escucha la pantalla
 function logroFecha(at, largo) {
@@ -133,9 +138,10 @@ function logroTarjeta(x) {
   var r = LOGRO_RAREZA[x.rareza] ? x.rareza : "comun", ok = !!x.ganado, mist = !ok && x.misterioso;
   var cuenta = !ok && x.meta > 1 && x.actual != null, pct = cuenta ? Math.max(0, Math.min(100, Math.round(x.actual / x.meta * 100))) : 0;
   var nombre = mist ? "???" : x.nombre;
-  return '<article class="lg-card r-' + r + (ok ? " ganado" : "") + (mist ? " misterio" : "") + '" aria-label="' +
+  var cobrar = ok && x.cobrar && x.id;
+  return '<article class="lg-card r-' + r + (ok ? " ganado" : "") + (cobrar ? " por-cobrar" : "") + (mist ? " misterio" : "") + '" aria-label="' +
       esc((mist ? "Logro misterioso" : x.nombre) + ", " + LOGRO_RAREZA[r] + ", " + tokTxt(x.puntos) +
-          (ok ? ", ganado el " + logroFecha(x.at, true) : ", por ganar")) + '">' +
+          (ok ? ", ganado el " + logroFecha(x.at, true) + (cobrar ? ", tokens por reclamar" : "") : ", por ganar")) + '">' +
     '<span class="lg-ico" aria-hidden="true">' + (mist ? "?" : LOGRO_COPA) + "</span>" +
     '<div class="lg-txt">' +
       '<span class="lg-chip">' + LOGRO_RAREZA[r] + " · " + logroPts(x.puntos).slice(1) + '</span><b class="lg-nom">' + esc(nombre) + "</b>" +
@@ -143,6 +149,8 @@ function logroTarjeta(x) {
       (cuenta ? '<div class="lg-avance"><span class="lg-barra"><i style="width:' + pct + '%"></i></span><small>' + (x.mejor ? "Tu mejor marca: " : "") +
         nf0(Math.min(x.actual, x.meta)) + " de " + nf0(x.meta) + "</small></div>" : "") +
       (ok ? '<p class="lg-fecha">✓ Ganado el ' + esc(logroFecha(x.at)) + "</p>" : "") +
+      (cobrar ? '<button type="button" class="lg-cobrar" data-lgcobrar="' + esc(String(x.id)) + '"' + (LOGROS.cobrando ? " disabled" : "") + ">Reclamar <b>" +
+        logroPts(x.puntos) + "</b></button>" : "") +
     "</div></article>";
 }
 function nf0(n) { return new Intl.NumberFormat("es-VE", { maximumFractionDigits: 0 }).format(Number(n) || 0); }
@@ -164,14 +172,36 @@ function logrosPanel() {
     '<div class="lg-resumen"><span class="lg-copa" aria-hidden="true">' + LOGRO_COPA + "</span>" +
       '<div class="lg-cuenta"><b>' + n + '</b> <span>de ' + total + ' logros</span><span class="lg-barra" aria-hidden="true"><i style="width:' + pct + '%"></i></span></div>' +
       '<div class="lg-ganado"><b>' + logroPts(v.puntos) + "</b><small>ganados con logros</small></div></div>" +
+    (Number(v.por_cobrar) > 0 ? '<div class="lg-reclamar" role="status"><span class="lg-r-txt"><b>' + shibuS(Number(v.por_cobrar), "logro", "logros") +
+      ' por reclamar</b><small>' + logroPts(v.pendientes) + " para la máquina</small></span>" +
+      '<button type="button" data-lgcobrar="todos"' + (LOGROS.cobrando ? " disabled" : "") + ">Reclamar todo</button></div>" : "") +
     '<div class="lg-filtros" role="group" aria-label="Qué logros ver">' + boton("todos", "Todos", l.length) + boton("ganados", "Ganados", n) +
       boton("faltan", "Por ganar", faltan) + "</div>" +
     (ver.length ? '<div class="lg-lista">' + ver.map(logroTarjeta).join("") + "</div>"
       : '<p class="hub-vacio lg-nada">' + (LOGROS.filtro === "ganados" ? "Todavía no tienes logros: el primero llega con tu primera comanda cobrada." : "¡Los tienes todos!") + "</p>") +
-    '<p class="hub-nota">Cuentan desde que se estrenaron los logros. Los «???» son misteriosos: cuando lo ganas, ves cuál era. Sus tokens van a la máquina y no cuentan para el Top maid.</p>';
+    '<p class="hub-nota">Cuentan desde que se estrenaron los logros. Los «???» son misteriosos: cuando lo ganas, ves cuál era. Sus tokens se reclaman aquí, tocando «Reclamar», y no cuentan para el Top maid.</p>';
 }
 $("perfilDlg").addEventListener("click", function (ev) {
   var f = ev.target.closest("[data-lgfiltro]");
   if (f) { LOGROS.filtro = f.dataset.lgfiltro; shibuHubPanel(false); var b = document.querySelector('#perfilBody [data-lgfiltro="' + LOGROS.filtro + '"]'); if (b && HUB.teclado) b.focus(); return; }
   if (ev.target.closest("#lgReintentar")) logrosPide(true);
+  var c = ev.target.closest("[data-lgcobrar]");
+  if (c && !c.disabled) logrosReclamar(c.dataset.lgcobrar === "todos" ? null : Number(c.dataset.lgcobrar), c);
 });
+// Reclamar los tokens de un logro (o todos): van a la máquina y se ve cuántos llegaron (Parte 3, Edgar 12/12)
+function logrosReclamar(id, boton) {
+  if (!U || LOGROS.cobrando) return;
+  var quien = U.id;
+  LOGROS.cobrando = id == null ? "todos" : String(id); shibuHubPanel(false);
+  rpc("log_reclamar", { p_id: id }).then(function (r) {
+    if (!U || U.id !== quien) return;
+    var t = Number(r && r.tokens) || 0;
+    if (SHIBU.est && r && r.saldo != null) SHIBU.est.puntos = r.saldo;
+    if (SHIBU.est && SHIBU.est.logros) SHIBU.est.logros.por_cobrar = Math.max(0, (Number(SHIBU.est.logros.por_cobrar) || 0) - (Number(r && r.reclamados) || 0));
+    if (t > 0) { SON.tocar("cobro"); toast(logroPts(t) + " para la máquina"); var b = document.querySelector(".lg-resumen .lg-ganado b"); if (b && typeof chispas === "function") chispas(b, 6); }
+    if (typeof shibuHubLado === "function") shibuHubLado();
+  }, function (err) { if (U && U.id === quien) toast(errMsg(err) || "No se pudo reclamar: prueba otra vez"); }).then(function () {
+    LOGROS.cobrando = null;
+    if (U && U.id === quien) logrosPide(true);
+  });
+}

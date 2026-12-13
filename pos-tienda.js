@@ -187,14 +187,15 @@ function vmComDura(t) {
   var e = t.efecto;
   // El Control de consola cuenta lo vendido desde que se compra y tiene hora límite (auditoría 25/11, s5)
   if (e === "duelo") return "Vale hoy: cuenta lo que vendan desde que la compras. Se compra hasta las " + vmHora(vmDueloHasta()) + ".";
-  if (["x2_hoy", "sorpresa", "tope5", "bandera"].indexOf(e) >= 0) return "Vale hoy.";
-  if (["x3_proxima", "ficha_dorada", "carta"].indexOf(e) >= 0) return "Vale para la próxima (tienes 7 días para usarlo).";
-  if (e === "x2_finde") return "Vale el sábado y el domingo.";
+  // Sin fecha límite (Parte 3, Edgar 12/12): lo del bolso funciona mientras esté adentro y lo que espera a usarse se queda
+  if (["sorpresa", "bandera"].indexOf(e) >= 0) return "Vale hoy.";
+  if (["x3_proxima", "ficha_dorada", "carta"].indexOf(e) >= 0) return "Vale para la próxima y no vence: se queda hasta que lo uses.";
+  if (e === "x2_finde") return "Duplica cada sábado y domingo. No vence: funciona mientras esté en tu bolso.";
   if (e === "doble_media" || e === "mapa") return "Vale para mañana.";
   if (e === "reloj") return "No ocupa lugar.";
-  if (e === "cupon") return "Vale para tu próximo premio de la máquina (tienes " + (t.dias || 7) + " días para usarlo).";
+  if (e === "cupon") return "Vale para tu próximo premio de la máquina y no vence.";
   if (["fichas3", "regalo", "premio_sorpresa", "insignia", "cambio"].indexOf(e) >= 0) return "Es al momento y no ocupa lugar.";
-  return t.dias ? "Dura " + t.dias + (t.dias === 1 ? " día." : " días.") : "";
+  return "No vence: funciona mientras esté en tu bolso.";
 }
 function vmFirma() { return JSON.stringify([vmItems(), vmPuntos(), ((SHIBU.est && SHIBU.est.canjes) || []).length, vmRegalo(), vmComInfo().activos]); }
 // Las cartas que multiplican se juntan, pero una misión nunca vale más de ×3 (Edgar, 1/12; auditoría 30/11, E10)

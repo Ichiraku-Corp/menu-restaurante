@@ -52,6 +52,14 @@ create table if not exists public.log_ganados (
   visto       boolean not null default false,
   unique (employee_id, logro_id));
 create index if not exists log_ganados_nuevos on public.log_ganados (employee_id) where not visto;
+-- Parte 3 (Edgar, 12/12): los tokens de un logro se reclaman tocando en la sección «Logros»; ya no se pagan solos al ganarlo.
+-- cobrado_at = cuándo los reclamó. Los que ya se pagaron al ganarlos (su fila en mis_puntos, motivo 'logro') o no daban nada
+-- quedan como reclamados. Se puede volver a correr: lo que falta reclamar no tiene fila en mis_puntos.
+alter table public.log_ganados add column if not exists cobrado_at timestamptz;
+update public.log_ganados g set cobrado_at = g.at
+where g.cobrado_at is null
+  and (g.puntos = 0 or exists (select 1 from public.mis_puntos m where m.motivo = 'logro' and m.ref_id = g.id and m.employee_id = g.employee_id));
+create index if not exists log_ganados_por_cobrar on public.log_ganados (employee_id) where cobrado_at is null;
 
 -- La última medición de cada una: cuándo (para no medir más de una vez cada 2 minutos) y cuánto lleva de cada logro
 -- pendiente ({"3": [57, 150]}: lleva 57 de 150), lo que la tablet muestra en la sección «Logros»
@@ -704,9 +712,9 @@ begin
   return v_res;
 end $$;
 
--- Mide a una persona y le da los logros que ya cumplió (cada uno una sola vez): sus puntos van a la máquina (mis_puntos,
--- motivo 'logro', ref_id = el logro ganado). Al final, «Sala de trofeos» con los que ya tiene. Guarda lo que lleva de cada
--- uno (log_revision) para la sección «Logros». Devuelve cuántos ganó, o -1 si otra tablet la estaba midiendo.
+-- Mide a una persona y le da los logros que ya cumplió (cada uno una sola vez). Sus tokens quedan por reclamar: la maid los
+-- reclama tocando en «Logros» (log_reclamar, Parte 3). Al final, «Sala de trofeos» con los que ya tiene. Guarda lo que lleva
+-- de cada uno (log_revision) para la sección «Logros». Devuelve cuántos ganó, o -1 si otra tablet la estaba midiendo.
 create or replace function public.log_revisar(p_emp bigint) returns int
 language plpgsql security definer set search_path = public as $$
 declare m jsonb; c record; gid bigint; nuevos int := 0; total int;
@@ -724,10 +732,7 @@ begin
       gid := null;
       insert into public.log_ganados (employee_id, logro_id, puntos) values (p_emp, c.id, c.puntos)
       on conflict (employee_id, logro_id) do nothing returning id into gid;
-      if gid is not null then
-        if c.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, c.puntos, 'logro', gid); end if;
-        nuevos := nuevos + 1;
-      end if;
+      if gid is not null then nuevos := nuevos + 1; end if;   -- (sus tokens, al reclamarlo: log_reclamar)
     end if;
   end loop;
   insert into public.log_revision (employee_id, at, avance) values (p_emp, now(), m)
@@ -756,11 +761,12 @@ begin
   end if;
   begin perform public.log_revisar_si_toca(p_emp); exception when others then null; end;
   g := public.mis_grupo(p_emp);
-  return (select jsonb_build_object('ganados', count(x.gid), 'total', count(*), 'puntos', coalesce(sum(x.gpts), 0), 'ultimo', max(x.gat),
+  return (select jsonb_build_object('ganados', count(x.gid), 'total', count(*), 'puntos', coalesce(sum(x.gpts) filter (where x.gcob is not null), 0), 'ultimo', max(x.gat),
+            'por_cobrar', count(x.gid) filter (where x.gcob is null and x.gpts > 0), 'pendientes', coalesce(sum(x.gpts) filter (where x.gcob is null), 0),
             'nuevos', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'n', n.logro_id, 'nombre', n.nombre, 'rareza', n.rareza, 'puntos', n.puntos))
                                 from (select gg.id, gg.logro_id, cc.nombre, cc.rareza, gg.puntos from public.log_ganados gg join public.log_catalogo cc on cc.id = gg.logro_id
                                       where gg.employee_id = p_emp and not gg.visto order by gg.at, gg.id limit 20) n), '[]'::jsonb))
-          from (select c.id, gg.id as gid, gg.at as gat, gg.puntos as gpts from public.log_catalogo c
+          from (select c.id, gg.id as gid, gg.at as gat, gg.puntos as gpts, gg.cobrado_at as gcob from public.log_catalogo c
                 left join public.log_ganados gg on gg.logro_id = c.id and gg.employee_id = p_emp
                 where (not c.pausa and (c.para = 'todas' or c.para = g)) or gg.id is not null) x);
 end $$;
@@ -780,16 +786,18 @@ begin
   g := public.mis_grupo(p_emp);
   select r.avance into av from public.log_revision r where r.employee_id = p_emp;
   av := coalesce(av, '{}'::jsonb);
-  return (select jsonb_build_object('ganados', count(x.gid), 'total', count(*), 'puntos', coalesce(sum(x.gpts), 0), 'grupo', g,
+  return (select jsonb_build_object('ganados', count(x.gid), 'total', count(*), 'puntos', coalesce(sum(x.gpts) filter (where x.gcob is not null), 0), 'grupo', g,
+            'por_cobrar', count(x.gid) filter (where x.gcob is null and x.gpts > 0), 'pendientes', coalesce(sum(x.gpts) filter (where x.gcob is null), 0),
             'lista', coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
               'n', x.id, 'rareza', x.rareza, 'puntos', x.puntos, 'misterioso', x.misterioso, 'ganado', x.gid is not null, 'at', x.gat,
+              'id', x.gid, 'cobrar', case when x.gid is not null and x.gcob is null and x.gpts > 0 then true end,
               'nombre', case when x.gid is not null or not x.misterioso then x.nombre end,
               'texto', case when x.gid is not null or not x.misterioso then x.condicion end,
               'pista', case when x.gid is null and x.misterioso and x.pista <> '' then x.pista end,
               'actual', case when x.ve then (av -> x.id::text ->> 0)::numeric end,
               'meta', case when x.ve then (av -> x.id::text ->> 1)::numeric end,
               'mejor', case when x.ve and x.tipo = any (mejor) then true end)) order by x.id), '[]'::jsonb))
-          from (select c.*, gg.id as gid, gg.at as gat, gg.puntos as gpts,
+          from (select c.*, gg.id as gid, gg.at as gat, gg.puntos as gpts, gg.cobrado_at as gcob,
                        gg.id is null and not c.misterioso and jsonb_typeof(av -> c.id::text -> 1) = 'number' and (av -> c.id::text ->> 1)::numeric > 1 as ve
                 from public.log_catalogo c left join public.log_ganados gg on gg.logro_id = c.id and gg.employee_id = p_emp
                 where (not c.pausa and (c.para = 'todas' or c.para = g)) or gg.id is not null) x);
@@ -801,6 +809,25 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform public.pos_auth(p_emp, p_pin);
   update public.log_ganados set visto = true where employee_id = p_emp and id = any (coalesce(p_ids, '{}'::bigint[])) and not visto;
+end $$;
+
+-- Reclamar los tokens de un logro ganado (Parte 3, Edgar 12/12: «el premio se reclama tocando en la sección Logros; ya no se
+-- paga solo»): p_id = el logro ganado (log_ganados.id), o null para todos los que tenga por reclamar. Cada uno se cobra una
+-- sola vez (aunque dos tablets toquen a la vez): sus tokens van a la máquina (mis_puntos, motivo 'logro').
+create or replace function public.log_reclamar(p_emp bigint, p_pin text, p_id bigint default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n int; t int;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if not public.mis_juega(p_emp) then raise exception 'Los logros son para las meseras y cajeras'; end if;
+  with c as (
+    update public.log_ganados g set cobrado_at = now()
+    where g.employee_id = p_emp and g.cobrado_at is null and (p_id is null or g.id = p_id)
+    returning g.id, g.puntos),
+  m as (insert into public.mis_puntos (employee_id, delta, motivo, ref_id) select p_emp, c.puntos, 'logro', c.id from c where c.puntos > 0 returning delta)
+  select (select count(*) from c)::int, coalesce((select sum(delta) from m), 0)::int into n, t;
+  if p_id is not null and n = 0 then raise exception 'Ese logro ya está reclamado'; end if;
+  return jsonb_build_object('reclamados', n, 'tokens', t, 'saldo', public.mis_saldo(p_emp));
 end $$;
 
 -- ---------------------------------------------------------------- Permisos
@@ -817,5 +844,5 @@ begin
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
 end $$;
-revoke execute on function public.log_lista(bigint, text), public.log_visto(bigint, text, bigint[]) from anon, public;
-grant execute on function public.log_lista(bigint, text), public.log_visto(bigint, text, bigint[]) to authenticated, service_role;
+revoke execute on function public.log_lista(bigint, text), public.log_visto(bigint, text, bigint[]), public.log_reclamar(bigint, text, bigint) from anon, public;
+grant execute on function public.log_lista(bigint, text), public.log_visto(bigint, text, bigint[]), public.log_reclamar(bigint, text, bigint) to authenticated, service_role;

@@ -309,14 +309,6 @@ function drpGrupos(cartas) {
 function drpDeFiltro(c, f) {
   return f === "todo" ? true : f === "recetas" ? c.tipo === "receta" : f === "platos" ? c.tipo === "plato" : f === "packs" ? c.tipo === "pack" : c.tipo === "ingrediente";
 }
-function drpSemanaHtml() {
-  var s = (DRP.est && DRP.est.semana) || {}, tope = Number(s.tope) || 45, ya = Math.min(Number(s.tercios) || 0, tope), pct = Math.round(ya / tope * 100);
-  var g = Number(DRP.est && DRP.est.guardado) || 0;
-  return '<div class="drp-semana' + (s.cerrada ? " cerrada" : "") + '"><b>' + (s.cerrada ? "Semana cerrada: ya vendiste tus " + tokTxt(Math.round(tope / 3))
-      : "Vendiste " + drpValor(ya).replace(/ tokens?$/, "") + " de " + tokTxt(Math.round(tope / 3))) + "</b>" +
-    "<small>esta semana · se renueva el lunes" + (g ? " · tienes " + g + "/3 de token guardado" : "") + "</small>" +
-    '<span class="ds-barra" aria-hidden="true"><i style="width:' + pct + '%"></i></span></div>';
-}
 // ---- La mochila clara y compacta (Edgar, 9/12): cada pila de cartas iguales ocupa un espacio. Empieza con 10; +2 en cada
 // nivel de estrellas y +4 con cada «Mochila más grande» de la expendedora (hasta 3). Si se llena, lo que suelten las mesas
 // se pierde. Arriba: cuántos espacios usa y el bolso de objetos (empieza con 1 espacio; se compran hasta 3). Abajo, la
@@ -371,20 +363,14 @@ function drpRanurasMas(inf) {
   }
   return h;
 }
-function drpLeyendaHtml(inf) {
-  if (inf.espacios == null) return "";
-  var m = inf.m, t = [];
-  if (Number(m.por_nivel) > 0) t.push("+" + m.por_nivel + " por nivel de estrellas");
-  if (Number(m.mejora) > 0) t.push("+" + m.mejora + " con la Mochila más grande (" + (Number(m.mejoras) || 0) + " de " + (Number(m.max_mejoras) || 3) + ")");
-  return t.length ? '<p class="drp-mo-ley"><span class="dl-cand" aria-hidden="true"></span>Más espacios: ' + esc(t.join(" · ")) + "</p>" : "";
-}
 // El dibujo del objeto (el mismo pixel art de la expendedora) o, si no tiene, su ícono
 function drpObjIcono(o) { return typeof vmObjIcono === "function" ? vmObjIcono(o.comodin, o.icono) : esc(o.icono || "✨"); }
 // El bolso: los objetos que hacen efecto (empieza con 1 espacio; los otros 2 se compran en la expendedora)
 function drpObjRanura(o) {
-  var sel = DRP.sel === "obj:" + o.id, dias = o.empieza ? "Luego" : (Number(o.dias) || 1) + " d";
+  // (sin fecha límite, Parte 3: «∞» en vez de los días que le quedan)
+  var sel = DRP.sel === "obj:" + o.id, dias = o.sin_fin ? "∞" : o.empieza ? "Luego" : (Number(o.dias) || 1) + " d";
   return '<button type="button" class="drp-ranura obj' + (o.fuera ? " fuera" : "") + (sel ? " sel" : "") + '" data-dobj="' + esc(o.id) + '" aria-pressed="' + sel + '" aria-label="' +
-    esc(o.nombre + (o.fuera ? ", fuera del bolso" : "") + ", " + (o.empieza ? "empieza después" : shibuS(Number(o.dias) || 1, "día", "días"))) + '">' +
+    esc(o.nombre + (o.fuera ? ", fuera del bolso" : "") + ", " + (o.sin_fin ? "no vence" : o.empieza ? "empieza después" : shibuS(Number(o.dias) || 1, "día", "días"))) + '">' +
     '<span class="dr-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><span class="dr-dias">' + esc(dias) + "</span></button>";
 }
 function drpBolsoHtml() {
@@ -401,7 +387,7 @@ function drpBolsoHtml() {
       : '<span class="drp-ranura obj cerrada" aria-hidden="true"></span>';
   }
   if (fuera.length) h += '<span class="dbo-sep" aria-hidden="true"></span>' + fuera.map(drpObjRanura).join("");
-  var sub = dentro.length > esp ? dentro.length + " objetos en " + shibuS(esp, "espacio", "espacios") + ": los de más se quedan hasta que se acaben"
+  var sub = dentro.length > esp ? dentro.length + " objetos en " + shibuS(esp, "espacio", "espacios") + ": saca uno para que quepan"
     : dentro.length + " de " + esp + " · solo lo de adentro hace efecto";
   return '<div class="drp-bo"><div class="dbo-tit"><b>Bolso</b><span>' + esc(sub) + '</span></div><div class="dbo-fila">' + h + "</div></div>";
 }
@@ -439,8 +425,11 @@ function drpDetalleHtml(g) {
     var oid = DRP.sel.slice(4), o = ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === oid; });
     if (o) {
       return '<div class="drp-det obj" aria-live="polite"><span class="dd-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
-        '<p class="dd-que">' + esc(o.texto || "") + '</p><p class="dd-cuantas">' + (o.fuera ? "Fuera del bolso: no hace efecto, pero sus días siguen contando. " : "") +
-        (o.empieza ? "Empieza después." : Number(o.dias) === 1 ? "Le queda 1 día." : "Le quedan " + (Number(o.dias) || 1) + " días.") + "</p></div>" +
+        '<p class="dd-que">' + esc(o.texto || "") + '</p><p class="dd-cuantas">' +
+        // Sin fecha límite (Parte 3, Edgar 12/12): no vence; afuera espera sin gastarse
+        (o.sin_fin ? (o.fuera ? "Fuera del bolso: no hace efecto; vuelve a funcionar cuando lo pongas. No vence." : "No vence: funciona mientras esté en el bolso.")
+          : (o.fuera ? "Fuera del bolso: no hace efecto, pero sus días siguen contando. " : "") +
+            (o.empieza ? "Empieza después." : Number(o.dias) === 1 ? "Le queda 1 día." : "Le quedan " + (Number(o.dias) || 1) + " días.")) + "</p></div>" +
         (o.movible ? '<span class="drp-acciones"><button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' + (DRP.ocupada ? " disabled" : "") +
           "><b>" + (o.fuera ? "Poner en el bolso" : "Sacar del bolso") + "</b></button></span>" : "") + "</div>";
     }
@@ -470,14 +459,13 @@ function drpMochilaHtml() {
   var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en el botín de las mesas (1 de cada " + drpUnoDe("pagina", 67) + ") y en el Chef pack.",
                 platos: "Cocina una receta de tu libro y el plato aparece aquí.", packs: "Los packs salen en 1 de cada " + drpUnoDe("pack", 20) + " botines y en la expendedora." }[f];
   var grilla = f === "todo" || grupos.length
-    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? drpRanurasMas(inf) : "") + "</div>" + (f === "todo" ? drpLeyendaHtml(inf) : "")
+    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? drpRanurasMas(inf) : "") + "</div>"
     : '<p class="drp-vacio">' + esc(vacio) + "</p>";
   return '<div class="drp-mo-cab">' + drpCapacidadHtml(inf) + drpBolsoHtml() + "</div>" +
     '<div class="drp-filtros" role="group" aria-label="Qué cartas ver">' + DRP_FILTROS.map(function (x) {
       return '<button type="button" data-dfiltro="' + x.id + '" aria-pressed="' + (f === x.id) + '">' + x.txt + " <span>" + cuenta[x.id] + "</span></button>";
     }).join("") + "</div>" +
-    '<div class="drp-mo"><div class="drp-mo-grilla">' + grilla + "</div>" + drpDetalleHtml(gsel) + "</div>" +
-    drpSemanaHtml();
+    '<div class="drp-mo"><div class="drp-mo-grilla">' + grilla + "</div>" + drpDetalleHtml(gsel) + "</div>";
 }
 // El libro: lo que tiene de cada receta (las normales, las premium y, si falta, el neón)
 function drpCuenta() {
@@ -615,7 +603,7 @@ function drpLibroPinta(dir) {
   var bs = libro.querySelectorAll(".db-esq");
   if (bs[0]) bs[0].disabled = v.prev == null; if (bs[1]) bs[1].disabled = v.next == null;
   var marca = libro.querySelector(".db-marca"); if (marca) { if (DRP.libroI < 0) marca.setAttribute("aria-current", "true"); else marca.removeAttribute("aria-current"); }
-  var quieto = !dir || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) || (window.matchMedia && matchMedia("(max-width: 760px)").matches);
+  var quieto = !dir || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) || (window.matchMedia && matchMedia("(max-width: 460px)").matches);
   var izqV = box.querySelector(".db-hoja.izq"), derV = box.querySelector(".db-hoja.der");
   clearTimeout(drpLibroPinta.t);
   if (quieto || !izqV || !derV) { box.innerHTML = h[0] + h[1]; return; }

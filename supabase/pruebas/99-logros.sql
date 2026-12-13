@@ -108,11 +108,34 @@ select prueba.ok(prueba.lg_lleva(:mei, 21) = '[1, 10]'::jsonb and not prueba.lg_
 
 -- ---------------------------------------------------------------- 5) Una sola vez, a la máquina y sin tocar el Top maid ni «Mis ventas»
 select count(*) as n_mei, coalesce(sum(puntos), 0) as pts_mei from public.log_ganados where employee_id = :mei \gset
+-- Parte 3 (Edgar, 12/12): los tokens se reclaman tocando en «Logros»; ya no se pagan solos al ganarlo
 select prueba.ok(:nuevos1 = :n_mei and :pts_mei = (select sum(c.puntos) from public.log_ganados g join public.log_catalogo c on c.id = g.logro_id where g.employee_id = :mei)
-  and public.mis_saldo(:mei) = :saldo0 + :pts_mei
+  and public.mis_saldo(:mei) = :saldo0 and not exists (select 1 from public.mis_puntos where employee_id = :mei and motivo = 'logro')
+  and not exists (select 1 from public.log_ganados where employee_id = :mei and cobrado_at is not null),
+  'al ganar un logro sus tokens quedan por reclamar: todavía no llegan a la máquina');
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
+select public.log_lista(:mei, '7101') as lista_mei \gset
+select (select min(g.id) from public.log_ganados g where g.employee_id = :mei) as g1,
+       (select g.puntos from public.log_ganados g where g.employee_id = :mei order by g.id limit 1) as p1 \gset
+select prueba.ok((:'lista_mei'::jsonb ->> 'por_cobrar')::int = :n_mei and (:'lista_mei'::jsonb ->> 'pendientes')::int = :pts_mei
+  and (:'lista_mei'::jsonb ->> 'puntos')::int = 0
+  and (select count(*) = :n_mei from jsonb_array_elements(:'lista_mei'::jsonb -> 'lista') x where (x ->> 'cobrar')::boolean and x ->> 'id' is not null),
+  'la sección «Logros» dice cuántos hay por reclamar y cuántos tokens, y cada ganado trae su botón «Reclamar»');
+select public.log_reclamar(:mei, '7101', :g1) as r1 \gset
+select prueba.ok((:'r1'::jsonb ->> 'reclamados')::int = 1 and (:'r1'::jsonb ->> 'tokens')::int = :p1 and (:'r1'::jsonb ->> 'saldo')::int = :saldo0 + :p1
+  and public.mis_saldo(:mei) = :saldo0 + :p1
+  and (select count(*) = 1 and sum(delta) = :p1 and min(ref_id) = :g1 from public.mis_puntos where employee_id = :mei and motivo = 'logro'),
+  'al tocar «Reclamar» sus tokens van a la máquina (mis_puntos, motivo «logro», ref = el logro ganado)');
+select prueba.falla(format('select public.log_reclamar(%s, %L, %s)', :mei, '7101', :g1), 'ya está reclamado', 'un logro se reclama una sola vez');
+select prueba.falla(format('select public.log_reclamar(%s, %L, %s)', :nami, '7102', :g1), 'ya está reclamado', 'nadie reclama el logro de otra');
+select public.log_reclamar(:mei, '7101') as r2 \gset
+select prueba.ok((:'r2'::jsonb ->> 'reclamados')::int = :n_mei - 1 and public.mis_saldo(:mei) = :saldo0 + :pts_mei
   and (select count(*) = :n_mei and sum(delta) = :pts_mei from public.mis_puntos where employee_id = :mei and motivo = 'logro')
-  and not exists (select 1 from public.mis_puntos p where p.motivo = 'logro' and not exists (select 1 from public.log_ganados g where g.id = p.ref_id)),
-  'cada logro da sus puntos en la máquina (mis_puntos, motivo «logro», ref = el logro ganado)');
+  and not exists (select 1 from public.mis_puntos p where p.motivo = 'logro' and not exists (select 1 from public.log_ganados g where g.id = p.ref_id))
+  and (public.log_lista(:mei, '7101') ->> 'por_cobrar')::int = 0 and (public.log_lista(:mei, '7101') ->> 'puntos')::int = :pts_mei
+  and (public.log_reclamar(:mei, '7101') ->> 'reclamados')::int = 0,
+  '«Reclamar todo» cobra los que faltan; después no queda nada por reclamar');
+select set_config('request.jwt.claims', '', false) \gset x_
 select prueba.ok(public.log_revisar(:mei) = 0 and (select count(*) from public.log_ganados where employee_id = :mei) = :n_mei
   and public.mis_saldo(:mei) = :saldo0 + :pts_mei,
   'volver a medir no da nada dos veces');

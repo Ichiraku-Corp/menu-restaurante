@@ -27,8 +27,9 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet
 -- Botín con 100 % por punto y tope 100 (cada mesa con puntos suelta un botín) para poder contar; los puntos y la chance de
 -- verdad se prueban en 2 y 2b. La mochila con lugar de sobra: sus espacios se prueban en 12c
 -- Al cocinar nunca se quema (quema 0): lo que se quema se prueba en 17b
-insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb)
-on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}}'::jsonb;
+-- Cada botín que cae trae 1 ítem (cuantos): los 2, 3 o 5 ítems se prueban en 99-arreglos-juego.sql
+insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}}'::jsonb)
+on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}}'::jsonb;
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 update public.pos_kv set value = value - 'comodines' - 'sin_mesas' - 'tienda_por_dia' - 'mejoras' where key = 'misiones';
 -- Un pedido abierto de una maid: un plato de cada sección pedida, a Ref p_precio cada uno (sin mesa: para llevar)
@@ -79,12 +80,12 @@ select prueba.ok((select count(*) from public.drp_items where tipo = 'ingredient
 select prueba.ok((select array_agg(id order by id) from public.com_catalogo where public.com_de_botin(efecto)) = array[32, 36, 37, 38, 39, 40, 41, 42, 43, 44]
   and (select bool_and(nivel = 0 and dias = 3 and public.com_listo(efecto)) from public.com_catalogo where public.com_de_botin(efecto))
   and (select string_agg(nombre || ' ' || puntos, ', ' order by id) from public.com_catalogo where id between 36 and 44)
-      = 'Mazo de dangos 5, Calculabot 6, Cinta de Miso 6, Moño de Dango 5, Mando de Imo 6, Sello Hokage 8, Bento completo 7, Linterna de la tarde 4, Tarjeta de cliente 4',
-  'los 10 objetos de botín (Edgar, 10/12): el Gato de la suerte y 9 nuevos, desde el inicio (nivel 0) y por 3 días');
+      = 'Mazo de dangos 12, Calculabot 14, Cinta de Miso 14, Moño de Dango 12, Mando de Imo 14, Sello Hokage 19, Bento completo 16, Linterna de la tarde 9, Tarjeta de cliente 9',
+  'los 10 objetos de botín (Edgar, 10/12): el Gato de la suerte y 9 nuevos, desde el inicio (nivel 0); ya no vencen y cuestan × 7 ÷ 3 días (Edgar, 13/12)');
 select prueba.ok((select array_agg(id order by id) from public.com_catalogo where efecto like 'drp_%') = array[32, 33, 34, 35]
   and (select bool_and(dias = 3 and nivel is not null) from public.com_catalogo where efecto like 'drp_%')
-  and (select puntos from public.com_catalogo where id = 32) = 7 and (select puntos from public.com_catalogo where id = 35) = 8,
-  'los 4 objetos del bolso en la expendedora: Gato de la suerte (7), Bolsillo extra (5), Olfato de chef (6) y Trébol de packs (8), 3 días cada uno');
+  and (select string_agg(puntos::text, ' ' order by id) from public.com_catalogo where id between 32 and 35) = '16 12 14 19',
+  'los 4 objetos del bolso en la expendedora: Gato de la suerte (16), Bolsillo extra (12), Olfato de chef (14) y Trébol de packs (19); ya no vencen (Edgar, 13/12: × 7 ÷ días)');
 select prueba.ok((select extra and activa and tipo = 'drp_cocina' from public.mis_catalogo where numero = 114)
   and (select not extra and not activa from public.mis_catalogo where numero = 58)
   and (select count(*) from public.mis_catalogo where extra) = 1,
@@ -450,9 +451,9 @@ select public.com_comprar(:luz, '8303', 6) is not null as coletero \gset
 select prueba.falla(format('select public.drp_bolso_mover(%s, %L, %s, true)', :luz, '8303', :'g1'::jsonb ->> 'id'), 'tu bolso está lleno', 'para volver a poner el Gato hay que sacar otro');
 reset role;
 select prueba.ok(:'coletero' and coalesce((public.drp_bolso(:luz, :'hoy') ->> 'suerte')::numeric, 0) = 0
-  and (select fuera and hasta = :'hoy'::date + 2 from public.com_compras where id = (:'g1'::jsonb ->> 'id')::bigint)
+  and (select fuera and hasta = public.com_sin_fin() from public.com_compras where id = (:'g1'::jsonb ->> 'id')::bigint)
   and public.com_ocupados(:luz, :'hoy') = 3,
-  'el Gato afuera ya no hace efecto, pero sigue contando sus días; su lugar lo ocupó el Coletero');
+  'el Gato afuera ya no hace efecto y espera sin vencer (Parte 3, Edgar 12/12); su lugar lo ocupó el Coletero');
 
 -- 12c) La mochila tiene espacios (Edgar, 9/12): 10 al empezar (las cartas iguales van juntas), +2 por nivel y +4 por cada
 --      «Mochila más grande» (30, 60 y 100 puntos, hasta 3). Lo que suelta una mesa y no cabe se pierde (el aviso lo dice);
@@ -602,7 +603,7 @@ select public.gestion_drops_precios('{"vende": {"comun": 2}, "cuesta": {"raro": 
 reset role;
 select prueba.ok((select tercios from public.drp_items where id = 'fideos') = 2 and (select tercios from public.drp_items where id = 'nori') = 2
   and (select precio from public.drp_items where id = 'chashu') = 9 and (select precio from public.drp_items where id = 'pack-tokio') = 8
-  and (select precio from public.drp_items where id = 'pack-dessert') = 7 and (select tercios from public.drp_items where id = 'caldo') = 3
+  and (select precio from public.drp_items where id = 'pack-dessert') = 15 and (select tercios from public.drp_items where id = 'caldo') = 3
   and (:'gp'::jsonb -> 'vende' ->> 'comun')::int = 2 and (:'gp'::jsonb -> 'packs' -> 0 ->> 'precio')::int = 8
   and (:'gd'::jsonb -> 'precios' -> 'vende' ->> 'leg')::int = 45,
   'Gestión cambia los precios por rareza y el de cada pack (lo demás queda igual) y los ve en el resumen');

@@ -79,13 +79,13 @@ set role authenticated;
 select public.com_comprar(:mei, '8101', 2) as r1 \gset
 select public.com_comprar(:mei, '8101', 6) as r2 \gset
 reset role;
-select prueba.ok(public.mis_saldo(:mei) = :s0 - 3 - 6 and (:'r2'::jsonb ->> 'puntos')::int = :s0 - 9
-  and (select desde = :'hoy' and hasta = :'hoy'::date + 2 from public.com_compras where id = (:'r2'::jsonb ->> 'id')::bigint),
-  'comprar descuenta sus puntos (Taza 3 + Lazo 6) y el Lazo vale 3 días');
+select prueba.ok(public.mis_saldo(:mei) = :s0 - 21 - 14 and (:'r2'::jsonb ->> 'puntos')::int = :s0 - 35
+  and (select desde = :'hoy' and hasta = public.com_sin_fin() from public.com_compras where id = (:'r2'::jsonb ->> 'id')::bigint),
+  'comprar descuenta sus puntos (Taza 21 + Lazo 14, Edgar 13/12: × 7 ÷ días) y el Lazo ya no vence (Parte 3: funciona mientras esté en el bolso)');
 select pg_temp.pedido(:mei, pg_temp.a_las(:'hoy', 12), array['Dorayaki']);
 select public.mis_revisar(:mei, :'hoy');
 select prueba.ok((select puntos = 1 and extra = 2 from public.mis_logros where employee_id = :mei and fecha = :'hoy' and nivel = 1)
-  and public.mis_saldo(:mei) = :s0 - 9 + 3
+  and public.mis_saldo(:mei) = :s0 - 35 + 3
   and (select sum(delta) = 2 from public.mis_puntos where employee_id = :mei and motivo = 'comodin'),
   'con la Taza (×2) y el Lazo (+1), la misión fácil de 1 punto da 3: 1 de la misión y 2 de los comodines');
 select prueba.ok((select puntos from public.mis_ranking_filas(:'hoy') where employee_id = :mei) = 1, 'el Top maid cuenta solo el punto de la misión');
@@ -145,9 +145,11 @@ select public.com_comprar(:sol, '8105', 5) as raba \gset
 reset role;
 select prueba.ok((public.com_efecto(:sol, :'hoy', 3) ->> 'mult')::int = least(3, 2 * case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end)
   and (public.com_efecto(:sol, :'hoy', 1) ->> 'mult')::int = case when extract(isodow from :'hoy'::date) >= 6 then 2 else 1 end
-  and (select extract(isodow from desde) in (6, 7) and extract(isodow from hasta) = 7 from public.com_compras where id = (:'raba'::jsonb ->> 'id')::bigint)
-  and (public.com_efecto(:sol, (select desde from public.com_compras where id = (:'raba'::jsonb ->> 'id')::bigint), 1) ->> 'mult')::int = 2,
-  'el Delantal duplica solo la difícil; el Abanico vale el sábado y el domingo (este o el que viene)');
+  and (select desde = :'hoy' and hasta = public.com_sin_fin() from public.com_compras where id = (:'raba'::jsonb ->> 'id')::bigint)
+  and (public.com_efecto(:sol, :'hoy'::date + ((6 - extract(isodow from :'hoy'::date)::int + 7) % 7), 1) ->> 'mult')::int = 2
+  and (public.com_efecto(:sol, :'hoy'::date + ((6 - extract(isodow from :'hoy'::date)::int + 7) % 7) + 7, 1) ->> 'mult')::int = 2
+  and (public.com_efecto(:sol, :'hoy'::date + ((8 - extract(isodow from :'hoy'::date)::int) % 7), 1) ->> 'mult')::int = 1,
+  'el Delantal duplica solo la difícil; el Abanico ya no vence: duplica cada sábado y domingo (este y los que siguen), no el lunes');
 
 -- 6) Pergaminos: misiones propias que suman a las del día
 set role authenticated;
@@ -248,8 +250,8 @@ select prueba.ok(jsonb_array_length(:'je'::jsonb -> 'casillas') = 9 and (select 
   'con el Trébol la rueda tiene 9 casillas y 3 premios (1 de cada 3); los juegos muestran sus puntos, sin fichas ni tope');
 select prueba.falla(format('select public.com_comprar(%s, %L, 18)', :luz, '8103'), 'no está en la máquina', 'el Pase de arcade ya no se vende: sin tope no sirve');
 select prueba.ok(exists (select 1 from public.com_activas(:luz, :'hoy'::date + 2) x where x.efecto = 'trebol')
-  and not exists (select 1 from public.com_activas(:luz, :'hoy'::date + 3) x where x.efecto = 'trebol'),
-  'el Trébol dura 3 días (Edgar, 25/11: hoy, mañana y pasado)');
+  and exists (select 1 from public.com_activas(:luz, :'hoy'::date + 30) x where x.efecto = 'trebol'),
+  'el Trébol ya no vence (Parte 3, Edgar 12/12): sigue activo pasado mañana y dentro de un mes');
 set role authenticated;
 select public.com_comprar(:luz, '8103', 19);
 reset role;

@@ -40,8 +40,15 @@ const FALSO_MIS=`(function(){ var R=window.__R,S=window.__S;
     estrellas:M.estrellas,regalo:false,canjes_hoy:M.canjes.filter(function(c){return c.emp===e.id;}).length,canjes_dia:2,premium_nivel:2,mejoras:M.mejoras,comodines:M.comodines,
     ranking:[{puesto:1,nombre:'Sakura',puntos:34,yo:false,estrellas:12,corona:M.coronaSakura,logros:12},{puesto:2,nombre:e.name,puntos:20,yo:true,estrellas:7,logros:3},{puesto:3,nombre:'Hana',puntos:18,yo:false,estrellas:3,logros:5},{puesto:4,nombre:'Yumi',puntos:9,yo:false,estrellas:1,logros:2}],
     premios_top:[10,6,3],campeona:{mes:'2026-10-01',nombre:'Sakura'},top_premio:M.top&&M.topVisto.indexOf(M.top.id)<0?M.top:null,
-    logros:M.logros?{ganados:M.logros.ganados,total:M.logros.total,puntos:M.logros.puntos,nuevos:M.logros.nuevos.filter(function(x){return M.logrosVistos.indexOf(x.id)<0;})}:null}; };
-  R.log_lista=function(a){ quien(a); M.logrosPedidos++; return {ganados:M.logros.ganados,total:M.logros.total,puntos:M.logros.puntos,grupo:'meseras',lista:M.logrosLista}; };
+    logros:M.logros?{ganados:M.logros.ganados,total:M.logros.total,puntos:M.logros.puntos,por_cobrar:M.logros.por_cobrar||0,nuevos:M.logros.nuevos.filter(function(x){return M.logrosVistos.indexOf(x.id)<0;})}:null}; };
+  R.log_lista=function(a){ quien(a); M.logrosPedidos++; var pc=M.logrosLista.filter(function(x){return x.cobrar;});
+    return {ganados:M.logros.ganados,total:M.logros.total,puntos:M.logros.puntos,grupo:'meseras',por_cobrar:pc.length,pendientes:pc.reduce(function(t,x){return t+x.puntos;},0),lista:M.logrosLista}; };
+  // Parte 3 (Edgar, 12/12): los tokens de un logro se reclaman tocando «Reclamar» (o «Reclamar todo»)
+  R.log_reclamar=function(a){ var e=quien(a), l=M.logrosLista.filter(function(x){return x.cobrar&&(a.p_id==null||x.id===a.p_id);});
+    if(a.p_id!=null&&!l.length) throw {message:'Ese logro ya está reclamado'};
+    var t=0; l.forEach(function(x){x.cobrar=false;t+=x.puntos;}); M.puntos[e.id]=(M.puntos[e.id]||0)+t; M.logros.puntos+=t;
+    M.logros.por_cobrar=M.logrosLista.filter(function(x){return x.cobrar;}).length; M.reclamos=(M.reclamos||[]).concat([a.p_id==null?'todos':a.p_id]);
+    return {reclamados:l.length,tokens:t,saldo:M.puntos[e.id]}; };
   R.log_visto=function(a){ quien(a); M.logrosVistos=M.logrosVistos.concat(a.p_ids); return null; };
   R.mis_top_visto=function(a){ quien(a); M.topVisto.push(a.p_id); return null; };
   // Comodines: comprar (se descuenta y queda activo), elegir el Mapa y marcar los avisos vistos
@@ -297,7 +304,7 @@ ok(/Hoy te salieron estos 3 objetos; mañana salen otros\. En tu bolso caben 3 y
   "Shibu explica los objetos del día y las reglas del bolso");
 await p.click('#vmSlots .vm-slot[data-i="6"]');await p.waitForTimeout(250);
 ok(/C1 · TAZA DE SHIBU · 3 TOKENS/.test(await p.textContent("#vmMsg"))&&await p.isEnabled("#vmComprar")&&await p.isHidden("#vmElige"),"al elegir la Taza la pantalla dice su precio y el botón se prende");
-ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&/Vale hoy\./.test(await p.textContent("#vmInfo"))
+ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&/No vence: funciona mientras esté en tu bolso\./.test(await p.textContent("#vmInfo"))
   &&/MANTÉN\s*para comprar/.test(await p.textContent("#vmPop"))&&await p.isVisible("#vmInfo"),
   "al tocar la carta, su globo explica qué hace y cuánto dura, con el botón MANTÉN para comprarla");
 ok(await p.evaluate(()=>{const c=document.querySelector('#vmSlots .vm-slot[data-i="6"]'),x=c.querySelector(".cc-texto");return c.classList.contains("carta-c")&&!!c.querySelector(".cc-arte")&&(!x||!x.offsetHeight);}),

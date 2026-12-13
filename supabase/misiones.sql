@@ -318,16 +318,18 @@ alter table public.com_avisos enable row level security;
 -- La lista de Edgar con lo que decidió el 25/11 (nivel null = no va). Gestión puede cambiar nivel, puntos y días.
 -- Al volver a aplicar este archivo, el nombre, el texto y el ícono de cada carta se ponen al día con los aprobados
 -- (auditoría 25/11, s9: quedaban nombres viejos en las bases que ya tenían el catálogo); nivel, puntos y días no se tocan.
+-- (Parte 3, Edgar 13/12: lo del bolso ya no vence, así que cuesta «precio × 7 ÷ días»; la Taza queda a 21. En una base que ya
+-- existe, los precios los pone datos-parte3.sql: esta lista solo actualiza nombre, texto e ícono.)
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
   (1,  'Diadema dorada', 'Duplica los tokens de tus misiones', '👑', 'x2_todo', 3, 20, 7, 11),
-  (2,  'Taza de Shibu', 'Duplica los tokens de tus misiones de hoy', '☕', 'x2_hoy', 0, 3, 1, 12),
+  (2,  'Taza de Shibu', 'Duplica los tokens de tus misiones de hoy', '☕', 'x2_hoy', 0, 21, 1, 12),
   (3,  'Campana de cocina', 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro objeto que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
-  (4,  'Delantal estrella', 'Duplica los tokens de tu misión difícil', '⭐', 'x2_dificil', 1, 8, 5, 14),
-  (5,  'Abanico de fin de semana', 'Duplica los tokens de tus misiones el sábado y el domingo (ocupa su espacio del bolso desde que lo compras)', '🎐', 'x2_finde', 2, 8, null, 15),
-  (6,  'Coletero rosa', '+1 token por cada misión que cumplas', '🎀', 'mas1_mision', 0, 6, 3, 16),
-  (31, 'Reloj de la hora feliz', 'De 3 a 5 p. m., cada mesa tuya de Ref 25 o más que se cobre en esa hora te da +1 token (máximo 3 al día)', '🕒', 'hora_feliz', 0, 5, 3, 17),
-  (7,  'Libreta de pedidos', 'Una misión fácil más cada día (1 token)', '🗒️', 'extra_facil', 1, 2, 3, 21),
-  (8,  'Cuaderno de retos', 'Una misión difícil más cada día (3 tokens)', '📓', 'extra_dificil', 2, 7, 3, 22),
+  (4,  'Delantal estrella', 'Duplica los tokens de tu misión difícil', '⭐', 'x2_dificil', 1, 11, 5, 14),
+  (5,  'Abanico de fin de semana', 'Duplica los tokens de tus misiones el sábado y el domingo (ocupa su espacio del bolso desde que lo compras)', '🎐', 'x2_finde', 2, 16, null, 15),
+  (6,  'Coletero rosa', '+1 token por cada misión que cumplas', '🎀', 'mas1_mision', 0, 14, 3, 16),
+  (31, 'Reloj de la hora feliz', 'De 3 a 5 p. m., cada mesa tuya de Ref 25 o más que se cobre en esa hora te da +1 token (máximo 3 al día)', '🕒', 'hora_feliz', 0, 12, 3, 17),
+  (7,  'Libreta de pedidos', 'Una misión fácil más cada día (1 token)', '🗒️', 'extra_facil', 1, 5, 3, 21),
+  (8,  'Cuaderno de retos', 'Una misión difícil más cada día (3 tokens)', '📓', 'extra_dificil', 2, 16, 3, 22),
   (9,  'Agenda de mañana', 'Mañana tienes dos misiones medias más (2 tokens cada una)', '📒', 'doble_media', 1, 3, null, 23),
   (10, 'Galleta de la fortuna', 'Te da una misión extra hoy, con premio sorpresa de 1 a 5 tokens', '🥠', 'sorpresa', 0, 3, null, 24),
   (11, 'Comandera nueva', 'Cambia una misión de hoy por otra del mismo nivel', '🧾', 'cambio', 0, 2, null, 31),
@@ -336,7 +338,7 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
   (14, 'Paraguas', 'Si un día no cumples ninguna misión, igual ganas 1 token', '☂️', 'paraguas', null, 4, 5, 34),
   (15, 'Segunda oportunidad', 'La misión que quedó a menos del 20 % de la meta al cerrar la caja cuenta como cumplida', '🔁', 'segunda', null, 6, null, 35),
   (16, 'Monedero de fichas', 'Te da 3 fichas para jugar', '👛', 'fichas3', 0, 3, null, 41),
-  (17, 'Funda con trébol', 'La ruleta gana 1 de cada 3 veces (normal: 1 de cada 5)', '🍀', 'trebol', 1, 7, 3, 42),
+  (17, 'Funda con trébol', 'La ruleta gana 1 de cada 3 veces (normal: 1 de cada 5)', '🍀', 'trebol', 1, 16, 3, 42),
   (18, 'Pase de arcade', 'Hoy puedes ganar hasta 5 tokens jugando, en vez de 3', '🎟️', 'tope5', 3, 2, 1, 43),
   (19, 'Omamori de la suerte', 'Si pierdes tu próxima jugada, te devuelve el token', '🧿', 'ficha_dorada', 0, 1, null, 44),
   (20, 'Espejito de bolsillo', 'En tu próxima mano de blackjack ves la carta tapada del crupier', '🪞', 'carta', 1, 2, null, 45),
@@ -1475,9 +1477,17 @@ end $$;
 -- compran en la expendedora hasta «activos_max» (3): ver com_espacios_de. Ocupan espacio los objetos que duran (puntos dobles, misiones extra, juegos, equipo y
 -- los 4 de drops); los de un solo uso (Campana, Comandera, Carta del menú, Galleta y parecidos) se usan como antes, sin
 -- ocupar. Solo lo que está en el bolso hace efecto: lo que la maid saca (fuera) sigue contando sus días.
+-- Los de botín por mesa (bt_*) también van en el bolso desde la Parte 3 (Edgar, 12/12): ya no vencen, así que ocupan su espacio
 create or replace function public.com_ocupa(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto in ('x2_todo', 'x2_hoy', 'x2_dificil', 'x2_finde', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil',
-                      'trebol', 'bandera', 'duelo', 'tope5', 'paraguas', 'te', 'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol') $$;
+                      'trebol', 'bandera', 'duelo', 'tope5', 'paraguas', 'te', 'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol',
+                      'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento', 'bt_linterna', 'bt_cliente') $$;
+-- Sin fecha límite (Parte 3, Edgar 12/12): lo que va en el bolso funciona mientras esté adentro y lo que espera a usarse
+-- (Campana, Omamori, Espejito, Tarjeta de sellos) se queda hasta usarlo. Se guarda este día como «hasta» (las cuentas de
+-- días siguen funcionando) y la tablet dice «No vence».
+create or replace function public.com_sin_fin() returns date language sql immutable set search_path = public as $$ select date '2099-12-31' $$;
+create or replace function public.com_no_vence(p_efecto text) returns boolean language sql immutable set search_path = public as $$
+  select (public.com_ocupa(p_efecto) and p_efecto not in ('bandera', 'duelo')) or p_efecto in ('x3_proxima', 'ficha_dorada', 'carta', 'cupon') $$;
 -- Los que se pueden sacar y volver a poner (la Foto de equipo y el Control de consola duran solo ese día y son de todas)
 create or replace function public.com_movible(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select public.com_ocupa(p_efecto) and p_efecto not in ('bandera', 'duelo') $$;
@@ -1728,6 +1738,7 @@ language sql stable security definer set search_path = public as $$
     'vitrina', coalesce((public.com_reglas() ->> 'vitrina')::int, 3),
     'activos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'comodin', c.comodin_id, 'nombre', k.nombre, 'icono', k.icono, 'efecto', c.efecto,
                     'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > p_fecha, 'dias', c.hasta - greatest(c.desde, p_fecha) + 1,
+                    'sin_fin', c.hasta >= public.com_sin_fin(),
                     'ocupa', public.com_ocupa(c.efecto), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto),
                     'con', case when c.efecto = 'duelo' then public.pos_emp_name((c.datos ->> 'rival')::bigint) end)
                   order by c.desde, c.hasta, c.id)
@@ -1994,7 +2005,7 @@ begin
   if b = 'semana' then raise exception 'Ya compraste % cartas esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Esta carta es una por semana: vuelve el lunes'; end if;
   if b = 'activo' then raise exception 'Ya tienes esta carta activa'; end if;
-  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un objeto o espera a que se acabe uno', public.com_espacios_de(p_emp); end if;
+  if b = 'activos' then raise exception 'Tu bolso está lleno (% espacios): saca un objeto para hacerle lugar', public.com_espacios_de(p_emp); end if;
   if b = 'tarde' then raise exception 'El Control de consola se compra hasta las %: vuelve mañana',
     (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
   if b = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la compró'; end if;
@@ -2020,13 +2031,10 @@ begin
     if exists (select 1 from public.mis_logros l where l.employee_id = p_emp and l.fecha = f and l.nivel = nv) then raise exception 'Esa misión ya la cumpliste'; end if;
     dat := jsonb_build_object('nivel', nv);
   end if;
-  -- Cuándo vale
-  if k.efecto in ('x2_todo', 'x2_dificil', 'mas1_mision', 'hora_feliz', 'extra_facil', 'extra_dificil', 'cupon', 'trebol',
-                  'drp_suerte', 'drp_bolsillo', 'drp_olfato', 'drp_trebol') then v_hasta := f + coalesce(k.dias, 1) - 1;
-  elsif k.efecto in ('x3_proxima', 'ficha_dorada', 'carta') then v_hasta := f + 6;
-  elsif k.efecto = 'x2_finde' then
-    v_desde := case when dow >= 6 then f else f + (6 - dow) end;
-    v_hasta := case when dow = 7 then f else v_desde + 1 end;
+  -- Cuándo vale. Sin fecha límite (Parte 3, Edgar 12/12): lo del bolso y lo que espera a usarse no vence (com_no_vence); el
+  -- Abanico duplica cada sábado y domingo mientras esté en el bolso. La Foto de equipo y el Control de consola siguen siendo
+  -- de ese día, la Agenda y la Carta del menú de mañana, y la Batería cubre su semana.
+  if public.com_no_vence(k.efecto) then v_hasta := public.com_sin_fin();
   elsif k.efecto in ('doble_media', 'mapa') then v_desde := f + 1; v_hasta := f + 1;
   elsif k.efecto = 'reloj' then v_desde := f - 1; v_hasta := f + 6;
   elsif k.efecto in ('regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
@@ -2060,9 +2068,11 @@ begin
   elsif k.efecto in ('doble_media', 'mapa') then
     msg := 'Vale para mañana';
   elsif k.efecto = 'x2_finde' then
-    msg := case when v_desde = f then 'Vale este fin de semana' else 'Vale el sábado y el domingo' end;
+    msg := 'No vence: duplica tus misiones cada sábado y domingo mientras esté en tu bolso';
   elsif k.efecto = 'bandera' then
     msg := 'Si hoy el local pasa la meta por 10 %, todas ganan +1';
+  elsif v_hasta = public.com_sin_fin() then
+    msg := case when public.com_ocupa(k.efecto) then 'No vence: funciona mientras esté en tu bolso' else 'No vence: se queda hasta que lo uses' end;
   else
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;
@@ -2536,7 +2546,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_params_dia(jsonb, date), public.mis_texto_dia(text, jsonb, date),
   public.mis_dias_trabajados(bigint, date), public.mis_mejoras_dias(), public.mis_mejora_ok(bigint, date, text, int),
   public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb),
-  public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_movible(text), public.com_espacios(int), public.com_espacios_de(bigint),
+  public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_sin_fin(), public.com_no_vence(text), public.com_movible(text), public.com_espacios(int), public.com_espacios_de(bigint),
   public.tienda_hoy(date), public.com_desbloqueo_activo(), public.com_libre(bigint, int), public.com_fila_desbloqueo(bigint),
   public.com_falta(bigint, int), public.com_proximos(bigint), public.com_desbloquear(bigint, text, boolean)
   from anon, public, authenticated;

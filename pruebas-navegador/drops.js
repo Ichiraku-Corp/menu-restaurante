@@ -107,8 +107,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
         cocinadas: D.cocinadas.filter(function (x) { return x === r[0]; }).length, quemadas: D.quemadas.filter(function (x) { return x === r[0]; }).length,
         ingredientes: r[3].map(function (x) { return { item: x[0], n: x[1], nombre: (I[x[0]] || [])[1] || NOM[x[0]] || x[0], insumos: INS[x[0]] || 'Insumos de ' + x[0] }; }) }; }),
       bolso: { espacios: D.bolsoEsp, ocupados: 2, max: 3, precio: precioBolso(), objetos: [
-        { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Cada mesa tuya suma +7 % de botín, y al cocinar se te quema 10 % menos', efecto: 'drp_suerte', dias: 2, empieza: false, fuera: false, movible: true },
-        { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', texto: 'Packs: 1 de cada 15 botines en vez de 1 de cada 20', efecto: 'drp_trebol', dias: 1, empieza: false, fuera: false, movible: true }] },
+        { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', texto: 'Cada mesa tuya suma +7 % de botín, y al cocinar se te quema 10 % menos', efecto: 'drp_suerte', dias: 27778, sin_fin: true, empieza: false, fuera: false, movible: true },
+        { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', texto: 'Packs: 1 de cada 15 botines en vez de 1 de cada 20', efecto: 'drp_trebol', dias: 27778, sin_fin: true, empieza: false, fuera: false, movible: true }] },
       expendedora: {
         ingredientes: [{ slot: 1, ref: 'empanizado', precio: 1, nombre: 'Empanizado', tipo: 'ingrediente', rareza: 'comun', zona: 'edo', icono: 'empanizado', tercios: 1, comprado: false },
                        { slot: 2, ref: 'cerdo', precio: 2, nombre: 'Cerdo', tipo: 'ingrediente', rareza: 'poco', zona: 'tokio', icono: 'cerdo', tercios: 3, comprado: false },
@@ -229,6 +229,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       filtros: [...document.querySelectorAll("#perfilBody [data-dfiltro]")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | "),
       det: (document.querySelector("#perfilBody .drp-det") || {}).textContent || "",
       semana: (document.querySelector("#perfilBody .drp-semana") || {}).textContent || "",
+      extras: /Más espacios|Vendiste|se renueva el lunes/.test(document.getElementById("perfilBody").textContent),
+      ancho: llenas.length ? Math.round(llenas[0].getBoundingClientRect().width) : 0,
+      dibujo: (() => { const r = llenas.find((x) => x.querySelector("img.dc-px")); if (!r) return 0;
+        return Math.round(r.querySelector("img.dc-px").getBoundingClientRect().width / r.clientWidth * 100); })(),   // (dentro del borde)
       sale: [...document.querySelectorAll("#perfilBody .drp-ranura, #perfilBody .drp-det, #perfilBody .drp-cap, #perfilBody .drp-bo")].some((x) => {
         const r = x.getBoundingClientRect(); return r.left < pr.left - 1 || r.right > pr.right + 1; }) };
   });
@@ -242,9 +246,17 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
     "los filtros con cuántas hay (" + m1.filtros + ")");
   ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
-  ok(/Vendiste 2 de 15 tokens/.test(m1.semana), "la venta de la semana: «Vendiste 2 de 15 tokens» (" + m1.semana.trim() + ")");
+  // (Edgar, 13/12: la mochila sin la leyenda de «Más espacios» ni la venta de la semana, que se ve al vender; los dibujos más grandes)
+  ok(!m1.semana && !m1.extras, "la mochila ya no muestra «Más espacios» ni «Vendiste … de 15 tokens»");
+  ok(m1.ancho >= 84 && m1.dibujo >= 78, "los espacios de la mochila son grandes y el dibujo ocupa casi todo (" + m1.ancho + " px, dibujo " + m1.dibujo + " %)");
   ok(!m1.sale, "nada de la mochila se sale del panel");
   await foto(p, "01-mochila");
+  // Sin fecha límite (Parte 3, Edgar 12/12): lo del bolso dice «∞» y, al tocarlo, que no vence
+  await p.click('#perfilBody .drp-ranura.obj[data-dobj="901"]'); await p.waitForTimeout(200);
+  const nv = await p.evaluate(() => ({ marca: [...document.querySelectorAll("#perfilBody .drp-ranura.obj .dr-dias")].map((x) => x.textContent).join(","),
+    det: (document.querySelector("#perfilBody .drp-det .dd-cuantas") || {}).textContent || "" }));
+  ok(nv.marca === "∞,∞" && /No vence: funciona mientras esté en el bolso/.test(nv.det), "lo del bolso no vence: «∞» en su espacio y «No vence» al tocarlo (" + JSON.stringify(nv) + ")");
+  await foto(p, "01b-bolso-no-vence");
   // Los ingredientes en pixel art (Edgar, 9/12): cada espacio lleva su dibujo propio de 32 × 32, sin suavizar
   const ingPx = await p.evaluate(() => [...document.querySelectorAll("#perfilBody .drp-ranura.t-ingrediente")].map((c) => {
     const im = c.querySelector("img.dc-px"), r = im && im.getBoundingClientRect();
@@ -597,6 +609,36 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     await foto(p, "10-lista");
   }
   ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));
+
+  // ---- La tablet de pie (Parte 3, Edgar 12/12: «el libro ya no se divide al girar la pantalla»): sigue abierto, las dos
+  // páginas lado a lado y sin salirse de la pantalla
+  const tp = await abrir(601, 962);
+  await perfil(tp); await seccion(tp, "libro");
+  const pie = await tp.evaluate(() => {
+    const hs = [...document.querySelectorAll("#perfilBody .db-abierto > .db-hoja")].map((x) => x.getBoundingClientRect()), l = document.querySelector("#perfilBody .db-libro").getBoundingClientRect();
+    return { lado: hs.length === 2 && Math.abs(hs[0].top - hs[1].top) < 2 && hs[1].left > hs[0].right - 2, dentro: l.left >= 0 && l.right <= window.innerWidth, ancho: Math.round(l.width),
+             sale: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  ok(pie.lado && pie.dentro && !pie.sale && pie.ancho >= 540, "con la tablet de pie el libro sigue abierto: dos páginas lado a lado, sin salirse (" + JSON.stringify(pie) + ")");
+  await foto(tp, "13-tablet-de-pie-libro");
+  await tp.click('#perfilBody .db-esq[data-dlibro="next"]'); await tp.waitForTimeout(150);
+  ok(await tp.evaluate(() => !!document.querySelector("#perfilBody .db-vuelta")), "y la hoja se da vuelta como en horizontal");
+  ok(tp.err.length === 0, "con la tablet de pie, sin errores de JavaScript" + (tp.err.length ? ": " + tp.err.join(" | ") : ""));
+
+  // ---- La Fire acostada (962 × 601): la mochila con los dibujos más grandes cabe a lo ancho y sin la venta de la semana
+  const fa = await abrir(962, 601);
+  await perfil(fa); await seccion(fa, "mochila");
+  const mf = await fa.evaluate(() => {
+    const rs = [...document.querySelectorAll("#perfilBody .drp-ranuras > .drp-ranura[data-dclave]")], g = document.querySelector("#perfilBody .drp-ranuras");
+    const cols = getComputedStyle(g).gridTemplateColumns.split(" ").length;
+    return { ancho: rs.length ? Math.round(rs[0].getBoundingClientRect().width) : 0, cols: cols, sale: document.documentElement.scrollWidth > window.innerWidth + 1,
+      extras: /Más espacios|Vendiste/.test(document.getElementById("perfilBody").textContent) };
+  });
+  ok(mf.ancho >= 66 && !mf.sale && !mf.extras, "en la Fire acostada los espacios son más grandes y nada se sale (" + mf.ancho + " px, " + mf.cols + " columnas)");
+  await foto(fa, "01c-fire-mochila");
+  await fa.click('#perfilBody .drp-ranuras > .drp-ranura[data-dclave]'); await fa.waitForTimeout(250);
+  await foto(fa, "01d-fire-mochila-carta");
+  ok(fa.err.length === 0, "en la Fire acostada, sin errores de JavaScript" + (fa.err.length ? ": " + fa.err.join(" | ") : ""));
 
   // ---- El teléfono de pie: la mochila y la expendedora caben
   const t = await abrir(390, 844);

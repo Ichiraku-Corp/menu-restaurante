@@ -176,6 +176,45 @@ const desc = (x) => JSON.stringify(x);
       await p.context().close();
     }
 
+    // ---------------------------------------------------------------- l7: los tokens se reclaman tocando (Parte 3, Edgar 12/12)
+    {
+      const p = await abrir(1280, 800);
+      await p.evaluate(() => { const M = window.__MIS, L = M.logrosLista;
+        L[0].cobrar = true; L[0].id = 501; L[4].cobrar = true; L[4].id = 502; M.logros.por_cobrar = 2; M.logros.puntos = 1; });
+      await p.evaluate(() => shibuPoll(false)); await p.waitForTimeout(500);
+      await perfil(p);
+      ok(await p.evaluate(() => /Logros\s*¡2 por reclamar!/.test(document.querySelector('#perfilLado [data-hub="logros"]').textContent)),
+        "l7: la pestaña avisa los logros por reclamar («¡2 por reclamar!»)");
+      // (Edgar, 13/12) con premios por reclamar, el botón de Logros lleva una estrellita dorada sobre su ícono, y solo ese botón
+      const est0 = await p.evaluate(() => { const b = document.querySelector('#perfilLado [data-hub="logros"]'), s = b.querySelector(".ht-ic .ht-estrella");
+        const r = s && s.getBoundingClientRect(), ic = b.querySelector(".ht-ic .ic").getBoundingClientRect();
+        return { clase: b.classList.contains("premio"), estrella: !!s, cerca: !!r && r.width >= 12 && r.left >= ic.left && r.top <= ic.top + 2 && r.right <= ic.right + 14,
+                 otras: document.querySelectorAll("#perfilLado .ht-estrella").length }; });
+      ok(est0.clase && est0.estrella && est0.cerca && est0.otras === 1, "l7: el botón de Logros lleva la estrellita sobre el ícono (" + desc(est0) + ")");
+      if (process.env.CAPTURAS) { fs.mkdirSync(process.env.CAPTURAS, { recursive: true }); await p.locator("#perfilLado").screenshot({ path: path.join(process.env.CAPTURAS, "logros-estrella.png") }); }
+      await seccion(p, "logros");
+      const r0 = await p.evaluate(() => { const b = document.getElementById("perfilBody");
+        return { banda: (b.querySelector(".lg-reclamar") || {}).innerText || "", botones: [...b.querySelectorAll(".lg-card.por-cobrar .lg-cobrar")].map((x) => x.innerText.replace(/\s+/g, " ").trim()),
+                 saldo: window.__MIS.puntos[1] }; });
+      ok(/2 logros por reclamar/.test(r0.banda) && /\+3 tokens para la máquina/.test(r0.banda) && /Reclamar todo/.test(r0.banda)
+         && r0.botones.join("|") === "Reclamar +1 token|Reclamar +2 tokens", "l7: arriba «2 logros por reclamar · +3 tokens» con «Reclamar todo», y cada ganado sin reclamar su botón (" + desc(r0) + ")");
+      if (process.env.CAPTURAS) { fs.mkdirSync(process.env.CAPTURAS, { recursive: true }); await p.screenshot({ path: path.join(process.env.CAPTURAS, "logros-reclamar.png") }); }
+      await p.click('#perfilBody .lg-cobrar[data-lgcobrar="501"]'); await p.waitForTimeout(700);
+      const r1 = await p.evaluate(() => { const b = document.getElementById("perfilBody");
+        return { reclamos: window.__MIS.reclamos, saldo: window.__MIS.puntos[1], botones: b.querySelectorAll(".lg-cobrar").length, banda: (b.querySelector(".lg-reclamar") || {}).innerText || "",
+                 carnet: SHIBU.est.puntos, aviso: document.getElementById("toast").textContent }; });
+      ok(r1.reclamos.join(",") === "501" && r1.saldo === r0.saldo + 1 && r1.carnet === r1.saldo && r1.botones === 1 && /1 logro por reclamar/.test(r1.banda) && /\+1 token para la máquina/.test(r1.aviso),
+        "l7: al tocar «Reclamar» llega su token a la máquina y se ve; queda 1 por reclamar (" + desc(r1) + ")");
+      await p.click('#perfilBody .lg-reclamar button'); await p.waitForTimeout(700);
+      const r2 = await p.evaluate(() => ({ reclamos: window.__MIS.reclamos, saldo: window.__MIS.puntos[1], quedan: document.querySelectorAll("#perfilBody .lg-cobrar, #perfilBody .lg-reclamar").length,
+        pestana: document.querySelector('#perfilLado [data-hub="logros"]').textContent.replace(/\s+/g, " ").trim(),
+        estrella: document.querySelectorAll("#perfilLado .ht-estrella, #perfilLado .hub-tab.premio").length }));
+      ok(r2.reclamos.join(",") === "501,todos" && r2.saldo === r0.saldo + 3 && r2.quedan === 0 && /3 de 87/.test(r2.pestana) && r2.estrella === 0,
+        "l7: «Reclamar todo» cobra el que faltaba, ya no queda nada por reclamar y se va la estrellita (" + desc(r2) + ")");
+      if (p.err.length) ok(false, "l7: errores de JavaScript: " + p.err.slice(0, 3).join(" | "));
+      await p.context().close();
+    }
+
     // ---------------------------------------------------------------- l6: sin movimiento
     {
       const p = await abrir(390, 844, { reducedMotion: "reduce" });

@@ -98,13 +98,6 @@ button.drp-carta { appearance:none; }
 .drp-filtros button { font:800 14px/1 Poppins, sans-serif; padding:9px 14px; border-radius:999px; border:2.5px solid var(--ink); background:#fff; color:var(--ink); cursor:pointer; }
 .drp-filtros button[aria-pressed="true"] { background:var(--ink); color:#fff; }
 .drp-filtros button span { opacity:.75; margin-left:4px; }
-.drp-semana { display:grid; grid-template-columns:1fr minmax(120px, 1.2fr); gap:6px 16px; align-items:center; margin:18px 0 6px; padding:12px 16px; border:2.5px solid var(--ink);
-  border-radius:16px; background:#fff; box-shadow:3px 4px 0 var(--ink); }
-.drp-semana b { font:900 16px/1.2 Poppins, sans-serif; }
-.drp-semana small { grid-column:1; font:600 12.5px/1.3 Poppins, sans-serif; color:var(--d-muted); }
-.drp-semana .ds-barra { grid-row:1 / span 2; grid-column:2; height:14px; border-radius:999px; border:2px solid var(--ink); background:#F2F2F2; overflow:hidden; }
-.drp-semana .ds-barra i { display:block; height:100%; background:linear-gradient(90deg, var(--oro), #EA5BA6); }
-.drp-semana.cerrada { background:#FFF6DA; }
 .drp-vacio { padding:22px 10px; text-align:center; font:600 14px/1.45 Poppins, sans-serif; color:var(--d-muted); }
 .drp-vacio b { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
 /* ---- Mochila clara y compacta (Edgar, 9/12): arriba los espacios que usa y el bolso; abajo la grilla de espacios (cada pila
@@ -130,7 +123,8 @@ button.drp-carta { appearance:none; }
 .drp-filtros { margin:12px 0 4px; }
 .drp-filtros button { font-size:13px; padding:7px 12px; }
 .drp-mo { display:grid; grid-template-columns:minmax(0, 1fr) 250px; gap:14px; align-items:start; margin-top:8px; }
-.drp-ranuras { display:grid; grid-template-columns:repeat(auto-fill, minmax(70px, 1fr)); gap:9px; padding:8px 2px 4px; }
+/* (Edgar, 13/12: los dibujos más grandes; sin la leyenda de «Más espacios» ni la venta de la semana, que se ve al vender) */
+.drp-ranuras { display:grid; grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:10px; padding:8px 2px 4px; }
 /* un espacio: el dibujo de la carta sobre el fondo de su zona, el borde del color de su rareza y cuántas tiene */
 .drp-ranura { --rc:var(--ink); position:relative; aspect-ratio:1; min-width:0; min-height:0; padding:0; margin:0; display:flex; flex-direction:column; align-items:center;
   justify-content:center; border-radius:12px;
@@ -144,10 +138,10 @@ button.drp-ranura { appearance:none; }
 .drp-ranura.t-receta { background:repeating-linear-gradient(0deg, transparent 0 10px, rgba(27,45,107,.08) 10px 11px), #FFFBEF; }
 .drp-ranura.t-plato { background:radial-gradient(circle at 50% 58%, #FFF4D6 0 44%, transparent 45%), #FBEFE0; }
 .drp-ranura.t-pack { background:#F4F1FA; }
-.drp-ranura img.dc-px { width:70%; height:auto; aspect-ratio:1; flex:none; object-fit:contain; image-rendering:crisp-edges; image-rendering:pixelated; pointer-events:none; }
+.drp-ranura img.dc-px { width:80%; height:auto; aspect-ratio:1; flex:none; object-fit:contain; image-rendering:crisp-edges; image-rendering:pixelated; pointer-events:none; }
 .drp-ranura img.dr-pack { height:86%; width:auto; flex:none; image-rendering:crisp-edges; image-rendering:pixelated; filter:drop-shadow(1px 2px 0 rgba(27,45,107,.3)); pointer-events:none; }
-.drp-ranura > img:not(.dc-px):not(.dr-pack) { width:70%; aspect-ratio:1; object-fit:cover; border-radius:50%; border:2px solid var(--ink); }
-.drp-ranura > svg { width:62%; height:auto; }
+.drp-ranura > img:not(.dc-px):not(.dr-pack) { width:78%; aspect-ratio:1; object-fit:cover; border-radius:50%; border:2px solid var(--ink); }
+.drp-ranura > svg { width:72%; height:auto; }
 /* el neón encendido de noche, el dorado sobre oro y el especial con el borde de colores (lo que hacen se lee al tocarlo) */
 .drp-ranura.a-neon { background:radial-gradient(circle at 50% 45%, #2A2260 0, #14122E 72%); border-color:#2FB2E8;
   box-shadow:0 0 0 1.5px #EA5BA6, 0 0 10px 2px rgba(47,178,232,.8), 2px 3px 0 var(--ink); }
@@ -176,8 +170,6 @@ button.drp-ranura { appearance:none; }
 .drp-ranura.cerrada.mejora { background:repeating-linear-gradient(45deg, #FDEAF3 0 6px, #FADDEB 6px 12px); border-color:#F2B6D2; }
 button.drp-ranura.cerrada.mejora { cursor:pointer; border:2.5px dashed #EA5BA6; }
 button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
-.drp-mo-ley { display:flex; align-items:center; gap:6px; margin:8px 2px 0; font:600 12px/1.35 Poppins, sans-serif; color:var(--d-muted); }
-.drp-mo-ley .dl-cand { flex:none; width:14px; height:14px; border-radius:4px; background:repeating-linear-gradient(45deg, #EEF0F5 0 3px, #D9DCE6 3px 6px); border:1.5px solid #CDD1DE; }
 /* los objetos del bolso: su dibujo y los días que le quedan */
 .drp-ranura.obj { width:56px; height:56px; aspect-ratio:auto; background:#FDE6F1; }
 .drp-ranura.obj .dr-emoji { font-size:26px; line-height:1; }
@@ -218,14 +210,9 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
    botones), así la mochila entera entra sin deslizar */
 @media (max-width: 1180px) {
   .drp-mo { grid-template-columns:minmax(0, 1fr); gap:10px; }
-  .drp-ranuras { grid-template-columns:repeat(auto-fill, minmax(54px, 1fr)); gap:7px; }
+  .drp-ranuras { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:8px; }
   .drp-mo-cab { margin-top:6px; }
   .drp-filtros { margin:10px 0 2px; }
-  .drp-mo-ley { margin-top:6px; }
-  /* la venta de la semana en una sola línea: el texto y la barra */
-  .drp-semana { margin-top:10px; padding:8px 14px; grid-template-columns:auto minmax(120px, 1fr); }
-  .drp-semana small { display:none; }
-  .drp-semana .ds-barra { grid-row:1; }
   .drp-det { position:static; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; justify-items:start; gap:6px 14px; padding:8px 12px; text-align:left; }
   .drp-det > .drp-carta { display:none; }
   .drp-det > .dd-ficha { display:flex; width:62px; cursor:default; }
@@ -245,7 +232,7 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 @media (max-width: 760px) {
   .drp-mo-cab, .drp-mo { grid-template-columns:minmax(0, 1fr); }
   .drp-det { position:static; }
-  .drp-ranuras { grid-template-columns:repeat(auto-fill, minmax(56px, 1fr)); gap:8px; }
+  .drp-ranuras { grid-template-columns:repeat(auto-fill, minmax(64px, 1fr)); gap:8px; }
 }
 
 /* ---- Libro de recetas */
@@ -490,8 +477,6 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 }
 @media (max-width: 620px) {
   .drp-cartas { grid-template-columns:repeat(3, 1fr); gap:12px 9px; }
-  .drp-semana { grid-template-columns:1fr; }
-  .drp-semana .ds-barra { grid-row:auto; grid-column:1; }
   .drp-lista-fila { grid-template-columns:1fr; }
 }
 /* En el pack, solo brilla la carta que sigue (la que se toca) */
@@ -594,9 +579,11 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .db-cara > .db-hoja.der { left:calc(9 * var(--px)); width:calc(69 * var(--px)); top:calc(6 * var(--px)); }
 @keyframes drp-hoja-der { from { transform:rotateY(0); } to { transform:rotateY(-180deg); } }
 @keyframes drp-hoja-izq { from { transform:rotateY(0); } to { transform:rotateY(180deg); } }
-@media (max-width:1180px) { .db-libro { --px:3px; } }
-/* En el teléfono no cabe abierto: una página debajo de la otra, cada una con su hoja dibujada */
-@media (max-width:760px) {
+/* Con la tablet de pie (601 px) el libro sigue abierto (Parte 3, Edgar 12/12: «ya no se divide al girar la pantalla»): se
+   achica un poco si no cabe a 3 px por píxel del dibujo */
+@media (max-width:1180px) { .db-libro { --px:min(3px, calc((100vw - 28px) / 190)); } }
+/* Solo en un teléfono de pie no cabe abierto: una página debajo de la otra, cada una con su hoja dibujada */
+@media (max-width:460px) {
   .db-libro { --px:3px; width:auto; height:auto; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .db-libro::before { display:none; }
   .db-marca, .db-esq { position:static; order:-1; }

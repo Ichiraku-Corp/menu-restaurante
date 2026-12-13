@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-8eViszMcwRpZY36ibGH5vlQ/MGOBBkyIkEjP4DGZ8QM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-rppnM958uJuYlt6R1iJx+1htNWWrLm1rY6hendJu0l4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -1096,7 +1096,7 @@
     n.className = "notice show " + (kind || "err") + (dlg ? " inmodal" : "");
     n.innerHTML = '<span class="nmsg">' + esc(msg) + '</span><button type="button" data-nok>Entendido</button>';
   }
-  function fail(err) { console.error(err); notice("No se pudo: " + (err && err.message || err)); }
+  function fail(err) { console.error(err); notice("No se pudo: " + (esDeRed(err) ? "no hay conexión con el servidor. Revisa el internet y vuelve a intentarlo." : (err && err.message || err))); }
   function num(v) { var n = parseFloat(String(v).replace(",", ".")); return isFinite(n) ? n : 0; }
   var nf2 = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var nf3 = new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 });
@@ -1186,6 +1186,20 @@
   if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY) { show("noconfig", true); return; }
   var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
   function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
+  // Sin conexión por un momento (el wifi que se cae, el teléfono que cambia de red): el pedido no llega a Supabase y el navegador
+  // dice «Failed to fetch». Lo que solo lee se pide de nuevo solo, 2 veces, y lo que ya se veía no se borra (Edgar, 13/12: Inicio
+  // decía «No se pudo cargar · Failed to fetch» al actualizar los montos).
+  function esDeRed(e) { return /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(String((e && (e.message || e)) || "")); }
+  function espera(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function leer(fn, intento) {
+    intento = intento || 0;
+    return q(fn()).catch(function (e) {
+      if (!esDeRed(e) || intento >= 2) throw e;
+      return espera(1500 * (intento + 1)).then(function () { return leer(fn, intento + 1); });
+    });
+  }
+  // Como opt (null si la función todavía no existe), pero sin conexión da undefined: quien la pidió deja lo que ya mostraba
+  function leerOpt(fn) { return leer(fn).catch(function (e) { return esDeRed(e) ? undefined : null; }); }
   // Para las pestañas en archivo propio (gestion-whatsapp.js): misma sesión y mismas ayudas.
   window.GESTION = { sb: sb, q: q, toast: toast, fail: fail, esc: esc, money: money, ready: function () { return mfaOk; }, onReady: [] };
 
@@ -1229,6 +1243,9 @@
   $("logout").addEventListener("click", function () { sb.auth.signOut({ scope: "local" }); });   // solo este equipo (1/12: un «Salir» sacó a la cuenta de todos)
 
   function refresh() {
+    return cargarTodo().catch(function (e) { if (!esDeRed(e)) throw e; return espera(2000).then(cargarTodo); }).then(renderAll).catch(fail);
+  }
+  function cargarTodo() {
     return Promise.all([
       q(sb.from("cost_areas").select("*").order("position")),
       q(sb.from("employees").select("*").order("name")),
@@ -1256,15 +1273,20 @@
       S.attendance = r[11] !== null; S.inventory = r[12] !== null; S.promos = r[13];
       S.pays = r[15] || []; S.paidPer = r[16] || [];
       return Promise.all([loadPeriods(), loadHist(), loadNomina(), loadStations()]);
-    }).then(renderAll).catch(fail);
+    });
   }
   // Consulta opcional: si la tabla aún no existe (falta re-ejecutar gestion.sql) devuelve null.
   function opt(p) { return p.then(function (r) { return r.error ? null : r.data; }, function () { return null; }); }
   // ---------------------------------------------------------------- Inicio: lo del día
   function loadInicio() {
     if (!mfaOk || $("tabs").querySelector('[data-tab="inicio"]').classList.contains("on") === false) return;
-    q(sb.rpc("gestion_inicio")).then(drawInicio).catch(function (e) { $("iniKpis").innerHTML = '<div class="kpi"><span>No se pudo cargar</span><b>—</b><span>' + esc(e.message || "") + "</span></div>"; });
-    opt(sb.rpc("gestion_meta")).then(drawMeta);
+    leer(function () { return sb.rpc("gestion_inicio"); }).then(drawInicio).catch(function (e) {
+      var red = esDeRed(e), f = $("iniFecha");
+      if (red && $("iniKpis").dataset.ok) { f.textContent = (f.dataset.hoy || "Lo de hoy") + " · sin conexión ahora: reintento solo en un minuto."; return; }
+      $("iniKpis").innerHTML = '<div class="kpi"><span>' + (red ? "Sin conexión" : "No se pudo cargar") + "</span><b>—</b><span>" +
+        esc(red ? "Revisa el internet: reintento solo en un minuto." : (e.message || "")) + "</span></div>";
+    });
+    leerOpt(function () { return sb.rpc("gestion_meta"); }).then(function (m) { if (m !== undefined) drawMeta(m); });
     loadKpis(false);
   }
   // ---------------------------------------------------------------- Inicio: indicadores (KPI)
@@ -1277,9 +1299,10 @@
     if (!force && Date.now() - IND.at < 10 * 60000) return;
     IND.at = Date.now();
     var pedido = IND.dias;
-    opt(sb.rpc("gestion_kpis", { p_dias: pedido })).then(function (r) { if (pedido === IND.dias) drawKpis(r); });
-    opt(sb.rpc("gestion_panel", { p_dias: pedido })).then(function (r) { if (pedido === IND.dias) { PN.data = r; drawPanel(); } });
-    if (force !== "dias") opt(sb.rpc("gestion_ventas_hora", { p_weeks: 4 })).then(function (d) { PN.horas = d; drawPanelHoras(); });
+    // (sin conexión: se vuelve a pedir en el próximo minuto y queda lo que se veía)
+    leerOpt(function () { return sb.rpc("gestion_kpis", { p_dias: pedido }); }).then(function (r) { if (r === undefined) { IND.at = 0; return; } if (pedido === IND.dias) drawKpis(r); });
+    leerOpt(function () { return sb.rpc("gestion_panel", { p_dias: pedido }); }).then(function (r) { if (r !== undefined && pedido === IND.dias) { PN.data = r; drawPanel(); } });
+    if (force !== "dias") leerOpt(function () { return sb.rpc("gestion_ventas_hora", { p_weeks: 4 }); }).then(function (d) { if (d !== undefined) { PN.horas = d; drawPanelHoras(); } });
   }
   function syncIndDias() { Array.prototype.forEach.call($("indDias").querySelectorAll("[data-d]"), function (b) { b.classList.toggle("on", Number(b.dataset.d) === IND.dias); }); }
   function fechaCorta(d) { return new Date(String(d) + "T12:00:00").toLocaleDateString("es-VE", { day: "numeric", month: "short" }); }
@@ -1493,7 +1516,9 @@
   function drawInicio(d) {
     var v = num(d.ventas), vp = num(d.ventas_semana_pasada), dif = vp ? (v - vp) / vp * 100 : null, n = num(d.pedidos);
     var dia = new Date(String(d.hoy) + "T12:00:00").toLocaleDateString("es-VE", { weekday: "long" });
-    $("iniFecha").textContent = "Hoy, " + new Date(String(d.hoy) + "T12:00:00").toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" }) + " · se actualiza solo cada minuto.";
+    $("iniFecha").dataset.hoy = "Hoy, " + new Date(String(d.hoy) + "T12:00:00").toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
+    $("iniFecha").textContent = $("iniFecha").dataset.hoy + " · se actualiza solo cada minuto.";
+    $("iniKpis").dataset.ok = "1";
     $("iniKpis").innerHTML =
       '<div class="kpi main"><span>Ventas de hoy</span><b>' + money(v) + "</b><span>" + (dif === null ? "el " + dia + " pasado no hubo ventas" : (dif >= 0 ? "▲ " : "▼ ") + nf2.format(Math.abs(dif)) + " % vs. el " + dia + " pasado (" + money(vp) + ")") + "</span></div>" +
       '<div class="kpi"><span>Pedidos cobrados</span><b>' + n + "</b><span>" + num(d.pedidos_semana_pasada) + " el " + dia + " pasado</span></div>" +

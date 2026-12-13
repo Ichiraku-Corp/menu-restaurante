@@ -389,9 +389,10 @@ function shibuComCuando(x) {
   if (x.efecto === "x3_proxima") return "En tu próxima misión";
   if (x.efecto === "ficha_dorada") return "En tu próxima jugada";
   if (x.efecto === "carta") return "En tu próxima mano de blackjack";
-  if (x.efecto === "cupon") return "En tu próximo premio · " + (x.dias <= 1 ? "vence hoy" : "vale " + x.dias + " días");
+  if (x.efecto === "cupon") return "En tu próximo premio · " + (x.sin_fin ? "no vence" : x.dias <= 1 ? "vence hoy" : "vale " + x.dias + " días");
   if (x.efecto === "duelo") return "Hoy con " + (x.con || "tu compañera") + ": si vendes más, +4";
   if (x.efecto === "mapa") return "Hoy eliges tu misión media";
+  if (x.sin_fin) return x.efecto === "x2_finde" ? "Cada sábado y domingo · no vence" : "No vence";   // (Parte 3, Edgar 12/12)
   return x.dias <= 1 ? "Hoy" : "Quedan " + x.dias + " días";
 }
 function shibuComodinesHoy(e) {
@@ -610,8 +611,11 @@ function shibuHubLado() {
     "</div>" +
     '<nav class="hub-nav" aria-label="Secciones de mi perfil">' + tabs.map(function (t) {
       var on = HUB.tab === t.id;
-      return '<button type="button" class="hub-tab' + (on ? " on" : "") + '" data-hub="' + t.id + '"' + (on ? ' aria-current="page"' : "") + ">" +
-        shibuIc(HUB_IC[t.id]) + '<span class="ht-txt"><b>' + t.txt + "</b><small>" + esc(info[t.id]) + "</small></span></button>";
+      // Logros con tokens por reclamar: una estrellita dorada sobre el ícono (Edgar, 13/12)
+      var premio = t.id === "logros" && e.logros && Number(e.logros.por_cobrar) > 0, ic = shibuIc(HUB_IC[t.id]);
+      if (premio) ic = '<span class="ht-ic">' + ic + '<svg class="ht-estrella" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .8 9.9 6.1 15.2 8 9.9 9.9 8 15.2 6.1 9.9.8 8 6.1 6.1Z"/></svg></span>';
+      return '<button type="button" class="hub-tab' + (on ? " on" : "") + (premio ? " premio" : "") + '" data-hub="' + t.id + '"' + (on ? ' aria-current="page"' : "") + ">" +
+        ic + '<span class="ht-txt"><b>' + t.txt + "</b><small>" + esc(info[t.id]) + "</small></span></button>";
     }).join("") +
       (hayJuegos ? '<button type="button" class="hub-tab jugar" id="perfilJugar">' + shibuIc(HUB_IC.jugar) + '<span class="ht-txt"><b>Jugar</b><small>' +
         "1 token por jugada</small></span></button>" : "") +
