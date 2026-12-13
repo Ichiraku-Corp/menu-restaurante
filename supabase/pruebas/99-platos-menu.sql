@@ -29,7 +29,7 @@ create function pg_temp.carta(p_emp bigint, p_item text) returns bigint language
   select (public.drp_dar(p_emp, p_item, '', 'prueba', null) ->> 'id')::bigint $$;
 -- Lo que vale el plato de una receta (como lo calcula drp_estado)
 create function pg_temp.valor(p_receta text) returns int language sql stable as $$
-  select public.drp_valor_plato((select sum((e ->> 'n')::int * i.tercios)::int from public.drp_recetas r
+  select public.drp_valor_plato((select sum((e ->> 'n')::int * public.drp_tercios_cocina(i.rareza))::int from public.drp_recetas r
                                  cross join jsonb_array_elements(r.ingredientes) e join public.drp_items i on i.id = e ->> 'item'
                                  where r.id = p_receta), false) $$;
 -- Las recetas y las cartas tal como están (para ver que instalar de nuevo no cambia nada)

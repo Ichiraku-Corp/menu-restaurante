@@ -6,7 +6,8 @@
 //  g3 probabilidades y topes: el formulario trae lo guardado, dice cuánto es por tirada (raro 1 en 500, legendario 1 en
 //     1.000), no guarda si lo que sale no suma 100 % y guarda en fracciones (20 % → 0,2); la chance de las fichas de póker
 //     (Parte 4: 15 % si no se guardó otra; de 0 a 100)
-//  g4 precios: por rareza (al venderla en tercios: «2/3» → 2) y cada pack; un precio malo no se manda
+//  g4 precios: lo que cuesta por rareza y cada pack; al lado, en cuánto se vende (la mitad, hacia arriba: Parte 9, Edgar
+//     13/12), que cambia al escribir; un precio malo no se manda y «vende» ya no se manda
 //  g5 sin drops.sql en la base sale el aviso de ejecutarlo; en el teléfono la página no se sale; sin errores de JavaScript
 // Uso: node pruebas-navegador/gestion-drops.js (puerto 8965; CAPTURAS=carpeta saca las capturas)
 "use strict";
@@ -27,9 +28,9 @@ const EXTRA = `(function () {
   var A = { activo: true, base: 0.2, tope_suerte: 0.4, tope_tiradas_dia: 30, minimo: 8, cada: 20, max_monto: 4, botin: { por_punto: 1, tope: 200 },
     dist: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, neon: 50, dorado: 100, especial: 200,
     tope_semana: 15, factor_plato: 1.5, pack_mesa: { zona: 90, chef: 6, brillante: 3, legendario: 1 }, cofre_pack: 20, tienda_por_fila: 3, dias_cinco: 2 };
-  var P = { vende: { comun: 1, poco: 3, raro: 15, leg: 45 }, cuesta: { comun: 1, poco: 2, raro: 8, leg: 25 },
-    packs: [{ id: 'pack-tokio', nombre: 'Tokio pack', precio: 7 }, { id: 'pack-dessert', nombre: 'Dessert pack', precio: 7 }, { id: 'pack-edo', nombre: 'Edo pack', precio: 7 },
-            { id: 'pack-chef', nombre: 'Chef pack', precio: 9 }, { id: 'pack-special', nombre: 'Special pack', precio: 12 }, { id: 'pack-idol', nombre: 'Idol pack', precio: 15 }] };
+  var P = { vende: { comun: 3, poco: 6, raro: 12, leg: 39 }, cuesta: { comun: 2, poco: 3, raro: 8, leg: 25 },
+    packs: [{ id: 'pack-tokio', nombre: 'Tokio pack', precio: 15 }, { id: 'pack-dessert', nombre: 'Dessert pack', precio: 15 }, { id: 'pack-edo', nombre: 'Edo pack', precio: 15 },
+            { id: 'pack-chef', nombre: 'Chef pack', precio: 20 }, { id: 'pack-special', nombre: 'Special pack', precio: 25 }, { id: 'pack-idol', nombre: 'Idol pack', precio: 30 }] };
   var D = window.__DRPG = { llamadas: [], falta: false };
   var hace = function (h) { return new Date(Date.now() - h * 3600e3).toISOString(); };
   window.__RPC = {
@@ -127,18 +128,22 @@ const EXTRA = `(function () {
     ok(/vale de 0,1 a 10 %/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 1, "cada punto de botín vale de 0,1 a 10 %: 20 no se manda");
     await p.fill("#drpPorPunto", "1.5");
     // ---- g4 Precios
-    const pr = await p.evaluate(() => ({ v: ["comun", "poco", "raro", "leg"].map((k) => document.getElementById("drpVende_" + k).value),
-      c: ["comun", "poco", "raro", "leg"].map((k) => document.getElementById("drpCuesta_" + k).value), k: [...document.querySelectorAll("#drpPrecios [data-drppack]")].map((i) => i.value) }));
-    ok(pr.v.join(",") === "1/3,1,5,15" && pr.c.join(",") === "1,2,8,25" && pr.k.join(",") === "7,7,7,9,12,15", "los precios: al venderla 1/3, 1, 5 y 15; en la máquina 1, 2, 8 y 25; los packs 7 a 15");
+    const pr = await p.evaluate(() => ({ v: ["comun", "poco", "raro", "leg"].map((k) => document.getElementById("drpMitad_" + k).textContent),
+      c: ["comun", "poco", "raro", "leg"].map((k) => document.getElementById("drpCuesta_" + k).value), k: [...document.querySelectorAll("#drpPrecios [data-drppack]")].map((i) => i.value),
+      kv: [...document.querySelectorAll("#drpPrecios [data-drppack]")].map((i) => document.getElementById(i.dataset.drpmitad).textContent),
+      sinVende: !document.querySelector("[id^=drpVende_]") }));
+    ok(pr.c.join(",") === "2,3,8,25" && pr.v.join(",") === "1,2,4,13" && pr.k.join(",") === "15,15,15,20,25,30" && pr.kv.join(",") === "8,8,8,10,13,15" && pr.sinVende,
+      "los precios: en la máquina 2, 3, 8 y 25 y al venderla la mitad hacia arriba (1, 2, 4 y 13), que no se escribe; los packs 15 a 30 (se venden en 8 a 15) (" + JSON.stringify(pr) + ")");
     await p.fill("#drpCuesta_raro", "0"); await p.click("#drpPreciosGuardar"); await p.waitForTimeout(200);
     ok(/un número entero de 1 a 1000/.test(await toast(p)) && (await llamadas(p, "gestion_drops_precios")).length === 0, "un precio de 0 en la máquina no se manda");
-    await p.fill("#drpCuesta_raro", "9"); await p.fill("#drpVende_comun", "2/3"); await p.fill("#drpVende_poco", "1 1/3");
+    await p.fill("#drpCuesta_raro", "9");
+    ok((await p.textContent("#drpMitad_raro")) === "5", "al escribir 9 en el raro, al lado ya dice que se vende en 5");
     await p.fill('#drpPrecios [data-drppack="pack-tokio"]', "8");
     await p.click("#drpPreciosGuardar"); await p.waitForTimeout(300);
     const pg = ((await llamadas(p, "gestion_drops_precios"))[0] || {}).p_precios || {};
-    ok(pg.vende && pg.vende.comun === 2 && pg.vende.poco === 4 && pg.vende.leg === 45 && pg.cuesta.raro === 9 && pg.packs.find((x) => x.id === "pack-tokio").precio === 8 && pg.packs.length === 6,
-      "guarda en tercios (2/3 → 2, 1 1/3 → 4), el raro a 9 en la máquina y el Tokio pack a 8 (" + JSON.stringify(pg).slice(0, 150) + "…)");
-    ok(/Precios guardados/.test(await toast(p)) && (await p.inputValue("#drpVende_comun")) === "2/3", "y lo confirma, con los precios nuevos en el formulario");
+    ok(!("vende" in pg) && pg.cuesta.raro === 9 && pg.cuesta.comun === 2 && pg.packs.find((x) => x.id === "pack-tokio").precio === 8 && pg.packs.length === 6,
+      "guarda lo que cuesta (el raro a 9 y el Tokio pack a 8), sin «vende» (" + JSON.stringify(pg).slice(0, 150) + "…)");
+    ok(/Precios guardados/.test(await toast(p)) && (await p.inputValue("#drpCuesta_raro")) === "9", "y lo confirma, con los precios nuevos en el formulario");
     ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));
     // ---- g5 Sin drops.sql y en el teléfono
     await p.evaluate(() => { window.__DRPG.falta = true; }); await p.click('#tabs [data-tab="avisos"]'); await p.click('#tabs [data-tab="misiones"]'); await p.waitForTimeout(400);

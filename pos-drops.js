@@ -83,13 +83,13 @@ function drpValorLargo(t) {
 // Lo que dice el pie de la carta: de qué zona y cuánto vale (o qué hace su característica)
 // Lo que dice la carta abajo: su zona y lo que vale. Lo que hacen el neón, el dorado y el especial se ve solo al tocarla
 // (Edgar, 9/12: «así la información está más compacta y precisa»)
+// (Parte 9, Edgar 13/12: «solo saldrá el costo exacto»: la carta dice lo que vale al venderla; la página nueva y la ficha
+// negra que ya empezó no se venden y dicen eso)
 function drpLinea(c) {
-  if (c.linea) return c.linea;   // (lo que diga quien la muestra: «En tu libro», «Nivel 3»)
-  if (c.tipo === "ficha") return drpFichaManos(c) ? "Blackjack · " + drpFichaQuedan(c) : (DRP_FICHA[c.item] || {}).linea || "Ficha de póker";
-  if (c.tipo === "receta") return c.en_libro ? "Repetida · " + drpValor(c.tercios) : "Página nueva";
-  if (c.tipo === "plato") return "Plato · " + drpValor(c.tercios);
-  var z = DRP_ZONA[c.zona] || "";
-  return (z ? z + " · " : "") + drpValor(c.tercios);
+  if (c.linea != null) return c.linea;   // (lo que diga quien la muestra: «En tu libro», «Nivel 3»; "" = nada)
+  if (c.tipo === "ficha" && drpFichaManos(c)) return "Te " + drpFichaQuedan(c);
+  if (c.tipo === "receta" && !c.en_libro) return "Página nueva";
+  return c.tercios > 0 ? drpValor(c.tercios) : "";
 }
 var DRP_EFECTO = { neon: "Neón: al cocinar, reemplaza cualquier ingrediente que te falte.",
                    dorado: "Dorado: si lo usas al cocinar, el plato vale el triple y sale dorado.",
@@ -397,8 +397,13 @@ function drpAccionesHtml(g) {
   var vender = function (cls) {
     return '<button type="button" class="' + (cls || "") + '" data-daccion="vender"' + (cerrada ? " disabled" : ocup) + "><b>Vender</b> <small>por " + drpValor(c.tercios) + "</small></button>";
   };
-  if (c.tipo === "ficha") b.push('<button type="button" class="b2" data-daccion="jugar"' + ocup + "><b>Jugar</b> <small>" + esc((DRP_FICHA[c.item] || {}).nombre || "") + "</small></button>");
-  else if (c.tipo === "pack") b.push('<button type="button" class="b2" data-daccion="abrir"' + ocup + "><b>Abrir</b> <small>pack</small></button>");
+  if (c.tipo === "ficha") {
+    b.push('<button type="button" class="b2" data-daccion="jugar"' + ocup + "><b>Jugar</b> <small>" + esc((DRP_FICHA[c.item] || {}).nombre || "") + "</small></button>");
+    if (c.tercios > 0 && !drpFichaManos(c)) b.push(vender("b3"));   // (Parte 9: se vende en 1 token si no empezó)
+  } else if (c.tipo === "pack") {
+    b.push('<button type="button" class="b2" data-daccion="abrir"' + ocup + "><b>Abrir</b> <small>pack</small></button>");
+    if (c.tercios > 0) b.push(vender("b3"));   // (Parte 9: el pack se vende a la mitad de lo que cuesta)
+  }
   else if (c.tipo === "receta" && !c.en_libro) b.push('<button type="button" class="b2" data-daccion="pegar"' + ocup + "><b>Pegar</b> <small>en el libro</small></button>");
   else if (c.tipo === "receta" && drpNivel(c) < 5) {
     b.push('<button type="button" class="b2" data-daccion="subir"' + ocup + "><b>Subir</b> <small>al nivel " + (drpNivel(c) + 1) + "</small></button>");
@@ -444,7 +449,10 @@ function drpDetalleHtml(g) {
         "</div>" +
         (o.movible ? '<span class="drp-acciones"><button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' +
           (DRP.ocupada || drpMesasAbiertas() > 0 ? " disabled" : "") +
-          "><b>" + (o.fuera ? "Poner en su espacio" : "Sacar de su espacio") + "</b></button></span>" : "") + "</div>";
+          "><b>" + (o.fuera ? "Poner en su espacio" : "Sacar de su espacio") + "</b></button>" +
+          // (Parte 9: se vende a la mitad de lo que cuesta; puesto y con mesas abiertas, no)
+          (Number(o.venta) > 0 ? '<button type="button" class="b3" data-dvobj="' + esc(o.id) + '"' + (DRP.ocupada || (!o.fuera && drpMesasAbiertas() > 0) ? " disabled" : "") +
+            "><b>Vender</b> <small>por " + esc(tokTxt(Number(o.venta))) + "</small></button>" : "") + "</span>" : "") + "</div>";
     }
   }
   if (!g) return '<div class="drp-det vacio"><p><b>Toca un espacio</b> para ver qué es la carta y venderla, abrirla, pegarla en tu libro o activarla.</p></div>';
@@ -929,6 +937,20 @@ function drpMarcar(receta) {
     DRP.at = Date.now(); shibuHubPanel(true);
   }).catch(drpFalla);
 }
+// Vender un potenciador (Parte 9): la moneda sale del botón y los espacios y la máquina se ponen al día
+function drpVenderObjeto(id, el) {
+  if (!U || DRP.ocupada || !id) return;
+  var quien = U.id;
+  DRP.ocupada = true;
+  rpc("drp_vender_objeto", { p_compra: Number(id) }).then(function (r) {
+    drpQuien(quien);
+    if (el) drpMoneda(el, "+" + tokTxt(r.ganados));
+    SON.tocar("cobro");
+    drpPuntos(r.puntos);
+    DRP.sel = null;
+    return shibuEstado().then(function (e) { drpQuien(quien); SHIBU.est = e; shibuChip(); });
+  }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
+}
 function drpBolsoMover(id, dentro) {
   if (!U || DRP.ocupada) return;
   var quien = U.id;
@@ -1074,11 +1096,12 @@ function drpBandejaHtml() {
   if (!drpActivo()) return "";
   if (!DRP.est) return '<div class="drp-bandeja" id="drpBandeja"><div class="drp-bandeja-cab"><b>Vender cartas</b><span>Abriendo tu mochila…</span>' +
     '<button type="button" class="drp-bandeja-x" id="drpBandejaX">Cerrar</button></div></div>';
-  var vende = (DRP.est.cartas || []).filter(function (c) { return c.tercios > 0 && c.tipo !== "pack" && (c.tipo !== "receta" || c.en_libro); });
+  var vende = (DRP.est.cartas || []).filter(drpSeVende);
   var gs = drpGrupos(vende), s = DRP.est.semana || {};
   if (DRP.sel && !gs.some(function (g) { return g.clave === DRP.sel; })) DRP.sel = null;
   var cab = '<div class="drp-bandeja-cab"><b>Vender cartas</b><span>' + (s.cerrada ? "Semana cerrada: se vende otra vez el lunes" :
-    "Toca una carta y «Vender», o arrástrala a la máquina · vendiste " + drpValor(s.tercios || 0).replace(/ tokens?$/, "") + " de " + tokTxt(Math.round((s.tope || 45) / 3)) + " esta semana") + "</span>" +
+    "Toca una carta y «Vender», o arrástrala a la máquina" + (Number(s.tope) > 0 ? " · vendiste " + drpValor(s.tercios || 0).replace(/ tokens?$/, "") + " de " +
+      tokTxt(Math.round(Number(s.tope) / 3)) + " esta semana" : "")) + "</span>" +
     '<button type="button" class="drp-bandeja-x" id="drpBandejaX">Cerrar</button></div>';
   return '<div class="drp-bandeja" id="drpBandeja">' + cab + (gs.length ? '<div class="drp-cartas" id="drpBandejaCartas">' + gs.map(function (g) {
     var sel = DRP.sel === g.clave;
@@ -1101,8 +1124,10 @@ function drpUbicaAcciones(raiz) {
   var caja = a.closest(".drp-cartas") || raiz, r = a.getBoundingClientRect(), c = caja.getBoundingClientRect();
   if (r.right > c.right - 4) a.classList.add("izq");
 }
+// Lo que se vende (Parte 9): todo lo que vale algo, menos la página que todavía no está en el libro y la ficha negra que ya empezó
+function drpSeVende(c) { return c.tercios > 0 && (c.tipo !== "receta" || c.en_libro) && !(c.tipo === "ficha" && drpFichaManos(c)); }
 function drpGrupoBandeja(clave) {
-  var vende = ((DRP.est && DRP.est.cartas) || []).filter(function (c) { return c.tercios > 0 && c.tipo !== "pack" && (c.tipo !== "receta" || c.en_libro); });
+  var vende = ((DRP.est && DRP.est.cartas) || []).filter(drpSeVende);
   return drpGrupos(vende).find(function (g) { return g.clave === clave; }) || null;
 }
 
@@ -1155,6 +1180,7 @@ document.addEventListener("click", function (ev) {
   var cc = t.closest("[data-dcocinar]"); if (cc) { drpCocinar(cc.dataset.dcocinar); return; }
   var mk = t.closest("[data-dmarcar]"); if (mk) { drpMarcar(mk.dataset.dmarcar); return; }
   var bo = t.closest("[data-dbolso]"); if (bo) { drpBolsoMover(bo.dataset.dbolso, bo.dataset.dentro === "1"); return; }
+  var vo = t.closest("[data-dvobj]"); if (vo) { drpVenderObjeto(vo.dataset.dvobj, vo); return; }
   // Un objeto del bolso: se ve al lado, con su botón para sacarlo o ponerlo
   var ob = t.closest("[data-dobj]");
   if (ob) { var k = "obj:" + ob.dataset.dobj; DRP.sel = DRP.sel === k ? null : k; shibuHubPanel(true); return; }

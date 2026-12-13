@@ -346,7 +346,7 @@ function vmSlotPremio(t, i, cod, pts) {
 }
 // Un ingrediente o un pack (drops): la carta, el nombre y en la etiqueta el código y el precio
 function vmDropArte(t) {
-  return t.tipo === "pack" ? drpPackHtml(t.ref) : drpCarta({ tipo: "ingrediente", item: t.ref, nombre: t.nombre, rareza: t.rareza, zona: t.zona, icono: t.icono, tercios: t.tercios }, {});
+  return t.tipo === "pack" ? drpPackHtml(t.ref) : drpCarta({ tipo: "ingrediente", item: t.ref, nombre: t.nombre, rareza: t.rareza, zona: t.zona, icono: t.icono, tercios: t.tercios, linea: "" }, {});
 }
 function vmDropFicha(t) {
   if (t.tipo === "pack") return drpPackHtml(t.ref);

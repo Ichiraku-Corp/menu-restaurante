@@ -17,7 +17,7 @@ create or replace function public.drp_ajustes() returns jsonb
 language sql stable security definer set search_path = public as $$
   select '{"activo": true, "base": 0.20, "tope_suerte": 0.40, "tope_tiradas_dia": 30, "minimo": 8, "cada": 20, "max_monto": 4,
            "dist": {"comun": 0.70, "poco": 0.22, "pack": 0.05, "pagina": 0.015, "raro": 0.01, "leg": 0.005},
-           "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 15, "factor_plato": 1.5,
+           "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 0, "factor_plato": 1.5,
            "pack_mesa": {"zona": 90, "chef": 6, "brillante": 3, "legendario": 1}, "cofre_pack": 20,
            "tienda_por_fila": 3, "dias_cinco": 2,
            "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [15, 30, 50]},
@@ -206,8 +206,9 @@ insert into public.drp_items (id, tipo, nombre, rareza, zona, tercios, base, ico
 on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, zona = excluded.zona,
   base = excluded.base, icono = excluded.icono, insumos = excluded.insumos, orden = excluded.orden;   -- (el valor de venta se cambia en Gestión: no se pisa)
 
--- Ingredientes sueltos en la expendedora: el precio en puntos (un poco más de lo que se paga al venderlos)
-update public.drp_items set precio = case rareza when 'comun' then 1 when 'poco' then 2 when 'raro' then 8 else 25 end
+-- Ingredientes sueltos en la expendedora: el precio en tokens (se venden a la mitad, hacia arriba: Parte 9, más abajo). Parte 9
+-- (Edgar, 13/12): el común cuesta 2 y el poco común 3, para que se vendan en 1 y en 2 (en producción: datos-parte9.sql)
+update public.drp_items set precio = case rareza when 'comun' then 2 when 'poco' then 3 when 'raro' then 8 else 25 end
 where tipo = 'ingrediente' and precio is null;
 
 -- Los 16 platos del libro (Edgar los aprobó el 9/12): ramen y fideos, arroz y sushi, fritos, y dulces y bebidas. Entre todos
@@ -538,7 +539,7 @@ declare it public.drp_items; cid bigint; t int; perdida boolean := false;
 begin
   select * into it from public.drp_items where id = p_item;
   if it.id is null then return null; end if;
-  t := case when it.tipo = 'pack' then 0 else it.tercios end;
+  t := coalesce(it.tercios, 0);   -- (Parte 9: los packs también se venden)
   -- lo que sueltan las mesas, las 5 estrellas y los cofres se pierde si no cabe (lo demás lo revisa quien lo da)
   if p_origen in ('mesa', 'cinco', 'cofre') then
     perdida := not public.drp_cabe(p_emp, it.id, coalesce(p_acabado, ''), t, coalesce(p_datos ->> 'rareza', ''));
@@ -963,6 +964,12 @@ begin
 end $$;
 
 -- Lo que vale un plato en puntos: 1,5 veces sus ingredientes (en tercios), redondeado hacia arriba; con un dorado, el triple
+-- Lo que vale cada ingrediente al cocinarlo (para el valor del plato), en tercios: lo de siempre (común 1, poco común 3, raro
+-- 15, legendario 45), aunque su venta haya cambiado (Parte 9, Edgar 13/12: los platos valen como antes)
+create or replace function public.drp_tercios_cocina(p_rareza text) returns int
+language sql immutable set search_path = public as $$
+  select case p_rareza when 'comun' then 1 when 'poco' then 3 when 'raro' then 15 when 'leg' then 45 else 0 end $$;
+
 create or replace function public.drp_valor_plato(p_tercios int, p_dorado boolean) returns int
 language sql stable security definer set search_path = public as $$
   select (ceil((public.drp_ajustes() ->> 'factor_plato')::numeric * greatest(coalesce(p_tercios, 0), 0) / 3.0)
@@ -1105,8 +1112,8 @@ begin
     'juega', true, 'activo', coalesce((a ->> 'activo')::boolean, false), 'fecha', f,
     'mesas_abiertas', public.mis_mesas_abiertas(p_emp), 'sin_mesas', public.mis_sin_mesas(),
     'puntos', public.mis_saldo(p_emp),
-    -- venta de la semana en tercios: con el tope (15 puntos = 45 tercios) la semana se cierra hasta el lunes
-    'semana', jsonb_build_object('tercios', ya, 'tope', tope, 'cerrada', ya >= tope, 'abre', public.tienda_lunes(f) + 7),
+    -- venta de la semana en tercios: con tope, la semana se cierra hasta el lunes (Parte 9, Edgar 13/12: sin tope = 0)
+    'semana', jsonb_build_object('tercios', ya, 'tope', tope, 'cerrada', tope > 0 and ya >= tope, 'abre', public.tienda_lunes(f) + 7),
     'guardado', total % 3,   -- tercios que ya juntó para el próximo punto
     'ajustes', jsonb_build_object('base', a -> 'base', 'tope_suerte', a -> 'tope_suerte', 'dist', a -> 'dist', 'neon', a -> 'neon',
                  'dorado', a -> 'dorado', 'especial', a -> 'especial', 'factor_plato', a -> 'factor_plato', 'tope_semana', a -> 'tope_semana',
@@ -1137,7 +1144,7 @@ begin
                   'tiene', l.receta_id is not null, 'marcada', coalesce(l.marcada, false),
                   -- Parte 7: su nivel (null si no la tiene) y lo que se quema con ese nivel
                   'nivel', l.nivel, 'quema', greatest((co ->> 'piso')::int, (co ->> 'quema')::int - (coalesce(l.nivel, 1) - 1) * (co ->> 'por_nivel')::int),
-                  'valor', public.drp_valor_plato((select sum((e ->> 'n')::int * i.tercios)::int from jsonb_array_elements(r.ingredientes) e
+                  'valor', public.drp_valor_plato((select sum((e ->> 'n')::int * public.drp_tercios_cocina(i.rareza))::int from jsonb_array_elements(r.ingredientes) e
                                                    join public.drp_items i on i.id = e ->> 'item'), false),
                   'cocinadas', (select count(*) from public.drp_cartas x where x.employee_id = p_emp and x.item_id = 'plato-' || r.id and x.origen = 'cocina' and x.estado <> 'quemada'),
                   'quemadas', (select count(*) from public.drp_cartas x where x.employee_id = p_emp and x.item_id = 'plato-' || r.id and x.origen = 'cocina' and x.estado = 'quemada'))
@@ -1148,6 +1155,7 @@ begin
                 'max', greatest(coalesce((public.com_reglas() ->> 'activos_max')::int, 3), 1), 'precio', public.drp_precio_ampliar(p_emp, 'bolso'),
                 'objetos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'comodin', c.comodin_id, 'nombre', k.nombre, 'icono', k.icono,
                               'texto', k.texto, 'efecto', c.efecto, 'rareza', k.rareza, 'de_pack', c.datos ? 'pack',
+                              'venta', ceil(k.puntos / 2.0)::int,
                               'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > f,
                               'dias', c.hasta - greatest(c.desde, f) + 1, 'sin_fin', c.hasta >= public.com_sin_fin(), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto))
                             order by c.fuera, c.desde, c.hasta, c.id)
@@ -1199,20 +1207,23 @@ begin
   select * into c from public.drp_cartas where id = p_carta and employee_id = p_emp for update;
   if c.id is null or c.estado <> 'mochila' then raise exception 'Esa carta ya no está en tu mochila'; end if;
   select * into it from public.drp_items where id = c.item_id;
-  if it.tipo = 'pack' then raise exception 'Los packs no se venden: ábrelo y vende sus cartas'; end if;
+  -- (Parte 9: los packs y las fichas se venden; la ficha negra que ya empezó, no)
+  if it.id = 'ficha-negra' and exists (select 1 from public.jgo_partidas p where p.employee_id = p_emp and p.juego = 'blackjack'
+                                       and p.resultado ->> 'ficha' = c.id::text) then
+    raise exception 'Esta ficha ya empezó: juega las manos que le quedan'; end if;
   if it.tipo = 'receta' and not exists (select 1 from public.drp_libro where employee_id = p_emp and receta_id = it.receta) then
     raise exception 'Primero pega esta página en tu libro: se venden solo las repetidas'; end if;
   if c.tercios <= 0 then raise exception 'Esta carta no se vende'; end if;
-  tope := (a ->> 'tope_semana')::int * 3;
+  tope := coalesce((a ->> 'tope_semana')::int, 0) * 3;
   ya := public.drp_semana(p_emp, f);
-  if ya >= tope then raise exception 'Ya vendiste tus % tokens de esta semana: vuelve el lunes', a ->> 'tope_semana'; end if;
+  if tope > 0 and ya >= tope then raise exception 'Ya vendiste tus % tokens de esta semana: vuelve el lunes', a ->> 'tope_semana'; end if;
   select coalesce(sum(v.tercios), 0)::int into antes from public.drp_ventas v where v.employee_id = p_emp;
   pts := ((antes + c.tercios) / 3) - (antes / 3);
   update public.drp_cartas set estado = 'vendida', usado_at = now(), visto = true, avisado = true where id = c.id;
   insert into public.drp_ventas (employee_id, carta_id, tercios, puntos, semana) values (p_emp, c.id, c.tercios, pts, public.tienda_lunes(f));
   if pts > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, pts, 'drop_venta', c.id); end if;
   return jsonb_build_object('carta', c.id, 'nombre', it.nombre, 'tercios', c.tercios, 'ganados', pts, 'puntos', public.mis_saldo(p_emp),
-                            'guardado', (antes + c.tercios) % 3, 'semana', ya + c.tercios, 'tope', tope, 'cerrada', ya + c.tercios >= tope);
+                            'guardado', (antes + c.tercios) % 3, 'semana', ya + c.tercios, 'tope', tope, 'cerrada', tope > 0 and ya + c.tercios >= tope);
 end $$;
 
 -- Activar una carta: una página pasa al libro (si ya está, le sube 1 nivel a su receta); un especial se vuelve una copia de
@@ -1322,7 +1333,7 @@ begin
       if cardinality(usar) < slots then raise exception 'Te faltan ingredientes: %', msg; end if;
     end if;
   end if;
-  select coalesce(sum(c.tercios), 0)::int, coalesce(bool_or(c.acabado = 'dorado'), false),
+  select coalesce(sum(public.drp_tercios_cocina(coalesce(c.datos ->> 'rareza', i.rareza))), 0)::int, coalesce(bool_or(c.acabado = 'dorado'), false),
          (array_agg(coalesce(c.datos ->> 'rareza', i.rareza) order by public.drp_rango(coalesce(c.datos ->> 'rareza', i.rareza)) desc))[1]
     into tot, dorado, rz
   from public.drp_cartas c join public.drp_items i on i.id = c.item_id where c.id = any (usar);
@@ -1559,6 +1570,30 @@ begin
   return jsonb_build_object('id', c.id, 'fuera', not coalesce(p_dentro, true), 'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp));
 end $$;
 
+-- Vender un potenciador de los espacios (Parte 9, Edgar 13/12): vale la mitad de lo que cuesta en la tienda, redondeado hacia
+-- arriba (aunque haya salido gratis en un pack). Uno puesto, con mesas propias abiertas, no se vende (cambiaría el botín de
+-- esas mesas, como sacarlo de su espacio); uno guardado, sí.
+create or replace function public.drp_vender_objeto(p_emp bigint, p_pin text, p_compra bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare f date := public.mis_hoy(); c public.com_compras; k public.com_catalogo; pts int;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if not public.mis_juega(p_emp) then raise exception 'Los espacios de potenciador son para las meseras y cajeras'; end if;
+  perform pg_advisory_xact_lock(hashtext('comodines'), p_emp::int);
+  perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);   -- sus puntos se mueven de a uno (tienda, comodines, drops)
+  select * into c from public.com_compras where id = p_compra and employee_id = p_emp for update;
+  if c.id is null or c.usado or c.hasta < f or not public.com_ocupa(c.efecto) then raise exception 'Ese potenciador ya no está en tus espacios'; end if;
+  if not public.com_movible(c.efecto) then raise exception 'Ese potenciador no se vende'; end if;
+  if not c.fuera then perform public.drp_libre(p_emp); end if;
+  select * into k from public.com_catalogo where id = c.comodin_id;
+  pts := ceil(coalesce(k.puntos, 0) / 2.0)::int;
+  if pts <= 0 then raise exception 'Ese potenciador no se vende'; end if;
+  update public.com_compras set usado = true, datos = coalesce(datos, '{}'::jsonb) || jsonb_build_object('vendido', now(), 'venta', pts) where id = c.id;
+  insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, pts, 'com_venta', c.id);
+  return jsonb_build_object('compra', c.id, 'nombre', k.nombre, 'ganados', pts, 'puntos', public.mis_saldo(p_emp),
+                            'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp));
+end $$;
+
 -- La lista de una mesa (al tocar «Botín» en la mesa): sus puntos de botín plato por plato, lo que suman los objetos del bolso
 -- de quien abrió la mesa, la chance de botín al cobrar y lo que puede salir. Si ya se cobró, también lo que salió. Sin
 -- comanda: la lista de una zona. Las de Tokio y Feria, para llevar y delivery comparten la lista «tokio».
@@ -1652,8 +1687,9 @@ language sql stable security definer set search_path = public as $$
     'packs', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'precio', precio) order by orden) from public.drp_items where tipo = 'pack'), '[]'::jsonb))
 $$;
 
--- Guardar los precios: {"vende": {"comun": 1, ...} (tercios), "cuesta": {"comun": 1, ...} (puntos), "packs": [{"id": "pack-tokio", "precio": 7}, ...]}.
--- Solo cambia lo que viene; todo junto o nada.
+-- Guardar los precios: {"cuesta": {"comun": 1, ...} (tokens), "packs": [{"id": "pack-tokio", "precio": 7}, ...]}. Solo cambia lo
+-- que viene; todo junto o nada. Parte 9 (Edgar, 13/12): lo que vale al venderla es la mitad, redondeada hacia arriba, y las
+-- cartas que ya están en las mochilas toman el valor nuevo («vende» ya no se escribe: si llega, no se usa).
 create or replace function public.gestion_drops_precios(p_precios jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r text; v jsonb; x jsonb; n numeric;
@@ -1662,27 +1698,22 @@ begin
   if not public.can_manage() then raise exception 'Sin permiso'; end if;
   if jsonb_typeof(coalesce(p_precios, '{}'::jsonb)) <> 'object' then raise exception 'Revisa los precios'; end if;
   foreach r in array array['comun', 'poco', 'raro', 'leg'] loop
-    v := p_precios -> 'vende' -> r;
-    if v is not null then
-      n := case when jsonb_typeof(v) = 'number' then (v #>> '{}')::numeric end;
-      if n is null or n <> trunc(n) or n < 0 or n > 300 then
-        raise exception 'Revisa lo que vale al venderlo (%): de 0 a 100 tokens, en tercios', nom ->> r; end if;
-      update public.drp_items set tercios = n::int where tipo = 'ingrediente' and rareza = r;
-    end if;
     v := p_precios -> 'cuesta' -> r;
     if v is not null then
       n := case when jsonb_typeof(v) = 'number' then (v #>> '{}')::numeric end;
       if n is null or n <> trunc(n) or n < 1 or n > 1000 then
         raise exception 'Revisa lo que cuesta en la expendedora (%): un número entero de 1 a 1000 tokens', nom ->> r; end if;
-      update public.drp_items set precio = n::int where tipo = 'ingrediente' and rareza = r;
+      update public.drp_items set precio = n::int, tercios = 3 * ceil(n / 2.0)::int where tipo = 'ingrediente' and rareza = r;
     end if;
   end loop;
   for x in select * from jsonb_array_elements(case when jsonb_typeof(p_precios -> 'packs') = 'array' then p_precios -> 'packs' else '[]'::jsonb end) loop
     n := case when jsonb_typeof(x -> 'precio') = 'number' then (x ->> 'precio')::numeric end;
     if n is null or n <> trunc(n) or n < 1 or n > 1000 then raise exception 'Revisa el precio de los packs: un número entero de 1 a 1000 tokens'; end if;
     if not exists (select 1 from public.drp_items where id = x ->> 'id' and tipo = 'pack') then raise exception 'Ese pack no existe'; end if;
-    update public.drp_items set precio = n::int where id = x ->> 'id' and tipo = 'pack';
+    update public.drp_items set precio = n::int, tercios = 3 * ceil(n / 2.0)::int where id = x ->> 'id' and tipo = 'pack';
   end loop;
+  update public.drp_cartas c set tercios = i.tercios from public.drp_items i
+  where i.id = c.item_id and c.estado = 'mochila' and i.tipo in ('ingrediente', 'pack') and c.tercios is distinct from i.tercios;
   return public.drp_precios();
 end $$;
 
@@ -1743,11 +1774,20 @@ alter table public.drp_cartas drop constraint if exists drp_cartas_origen_check;
 alter table public.drp_cartas add constraint drp_cartas_origen_check
   check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha'));
 insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
-  ('ficha-roja', 'ficha', 'Ficha roja', 'poco', 0, 'ficha-roja', 410),
-  ('ficha-negra', 'ficha', 'Ficha negra', 'poco', 0, 'ficha-negra', 411),
-  ('ficha-amarilla', 'ficha', 'Ficha amarilla', 'poco', 0, 'ficha-amarilla', 412)
+  ('ficha-roja', 'ficha', 'Ficha roja', 'poco', 3, 'ficha-roja', 410),
+  ('ficha-negra', 'ficha', 'Ficha negra', 'poco', 3, 'ficha-negra', 411),
+  ('ficha-amarilla', 'ficha', 'Ficha amarilla', 'poco', 3, 'ficha-amarilla', 412)
 on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, tercios = excluded.tercios,
   icono = excluded.icono, orden = excluded.orden, activo = true;
+
+-- Parte 9 (Edgar, 13/12): todo se vende a la mitad de lo que cuesta en la tienda, redondeado hacia arriba (los ingredientes
+-- por su rareza y cada pack por su precio); las fichas de póker, a 1 token (arriba); las páginas repetidas y los platos
+-- valen lo de siempre. Las cartas que ya están en las mochilas toman el valor nuevo. (Gestión cambia el precio y la venta
+-- sale sola: gestion_drops_precios.)
+update public.drp_items set tercios = 3 * ceil(precio / 2.0)::int
+where tipo in ('ingrediente', 'pack') and precio is not null and tercios is distinct from 3 * ceil(precio / 2.0)::int;
+update public.drp_cartas c set tercios = i.tercios from public.drp_items i
+where i.id = c.item_id and c.estado = 'mochila' and i.tipo in ('ingrediente', 'pack', 'ficha') and c.tercios is distinct from i.tercios;
 
 -- Las reglas de una jugada (las mismas de cuando se pagaba con tokens): para meseras y cajeras, con los juegos encendidos y
 -- sin mesas propias abiertas. Una jugada a la vez por persona.
@@ -1946,7 +1986,7 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
   public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
   public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz),
-  public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_semana(bigint, date),
+  public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_tercios_cocina(text), public.drp_semana(bigint, date),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_vitrina(date, bigint),
   public.drp_cambio_n(bigint, date), public.drp_precio_cambio(), public.drp_semilla(bigint, date), public.drp_tablet(bigint),
   public.drp_precios(), public.drp_espacios(bigint, int), public.drp_pilas(bigint), public.drp_cabe(bigint, text, text, int, text),
@@ -1971,6 +2011,7 @@ begin
   foreach f in array array['drp_estado(bigint, text)', 'drp_visto(bigint, text, bigint[], boolean)', 'drp_vender(bigint, text, bigint)',
                            'drp_activar(bigint, text, bigint)', 'drp_cocinar(bigint, text, text, bigint[])', 'drp_abrir(bigint, text, bigint)',
                            'drp_comprar(bigint, text, text, integer)', 'drp_cambiar_maquina(bigint, text)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
+                           'drp_vender_objeto(bigint, text, bigint)',
                            'drp_lista(bigint, text, bigint, text)', 'drp_botin_visto(bigint, text, bigint[])', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
                            'gestion_drops_precios(jsonb)', 'jgo_ficha_tragamonedas(bigint, text, bigint)', 'jgo_ficha_ruleta(bigint, text, bigint)',
                            'jgo_ficha_bj(bigint, text, bigint)'] loop
