@@ -183,8 +183,8 @@ const desc = (x) => JSON.stringify(x);
         L[0].cobrar = true; L[0].id = 501; L[4].cobrar = true; L[4].id = 502; M.logros.por_cobrar = 2; M.logros.puntos = 1; });
       await p.evaluate(() => shibuPoll(false)); await p.waitForTimeout(500);
       await perfil(p);
-      ok(await p.evaluate(() => /Logros\s*¡2 por reclamar!/.test(document.querySelector('#perfilLado [data-hub="logros"]').textContent)),
-        "l7: la pestaña avisa los logros por reclamar («¡2 por reclamar!»)");
+      ok(await p.evaluate(() => /^Logros\s*3 de 87$/.test(document.querySelector('#perfilLado [data-hub="logros"]').textContent.trim())),
+        "l7: la pestaña no dice «por reclamar»: lo avisa la estrellita (Edgar, 13/12)");
       // (Edgar, 13/12) con premios por reclamar, el botón de Logros lleva una estrellita dorada sobre su ícono, y solo ese botón
       const est0 = await p.evaluate(() => { const b = document.querySelector('#perfilLado [data-hub="logros"]'), s = b.querySelector(".ht-ic .ht-estrella");
         const r = s && s.getBoundingClientRect(), ic = b.querySelector(".ht-ic .ic").getBoundingClientRect();

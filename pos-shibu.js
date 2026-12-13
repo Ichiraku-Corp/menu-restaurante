@@ -218,7 +218,7 @@ function shibuVuela(r0, pts) {
   var x1 = r1.left + Math.min(20, r1.width / 2), y1 = r1.top + r1.height / 2, llegaron = 0;
   for (var i = 0; i < n; i++) (function (i) {
     var m = document.createElement("i");
-    m.className = "shibu-moneda";
+    m.className = "shibu-moneda"; m.innerHTML = "<b></b>";
     document.body.appendChild(m);
     var jx = (Math.random() - 0.5) * 80, jy = (Math.random() - 0.5) * 24;
     var mx = (x0 + x1) / 2 + jx, my = Math.min(y0, y1) - 50 - Math.random() * 70;
@@ -601,12 +601,10 @@ function shibuHubLado() {
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
   $("perfilLado").innerHTML =
+    // (Edgar, 13/12: compacto pero preciso) el nombre, los tokens y la barra de estrellas hacia el siguiente nivel; el marco dice el nivel
     '<div class="carnet marco-' + shibuMarco(es.nivel) + '">' +
-      '<div class="carnet-cinta"><img src="assets/logo-gato.png" alt=""><span>ICHIRAKU · ' + (e.grupo === "cajeras" ? "CAJA" : "MAID") + "</span></div>" +
-      '<div class="carnet-fila"><span class="carnet-ava' + (mio && mio.puesto <= 3 ? " p" + mio.puesto : "") + '" aria-hidden="true">' + esc(nombre.charAt(0).toUpperCase() || "?") + "</span>" +
-        '<div class="carnet-quien"><b>' + esc(nombre) + "</b><span>" + (e.grupo === "cajeras" ? "Cajera" : "Maid") +
-          (mio ? " · " + mio.puesto + ".º del Top maid" : "") + "</span></div></div>" +
-      '<div class="perfil-saldos"><span class="pts">' + tokIco() + '<b id="hubPts">' + pts + "</b> token" + (pts === 1 ? "" : "s") + "</span></div>" +
+      '<div class="carnet-fila"><b class="carnet-nombre">' + esc(nombre) + "</b>" +
+        '<div class="perfil-saldos"><span class="pts">' + tokIco() + '<b id="hubPts">' + pts + "</b> token" + (pts === 1 ? "" : "s") + "</span></div></div>" +
       shibuEstrellasCarnet(es) + shibuInsigniasHtml(e) +
     "</div>" +
     '<nav class="hub-nav" aria-label="Secciones de mi perfil">' + tabs.map(function (t) {
@@ -656,33 +654,39 @@ function shibuDiasRegalo(e, claves) {
   if (!es.dias_mejoras || (Number(es.dias) || 0) >= es.dias_mejoras) return null;
   return claves.some(function (k) { return mj[k] != null && n >= mj[k]; }) ? { pide: Number(es.dias_mejoras), lleva: Number(es.dias) || 0 } : null;
 }
-// Las insignias que compró (comodín de nivel 4) y el regalo de Leyenda (mejora de nivel 5: un llavero o una pulsera)
+// Las insignias que compró (comodín de nivel 4): van en el carnet
 function shibuInsigniasHtml(e) {
-  var l = ((e && e.comodines) || {}).insignias || [], mj = (e && e.mejoras) || {}, n = ((e && e.estrellas) || {}).nivel || 0, h = "";
-  var dias = shibuDiasRegalo(e, ["gratis", "canje", "llavero", "corona"]);
+  var l = ((e && e.comodines) || {}).insignias || [], h = "";
   if (l.length) h += '<div class="carnet-insignias" aria-label="Sus insignias">' + l.map(function (k) {
     return '<span title="Insignia ' + esc(k) + '">' + (INSIGNIA_IC[k] || "🏅") + "</span>";
   }).join("") + "</div>";
-  if (dias) h += '<p class="carnet-regalo">🎁 Los regalos de tu nivel se abren con ' + dias.pide + " días trabajados: llevas " + dias.lleva + ".</p>";
-  else if (mj.llavero != null && n >= mj.llavero) h += '<p class="carnet-regalo">🎁 Regalo de Leyenda: un llavero o una pulsera de Ichiraku. Pídeselo al encargado.</p>';
+  return h;
+}
+// El regalo de su nivel (cuando toca), arriba de «Hoy»: antes iba en el carnet (Edgar, 13/12: el carnet, compacto)
+function shibuRegaloHtml(e) {
+  var mj = (e && e.mejoras) || {}, n = ((e && e.estrellas) || {}).nivel || 0, h = "";
+  var dias = shibuDiasRegalo(e, ["gratis", "canje", "llavero", "corona"]);
+  if (dias) h += '<p class="hub-regalo">🎁 Los regalos de tu nivel se abren con ' + dias.pide + " días trabajados: llevas " + dias.lleva + ".</p>";
+  else if (mj.llavero != null && n >= mj.llavero) h += '<p class="hub-regalo">🎁 Regalo de Leyenda: un llavero o una pulsera de Ichiraku. Pídeselo al encargado.</p>';
   return h;
 }
 function shibuEstrellasCarnet(es) {
-  es = es || {}; var total = es.total || 0, mes = es.mes || 0, n = es.nivel || 0, niv = es.niveles || [3, 8, 15, 30, 50];
-  var antes = n > 0 ? niv[n - 1] : 0, sig = es.siguiente, pct = sig ? Math.max(0, Math.min(100, Math.round((total - antes) / (sig - antes) * 100))) : 100;
-  return '<div class="carnet-estrellas" aria-label="' + esc(shibuS(total, "estrella", "estrellas") + " de los clientes" + (n ? ", nivel " + n + " " + es.nombre : "")) + '">' +
-    '<div class="ce-fila"><span class="ce-total"><i aria-hidden="true">⭐</i><b id="hubEst">' + total + "</b> " + (total === 1 ? "estrella" : "estrellas") + "</span>" +
-      '<span class="ce-mes">este mes ' + (mes > 0 ? "+" : "") + mes + "</span></div>" +
-    '<div class="ce-nivel">' + (n ? "<b>Nivel " + n + "</b> · " + esc(es.nombre || "") : "<b>Sin nivel todavía</b>") + "</div>" +
-    (sig ? '<div class="ce-barra" aria-hidden="true"><i style="width:' + pct + '%"></i></div><small class="ce-falta">Faltan ' + (es.falta || sig - total) +
-      " para " + esc(es.siguiente_nombre || "el siguiente nivel") + "</small>" : '<small class="ce-falta">¡Nivel máximo!</small>') +
+  es = es || {}; var total = es.total || 0, n = es.nivel || 0, sig = es.siguiente;
+  // (Edgar, 13/12) la barra de experiencia y los números: estrellas que tiene / las que pide el siguiente nivel («7/15 ⭐»)
+  var pct = sig ? Math.max(0, Math.min(100, Math.round(total / sig * 100))) : 100;
+  // (y el nivel de ahora al lado, «Nv 1»: Edgar, 13/12)
+  return '<div class="carnet-estrellas" role="img" aria-label="' + esc("Nivel " + n + ": " + (sig ? total + " de " + sig + " estrellas para el nivel " + (n + 1)
+      : shibuS(total, "estrella", "estrellas") + ", nivel máximo")) + '">' +
+    '<span class="ce-nv" aria-hidden="true">Nv ' + n + "</span>" +
+    '<span class="ce-barra" aria-hidden="true"><i style="width:' + pct + '%"></i></span>' +
+    '<span class="ce-num" aria-hidden="true"><b id="hubEst">' + total + "</b>" + (sig ? "/" + sig : "") + ' <i>⭐</i></span>' +
   "</div>";
 }
 // La sección elegida. «soloSiCambio»: al refrescar, no se redibuja si los datos son los mismos (y no salta el scroll)
 function shibuHubPanel(soloSiCambio) {
   var e = SHIBU.est, p = $("perfilBody"); if (!e || !p) return;
   var tab = HUB.tab;
-  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios])
+  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios, e.mejoras, e.estrellas])
     : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top])
     : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
     : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma()
@@ -715,7 +719,7 @@ function shibuHubHoy(e) {
   var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
   var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false;
   var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
-  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") +
+  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") + shibuRegaloHtml(e) +
     (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +
     shibuTarjetas(m) + shibuMapaHtml(e) + shibuComodinesHoy(e) +
     '<div class="hub-atajos">' +

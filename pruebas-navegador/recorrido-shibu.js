@@ -151,13 +151,15 @@ await p.click("#btnShibu");await p.waitForSelector("#perfilDlg[open]");await p.w
 ok(await p.evaluate(()=>{const d=document.getElementById("perfilDlg").getBoundingClientRect();return d.width>=1270&&d.height>=790;})
   &&(await p.$$eval("#perfilLado .hub-tab .ht-txt b",l=>l.map(x=>x.textContent))).join(",")==="Hoy,Mis ventas,Top maid,Logros,Expendedora,Jugar",
   "«Mi perfil» cubre la pantalla y tiene sus secciones: Hoy, Mis ventas, Top maid, Logros, Expendedora y Jugar");
-ok(/Mesera/.test(await p.textContent("#perfilLado .carnet"))&&/2\.º del Top maid/.test(await p.textContent("#perfilLado .carnet"))&&/9\s*tokens/.test(await p.textContent("#perfilLado .perfil-saldos"))
+// (Edgar, 13/12: el carnet compacto) solo el nombre, los tokens y la barra de estrellas con sus números
+ok(/^Mesera$/.test((await p.textContent("#perfilLado .carnet-nombre")).trim())&&!/Top maid|MAID|ICHIRAKU/.test(await p.textContent("#perfilLado .carnet"))&&/9\s*tokens/.test(await p.textContent("#perfilLado .perfil-saldos"))
   &&!/ficha/i.test(await p.textContent("#perfilLado .perfil-saldos"))&&/1 token por jugada/.test(await p.textContent("#perfilJugar")),
-  "el carnet de la maid muestra su nombre, su puesto en el Top maid y sus tokens (sin fichas), y «Jugar» dice «1 token por jugada»");
-ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.contains("marco-bronce"))&&/7\s*estrellas/.test(await p.textContent("#perfilLado .carnet-estrellas"))
-  &&/Nivel 1 · Debut/.test(await p.textContent("#perfilLado .carnet-estrellas"))&&/Faltan 8 para Idol del local/.test(await p.textContent("#perfilLado .carnet-estrellas"))
-  &&await p.evaluate(()=>document.querySelector("#perfilLado .ce-barra i").style.width)==="20%",
-  "con nivel 1 el carnet tiene marco bronce, sus estrellas y la barra hacia «Idol del local» (2 de 10 = 20 %)");
+  "el carnet compacto muestra el nombre y los tokens (sin fichas, sin el puesto ni la cinta), y «Jugar» dice «1 token por jugada»");
+ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.contains("marco-bronce"))&&/^7\/15\s*⭐$/.test((await p.textContent("#perfilLado .ce-num")).trim())
+  &&(await p.textContent("#perfilLado .ce-nv")).trim()==="Nv 1"
+  &&!/este mes|Faltan|Nivel|estrellas/.test(await p.textContent("#perfilLado .carnet"))
+  &&await p.evaluate(()=>document.querySelector("#perfilLado .ce-barra i").style.width)==="47%",
+  "con nivel 1 el carnet tiene marco bronce, «Nv 1» y la barra con sus números «7/15 ⭐» (47 %), sin «este mes» ni «Faltan…»");
 ok(await p.evaluate(()=>document.querySelector('#perfilLado [data-hub="hoy"]').classList.contains("on"))&&await p.locator("#perfilBody .mis-card").count()===4
   &&await p.isVisible('#perfilBody .hub-atajo[data-hub="tienda"]')&&await p.isVisible("#perfilJugar2"),"abre en «Hoy»: sus misiones y atajos a la Expendedora y a Jugar");
 await foto("perfil-hoy.png");

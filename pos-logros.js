@@ -123,7 +123,7 @@ function logrosPide(siempre) {
 // (con logros por reclamar, eso: Parte 3, Edgar 12/12)
 function logrosInfo(e) {
   var lg = e && e.logros; if (!lg) return "";
-  return Number(lg.por_cobrar) > 0 ? "¡" + lg.por_cobrar + " por reclamar!" : lg.ganados + " de " + lg.total;
+  return lg.ganados + " de " + lg.total;   // (con premios por reclamar, la estrellita del botón lo avisa: Edgar, 13/12)
 }
 function logrosFirma() { return LOGROS.at + "|" + LOGROS.err + "|" + LOGROS.filtro + "|" + !!LOGROS.lista + "|" + (LOGROS.cobrando || ""); }
 var LOGRO_MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];

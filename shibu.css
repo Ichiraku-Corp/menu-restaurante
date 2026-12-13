@@ -110,9 +110,11 @@
 .fiesta-moneda { display:inline-block; width:20px; height:20px; margin-right:6px; vertical-align:-4px; background:url(assets/token.svg) center/contain no-repeat; }
 
 /* ---- Monedas que vuelan a la chapita de arriba */
-.shibu-moneda { position:fixed; left:0; top:0; width:24px; height:24px; margin:-12px 0 0 -12px; border-radius:50%; z-index:9000; pointer-events:none;
-  background:radial-gradient(circle at 35% 30%, #FFE58A, #FFC928 55%, #E0A100); border:2px solid var(--ink); box-shadow:0 2px 0 var(--ink); }
-.shibu-moneda::after { content:"★"; position:absolute; inset:0; display:grid; place-items:center; font-size:11px; line-height:1; color:var(--ink); }
+.shibu-moneda { position:fixed; left:0; top:0; width:26px; height:26px; margin:-13px 0 0 -13px; z-index:9000; pointer-events:none; }
+/* (el token gira mientras vuela, como las monedas de los juegos; Edgar, 13/12) */
+.shibu-moneda b { display:block; width:100%; height:100%; background:url(assets/token.svg) center/contain no-repeat; animation:monedaGira .45s linear infinite; }
+@keyframes monedaGira { 0%, 100% { transform:scaleX(1); } 50% { transform:scaleX(.12); } }
+@media (prefers-reduced-motion: reduce) { .shibu-moneda b { animation:none; } }
 #btnShibu.recibe { animation:chipRecibe .32s ease; }
 @keyframes chipRecibe { 45% { transform:scale(1.14); box-shadow:0 0 0 4px var(--imo-t); } }
 #btnShibu .chip-pts { font-variant-numeric:tabular-nums; }
@@ -157,27 +159,15 @@
 .hub-oculto { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; margin:0; }
 .hub-sub { margin:22px 0 8px; font:900 17px/1.2 "Poppins", sans-serif; }
 
-/* El carnet: una tarjeta de empleada (cinta rosa con el logo, inicial, nombre, puesto del mes y puntos) */
+/* El carnet compacto (Edgar, 13/12: «compacto pero preciso»): el nombre, los tokens y la barra de estrellas hacia el siguiente
+   nivel («7/15 ⭐»). El marco dice el nivel; las insignias compradas van abajo */
 .hub .carnet { position:relative; margin:0; padding:0; border:2.5px solid #fff; border-radius:20px; overflow:hidden; color:var(--ink);
   background:linear-gradient(160deg, #FFF6FB 0%, #FDE3EF 60%, #FBD6E5 100%); box-shadow:0 0 0 2.5px var(--ink), 6px 7px 0 rgba(0,0,0,.35); --jgo-oro:#FFC928; }
 .carnet::after { content:""; position:absolute; right:-46px; bottom:-56px; width:170px; height:170px; border-radius:50%;
   background:radial-gradient(rgba(234,91,166,.20) 1.6px, transparent 2px) 0 0 / 12px 12px; pointer-events:none; }
-.carnet-cinta { display:flex; align-items:center; gap:8px; padding:7px 12px; background:#EA5BA6; color:#fff; border-bottom:2.5px solid var(--ink);
-  font:800 11px/1 "Poppins", sans-serif; letter-spacing:.2em; }
-.carnet-cinta img { width:22px; height:22px; border-radius:6px; background:#fff; border:1.5px solid var(--ink); }
-.carnet-fila { position:relative; z-index:1; display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:12px; padding:12px 12px 8px; }
-.carnet-ava { width:58px; height:58px; border-radius:50%; display:grid; place-items:center; border:3px solid #fff; box-shadow:0 0 0 2.5px var(--ink);
-  background:linear-gradient(135deg, #F27BBB, #EA5BA6); color:#fff; font:900 26px/1 "Poppins", sans-serif; }
-.carnet-ava.p1 { box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #FFC928, 0 0 0 8.5px var(--ink); }
-.carnet-ava.p2 { box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #C9CED8, 0 0 0 8.5px var(--ink); }
-.carnet-ava.p3 { box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #D08A4E, 0 0 0 8.5px var(--ink); }
-/* Edgar, 2/12: arreglos de Mi perfil (4). El aro del puesto va por fuera del círculo: el margen le guarda su lugar para que
-   la inicial no quede pegada al nombre ni al borde del carnet */
-.carnet-ava.p1, .carnet-ava.p2, .carnet-ava.p3 { margin:6px; }
-.carnet-quien { min-width:0; display:grid; }
-.carnet-quien b { font:900 20px/1.15 "Poppins", sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.carnet-quien span { font-size:13px; font-weight:700; color:var(--muted); text-wrap:balance; }   /* (si no cabe, en dos líneas parejas) */
-.carnet .perfil-saldos { position:relative; z-index:1; margin:0; padding:2px 12px 14px; gap:6px; flex-wrap:nowrap; }
+.carnet-fila { position:relative; z-index:1; display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:10px; padding:12px 12px 8px; }
+.carnet-nombre { min-width:0; font:900 20px/1.15 "Poppins", sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.carnet .perfil-saldos { position:relative; z-index:1; margin:0; padding:0; gap:6px; flex-wrap:nowrap; }
 .carnet .perfil-saldos span { display:inline-flex; align-items:center; gap:5px; padding:3px 10px 3px 4px; border:2px solid var(--ink); border-radius:999px;
   background:#fff; font-size:12.5px; font-weight:700; white-space:nowrap; }
 .carnet .perfil-saldos b { font-size:16px; font-weight:900; font-variant-numeric:tabular-nums; }
@@ -203,9 +193,9 @@
 .hub-tab.jugar .ht-txt small { color:#FFC928; }
 /* Logros con tokens por reclamar: una estrellita dorada de 4 puntas sobre el ícono, que brilla suave (Edgar, 13/12) */
 .ht-ic { position:relative; display:grid; place-items:center; }
-.ht-estrella { position:absolute; top:-7px; right:-9px; width:15px; height:15px; fill:#FFC928; stroke:#1B2D6B; stroke-width:1.4; stroke-linejoin:round;
-  filter:drop-shadow(0 0 2px rgba(255,201,40,.9)); animation:ht-brilla 1.8s ease-in-out infinite; pointer-events:none; }
-@keyframes ht-brilla { 50% { filter:drop-shadow(0 0 5px #FFC928); opacity:.8; } }
+.ht-estrella { position:absolute; top:-10px; right:-12px; width:20px; height:20px; fill:#FFC928; stroke:#1B2D6B; stroke-width:1.3; stroke-linejoin:round;
+  filter:drop-shadow(0 0 3px rgba(255,201,40,1)); animation:ht-brilla 1.8s ease-in-out infinite; pointer-events:none; }
+@keyframes ht-brilla { 50% { filter:drop-shadow(0 0 8px #FFC928) drop-shadow(0 0 2px #fff); } }
 @media (prefers-reduced-motion: reduce) { .ht-estrella { animation:none; } }
 /* Shibu de pie al fondo de la barra (vigilando, como buen jefe) */
 .hub-shibu { margin-top:auto; padding-top:8px; display:flex; justify-content:center; pointer-events:none; }
@@ -358,13 +348,9 @@
   .hub-marco { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); }
   .hub-lado { gap:10px; min-width:0; overflow:visible; padding:10px 10px 0; }
   .hub .carnet { border-radius:16px; box-shadow:0 0 0 2px var(--ink), 4px 5px 0 rgba(0,0,0,.35); }   /* (su margen para «Cerrar», más abajo) */
-  .carnet-cinta { padding:5px 10px; font-size:9.5px; }
-  .carnet-cinta img { width:18px; height:18px; }
-  .carnet-fila { padding:8px 10px 4px; gap:12px; }
-  .carnet-ava { width:42px; height:42px; font-size:19px; }
-  .carnet-quien b { font-size:17px; }
-  .carnet-quien span { font-size:12px; }
-  .carnet .perfil-saldos { padding:2px 10px 10px; gap:6px; flex-wrap:nowrap; }
+  .carnet-fila { padding:8px 10px 6px; gap:10px; }
+  .carnet-nombre { font-size:17px; }
+  .carnet .perfil-saldos { padding:0; gap:6px; flex-wrap:nowrap; }
   .carnet .perfil-saldos span { padding:2px 9px 2px 3px; gap:4px; font-size:12px; }
   .carnet .perfil-saldos b { font-size:14px; }
   .carnet-ico { width:18px; height:18px; font-size:10px; }
@@ -408,17 +394,14 @@
   #btnShibu .pf-txt b { display:none; }
 }
 
-/* Estrellas de los clientes en el carnet (Edgar, 25/11): total, las del mes, el nivel y la barra hacia el siguiente.
+/* Estrellas de los clientes en el carnet: la barra hacia el siguiente nivel y los números («7/15 ⭐»; Edgar, 13/12).
    El carnet cambia de marco con el nivel: bronce (1–2), plata (3), oro (4) y Leyenda (5, con brillo) */
-.carnet-estrellas { position:relative; z-index:1; margin:2px 12px 12px; padding:8px 10px; border-radius:14px; background:#fff; border:2px solid var(--ink);
-  box-shadow:2px 3px 0 var(--ink); display:grid; gap:4px; }
-.ce-fila { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
-.ce-total { font-size:15px; } .ce-total b { font-size:20px; font-weight:900; } .ce-total i { font-style:normal; margin-right:2px; }
-.ce-mes { font-size:12px; font-weight:800; color:#5A6694; white-space:nowrap; }
-.ce-nivel { font-size:12.5px; } .ce-nivel b { font-weight:900; }
-.ce-barra { height:8px; border-radius:99px; background:#E3E7EF; border:1.5px solid var(--ink); overflow:hidden; }
+.carnet-estrellas { position:relative; z-index:1; display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:8px; margin:0 12px 12px; }
+.ce-nv { font:900 12px/1 "Poppins", sans-serif; padding:3px 7px; border-radius:999px; background:var(--ink); color:#fff; white-space:nowrap; }
+.ce-barra { display:block; height:10px; border-radius:99px; background:#E3E7EF; border:1.5px solid var(--ink); overflow:hidden; }
 .ce-barra i { display:block; height:100%; background:linear-gradient(90deg, #FFC928, #EA5BA6); border-radius:99px; }
-.ce-falta { font-size:11.5px; font-weight:700; color:#5A6694; }
+.ce-num { font:800 14px/1 "Poppins", sans-serif; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ce-num b { font-size:16px; font-weight:900; } .ce-num i { font-style:normal; }
 .carnet.marco-bronce { border-color:#D08A4E; box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #D08A4E; }
 .carnet.marco-plata { border-color:#C9CED8; box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #C9CED8; }
 .carnet.marco-oro { border-color:#FFC928; box-shadow:0 0 0 2.5px var(--ink), 0 0 0 6px #FFC928, 0 0 18px rgba(255,201,40,.55); }
@@ -430,9 +413,6 @@
    marco, que ponía margin:6px y lo dejaba debajo del botón) le deja libre esa esquina, con el aro del marco y un poco de aire */
 @media (max-width: 760px) {
   .hub .carnet, .hub .carnet[class*="marco-"] { margin-right:120px; }
-  /* (en el teléfono angosto el carnet queda justo: las estrellas bajan enteras a la línea siguiente, no partidas) */
-  .ce-total { white-space:nowrap; }
-  .carnet-estrellas .ce-fila { flex-wrap:wrap; }
 }
 .shibu-estrellas { display:flex; flex-wrap:wrap; gap:6px; margin:-4px 0 10px; }
 .shibu-estrellas span { padding:3px 10px; border-radius:999px; background:#fff; border:2px solid var(--ink); font-size:12.5px; font-weight:700; }
@@ -462,8 +442,8 @@
 .hub-atajo.comodines { background:#FCE4F1; }
 .carnet-insignias { position:relative; z-index:1; display:flex; gap:6px; justify-content:center; margin:-4px 12px 10px; font-size:22px; }
 .carnet-insignias span { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:#fff; border:2px solid var(--ink); box-shadow:2px 2px 0 var(--ink); }
-.carnet-regalo { position:relative; z-index:1; margin:0 12px 12px; padding:6px 10px; border-radius:12px; background:#FFF6D8; border:2px dashed #B8860B;
-  font-size:12px; font-weight:700; color:#5A4300; }
+/* El regalo de su nivel, arriba de «Hoy» (antes en el carnet) */
+.hub-regalo { margin:0 0 14px; padding:8px 12px; border-radius:12px; background:#FFF6D8; border:2px dashed #B8860B; font-size:13px; font-weight:700; color:#5A4300; }
 .shibu-aviso.com { border-left-color:#EA5BA6; }
 /* Los avisos de avance no se tocan (revisión del 25/11): salen arriba a la derecha y nunca tapan un botón del pedido */
 .shibu-avisos, .shibu-avisos * { pointer-events:none !important; }
@@ -479,9 +459,14 @@
   .hub-tab { width:100%; flex:initial; }
   .hub-panel.tienda { overflow:hidden; }
   .hub-vm { height:100%; }
-  .carnet-cinta, .carnet-quien, .carnet-estrellas, .carnet-insignias, .carnet-regalo, .carnet::after { display:none; }
-  .carnet-fila { grid-template-columns:minmax(0, 1fr); justify-items:center; padding:8px 4px 4px; }
-  .carnet-ava { width:44px; height:44px; font-size:20px; }
+  .carnet-insignias, .carnet::after { display:none; }
+  /* (la barra angosta: el nombre, los tokens y la barra de estrellas con sus números, uno debajo del otro) */
+  .carnet-fila { grid-template-columns:minmax(0, 1fr); justify-items:center; gap:4px; padding:8px 5px 4px; }
+  .carnet-nombre { max-width:100%; font-size:13px; }
+  /* (en la barra angosta, uno debajo del otro: «Nv 1», la barra y «7/15 ⭐», para que nada se salga del carnet) */
+  .carnet-estrellas { grid-template-columns:minmax(0, 1fr); grid-template-areas:"nv" "barra" "num"; justify-items:center; gap:4px; margin:0 6px 8px; }
+  .carnet-estrellas .ce-barra { grid-area:barra; width:100%; height:7px; }
+  .ce-nv { grid-area:nv; font-size:10px; padding:2px 6px; } .ce-num { grid-area:num; font-size:11px; } .ce-num b { font-size:12.5px; } .ce-num i { font-size:10px; }
   .carnet .perfil-saldos { flex-direction:column; align-items:stretch; gap:4px; padding:2px 5px 8px; }
   .carnet .perfil-saldos span { justify-content:center; padding:2px 6px 2px 3px; font-size:0; gap:3px; }
   .carnet .perfil-saldos b { font-size:14px; }
@@ -506,12 +491,9 @@
   .hub-tab { min-height:46px; padding:5px 3px; }
   .hub-tab .ic { width:20px; height:20px; }
 }
-/* De pie: el carnet en una sola franja (inicial, nombre y saldos) y las estrellas en una línea, para que la sección se vea */
+/* De pie: el carnet en una franja (nombre y tokens, y debajo la barra de estrellas), para que la sección se vea */
 @media (max-width: 760px) and (orientation: portrait), (max-width: 599px) {
-  .carnet-cinta { display:none; }
-  .carnet-estrellas { margin:0 10px 8px; padding:5px 8px; }
-  .carnet-estrellas .ce-barra, .carnet-estrellas .ce-falta { display:none; }
-  .carnet-estrellas .ce-fila { gap:8px; }
+  .carnet-estrellas { margin:0 10px 10px; }
   .carnet-insignias { margin:-2px 10px 8px; }
 }
 /* Edgar, 2/12: arreglos de Mi perfil (1). En la tablet de pie (la Fire: 601×962) la expendedora entra entera en la pantalla:

@@ -439,11 +439,14 @@ function sembrarMesas() {
         const c3 = await f.evaluate(() => { const c = document.querySelector("#perfilLado .carnet").getBoundingClientRect(), x = document.getElementById("perfilClose").getBoundingClientRect(), m = 6;
           return { toca: x.left < c.right + m && x.right > c.left - m && x.top < c.bottom + m && x.bottom > c.top - m, aire: Math.round(x.left - c.right - m) }; });
         ok(!c3.toca, "p3: " + k + ": «Cerrar» va fuera del carnet y de su marco (" + c3.aire + " px de aire)");
-        // p4) La inicial con aire: su aro del 2.º puesto (8,5 px por fuera del círculo) no toca el nombre ni el borde del carnet
-        const c4 = await f.evaluate(() => { const a = document.querySelector("#perfilLado .carnet-ava"), ra = a.getBoundingClientRect(), aro = a.classList.contains("p2") ? 8.5 : 0;
-          const rq = document.querySelector("#perfilLado .carnet-quien").getBoundingClientRect(), rc = document.querySelector("#perfilLado .carnet").getBoundingClientRect();
-          return { aro, nombre: Math.round(rq.left - ra.right - aro), borde: Math.round(Math.min(ra.left - aro - rc.left, ra.top - aro - rc.top)) }; });
-        ok(c4.aro && c4.nombre >= 6 && c4.borde >= 4, "p4: " + k + ": la inicial y su aro tienen aire (" + c4.nombre + " px hasta el nombre, " + c4.borde + " px hasta el borde del carnet)");
+        // p4) El carnet compacto (Edgar, 13/12): el nombre y los tokens no se enciman, y nada se sale del carnet
+        const c4 = await f.evaluate(() => { const c = document.querySelector("#perfilLado .carnet").getBoundingClientRect();
+          const n = document.querySelector("#perfilLado .carnet-nombre").getBoundingClientRect(), t = document.querySelector("#perfilLado .perfil-saldos .pts").getBoundingClientRect();
+          const es = document.querySelector("#perfilLado .carnet-estrellas"), e = es.getBoundingClientRect();
+          const dentro = (r) => r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5;
+          const piezas = [...es.querySelectorAll(".ce-nv, .ce-barra, .ce-num")].map((x) => x.getBoundingClientRect());
+          return { encima: n.right > t.left + 0.5 && n.left < t.right && n.bottom > t.top + 0.5 && n.top < t.bottom - 0.5, dentro: dentro(n) && dentro(t) && dentro(e) && piezas.every(dentro) }; });
+        ok(!c4.encima && c4.dentro, "p4: " + k + ": el carnet compacto: el nombre y los tokens no se enciman y nada se sale (" + JSON.stringify(c4) + ")");
         // p2) La tira de secciones: margen a los dos lados; en la tablet caben las seis enteras (con «Logros», Edgar 3/12) sin
         // encimarse; en el teléfono se desliza y el borde por donde siguen más se desvanece
         const tira = () => f.evaluate(() => { const nav = document.querySelector("#perfilLado .hub-nav"), n = nav.getBoundingClientRect(), L = [...nav.querySelectorAll(".hub-tab")].map((b) => b.getBoundingClientRect());

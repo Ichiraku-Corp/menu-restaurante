@@ -150,15 +150,15 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   ok(err.length===0,"E3: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
 }
-{ // En la tablet grande (1280×800): el carnet
+{ // En la tablet grande (1280×800): arriba de «Hoy» (antes en el carnet; Edgar 13/12: el carnet, compacto)
   const {ctx,p,err}=await tablet(b,Object.assign({nombre:"Mei",mejoras:MEJORAS},JSON.parse(JSON.stringify(E3))),1280,800);
   await perfil(p,"hoy");
   await foto(p,"E3-carnet");
-  const regalo=await texto(p,"#perfilLado .carnet-regalo");
-  ok(regalo==="🎁 Los regalos de tu nivel se abren con 30 días trabajados: llevas 12.","E3: el carnet dice que los regalos de su nivel se abren con 30 días trabajados («"+regalo+"»)");
+  const regalo=await texto(p,"#perfilBody .hub-regalo");
+  ok(regalo==="🎁 Los regalos de tu nivel se abren con 30 días trabajados: llevas 12."&&!(await p.$("#perfilLado .hub-regalo")),"E3: «Hoy» dice que los regalos de su nivel se abren con 30 días trabajados («"+regalo+"»)");
   if(!ANTES){
     await p.evaluate(()=>{window.__AJ.estrellas.dias=30;window.__AJ.regalo=true;window.__AJ.canjes_dia=3;shibuPoll(false);});await p.waitForTimeout(700);
-    ok(/Regalo de Leyenda: un llavero o una pulsera/.test(await texto(p,"#perfilLado .carnet-regalo")),"E3: al cumplir los 30 días trabajados, el carnet muestra el regalo de Leyenda");
+    ok(/Regalo de Leyenda: un llavero o una pulsera/.test(await texto(p,"#perfilBody .hub-regalo")),"E3: al cumplir los 30 días trabajados, «Hoy» muestra el regalo de Leyenda");
   }
   ok(err.length===0,"E3: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));
   await ctx.close();
@@ -207,8 +207,8 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   const {ctx,p,err}=await tablet(b,{nombre:"Mei",estrellas:est(3,3,ANTES?0:1),comodines:com({catalogo:cat})});
   await perfil(p,"tienda","comodines");
   await foto(p,"E11");
-  const carnet=await texto(p,"#perfilLado .carnet-estrellas");
-  ok(/Nivel 1 · Debut/.test(carnet)&&/Faltan 5 para Idol del local/.test(carnet),"E11: con 3 estrellas ya es Nivel 1 · Debut y le faltan 5 para Idol del local («"+carnet+"»)");
+  const carnet=(await texto(p,"#perfilLado .carnet-estrellas .ce-num")).trim();
+  ok(/^3\/8\s*⭐$/.test(carnet)&&/nivel 2/.test(await p.getAttribute("#perfilLado .carnet-estrellas","aria-label")),"E11: con 3 estrellas el carnet dice «3/8 ⭐» hacia el nivel 2 («"+carnet+"»)");
   ok((await p.$$eval("#vmSlots .vm-slot.com",l=>l.length))===3&&(await p.$$eval("#vmSlots .vm-slot.com.b-nivel",l=>l.map(x=>x.getAttribute("aria-label")).join())).includes("Libreta"),
     "E11: sus 3 cartas del día son de su nivel o del siguiente (la Libreta, de nivel 1, con candado)");
   // Sin «niveles» en lo que manda la base, la tablet usa los de ahora
