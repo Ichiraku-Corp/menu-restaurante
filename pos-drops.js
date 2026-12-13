@@ -10,6 +10,14 @@ var DRP_RAREZA = { comun: "Común", poco: "Poco común", raro: "Raro", leg: "Leg
 var DRP_ZONA = { tokio: "Tokio", feria: "Postres", edo: "Edo" };   // (la familia «feria» son los postres y bebidas: Edgar, 9/12)
 var DRP_ACABADO = { neon: "NEÓN", dorado: "DORADO", especial: "ESPECIAL" };
 var DRP_FILTROS = [{ id: "todo", txt: "Todo" }, { id: "ingredientes", txt: "Ingredientes" }, { id: "recetas", txt: "Recetas" }, { id: "platos", txt: "Platos" }, { id: "packs", txt: "Packs" }];
+// Las fichas de póker (Parte 4, Edgar 12/12): cada una abre su juego gratis desde la mochila
+var DRP_FICHA = { "ficha-roja": { juego: "rul", nombre: "Ruleta", linea: "Ruleta · 1 tirada", que: "Una tirada gratis en la ruleta: tokens, un ingrediente, una receta o un potenciador (5 de las 12 casillas son de Shibu y no dan nada)." },
+                  "ficha-negra": { juego: "bj", nombre: "Blackjack", linea: "Blackjack · 3 manos", que: "3 manos gratis de blackjack: ganar una mano da +2 tokens y un blackjack, +3." },
+                  "ficha-amarilla": { juego: "slot", nombre: "Tragaperras", linea: "Tragaperras · 1 tirada", que: "Una tirada gratis en la tragaperras: siempre da algo (ingredientes, tokens y a veces algo valioso)." } };
+// La ficha negra que ya empezó se queda en la mochila hasta su 3.ª mano (drp_mochila dice cuántas lleva)
+function drpFichaManos(c) { return c && c.item === "ficha-negra" ? Math.max(0, Math.min(3, Number(c.manos) || 0)) : 0; }
+function drpFichaQuedan(c) { var q = 3 - drpFichaManos(c); return q === 1 ? "queda 1 mano" : "quedan " + q + " manos"; }
+function drpFichaImg(item, cls) { return '<img class="' + (cls || "dc-px") + '" src="assets/drops/' + esc(item) + '.png" alt="" draggable="false" decoding="async">'; }
 var DRP_PACK_TXT = { "pack-tokio": "Tokio pack", "pack-dessert": "Dessert pack", "pack-edo": "Edo pack", "pack-chef": "Chef pack", "pack-special": "Special pack", "pack-idol": "Idol pack" };
 // Los dibujos de los ingredientes (el mismo estilo de la maqueta aprobada: color plano y contorno azul noche)
 var DRP_K = ' stroke="#1B2D6B" stroke-width="2"', DRP_KR = DRP_K + ' stroke-linecap="round"', DRP_KJ = DRP_K + ' stroke-linejoin="round"';
@@ -75,6 +83,7 @@ function drpValorLargo(t) {
 // Lo que dice la carta abajo: su zona y lo que vale. Lo que hacen el neón, el dorado y el especial se ve solo al tocarla
 // (Edgar, 9/12: «así la información está más compacta y precisa»)
 function drpLinea(c) {
+  if (c.tipo === "ficha") return drpFichaManos(c) ? "Blackjack · " + drpFichaQuedan(c) : (DRP_FICHA[c.item] || {}).linea || "Ficha de póker";
   if (c.tipo === "receta") return c.en_libro ? "Repetida · " + drpValor(c.tercios) : "Página nueva";
   if (c.tipo === "plato") return "Plato · " + drpValor(c.tercios);
   var z = DRP_ZONA[c.zona] || "";
@@ -85,6 +94,8 @@ var DRP_EFECTO = { neon: "Neón: al cocinar, reemplaza cualquier ingrediente que
                    especial: "Especial: actívalo y se convierte en un ingrediente legendario al azar." };
 // Cómo se lee una carta en voz alta (el lector de pantalla): nombre, rareza, característica, zona, valor y cuántas tiene
 function drpEtiqueta(c, n) {
+  if (c.tipo === "ficha") return (c.nombre || "Ficha") + ", " + (drpFichaManos(c) ? "blackjack · " + drpFichaQuedan(c)
+    : ((DRP_FICHA[c.item] || {}).linea || "ficha de póker").toLowerCase() + " gratis") + (n > 1 ? ", tienes " + n : "");
   if (c.tipo === "pack") return (c.nombre || DRP_PACK_TXT[c.item] || "Pack") + (n > 1 ? ", " + n + " iguales" : "");
   var r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? c.acabado : "";
   var nombre = c.tipo === "receta" ? String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre;
@@ -113,6 +124,7 @@ function drpCarta(c, op) {
   }
   var r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? c.acabado : "";
   var arte = c.tipo === "plato" ? drpPlatoImg(drpRecetaDe(c.receta) || { id: c.receta }, "dc-px", c.acabado)
+    : c.tipo === "ficha" ? drpFichaImg(c.item)
     : c.tipo === "receta" ? (drpPixel("pagina") || drpSvg("pagina")) : (drpPixel(c.item, c.acabado) || drpSvg(c.icono));
   var nombre = c.tipo === "receta" ? String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre, lab = drpEtiqueta(c, op.n);
   return "<" + tag + ' class="drp-carta r-' + r + (c.zona ? " z-" + esc(c.zona) : "") + (a ? " a-" + a : "") + " t-" + esc(c.tipo || "ingrediente") +
@@ -229,10 +241,11 @@ function drpSigue() {
   } else {
     var maxR = g.cartas.reduce(function (m, c) { return Math.max(m, ["comun", "poco", "raro", "leg"].indexOf(c.rareza)); }, 0);
     var perdidas = g.cartas.filter(function (c) { return c.perdida; });
-    var leg = maxR === 3, k = g.origen === "cofre" ? "COFRE DE MISIÓN" : g.origen === "cinco" ? "5 ESTRELLAS"
+    var soloFicha = g.cartas.every(function (c) { return c.tipo === "ficha"; });   // (Parte 4: la ficha cae aparte del botín)
+    var leg = maxR === 3, k = g.origen === "cofre" ? "COFRE DE MISIÓN" : g.origen === "cinco" ? "5 ESTRELLAS" : soloFicha ? "FICHA DE PÓKER"
       : "BOTÍN DE LA MESA" + (g.chance != null ? " · " + drpPct(g.chance) : "");
     var tit = g.origen === "cofre" ? "¡Tu cofre trae " + g.cartas.length + (g.cartas.length === 1 ? " carta!" : " cartas!")
-      : (g.mesa ? "¡" + g.mesa + " soltó " : "¡Tu pedido soltó ") + (g.cartas.length === 1 ? "una carta!" : g.cartas.length + " cartas!");
+      : (g.mesa ? "¡" + g.mesa + " soltó " : "¡Tu pedido soltó ") + (soloFicha ? "una ficha de póker!" : g.cartas.length === 1 ? "una carta!" : g.cartas.length + " cartas!");
     if (leg) tit = "¡LEGENDARIO! " + tit;
     SON.tocar("drop", { rareza: ["comun", "poco", "raro", "leg"][maxR] });
     el.className = "drp-aviso" + (leg ? " leg" : "");
@@ -314,7 +327,7 @@ function drpDeFiltro(c, f) {
 // se pierde. Arriba: cuántos espacios usa y el bolso de objetos (empieza con 1 espacio; se compran hasta 3). Abajo, la
 // grilla de espacios (los libres, y los que se abren con el próximo nivel o la próxima mejora) y, al lado, lo de la carta o
 // el objeto que tocó, con sus botones. Lo que hacen el neón, el dorado y el especial se lee solo ahí, al tocarlo.
-var DRP_TIPOS = ["ingrediente", "receta", "plato", "pack"];
+var DRP_TIPOS = ["ficha", "ingrediente", "receta", "plato", "pack"];
 function drpMochilaInfo() {
   var m = (DRP.est && DRP.est.mochila) || null, usados = drpGrupos((DRP.est && DRP.est.cartas) || []).length;
   var esp = m && m.espacios != null ? Number(m.espacios) : null;
@@ -335,6 +348,7 @@ function drpCapacidadHtml(inf) {
 function drpRanuraArte(c) {
   if (c.tipo === "pack") return '<img class="dr-pack" src="assets/drops/pack-' + esc(String(c.item || "").replace(/^pack-/, "")) + '.png" alt="" draggable="false" decoding="async">';
   if (c.tipo === "plato") return drpPlatoImg(drpRecetaDe(c.receta) || { id: c.receta }, "dc-px", c.acabado);
+  if (c.tipo === "ficha") return drpFichaImg(c.item);
   if (c.tipo === "receta") return drpPixel("pagina") || drpSvg("pagina");
   return drpPixel(c.item, c.acabado) || drpSvg(c.icono);
 }
@@ -396,17 +410,23 @@ function drpAccionesHtml(g) {
   var vender = function (cls) {
     return '<button type="button" class="' + (cls || "") + '" data-daccion="vender"' + (cerrada ? " disabled" : ocup) + "><b>Vender</b> <small>por " + drpValor(c.tercios) + "</small></button>";
   };
-  if (c.tipo === "pack") b.push('<button type="button" class="b2" data-daccion="abrir"' + ocup + "><b>Abrir</b> <small>pack</small></button>");
+  if (c.tipo === "ficha") b.push('<button type="button" class="b2" data-daccion="jugar"' + ocup + "><b>Jugar</b> <small>" + esc((DRP_FICHA[c.item] || {}).nombre || "") + "</small></button>");
+  else if (c.tipo === "pack") b.push('<button type="button" class="b2" data-daccion="abrir"' + ocup + "><b>Abrir</b> <small>pack</small></button>");
   else if (c.tipo === "receta" && !c.en_libro) b.push('<button type="button" class="b2" data-daccion="pegar"' + ocup + "><b>Pegar</b> <small>en el libro</small></button>");
   else {
     if (c.acabado === "especial") b.push('<button type="button" class="b2" data-daccion="activar"' + ocup + "><b>Activar</b> <small>especial</small></button>");
     if (c.tercios > 0) b.push(vender(c.acabado === "especial" ? "b3" : ""));
   }
-  if (cerrada && c.tipo !== "pack" && !(c.tipo === "receta" && !c.en_libro)) b.push('<span class="da-nota">Semana cerrada: se vende otra vez el lunes</span>');
+  if (cerrada && c.tipo !== "pack" && c.tipo !== "ficha" && !(c.tipo === "receta" && !c.en_libro)) b.push('<span class="da-nota">Semana cerrada: se vende otra vez el lunes</span>');
   return b.length ? '<span class="drp-acciones">' + b.join("") + "</span>" : "";
 }
 // Lo que se lee de la carta que tocó: qué es y para qué sirve
 function drpQueHace(c) {
+  if (c.tipo === "ficha") {
+    var m = drpFichaManos(c);
+    if (m) return "Ya jugaste " + (m === 1 ? "1 de sus 3 manos" : m + " de sus 3 manos") + ": te " + drpFichaQuedan(c) + ". Toca «Jugar» para seguir.";
+    return (DRP_FICHA[c.item] || {}).que || "Abre un juego gratis.";
+  }
   if (c.tipo === "pack") return typeof vmDropQue === "function" ? vmDropQue({ tipo: "pack", ref: c.item }).replace(/\s*Se abre en tu mochila\.$/, "") : "Ábrelo para ver qué cartas trae.";
   if (c.tipo === "receta") {
     return c.en_libro ? "Ya está en tu libro: esta es repetida y se puede vender."
@@ -437,7 +457,7 @@ function drpDetalleHtml(g) {
   if (!g) return '<div class="drp-det vacio"><p><b>Toca un espacio</b> para ver qué es la carta y venderla, abrirla, pegarla en tu libro o activarla.</p></div>';
   var c = g.carta, n = g.ids.length, r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? c.acabado : "";
   var nom = c.tipo === "receta" ? "Página: " + String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre;
-  var chips = (c.tipo !== "pack" ? '<span class="dd-r r-' + r + '">' + DRP_RAREZA[r] + "</span>" : "") + (a ? '<span class="dd-a a-' + a + '">' + DRP_ACABADO[a] + "</span>" : "") +
+  var chips = (c.tipo !== "pack" && c.tipo !== "ficha" ? '<span class="dd-r r-' + r + '">' + DRP_RAREZA[r] + "</span>" : "") + (a ? '<span class="dd-a a-' + a + '">' + DRP_ACABADO[a] + "</span>" : "") +
     (DRP_ZONA[c.zona] ? '<span class="dd-z">' + esc(DRP_ZONA[c.zona]) + "</span>" : "");
   // (la carta grande al lado de la grilla; en la franja de la Fire, su dibujo en el cuadrito de la mochila)
   var ficha = '<span class="drp-ranura dd-ficha r-' + r + (a ? " a-" + a : "") + " t-" + esc(c.tipo || "ingrediente") + (c.zona ? " z-" + esc(c.zona) : "") + '" aria-hidden="true">' +
@@ -699,6 +719,20 @@ function drpAbrir(id) {
     drpDlgPack();
     SON.tocar("mision");
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
+}
+// Jugar con una ficha (Parte 4): se cierra Mi perfil, se abre su juego gratis y, al cerrar el juego, se vuelve a la mochila
+// De una pila de fichas iguales se juega primero la negra que ya empezó
+function drpFichaDe(g) {
+  var cs = ((DRP.est && DRP.est.cartas) || []).filter(function (x) { return g.ids.indexOf(x.id) >= 0; });
+  cs.sort(function (a, b) { return drpFichaManos(b) - drpFichaManos(a); });
+  return cs[0] || g.carta;
+}
+function drpJugarFicha(c, id) {
+  if (!U || DRP.ocupada || !c || !DRP_FICHA[c.item] || typeof abrirJuegos !== "function") return;
+  if (drpJuegosBloqueados()) return;
+  DRP.sel = null;
+  if ($("perfilDlg").open) $("perfilDlg").close();
+  abrirJuegos({ carta: Number(id), item: c.item, juego: DRP_FICHA[c.item].juego, nombre: c.nombre, manos: drpFichaManos(c) });
 }
 function drpActivar(id) {
   if (!U || DRP.ocupada) return;
@@ -993,6 +1027,7 @@ document.addEventListener("click", function (ev) {
     if (ac.dataset.daccion === "vender") drpVender(id, el);
     else if (ac.dataset.daccion === "abrir") drpAbrir(id);
     else if (ac.dataset.daccion === "pegar" || ac.dataset.daccion === "activar") drpActivar(id);
+    else if (ac.dataset.daccion === "jugar") { var fc = drpFichaDe(g); drpJugarFicha(fc, fc.id); }
     return;
   }
   var c = t.closest(".drp-carta[data-dclave], .drp-ranura[data-dclave]");

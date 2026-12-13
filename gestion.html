@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-rppnM958uJuYlt6R1iJx+1htNWWrLm1rY6hendJu0l4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-t5h0CIu+LE97QWtyma5hN52kMuP2fqDyrmMLSbZ4Ra8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -662,6 +662,8 @@
             <div><label for="drpTopeBotin">La chance llega hasta (%)</label><input id="drpTopeBotin" type="number" step="1" min="100" max="300" inputmode="numeric">
               <div class="muted">Pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º.</div></div>
             <div><label for="drpTopeDia">Mesas con botín por día de cada maid, hasta</label><input id="drpTopeDia" type="number" step="1" min="0" max="200" inputmode="numeric"></div>
+            <div><label for="drpFichas">Fichas de póker: chance por mesa cobrada (%)</label><input id="drpFichas" type="number" step="1" min="0" max="100" inputmode="numeric">
+              <div class="muted">Una tirada aparte del botín, con el color al azar: roja = ruleta, negra = blackjack (3 manos), amarilla = tragaperras. Con 0 no caen fichas.</div></div>
           </div>
           <h3>Qué sale en cada botín (%)</h3>
           <div class="grid3">
@@ -1996,6 +1998,7 @@
     var pc = function (x) { return Math.round(num(x) * 10000) / 100; };   // 0,2 → 20
     $("drpActivo").checked = a.activo !== false;
     $("drpPorPunto").value = num((a.botin || {}).por_punto); $("drpTopeBotin").value = num((a.botin || {}).tope); $("drpTopeDia").value = num(a.tope_tiradas_dia);
+    $("drpFichas").value = (a.fichas || {}).chance != null ? num(a.fichas.chance) : 15;   // (Parte 4: 15 % si no se guardó otra)
     DRP_DIST.forEach(function (k) { $("drpDist_" + k).value = pc((a.dist || {})[k]); });
     $("drpNeon").value = num(a.neon); $("drpDorado").value = num(a.dorado); $("drpEspecial").value = num(a.especial);
     DRP_PACKS.forEach(function (k) { $("drpPack_" + k).value = num((a.pack_mesa || {})[k]); });
@@ -2033,8 +2036,10 @@
     var p = { activo: $("drpActivo").checked, botin: { por_punto: Math.round(v("drpPorPunto") * 10) / 10, tope: Math.round(v("drpTopeBotin")) },
       tope_tiradas_dia: Math.round(v("drpTopeDia")), dist: dist,
       neon: Math.round(v("drpNeon")), dorado: Math.round(v("drpDorado")), especial: Math.round(v("drpEspecial")), pack_mesa: pm,
-      tope_semana: Math.round(v("drpTopeSemana")), factor_plato: v("drpFactor"), tienda_por_fila: Math.round(v("drpPorFila")) };
+      tope_semana: Math.round(v("drpTopeSemana")), factor_plato: v("drpFactor"), tienda_por_fila: Math.round(v("drpPorFila")),
+      fichas: { chance: Math.round(v("drpFichas")) } };
     if (!(p.botin.por_punto >= 0.1 && p.botin.por_punto <= 10)) return toast("Cada punto de botín vale de 0,1 a 10 %");
+    if (!($("drpFichas").value !== "" && p.fichas.chance >= 0 && p.fichas.chance <= 100)) return toast("La chance de las fichas de póker va de 0 a 100 %");
     if (!(p.botin.tope >= 100 && p.botin.tope <= 300)) return toast("La chance de botín llega hasta un número de 100 a 300 %");
     q(sb.rpc("gestion_drops_ajustes", { p_ajustes: p })).then(function (aj) { DRP.d.ajustes = aj; DRP.lleno = false; drawDrops(); toast("Probabilidades y topes guardados"); }).catch(fail);
   });

@@ -23,15 +23,17 @@ language sql stable security definer set search_path = public as $$
            "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [15, 30, 50]},
            "cocina": {"quema": 60, "mejora": 10, "suerte": 10, "piso": 10, "precios": [25, 50, 75], "cada_dias": 3},
            "botin": {"por_punto": 1, "tope": 200},
-           "cuantos": {"1": 70, "2": 19, "3": 10, "5": 1}}'::jsonb
+           "cuantos": {"1": 70, "2": 19, "3": 10, "5": 1},
+           "fichas": {"chance": 15}}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'drops'), '{}'::jsonb)
 $$;
 
 -- ---------------------------------------------------------------- Catálogo
--- tipo: ingrediente (cae en las mesas), receta (página del libro), plato (lo que se cocina), pack (se abre)
+-- tipo: ingrediente (cae en las mesas), receta (página del libro), plato (lo que se cocina), pack (se abre), ficha (la ficha de
+-- póker que abre un juego gratis: Parte 4)
 create table if not exists public.drp_items (
   id        text primary key,
-  tipo      text not null check (tipo in ('ingrediente', 'receta', 'plato', 'pack')),
+  tipo      text not null check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha')),
   nombre    text not null,
   rareza    text not null default 'comun' check (rareza in ('comun', 'poco', 'raro', 'leg')),
   zona      text check (zona in ('tokio', 'feria', 'edo')),
@@ -64,7 +66,7 @@ create table if not exists public.drp_cartas (
   item_id     text not null references public.drp_items(id),
   acabado     text not null default '' check (acabado in ('', 'neon', 'dorado', 'especial')),
   tercios     int not null default 0,                      -- lo que vale al venderla (el plato guarda el suyo)
-  origen      text not null check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba')),
+  origen      text not null check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha')),
   order_id    bigint references public.pos_orders(id) on delete set null,
   tirada_id   bigint,
   estado      text not null default 'mochila' check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida', 'quemada')),
@@ -592,7 +594,7 @@ end $$;
 create or replace function public.drp_mesa_cobrada(p_order bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes(); o public.pos_orders; f date; hechas int; z text; b jsonb; ch numeric; n int;
-  cartas jsonb; mas jsonb; tid bigint; k int; tiro numeric;
+  cartas jsonb; mas jsonb; tid bigint; k int; tiro numeric; sale_ficha boolean; ficha jsonb;
 begin
   if not coalesce((a ->> 'activo')::boolean, false) then return null; end if;
   select * into o from public.pos_orders where id = p_order;
@@ -604,10 +606,12 @@ begin
   if hechas >= (a ->> 'tope_tiradas_dia')::int then return null; end if;
   b := public.drp_botin(p_order, o.opened_by, f, o.closed_at);
   ch := coalesce((b ->> 'chance')::numeric, 0);
-  if ch <= 0 then return null; end if;
+  -- Ficha de póker (Parte 4, Edgar 12/12): una tirada aparte en cada mesa cobrada, de color al azar, aunque no tenga botín
+  sale_ficha := random() * 100 < coalesce((a -> 'fichas' ->> 'chance')::numeric, 15);
+  if ch <= 0 and not sale_ficha then return null; end if;
   z := public.drp_zona_orden(p_order);
   cartas := '[]'::jsonb; n := 0;
-  foreach tiro in array case when ch > 100 then array[100, ch - 100] else array[ch] end loop
+  foreach tiro in array case when ch <= 0 then array[]::numeric[] when ch > 100 then array[100, ch - 100] else array[ch] end loop
     mas := public.drp_tirar(o.opened_by, z, 1, least(tiro, 100) / 100.0, 'mesa', p_order, f);
     n := n + 1;
     if jsonb_array_length(mas) > 0 then
@@ -616,10 +620,14 @@ begin
     end if;
     cartas := cartas || mas;
   end loop;
+  if sale_ficha then
+    ficha := public.drp_dar(o.opened_by, (array['ficha-roja', 'ficha-negra', 'ficha-amarilla'])[1 + floor(random() * 3)::int], '', 'mesa', p_order);
+    if ficha is not null then cartas := cartas || jsonb_build_array(ficha); end if;
+  end if;
   insert into public.drp_tiradas (employee_id, order_id, fecha, motivo, zona, n, suerte, resultado, puntos, chance, avisado)
   values (o.opened_by, p_order, f, 'mesa', z, n, 1, cartas, (b ->> 'puntos')::numeric, ch, jsonb_array_length(cartas) > 0) returning id into tid;
   update public.drp_cartas set tirada_id = tid where order_id = p_order and origen = 'mesa' and tirada_id is null;
-  return jsonb_build_object('tirada', tid, 'puntos', b -> 'puntos', 'chance', ch, 'zona', z, 'cartas', cartas, 'objetos', b -> 'objetos');
+  return jsonb_build_object('tirada', tid, 'puntos', b -> 'puntos', 'chance', ch, 'zona', z, 'cartas', cartas, 'objetos', b -> 'objetos', 'ficha', ficha);
 end $$;
 
 create or replace function public.drp_tras_cobro() returns trigger
@@ -759,6 +767,9 @@ language sql stable security definer set search_path = public as $$
            'rareza', coalesce(c.datos ->> 'rareza', i.rareza), 'zona', i.zona, 'acabado', c.acabado, 'icono', i.icono,
            'tercios', c.tercios, 'receta', i.receta, 'base', i.base, 'origen', c.origen, 'visto', c.visto, 'at', c.at,
            'en_libro', case when i.tipo = 'receta' then exists (select 1 from public.drp_libro l where l.employee_id = p_emp and l.receta_id = i.receta) end)
+         -- (la ficha negra que ya empezó: cuántas de sus 3 manos lleva; Parte 4)
+         || case when c.item_id = 'ficha-negra' then jsonb_build_object('manos', (select count(*) from public.jgo_partidas p
+              where p.employee_id = p_emp and p.juego = 'blackjack' and p.resultado ->> 'ficha' = c.id::text)) else '{}'::jsonb end
          order by case i.tipo when 'pack' then 0 when 'receta' then 1 when 'plato' then 2 else 3 end,
                   public.drp_rango(coalesce(c.datos ->> 'rareza', i.rareza)) desc, i.orden, c.acabado desc, c.id), '[]'::jsonb)
   from public.drp_cartas c join public.drp_items i on i.id = c.item_id
@@ -1378,10 +1389,226 @@ begin
                                                       and (e.value #>> '{}')::numeric >= 0) <> 4
      or (select sum((e.value #>> '{}')::numeric) from jsonb_each(v -> 'pack_mesa') e) <= 0 then
     raise exception 'Revisa los ajustes: «pack_mesa» lleva zona, chef, brillante y legendario, cada uno un número'; end if;
+  -- las fichas de póker (Parte 4): lo que no viene queda como estaba
+  if jsonb_typeof(p_ajustes -> 'fichas') = 'object' then
+    v := jsonb_set(v, '{fichas}', coalesce(base -> 'fichas', '{}'::jsonb) || (p_ajustes -> 'fichas')); end if;
+  if coalesce(jsonb_typeof(v -> 'fichas' -> 'chance'), '') <> 'number' or (v -> 'fichas' ->> 'chance')::numeric not between 0 and 100 then
+    raise exception 'Revisa los ajustes: «fichas» lleva chance (de 0 a 100 %%)'; end if;
   v := v - array(select k from jsonb_object_keys(v) k where not (base ? k));
   insert into public.pos_kv (key, value) values ('drops', v)
   on conflict (key) do update set value = excluded.value, updated_at = now();
   return public.drp_ajustes();
+end $$;
+
+-- ============================================================================ Fichas de póker (Parte 4, Edgar 12–13/12)
+-- Tres fichas que caen en las mesas: roja (ruleta), negra (blackjack) y amarilla (tragaperras). Cada mesa cobrada tiene una
+-- tirada aparte de 15 % («fichas.chance» en los ajustes), de color al azar, aunque la mesa no suelte botín (drp_mesa_cobrada).
+-- La ficha va a la mochila (si no cabe, se pierde, como el botín) y se usa sin mesas propias abiertas: abre su juego gratis.
+-- Los juegos ya no se pagan con tokens: la sección «Jugar» salió de Mi perfil y se juega solo con fichas.
+-- Premios (encuesta del 13/12): la negra da 3 manos (ganar +2 tokens, blackjack +3, empate o perder 0); la amarilla, una
+-- tirada con la tabla «más tokens»; la roja, una tirada en una rueda de 12 casillas con 5 de Shibu (nada).
+alter table public.drp_items drop constraint if exists drp_items_tipo_check;
+alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha'));
+alter table public.drp_cartas drop constraint if exists drp_cartas_origen_check;
+alter table public.drp_cartas add constraint drp_cartas_origen_check
+  check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha'));
+insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
+  ('ficha-roja', 'ficha', 'Ficha roja', 'poco', 0, 'ficha-roja', 410),
+  ('ficha-negra', 'ficha', 'Ficha negra', 'poco', 0, 'ficha-negra', 411),
+  ('ficha-amarilla', 'ficha', 'Ficha amarilla', 'poco', 0, 'ficha-amarilla', 412)
+on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, tercios = excluded.tercios,
+  icono = excluded.icono, orden = excluded.orden, activo = true;
+
+-- Las reglas de una jugada (las mismas de cuando se pagaba con tokens): para meseras y cajeras, con los juegos encendidos y
+-- sin mesas propias abiertas. Una jugada a la vez por persona.
+create or replace function public.jgo_ficha_reglas(p_emp bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare aj jsonb := public.mis_ajustes(); n int;
+begin
+  if not public.mis_juega(p_emp) then raise exception 'Los juegos son para las meseras y cajeras'; end if;
+  if not coalesce((aj ->> 'juegos')::boolean, true) then raise exception 'Los juegos están apagados por hoy'; end if;
+  n := public.mis_mesas_abiertas(p_emp);
+  if public.mis_sin_mesas() and n > 0 then
+    raise exception 'Termina tus mesas y vuelve: te % % abierta%', case when n = 1 then 'queda' else 'quedan' end, n, case when n = 1 then '' else 's' end;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('juegos'), p_emp::int);
+end $$;
+
+-- Usar una ficha: sale de la mochila. p_espacio: lo que puede dar cartas pide antes un espacio libre en la mochila (si no
+-- hay, la ficha no se usa y se avisa antes de tirar, para que el premio no se pierda).
+create or replace function public.jgo_ficha_usar(p_emp bigint, p_carta bigint, p_item text, p_espacio boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare c public.drp_cartas;
+begin
+  perform public.jgo_ficha_reglas(p_emp);
+  select * into c from public.drp_cartas where id = p_carta and employee_id = p_emp for update;
+  if c.id is null or c.item_id <> p_item then raise exception 'Esa ficha no está en tu mochila'; end if;
+  if c.estado <> 'mochila' then raise exception 'Esa ficha ya se usó'; end if;
+  update public.drp_cartas set estado = 'usada', usado_at = now(), visto = true where id = c.id;
+  if p_espacio and public.drp_pilas(p_emp) >= public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) then
+    raise exception 'Tu mochila está llena: haz un espacio para lo que te dé la ficha (vende, cocina o abre un pack)';
+  end if;
+end $$;
+
+-- Un ingrediente de una zona al azar. p_rareza null = rareza al azar: 70 % común, 20 % poco común, 9 % raro y 1 % legendario
+create or replace function public.jgo_ficha_ingrediente(p_emp bigint, p_rareza text) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare r numeric; k text := p_rareza; it text; z text := (array['tokio', 'feria', 'edo'])[1 + floor(random() * 3)::int];
+begin
+  if k is null then
+    r := random() * 100;
+    k := case when r < 1 then 'leg' when r < 10 then 'raro' when r < 30 then 'poco' else 'comun' end;
+  end if;
+  it := public.drp_ingrediente(p_emp, z, k, false);
+  if it is null then it := public.drp_ingrediente(p_emp, z, 'comun', false); end if;
+  return it;
+end $$;
+
+-- El premio de una ficha. p_premio: tok1, tok2, tok3, tok5 (tokens), comun1 y comun2 (1 o 2 del mismo ingrediente común),
+-- raro (un ingrediente raro), ingrediente (rareza al azar), receta (una página), pack (Tokio pack), potenciador (un objeto del
+-- Shibu Mart para el bolso, de los que ella podría comprar; si el bolso está lleno queda afuera) o shibu (nada). Devuelve lo
+-- que la tablet muestra: {"tipo": "tokens", "n"}, {"tipo": "cartas", "cartas"}, {"tipo": "objeto", "objeto"} o {"tipo": "nada"}.
+create or replace function public.jgo_ficha_premio(p_emp bigint, p_juego text, p_premio text, p_partida bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare n int; i int; it text; cartas jsonb := '[]'::jsonb; k public.com_catalogo; f date := public.mis_hoy(); cid bigint; fuera boolean;
+  dat jsonb := jsonb_build_object('partida', p_partida, 'juego', p_juego);
+begin
+  if p_premio in ('tok1', 'tok2', 'tok3', 'tok5') then
+    n := substr(p_premio, 4)::int;
+    insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, n, 'ficha:' || p_juego, p_partida);
+    update public.jgo_partidas set premio = n where id = p_partida;
+    return jsonb_build_object('tipo', 'tokens', 'n', n);
+  elsif p_premio in ('comun1', 'comun2', 'raro', 'ingrediente') then
+    it := public.jgo_ficha_ingrediente(p_emp, case p_premio when 'raro' then 'raro' when 'ingrediente' then null else 'comun' end);
+    for i in 1 .. case when p_premio = 'comun2' then 2 else 1 end loop
+      cartas := cartas || jsonb_build_array(public.drp_dar(p_emp, it, '', 'ficha', null, dat));
+    end loop;
+    return jsonb_build_object('tipo', 'cartas', 'cartas', cartas);
+  elsif p_premio = 'receta' then
+    return jsonb_build_object('tipo', 'cartas', 'cartas', jsonb_build_array(public.drp_dar(p_emp, public.drp_pagina(p_emp), '', 'ficha', null, dat)));
+  elsif p_premio = 'pack' then
+    return jsonb_build_object('tipo', 'cartas', 'cartas', jsonb_build_array(public.drp_dar(p_emp, 'pack-tokio', '', 'ficha', null, dat)));
+  elsif p_premio = 'potenciador' then
+    select x.* into k from public.com_catalogo x
+    where public.com_movible(x.efecto) and x.nivel is not null and x.nivel <= public.mis_nivel(p_emp, f)
+      and (not public.com_desbloqueo_activo() or public.com_libre(p_emp, x.id))
+    order by random() limit 1;
+    if k.id is null then return public.jgo_ficha_premio(p_emp, p_juego, 'tok3', p_partida); end if;   -- (ninguno a su alcance: 3 tokens)
+    fuera := public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp);
+    insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, usado, datos, fuera)
+    values (p_emp, k.id, k.efecto, 0, f, public.com_sin_fin(), false, dat || '{"ficha": true}'::jsonb, fuera) returning id into cid;
+    return jsonb_build_object('tipo', 'objeto', 'objeto', jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'icono', k.icono,
+                              'texto', k.texto, 'efecto', k.efecto, 'fuera', fuera));
+  end if;
+  return jsonb_build_object('tipo', 'nada');
+end $$;
+
+-- Lo que dice el resultado, en palabras
+create or replace function public.jgo_ficha_texto(p jsonb) returns text language sql stable set search_path = public as $$
+  select case p ->> 'tipo'
+    when 'tokens' then '¡+' || (p ->> 'n') || ' token' || case when (p ->> 'n')::int = 1 then '' else 's' end || '!'
+    when 'cartas' then '¡' || case when jsonb_array_length(p -> 'cartas') > 1 then jsonb_array_length(p -> 'cartas') || ' × ' else '' end
+                       || coalesce(p -> 'cartas' -> 0 ->> 'nombre', 'Una carta') || ' para tu mochila!'
+    when 'objeto' then '¡' || coalesce(p -> 'objeto' ->> 'nombre', 'Un objeto') || ' para tu bolso!'
+                       || case when coalesce((p -> 'objeto' ->> 'fuera')::boolean, false) then ' Tu bolso está lleno: quedó afuera hasta que le hagas espacio.' else '' end
+    else 'Salió Shibu: sin premio esta vez' end $$;
+
+-- La tragaperras con la ficha amarilla (r de 0 a 100): «más tokens». Siempre da algo.
+create or replace function public.jgo_ficha_trag_premio(r numeric) returns text language sql immutable set search_path = public as $$
+  select case when r < 40 then 'comun1' when r < 60 then 'comun2' when r < 75 then 'tok1' when r < 85 then 'tok2'
+              when r < 90 then 'tok3' when r < 95 then 'raro' when r < 99 then 'potenciador' else 'pack' end $$;
+-- Dónde paran los carretes: lo valioso son tres estrellas (los únicos tres iguales); los tokens, dos monedas, y los
+-- ingredientes, dos ramen, con otro símbolo al lado (a veces la cara de Shibu, que nunca es el premio)
+create or replace function public.jgo_ficha_carretes(p_premio text) returns jsonb
+language plpgsql volatile set search_path = public as $$
+declare s text; otro text := (array['shibu', 'sushi', 'taiyaki', 'dango'])[1 + floor(random() * 4)::int]; k int := floor(random() * 3)::int;
+  r text[];
+begin
+  if p_premio in ('raro', 'potenciador', 'pack') then return '["estrella", "estrella", "estrella"]'::jsonb; end if;
+  s := case when p_premio like 'tok%' then 'moneda' else 'ramen' end;
+  r := array[s, s, s]; r[k + 1] := otro;
+  return to_jsonb(r);
+end $$;
+
+create or replace function public.jgo_ficha_tragamonedas(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare t text; car jsonb; pid bigint; pr jsonb;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  perform public.jgo_ficha_usar(p_emp, p_carta, 'ficha-amarilla', true);
+  t := public.jgo_ficha_trag_premio((random() * 100)::numeric);
+  car := public.jgo_ficha_carretes(t);
+  insert into public.jgo_partidas (employee_id, juego, apuesta, resultado)
+  values (p_emp, 'tragamonedas', 'ficha', jsonb_build_object('ficha', p_carta, 'carretes', car, 'premio', t)) returning id into pid;
+  pr := public.jgo_ficha_premio(p_emp, 'tragamonedas', t, pid);
+  update public.jgo_partidas set resultado = resultado || jsonb_build_object('dio', pr) where id = pid;
+  return jsonb_build_object('ficha', p_carta, 'carretes', car, 'premio', pr, 'mensaje', public.jgo_ficha_texto(pr)) || public.jgo_contadores(p_emp);
+end $$;
+
+-- La rueda de la ficha roja: 12 casillas, todas con la misma probabilidad (la tablet dibuja esta misma lista)
+create or replace function public.jgo_ficha_casillas() returns jsonb language sql immutable set search_path = public as $$
+  select '["shibu", "ingrediente", "tok1", "shibu", "receta", "tok2", "shibu", "ingrediente", "potenciador", "shibu", "tok5", "shibu"]'::jsonb $$;
+
+create or replace function public.jgo_ficha_ruleta(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c jsonb := public.jgo_ficha_casillas(); k int; t text; pid bigint; pr jsonb;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  perform public.jgo_ficha_usar(p_emp, p_carta, 'ficha-roja', true);
+  k := floor(random() * jsonb_array_length(c))::int;   -- la casilla (0 = la de arriba)
+  t := c ->> k;
+  -- «mult» como en la ruleta de antes (los logros de la ruleta lo miran): los tokens, lo que dan; un ingrediente, una receta o
+  -- un potenciador, 1; Shibu, 0
+  insert into public.jgo_partidas (employee_id, juego, apuesta, resultado)
+  values (p_emp, 'ruleta', 'ficha', jsonb_build_object('ficha', p_carta, 'casilla', k, 'premio', t,
+          'mult', case when t like 'tok%' then substr(t, 4)::int when t = 'shibu' then 0 else 1 end)) returning id into pid;
+  pr := public.jgo_ficha_premio(p_emp, 'ruleta', t, pid);
+  update public.jgo_partidas set resultado = resultado || jsonb_build_object('dio', pr) where id = pid;
+  return jsonb_build_object('ficha', p_carta, 'casilla', k, 'casillas', c, 'premio', pr, 'mensaje', public.jgo_ficha_texto(pr)) || public.jgo_contadores(p_emp);
+end $$;
+
+-- Blackjack con la ficha negra: 3 manos gratis. La primera usa la ficha; la 2.ª y la 3.ª se reparten con la misma ficha cuando
+-- terminó la anterior (las juega jgo_bj_accion, como cualquier mano; jgo_bj_terminar paga 2 y 3).
+create or replace function public.jgo_ficha_bj(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare manos int; mazo jsonb; j jsonb; c jsonb; pid bigint; v jsonb; carta bigint; fc public.drp_cartas;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  perform public.jgo_ficha_reglas(p_emp);
+  select id into pid from public.jgo_partidas where employee_id = p_emp and juego = 'blackjack' and estado = 'jugando' order by id desc limit 1;
+  if pid is not null then
+    v := public.jgo_bj_vista(pid);
+    return v || jsonb_build_object('mensaje', 'Termina esta mano primero') || public.jgo_contadores(p_emp);
+  end if;
+  select count(*) into manos from public.jgo_partidas where employee_id = p_emp and juego = 'blackjack' and resultado ->> 'ficha' = p_carta::text;
+  -- La ficha negra se queda en la mochila hasta que se reparte su 3.ª mano: si la maid sale a atender, vuelve y sigue donde
+  -- iba (drp_mochila dice cuántas manos lleva)
+  select * into fc from public.drp_cartas where id = p_carta and employee_id = p_emp for update;
+  if fc.id is null or fc.item_id <> 'ficha-negra' then raise exception 'Esa ficha no está en tu mochila'; end if;
+  if manos >= 3 then raise exception 'Ya jugaste las 3 manos de esta ficha'; end if;
+  if fc.estado <> 'mochila' then raise exception 'Esa ficha ya se usó'; end if;
+  update public.drp_cartas set visto = true, estado = case when manos >= 2 then 'usada' else estado end,
+    usado_at = case when manos >= 2 then now() else usado_at end
+  where id = fc.id;
+  select jsonb_agg(r.v || s.p order by random()) into mazo
+  from unnest(array['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']) as r(v) cross join unnest(array['♠', '♥', '♦', '♣']) as s(p);
+  j := jsonb_build_array(mazo -> 0, mazo -> 2); c := jsonb_build_array(mazo -> 1, mazo -> 3);
+  mazo := mazo - 0 - 0 - 0 - 0;
+  insert into public.jgo_partidas (employee_id, juego, apuesta, estado, resultado, mazo)
+  values (p_emp, 'blackjack', 'ficha', 'jugando', jsonb_build_object('jugador', j, 'crupier', c, 'ficha', p_carta, 'mano', manos + 1), mazo)
+  returning id into pid;
+  if public.jgo_bj_total(j) = 21 then
+    perform public.jgo_bj_terminar(pid, case when public.jgo_bj_total(c) = 21 then 'empate' else 'blackjack' end);
+  else
+    -- Espejito de bolsillo (carta): como en cualquier mano, ve la carta tapada del crupier
+    select x.id into carta from public.com_activas(p_emp, public.mis_hoy()) x where x.efecto = 'carta' order by x.id limit 1;
+    if carta is not null then
+      update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('partida', pid) where id = carta;
+      update public.jgo_partidas set resultado = resultado || '{"espia": true}'::jsonb where id = pid;
+    end if;
+  end if;
+  v := public.jgo_bj_vista(pid);
+  return v || jsonb_build_object('mensaje', public.jgo_bj_texto(v)) || public.jgo_contadores(p_emp);
 end $$;
 
 -- ---------------------------------------------------------------- Permisos
@@ -1396,7 +1623,10 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_tablet(bigint),
   public.drp_precios(), public.drp_espacios(bigint, int), public.drp_pilas(bigint), public.drp_cabe(bigint, text, text, int, text),
   public.drp_revisar_espacio(bigint, int, text), public.drp_precio_ampliar(bigint, text),
-  public.drp_cocina_aj(), public.drp_cocina_sale(date), public.drp_cocina_nivel(bigint), public.drp_quema(bigint, date), public.drp_cocina_hoy(bigint, date)
+  public.drp_cocina_aj(), public.drp_cocina_sale(date), public.drp_cocina_nivel(bigint), public.drp_quema(bigint, date), public.drp_cocina_hoy(bigint, date),
+  public.jgo_ficha_reglas(bigint), public.jgo_ficha_usar(bigint, bigint, text, boolean), public.jgo_ficha_ingrediente(bigint, text),
+  public.jgo_ficha_premio(bigint, text, text, bigint), public.jgo_ficha_texto(jsonb), public.jgo_ficha_trag_premio(numeric),
+  public.jgo_ficha_carretes(text), public.jgo_ficha_casillas()
   from anon, public, authenticated;
 do $$
 declare t text;
@@ -1413,7 +1643,8 @@ begin
                            'drp_activar(bigint, text, bigint)', 'drp_cocinar(bigint, text, text, bigint[])', 'drp_abrir(bigint, text, bigint)',
                            'drp_comprar(bigint, text, text, integer)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
                            'drp_lista(bigint, text, bigint, text)', 'drp_botin_visto(bigint, text, bigint[])', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
-                           'gestion_drops_precios(jsonb)'] loop
+                           'gestion_drops_precios(jsonb)', 'jgo_ficha_tragamonedas(bigint, text, bigint)', 'jgo_ficha_ruleta(bigint, text, bigint)',
+                           'jgo_ficha_bj(bigint, text, bigint)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);
   end loop;

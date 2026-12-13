@@ -447,25 +447,25 @@ function sembrarMesas() {
           const piezas = [...es.querySelectorAll(".ce-nv, .ce-barra, .ce-num")].map((x) => x.getBoundingClientRect());
           return { encima: n.right > t.left + 0.5 && n.left < t.right && n.bottom > t.top + 0.5 && n.top < t.bottom - 0.5, dentro: dentro(n) && dentro(t) && dentro(e) && piezas.every(dentro) }; });
         ok(!c4.encima && c4.dentro, "p4: " + k + ": el carnet compacto: el nombre y los tokens no se enciman y nada se sale (" + JSON.stringify(c4) + ")");
-        // p2) La tira de secciones: margen a los dos lados; en la tablet caben las seis enteras (con «Logros», Edgar 3/12) sin
+        // p2) La tira de secciones: margen a los dos lados; en la tablet caben las cinco enteras (con «Logros», Edgar 3/12; sin «Jugar», Parte 4) sin
         // encimarse; en el teléfono se desliza y el borde por donde siguen más se desvanece
         const tira = () => f.evaluate(() => { const nav = document.querySelector("#perfilLado .hub-nav"), n = nav.getBoundingClientRect(), L = [...nav.querySelectorAll(".hub-tab")].map((b) => b.getBoundingClientRect());
           return { tabs: L.length, enteras: L.filter((r) => r.left >= Math.max(n.left, 0) - 0.5 && r.right <= Math.min(n.right, innerWidth) + 0.5).length, izq: Math.round(L[0].left),
             encima: L.some((a, i) => L.some((c, j) => j > i && a.right > c.left + 0.5 && c.right > a.left + 0.5)),
             der: Math.round(innerWidth - L[L.length - 1].right), desliza: nav.scrollWidth > nav.clientWidth + 1, aviso: ["mas-izq", "mas-der"].filter((c) => nav.classList.contains(c)).join(",") }; });
         let c2 = await tira();
-        if (tablet) ok(c2.tabs === 6 && c2.enteras === 6 && !c2.desliza && !c2.encima && c2.izq >= 8 && c2.der >= 8, "p2: " + k + ": las seis secciones (con Logros) caben enteras, sin encimarse y con margen a los dos lados (" + JSON.stringify(c2) + ")");
+        if (tablet) ok(c2.tabs === 5 && c2.enteras === 5 && !c2.desliza && !c2.encima && c2.izq >= 8 && c2.der >= 8, "p2: " + k + ": las cinco secciones (con Logros) caben enteras, sin encimarse y con margen a los dos lados (" + JSON.stringify(c2) + ")");
         else {
           ok(c2.desliza && c2.izq >= 8 && c2.aviso === "mas-der", "p2: " + k + ": la tira empieza con margen y, como se desliza, se desvanece por la derecha (" + JSON.stringify(c2) + ")");
           await f.evaluate(() => { const n = document.querySelector("#perfilLado .hub-nav"); n.scrollLeft = n.scrollWidth; }); await f.waitForTimeout(300);
           c2 = await tira();
-          ok(c2.der >= 8 && c2.aviso === "mas-izq", "p2: " + k + ": deslizada hasta el final, «Jugar» queda entera con margen y se desvanece por la izquierda (" + JSON.stringify(c2) + ")");
+          ok(c2.der >= 8 && c2.aviso === "mas-izq", "p2: " + k + ": deslizada hasta el final, «Expendedora» queda entera con margen y se desvanece por la izquierda (" + JSON.stringify(c2) + ")");
         }
         // p5) Los atajos de «Hoy» llenan sus filas: ninguno queda solo con un hueco al lado
         const c5 = await f.evaluate(() => { const caja = document.querySelector("#perfilBody .hub-atajos").getBoundingClientRect(), filas = {};
           [...document.querySelectorAll("#perfilBody .hub-atajo")].forEach((b) => { const r = b.getBoundingClientRect(), y = Math.round(r.top); filas[y] = Math.max(filas[y] || 0, r.right); });
           return { filas: Object.keys(filas).length, huecos: Object.values(filas).filter((d) => caja.right - d > 2).length }; });
-        ok(c5.huecos === 0, "p5: " + k + ": los atajos de «Hoy» (Expendedora, Cartas y Jugar) llenan sus filas, sin hueco (" + JSON.stringify(c5) + ")");
+        ok(c5.huecos === 0, "p5: " + k + ": los atajos de «Hoy» (Expendedora y Cartas) llenan sus filas, sin hueco (" + JSON.stringify(c5) + ")");
         // p6) En la tablet, el premio de la 1.ª y los puntos del podio se leen (unos 12 px en la pantalla; antes, de 7,6 a 9,6) y caben en su lugar
         await seccion("top");
         const c6 = await f.evaluate(() => { const s = document.querySelector("#perfilBody svg.olimpo"), e = s.getBoundingClientRect().width / 720;

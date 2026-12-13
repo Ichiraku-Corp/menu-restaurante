@@ -2246,15 +2246,19 @@ begin
       'crupier', case when fin or espia then c else jsonb_build_array(c -> 0, null) end, 'espia', espia,
       'dorada', coalesce((p.resultado ->> 'dorada')::boolean, false),
       'estado', coalesce(p.resultado ->> 'final', 'jugando'), 'premio', p.premio)
-    || case when fin then jsonb_build_object('total_crupier', public.jgo_bj_total(c)) else '{}'::jsonb end;
+    || case when fin then jsonb_build_object('total_crupier', public.jgo_bj_total(c)) else '{}'::jsonb end
+    -- con la ficha negra (Parte 4): qué mano es de las 3
+    || case when p.resultado ? 'ficha' then jsonb_build_object('ficha', jsonb_build_object('carta', (p.resultado ->> 'ficha')::bigint,
+              'mano', coalesce((p.resultado ->> 'mano')::int, 1), 'de', 3)) else '{}'::jsonb end;
 end $$;
 
 -- Termina la mano: juega el crupier (si hace falta), decide y paga
 create or replace function public.jgo_bj_terminar(p_id bigint, p_final text default null) returns void
 language plpgsql security definer set search_path = public as $$
-declare p record; j jsonb; c jsonb; mazo jsonb; tj int; tc int; fin text := p_final; premio int := 0; dorada boolean;
+declare p record; j jsonb; c jsonb; mazo jsonb; tj int; tc int; fin text := p_final; premio int := 0; dorada boolean; ficha boolean; pago int;
 begin
   select * into p from public.jgo_partidas where id = p_id for update;
+  ficha := p.resultado ? 'ficha';   -- mano gratis de la ficha negra (Parte 4): ganar +2, blackjack +3 (encuesta del 13/12)
   j := p.resultado -> 'jugador'; c := p.resultado -> 'crupier'; mazo := p.mazo; tj := public.jgo_bj_total(j);
   if fin is null then
     if tj > 21 then fin := 'perdio';
@@ -2264,12 +2268,19 @@ begin
       fin := case when tc > 21 or tj > tc then 'gano' when tj = tc then 'empate' else 'perdio' end;
     end if;
   end if;
-  premio := case fin when 'blackjack' then 2 when 'gano' then 1 else 0 end;
-  dorada := public.jgo_dorada(p.employee_id, fin = 'perdio');   -- el Omamori devuelve el punto si perdió
+  premio := case fin when 'blackjack' then case when ficha then 3 else 2 end when 'gano' then case when ficha then 2 else 1 end else 0 end;
+  -- el Omamori devuelve el punto si perdió (con ficha no se pagó nada: no se gasta)
+  dorada := case when ficha then false else public.jgo_dorada(p.employee_id, fin = 'perdio') end;
   update public.jgo_partidas set estado = 'terminada', mazo = null,
     resultado = p.resultado || jsonb_build_object('jugador', j, 'crupier', c, 'final', fin, 'dorada', dorada) where id = p_id;
-  if fin = 'empate' then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p.employee_id, 1, 'empate', p_id); end if;
-  perform public.jgo_pagar(p.employee_id, 'blackjack', premio, p_id);
+  if fin = 'empate' and not ficha then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p.employee_id, 1, 'empate', p_id); end if;
+  if ficha then
+    if premio > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p.employee_id, premio, 'ficha:blackjack', p_id); end if;
+    pago := premio;
+    update public.jgo_partidas set premio = pago where id = p_id;
+  else
+    perform public.jgo_pagar(p.employee_id, 'blackjack', premio, p_id);
+  end if;
 end $$;
 
 create or replace function public.jgo_bj_mensaje(p_estado text, p_premio int) returns text language sql immutable set search_path = public as $$
@@ -2278,6 +2289,13 @@ create or replace function public.jgo_bj_mensaje(p_estado text, p_premio int) re
                        when 'empate' then 'Empate: vuelve tu token' when 'perdio' then 'Ganó la casa: sin premio esta vez'
                        else '¿Pides otra carta o te plantas?' end
 $$;
+
+-- Lo que dice la mano (Parte 4): con ficha, el empate no devuelve nada porque la mano era gratis
+create or replace function public.jgo_bj_texto(v jsonb) returns text language sql immutable set search_path = public as $$
+  select case when v ? 'ficha' and v ->> 'estado' = 'empate' then 'Empate: esta mano no da premio'
+              else public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int) end
+         || case when coalesce((v ->> 'dorada')::boolean, false) then ' · El Omamori de la suerte te devolvió el token' else '' end $$;
+revoke execute on function public.jgo_bj_texto(jsonb) from anon, public, authenticated;   -- (solo la usan las de adentro)
 
 create or replace function public.jgo_bj_empezar(p_emp bigint, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -2308,9 +2326,7 @@ begin
     end if;
   end if;
   v := public.jgo_bj_vista(pid);
-  return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el token' else '' end,
-                                 'puntos_jugando', quedan) || public.jgo_contadores(p_emp);
+  return v || jsonb_build_object('mensaje', public.jgo_bj_texto(v), 'puntos_jugando', quedan) || public.jgo_contadores(p_emp);
 end $$;
 
 -- p_cartas: cuántas cartas ve la tablet en la mano de la maid. Si no coincide con la mano de verdad (un «Pedir» llegó pero
@@ -2340,9 +2356,7 @@ begin
     end if;
   end if;
   v := public.jgo_bj_vista(p.id);
-  return v || jsonb_build_object('mensaje', public.jgo_bj_mensaje(v ->> 'estado', (v ->> 'premio')::int)
-                                   || case when (v ->> 'dorada')::boolean then ' · El Omamori de la suerte te devolvió el token' else '' end,
-                                 'puntos_jugando', antes) || public.jgo_contadores(p_emp);
+  return v || jsonb_build_object('mensaje', public.jgo_bj_texto(v), 'puntos_jugando', antes) || public.jgo_contadores(p_emp);
 end $$;
 
 -- ---------------------------------------------------------------- Gestión

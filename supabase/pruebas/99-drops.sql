@@ -28,8 +28,8 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet
 -- verdad se prueban en 2 y 2b. La mochila con lugar de sobra: sus espacios se prueban en 12c
 -- Al cocinar nunca se quema (quema 0): lo que se quema se prueba en 17b
 -- Cada botín que cae trae 1 ítem (cuantos): los 2, 3 o 5 ítems se prueban en 99-arreglos-juego.sql
-insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}}'::jsonb)
-on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}}'::jsonb;
+insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb)
+on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"quema": 0, "piso": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb;
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 update public.pos_kv set value = value - 'comodines' - 'sin_mesas' - 'tienda_por_dia' - 'mejoras' where key = 'misiones';
 -- Un pedido abierto de una maid: un plato de cada sección pedida, a Ref p_precio cada uno (sin mesa: para llevar)

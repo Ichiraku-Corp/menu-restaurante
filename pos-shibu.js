@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- Misiones de Shibu (pedido de Edgar, 24/11)
 // Shibu, el jefe, recibe a la maid la primera vez del día con sus 3 misiones y celebra cada misión cumplida.
 // «Mi perfil» (botón de la barra de arriba) es una pantalla completa con su carnet y las secciones Hoy, Mis ventas,
-// Top maid, Logros (pos-logros.js) y Expendedora, más «Jugar». En la expendedora la maid compra con sus puntos y el premio sale a cocina de una
+// Top maid, Logros (pos-logros.js) y Expendedora. (Los juegos se abren con las fichas de póker de la mochila: Parte 4.) En la expendedora la maid compra con sus puntos y el premio sale a cocina de una
 // vez (queda en el cierre de caja).
 // Todo lo decide la base (mis_estado, tienda_canjear): la tablet solo muestra. Las frases salen de data/shibu.json.
 // Mejoras que eligió Edgar: el sello de Shibu cae sobre la misión cumplida, los puntos vuelan a la chapita de arriba,
@@ -431,7 +431,7 @@ function shibuBienvenida() {
       "</span><span>este mes " + ((e.estrellas.mes || 0) > 0 ? "+" : "") + (e.estrellas.mes || 0) + "</span>" +
       (e.estrellas.nivel ? "<span>Nivel " + e.estrellas.nivel + " · " + esc(e.estrellas.nombre || "") + "</span>" : "") + "</p>" : "") +
     '<div id="shibuMis">' + shibuTarjetas(e.misiones || [], { desde: function () { return 0; } }) + shibuMapaHtml(e) + "</div>" +
-    '<p class="muted shibu-pie">Cada misión da sus tokens: para la expendedora o para jugar (1 token por jugada).</p>';
+    '<p class="muted shibu-pie">Cada misión da sus tokens para la expendedora. Los juegos se abren con las fichas de póker que caen en las mesas.</p>';
   $("shibuOk").textContent = "¡A trabajar!";
   $("shibuDlg").dataset.modo = "saludo";
   $("shibuDlg").showModal();
@@ -506,7 +506,7 @@ $("shibuDlg").addEventListener("close", function () {
 
 // ---- Mi perfil (Edgar, 24/11: «el botón de perfil allí en la barra principal, y de allí una interfaz con el historial
 // de sus ventas, el top maid, y la expendedora»). Una pantalla completa: el carnet de la maid a un lado y sus secciones
-// Hoy (misiones y premios), Mis ventas, Top maid y Expendedora, más el botón Jugar.
+// Hoy (misiones y premios), Mis ventas, Top maid y Expendedora (los juegos, con las fichas de la mochila).
 var HUB = { tab: "hoy", ventas: null, ventasAt: 0, ventasErr: "", pidiendo: null, firma: "", firmaLado: "", teclado: false };
 var HUB_VENTAS_MS = 60000;   // «Mis ventas» se vuelve a pedir si pasó más de un minuto
 var HUB_IC = {
@@ -517,8 +517,7 @@ var HUB_IC = {
   tienda: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8 6.5h5M8 9.5h5M8 12.5h5M16 6.5v6M8.5 17.5h7"/>',
   logros: '<path d="M8.5 2.5h7l-2 6.2M8.5 2.5l2.4 6.2"/><circle cx="12" cy="15" r="6.2"/><path d="M12 11.6l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
   mochila: '<path d="M5.5 9h13l-1.3 11.5H6.8z"/><path d="M9 9V7.5a3 3 0 0 1 6 0V9"/><path d="M9.5 13.5h5"/>',
-  libro: '<path d="M12 6.5c-2-1.6-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/>',
-  jugar: '<rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4M15.2 11.6h.01M17.8 13.6h.01"/>'
+  libro: '<path d="M12 6.5c-2-1.6-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/>'
 };
 // Logros (Edgar, 3/12) va después del Top maid; solo sale si la base manda los logros (logros.sql instalado y encendido)
 // Mochila y Libro (drops, Edgar 9/12) van antes de la Expendedora; solo salen si la base manda los drops prendidos
@@ -586,7 +585,7 @@ function shibuHubLado() {
   var e = SHIBU.est; if (!e) return;
   var nombre = String(e.nombre || (U && U.name) || ""), mio = (e.ranking || []).filter(function (x) { return x.yo; })[0];
   var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
-  var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false, v = HUB.ventas;
+  var v = HUB.ventas;
   var info = { hoy: "★ " + hechas + "/" + m.length, ventas: v && v.hoy ? ref(v.hoy.monto) + " hoy" : "", top: mio ? mio.puesto + ".º del mes" : "",
                logros: typeof logrosInfo === "function" ? logrosInfo(e) : "", tienda: shibuS(pts, "token", "tokens"),
                mochila: shibuHayDrops(e) ? drpInfo(e, "mochila") : "", libro: shibuHayDrops(e) ? drpInfo(e, "libro") : "" };
@@ -596,7 +595,7 @@ function shibuHubLado() {
   });
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
-  var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, info, HUB.tab, hayJuegos, es.total, es.mes, es.nivel, e.mejoras,
+  var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, info, HUB.tab, es.total, es.mes, es.nivel, e.mejoras,
                               (e.comodines || {}).insignias, es.dias, es.dias_mejoras, tabs.length]);
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
@@ -615,8 +614,7 @@ function shibuHubLado() {
       return '<button type="button" class="hub-tab' + (on ? " on" : "") + (premio ? " premio" : "") + '" data-hub="' + t.id + '"' + (on ? ' aria-current="page"' : "") + ">" +
         ic + '<span class="ht-txt"><b>' + t.txt + "</b><small>" + esc(info[t.id]) + "</small></span></button>";
     }).join("") +
-      (hayJuegos ? '<button type="button" class="hub-tab jugar" id="perfilJugar">' + shibuIc(HUB_IC.jugar) + '<span class="ht-txt"><b>Jugar</b><small>' +
-        "1 token por jugada</small></span></button>" : "") +
+    // (la sección «Jugar» salió de Mi perfil: los juegos se abren con las fichas de póker de la mochila, Parte 4, Edgar 12/12)
     "</nav>" +
     (HUB.tab !== "tienda" && SHIBU.frases && SHIBU.frases.poses && SHIBU.frases.poses.perfil ? '<div class="hub-shibu" aria-hidden="true">' + shibuPose("perfil") + "</div>" : "");
   // En el teléfono las secciones van en una tira que se desliza: la elegida queda a la vista
@@ -717,7 +715,6 @@ function shibuHubCab(titulo, sub) {
 // ---- Hoy: sus misiones, atajos a la expendedora y a los juegos, y sus últimos premios
 function shibuHubHoy(e) {
   var m = e.misiones || [], hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
-  var hayJuegos = typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false;
   var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
   return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") + shibuRegaloHtml(e) +
     (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +
@@ -727,8 +724,6 @@ function shibuHubHoy(e) {
         "<span><b>Expendedora</b><small>Tienes " + shibuS(pts, "token", "tokens") + "</small></span></button>" +
       ((e.comodines || {}).catalogo ? '<button type="button" class="hub-atajo comodines" data-hub="tienda" data-vmodo="comodines">' + shibuIc(HUB_IC.tienda) +
         "<span><b>Cartas</b><small>" + shibuS(((e.comodines || {}).activos || []).length, "activa", "activas") + "</small></span></button>" : "") +
-      (hayJuegos ? '<button type="button" class="hub-atajo jugar" id="perfilJugar2">' + shibuIc(HUB_IC.jugar) +
-        "<span><b>Jugar</b><small>Cada jugada cuesta 1 token</small></span></button>" : "") +
     "</div>" +
     ((e.canjes || []).length ? '<h3 class="hub-sub">Mis premios</h3><div class="hub-premios">' + e.canjes.map(function (c) {
       return '<div class="canje-row ' + esc(c.estado) + '"><span>' + esc(c.nombre) + " · " + (c.regalo ? "gratis" : tokTxt(c.puntos)) + "</span><b>" + esc(est[c.estado] || c.estado) + "</b></div>";
@@ -822,7 +817,6 @@ $("perfilDlg").addEventListener("click", function (ev) {
   var t = ev.target.closest("[data-hub]");
   if (t) { if (t.dataset.vmodo && typeof VM !== "undefined") VM.modo = t.dataset.vmodo; shibuHubVe(t.dataset.hub); return; }
   if (ev.target.closest("#perfilClose")) { if (!shibuMaquinaOcupada()) $("perfilDlg").close(); return; }
-  if (ev.target.closest("#perfilJugar, #perfilJugar2")) { if (shibuMaquinaOcupada()) return; $("perfilDlg").close(); abrirJuegos(); return; }
   if (ev.target.closest("#hubReintentar")) { shibuVentasPide(true); return; }
   var b = ev.target.closest(".vt-dia"); if (b) shibuVtTip(b);
 });
@@ -1091,7 +1085,7 @@ function shibuTopPremio() {
   if (frase) shibuEscribe($("shibuTxt"), frase);
 }
 
-// ---- Pestaña «Maids» (junto a Tokio y Edo): cada maid ve su día con Shibu y atajos a Mi perfil, sus ventas, la expendedora y «Jugar»
+// ---- Pestaña «Maids» (junto a Tokio y Edo): cada maid ve su día con Shibu y atajos a Mi perfil, sus ventas y la expendedora
 // Si la pestaña «Maids» está a la vista, se redibuja con lo último
 function shibuTabRedibuja() {
   if (U && cur.area === "Maids" && !$("tablesView").classList.contains("hidden")) shibuTabMaids($("areaBody"));
@@ -1110,14 +1104,12 @@ function shibuTabMaids(box) {
     html += '<div class="card maids-dia"><div class="perfil-top">' + shibuCara("media") + '<div class="perfil-quien"><b>Tu día con Shibu</b><div class="perfil-saldos">' +
       "<span>★ " + hechas + " de " + m.length + ' misiones</span><span class="pts">' + tokIco() + '<b>' + (e.puntos || 0) + "</b> tokens</span></div></div></div>" +
       '<div class="row" style="margin-top:10px"><button type="button" class="primary" id="maidsPerfil">Mi perfil</button>' +
-      '<button type="button" id="maidsVentas">Mis ventas</button><button type="button" id="maidsTienda">Expendedora</button>' +
-      (typeof abrirJuegos === "function" && (e.juegos || {}).activo !== false ? '<button type="button" id="maidsJugar">Jugar</button>' : "") + "</div></div>";
+      '<button type="button" id="maidsVentas">Mis ventas</button><button type="button" id="maidsTienda">Expendedora</button>' + "</div></div>";
   }
   box.innerHTML = '<div class="maids-tab">' + (html || '<p class="muted">Aquí salen las misiones de Shibu.</p>') + "</div>";
 }
 document.addEventListener("click", function (ev) {
   if (ev.target.closest("#maidsPerfil")) shibuPerfil("hoy");
   else if (ev.target.closest("#maidsVentas")) shibuPerfil("ventas");
-  else if (ev.target.closest("#maidsJugar") && typeof abrirJuegos === "function") abrirJuegos();
   else if (ev.target.closest("#maidsTienda")) shibuPerfil("tienda");
 });

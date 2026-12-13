@@ -14,7 +14,7 @@
 //  d6b si la mochila está llena, el aviso dice qué se perdió
 //  d6 el aviso del drop al cobrar: arriba, dice la mesa, no tapa ningún toque, se va solo en unos 3 segundos y se marca avisado;
 //     el legendario sale morado
-//  d7 con una mesa propia abierta: «Termina tus mesas y vuelve» en la mochila y en Jugar
+//  d7 con una mesa propia abierta: «Termina tus mesas y vuelve» en la mochila y al jugar una ficha de póker
 //  d8 la lista de la mesa desde el ticket («🎁 Drops»)
 //  y sin errores de JavaScript. Saca las capturas para la aprobación (CAPTURAS=carpeta).
 // Uso: node pruebas-navegador/drops.js (puerto 8964; RAIZ=otra/carpeta prueba otra copia)
@@ -586,9 +586,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await perfil(p); await seccion(p, "mochila");
   ok(/Termina tus mesas y vuelve/.test(await p.textContent("#perfilBody")), "con una mesa abierta la mochila dice «Termina tus mesas y vuelve»");
   await foto(p, "09-bloqueo");
-  await p.evaluate(() => document.getElementById("perfilJugar").click()); await p.waitForTimeout(500);
+  // (Parte 4: los juegos se abren con las fichas de la mochila; si la mochila quedó abierta de antes, la ficha también espera)
+  await p.evaluate(() => drpJugarFicha({ item: "ficha-roja", nombre: "Ficha roja" }, 1)); await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.getElementById("drpDlg").open && !document.getElementById("jgoDlg").open && /Termina tus mesas/.test(document.getElementById("drpDlg").textContent)),
-    "y Jugar también espera: sale el aviso y no se abren los juegos");
+    "y la ficha de póker también espera: sale el aviso y no se abren los juegos");
   await p.evaluate(() => { document.getElementById("drpDlg").close(); document.getElementById("perfilDlg").close(); window.__DRP.mesas = 0; });
   await poll(p);
 

@@ -149,19 +149,19 @@ ok(await p.locator(".shibu-aviso").count()===0,"el aviso se va solo");
 // 3) Mi perfil: pantalla completa con su carnet y las secciones Hoy, Mis ventas, Top maid, Logros (Edgar, 3/12) y Expendedora
 await p.click("#btnShibu");await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(900);
 ok(await p.evaluate(()=>{const d=document.getElementById("perfilDlg").getBoundingClientRect();return d.width>=1270&&d.height>=790;})
-  &&(await p.$$eval("#perfilLado .hub-tab .ht-txt b",l=>l.map(x=>x.textContent))).join(",")==="Hoy,Mis ventas,Top maid,Logros,Expendedora,Jugar",
-  "«Mi perfil» cubre la pantalla y tiene sus secciones: Hoy, Mis ventas, Top maid, Logros, Expendedora y Jugar");
+  &&(await p.$$eval("#perfilLado .hub-tab .ht-txt b",l=>l.map(x=>x.textContent))).join(",")==="Hoy,Mis ventas,Top maid,Logros,Expendedora",
+  "«Mi perfil» cubre la pantalla y tiene sus secciones: Hoy, Mis ventas, Top maid, Logros y Expendedora (sin «Jugar»: los juegos se abren con las fichas de póker, Parte 4)");
 // (Edgar, 13/12: el carnet compacto) solo el nombre, los tokens y la barra de estrellas con sus números
 ok(/^Mesera$/.test((await p.textContent("#perfilLado .carnet-nombre")).trim())&&!/Top maid|MAID|ICHIRAKU/.test(await p.textContent("#perfilLado .carnet"))&&/9\s*tokens/.test(await p.textContent("#perfilLado .perfil-saldos"))
-  &&!/ficha/i.test(await p.textContent("#perfilLado .perfil-saldos"))&&/1 token por jugada/.test(await p.textContent("#perfilJugar")),
-  "el carnet compacto muestra el nombre y los tokens (sin fichas, sin el puesto ni la cinta), y «Jugar» dice «1 token por jugada»");
+  &&!/ficha/i.test(await p.textContent("#perfilLado .perfil-saldos"))&&!(await p.$("#perfilJugar")),
+  "el carnet compacto muestra el nombre y los tokens (sin fichas, sin el puesto ni la cinta), y ya no hay botón «Jugar»");
 ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.contains("marco-bronce"))&&/^7\/15\s*⭐$/.test((await p.textContent("#perfilLado .ce-num")).trim())
   &&(await p.textContent("#perfilLado .ce-nv")).trim()==="Nv 1"
   &&!/este mes|Faltan|Nivel|estrellas/.test(await p.textContent("#perfilLado .carnet"))
   &&await p.evaluate(()=>document.querySelector("#perfilLado .ce-barra i").style.width)==="47%",
   "con nivel 1 el carnet tiene marco bronce, «Nv 1» y la barra con sus números «7/15 ⭐» (47 %), sin «este mes» ni «Faltan…»");
 ok(await p.evaluate(()=>document.querySelector('#perfilLado [data-hub="hoy"]').classList.contains("on"))&&await p.locator("#perfilBody .mis-card").count()===4
-  &&await p.isVisible('#perfilBody .hub-atajo[data-hub="tienda"]')&&await p.isVisible("#perfilJugar2"),"abre en «Hoy»: sus misiones y atajos a la Expendedora y a Jugar");
+  &&await p.isVisible('#perfilBody .hub-atajo[data-hub="tienda"]')&&!(await p.$("#perfilJugar2")),"abre en «Hoy»: sus misiones y el atajo a la Expendedora (sin el de «Jugar»)");
 await foto("perfil-hoy.png");
 // Mis ventas
 await p.click('#perfilLado [data-hub="ventas"]');await p.waitForSelector("#perfilBody .vt-kpis");await p.waitForTimeout(300);
@@ -351,7 +351,7 @@ const tabs=await p.$$eval("#areas [data-area]",l=>l.map(x=>x.dataset.area));
 ok(tabs.indexOf("Maids")===tabs.indexOf("Edo")+1,"la pestaña «Maids» está junto a Edo ("+tabs.join(", ")+")");
 await p.click('#areas [data-area="Maids"]');await p.waitForTimeout(300);
 ok(/Tu día con Shibu/.test(await p.textContent("#areaBody"))&&await p.isVisible("#maidsPerfil")&&await p.isVisible("#maidsVentas")&&await p.isVisible("#maidsTienda")
-  &&await p.isVisible("#maidsJugar")&&!(await p.isVisible('#areas [data-area="Maids"] .cnt')),"en «Maids» la maid ve su día con Shibu y entra a su perfil, sus ventas, la expendedora o los juegos");
+  &&!(await p.$("#maidsJugar"))&&!(await p.isVisible('#areas [data-area="Maids"] .cnt')),"en «Maids» la maid ve su día con Shibu y entra a su perfil, sus ventas o la expendedora (los juegos, con las fichas)");
 await foto("maids-mesera.png");
 await p.click("#maidsVentas");await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(400);
 ok(await p.evaluate(()=>HUB.tab==="ventas"&&document.querySelector('#perfilLado [data-hub="ventas"]').classList.contains("on")),"«Mis ventas» de la pestaña «Maids» abre Mi perfil en sus ventas");

@@ -304,3 +304,14 @@ button.carta:disabled { filter:grayscale(.9); opacity:.55; box-shadow:2px 3px 0 
   #jgoDlg .jgo-nota { display:none; }
 }
 @media (prefers-reduced-motion: reduce) { .jgo-confeti { display:none; } .jgo-carrete.gira .jgo-tira { filter:none; } }
+
+/* ---- Con ficha de póker (Parte 4, Edgar 12/12): la píldora muestra la ficha y el premio trae su carta o su objeto */
+#jgoPuntosBox.ficha { background:#fff; }
+#jgoPuntosBox.ficha .jgo-moneda { width:26px; height:26px; background:var(--ficha) center/contain no-repeat; image-rendering:pixelated; }
+.jgo-res .jgo-fcartas { display:inline-flex; gap:8px; margin-right:10px; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
+.jgo-res .jgo-fcarta { display:inline-grid; place-items:center; width:54px; height:54px; padding:5px; border-radius:12px; border:2.5px solid var(--ink); background:#fff; box-shadow:3px 3px 0 var(--ink); }
+.jgo-res .jgo-fcarta img { width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
+.jgo-res .jgo-fcarta.r-poco { background:#E3F5EA; }
+.jgo-res .jgo-fcarta.r-raro { background:#E2ECFF; }
+.jgo-res .jgo-fcarta.r-leg { background:#FFF1BF; }
+#jgoRueda .r-px { image-rendering:pixelated; }

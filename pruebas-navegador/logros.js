@@ -1,6 +1,6 @@
 // Logros de las maids (Edgar, 3/12) en la tablet, con el Supabase falso y las funciones falsas de recorrido-shibu.js:
-//  l1 la pestaña «Logros» de Mi perfil, después del Top maid, y la tira entera: en la tablet de pie caben las seis con margen;
-//     en el teléfono se desliza y se desvanece; en la caja acostada (962×601) la barra lleva las seis a la vista
+//  l1 la pestaña «Logros» de Mi perfil, después del Top maid, y la tira entera: en la tablet de pie caben las cinco con margen;
+//     en el teléfono se desliza y se desvanece; en la caja acostada (962×601) la barra lleva las cinco a la vista (sin «Jugar», Parte 4)
 //  l2 la sección: «3 de 87», los filtros Todos / Ganados / Por ganar, el ganado con su fecha, lo que lleva de uno visible y el
 //     misterioso como «???» con su pista (sin lo que pide); nada se sale ni se encima
 //  l3 el Top maid con el total de logros de cada una (en el podio y en la lista)
@@ -97,10 +97,10 @@ const desc = (x) => JSON.stringify(x);
           izq: Math.round(R[0].left - Math.max(n.left, 0)), der: Math.round(Math.min(n.right, innerWidth) - R[R.length - 1].right), desliza: nav.scrollWidth > nav.clientWidth + 1,
           aviso: ["mas-izq", "mas-der"].filter((c) => nav.classList.contains(c)).join(","), encima };
       });
-      ok(tira.tabs.join(",") === "hoy,ventas,top,logros,tienda,perfilJugar", "l1: " + k + ": «Logros» va después del Top maid (" + tira.tabs.join(",") + ")");
-      if (w === 601) ok(tira.enteras === 6 && !tira.desliza && tira.izq >= 8 && tira.der >= 8 && !tira.encima, "l1: " + k + ": en la tablet de pie caben las seis enteras, con margen y sin encimarse (" + desc(tira) + ")");
+      ok(tira.tabs.join(",") === "hoy,ventas,top,logros,tienda", "l1: " + k + ": «Logros» va después del Top maid (" + tira.tabs.join(",") + ")");
+      if (w === 601) ok(tira.enteras === 5 && !tira.desliza && tira.izq >= 8 && tira.der >= 8 && !tira.encima, "l1: " + k + ": en la tablet de pie caben las cinco enteras, con margen y sin encimarse (" + desc(tira) + ")");
       else if (w === 390) ok(tira.desliza && tira.aviso === "mas-der" && !tira.encima, "l1: " + k + ": en el teléfono la tira se desliza y se desvanece por la derecha (" + desc(tira) + ")");
-      else ok(tira.enteras === 6 && !tira.encima, "l1: " + k + ": en la caja acostada las seis se ven enteras en la barra (" + desc(tira) + ")");
+      else ok(tira.enteras === 5 && !tira.encima, "l1: " + k + ": en la caja acostada las cinco se ven enteras en la barra (" + desc(tira) + ")");
       ok(await p.evaluate(() => /Logros\s*3 de 87/.test(document.querySelector('#perfilLado [data-hub="logros"]').textContent)), "l1: " + k + ": la pestaña dice cuántos lleva («3 de 87»)");
       await seccion(p, "logros");
       const s = await p.evaluate(() => {

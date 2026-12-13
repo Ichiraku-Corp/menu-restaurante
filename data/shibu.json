@@ -86,6 +86,28 @@
     "sin_puntos": [
       "serio-02-por-encima-de-las-gafas",
       "rabieta-04-tu"
+    ],
+    "ficha_hola": [
+      "serio-02-por-encima-de-las-gafas",
+      "serio-01-cara-de-nada",
+      "pequeno-03-explicando"
+    ],
+    "ficha_premio": [
+      "rabieta-04-tu",
+      "serio-01-cara-de-nada",
+      "rabieta-02-pataleta"
+    ],
+    "ficha_valioso": [
+      "rabieta-05-argh",
+      "rabieta-06-muerde-panuelo"
+    ],
+    "ficha_nada": [
+      "pequeno-10-gafas-riendo",
+      "pequeno-09-gafas-confiado"
+    ],
+    "ficha_ultima": [
+      "pequeno-03-explicando",
+      "serio-03-alto"
     ]
   },
   "manana": [
@@ -163,5 +185,27 @@
   "sin_puntos": [
     "¿Sin tokens? Los tokens se ganan con misiones.",
     "Primero trabaja. Después juegas."
+  ],
+  "ficha_hola": [
+    "Una ficha. Gratis. No la desperdicies.",
+    "Hmph. ¿Una ficha? Juega, pero rápido.",
+    "Las fichas no crecen en los árboles. Crecen en las mesas."
+  ],
+  "ficha_premio": [
+    "Grrr... te llevas algo. Siempre te llevas algo.",
+    "Ahí tienes. Que no se te suba a la cabeza.",
+    "Hmph. Bien jugado. Para ser una ficha gratis."
+  ],
+  "ficha_valioso": [
+    "¿TRES estrellas? Esa ficha era mía.",
+    "Grrr. Eso valía más que mi almuerzo."
+  ],
+  "ficha_nada": [
+    "Salió Shibu. O sea, yo. No me mires así.",
+    "Nada. La rueda tiene buen gusto: le gusto yo."
+  ],
+  "ficha_ultima": [
+    "Esa fue tu última mano. Vuelve con otra ficha.",
+    "Se acabó la ficha. Las mesas dan más."
   ]
 }

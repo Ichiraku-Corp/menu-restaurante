@@ -29,8 +29,8 @@ select prueba.ok((select bool_and(case n when 1 then c between 13600 and 14400 w
                   from (select n, count(*) c from (select public.drp_cuantos() n from generate_series(1, 20000)) x group by n) y),
   'j1: de 20 000 botines, cerca de 70 % trae 1 ítem, 19 % trae 2, 10 % trae 3 y 1 % trae 5 (' || :'dist' || ')');
 -- Una mesa con botín seguro (100 % por punto) y siempre 3 ítems: sus 3 cartas llegan a la mochila de quien abrió la mesa
-insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cuantos": {"3": 1}}'::jsonb)
-on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cuantos": {"3": 1}}'::jsonb;
+insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cuantos": {"3": 1}, "fichas": {"chance": 0}}'::jsonb)
+on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cuantos": {"3": 1}, "fichas": {"chance": 0}}'::jsonb;
 select (select t.id from public.pos_tables t where t.area = 'Tokio' order by t.number limit 1) as tokio1 \gset
 insert into public.pos_orders (kind, label, status, opened_by, table_id) values ('mesa', 'Parte 3', 'abierta', :mei, :tokio1) returning id as o1 \gset
 insert into public.pos_items (order_id, dish_id, name, qty, unit_price, status, created_by)

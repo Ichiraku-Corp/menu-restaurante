@@ -4,7 +4,8 @@
 //     tercios: «2 1/3 de 15»; la que llegó al tope lleva ✓)
 //  g2 lo más raro: la carta con el color de su rareza (y neón, dorado o especial), de dónde salió y dónde está
 //  g3 probabilidades y topes: el formulario trae lo guardado, dice cuánto es por tirada (raro 1 en 500, legendario 1 en
-//     1.000), no guarda si lo que sale no suma 100 % y guarda en fracciones (20 % → 0,2)
+//     1.000), no guarda si lo que sale no suma 100 % y guarda en fracciones (20 % → 0,2); la chance de las fichas de póker
+//     (Parte 4: 15 % si no se guardó otra; de 0 a 100)
 //  g4 precios: por rareza (al venderla en tercios: «2/3» → 2) y cada pack; un precio malo no se manda
 //  g5 sin drops.sql en la base sale el aviso de ejecutarlo; en el teléfono la página no se sale; sin errores de JavaScript
 // Uso: node pruebas-navegador/gestion-drops.js (puerto 8965; CAPTURAS=carpeta saca las capturas)
@@ -99,7 +100,8 @@ const EXTRA = `(function () {
     // ---- g3 Probabilidades y topes
     const f = await p.evaluate(() => ({ por: document.getElementById("drpPorPunto").value, topeB: document.getElementById("drpTopeBotin").value, leg: document.getElementById("drpDist_leg").value, pag: document.getElementById("drpDist_pagina").value,
       pack: document.getElementById("drpPack_zona").value, tope: document.getElementById("drpTopeSemana").value, act: document.getElementById("drpActivo").checked,
-      suma: document.getElementById("drpDistSuma").textContent }));
+      suma: document.getElementById("drpDistSuma").textContent, fichas: document.getElementById("drpFichas").value }));
+    ok(f.fichas === "15", "las fichas de póker: 15 % por mesa si no se guardó otra (" + f.fichas + ")");
     ok(f.por === "1" && f.topeB === "200" && f.leg === "0.5" && f.pag === "1.5" && f.pack === "90" && f.tope === "15" && f.act,
       "el formulario trae lo guardado (1 % por punto, hasta 200 %, legendario 0,5 %, página 1,5 %, 90 de la zona, tope 15)");
     ok(/Suman 100 %/.test(f.suma) && /raro 1 en 100/.test(f.suma) && /legendario 1 en 200/.test(f.suma) && /página 1 en 67/.test(f.suma) && /pack 1 en 20/.test(f.suma),
@@ -109,13 +111,16 @@ const EXTRA = `(function () {
     await p.click("#drpGuardar"); await p.waitForTimeout(200);
     ok(/tiene que sumar 100 %/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 0, "y no se guarda");
     await p.fill("#drpDist_comun", "69"); await p.fill("#drpDist_raro", "2"); await p.fill("#drpPorPunto", "1.5"); await p.fill("#drpTopeSemana", "20");
+    await p.fill("#drpFichas", "120"); await p.click("#drpGuardar"); await p.waitForTimeout(200);
+    ok(/fichas de póker va de 0 a 100 %/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 0, "la chance de las fichas va de 0 a 100: 120 no se manda");
+    await p.fill("#drpFichas", "20");
     await p.waitForTimeout(100);
     ok(/raro 1 en 50/.test(await p.textContent("#drpDistSuma")), "con el raro en 2 %, sale en 1 de cada 50 botines");
     await p.click("#drpGuardar"); await p.waitForTimeout(300);
     const aj = (await llamadas(p, "gestion_drops_ajustes"))[0] || {};
     const pa = aj.p_ajustes || {};
     ok(pa.botin && pa.botin.por_punto === 1.5 && pa.botin.tope === 200 && pa.dist && pa.dist.comun === 0.69 && pa.dist.raro === 0.02 && pa.dist.leg === 0.005
-      && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90 && !("base" in pa) && !("cofre_pack" in pa) && !("bono_mision" in pa),
+      && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90 && pa.fichas && pa.fichas.chance === 20 && !("base" in pa) && !("cofre_pack" in pa) && !("bono_mision" in pa),
       "guarda el botín (1,5 % por punto, hasta 200 %) y lo que sale en fracciones: común 0,69, raro 0,02, legendario 0,005, tope 20 (" + JSON.stringify(pa).slice(0, 160) + "…)");
     ok(/Probabilidades y topes guardados/.test(await toast(p)), "y lo confirma");
     await p.fill("#drpPorPunto", "20"); await p.click("#drpGuardar"); await p.waitForTimeout(200);

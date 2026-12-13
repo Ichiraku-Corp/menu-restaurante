@@ -5,6 +5,9 @@
 // (puntos y jugadas), lo que le quedó al pagar la jugada (puntos_jugando: es lo que se ve mientras gira) y el resultado
 // en palabras (mensaje), que va debajo del juego. Lo que dice Shibu en su globito sale de data/shibu.json (shibuFrase, pos-shibu.js).
 // Se abre con abrirJuegos(). Con «reducir movimiento» en el equipo no hay giros ni confeti: el resultado sale de una vez.
+// Parte 4 (Edgar, 12–13/12): la sección «Jugar» salió de Mi perfil. Ahora los juegos se abren desde la mochila con una
+// ficha de póker (abrirJuegos({carta, item, juego, nombre})): la roja da una tirada de ruleta, la negra 3 manos de blackjack
+// y la amarilla una tirada de tragaperras, sin cobrar tokens (jgo_ficha_* en drops.sql). Al terminar se vuelve a la mochila.
 "use strict";
 var JGO = {
   emp: null,          // de quién es lo que está en pantalla (si entra otra persona, todo vuelve a empezar)
@@ -12,11 +15,12 @@ var JGO = {
   ocupado: false,     // hay una jugada en curso (esperando al servidor o animando): no se puede empezar otra
   st: { puntos: null, jugadas: null, activo: true },
   bjMostrado: null,   // blackjack: la última respuesta que ya terminó de verse en la mesa (los botones y el id van según esta)
-  bjPend: null        // blackjack: la jugada que espera a la base ({soltada: true} si se soltó al cerrar la ventana)
+  bjPend: null,       // blackjack: la jugada que espera a la base ({soltada: true} si se soltó al cerrar la ventana)
+  ficha: null         // con ficha de póker: {carta, item, juego, nombre, usada, manos} (sin ficha, null)
 };
 var JGO_VISTAS = { menu: "jgoMenu", slot: "jgoSlot", rul: "jgoRul", bj: "jgoBj" };
 // Cada símbolo es un sticker dibujado (Edgar, 6/12: «que no sean emojis»): el sprite #jgoIconos de pos.html (#js-ramen…)
-var JGO_NOM = { shibu: "Shibu", ramen: "Ramen", sushi: "Sushi", taiyaki: "Taiyaki", dango: "Dango", estrella: "Estrella" };
+var JGO_NOM = { shibu: "Shibu", ramen: "Ramen", sushi: "Sushi", taiyaki: "Taiyaki", dango: "Dango", estrella: "Estrella", moneda: "Moneda" };
 function jgoIco(id, cls) { return '<svg class="' + (cls || "jgo-ico") + '" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><use href="#js-' + id + '"/></svg>'; }
 // Orden de los símbolos en cada carrete (distinto en cada uno para que no giren parejos)
 var JGO_ORDEN = [
@@ -83,15 +87,20 @@ function jgoColaSigue() {
 function jgoColaYa() { clearTimeout(jgoColaT); jgoColaT = 0; while (JGO_COLA.length) try { JGO_COLA.shift()[0](); } catch (e) { console.error(e); } }
 
 // ---------------------------------------------------------------- Ventana, contadores y Shibu
-function abrirJuegos() {
+function abrirJuegos(ficha) {
   if (!U) return;
   // Solo sin mesas propias abiertas (drops, Edgar 9/12; la base también lo frena en jgo_cobrar)
   if (typeof drpJuegosBloqueados === "function" && drpJuegosBloqueados()) return;
-  if (JGO.emp !== U.id) jgoReiniciar();
+  var f = ficha && ficha.carta && /^ficha-(roja|negra|amarilla)$/.test(ficha.item || "") && JGO_VISTAS[ficha.juego] ? ficha : null;
+  if (JGO.emp !== U.id || f || JGO.ficha) jgoReiniciar();   // (cada ficha empieza con la mesa limpia)
   JGO.emp = U.id;
+  // (la negra puede venir empezada: se queda en la mochila hasta su 3.ª mano y sigue donde iba)
+  JGO.ficha = f ? { carta: Number(f.carta), item: f.item, juego: f.juego, nombre: f.nombre || "Ficha", usada: false,
+                    manos: f.juego === "bj" ? Math.max(0, Math.min(3, Number(f.manos) || 0)) : 0 } : null;
+  jgoFichaTextos();
   var d = $("jgoDlg");
   if (!d.open) d.showModal();
-  jgoVista("menu", true); jgoAjusta();
+  jgoVista(f ? f.juego : "menu", true); jgoAjusta();
   JGO.pose = "cara"; JGO_POSE = null;
   jgoDice("Un momento…");
   // Las frases y la cara de Shibu (data/shibu.json) ya suelen estar cargadas desde que entró; si no, se esperan aquí
@@ -99,7 +108,7 @@ function abrirJuegos() {
   jgoShibuImg();
   rpc("jgo_estado").then(function (r) { return frases.then(function () { return r; }); }).then(function (r) {
     jgoTomar(r, true); jgoShibuImg(); jgoRulCasillas(r && r.casillas);
-    if (JGO.vista === "menu") jgoSaludo(r && r.mensaje);
+    if (JGO.vista === "menu" || JGO.ficha) jgoSaludo(r && r.mensaje);
   }).catch(function (e) { jgoError(e, true); });
 }
 // Toma los contadores de una respuesta. Con todo=false, los puntos que le quedaron al pagar la jugada (puntos_jugando):
@@ -117,20 +126,30 @@ function jgoTomar(r, todo) {
   jgoPintaCont(); jgoBotones();
 }
 function jgoPintaCont() {
-  var s = JGO.st;
-  $("jgoPuntos").textContent = "Tokens: " + (s.puntos == null ? "–" : s.puntos);
-  $("jgoPuntosBox").classList.toggle("cero", s.puntos === 0);
+  var s = JGO.st, f = JGO.ficha, box = $("jgoPuntosBox");
+  // con ficha, la píldora muestra la ficha (y en el blackjack, qué mano es) en lugar del saldo
+  // (la mano que está en la mesa o, si no hay ninguna, la que sigue)
+  $("jgoPuntos").textContent = f ? f.nombre + (f.juego === "bj" ? " · mano " + Math.max(1, Math.min(3, JGO.bjMostrado ? f.manos : f.manos + 1)) + " de 3" : "")
+                                 : "Tokens: " + (s.puntos == null ? "–" : s.puntos);
+  box.classList.toggle("ficha", !!f);
+  box.style.setProperty("--ficha", f ? 'url("assets/drops/' + f.item + '.png")' : "none");
+  box.classList.toggle("cero", !f && s.puntos === 0);
   show("jgoApagado", !s.activo);
   $("jgoDlg").classList.toggle("apagado", !s.activo);
 }
 function jgoBotones() {
-  var act = JGO.st.activo, oc = JGO.ocupado, bj = JGO.bjMostrado, jugando = !!bj && bj.estado === "jugando";
+  var act = JGO.st.activo, oc = JGO.ocupado, bj = JGO.bjMostrado, jugando = !!bj && bj.estado === "jugando", f = JGO.ficha;
+  // con ficha: la tirada se usa una vez y el blackjack da 3 manos; después, «Volver a la mochila»
+  var usada = !!f && f.usada && f.juego !== "bj", acabo = !!f && f.juego === "bj" && f.manos >= 3 && !!bj && !jugando;
   document.querySelectorAll("#jgoMenu [data-jgo]").forEach(function (b) { b.disabled = !act; });
+  show("jgoGirar", !usada); show("jgoRulGirar", !usada);
   $("jgoGirar").disabled = !act || oc;
   $("jgoRulGirar").disabled = !act || oc;
-  show("jgoRepartir", !bj); show("jgoOtra", !!bj && !jugando); show("jgoPedir", jugando); show("jgoPlantarse", jugando);
+  show("jgoRepartir", !bj); show("jgoOtra", !!bj && !jugando && !acabo); show("jgoPedir", jugando); show("jgoPlantarse", jugando);
   $("jgoRepartir").disabled = $("jgoOtra").disabled = !act || oc;
   $("jgoPedir").disabled = $("jgoPlantarse").disabled = oc;
+  if (f && f.juego === "bj" && bj && !jugando && !acabo) $("jgoOtra").textContent = "Siguiente mano (" + Math.min(3, f.manos + 1) + " de 3)";
+  document.querySelectorAll("#jgoDlg .jgo-fvolver").forEach(function (b) { b.classList.toggle("hidden", !((usada || acabo) && !oc)); });
 }
 function jgoOcupado(juego) {
   JGO.ocupado = !!juego;
@@ -151,8 +170,15 @@ function jgoVista(v, abriendo) {
 }
 // Al entrar a cada parte. En el menú habla Shibu (sus frases); dentro de cada juego, el globito da la instrucción.
 function jgoSaludo(msg) {
-  var s = JGO.st;
+  var s = JGO.st, f = JGO.ficha;
   if (!s.activo) return jgoDice("Los juegos están apagados por hoy", "info");
+  if (f) {
+    if (f.juego === "bj" && f.manos >= 3 && JGO.bjMostrado && JGO.bjMostrado.estado !== "jugando") return jgoDice(jgoFrase("ficha_ultima", "Esa fue tu última mano: vuelve con otra ficha."));
+    if (f.juego === "bj" && JGO.bjMostrado && JGO.bjMostrado.estado === "jugando") return jgoDice("Tienes una mano en juego: ¿pides otra carta o te plantas?");
+    if (f.usada && f.juego !== "bj") return jgoDice("Ya usaste esta ficha: vuelve a la mochila.");
+    if (f.juego === "bj" && f.manos > 0 && !JGO.bjMostrado) return jgoDice("Sigues con tu ficha: te " + (f.manos === 2 ? "queda 1 mano." : "quedan " + (3 - f.manos) + " manos."));
+    return jgoDice(jgoFrase("ficha_hola", f.juego === "bj" ? "3 manos gratis: acércate a 21 sin pasarte." : "Una tirada gratis: toca «Girar con la ficha»."));
+  }
   if (JGO.vista === "slot") return jgoDice("Toca «Girar»: tres iguales pagan 3 tokens.");
   if (JGO.vista === "rul") return jgoDice("Toca «Girar»: si sale x1, x2 o x3, ganas esos tokens.");
   if (JGO.vista === "bj") return jgoDice(JGO.bjMostrado && JGO.bjMostrado.estado === "jugando" ? "Tienes una mano en juego: ¿pides otra carta o te plantas?" : "Pide cartas hasta acercarte a 21, sin pasarte.");
@@ -197,6 +223,13 @@ function jgoRevisa(tipo, antes, resId) {
     if (!U || U.id !== quien || JGO.emp !== quien) return;
     jgoTomar(r, true);
     if (tipo === "accion") { di("Tu mano sigue donde quedó: toca otra vez «Pedir» o «Plantarse»."); return; }
+    if (JGO.ficha && antes != null && r && r.jugadas != null) {   // con ficha: si la jugada llegó, la ficha ya se usó
+      var llego = num(r.jugadas) > antes;
+      if (llego && JGO.ficha.juego !== "bj") { JGO.ficha.usada = true; jgoFichaGastada(); jgoBotones(); }
+      di(llego ? "Sí llegó: la ficha se usó. Lo que te dio ya está en tu mochila o en tus tokens." + (tipo === "mano" ? " Si tu mano quedó abierta, «Repartir» te la muestra." : "")
+               : "No llegó: tu ficha sigue en la mochila. Puedes volver a intentarlo.");
+      return;
+    }
     if (antes == null || !r || r.jugadas == null) { di("Mira tus tokens arriba antes de volver a jugar."); return; }   // (no se sabía cuántas llevaba)
     di(num(r.jugadas) > antes ? "Sí llegó: se cobró el token de la jugada. Mira tus tokens arriba." + (tipo === "mano" ? " Si tu mano quedó abierta, «" + (JGO.bjMostrado ? "Otra mano" : "Repartir") + "» te la muestra sin cobrar otro token." : "")
                               : "No llegó: no se cobró el token. Puedes volver a jugar.");
@@ -332,18 +365,20 @@ function jgoCarPara(c, golpe) {
   if (golpe) { c.el.classList.remove("tope"); void c.el.offsetWidth; c.el.classList.add("tope"); }
 }
 function jgoSlotJugar() {
-  if (JGO.ocupado || !JGO.st.activo) return;
+  var f = JGO.ficha;
+  if (JGO.ocupado || !JGO.st.activo || (f && f.usada)) return;
   jgoAcabarYa();
   var jug = { res: null, sims: null, girando: false, cortado: false, visto: false, jugadas: JGO.st.jugadas };
   JGO_SLOT = jug; jgoOcupado("slot");
   jgoRes("jgoSlotRes", "");
   JGO_CAR.forEach(function (c) { c.el.classList.remove("gana", "late"); });
   jgoDice(jgoFrase("juego_suerte", "Girando…"));
-  if (jgoAnima("slot") && jgoGiraYa()) jgoSlotGira(jug);
-  jgoEspera(rpc("jgo_tragamonedas")).then(function (r) {
+  if (jgoAnima("slot") && (f || jgoGiraYa())) jgoSlotGira(jug);
+  jgoEspera(f ? rpc("jgo_ficha_tragamonedas", { p_carta: f.carta }) : rpc("jgo_tragamonedas")).then(function (r) {
     if (JGO_SLOT !== jug) return;   // se soltó al cerrar la ventana: lo que llega tarde no se pinta
     var sims = (r && Array.isArray(r.carretes) ? r.carretes : []).map(function (s) { return String(s).toLowerCase(); });
     if (sims.length !== 3 || sims.some(function (s) { return !JGO_NOM[s]; })) throw new Error("El servidor no devolvió los carretes. Avisa al encargado.");
+    if (f) { f.usada = true; jgoFichaGastada(); }
     jug.res = r; jug.sims = sims; jgoTomar(r, false);
     if (!jug.girando && !jug.cortado && jgoAnima("slot")) jgoSlotGira(jug);
     if (jug.girando) jgoSlotFrena(jug, sims);
@@ -399,6 +434,15 @@ function jgoSlotFin(jug) {
   var r = jug.res; if (!r) { jgoSlotListo(jug); return; }
   jug.visto = true;
   jgoTomar(r, true);
+  if (JGO.ficha && r.premio && typeof r.premio === "object") {   // con ficha: siempre da algo (tres estrellas = lo valioso)
+    var nf = {}; jug.sims.forEach(function (s) { nf[s] = (nf[s] || 0) + 1; });
+    JGO_CAR.forEach(function (c, i) { var g = nf[jug.sims[i]] > 1; c.el.classList.toggle("gana", g); c.el.classList.toggle("late", g && jgoAnima()); });
+    var tres = jug.sims[0] === jug.sims[1] && jug.sims[1] === jug.sims[2];
+    jgoFichaRes("jgoSlotRes", r); jgoFiesta($("jgoSlot"));
+    jgoDice(jgoFrase(tres ? "ficha_valioso" : "ficha_premio", r.mensaje), "gana");
+    jgoSlotListo(jug);
+    return;
+  }
   var p = num(r.premio);
   if (p > 0) {
     var n = {}; jug.sims.forEach(function (s) { n[s] = (n[s] || 0) + 1; });
@@ -438,11 +482,12 @@ function jgoRuedaCrear() {
     '<linearGradient id="jr-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8CC6"/><stop offset="1" stop-color="#D93E8E"/></linearGradient>' +
     '</defs><circle r="103" class="r-borde"/><circle r="94" class="r-oro"/><g id="jgoRueda">';
   JGO_CASILLAS.forEach(function (m, i) {
-    var a = i * P;
-    h += '<path class="r-cas ' + (m ? "c-premio" : "c-" + (i % 2 ? "a" : "b")) + '" d="' + jgoCuna(30, 92, a - P / 2, a + P / 2) + '"/>';
-    if (m) h += '<g transform="rotate(' + a.toFixed(2) + ')"><g transform="translate(0 -79)">' + (JGO_MONEDAS[m] || JGO_MONEDAS[3]).map(function (c) {
+    var a = i * P, nombre = typeof m === "string", tok = nombre && /^tok(\d)$/.test(m) ? Number(m.slice(3)) : 0, premio = nombre ? m !== "shibu" : m > 0;
+    h += '<path class="r-cas ' + (premio ? "c-premio" : "c-" + (i % 2 ? "a" : "b")) + '" d="' + jgoCuna(30, 92, a - P / 2, a + P / 2) + '"/>';
+    if (nombre && premio && !tok) h += '<g transform="rotate(' + a.toFixed(2) + ') translate(0 -68)">' + jgoCasArte(m) + "</g>";   // ficha: ingrediente, receta o potenciador
+    else if (premio) h += '<g transform="rotate(' + a.toFixed(2) + ')"><g transform="translate(0 -79)">' + (JGO_MONEDAS[Math.min(tok || m, 3)] || JGO_MONEDAS[3]).map(function (c) {
         return '<use href="#js-moneda" x="' + (c[0] - 7.5) + '" y="' + (c[1] - 7.5) + '" width="15" height="15"/>';
-      }).join("") + '</g><text class="r-mult" y="-56">x' + m + "</text></g>";
+      }).join("") + '</g><text class="r-mult" y="-56">' + (tok ? "+" + tok : "x" + m) + "</text></g>";
     else h += '<g transform="rotate(' + a.toFixed(2) + ') translate(0 -66)"><use href="#js-shibu" x="-14" y="-14" width="28" height="28"/></g>';
   });
   h += "</g>";
@@ -463,10 +508,13 @@ function jgoRulCasillas(l) {
   var img = (typeof SHIBU !== "undefined" && SHIBU.frases && SHIBU.frases.imagen) || "";
   if (img && img !== JGO_RUL.cara) { JGO_RUL.cara = img; document.querySelectorAll("#jgoIconos .js-cara").forEach(function (x) { x.setAttribute("href", img); }); }
   var ok = Array.isArray(l) && l.length >= 2 && l.every(function (x) { return x >= 0 && x <= 3; });
-  if (JGO_RJ || !ok || l.join() === JGO_CASILLAS.join()) return;
+  if (!ok) return;
+  JGO_CAS_PAGO = l.map(Number);
+  if (JGO.ficha || JGO_RJ || l.join() === JGO_CASILLAS.join()) return;   // (con ficha se queda la rueda de la ficha)
   JGO_CASILLAS = l.map(Number); jgoRuedaCrear(); jgoPremiosRul();
 }
 function jgoPremiosRul() {
+  if (JGO.ficha) { $("jgoRulPremios").innerHTML = "<b>Premios:</b> +1, +2 o +5 tokens · un ingrediente · una receta · un potenciador · Shibu = nada"; return; }
   var ms = JGO_CASILLAS.filter(function (m) { return m > 0; }).sort();
   $("jgoRulPremios").innerHTML = "<b>Premios:</b> " + ms.map(function (m) { return "x" + m + " = " + jgoPts(m); }).join(" · ") + " · Shibu = nada";
 }
@@ -481,26 +529,29 @@ function jgoRulPinta(gira) {
 }
 // El centro de la rueda: «?» sobre la estrella mientras gira; después lo que salió (x1, x2, x3 o el sticker de Shibu)
 function jgoHub(m) {
-  var el = $("jgoHubN"), shibu = m === 0;
-  el.textContent = m == null ? "?" : m ? "x" + m : "";
-  el.setAttribute("class", "r-hubn" + (m ? " gana" : ""));
+  // (con ficha, m es el nombre de la casilla: «+N» en las de tokens, la estrella en las demás que dan algo)
+  var el = $("jgoHubN"), shibu = m === 0 || m === "shibu", nombre = typeof m === "string";
+  el.textContent = m == null ? "?" : nombre ? (/^tok\d$/.test(m) ? "+" + m.slice(3) : "") : m ? "x" + m : "";
+  el.setAttribute("class", "r-hubn" + (m && !shibu ? " gana" : ""));
   $("jgoHubEst").setAttribute("visibility", shibu ? "hidden" : "visible");
   $("jgoHubShibu").setAttribute("visibility", shibu ? "visible" : "hidden");
   document.querySelectorAll("#jgoRueda .r-cas").forEach(function (x) { x.classList.remove("sale"); });
 }
 function jgoRulJugar() {
-  if (JGO.ocupado || !JGO.st.activo) return;
+  var f = JGO.ficha;
+  if (JGO.ocupado || !JGO.st.activo || (f && f.usada)) return;
   jgoAcabarYa();
   var jug = { res: null, k: null, girando: false, cortado: false, visto: false, plan: null, t0: 0, w0: 0, jugadas: JGO.st.jugadas };
   JGO_RJ = jug; jgoOcupado("rul");
   jgoRes("jgoRulRes", ""); jgoHub(null);
   jgoDice(jgoFrase("juego_suerte", "Girando…"));
   jgoALaVista($("jgoRuedaBox"));
-  if (jgoAnima("rul") && jgoGiraYa()) jgoRulGira(jug);
-  jgoEspera(rpc("jgo_ruleta")).then(function (r) {
+  if (jgoAnima("rul") && (f || jgoGiraYa())) jgoRulGira(jug);
+  jgoEspera(f ? rpc("jgo_ficha_ruleta", { p_carta: f.carta }) : rpc("jgo_ruleta")).then(function (r) {
     if (JGO_RJ !== jug) return;   // se soltó al cerrar la ventana
     var k = r ? parseInt(r.casilla, 10) : NaN;
     if (!(k >= 0 && k < JGO_CASILLAS.length)) throw new Error("El servidor no devolvió la casilla. Avisa al encargado.");
+    if (f) { f.usada = true; jgoFichaGastada(); }
     jug.res = r; jug.k = k; jgoTomar(r, false);
     if (!jug.girando && !jug.cortado && jgoAnima("rul")) jgoRulGira(jug);
     if (jug.girando) jgoRulFrena(jug, k);
@@ -554,6 +605,15 @@ function jgoRulFin(jug) {
   var r = jug.res; if (!r) { jgoRulListo(jug); return; }
   jug.visto = true;
   jgoTomar(r, true);
+  if (JGO.ficha && r.premio && typeof r.premio === "object") {   // con ficha: lo que dice la casilla
+    var cf = document.querySelectorAll("#jgoRueda .r-cas")[jug.k], nada = r.premio.tipo === "nada";
+    jgoHub(JGO_CASILLAS[jug.k]); if (cf) cf.classList.add("sale");
+    jgoFichaRes("jgoRulRes", r);
+    if (!nada) jgoFiesta($("jgoRul"));
+    jgoDice(jgoFrase(nada ? "ficha_nada" : "ficha_premio", r.mensaje), nada ? "" : "gana");
+    jgoRulListo(jug);
+    return;
+  }
   var k = jug.k, m = r.mult != null ? num(r.mult) : (JGO_CASILLAS[k] || 0), p = num(r.premio), cas = document.querySelectorAll("#jgoRueda .r-cas")[k];
   jgoHub(m);
   if (cas) cas.classList.add("sale");
@@ -570,13 +630,16 @@ function jgoRulListo(jug) { if (JGO_RJ !== jug) return; JGO_RJ = null; jgoOcupad
 var JGO_BJV = { j: [], c: [] };   // lo que ya está en la mesa (null = boca abajo)
 var JGO_PALO = { "♠": "picas", "♥": "corazones", "♦": "diamantes", "♣": "tréboles" };
 function jgoBjEmpezar() {
-  if (JGO.ocupado || !JGO.st.activo) return;
+  var f = JGO.ficha;
+  if (JGO.ocupado || !JGO.st.activo || (f && f.manos >= 3 && !(JGO.bjMostrado && JGO.bjMostrado.estado === "jugando"))) return;
   jgoAcabarYa(); jgoOcupado("bj");
   var pend = JGO.bjPend = { jugadas: JGO.st.jugadas };
   jgoDice(jgoFrase("juego_suerte", "Barajando…"));
-  jgoEspera(rpc("jgo_bj_empezar")).then(function (r) {
+  jgoEspera(f ? rpc("jgo_ficha_bj", { p_carta: f.carta }) : rpc("jgo_bj_empezar")).then(function (r) {
     if (pend.soltada) return;   // se soltó al cerrar la ventana
-    jgoBjValida(r); JGO.bjPend = null; jgoBjMostrar(r, true);   // los contadores, al terminar de repartir (jgoBjFin)
+    jgoBjValida(r); JGO.bjPend = null;
+    if (f && r.ficha) { f.usada = true; f.manos = num(r.ficha.mano) || f.manos + 1; jgoFichaGastada(); jgoPintaCont(); }
+    jgoBjMostrar(r, true);   // los contadores, al terminar de repartir (jgoBjFin)
   }).catch(function (e) {
     if (pend.soltada) return;
     JGO.bjPend = null; jgoOcupado(null);
@@ -652,9 +715,12 @@ function jgoBjFin(r) {
   $("jgoBjTotC").textContent = fin ? (r.total_crupier != null ? r.total_crupier : "") : JGO_BJV.c.indexOf(null) >= 0 ? "?" : "";
   if (fin) {
     var p = num(r.premio), e = r.estado;
-    var t = e === "blackjack" ? "¡Blackjack!" : e === "gano" ? "¡Ganaste la mano!" : e === "empate" ? "Empate: te devolvemos el token" : num(r.total) > 21 ? "Te pasaste de 21" : "Gana el crupier";
+    var f = JGO.ficha;
+    var t = e === "blackjack" ? "¡Blackjack!" : e === "gano" ? "¡Ganaste la mano!" : e === "empate" ? (f ? "Empate: esta mano no da premio" : "Empate: te devolvemos el token")
+      : num(r.total) > 21 ? "Te pasaste de 21" : "Gana el crupier";
     jgoRes("jgoBjRes", t, p > 0 ? "gana" : e === "empate" ? "empate" : "casi", p > 0 ? "+" + jgoPts(p) : "");
-    jgoDice(jgoVozFin(r, false), p > 0 ? "gana" : "");
+    // con ficha, después de la 3.ª mano Shibu lo dice (y sale «Volver a la mochila»)
+    jgoDice(f && f.manos >= 3 ? jgoFrase("ficha_ultima", "Esa fue tu última mano: vuelve con otra ficha.") : jgoVozFin(r, false), p > 0 ? "gana" : "");
     if (p > 0) jgoFiesta($("jgoBj"));
   } else {
     jgoRes("jgoBjRes", "");
@@ -662,6 +728,59 @@ function jgoBjFin(r) {
     jgoDice((r.espia ? "🪞 Con tu Espejito de bolsillo ves la carta tapada del crupier. " : "") + (r.mensaje || "Tienes " + r.total + ". ¿Pides otra carta o te plantas?"));
   }
   jgoOcupado(null);
+}
+
+// ---------------------------------------------------------------- Con ficha de póker (Parte 4, Edgar 12–13/12)
+// La rueda de la ficha roja: 12 casillas (la misma lista que jgo_ficha_casillas en drops.sql). La de antes queda para cuando
+// se juega pagando (solo lo usan las pruebas: la sección «Jugar» ya no está en Mi perfil).
+var JGO_CAS_PAGO = JGO_CASILLAS.slice();
+var JGO_CAS_FICHA = ["shibu", "ingrediente", "tok1", "shibu", "receta", "tok2", "shibu", "ingrediente", "potenciador", "shibu", "tok5", "shibu"];
+// El dibujo de una casilla de la ficha que no da tokens (los de la mochila, en pixel art)
+function jgoCasArte(m) {
+  if (m === "potenciador") return typeof DRP_SVG !== "undefined" && DRP_SVG.bolso
+    ? '<g transform="translate(-15 -15) scale(.94)">' + DRP_SVG.bolso + "</g>" : '<use href="#js-estrella" x="-14" y="-14" width="28" height="28"/>';
+  var src = m === "receta" ? "assets/drops/ing-pagina.png" : "assets/drops/ing-huevo.png";
+  return '<image class="r-px" href="' + src + '" x="-15" y="-15" width="30" height="30"/>';
+}
+var JGO_TXT = null;   // los textos de siempre, para volver a ellos sin ficha
+function jgoFichaTextos() {
+  var f = JGO.ficha, d = $("jgoDlg");
+  if (!JGO_TXT) JGO_TXT = { hoy: d.querySelector(".jgo-hoy").textContent, slot: d.querySelector("#jgoSlot .jgo-premios").innerHTML,
+    bj: d.querySelector("#jgoBj .jgo-premios").innerHTML, girar: $("jgoGirar").textContent, rul: $("jgoRulGirar").textContent,
+    repartir: $("jgoRepartir").textContent, otra: $("jgoOtra").textContent };
+  d.classList.toggle("con-ficha", !!f);
+  d.querySelector(".jgo-hoy").textContent = f ? (f.juego === "bj" ? "3 manos gratis" : "1 tirada gratis") : JGO_TXT.hoy;
+  d.querySelector("#jgoSlot .jgo-premios").innerHTML = f ? "<b>Premios:</b> ingredientes, de +1 a +3 tokens y, a veces, algo valioso · siempre da algo" : JGO_TXT.slot;
+  d.querySelector("#jgoBj .jgo-premios").innerHTML = f ? "<b>Premios:</b> ganar = 2 tokens · blackjack = 3 tokens · empate = nada" : JGO_TXT.bj;
+  $("jgoGirar").textContent = f ? "Girar con la ficha" : JGO_TXT.girar;
+  $("jgoRulGirar").textContent = f ? "Girar con la ficha" : JGO_TXT.rul;
+  $("jgoRepartir").textContent = f ? "Repartir (mano " + Math.min(3, (f.manos || 0) + 1) + " de 3)" : JGO_TXT.repartir;
+  $("jgoOtra").textContent = f ? "Siguiente mano" : JGO_TXT.otra;
+  var lista = f ? JGO_CAS_FICHA : JGO_CAS_PAGO;
+  if (JGO_CASILLAS.join() !== lista.join()) { JGO_CASILLAS = lista.slice(); jgoRuedaCrear(); }
+  jgoPremiosRul(); jgoPintaCont(); jgoBotones();
+}
+// La ficha ya se usó: la mochila se vuelve a pedir (así no se ve la ficha que ya no está)
+function jgoFichaGastada() { if (typeof drpPide === "function") try { drpPide(true); } catch (e) { /* se pide al volver */ } }
+// El premio de la ficha, debajo del juego: los tokens, las cartas que van a la mochila o el objeto que va al bolso
+function jgoFichaRes(id, r) {
+  var p = r.premio || {}, el = $(id), h;
+  if (p.tipo === "tokens") h = "<span>¡Ganaste! <b>+" + esc(jgoPts(num(p.n))) + "</b></span>";
+  else if (p.tipo === "cartas") h = '<span class="jgo-fcartas">' + (p.cartas || []).map(function (c) {
+      var arte = typeof drpRanuraArte === "function" ? drpRanuraArte(c) : "";
+      return '<span class="jgo-fcarta r-' + esc(c.rareza || "comun") + '">' + arte + "</span>";
+    }).join("") + "</span><span>" + esc(r.mensaje || "") + "</span>";
+  else if (p.tipo === "objeto") h = '<span class="jgo-fcartas"><span class="jgo-fcarta obj">' + (typeof vmObjIcono === "function" ? vmObjIcono((p.objeto || {}).comodin, (p.objeto || {}).icono) : "") +
+      "</span></span><span>" + esc(r.mensaje || "") + "</span>";
+  else h = "<span>" + esc(r.mensaje || "Salió Shibu: sin premio esta vez") + "</span>";
+  el.className = "jgo-res" + (p.tipo === "nada" ? " casi" : " gana");
+  el.innerHTML = h;
+}
+// Se cerró la ventana con una ficha: se vuelve a la mochila (y los juegos quedan como estaban, sin ficha)
+function jgoFichaSalir() {
+  var quien = JGO.emp;
+  JGO.ficha = null; jgoReiniciar(); jgoFichaTextos();
+  if (U && U.id === quien && typeof shibuPerfil === "function") shibuPerfil("mochila");
 }
 
 // ---------------------------------------------------------------- Pantalla completa sin deslizar (Edgar, 28/11)
@@ -689,11 +808,18 @@ jgoRes("jgoBjRes", "Toca «Repartir» para empezar", "pista");
 $("jgoCerrar").innerHTML = icon("x") + "<span>Cerrar</span>";
 document.querySelectorAll("#jgoDlg [data-volver]").forEach(function (b) {
   b.innerHTML = icon("back") + "<span>Volver</span>";
-  b.addEventListener("click", function () { jgoVista("menu"); });
+  b.addEventListener("click", function () { if (JGO.ficha) { $("jgoDlg").close(); return; } jgoVista("menu"); });   // (con ficha, a la mochila)
+});
+// Con ficha, al terminar: «Volver a la mochila» debajo de cada juego
+["jgoSlot", "jgoRul", "jgoBj"].forEach(function (id) {
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "big hidden jgo-fvolver"; b.textContent = "Volver a la mochila";
+  b.addEventListener("click", function () { $("jgoDlg").close(); });
+  $(id).querySelector(".jgo-jugar").appendChild(b);
 });
 $("jgoCerrar").addEventListener("click", function () { $("jgoDlg").close(); });
-// Lo que giraba queda en su resultado; la jugada que todavía esperaba a la base se suelta (E12)
-$("jgoDlg").addEventListener("close", function () { jgoAcabarYa(); jgoSinEfectos(); jgoSuelta(); });
+// Lo que giraba queda en su resultado; la jugada que todavía esperaba a la base se suelta (E12). Con ficha, a la mochila.
+$("jgoDlg").addEventListener("close", function () { jgoAcabarYa(); jgoSinEfectos(); jgoSuelta(); if (JGO.ficha) jgoFichaSalir(); });
 ["animationend", "animationcancel"].forEach(function (ev) {
   $("jgoDlg").addEventListener(ev, function (e) {
     var t = e.target; if (!t.classList) return;
