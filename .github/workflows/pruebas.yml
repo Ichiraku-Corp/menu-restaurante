@@ -70,8 +70,8 @@ jobs:
 
   navegador:
     runs-on: ubuntu-latest
-    # (20: con los recorridos de Shibu, los juegos, la revisión de diseño y los logros son unos 10 minutos)
-    timeout-minutes: 20
+    # (30: con los recorridos de Shibu, los juegos, la revisión de diseño, los logros, la caja y las fichas son unos 18 minutos)
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
