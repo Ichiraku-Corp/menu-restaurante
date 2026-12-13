@@ -538,3 +538,9 @@
   .tp-fila { font-size:16px; } .tp-fila.f1 { font-size:19px; } .tp-fila.f2, .tp-fila.f3 { font-size:17.5px; }
   .tp-arc-pie { font-size:12.5px; letter-spacing:.08em; }
 }
+/* Tablet (poca altura): en la bienvenida, Shibu de cuerpo entero un poco más chico, para que las dos misiones y el pie quepan
+   sin desplazarse aunque toque esa pose (Parte 8) */
+@media (max-height: 700px) {
+  .shibu-pose.bienvenida { width:66px; height:118px; }
+  .shibu-pose.bienvenida + .shibu-dice { padding-top:14px; }
+}

@@ -7,7 +7,7 @@
 --   d3 la Comandera la cambia por otra de la misma dificultad; la Carta del menú deja elegirla entre las de su dificultad
 --   d4 «Vende 3 platos de tu libro» cuenta los platos de la carta que están en su libro
 --   s1 la misión de la semana: qué pide (meseras: mesas, ventas, opiniones o, con páginas, cocinar; la caja: cuentas) y su
---      meta (su promedio de las semanas que trabajó + 20 %, con un mínimo)
+--      meta (al menos el promedio de la mejor de su grupo y al menos su promedio + 20 %, con un mínimo)
 --   s2 al cumplirla: 10 tokens (los potenciadores no la multiplican), 1 Chef pack y 1 ficha, una sola vez; cuenta en el
 --      Top maid; con la del día el mismo turno, el logro «Día perfecto»; se puede apagar
 --   p  Gestión ve las misiones del día; las funciones nuevas no se llaman desde afuera
@@ -247,7 +247,16 @@ select prueba.ok(:sh_base = case :'sh_tipo' when 'mesas' then 25 when 'ventas' t
   and :sh_meta = case :'sh_tipo' when 'mesas' then 30 when 'ventas' then 300 when 'opiniones' then 2 end
   and :'sh_texto' = case :'sh_tipo' when 'mesas' then 'Atiende 30 mesas esta semana' when 'ventas' then 'Vende $300 esta semana'
                                     else 'Junta 2 opiniones buenas esta semana' end,
-  's1: la meta es su promedio de las semanas que trabajó + 20 %: «' || :'sh_texto' || '» (su promedio: ' || :'sh_base' || ')');
+  's1: la mejor, su promedio de las semanas que trabajó + 20 %: «' || :'sh_texto' || '» (su promedio: ' || :'sh_base' || ')');
+-- Rin vende poco (5 mesas de Ref 10 en una semana): su meta no es su promedio + 20 % sino lo de la mejor (Hana): 25 mesas;
+-- en ventas, Ref 250 de Hana, pero el mínimo es Ref 300; en opiniones nadie tiene, queda el mínimo (2)
+select pg_temp.pasada(:rin, pg_temp.a_las(:'lunes'::date - 14 + g % 5, 12 + g / 10.0)) from generate_series(1, 5) g \g /dev/null
+delete from public.mis_semana where employee_id = :rin and lunes = :'lunes';
+select public.mis_semana_asignar(:rin, :'hoy') \g /dev/null
+select tipo as sr_tipo, base as sr_base, meta as sr_meta from public.mis_semana where employee_id = :rin and lunes = :'lunes' \gset
+select prueba.ok(:sr_base = case :'sr_tipo' when 'mesas' then 5 when 'ventas' then 50 else 0 end
+  and :sr_meta = case :'sr_tipo' when 'mesas' then 25 when 'ventas' then 300 when 'opiniones' then 2 end,
+  's1: a la que vende poco no le toca una meta baja: lo de la mejor (' || :'sr_tipo' || ': ' || :'sr_meta' || '; su promedio: ' || :'sr_base' || ')');
 
 -- ---------------------------------------------------------------- s2 Cumplir la misión de la semana
 -- Con la Taza de Shibu puesta (duplica sus misiones de hoy) y la fácil del día (1 comanda), que cumple el mismo turno.

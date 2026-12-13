@@ -793,8 +793,10 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- La misión de la semana (Parte 8, Edgar 13/12)
--- Una para cada una, de lunes a domingo. Su meta es su propio promedio de la semana (de las 4 anteriores, las que trabajó)
--- + 20 % («semanal» en los ajustes): así es justa para quien trabaja 3 días o 6. Las meseras: atender mesas, vender, juntar
+-- Una para cada una, de lunes a domingo. Su meta: al menos el promedio de la mejor de su grupo en eso, y al menos su propio
+-- promedio + 20 % («semanal» en los ajustes); los promedios son de las 4 semanas anteriores, las que trabajó cada una (Edgar,
+-- 13/12: «el promedio de venta siempre debe ser similar al más alto, no le pongas metas bajas a las vendedoras malas»). Así la
+-- mejor, y quien esté cerca, tiene que superarse un 20 %, y las demás llegar a lo de la mejor. Las meseras: atender mesas, vender, juntar
 -- opiniones buenas o cocinar recetas (esta, si tiene páginas en el libro); las cajeras: cobrar cuentas. Premio: 10 tokens,
 -- 1 Chef pack y 1 ficha de póker (drp_premio_semana, en drops.sql). Los potenciadores no la multiplican. Con «activa» en
 -- false («semanal» en los ajustes) no se da ni se muestra. La primera es la de la semana que empieza después de publicarla
@@ -852,7 +854,7 @@ language sql stable security definer set search_path = public as $$
 create or replace function public.mis_semana_asignar(p_emp bigint, p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
 declare l date := public.tienda_lunes(p_fecha); aj jsonb := public.mis_ajustes() -> 'semanal'; v_tipo text; r int;
-  v_base numeric; v_meta numeric; mas numeric := coalesce((aj ->> 'mas')::numeric, 20); minimo numeric; txt text;
+  v_base numeric; v_top numeric; v_meta numeric; mas numeric := coalesce((aj ->> 'mas')::numeric, 20); minimo numeric; txt text;
 begin
   if not public.mis_semana_activa() or exists (select 1 from public.mis_semana s where s.employee_id = p_emp and s.lunes = l) then return; end if;
   if l < coalesce(nullif(public.mis_ajustes() ->> 'semanal_desde', '')::date, l) then return; end if;
@@ -864,9 +866,16 @@ begin
   end if;
   select avg(public.mis_semana_valor(p_emp, w.d, w.d + 6, v_tipo)) into v_base
   from (select (l - 7 * g)::date as d from generate_series(1, 4) g) w where public.mis_semana_trabajo(p_emp, w.d);
+  -- el de la mejor de su grupo en eso (de las que siguen activas y juegan)
+  select max(t.a) into v_top from (
+    select avg(public.mis_semana_valor(e.id, w.d, w.d + 6, v_tipo)) a
+    from public.employees e cross join (select (l - 7 * g)::date as d from generate_series(1, 4) g) w
+    where e.active and public.mis_juega(e.id) and public.mis_grupo(e.id) = public.mis_grupo(p_emp) and public.mis_semana_trabajo(e.id, w.d)
+    group by e.id) t;
   minimo := case v_tipo when 'mesas' then 15 when 'ventas' then 300 when 'opiniones' then 2 when 'cocinar' then 2 else 40 end;
   v_meta := greatest(minimo, case when v_tipo = 'ventas' then ceil(coalesce(v_base, 0) * (1 + mas / 100) / 10) * 10
-                                  else ceil(coalesce(v_base, 0) * (1 + mas / 100)) end);
+                                  else ceil(coalesce(v_base, 0) * (1 + mas / 100)) end,
+                             case when v_tipo = 'ventas' then ceil(coalesce(v_top, 0) / 10) * 10 else ceil(coalesce(v_top, 0)) end);
   txt := case v_tipo when 'mesas' then 'Atiende ' || v_meta || ' mesas esta semana'
                      when 'ventas' then 'Vende $' || v_meta || ' esta semana'
                      when 'opiniones' then 'Junta ' || v_meta || ' opiniones buenas esta semana'

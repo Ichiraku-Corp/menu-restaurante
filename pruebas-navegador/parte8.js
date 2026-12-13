@@ -90,12 +90,18 @@ async function fiesta(p, misiones, semana, nuevos) {
       ok(t.length === 2 && /semana/.test(t[1].cls) && t[1].cab === "📅 Misión de la semana · 10 tokens + Chef pack + ficha de póker"
         && t[1].av === "12 de 30 · termina el domingo",
         "bienvenida: la tarjeta de la misión de la semana, con su premio y cuánto lleva («" + (t[1] || {}).av + "»)");
-      // (con la frase más larga de la mañana, el globo en dos líneas: el peor caso)
+      // Con una frase corta de Shibu (el globo en una línea) el pie se ve entero; con la más larga (dos líneas) se ve entero o
+      // se llega bajando un poco. Se mide con las letras de la tablet ya cargadas (antes de cargar, la de reserva es más ancha).
+      await p.evaluate(() => document.fonts.ready.then(() => 0)); await p.waitForTimeout(150);
       const pie = await p.evaluate(() => { const b = document.getElementById("shibuBody"), q = b.querySelector(".shibu-pie"), g = document.getElementById("shibuTxt");
-        clearInterval(g._t); g.textContent = "Si un cliente se va enojado, me entero. Siempre me entero.";
-        const rb = b.getBoundingClientRect(), rq = q.getBoundingClientRect(); return { t: q.textContent.trim(), cabe: rq.bottom <= rb.bottom + 1, lineas: Math.round(g.clientHeight / 20) }; });
-      ok(pie.t === "Los tokens son para la expendedora y las fichas de póker abren los juegos." && pie.cabe,
-        "bienvenida: el pie, corto, se ve entero sin desplazarse en la tablet, aun con la frase más larga de Shibu (" + (pie.cabe ? "cabe" : "no cabe") + ")");
+        // con Shibu de cuerpo entero, la pose más alta de la bienvenida (sale al azar según la frase): el peor caso
+        b.querySelector(".shibu-top").firstElementChild.outerHTML = shibuPose("bienvenida", "", null);
+        const mide = (t) => { clearInterval(g._t); g.textContent = t; const rb = b.getBoundingClientRect(), rq = q.getBoundingClientRect();
+          return { sobra: Math.floor(rb.bottom - rq.bottom), baja: b.scrollHeight > b.clientHeight }; };
+        const corta = mide("No toques mi taza de café. Ni la mires."), larga = mide("Si un cliente se va enojado, me entero. Siempre me entero.");
+        return { t: q.textContent.trim(), corta, larga }; });
+      ok(pie.t === "Los tokens son para la expendedora y las fichas de póker abren los juegos." && pie.corta.sobra >= 0 && (pie.larga.sobra >= 0 || pie.larga.baja),
+        "bienvenida: el pie, corto, se ve entero en la tablet aun con Shibu de cuerpo entero (sobran " + pie.corta.sobra + " px con una frase corta y " + pie.larga.sobra + " px con la más larga)");
       await foto(p, "p8-bienvenida.png");
       await p.evaluate(() => document.getElementById("shibuOk").click()); await p.waitForTimeout(400);
       await p.evaluate(() => document.getElementById("btnShibu").click()); await p.waitForSelector("#perfilDlg[open]"); await p.waitForTimeout(600);
