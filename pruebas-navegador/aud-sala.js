@@ -1,4 +1,5 @@
-// Arreglos de sala y cocina (auditoría del 30/11): S1 a S10, S12, S14 y S15 en la tablet, la cocina y la laptop.
+// Arreglos de sala y cocina (auditoría del 30/11): S1 a S10, S12, S14 y S15 en la tablet, la cocina y la laptop; y S16 (14/12):
+// si la base no responde al enviar a cocina, lo anotado se queda, se reenvía solo y el aviso va en castellano.
 // Uso: node pruebas-navegador/aud-sala.js   (puertos 8962 y 8972; la parte del navegador necesita Playwright y Chromium)
 //      AUD_SOLO=puente|cuentas|navegador corre una parte; AUD_CASOS=S1,S3 solo esos casos del navegador; AUD_DEBUG=1 muestra dónde falló.
 //      AUD_ROOT=<carpeta> corre las mismas pruebas contra otra copia del sistema (para ver que antes fallaban).
@@ -213,10 +214,12 @@ async function navegador() {
                 { id: 702, category_id: 70, name: "Extra huevo", price: 1, variants: [], options: [], available: true, position: 2, tags: ["solo-caja"], attributes: { emoji: "🥚" } });
   const menu = JSON.stringify(M);
   // window.__CORTE = [nombres]: la próxima de esas llamadas no llega al servidor y se cae el internet; window.__DEMORA = {nombre: ms}
-  // la hace lenta; window.__ENVIOS guarda el número de envío de cada pos_add y pos_enviar
+  // la hace lenta; window.__ENVIOS guarda el número de envío de cada pos_add y pos_enviar; window.__FALLA = {nombre: [errores]}:
+  // las próximas de esa llamada responden esos errores de la base (S16), sin anotar nada
   const PARCHE = `(function(){ var cc = window.supabase.createClient; window.supabase.createClient = function(){ var c = cc.apply(this, arguments), r = c.rpc.bind(c);
     c.rpc = function(n, a){ if ((n === "pos_add" || n === "pos_enviar") && a && a.p_items && a.p_items[0]) (window.__ENVIOS = window.__ENVIOS || []).push(a.p_items[0].envio);
       if ((window.__CORTE || []).indexOf(n) >= 0) { window.__CORTE = []; window.__OFFLINE = true; return Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" } }); }
+      var fl = (window.__FALLA || {})[n]; if (fl && fl.length) return Promise.resolve({ data: null, error: fl.shift() });
       var ms = (window.__DEMORA || {})[n]; if (ms) return new Promise(function(ok){ setTimeout(ok, ms); }).then(function(){ return r(n, a); });
       return r(n, a); };
     return c; }; })();`;
@@ -474,6 +477,41 @@ async function navegador() {
     ok(/🍜 1 listo \+2 extras/.test(await t.page.locator('#areaBody [data-table]:has(.num:text-is("12"))').textContent()), "S15: en la mesa «🍜 1 listo +2 extras» (antes «🍜 3 listos»)");
     await t.mesa(12);
     ok(/1 plato \+ 2 extras listos en cocina/.test(await t.page.textContent("#served")), "S15: «Ya lo serví» también dice «1 plato + 2 extras»");
+  };
+  // S16 (14/12): la base no responde al enviar (el corte del 13/12 a las 19:11): lo anotado se queda, el aviso lo dice en
+  // castellano, se reenvía solo y, cuando sale, el aviso se va; al dejar la cuenta, deja de reintentar
+  casos.S16 = async (t) => {
+    await t.entrar("1111"); await t.mesa(5);
+    await t.plato("Entradas", "Gyozas"); await t.plato("Entradas", "Gyozas");
+    await t.S(() => { REENVIO_MS = 300; window.__ENVIOS = [];
+      window.__FALLA = { pos_enviar: [{ code: "57014", message: "canceling statement due to statement timeout" },
+                                      { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." }] }; });
+    await t.page.click("#send"); await t.page.waitForTimeout(120);
+    const a1 = await t.S(() => ({ aviso: (document.getElementById("notice") || {}).textContent || "", visible: !!document.querySelector("#notice.show"),
+      cart: cur.cart.reduce((s, c) => s + c.qty, 0), reenvio: REENVIO.id === cur.order }));
+    ok(a1.visible && /^NO salió a cocina: la base no responde\. Se vuelve a enviar sola/.test(a1.aviso) && a1.cart === 2 && a1.reenvio && /Gyozas/.test(await t.lineas()),
+      "S16: si la base no responde al enviar, lo anotado se queda en la pantalla y el aviso dice en castellano que no salió y que se reenvía solo (" + a1.aviso.slice(0, 60) + ")");
+    await t.page.waitForTimeout(1200);
+    const id = await t.deMesa(5), its = id ? await t.platosDe(id) : [];
+    const a2 = await t.S(() => ({ aviso: !!document.querySelector("#notice.show"), toast: (document.getElementById("toast") || {}).textContent || "", cart: cur.cart.length,
+      reenvio: REENVIO.id, envios: (window.__ENVIOS || []).length }));
+    ok(its.length === 1 && its[0].name === "Gyozas" && its[0].qty === 2 && its[0].status === "enviado" && a2.cart === 0 && !a2.aviso && a2.reenvio === null && a2.envios === 3
+      && /^Enviado a cocina: 1 plato/.test(a2.toast),
+      "S16: se reenvía sola hasta que sale (3 intentos), una sola vez en la cuenta; el aviso rojo se va y dice «Enviado a cocina» (" + JSON.stringify(a2) + ")");
+    // Al dejar la cuenta deja de reintentar (lo anotado queda en la mesa «sin enviar», como siempre)
+    await t.plato("Postres", "Taiyaki");
+    await t.S(() => { window.__ENVIOS = []; window.__FALLA = { pos_enviar: [{ code: "57014", message: "canceling statement due to statement timeout" }] }; });
+    await t.page.click("#send"); await t.page.waitForTimeout(100);
+    await t.page.click("#back"); await t.page.waitForTimeout(1000);
+    const a3 = await t.S(() => ({ envios: (window.__ENVIOS || []).length, reenvio: REENVIO.id }));
+    const its2 = await t.platosDe(id);
+    ok(a3.reenvio === null && its2.some((i) => i.name === "Taiyaki" && i.status === "pendiente") && !its2.some((i) => i.name === "Taiyaki" && i.status === "enviado"),
+      "S16: al dejar la cuenta deja de reintentar y lo anotado queda en la mesa «sin enviar» (" + JSON.stringify(a3) + ")");
+    // Los errores de la base, en castellano en cualquier pantalla
+    const m = await t.S(() => [errMsg({ code: "57014", message: "canceling statement due to statement timeout" }),
+                                errMsg({ code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." }), errMsg({ message: "PIN incorrecto" })]);
+    ok(m[0] === "La base tardó demasiado en responder. Espera unos segundos y vuelve a intentar." && m[1] === "La base no responde en este momento. Espera unos segundos y vuelve a intentar."
+      && m[2] === "PIN incorrecto", "S16: los errores de la base salen en castellano; los demás, igual que antes");
   };
   const quiero = (process.env.AUD_CASOS || "").split(",").filter(Boolean);
   for (const k of Object.keys(casos)) {

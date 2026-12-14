@@ -548,6 +548,44 @@ function postreAviso(items) {
   var comanda = items.concat(ya.filter(function (i) { return i.status === "pendiente"; }));
   return comanda.some(function (i) { return /ramen/.test(catDe(i.dish_id)); }) && !items.concat(ya).some(function (i) { return /postre|dulce/.test(catDe(i.dish_id)); });
 }
+// Si la base no responde al enviar (Edgar, 14/12, tras el corte del 13/12 a las 19:11: un envío no salió y nadie se dio
+// cuenta), lo anotado sigue en la pantalla y se vuelve a enviar solo cada 5 s mientras esa cuenta siga abierta en esta tablet,
+// hasta 10 minutos. El aviso lo dice en castellano y suena aunque ya hubiera otro aviso de la base a la vista (y otra vez cada
+// 30 s mientras no salga). Cada envío lleva su número (pos-sinred.js): si una tanda sí había llegado, no se anota dos veces.
+var REENVIO_MS = 5000, REENVIO_MAX_MS = 600000, REENVIO_AVISO_MS = 30000;
+var REENVIO = { id: null, t: null, desde: 0, n: 0, aviso: 0 };
+var REENVIO_TXT = /^(NO salió a cocina|Sigue sin salir a cocina)/;
+function reenvioParar() { clearTimeout(REENVIO.t); REENVIO.id = null; REENVIO.t = null; REENVIO.n = 0; REENVIO.aviso = 0; }
+function reenvioAviso(msg) {
+  var n = $("notice");
+  if (n && n.classList.contains("show")) n.classList.remove("show");   // así suena aunque el texto sea el mismo
+  notice(msg, "err");
+}
+function reenvioQuitarAviso() {
+  var n = $("notice");
+  if (n && n.classList.contains("show") && REENVIO_TXT.test(n._msg || "")) n.classList.remove("show");
+}
+function reenvioProgramar(id) {
+  clearTimeout(REENVIO.t);
+  if (REENVIO.id !== id) { REENVIO.id = id; REENVIO.desde = Date.now(); REENVIO.n = 0; REENVIO.aviso = 0; }
+  REENVIO.n++;
+  if (Date.now() - REENVIO.desde > REENVIO_MAX_MS) {
+    reenvioParar();
+    reenvioAviso("No se pudo enviar a cocina: la base sigue sin responder. Lo anotado sigue en tu pantalla: vuelve a tocar «Enviar» en un momento.");
+    return;
+  }
+  if (Date.now() - REENVIO.aviso >= REENVIO_AVISO_MS) {
+    REENVIO.aviso = Date.now();
+    reenvioAviso(REENVIO.n === 1 ? "NO salió a cocina: la base no responde. Se vuelve a enviar sola en unos segundos; no cierres la cuenta."
+                                 : "Sigue sin salir a cocina: la base no responde. Se reintenta sola; no cierres la cuenta.");
+  }
+  REENVIO.t = setTimeout(function () {
+    REENVIO.t = null;
+    if (!U || cur.order !== id || !cur.cart.length) { reenvioParar(); return; }
+    if (sending) { REENVIO.n--; reenvioProgramar(id); return; }
+    $("send").click();
+  }, REENVIO_MS);
+}
 // Anotar y enviar en un solo paso (pos_enviar). Lo anotado sigue en la pantalla hasta que sale a cocina: si el internet se
 // corta en medio, no queda escondido en la base como «sin enviar» y, al volver a tocar, sale por la laptop con el mismo
 // número de envío (al subirlo no se repite) (auditoría 30/11, S3).
@@ -567,6 +605,7 @@ $("send").addEventListener("click", function () {
     .then(function (r) {
       r = r || {};
       quitarEnviados();   // ya salió: recién ahora se quita de la pantalla
+      if (REENVIO.id === id) { reenvioParar(); reenvioQuitarAviso(); }   // (14/12) salió en un reintento: el aviso rojo se va
       var n = num(r.n), que = platosTxt(r.platos, r.extras);
       if (n && !r.ya) campanita();
       toast(r.ya ? "Ya estaba en cocina (" + que + ")" : n ? "Enviado a cocina: " + que + (postre ? " · ¿Le ofreciste postre? 🍮" : "") : "Nada que enviar");
@@ -576,6 +615,8 @@ $("send").addEventListener("click", function () {
     .catch(function (e) {
       // Sin internet la laptop no respondió, pero lo anotado ya quedó en esta tablet: sale en la cuenta «sin enviar» (no se repite)
       if (e && e.anotado) { quitarEnviados(); if (cur.order === id) loadOrder(); }
+      // (14/12) La base no respondió: lo anotado sigue en la pantalla y se reenvía solo
+      else if (baseCaida(e) && U && cur.order === id) { console.error(e); reenvioProgramar(id); return; }
       fail(e);
     }).then(function () { sending = false; if (cur.order && cur.data) drawTicket(); });
 });

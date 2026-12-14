@@ -141,7 +141,19 @@ document.addEventListener("pointerdown", function (ev) {
   setTimeout(function () { fx.remove(); }, 700);
 }, true);
 function toast(msg, err) { if (err) { notice(msg, "err"); return; } var t = $("toast"); t.textContent = msg; t.classList.toggle("err", !!err); t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, err ? 4000 : 2200); }
-function errMsg(e) { return (e && (e.message || e.error_description)) || String(e); }
+// Cuando la base no responde (Sentry, 13/12 a las 19:11: tres minutos con «canceling statement due to statement timeout» y
+// «Could not query the database for the schema cache. Retrying.», en inglés y sin decir qué hacer), el aviso va en castellano
+function errMsg(e) {
+  var m = (e && (e.message || e.error_description)) || String(e), c = e && e.code ? String(e.code) : "";
+  if (c === "57014" || /statement timeout/i.test(m)) return "La base tardó demasiado en responder. Espera unos segundos y vuelve a intentar.";
+  if (/^PGRST00[0-3]$/.test(c) || /schema cache/i.test(m)) return "La base no responde en este momento. Espera unos segundos y vuelve a intentar.";
+  return m;
+}
+// ¿La base no respondió? (tardó demasiado, se está reiniciando o no contesta): no se guardó nada y se puede volver a intentar
+function baseCaida(e) {
+  var m = (e && (e.message || e.error_description)) || String(e || ""), c = e && e.code ? String(e.code) : "";
+  return c === "57014" || /^PGRST00[0-3]$/.test(c) || /statement timeout|schema cache|Service Unavailable|Bad Gateway|Gateway Time-?out/i.test(m);
+}
 function fail(e) { console.error(e); toast(errMsg(e), true); if (/PIN incorrecto/.test(errMsg(e))) lock(); }
 
 if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY) { show("noconfig", true); throw new Error("Falta configurar Supabase en config.js"); }

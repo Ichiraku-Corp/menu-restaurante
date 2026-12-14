@@ -20,7 +20,16 @@ var ORIGEN_TXT = { extra_facil: "🗒️ Libreta de pedidos", extra_dificil: "�
                    sorpresa: "🥠 Galleta de la fortuna", cambio: "🔄 Cambiada", mapa: "📋 De la carta del menú" };
 var INSIGNIA_IC = { estrella: "⭐", ramen: "🍜", taiyaki: "🐟" };
 var MIS_PLATA = ["ventas", "promedio", "primera", "vs_ayer", "vs_semana", "top_ventas", "equipo_meta"];
-var SHIBU_REVISA_MS = 60000;   // cada minuto (5/12: era cada 30 s; después de vender se revisa a los 2,5 s igual)
+// Cada 2 minutos (Edgar, 14/12: era cada minuto; mis_estado es la consulta más pesada de la tablet, 1,1 s de promedio en hora
+// pico). Después de vender se revisa a los 2,5 s igual; la vuelta se salta si hace menos de 1 minuto que llegó una (se reusa)
+// o si la pantalla está apagada (al prenderse se revisa si pasó más de 1 minuto).
+var SHIBU_REVISA_MS = 120000, SHIBU_FRESCO_MS = 60000;
+function shibuVuelta() {
+  if (!U || (typeof document !== "undefined" && document.hidden)) return;
+  if (MIS_PIDE.okQuien === U.id && Date.now() - MIS_PIDE.ok < SHIBU_FRESCO_MS) return;
+  shibuPoll(false);
+}
+document.addEventListener("visibilitychange", function () { if (!document.hidden && SHIBU.timer) shibuVuelta(); });
 
 function shibuQuieto() { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
 function shibuFrases() {
@@ -72,7 +81,7 @@ function shibuDialogoAbierto() { return !!document.querySelector("dialog[open]")
 function shibuEntrar() {
   shibuSalir();
   shibuFrases().then(function () { return shibuPoll(true); });
-  SHIBU.timer = setInterval(function () { shibuPoll(false); }, SHIBU_REVISA_MS);
+  SHIBU.timer = setInterval(shibuVuelta, SHIBU_REVISA_MS);
 }
 function shibuSalir() {
   clearInterval(SHIBU.timer); clearTimeout(SHIBU.pronto); clearTimeout(SHIBU.avisosT);
@@ -105,7 +114,7 @@ function shibuPronto() {
 // la siguiente, que sale apenas vuelve la que va (así lo que se acaba de hacer ya sale en ella). Como máximo una
 // en camino y una en espera; si entra otra maid, la suya sale aparte (nunca recibe lo de la anterior).
 // Es la consulta más pesada de la tablet (día de mucha venta, Parte 1, 12/12).
-var MIS_PIDE = { quien: null, vuela: null, desde: 0, cola: null };
+var MIS_PIDE = { quien: null, vuela: null, desde: 0, cola: null, ok: 0, okQuien: null };   // ok: cuándo llegó la última (14/12)
 function shibuEstado() {
   if (!U) return Promise.reject({ otraMaid: true });   // como drpQuien y vmDeQuien: nadie lo muestra
   var m = MIS_PIDE, quien = U.id;
@@ -117,7 +126,7 @@ function shibuEstado() {
     return m.cola;
   }
   var p = rpc("mis_estado"), fin = function () { if (m.vuela === p) { m.vuela = null; m.quien = null; } };
-  m.vuela = p; m.desde = Date.now(); m.quien = quien; m.cola = null; p.then(fin, fin);
+  m.vuela = p; m.desde = Date.now(); m.quien = quien; m.cola = null; p.then(function () { m.ok = Date.now(); m.okQuien = quien; fin(); }, fin);
   return p;
   function seguir() {
     if (m.cola === c) m.cola = null;
