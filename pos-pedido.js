@@ -548,6 +548,9 @@ function pendEditar(it) {
   $("pendHelp").textContent = "Sin enviar: todavía no salió a cocina." + (nk ? (nk === 1 ? " Lleva un extra." : " Lleva " + nk + " extras.") : "") +
     " Cambia la cantidad o la nota y toca «Guardar»; para enviarlo, «Enviar a cocina».";
   $("pendQty").textContent = fmtQ(PEND.qty); $("pendNote").value = it.notes || ""; $("pendErr").textContent = "";
+  // Un premio de la tarjeta de puntos no cambia de cantidad (revisión del 14/12): la nota sí
+  $("pendMinus").disabled = $("pendPlus").disabled = !!it.canje;
+  if (it.canje) $("pendHelp").textContent += " Es un premio de la tarjeta de puntos: la cantidad no se cambia (para más, anota otro plato).";
   noteChips($("pendNotes"), notasDe(it.dish_id), $("pendNote"));
   $("pendOk").disabled = false; $("pendDel").disabled = false;
   $("pendDlg").showModal();
