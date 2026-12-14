@@ -109,7 +109,9 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     // (lo mismo que el bolso de drp_estado: el Gato de la suerte y el Trébol de packs)
     e.comodines = Object.assign({}, e.comodines, { espacios: D.bolsoEsp, ocupados: 2, activos: [
       { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', efecto: 'drp_suerte', dias: 2, empieza: false, ocupa: true, fuera: false },
-      { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false }] });
+      { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false },
+      // (Edgar, 14/12) uno de un solo uso: no ocupa espacio, pero también sale en la mochila
+      { id: 903, comodin: 3, nombre: 'Campana de cocina', icono: '🛎️', efecto: 'x3_proxima', dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: false }] });
     return e; };
   R.drp_estado = function (a) { quien(a); D.pedidos = (D.pedidos || 0) + 1;
     return { juega: true, activo: true, fecha: '2026-12-09', mesas_abiertas: D.mesas, sin_mesas: true, puntos: M.puntos[1],
@@ -273,8 +275,9 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
   ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");
   ok(m1.bolso === "obj,obj", "el bolso: el Gato y el Trébol en sus 2 espacios, sin el 3.º a la venta: se compra en la expendedora (Parte 5) (" + m1.bolso + ")");
-  ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
-    "los filtros con cuántas hay (" + m1.filtros + ")");
+  // (Edgar, 14/12: «Todo» también cuenta la Campana comprada, que espera activa en la mochila sin ocupar espacio)
+  ok(/Todo 26/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
+    "los filtros con cuántas hay, la Campana activa en «Todo» (" + m1.filtros + ")");
   ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
   // (Edgar, 13/12: la mochila sin la leyenda de «Más espacios» ni la venta de la semana, que se ve al vender; los dibujos más grandes)
   ok(!m1.semana && !m1.extras, "la mochila ya no muestra «Más espacios» ni «Vendiste … de 15 tokens»");
@@ -812,6 +815,25 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => { const j = document.getElementById("jgoDlg"); if (j.open) j.close(); }); await p.waitForTimeout(600);
   await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); window.__DRP.mesas = 0; });
   await poll(p);
+
+  // ---- d7b (Edgar, 14/12: «los items que se compren, salgan en el inventario»): la Campana de cocina no ocupa espacio,
+  // pero sale en la mochila con «activo»; al tocarla dice qué hace, sin botones de mover ni vender
+  await perfil(p); await seccion(p, "mochila");
+  const camp = await p.evaluate(() => { const r = document.querySelector('#perfilBody .drp-ranura.solo[data-desp="903"]'), c = document.querySelector("#perfilBody .drp-cap");
+    return r ? { activo: (r.querySelector(".dr-activo") || {}).textContent || "", label: r.getAttribute("aria-label"), cap: c ? c.textContent : "" } : null; });
+  ok(!!camp && /activo/i.test(camp.activo) && /Campana de cocina/.test(camp.label) && /próxima misión/.test(camp.label),
+    "d7b: la Campana de cocina sale en la mochila con «activo» (" + JSON.stringify(camp) + ")");
+  await foto(p, "07b-mochila-campana");
+  await p.click('#perfilBody .drp-ranura.solo[data-desp="903"]'); await p.waitForTimeout(250);
+  const campDet = await p.textContent("#perfilBody .drp-det.obj");
+  ok(/Triplica los tokens de la próxima misión/.test(campDet) && /Se usa solo y no ocupa espacio/.test(campDet) && !/Vender|Poner en su espacio|Guardar en la mochila/.test(campDet),
+    "d7b: al tocarla dice qué hace y que se usa sola, sin botones de mover ni vender (" + campDet.replace(/\s+/g, " ").slice(0, 160) + ")");
+  await foto(p, "07c-campana-detalle");
+  await seccion(p, "hoy");
+  ok(!(await p.locator("#perfilBody .hub-com").count()) && !/Tus potenciadores/.test(await p.textContent("#perfilBody")),
+    "d7b: «Hoy» ya no lista los potenciadores: solo las misiones");
+  await foto(p, "07d-hoy-solo-misiones");
+  await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); });
 
   // ---- d8 La lista de la mesa desde el ticket
   await p.click("#tablesView [data-table]");

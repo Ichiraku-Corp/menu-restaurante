@@ -283,8 +283,9 @@ ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#perfilBody .mis
       &&sor&&/\? tokens/.test(sor.textContent)&&/🥠 Galleta de la fortuna/.test(sor.textContent)&&/🔔 ×3 a la próxima/.test(sor.textContent)
       &&/×2 \+1/.test(c[1].querySelector(".mis-com").textContent);}),
   "en «Hoy» salen sus misiones de la Libreta de pedidos y de la Galleta de la fortuna (con «? tokens», cada una con el nombre de su carta), y lo que suman sus cartas: ×2, +1 y la Campana");
-ok(/Tus potenciadores/.test(await p.textContent("#perfilBody"))&&/Diadema dorada\s*Quedan 5 días/.test(await p.textContent("#perfilBody .hub-com"))
-  &&await p.isVisible('#perfilBody .hub-atajo.comodines'),"«Tus comodines» dice cuánto le queda a cada uno y hay un atajo a los comodines de la máquina");
+// (Edgar, 14/12: en «Hoy» solo las misiones; lo comprado se ve en la mochila)
+ok(!/Tus potenciadores/.test(await p.textContent("#perfilBody"))&&!(await p.locator("#perfilBody .hub-com").count())
+  &&await p.isVisible('#perfilBody .hub-atajo.comodines'),"«Hoy» ya no lista los potenciadores (están en la mochila) y sigue el atajo a los de la máquina");
 ok(await p.locator("#perfilBody .mapa-box .mapa-op").count()===4&&/La de hoy: Comanda promedio/.test(await p.textContent("#perfilBody .mapa-box")),
   "con la Carta del menú elige su misión del día entre 3 (o se queda con la suya)");
 await foto("comodines-hoy.png");

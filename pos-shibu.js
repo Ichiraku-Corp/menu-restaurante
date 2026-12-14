@@ -428,19 +428,6 @@ function shibuComCuando(x) {
   if (x.sin_fin) return x.efecto === "x2_finde" ? "Cada sábado y domingo · no vence" : "No vence";   // (Parte 3, Edgar 12/12)
   return x.dias <= 1 ? "Hoy" : "Quedan " + x.dias + " días";
 }
-function shibuComodinesHoy(e) {
-  var c = (e && e.comodines) || {}, filas = [];
-  function fila(ic, nom, txt) { return '<li><span class="cm-ico" aria-hidden="true">' + esc(ic) + "</span><b>" + esc(nom) + "</b><small>" + esc(txt) + "</small></li>"; }
-  (c.activos || []).forEach(function (x) { if (x.efecto !== "duelo") filas.push(fila(x.icono || "✨", x.nombre, shibuComCuando(x))); });
-  if (c.bandera) filas.push(fila("📸", "Foto de equipo", (c.bandera.mia ? "La compraste tú" : "La compró " + (c.bandera.de || "una compañera")) +
-    (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local pasa la meta por 10 %, +1 para todas")));
-  // El Control de consola (el duelo): cuenta lo vendido desde el reto (auditoría 25/11, s5 y s9)
-  (c.duelos || []).forEach(function (d) { filas.push(fila("🎮", "Control de consola",
-    d.reta ? "Retaste a " + (d.con || "tu compañera") + ": si desde el reto vendes más que ella, ganas 4 tokens" : (d.con || "Una compañera") + " te retó hoy: ¡que gane la que más venda!")); });
-  if (c.hora_feliz) filas.push(fila("🕒", "Hora feliz", "+" + c.hora_feliz + " hoy"));
-  if (!filas.length) return "";
-  return '<h3 class="hub-sub">Tus potenciadores</h3><ul class="hub-com">' + filas.join("") + "</ul>";
-}
 // Después de dibujar, cada barra se llena hasta su avance
 function shibuLlena(box) {
   var l = box ? box.querySelectorAll("[data-pct]") : [];
@@ -769,7 +756,8 @@ function shibuHubHoy(e) {
   var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
   return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") + shibuRegaloHtml(e) +
     (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +
-    shibuTarjetas(m) + shibuMapaHtml(e) + shibuComodinesHoy(e) +
+    // (Edgar, 14/12: en «Hoy» ya no salen los potenciadores, solo las misiones; los comprados están en la mochila)
+    shibuTarjetas(m) + shibuMapaHtml(e) +
     '<div class="hub-atajos">' +
       '<button type="button" class="hub-atajo tienda" data-hub="tienda" data-vmodo="premios">' + shibuIc(HUB_IC.tienda) +
         "<span><b>Expendedora</b><small>Tienes " + shibuS(pts, "token", "tokens") + "</small></span></button>" +

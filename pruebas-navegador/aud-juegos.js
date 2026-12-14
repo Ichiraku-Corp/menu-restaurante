@@ -235,8 +235,8 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   await perfil(p,"hoy");
   await p.evaluate(()=>{const c=document.querySelector("#perfilBody .hub-com");if(c)c.scrollIntoView({block:"center"});});await p.waitForTimeout(300);
   await foto(p,"E13");
-  ok(/Foto de equipo\s*La compró Nami · si el local pasa la meta por 10 %, \+1 para todas/.test(await texto(p,"#perfilBody .hub-com")),
-    "E13: en «Tus potenciadores» la Foto de equipo dice «si el local pasa la meta por 10 %, +1 para todas»");
+  // (Edgar, 14/12: en «Hoy» ya no salen los potenciadores, solo las misiones)
+  ok(!(await p.locator("#perfilBody .hub-com").count()),"E13: «Hoy» ya no lista los potenciadores (la Foto de equipo se ve en la máquina)");
   await p.evaluate(()=>{VM.modo="comodines";document.querySelector('#perfilLado [data-hub="tienda"]').click();});await p.waitForTimeout(600);
   await p.evaluate(()=>{SHIBU.est.comodines.catalogo[0].bloqueo="meta";VM.firma="";vmAlDia();});await p.waitForTimeout(300);
   await carta(p,21);await p.waitForTimeout(300);
