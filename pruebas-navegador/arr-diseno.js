@@ -169,7 +169,10 @@ function sembrarMesas() {
       ok((await m.locator("#dishVariants button.on").evaluate((x) => getComputedStyle(x).backgroundColor)) === ROSA_OSCURO, "d15: el chip elegido (tamaño, extras, notas) va sobre rosa oscuro");
       await m.click("#dishCancel");
       // «Mesas» guarda lo anotado en la mesa como «sin enviar» y lo avisa (auditoría 30/11, S2): se cierra el aviso
-      await m.click("#back"); await m.waitForTimeout(300); await m.click("#notice.show [data-nok]").catch(() => {});
+      await m.click("#back"); await m.waitForTimeout(300);
+      // Flujo de sala (Edgar, 14/12): con platos sin enviar, salir pregunta «Enviar a cocina y salir» o «Guardar sin enviar»
+      if (await vis(m, '#askDlg[open] [data-askv="guardar"]')) { await m.click('#askBtns [data-askv="guardar"]'); await m.waitForTimeout(300); }
+      await m.click("#notice.show [data-nok]").catch(() => {});
     });
     // ---------------------------------------------------------------- d7: «Listo en cocina» sin tapar botones. Desde la auditoría del
     // 30/11 (S9) va arriba, sobre la barra de arriba, y no mueve nada (abajo, la pantalla subía 50 px mientras se veía)
