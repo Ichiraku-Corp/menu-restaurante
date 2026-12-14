@@ -119,7 +119,7 @@ select prueba.ok(public.mis_ajustes() -> 'estrellas_niveles' = '[25, 150, 450, 1
   and (public.mis_estrellas(:mei, :'hoy') ->> 'nivel')::int = 1 and public.mis_estrellas(:mei, :'hoy') ->> 'nombre' = 'Debut'
   and (public.mis_estrellas(:mei, :'hoy') ->> 'siguiente')::int = 150 and (public.mis_estrellas(:mei, :'hoy') ->> 'falta')::int = 126,
   'E11 (Parte 8: por experiencia): niveles a los 25, 150, 450, 1000 y 2000; Mei sigue en Debut (ya lo alcanzó) y le faltan 126 para Idol del local');
--- El sorteo de cada día (3 objetos), el mismo para todas (Edgar, 9/12): 2 de nivel 0, que compra cualquiera, y 1 de nivel 1
+-- El sorteo de cada día (3 objetos), el de cada maid (Edgar, 14/12; del 9/12 al 14/12, el mismo para todas): 2 de nivel 0, que compra cualquiera, y 1 de nivel 1
 -- o más (con candado para quien no llega): así no sale casi todo con candado
 select count(*) filter (where (k ->> 'nivel')::int = 0) as de0, count(*) filter (where (k ->> 'nivel')::int >= 1) as alto,
        count(*) filter (where (k ->> 'nivel')::int >= 1 and k ->> 'bloqueo' is not distinct from 'nivel') as candado

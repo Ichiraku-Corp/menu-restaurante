@@ -378,7 +378,8 @@ select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 2
   'sin ese nivel vuelve a 2 premios al día y la ventana extra queda cerrada');
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '8101', :extra), 'se abre con el nivel 2', 'la ventana extra no se compra sin el nivel 2');
 
--- 17) El sorteo de la máquina: los 3 objetos del día son los mismos para todas (Edgar, 9/12; antes, cada maid los suyos):
+-- 17) El sorteo de la máquina: los 3 objetos del día son los de cada maid (Edgar, 14/12: distintos para cada una; del 9/12 al
+-- 14/12 fueron los mismos para todas):
 -- 2 de nivel 0 y 1 de nivel 1 o más, con candado para quien no llega; el que compra queda «Comprado» hasta mañana
 update public.pos_kv set value = jsonb_set(value, '{comodines,vitrina}', '3') where key = 'misiones';
 insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash) values ('Rin Comodín', 'Maid', false, extensions.crypt('8106', extensions.gen_salt('bf')));
@@ -387,8 +388,10 @@ insert into public.mis_puntos (employee_id, delta, motivo) values (:rin, 200, 'p
 select prueba.ok(cardinality(public.com_sorteo(:rin, :'hoy', 0)) = 3 and (select count(distinct x) from unnest(public.com_sorteo(:rin, :'hoy', 0)) x) = 3
   and public.com_sorteo(:rin, :'hoy', 0) = public.com_sorteo(:rin, :'hoy', 0)
   and (select count(distinct public.com_sorteo(:rin, :'hoy'::date + d, 0)) from generate_series(0, 6) d) >= 5
-  and (select count(distinct public.com_sorteo(e, :'hoy', n)) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e, unnest(array[0, 2, 5]) n) = 1,
-  'los 3 objetos del día son distintos, los mismos para todas (con cualquier nivel), todo el día, y otros al día siguiente');
+  and (select bool_and(c = 1) from (select e, count(distinct public.com_sorteo(e, :'hoy', n)) c
+                                     from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e, unnest(array[0, 2, 5]) n group by e) z)
+  and (select count(distinct public.com_sorteo(e, :'hoy', 0)) from unnest(array[:mei, :nami, :luz, :sol, :rin]::bigint[]) e) >= 4,
+  'los 3 objetos del día son distintos, los de cada maid (distintos para cada una, con cualquier nivel), todo el día, y otros al día siguiente');
 select prueba.ok((select bool_and((select count(*) filter (where public.com_de_botin(k.efecto)) = 1
                                         and count(*) filter (where k.nivel = 0 and not public.com_de_botin(k.efecto)) = 1
                                         and count(*) filter (where k.nivel >= 1 and not public.com_de_botin(k.efecto)) = 1

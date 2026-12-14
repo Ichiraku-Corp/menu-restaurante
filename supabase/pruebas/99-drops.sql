@@ -437,16 +437,17 @@ select prueba.ok(jsonb_array_length(:'b4'::jsonb -> 'cartas') = 3
   and (:'b4'::jsonb -> 'cartas' -> 2 ->> 'rareza') in ('raro', 'leg'),
   'Pack Legendario: 2 poco comunes y al final 1 raro asegurado (o legendario)');
 
--- 10) La expendedora del día: iguales para todas; cada oferta una vez por maid y por día
-select prueba.ok((select count(*) from public.drp_vitrina(:'hoy')) = 6
-  and (select array_agg(ref order by fila, slot) from public.drp_vitrina(:'hoy')) = (select array_agg(ref order by fila, slot) from public.drp_vitrina(:'hoy'))
-  and (select bool_and(precio > 0) from public.drp_vitrina(:'hoy'))
-  and (select rareza from public.drp_items where id = (select ref from public.drp_vitrina(:'hoy') where fila = 'ingredientes' and slot = 1)) = 'comun'
-  and (select rareza from public.drp_items where id = (select ref from public.drp_vitrina(:'hoy') where fila = 'ingredientes' and slot = 3)) in ('raro', 'leg')
-  and (select count(distinct (select string_agg(ref, ',' order by fila, slot) from public.drp_vitrina(:'hoy'::date + d))) from generate_series(0, 6) d) > 1,
-  'la expendedora: 3 ingredientes (común, poco común y raro o legendario) y 3 packs, con precio, que cambian con el día');
-select public.mis_saldo(:luz) s1, (select precio from public.drp_vitrina(:'hoy') where fila = 'packs' and slot = 1) pp,
-       (select precio from public.drp_vitrina(:'hoy') where fila = 'ingredientes' and slot = 1) pi \gset
+-- 10) La expendedora del día (Edgar, 14/12: la de cada maid); cada oferta una vez por maid y por día
+select prueba.ok((select count(*) from public.drp_vitrina(:'hoy', :luz)) = 6
+  and (select array_agg(ref order by fila, slot) from public.drp_vitrina(:'hoy', :luz)) = (select array_agg(ref order by fila, slot) from public.drp_vitrina(:'hoy', :luz))
+  and (select bool_and(precio > 0) from public.drp_vitrina(:'hoy', :luz))
+  and (select rareza from public.drp_items where id = (select ref from public.drp_vitrina(:'hoy', :luz) where fila = 'ingredientes' and slot = 1)) = 'comun'
+  and (select rareza from public.drp_items where id = (select ref from public.drp_vitrina(:'hoy', :luz) where fila = 'ingredientes' and slot = 3)) in ('raro', 'leg')
+  and (select count(distinct (select string_agg(ref, ',' order by fila, slot) from public.drp_vitrina(:'hoy'::date + d, :luz))) from generate_series(0, 6) d) > 1,
+  'la expendedora de la maid: 3 ingredientes (común, poco común y raro o legendario) y 3 packs, con precio, que cambian con el día');
+-- Los precios, de la máquina de Luz (la que ve ella; sin maid sale otra)
+select public.mis_saldo(:luz) s1, (select precio from public.drp_vitrina(:'hoy', :luz) where fila = 'packs' and slot = 1) pp,
+       (select precio from public.drp_vitrina(:'hoy', :luz) where fila = 'ingredientes' and slot = 1) pi \gset
 set role authenticated;
 select public.drp_comprar(:luz, '8303', 'ingredientes', 1) t1 \gset
 select public.drp_comprar(:luz, '8303', 'packs', 1) t2 \gset

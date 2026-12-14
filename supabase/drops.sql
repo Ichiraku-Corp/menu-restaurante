@@ -1419,8 +1419,8 @@ language sql stable security definer set search_path = public as $$
   from public.drp_cartas c join public.drp_items i on i.id = c.item_id
   where c.employee_id = p_emp and c.estado = 'mochila' $$;
 
--- «Cambiar» (Parte 5): cuántas veces cambió hoy la máquina la maid (0 = nunca: ve la del día, igual para todas), lo que
--- cuesta cada vez («cambio» en los ajustes de los drops; 5 tokens) y la semilla de los sorteos de su máquina
+-- «Cambiar» (Parte 5): cuántas veces cambió hoy la máquina la maid (0 = nunca: ve su máquina del día), lo que cuesta cada
+-- vez («cambio» en los ajustes de los drops; 5 tokens) y la semilla de los sorteos de su máquina
 create or replace function public.drp_cambio_n(p_emp bigint, p_fecha date) returns int
 language sql stable security definer set search_path = public as $$
   select coalesce((select max(c.vuelta) from public.drp_cambios c where c.employee_id = p_emp and c.fecha = p_fecha), 0) $$;
@@ -1428,15 +1428,16 @@ create or replace function public.drp_precio_cambio() returns int
 language sql stable security definer set search_path = public as $$
   select case when x ~ '^\d{1,3}$' and x::int between 1 and 500 then x::int else 5 end
   from (select coalesce(public.drp_ajustes() ->> 'cambio', '') as x) z $$;
+-- Edgar, 14/12 (encuesta por WhatsApp): la máquina, distinta para cada maid. La semilla lleva siempre su id y la vuelta
+-- (vuelta 0 = la de su día; «Cambiar» le saca la siguiente). Sin maid (p_emp nulo), la del día por la fecha, como antes.
 create or replace function public.drp_semilla(p_emp bigint, p_fecha date) returns text
 language sql stable security definer set search_path = public as $$
-  select case when n > 0 then p_fecha::text || ':m' || p_emp::text || ':' || n::text else p_fecha::text end
-  from (select public.drp_cambio_n(p_emp, p_fecha) as n) z $$;
+  select case when p_emp is null then p_fecha::text else p_fecha::text || ':m' || p_emp::text || ':' || public.drp_cambio_n(p_emp, p_fecha)::text end $$;
 
 -- La expendedora del día: 3 ingredientes (un común, un poco común y un raro, o 1 de cada 5 días un legendario) y 3 de los
--- 6 packs. Iguales para todas; cambian al empezar el día de turno. (La comida es tienda_hoy y los potenciadores, com_sorteo.)
--- Con «Cambiar» (Parte 5) la maid ve la suya: la semilla lleva su id y la vuelta. Sin cambios, la semilla es la fecha y sale
--- lo mismo de siempre (la chance del legendario es mis_azar(fecha, 3003) escrita con la semilla).
+-- 6 packs. Distinta para cada maid (Edgar, 14/12; antes, la misma para todas): la semilla lleva su id y la vuelta de
+-- «Cambiar» (Parte 5); cambia al empezar el día de turno. (La comida es tienda_hoy y los potenciadores, com_sorteo.)
+-- Sin maid, la semilla es la fecha y sale la de antes (la chance del legendario es mis_azar(fecha, 3003) escrita con la semilla).
 create or replace function public.drp_vitrina(p_fecha date, p_emp bigint)
 returns table (fila text, slot int, ref text, precio int)
 language sql stable security definer set search_path = public as $$
@@ -1456,7 +1457,7 @@ language sql stable security definer set search_path = public as $$
     select i.id, i.precio, md5(s.t || ':pack:' || i.id) as o from public.drp_items i, s
     where i.tipo = 'pack' and i.activo order by 3 limit greatest(coalesce((public.drp_ajustes() ->> 'tienda_por_fila')::int, 3), 0)) z
 $$;
--- La del día, igual para todas (sin cambios)
+-- La del día sin maid (por la fecha)
 create or replace function public.drp_vitrina(p_fecha date)
 returns table (fila text, slot int, ref text, precio int)
 language sql stable security definer set search_path = public as $$
