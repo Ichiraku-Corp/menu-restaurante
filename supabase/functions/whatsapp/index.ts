@@ -45,6 +45,8 @@ export interface Db { rpc(fn: string, args?: Record<string, unknown>): PromiseLi
 export interface Wa {
   send(to: string, payload: Record<string, unknown>): Promise<{ id?: string; error?: string }>;
   markRead(messageId: string): Promise<void>;
+  /** Cómo ve Meta el número (si puede enviar y por qué no): se pide cuando un envío falla sin decir la causa */
+  salud?(): Promise<string>;
 }
 export interface InMsg {
   from: string; name: string; id: string; type: string;
@@ -497,7 +499,7 @@ export class Bot {
 export async function flushOutbox(db: Db, wa: Wa): Promise<{ sent: number; failed: number }> {
   const { data, error } = await db.rpc("wa_outbox_next", { p_limit: 20 });
   if (error) throw new Error(error.message);
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, salud: string | undefined;
   for (const m of (data ?? []) as Json[]) {
     let r: { id?: string; error?: string };
     if (m.kind === "plantilla") {
@@ -509,10 +511,27 @@ export async function flushOutbox(db: Db, wa: Wa): Promise<{ sent: number; faile
     } else {
       r = { error: "Pasaron más de 24 h desde el último mensaje del cliente: hace falta una plantilla aprobada" };
     }
-    await db.rpc("wa_outbox_done", { p_id: m.id, p_ok: !r.error, p_wa_id: r.id ?? "", p_error: r.error ?? "" });
+    // Meta no dijo por qué (131000 y parecidos): se le pregunta cómo está el número, una vez por vuelta (Edgar, 14/12)
+    if (r.error && FALLA_SIN_CAUSA.test(r.error) && wa.salud) r.error += " · " + (salud ??= await wa.salud().catch((e) => "salud: " + String(e?.message ?? e)));
+    await db.rpc("wa_outbox_done", { p_id: m.id, p_ok: !r.error, p_wa_id: r.id ?? "", p_error: (r.error ?? "").slice(0, 1500) });
     if (r.error) failed++; else sent++;
   }
   return { sent, failed };
+}
+const FALLA_SIN_CAUSA = /\(#(131000|131031|131042|131048|131056|130497|133010|368)\)/;
+
+/** Resumen de health_status de Meta: si el número puede enviar y, si no, qué parte lo frena (app, negocio, cuenta o número). */
+export function resumenSalud(j: Json): string {
+  const h = j?.health_status;
+  const partes: string[] = [`salud: ${h?.can_send_message ?? "sin dato"}`];
+  for (const e of (h?.entities ?? []) as Json[]) {
+    if (!e?.can_send_message || e.can_send_message === "AVAILABLE") continue;
+    const errs = ((e.errors ?? []) as Json[]).map((x) => [x.error_code, x.error_description, x.possible_solution].filter(Boolean).join(" "));
+    partes.push(`${e.entity_type}: ${e.can_send_message}${errs.length ? " (" + errs.join("; ") + ")" : ""}`);
+  }
+  for (const k of ["status", "name_status", "quality_rating", "code_verification_status", "account_mode"]) if (j?.[k]) partes.push(`${k} ${j[k]}`);
+  if (j?.error) partes.push("no se pudo leer: " + String(j.error.message ?? "error"));
+  return partes.join(" · ");
 }
 
 // ---------------------------------------------------------------- Perfil del WhatsApp (foto e «Info»)
@@ -567,6 +586,12 @@ export function metaClient(env: Record<string, string>): Wa {
   return {
     send: (to, payload) => post({ recipient_type: "individual", to, ...payload }),
     markRead: async (id) => { await post({ status: "read", message_id: id }); },
+    salud: async () => {
+      const r = await fetch(`https://graph.facebook.com/${env.WHATSAPP_API_VERSION || "v23.0"}/${env.WHATSAPP_PHONE_NUMBER_ID}` +
+        "?fields=health_status,status,name_status,quality_rating,code_verification_status,account_mode",
+        { headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` } });
+      return resumenSalud(await r.json().catch(() => ({ error: { message: `HTTP ${r.status}` } })));
+    },
   };
 }
 

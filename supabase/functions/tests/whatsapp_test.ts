@@ -3,7 +3,7 @@
 // Ejecutar:  PGHOST=localhost PGUSER=postgres PGPASSWORD=… deno test -A supabase/functions/tests/whatsapp_test.ts
 // Sin PGHOST solo corren las pruebas que no usan base de datos.
 import postgres from "npm:postgres@3.4.7";
-import { aplicarPerfil, Bot, type Db, esFactura, facturaDelDueno, flushOutbox, handler, hoursText, metaError, openDays, parseWebhook, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
+import { aplicarPerfil, Bot, type Db, esFactura, facturaDelDueno, flushOutbox, handler, hoursText, metaError, openDays, parseWebhook, resumenSalud, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -156,6 +156,26 @@ Deno.test("el error de Meta se guarda completo: subcódigo, detalle y traza (14/
   eq(metaError({ error: { message: "(#100) Invalid parameter" } }, 400), "(#100) Invalid parameter", "solo el mensaje");
   eq(metaError({}, 502), "HTTP 502", "sin cuerpo, el estado HTTP");
   assert(metaError({ error: { message: "x", error_data: { details: "y".repeat(900) } } }, 400).length <= 600, "como mucho 600 letras");
+});
+
+Deno.test("si Meta falla sin decir por qué, la cola anota cómo está el número (14/12)", async () => {
+  eq(resumenSalud({ health_status: { can_send_message: "BLOCKED", entities: [
+      { entity_type: "PHONE_NUMBER", can_send_message: "AVAILABLE" },
+      { entity_type: "WABA", can_send_message: "BLOCKED", errors: [{ error_code: 141010, error_description: "The Business has not passed business verification", possible_solution: "Verify the business" }] }] },
+    status: "CONNECTED", quality_rating: "GREEN" }),
+    "salud: BLOCKED · WABA: BLOCKED (141010 The Business has not passed business verification Verify the business) · status CONNECTED · quality_rating GREEN", "lo que frena y el estado");
+  eq(resumenSalud({ error: { message: "Invalid OAuth access token" } }), "salud: sin dato · no se pudo leer: Invalid OAuth access token", "sin permiso para leerlo");
+  // deno-lint-ignore no-explicit-any
+  const hechos: any[] = [];
+  const db: Db = { rpc: (fn: string, args?: Record<string, unknown>) => Promise.resolve(fn === "wa_outbox_next"
+    ? { data: [{ id: 1, phone: "584140000000", in_window: true, body: "hola" }, { id: 2, phone: "584140000000", in_window: true, body: "chao" }], error: null }
+    : (hechos.push(args), { data: null, error: null })) };
+  let preguntas = 0;
+  const wa: Wa = { send: () => Promise.resolve({ error: "(#131000) Something went wrong" }), markRead: () => Promise.resolve(),
+    salud: () => { preguntas++; return Promise.resolve("salud: LIMITED"); } };
+  eq(await flushOutbox(db, wa), { sent: 0, failed: 2 }, "las dos fallan");
+  eq(hechos.map((h) => h.p_error), ["(#131000) Something went wrong · salud: LIMITED", "(#131000) Something went wrong · salud: LIMITED"], "el error lleva la salud del número");
+  assert(preguntas <= 1, "a Meta se le pregunta una sola vez");
 });
 
 Deno.test("un fallo interno de la base no se le muestra al cliente; una regla del negocio sí", async () => {
