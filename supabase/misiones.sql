@@ -659,7 +659,7 @@ begin
         elsif dia <> p_fecha then
           -- Reloj de arena (comodín): un día sin cumplir no corta la racha si un reloj suyo cubre ese día (uno por reloj)
           select rj.id into rid from public.com_compras rj where rj.employee_id = p_emp and rj.efecto = 'reloj' and dia between rj.desde and rj.hasta
-            and not (rj.id = any (relojes)) order by rj.id limit 1;
+            and not rj.fuera and not (rj.id = any (relojes)) order by rj.id limit 1;
           exit when rid is null;
           relojes := relojes || rid;
         end if;
@@ -1039,6 +1039,7 @@ begin
       if lid is not null then
         insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, d.puntos, 'mision', lid);
         perform public.com_premiar(p_emp, p_fecha, d.nivel, d.puntos, lid);   -- comodines: ×2, ×3 y +1 (van aparte)
+        if d.slot >= 11 then perform public.com_gastar_mision(p_emp, p_fecha, d.slot); end if;   -- (Galleta y Agenda: se gastan)
         -- la misión del día da además un ingrediente común, uno poco común o una ficha de póker (Parte 8; las del grupo de
         -- los días de antes, no). Si algo falla, la misión igual queda cumplida.
         if d.slot between 1 and 3 and d.origen <> 'dia' then
@@ -1768,6 +1769,29 @@ create or replace function public.com_no_vence(p_efecto text) returns boolean la
 -- Los que se pueden sacar y volver a poner (la Foto de equipo y el Control de consola duran solo ese día y son de todas)
 create or replace function public.com_movible(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select public.com_ocupa(p_efecto) and p_efecto not in ('bandera', 'duelo') $$;
+-- «Usar» (Edgar, 14/12: «se usan desde el inventario, con un botón de usar»; «al activar se consumen y desaparecen apenas se
+-- cumple el efecto»). Los de un solo uso que se venden (Campana, Omamori, Espejito, Tarjeta de sellos, Galleta, Agenda, Carta
+-- del menú, Batería, Comandera, Cupcake, Cápsula y Pin): con los drops, al comprarlos esperan en la mochila (fuera) y ocupan
+-- 1 espacio; com_usar los activa. Sin drops se usan al comprarlos, como antes.
+create or replace function public.com_se_usa(p_efecto text) returns boolean language sql immutable set search_path = public as $$
+  select not public.com_ocupa(p_efecto) and public.com_listo(p_efecto) $$;
+create or replace function public.com_con_mochila() returns boolean language plpgsql stable set search_path = public as $$
+begin
+  return to_regprocedure('public.drp_ajustes()') is not null and coalesce((public.drp_ajustes() ->> 'activo')::boolean, false);
+end $$;
+-- Lo que se elige para usarlo: a quién (Cupcake y Control de consola), qué insignia (Pin) o qué misión (Comandera)
+create or replace function public.com_elige(p_efecto text) returns text language sql immutable set search_path = public as $$
+  select case when p_efecto in ('regalo', 'duelo') then 'companera' when p_efecto = 'insignia' then 'insignia' when p_efecto = 'cambio' then 'mision' end $$;
+-- La Galleta y la Agenda se gastan cuando se cumplen todas sus misiones extra de ese día (Edgar, 14/12: «desaparecen apenas se
+-- cumple el efecto»); las misiones siguen en «Hoy»
+create or replace function public.com_gastar_mision(p_emp bigint, p_fecha date, p_slot int) returns void
+language sql security definer set search_path = public as $$
+  update public.com_compras x set usado = true, usado_at = now()
+  from public.mis_personal mp
+  where mp.employee_id = p_emp and mp.fecha = p_fecha and mp.slot = p_slot and x.id = mp.compra_id
+    and not x.usado and x.efecto in ('sorpresa', 'doble_media')
+    and not exists (select 1 from public.mis_personal o where o.employee_id = p_emp and o.fecha = p_fecha and o.compra_id = x.id
+                      and not exists (select 1 from public.mis_logros l where l.employee_id = p_emp and l.fecha = p_fecha and l.nivel = o.slot)) $$;
 -- Los espacios del bolso (Edgar, 9/12): empieza con 1 y cada espacio más se compra en la expendedora, hasta 3. (El nivel
 -- ya no suma un espacio.) com_espacios(nivel) queda solo por compatibilidad: devuelve el de base.
 create or replace function public.com_espacios(p_nivel int) returns int
@@ -2029,8 +2053,11 @@ language sql stable security definer set search_path = public as $$
     when (select count(*) from sem) >= coalesce((select (j ->> 'semana')::int from r), 3) then 'semana'
     when exists (select 1 from jsonb_array_elements_text(coalesce((select j -> 'uno_semana' from r), '[]'::jsonb)) u where u::int = k.id)
          and exists (select 1 from sem where sem.comodin_id = k.id) then 'uno_semana'
-    when not public.com_instantaneo(k.efecto)
-         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha) then 'activo'
+    -- (14/12) de los de un solo uso, uno igual a la vez en la mochila: también los que se usaban al comprarlos
+    when exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha
+                   and (not public.com_instantaneo(k.efecto) or (c.fuera and public.com_se_usa(k.efecto)))) then 'activo'
+    -- (Edgar, 14/12) los de un solo uso esperan en la mochila: sin lugar no se compran
+    when public.com_se_usa(k.efecto) and public.com_mochila(p_emp) = 'llena' then 'mochila'
     -- Lo que se puede guardar va a la mochila; si está llena, a un espacio de potenciador libre (aunque tenga mesas abiertas);
     -- si tampoco hay, no se compra (Edgar, 13/12). La Foto de equipo y el Control de consola (no se guardan) y todo, sin
     -- drops, como antes: con los espacios llenos no se compran.
@@ -2045,8 +2072,10 @@ language sql stable security definer set search_path = public as $$
     when k.efecto = 'bandera' and (select (m ->> 'meta') is not null and coalesce((m ->> 'vendido')::numeric, 0) >= round((m ->> 'meta')::numeric * 1.10, 2)
                                    from (select public.meta_dia(p_fecha) as m) z) then 'meta'
     when k.efecto = 'insignia'
-         and (select count(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia') >= 3 then 'insignias'
-    when k.efecto = 'cambio' and not exists (
+         and (select count(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia')
+             + (select count(*) from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia' and c.fuera and not c.usado) >= 3 then 'insignias'
+    -- (la Comandera que espera en la mochila se compra igual: se usa otro día)
+    when k.efecto = 'cambio' and not public.com_con_mochila() and not exists (
            select 1 from public.com_misiones(p_emp, p_fecha) d
            where d.slot between 1 and 3
              and not exists (select 1 from public.mis_logros l where l.employee_id = p_emp and l.fecha = p_fecha and l.nivel = d.slot)) then 'sin_misiones'
@@ -2061,8 +2090,7 @@ language sql stable security definer set search_path = public as $$
     'catalogo', coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'efecto', k.efecto,
                     'nivel', k.nivel, 'puntos', k.puntos, 'dias', k.dias, 'rareza', k.rareza, 'bloqueo', public.com_bloqueo(p_emp, p_fecha, k.id, p_nivel),
                     'falta', public.com_falta(p_emp, k.id), 'movible', public.com_movible(k.efecto),
-                    'elige', case when k.efecto in ('regalo', 'duelo') then 'companera' when k.efecto = 'insignia' then 'insignia'
-                                  when k.efecto = 'cambio' then 'mision' end)
+                    'elige', case when not (public.com_se_usa(k.efecto) and public.com_con_mochila()) then public.com_elige(k.efecto) end)
                   order by k.nivel, k.orden)
                 from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto)
                   and (coalesce((public.com_reglas() ->> 'vitrina')::int, 3) = 0 or k.id = any (public.com_sorteo(p_emp, p_fecha, p_nivel)))), '[]'::jsonb),
@@ -2072,6 +2100,8 @@ language sql stable security definer set search_path = public as $$
                     'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > p_fecha, 'dias', c.hasta - greatest(c.desde, p_fecha) + 1,
                     'sin_fin', c.hasta >= public.com_sin_fin(),
                     'ocupa', public.com_ocupa(c.efecto), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto),
+                    -- (14/12) los de un solo uso: si esperan en la mochila a que la maid toque «Usar», qué se elige y lo que hacen
+                    'espera', c.fuera and public.com_se_usa(c.efecto), 'elige', case when c.fuera then public.com_elige(c.efecto) end, 'texto', k.texto,
                     'con', case when c.efecto = 'duelo' then public.pos_emp_name((c.datos ->> 'rival')::bigint) end)
                   order by c.desde, c.hasta, c.id)
                 from public.com_compras c join public.com_catalogo k on k.id = c.comodin_id
@@ -2104,7 +2134,7 @@ language sql stable security definer set search_path = public as $$
                                 || case when coalesce((o.params ->> 'semana')::boolean, false) then ' (' || coalesce(public.mis_ajustes() ->> 'plato_semana', '') || ')' else '' end))
                               from (select x.* from public.com_candidatas(p_emp, p_fecha, z.slot, 'mapa-' || c.id::text) x limit 3) o), '[]'::jsonb))
              from public.com_compras c cross join (select public.mis_diaria_slot(p_emp, p_fecha) as slot) z
-             where c.employee_id = p_emp and c.efecto = 'mapa' and not c.usado and p_fecha between c.desde and c.hasta order by c.id limit 1))
+             where c.employee_id = p_emp and c.efecto = 'mapa' and not c.usado and not c.fuera and p_fecha between c.desde and c.hasta order by c.id limit 1))
 $$;
 
 -- Saca un premio de la máquina a cocina (Ref 0, como pedido para llevar marcado como premio) y lo deja en el cierre.
@@ -2337,7 +2367,7 @@ create or replace function public.com_comprar(p_emp bigint, p_pin text, p_comodi
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); k record; est jsonb; niv int; b text; cid bigint; v_desde date := f; v_hasta date := f;
   v_usado boolean := false; dat jsonb := '{}'::jsonb; otra bigint; quien text; msg text; mis jsonb; ent jsonb; dow int := extract(isodow from f)::int;
-  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int; v_moc text; v_fuera boolean := false;
+  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int; v_moc text; v_fuera boolean := false; v_espera boolean := false;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'Los potenciadores son para las meseras y cajeras'; end if;
@@ -2358,7 +2388,11 @@ begin
       case when nv = 1 then '1 receta nueva' else nv || ' recetas nuevas' end; end if;
   if b = 'semana' then raise exception 'Ya compraste % potenciadores esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
   if b = 'uno_semana' then raise exception 'Este potenciador es uno por semana: vuelve el lunes'; end if;
-  if b = 'activo' then raise exception 'Ya tienes este potenciador activo'; end if;
+  if b = 'activo' then
+    if exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and c.fuera and not c.usado and public.com_se_usa(c.efecto)) then
+      raise exception 'Ya lo tienes en tu mochila: úsalo primero'; end if;
+    raise exception 'Ya tienes este potenciador activo'; end if;
+  if b = 'mochila' then raise exception 'Tu mochila está llena: vende, cocina o usa algo para hacerle lugar'; end if;
   if b = 'activos' then
     if public.com_movible(k.efecto) and public.com_mochila(p_emp) is not null then
       raise exception 'Tu mochila y tus espacios de potenciador están llenos: haz lugar para comprarlo'; end if;
@@ -2370,8 +2404,11 @@ begin
   if b = 'insignias' then raise exception 'Ya tienes las 3 insignias'; end if;
   if b = 'sin_misiones' then raise exception 'No te quedan misiones por cambiar hoy'; end if;
   if public.mis_saldo(p_emp) < k.puntos then raise exception 'Te faltan % tokens para %', k.puntos - public.mis_saldo(p_emp), k.nombre; end if;
+  -- (Edgar, 14/12) los de un solo uso esperan en la mochila: lo que piden se elige al tocar «Usar» (com_usar)
+  v_espera := public.com_se_usa(k.efecto) and public.com_con_mochila();
   -- Lo que hay que elegir antes de comprar
-  if k.efecto in ('regalo', 'duelo') then
+  if v_espera then null;
+  elsif k.efecto in ('regalo', 'duelo') then
     otra := case when coalesce(v_datos ->> 'para', '') ~ '^\d{1,15}$' then (v_datos ->> 'para')::bigint end;
     if otra is null or otra = p_emp or not public.mis_juega(otra) then raise exception 'Elige a una compañera'; end if;
     -- Al Control de consola solo se reta a quien anota pedidos (no a una cajera que solo cobra; auditoría 25/11, s5)
@@ -2391,7 +2428,8 @@ begin
   -- Cuándo vale. Sin fecha límite (Parte 3, Edgar 12/12): lo del bolso y lo que espera a usarse no vence (com_no_vence); el
   -- Abanico duplica cada sábado y domingo mientras esté en el bolso. La Foto de equipo y el Control de consola siguen siendo
   -- de ese día, la Agenda y la Carta del menú de mañana, y la Batería cubre su semana.
-  if public.com_no_vence(k.efecto) then v_hasta := public.com_sin_fin();
+  if v_espera then v_hasta := public.com_sin_fin(); v_fuera := true;   -- (en la mochila hasta que la use: com_usar pone sus días)
+  elsif public.com_no_vence(k.efecto) then v_hasta := public.com_sin_fin();
   elsif k.efecto in ('doble_media', 'mapa') then v_desde := f + 1; v_hasta := f + 1;
   elsif k.efecto = 'reloj' then v_desde := f - 1; v_hasta := f + 6;
   elsif k.efecto in ('regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
@@ -2403,8 +2441,10 @@ begin
   values (p_emp, k.id, k.efecto, k.puntos, v_desde, v_hasta, v_usado, case when v_usado then now() end, dat, v_fuera) returning id into cid;
   if k.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -k.puntos, 'comodin_compra', cid); end if;
   quien := coalesce(public.pos_emp_name(p_emp), 'Una compañera');
-  -- Lo que pasa al comprarlo
-  if k.efecto = 'regalo' then
+  -- Lo que pasa al comprarlo (lo que espera en la mochila, al usarlo)
+  if v_espera then
+    msg := 'Quedó en tu mochila: tócalo y dale a «Usar» cuando quieras';
+  elsif k.efecto = 'regalo' then
     insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (otra, 3, 'regalo', cid);
     insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎁', quien || ' te regaló 3 tokens');
     msg := 'Le regalaste 3 tokens a ' || coalesce(public.pos_emp_name(otra), 'tu compañera');
@@ -2437,7 +2477,7 @@ begin
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;
   -- (en la mochila no hace efecto: la misión extra de la Libreta, por ejemplo, llega cuando se pone en su espacio)
-  if v_fuera then msg := 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras';
+  if v_fuera and not v_espera then msg := 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras';
   elsif v_moc = 'llena' then msg := 'Tu mochila está llena: quedó puesto en su espacio de potenciador';
   end if;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'icono', k.icono, 'mensaje', msg,
@@ -2452,7 +2492,7 @@ declare c record; f date := public.mis_hoy(); mis jsonb; sl int;
 begin
   perform public.pos_auth(p_emp, p_pin);
   select * into c from public.com_compras where id = p_compra and employee_id = p_emp and efecto = 'mapa' for update;
-  if c.id is null or c.usado or f not between c.desde and c.hasta then raise exception 'Ese mapa ya no vale'; end if;
+  if c.id is null or c.usado or c.fuera or f not between c.desde and c.hasta then raise exception 'Ese mapa ya no vale'; end if;
   if p_catalogo is not null then
     sl := public.mis_diaria_slot(p_emp, f);
     if exists (select 1 from public.mis_logros l where l.employee_id = p_emp and l.fecha = f and l.nivel = sl) then raise exception 'Ya cumpliste tu misión del día'; end if;
@@ -2462,6 +2502,86 @@ begin
   end if;
   update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('mision', mis) where id = c.id;
   return coalesce(mis, '{}'::jsonb);
+end $$;
+
+-- «Usar» (Edgar, 14/12): lo que espera en la mochila hace lo que antes hacía al comprarlo. El Cupcake regala, la Cápsula da su
+-- premio, el Pin da la insignia y la Comandera cambia la misión (se gastan ahí mismo); la Campana, el Omamori, el Espejito y la
+-- Tarjeta de sellos quedan activos hasta hacer efecto; la Agenda y la Carta del menú valen mañana (Edgar eligió «al día
+-- siguiente»); la Galleta da su misión hoy y la Batería cuida la racha desde ayer hasta 6 días después. Uno igual a la vez:
+-- el que ya está activo hace efecto primero (las Baterías se suman: cada una cuida un día).
+create or replace function public.com_usar(p_emp bigint, p_pin text, p_compra bigint, p_datos jsonb default '{}'::jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare f date := public.mis_hoy(); c public.com_compras; k public.com_catalogo; v_datos jsonb := coalesce(p_datos, '{}'::jsonb);
+  otra bigint; nv int; mis jsonb; ent jsonb; msg text; quien text; dat jsonb := '{}'::jsonb;
+  v_desde date := f; v_hasta date := f; v_usado boolean := false;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if not public.mis_juega(p_emp) then raise exception 'Los potenciadores son para las meseras y cajeras'; end if;
+  perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);
+  perform pg_advisory_xact_lock(hashtext('comodines'), p_emp::int);
+  select * into c from public.com_compras where id = p_compra and employee_id = p_emp for update;
+  if c.id is null or c.usado or c.hasta < f then raise exception 'Ese potenciador ya no está en tu mochila'; end if;
+  if not public.com_se_usa(c.efecto) then raise exception 'Ese potenciador se pone en su espacio de potenciador'; end if;
+  if not c.fuera then raise exception 'Ese potenciador ya está activo'; end if;
+  select * into k from public.com_catalogo where id = c.comodin_id;
+  -- Lo que se elige al usarlo
+  if c.efecto = 'regalo' then
+    otra := case when coalesce(v_datos ->> 'para', '') ~ '^\d{1,15}$' then (v_datos ->> 'para')::bigint end;
+    if otra is null or otra = p_emp or not public.mis_juega(otra) then raise exception 'Elige a una compañera'; end if;
+    dat := jsonb_build_object('para', otra);
+  elsif c.efecto = 'insignia' then
+    if coalesce(v_datos ->> 'insignia', '') not in ('estrella', 'ramen', 'taiyaki') then raise exception 'Elige tu insignia: estrella, ramen o taiyaki'; end if;
+    if exists (select 1 from public.com_compras x where x.employee_id = p_emp and x.efecto = 'insignia' and x.datos ->> 'insignia' = v_datos ->> 'insignia') then
+      raise exception 'Ya tienes esa insignia'; end if;
+    dat := jsonb_build_object('insignia', v_datos ->> 'insignia');
+  elsif c.efecto = 'cambio' then
+    nv := case when coalesce(v_datos ->> 'nivel', '') ~ '^[1-3]$' then (v_datos ->> 'nivel')::int end;
+    if nv is null or not exists (select 1 from public.com_misiones(p_emp, f) d where d.slot = nv) then raise exception 'Elige la misión que quieres cambiar'; end if;
+    if exists (select 1 from public.mis_logros l where l.employee_id = p_emp and l.fecha = f and l.nivel = nv) then raise exception 'Esa misión ya la cumpliste'; end if;
+    dat := jsonb_build_object('nivel', nv);
+  end if;
+  -- Cuándo vale
+  if public.com_no_vence(c.efecto) then v_hasta := public.com_sin_fin();
+  elsif c.efecto in ('doble_media', 'mapa') then v_desde := f + 1; v_hasta := f + 1;
+  elsif c.efecto = 'reloj' then v_desde := f - 1; v_hasta := f + 6;
+  elsif c.efecto in ('regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
+  end if;
+  if not v_usado and c.efecto <> 'reloj' and exists (select 1 from public.com_compras x where x.employee_id = p_emp and x.comodin_id = c.comodin_id
+       and x.id <> c.id and not x.usado and not x.fuera and x.desde <= v_hasta and x.hasta >= v_desde) then
+    raise exception 'Ya tienes uno igual activo: usa este cuando ese haga efecto'; end if;
+  update public.com_compras set fuera = false, desde = v_desde, hasta = v_hasta, usado = v_usado, usado_at = case when v_usado then now() end,
+    datos = datos || dat || jsonb_build_object('usado_desde', 'mochila')
+  where id = c.id;
+  quien := coalesce(public.pos_emp_name(p_emp), 'Una compañera');
+  if c.efecto = 'regalo' then
+    insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (otra, 3, 'regalo', c.id);
+    insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎁', quien || ' te regaló 3 tokens');
+    msg := 'Le regalaste 3 tokens a ' || coalesce(public.pos_emp_name(otra), 'tu compañera');
+  elsif c.efecto = 'cambio' then
+    mis := public.com_poner_mision(p_emp, f, nv, nv, 'cambio', c.id, true);
+    if mis is null then raise exception 'No hay otra misión de ese nivel para hoy'; end if;
+    update public.com_compras set datos = datos || jsonb_build_object('mision', mis) where id = c.id;
+    msg := 'Tu nueva misión: ' || (mis ->> 'texto');
+  elsif c.efecto = 'premio_sorpresa' then
+    ent := public.tienda_sorpresa(p_emp, p_pin, c.puntos);
+    update public.com_compras set datos = datos || jsonb_build_object('canje', ent -> 'id', 'premio', ent ->> 'nombre') where id = c.id;
+    msg := '¡Te salió ' || (ent ->> 'nombre') || '! Va a cocina';
+  elsif c.efecto = 'insignia' then
+    msg := 'Tu insignia ya brilla en tu carnet';
+  elsif c.efecto = 'sorpresa' then
+    perform public.com_asignar(p_emp, f);
+    msg := 'Ya tienes tu misión extra de hoy';
+  elsif c.efecto in ('doble_media', 'mapa') then
+    msg := 'Activo: vale para mañana';
+  elsif c.efecto = 'reloj' then
+    msg := 'Activo: cuida tu racha hasta el ' || to_char(v_hasta, 'DD/MM');
+  else
+    msg := 'Activo: ' || case c.efecto when 'x3_proxima' then 'triplica tu próxima misión' when 'ficha_dorada' then 'cuida tu próxima jugada'
+                                       when 'carta' then 'en tu próxima mano de blackjack' when 'cupon' then 'en tu próximo premio de comida'
+                                       else 'ya hace efecto' end;
+  end if;
+  return jsonb_build_object('id', c.id, 'comodin', k.id, 'nombre', k.nombre, 'icono', k.icono, 'mensaje', msg, 'gastado', v_usado,
+                            'puntos', public.mis_saldo(p_emp), 'premio', ent, 'mision', mis);
 end $$;
 
 -- La tablet ya mostró estos avisos
@@ -2931,7 +3051,8 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_ranking_logros(bigint), public.mis_memo(text), public.mis_memo_poner(text, jsonb),
   public.mis_mesas_abiertas(bigint), public.mis_sin_mesas(), public.com_ocupa(text), public.com_sin_fin(), public.com_no_vence(text), public.com_movible(text), public.com_espacios(int), public.com_espacios_de(bigint),
   public.tienda_hoy(date), public.com_desbloqueo_activo(), public.com_libre(bigint, int), public.com_fila_desbloqueo(bigint),
-  public.com_falta(bigint, int), public.com_proximos(bigint), public.com_desbloquear(bigint, text, boolean), public.com_mochila(bigint)
+  public.com_falta(bigint, int), public.com_proximos(bigint), public.com_desbloquear(bigint, text, boolean), public.com_mochila(bigint),
+  public.com_se_usa(text), public.com_con_mochila(), public.com_elige(text), public.com_gastar_mision(bigint, date, int)
   from anon, public, authenticated;
 
 -- Las tablas de Shibu solo se tocan por las funciones (RLS sin políticas y sin permisos directos, como las de la caja)
@@ -2952,6 +3073,7 @@ declare f text;
 begin
   foreach f in array array['mis_estado(bigint, text)', 'mis_marcar(bigint, text, boolean, bigint[])', 'tienda_canjear(bigint, text, bigint)',
                            'com_comprar(bigint, text, integer, jsonb)', 'com_elegir_mapa(bigint, text, bigint, bigint)', 'com_visto(bigint, text, bigint[])',
+                           'com_usar(bigint, text, bigint, jsonb)',
                            'mis_top_visto(bigint, text, bigint)', 'mis_ventas(bigint, text)',
                            'jgo_estado(bigint, text)',
                            'jgo_tragamonedas(bigint, text)', 'jgo_ruleta(bigint, text)', 'jgo_bj_empezar(bigint, text)',

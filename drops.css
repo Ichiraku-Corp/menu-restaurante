@@ -188,7 +188,15 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 /* los potenciadores guardados, en la mochila con las cartas (Edgar, 13/12) */
 .drp-ranura.t-potenciador { background:#FDE6F1; }
 /* (14/12) Los de un solo uso: no ocupan espacio y se usan solos; llevan «activo» arriba */
-.drp-ranura.t-potenciador.solo { background:#E6F6FD; border-style:dashed; }
+.drp-ranura.t-potenciador.solo.activo { background:#E6F6FD; border-style:dashed; }
+/* (14/12) «Usar»: lo que se elige (compañera, insignia o misión) en el panel de la mochila */
+.drp-det .dd-elige { margin:8px 0 0; }
+.drp-det .dd-elige b { display:block; font:800 13px/1.2 Poppins, sans-serif; color:#1B2D6B; margin:0 0 6px; }
+.drp-det .dd-ops { display:flex; flex-wrap:wrap; gap:6px; }
+.drp-det .dd-ops button { min-height:40px; padding:6px 12px; border-radius:12px; border:2px solid #1B2D6B; background:#fff; color:#1B2D6B;
+  font:700 13px/1.2 Poppins, sans-serif; cursor:pointer; text-align:left; }
+.drp-det .dd-ops button.on { background:#2FB2E8; color:#fff; }
+.drp-det .dd-ops button:disabled { opacity:.45; cursor:default; }
 .drp-ranura .dr-activo { position:absolute; top:-8px; left:50%; transform:translateX(-50%); z-index:2; font:900 8.5px/1 Poppins, sans-serif; letter-spacing:.04em;
   padding:2px 5px; border-radius:999px; background:#2FB2E8; color:#fff; border:1.5px solid var(--ink); white-space:nowrap; text-transform:uppercase; }
 .drp-ranura.t-potenciador .dr-emoji { display:flex; align-items:center; justify-content:center; width:74%; height:74%; font-size:30px; line-height:1; pointer-events:none; }

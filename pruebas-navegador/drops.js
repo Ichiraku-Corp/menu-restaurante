@@ -109,10 +109,16 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     // (lo mismo que el bolso de drp_estado: el Gato de la suerte y el Trébol de packs)
     e.comodines = Object.assign({}, e.comodines, { espacios: D.bolsoEsp, ocupados: 2, activos: [
       { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', efecto: 'drp_suerte', dias: 2, empieza: false, ocupa: true, fuera: false },
-      { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false },
-      // (Edgar, 14/12) uno de un solo uso: no ocupa espacio, pero también sale en la mochila
-      { id: 903, comodin: 3, nombre: 'Campana de cocina', icono: '🛎️', efecto: 'x3_proxima', dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: false }] });
+      { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false }].concat(D.solo) });
     return e; };
+  // (Edgar, 14/12) los de un solo uso esperan en la mochila hasta «Usar» (la prueba d7b los pone): com_usar los activa o los gasta
+  D.solo = [];
+  R.com_usar = function (a) { quien(a); D.usos = (D.usos || []).concat([{ id: a.p_compra, datos: a.p_datos || {} }]);
+    var i = D.solo.findIndex(function (x) { return x.id === a.p_compra; }); if (i < 0) throw { message: 'Ese potenciador ya no está en tu mochila' };
+    var x = D.solo[i], gasta = /^(regalo|premio_sorpresa|insignia|cambio)$/.test(x.efecto);
+    if (x.elige && !Object.keys(a.p_datos || {}).length) throw { message: 'Elige a una compañera' };
+    if (gasta) D.solo.splice(i, 1); else Object.assign(x, { espera: false, fuera: false, elige: null });
+    return { id: x.id, mensaje: gasta ? 'Le regalaste 3 tokens a Nami' : 'Activo: cuida tu próxima jugada', gastado: gasta, puntos: M.puntos[1] }; };
   R.drp_estado = function (a) { quien(a); D.pedidos = (D.pedidos || 0) + 1;
     return { juega: true, activo: true, fecha: '2026-12-09', mesas_abiertas: D.mesas, sin_mesas: true, puntos: M.puntos[1],
       semana: { tercios: D.semana, tope: 45, cerrada: D.semana >= 45, abre: '2026-12-14' }, guardado: D.total % 3,
@@ -275,9 +281,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(m1.fideos === "×4", "los 4 fideos van en un espacio ×4 (" + m1.fideos + ")");
   ok(m1.acabados === "dorado,especial,neon" && !m1.efectoEnGrilla, "el neón, el dorado y el especial se ven en su espacio, pero lo que hacen no se lee en la grilla (" + m1.acabados + ")");
   ok(m1.bolso === "obj,obj", "el bolso: el Gato y el Trébol en sus 2 espacios, sin el 3.º a la venta: se compra en la expendedora (Parte 5) (" + m1.bolso + ")");
-  // (Edgar, 14/12: «Todo» también cuenta la Campana comprada, que espera activa en la mochila sin ocupar espacio)
-  ok(/Todo 26/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
-    "los filtros con cuántas hay, la Campana activa en «Todo» (" + m1.filtros + ")");
+  ok(/Todo 25/.test(m1.filtros) && /Ingredientes 20/.test(m1.filtros) && /Recetas 2/.test(m1.filtros) && /Platos 1/.test(m1.filtros) && /Packs 2/.test(m1.filtros),
+    "los filtros con cuántas hay (" + m1.filtros + ")");
   ok(/Toca un espacio/.test(m1.det), "al lado, «Toca un espacio» hasta que toca una carta");
   // (Edgar, 13/12: la mochila sin la leyenda de «Más espacios» ni la venta de la semana, que se ve al vender; los dibujos más grandes)
   ok(!m1.semana && !m1.extras, "la mochila ya no muestra «Más espacios» ni «Vendiste … de 15 tokens»");
@@ -816,23 +821,64 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); window.__DRP.mesas = 0; });
   await poll(p);
 
-  // ---- d7b (Edgar, 14/12: «los items que se compren, salgan en el inventario»): la Campana de cocina no ocupa espacio,
-  // pero sale en la mochila con «activo»; al tocarla dice qué hace, sin botones de mover ni vender
+  // ---- d7b (Edgar, 14/12: «los items que se compren, salgan en el inventario»; «se usan desde el inventario, con un botón de
+  // usar»; «al activar se consumen y desaparecen apenas se cumple el efecto»). La Campana ya usada sale con «activo»; el
+  // Omamori y el Cupcake esperan a «Usar» (el Cupcake pide a quién). Cada uno ocupa un espacio.
+  await p.evaluate(() => { window.__DRP.solo.push(
+    { id: 903, comodin: 3, nombre: 'Campana de cocina', icono: '🛎️', efecto: 'x3_proxima', texto: 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro potenciador que duplica)',
+      dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: false, espera: false, elige: null },
+    { id: 904, comodin: 19, nombre: 'Omamori de la suerte', icono: '🧿', efecto: 'ficha_dorada', texto: 'Si pierdes tu próxima jugada, te devuelve el token',
+      dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: true, espera: true, elige: null },
+    { id: 905, comodin: 22, nombre: 'Cupcake para una amiga', icono: '🧁', efecto: 'regalo', texto: 'Le regalas 3 tokens a otra maid',
+      dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: true, espera: true, elige: 'companera' }); });
+  await p.evaluate(() => shibuPoll(false)); await p.waitForTimeout(500);
   await perfil(p); await seccion(p, "mochila");
   const camp = await p.evaluate(() => { const r = document.querySelector('#perfilBody .drp-ranura.solo[data-desp="903"]'), c = document.querySelector("#perfilBody .drp-cap");
     return r ? { activo: (r.querySelector(".dr-activo") || {}).textContent || "", label: r.getAttribute("aria-label"), cap: c ? c.textContent : "" } : null; });
-  ok(!!camp && /activo/i.test(camp.activo) && /Campana de cocina/.test(camp.label) && /próxima misión/.test(camp.label),
-    "d7b: la Campana de cocina sale en la mochila con «activo» (" + JSON.stringify(camp) + ")");
+  ok(!!camp && /activo/i.test(camp.activo) && /Campana de cocina, activo/.test(camp.label) && /próxima misión/.test(camp.label),
+    "d7b: la Campana de cocina (ya usada) sale en la mochila con «activo» (" + JSON.stringify(camp) + ")");
   await foto(p, "07b-mochila-campana");
   await p.click('#perfilBody .drp-ranura.solo[data-desp="903"]'); await p.waitForTimeout(250);
   const campDet = await p.textContent("#perfilBody .drp-det.obj");
-  ok(/Triplica los tokens de la próxima misión/.test(campDet) && /Se usa solo y no ocupa espacio/.test(campDet) && !/Vender|Poner en su espacio|Guardar en la mochila/.test(campDet),
-    "d7b: al tocarla dice qué hace y que se usa sola, sin botones de mover ni vender (" + campDet.replace(/\s+/g, " ").slice(0, 160) + ")");
+  ok(/Triplica los tokens de la próxima misión/.test(campDet) && /Activo/.test(campDet) && /En tu próxima misión\. Desaparece apenas hace efecto\./.test(campDet)
+    && !/Vender|Poner en su espacio|Guardar en la mochila|Usar/.test(campDet),
+    "d7b: al tocarla dice qué hace, que está activa y cuándo hace efecto, sin botones (" + campDet.replace(/\s+/g, " ").slice(0, 160) + ")");
   await foto(p, "07c-campana-detalle");
   await seccion(p, "hoy");
-  ok(!(await p.locator("#perfilBody .hub-com").count()) && !/Tus potenciadores/.test(await p.textContent("#perfilBody")),
+  ok(!(await p.locator("#perfilBody .hub-com:not(.hub-retos)").count()) && !/Tus potenciadores/.test(await p.textContent("#perfilBody")),
     "d7b: «Hoy» ya no lista los potenciadores: solo las misiones");
   await foto(p, "07d-hoy-solo-misiones");
+  // ---- d7c «Usar»: el Omamori se activa; el Cupcake pide a quién y se gasta
+  await seccion(p, "mochila");
+  const u0 = await p.evaluate(() => { const o = document.querySelector('#perfilBody .drp-ranura.solo[data-desp="904"]'), c = document.querySelector("#perfilBody .drp-cap");
+    return { omamori: !!o && !o.querySelector(".dr-activo"), label: o ? o.getAttribute("aria-label") : "", cap: c ? c.textContent : "" }; });
+  ok(u0.omamori && /sin usar: tócalo para usarlo/.test(u0.label) && /20 de 24 espacios/.test(u0.cap),
+    "d7c: el Omamori sin usar está en la mochila sin «activo» y los 3 de un solo uso ocupan su espacio (" + JSON.stringify(u0) + ")");
+  await p.click('#perfilBody .drp-ranura.solo[data-desp="904"]'); await p.waitForTimeout(250);
+  const u1 = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj"), b = d && d.querySelector("[data-dusoesp]");
+    return { txt: d ? d.textContent.replace(/\s+/g, " ") : "", usar: !!b && !b.disabled }; });
+  ok(u1.usar && /Si pierdes tu próxima jugada, te devuelve el token\./.test(u1.txt) && /Al usarlo queda activo y desaparece apenas hace efecto\./.test(u1.txt) && !/Activo/.test(u1.txt),
+    "d7c: al tocarlo dice qué hace, qué pasa al usarlo y tiene «Usar» (" + u1.txt.slice(0, 160) + ")");
+  await foto(p, "07e-omamori-usar");
+  await p.click("#perfilBody [data-dusoesp]"); await p.waitForTimeout(900);
+  const u2 = await p.evaluate(() => { const o = document.querySelector('#perfilBody .drp-ranura.solo[data-desp="904"]'); return { usos: window.__DRP.usos, activo: !!o && !!o.querySelector(".dr-activo") }; });
+  ok(u2.usos.length === 1 && u2.usos[0].id === 904 && JSON.stringify(u2.usos[0].datos) === "{}" && u2.activo,
+    "d7c: «Usar» lo activa en la base y queda con «activo» en la mochila (" + JSON.stringify(u2) + ")");
+  await p.click('#perfilBody .drp-ranura.solo[data-desp="905"]'); await p.waitForTimeout(250);
+  const u3 = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj"), b = d && d.querySelector("[data-dusoesp]");
+    return { txt: d ? d.textContent.replace(/\s+/g, " ") : "", ops: [...d.querySelectorAll("[data-dusop]")].map((x) => x.textContent).join(","), usar: !!b && !b.disabled }; });
+  ok(/¿A quién le regalas\?/.test(u3.txt) && u3.ops === "Nami,Luz" && !u3.usar && /Al usarlo hace efecto en el momento\./.test(u3.txt),
+    "d7c: el Cupcake pide a quién (Nami o Luz) y «Usar» espera a que elija (" + JSON.stringify(u3) + ")");
+  await p.click('#perfilBody [data-dusop="para"][data-v="2"]'); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => { const b = document.querySelector("#perfilBody [data-dusoesp]"), n = document.querySelector('#perfilBody [data-dusop][data-v="2"]');
+      return !!b && !b.disabled && n.getAttribute("aria-pressed") === "true"; }), "d7c: al elegir a Nami, «Usar» se enciende");
+  await foto(p, "07f-cupcake-elige");
+  await p.click("#perfilBody [data-dusoesp]"); await p.waitForTimeout(900);
+  const u4 = await p.evaluate(() => ({ usos: window.__DRP.usos, queda: !!document.querySelector('#perfilBody .drp-ranura.solo[data-desp="905"]'),
+    cap: (document.querySelector("#perfilBody .drp-cap") || {}).textContent || "" }));
+  ok(u4.usos.length === 2 && u4.usos[1].id === 905 && u4.usos[1].datos.para === 2 && !u4.queda && /19 de 24 espacios/.test(u4.cap),
+    "d7c: usado, el Cupcake le regala a Nami y sale de la mochila: queda un espacio más (" + JSON.stringify(u4) + ")");
+  await p.evaluate(() => { window.__DRP.solo.length = 0; return shibuPoll(false); }); await p.waitForTimeout(400);
   await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); });
 
   // ---- d8 La lista de la mesa desde el ticket

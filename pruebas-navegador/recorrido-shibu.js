@@ -161,7 +161,8 @@ ok(await p.evaluate(()=>document.querySelector("#perfilLado .carnet").classList.
   &&await p.evaluate(()=>document.querySelector("#perfilLado .ce-barra i").style.width)==="41%",
   "con nivel 1 el carnet tiene marco bronce, «Nv 1» y la barra con sus números «61/150 XP» (41 %), sin «este mes» ni «Faltan…»");
 ok(await p.evaluate(()=>document.querySelector('#perfilLado [data-hub="hoy"]').classList.contains("on"))&&await p.locator("#perfilBody .mis-card").count()===4
-  &&await p.isVisible('#perfilBody .hub-atajo[data-hub="tienda"]')&&!(await p.$("#perfilJugar2")),"abre en «Hoy»: sus misiones y el atajo a la Expendedora (sin el de «Jugar»)");
+  &&!(await p.$("#perfilBody .hub-atajo"))&&await p.isVisible('#perfilLado [data-hub="tienda"]')&&!(await p.$("#perfilJugar2")),
+  "abre en «Hoy»: solo sus misiones, sin botones abajo (la Expendedora está en el menú; Edgar, 14/12)");
 await foto("perfil-hoy.png");
 // Mis ventas
 await p.click('#perfilLado [data-hub="ventas"]');await p.waitForSelector("#perfilBody .vt-kpis");await p.waitForTimeout(300);
@@ -250,8 +251,9 @@ await p.waitForFunction(l=>l.indexOf(document.getElementById("vmGlobo").textCont
 ok(canjeOk.indexOf(await p.textContent("#vmGlobo"))>=0,"Shibu lo entrega con una frase de data/shibu.json: «"+(await p.textContent("#vmGlobo"))+"»");
 ok(/2\s*tokens/.test(await p.textContent("#perfilLado .perfil-saldos"))&&/2 tokens/.test(await p.textContent('#perfilLado [data-hub="tienda"]')),"el carnet se pone al día: le quedan 2 tokens");
 await foto("premio.png");
+ok(/MIS PREMIOS/.test(await p.textContent("#vmRecibo"))&&/Taiyaki\s*7 tokens · A cocina/.test(await p.textContent("#vmRecibo")),"en la máquina, «Mis premios» dice que el Taiyaki va a cocina");
 await p.click('#perfilLado [data-hub="hoy"]');await p.waitForTimeout(300);
-ok(/Mis premios/.test(await p.textContent("#perfilBody"))&&/Taiyaki · 7 tokens\s*A cocina/.test(await p.textContent("#perfilBody .hub-premios")),"en «Hoy», «Mis premios» dice que el Taiyaki va a cocina");
+ok(!/Mis premios/.test(await p.textContent("#perfilBody")),"«Hoy» ya no repite «Mis premios» (Edgar, 14/12: solo las misiones)");
 await p.click("#perfilClose");await p.waitForTimeout(200);
 ok(!(await p.isVisible("#perfilDlg")),"«Cerrar» cierra Mi perfil");
 // 5) Al empezar el mes, la Top maid del mes pasado recibe su premio: su estatua y los puntos volando a la chapita
@@ -284,8 +286,8 @@ ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#perfilBody .mis
       &&/×2 \+1/.test(c[1].querySelector(".mis-com").textContent);}),
   "en «Hoy» salen sus misiones de la Libreta de pedidos y de la Galleta de la fortuna (con «? tokens», cada una con el nombre de su carta), y lo que suman sus cartas: ×2, +1 y la Campana");
 // (Edgar, 14/12: en «Hoy» solo las misiones; lo comprado se ve en la mochila)
-ok(!/Tus potenciadores/.test(await p.textContent("#perfilBody"))&&!(await p.locator("#perfilBody .hub-com").count())
-  &&await p.isVisible('#perfilBody .hub-atajo.comodines'),"«Hoy» ya no lista los potenciadores (están en la mochila) y sigue el atajo a los de la máquina");
+ok(!/Tus potenciadores/.test(await p.textContent("#perfilBody"))&&!(await p.locator("#perfilBody .hub-com:not(.hub-retos)").count())
+  &&!(await p.$("#perfilBody .hub-atajo")),"«Hoy» ya no lista los potenciadores (están en la mochila) ni tiene botones abajo");
 ok(await p.locator("#perfilBody .mapa-box .mapa-op").count()===4&&/La de hoy: Comanda promedio/.test(await p.textContent("#perfilBody .mapa-box")),
   "con la Carta del menú elige su misión del día entre 3 (o se queda con la suya)");
 await foto("comodines-hoy.png");
@@ -298,13 +300,14 @@ ok(/👑\s*SAKURA/.test(await p.evaluate(()=>(document.querySelector("#perfilBod
 await foto("comodines-corona.png");
 // La máquina de comodines
 await p.click('#perfilLado [data-hub="hoy"]');await p.waitForTimeout(300);
-await p.click('#perfilBody .hub-atajo.comodines');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(600);
+// (sin los botones de «Hoy», el espacio libre de potenciador de la mochila abre la máquina en los potenciadores: VM.modo)
+await p.evaluate(()=>{VM.modo="comodines";});await p.click('#perfilLado [data-hub="tienda"]');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(600);
 ok(await p.evaluate(()=>{const t=document.querySelector('#vmSlots [data-fila="objetos"]').getBoundingClientRect(),v=document.getElementById("vmSlots").getBoundingClientRect();
     return t.top>=v.top-1&&t.bottom<=v.bottom+1;})   // el vidrio bajó hasta la fila de los potenciadores
   &&/C · Potenciadores/.test(await p.textContent('#vmSlots [data-fila="objetos"]'))
   &&await p.locator("#vmSlots .vm-slot.com").count()===3&&/🔒 Nivel 3/.test(await p.textContent('#vmSlots .vm-slot[data-i="7"] .vm-bloq'))
   &&/ESPACIOS DE POTENCIADOR/.test(await p.textContent("#vmRecibo")),
-  "el atajo abre la máquina en la fila de los potenciadores: sus 3 del día (el de nivel 3 con candado) y sus espacios de potenciador en el recibo");
+  "la máquina abre en la fila de los potenciadores: sus 3 del día (el de nivel 3 con candado) y sus espacios de potenciador en el recibo");
 await p.waitForFunction(()=>/máximo ×3\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
 ok(/Hoy te salieron estos 3 potenciadores; mañana salen otros\. Tienes 3 espacios de potenciador y puedes comprar 3 por semana \(llevas 0\)\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo")),
   "Shibu explica los potenciadores del día y las reglas de los espacios de potenciador");
@@ -334,9 +337,9 @@ await p.hover("#vmComprar");await p.mouse.down();await p.waitForTimeout(1500);aw
 ok((await M()).compras[1].id===22&&(await M()).compras[1].datos.para===2,"el Regalo se compra para Nami");
 ok(await p.isHidden("#vmModos")&&await p.locator('#vmSlots .vm-slot img[src="assets/dishes/taiyaki.webp"]').count()===1,"ya no hay pestañas: la comida sigue en el mismo vidrio, arriba de los objetos");
 await p.click('#perfilLado [data-hub="hoy"]');await p.waitForTimeout(300);
-await p.click('#perfilBody .hub-atajo.tienda');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(400);
+await p.click('#perfilLado [data-hub="tienda"]');await p.waitForSelector("#perfilBody .vm");await p.waitForTimeout(400);
 ok(await p.evaluate(()=>VM.modo==="premios"&&document.getElementById("vmSlots").scrollTop===0),
-  "el atajo «Expendedora» de «Hoy» abre siempre la máquina arriba, en la comida");
+  "la Expendedora del menú abre siempre la máquina arriba, en la comida");
 await p.click("#perfilClose");await p.waitForTimeout(200);
 // Celebración con lo que sumaron los comodines
 await p.evaluate(()=>{const M=window.__MIS;M.nuevos[1]=[{id:12,nivel:1,slot:11,texto:'Vende 2 bebidas',puntos:1,comodin:1,origen:'extra_facil'}];M.misiones[3].hecha=true;M.misiones[3].comodin=1;M.puntos[1]+=2;

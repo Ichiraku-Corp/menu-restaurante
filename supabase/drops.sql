@@ -469,7 +469,9 @@ language sql stable security definer set search_path = public as $$
   select (select count(distinct (c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')))::int
           from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila')
        + (select count(distinct x.comodin_id)::int from public.com_compras x
-          where x.employee_id = p_emp and x.fuera and not x.usado and x.hasta >= public.mis_hoy() and public.com_movible(x.efecto)) $$;
+          where x.employee_id = p_emp and not x.usado and x.hasta >= public.mis_hoy()
+            -- (Edgar, 14/12) también los de un solo uso: esperan a «Usar» y, activos, hasta que hacen efecto
+            and ((x.fuera and public.com_movible(x.efecto)) or public.com_se_usa(x.efecto))) $$;
 -- ¿Cabe una carta más? Sí, si ya tiene una igual (va a esa pila) o si le queda un espacio libre
 create or replace function public.drp_cabe(p_emp bigint, p_item text, p_acabado text, p_tercios int, p_rareza text) returns boolean
 language sql stable security definer set search_path = public as $$

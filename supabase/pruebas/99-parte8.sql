@@ -188,7 +188,9 @@ delete from public.mis_personal where fecha = :'hoy' and employee_id = :yumi;
 select public.com_poner_mision(:yumi, :'hoy', 2, 2, 'diaria', null, true, :m902) \g /dev/null
 insert into public.mis_puntos (employee_id, delta, motivo) values (:yumi, 100, 'prueba');
 set role authenticated;
-select public.com_comprar(:yumi, '9508', 11, '{"nivel": 2}') as cm \gset
+select public.com_comprar(:yumi, '9508', 11) as cm \gset
+-- (Edgar, 14/12: la Comandera espera en la mochila; la misión se elige al tocar «Usar»)
+select public.com_usar(:yumi, '9508', (:'cm'::jsonb ->> 'id')::bigint, '{"nivel": 2}') as cmu \gset
 reset role;
 select prueba.ok((select catalogo_id = :m906 and slot = 2 and nivel = 2 and puntos = 3 and origen = 'cambio'
                   from public.mis_personal where employee_id = :yumi and fecha = :'hoy')

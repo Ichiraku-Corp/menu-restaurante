@@ -197,8 +197,9 @@ const MEDIR = `(function () {
     await p.evaluate(() => shibuPoll(false)); await p.waitForTimeout(600);
     await clic("#btnShibu"); await p.waitForSelector("#perfilDlg[open]"); await seccion("hoy");
     ok(await p.evaluate(() => document.querySelectorAll("#perfilBody .mis-card").length >= 5), "Hoy con 5 misiones");
-    await mide("Hoy · 5 misiones, 2 premios y un legendario");
-    if (await clic("#perfilBody .hub-atajo.comodines")) {
+    await mide("Hoy · 5 misiones y un legendario");
+    await p.evaluate(() => { VM.modo = "comodines"; });   // (como desde el espacio libre de potenciador de la mochila)
+    if (await clic('#perfilLado [data-hub="tienda"]')) {
       await p.waitForTimeout(700); await mide("Expendedora · potenciadores");
       if (await clic("#perfilBody .vm-estantes button")) await mide("Expendedora · potenciador tocado");
     }

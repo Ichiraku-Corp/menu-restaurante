@@ -61,8 +61,11 @@ where key = 'misiones';
 select public.com_comprar(:mei, '9301', 6) as c_coletero, public.com_comprar(:mei, '9301', 3) as c_campana \gset
 -- (lo que va en un espacio de potenciador cae primero en la mochila: Edgar, 13/12; aquí se pone en su espacio)
 select public.drp_bolso_mover(:mei, '9301', (:'c_coletero'::jsonb ->> 'id')::bigint, true) is not null as puesto_coletero \gset
+-- (la Campana espera en la mochila hasta que la maid toca «Usar»: Edgar, 14/12)
+select public.com_usar(:mei, '9301', (:'c_campana'::jsonb ->> 'id')::bigint) as u_campana \gset
 select prueba.ok(:'puesto_coletero' and :'c_coletero'::jsonb ->> 'mensaje' = 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras'
-  and :'c_campana'::jsonb ->> 'mensaje' = 'No vence: se queda hasta que lo uses'
+  and :'c_campana'::jsonb ->> 'mensaje' = 'Quedó en tu mochila: tócalo y dale a «Usar» cuando quieras'
+  and :'u_campana'::jsonb ->> 'mensaje' = 'Activo: triplica tu próxima misión'
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_coletero'::jsonb ->> 'id')::bigint)
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_campana'::jsonb ->> 'id')::bigint),
   'j3: el Coletero (va a la mochila y se pone en su espacio de potenciador) y la Campana (espera a usarse) ya no vencen');
@@ -81,6 +84,8 @@ select prueba.ok(exists (select 1 from jsonb_array_elements(public.com_estado(:m
 select prueba.falla(format('select public.com_comprar(%s, %L, 36)', :mei, '9301'), 'activo', 'j3: el mismo potenciador no se tiene dos veces');
 -- La Agenda de mañana y la Carta del menú siguen siendo de mañana, y la Foto de equipo de hoy
 select public.com_comprar(:mei, '9301', 9) as c_agenda \gset
+-- (Edgar, 14/12: espera en la mochila; al tocar «Usar» vale para el día siguiente)
+select public.com_usar(:mei, '9301', (:'c_agenda'::jsonb ->> 'id')::bigint) \g /dev/null
 select prueba.ok((select desde = :'hoy'::date + 1 and hasta = :'hoy'::date + 1 from public.com_compras where id = (:'c_agenda'::jsonb ->> 'id')::bigint),
   'j3: la Agenda de mañana sigue valiendo solo mañana');
 

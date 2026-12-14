@@ -751,22 +751,25 @@ function shibuHubCab(titulo, sub) {
 }
 
 // ---- Hoy: sus misiones, atajos a la expendedora y a los juegos, y sus últimos premios
+// (Edgar, 14/12: «ahí ya no debe de salir nada, solo la información de las misiones») «Hoy» tiene las misiones y los retos
+// del día; los potenciadores están en la mochila y la Expendedora (con los premios de comida y en qué van) en el menú
 function shibuHubHoy(e) {
-  var m = shibuConSemana(e, e.misiones || []), hechas = m.filter(function (x) { return x.hecha; }).length, pts = e.puntos || 0;
-  var est = { entregado: "A cocina", pendiente: "Esperando", rechazado: "No salió" };
+  var m = shibuConSemana(e, e.misiones || []), hechas = m.filter(function (x) { return x.hecha; }).length;
   return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") + shibuRegaloHtml(e) +
     (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +
-    // (Edgar, 14/12: en «Hoy» ya no salen los potenciadores, solo las misiones; los comprados están en la mochila)
-    shibuTarjetas(m) + shibuMapaHtml(e) +
-    '<div class="hub-atajos">' +
-      '<button type="button" class="hub-atajo tienda" data-hub="tienda" data-vmodo="premios">' + shibuIc(HUB_IC.tienda) +
-        "<span><b>Expendedora</b><small>Tienes " + shibuS(pts, "token", "tokens") + "</small></span></button>" +
-      ((e.comodines || {}).catalogo ? '<button type="button" class="hub-atajo comodines" data-hub="tienda" data-vmodo="comodines">' + shibuIc(HUB_IC.tienda) +
-        "<span><b>Potenciadores</b><small>" + shibuS(((e.comodines || {}).activos || []).length, "activo", "activos") + "</small></span></button>" : "") +
-    "</div>" +
-    ((e.canjes || []).length ? '<h3 class="hub-sub">Mis premios</h3><div class="hub-premios">' + e.canjes.map(function (c) {
-      return '<div class="canje-row ' + esc(c.estado) + '"><span>' + esc(c.nombre) + " · " + (c.regalo ? "gratis" : tokTxt(c.puntos)) + "</span><b>" + esc(est[c.estado] || c.estado) + "</b></div>";
-    }).join("") + "</div>" : "");
+    shibuTarjetas(m) + shibuMapaHtml(e) + shibuRetosHtml(e);
+}
+// Los retos del día: la Foto de equipo (todas ganan si el local pasa la meta) y el Control de consola (quien vende más desde
+// el reto), aunque los haya comprado otra compañera: son metas, como las misiones
+function shibuRetosHtml(e) {
+  var c = (e && e.comodines) || {}, filas = [];
+  function fila(ic, nom, txt) { return '<li><span class="cm-ico" aria-hidden="true">' + esc(ic) + "</span><b>" + esc(nom) + "</b><small>" + esc(txt) + "</small></li>"; }
+  if (c.bandera) filas.push(fila("📸", "Foto de equipo", (c.bandera.mia ? "La compraste tú" : "La compró " + (c.bandera.de || "una compañera")) +
+    (c.bandera.cumplida ? " · ¡ya ganaste +1!" : " · si el local pasa la meta por 10 %, +1 para todas")));
+  // El Control de consola (el duelo): cuenta lo vendido desde el reto (auditoría 25/11, s5 y s9)
+  (c.duelos || []).forEach(function (d) { filas.push(fila("🎮", "Control de consola",
+    d.reta ? "Retaste a " + (d.con || "tu compañera") + ": si desde el reto vendes más que ella, ganas 4 tokens" : (d.con || "Una compañera") + " te retó hoy: ¡que gane la que más venda!")); });
+  return filas.length ? '<h3 class="hub-sub">Retos de hoy</h3><ul class="hub-com hub-retos">' + filas.join("") + "</ul>" : "";
 }
 // ---- Top maid: la tabla de récords del mes. La cajera ve una línea fija: ella no entra (auditoría 30/11, E15)
 function shibuHubTop(e) {

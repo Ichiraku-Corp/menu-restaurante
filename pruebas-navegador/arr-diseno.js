@@ -461,11 +461,9 @@ function sembrarMesas() {
           c2 = await tira();
           ok(c2.der >= 8 && c2.aviso === "mas-izq", "p2: " + k + ": deslizada hasta el final, «Expendedora» queda entera con margen y se desvanece por la izquierda (" + JSON.stringify(c2) + ")");
         }
-        // p5) Los atajos de «Hoy» llenan sus filas: ninguno queda solo con un hueco al lado
-        const c5 = await f.evaluate(() => { const caja = document.querySelector("#perfilBody .hub-atajos").getBoundingClientRect(), filas = {};
-          [...document.querySelectorAll("#perfilBody .hub-atajo")].forEach((b) => { const r = b.getBoundingClientRect(), y = Math.round(r.top); filas[y] = Math.max(filas[y] || 0, r.right); });
-          return { filas: Object.keys(filas).length, huecos: Object.values(filas).filter((d) => caja.right - d > 2).length }; });
-        ok(c5.huecos === 0, "p5: " + k + ": los atajos de «Hoy» (Expendedora y Potenciadores) llenan sus filas, sin hueco (" + JSON.stringify(c5) + ")");
+        // p5) (Edgar, 14/12: en «Hoy» solo la información de las misiones) sin los botones de Expendedora y Potenciadores abajo
+        const c5 = await f.evaluate(() => document.querySelectorAll("#perfilBody .hub-atajos, #perfilBody .hub-atajo, #perfilBody .hub-premios").length);
+        ok(c5 === 0, "p5: " + k + ": «Hoy» ya no tiene los botones de Expendedora y Potenciadores ni «Mis premios» (" + c5 + ")");
         // p6) El Top maid (Parte 5: la tabla arcade): en la tablet los tokens y el premio de la 1.ª se leen (15 y 12 px o más) y la
         // tabla cabe en la sección sin que nada se corte (el nombre largo termina en «…»)
         await seccion("top");

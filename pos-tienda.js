@@ -168,7 +168,9 @@ function vmBloqueoLcd(t) {
            receta: "SE DESBLOQUEA COCINANDO " + vmFaltaTxt(t).toUpperCase() + " DEL LIBRO",
            bandera: "HOY YA HAY FOTO DE EQUIPO", insignias: "YA TIENES LAS 3 INSIGNIAS", sin_misiones: "NO TE QUEDAN MISIONES POR CAMBIAR HOY",
            comprado: "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
-           tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA PASÓ LA META DE HOY POR 10 % · VUELVE MAÑANA" }[t.bloqueo] || "";
+           tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA PASÓ LA META DE HOY POR 10 % · VUELVE MAÑANA",
+           // (Edgar, 14/12: los de un solo uso esperan en la mochila; sin lugar no se compran)
+           mochila: "TU MOCHILA ESTÁ LLENA · HAZ LUGAR PARA COMPRARLO" }[t.bloqueo] || "";
 }
 // Si el potenciador que ya tiene está guardado en la mochila (Edgar, 13/12: lo comprado cae en la mochila)
 function vmComGuardado(t) { return !!t && (vmComInfo().activos || []).some(function (x) { return x.comodin === t.id && x.fuera; }); }
@@ -181,7 +183,7 @@ function vmBloqueoCorto(t) {
            activos: t.movible && vmHayDrops() ? "Sin lugar" : "Sin espacio", maximo: "Al máximo", bolso_max: "Al máximo",
            maximo_cocina: "Al máximo", cocina_hoy: "Ya subió hoy", receta: (Number(t.falta) || 1) === 1 ? "1 receta" : t.falta + " recetas",
            bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
-           tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda" }[t.bloqueo] || "";
+           tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda", mochila: "Sin lugar" }[t.bloqueo] || "";
 }
 // (las recetas del libro van en la firma: cuando llegan, la fila de comida cambia la foto por el dibujo del plato)
 function vmFirma() {
@@ -443,9 +445,10 @@ function vmRecibo() {
   }).join("") + "</ol>" : '<p>Todavía no compras comida.</p>') +
     (com.catalogo ? vmReciboBolso(com) : "");
 }
-// Lo que lleva en el bolso (lo que sacó del bolso no cuenta): el objeto y hasta cuándo vale
+// Lo que lleva en el bolso (lo que sacó del bolso no cuenta): el objeto y hasta cuándo vale. Los de un solo uso no van en un
+// espacio de potenciador (están en la mochila, 14/12)
 function vmReciboBolso(com) {
-  var a = (com.activos || []).filter(function (x) { return !x.fuera; });
+  var a = (com.activos || []).filter(function (x) { return !x.fuera && x.ocupa !== false; });
   return '<b class="rec-tit">ESPACIOS DE POTENCIADOR · ' + (com.ocupados || 0) + " DE " + (com.espacios || 3) + "</b>" + (a.length ? "<ol>" + a.slice(0, 5).map(function (x) {
     return "<li><span>" + (vmObjPx(x.comodin) ? vmObjIcono(x.comodin, x.icono, "rec-ico") + " " : esc((x.icono || "") + " ")) + esc(x.nombre) + "</span><span>" +
       esc(typeof shibuComCuando === "function" ? shibuComCuando(x) : "") + "</span></li>";
