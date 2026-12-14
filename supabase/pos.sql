@@ -781,8 +781,18 @@ declare a record; dev text := left(coalesce(nullif(trim(p_device), ''), '?'), 60
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not exists (select 1 from public.pos_orders where id = p_order and status = 'abierta') then return jsonb_build_object('ok', true, 'cerrada', true); end if;
-  delete from public.pos_atendiendo where seen_at < now() - interval '12 hours';
-  select * into a from public.pos_atendiendo where order_id = p_order for update;
+  -- Inicios de sesión lentos (Edgar 14/12): las filas viejas se limpian 1 de cada 50 avisos (antes en cada aviso de cada
+  -- tablet, cada 8 s). Y el aviso solo no espera si otra tablet está tocando esta mesa en este mismo instante: se salta y el
+  -- próximo (8 s después) vuelve a mirar; con la base lenta, los avisos hacían fila (13/12 a las 21:41). Tomar la mesa sí espera.
+  if random() < 0.02 then delete from public.pos_atendiendo where seen_at < now() - interval '12 hours'; end if;
+  if coalesce(p_tomar, false) then
+    select * into a from public.pos_atendiendo where order_id = p_order for update;
+  else
+    select * into a from public.pos_atendiendo where order_id = p_order for update skip locked;
+    if a.order_id is null and exists (select 1 from public.pos_atendiendo where order_id = p_order) then
+      return jsonb_build_object('ok', true, 'luego', true);
+    end if;
+  end if;
   fresca := a.order_id is not null and a.seen_at > now() - interval '30 seconds';
   if not fresca or (a.employee_id = p_emp and a.device = dev) then
     insert into public.pos_atendiendo (order_id, employee_id, device, started_at, seen_at) values (p_order, p_emp, dev, now(), now())

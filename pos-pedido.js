@@ -112,11 +112,18 @@ function rescatarAnotado(id, mesaDe, lugar, cart) {
   return true;
 }
 var attLost = null;
+// El aviso de «estoy en esta mesa» (cada 8 s) va de a uno (inicios de sesión lentos, Edgar 14/12): con la base lenta, el
+// siguiente ya no sale mientras el anterior no haya vuelto. Antes se sumaban y hacían fila en la base (13/12 a las 21:41).
+var ATT_PIDE = { vuela: null, desde: 0 };
 function attBeat() {
   if (!U || !cur.order || document.hidden || attOff()) return;
   if (attLost) { attClose(); return; }
-  var id = cur.order, u = U;
-  attCall(id, false).then(function (r) { if (r && r.ok === false && cur.order === id) { attLost = r; attClose(); } }).catch(function (e) { pinViejo(e, u); /* sin señal: se reintenta */ });
+  if (pideEnCamino(ATT_PIDE)) return;
+  var id = cur.order, u = U, p = attCall(id, false);
+  ATT_PIDE.vuela = p; ATT_PIDE.desde = Date.now();
+  var fin = function () { if (ATT_PIDE.vuela === p) ATT_PIDE.vuela = null; };
+  p.then(fin, fin);
+  p.then(function (r) { if (r && r.ok === false && cur.order === id) { attLost = r; attClose(); } }).catch(function (e) { pinViejo(e, u); /* sin señal: se reintenta */ });
 }
 function attClose() {
   if (!attLost || !cur.order) { attLost = null; return; }
@@ -765,12 +772,17 @@ $("pasar").addEventListener("click", function () {
   }).join("") : '<p class="muted">No hay más personal con PIN.</p>';
   $("pasarDlg").showModal();
 });
+// Un pase a la vez (inicios de sesión lentos, Edgar 14/12): con la base lenta, tocar a otra persona o volver a abrir la
+// ventana mandaba otro pase de la misma mesa y esperaban unos detrás de otros (13/12 a las 20:05). Mientras uno va en
+// camino no sale otro (un pase que no vuelve en 20 s ya no frena al siguiente).
+var pasando = 0;
 $("pasarLista").addEventListener("click", function (e) {
-  var b = e.target.closest("[data-a]"); if (!b || b.disabled) return;
-  b.disabled = true;
+  var b = e.target.closest("[data-a]"); if (!b || b.disabled || (pasando && Date.now() - pasando < 20000)) return;
+  var todos = Array.prototype.slice.call($("pasarLista").querySelectorAll("[data-a]"));
+  pasando = Date.now(); todos.forEach(function (x) { x.disabled = true; });
   rpc("pos_pasar_mesa", { p_order: cur.order, p_a: Number(b.dataset.a) }).then(function () {
-    $("pasarDlg").close(); toast("Mesa pasada a " + b.dataset.n); return refreshState().then(loadOrder);
-  }).catch(function (err) { b.disabled = false; fail(err); });
+    pasando = 0; $("pasarDlg").close(); toast("Mesa pasada a " + b.dataset.n); return refreshState().then(loadOrder);
+  }).catch(function (err) { pasando = 0; todos.forEach(function (x) { x.disabled = false; }); fail(err); });
 });
 $("pasarCancel").addEventListener("click", function () { $("pasarDlg").close(); });
 
