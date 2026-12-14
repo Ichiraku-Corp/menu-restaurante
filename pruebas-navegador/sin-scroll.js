@@ -135,7 +135,10 @@ const MEDIR = `(function () {
       ok(resto.filas === 6 && /^y 9 platos más\+/.test(resto.ult), "con 14 platos y 6 potenciadores: 5 y «y 9 platos más» con sus puntos (" + JSON.stringify(resto) + ")");
     }
     else ok(false, "en la comanda está «🎁 Botín»");
-    await cerrarTodo(); await clic("#back"); await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(400);
+    await cerrarTodo(); await clic("#back"); await p.waitForTimeout(250);
+    // Flujo de sala (Edgar, 14/12): con platos sin enviar, salir pregunta «Enviar a cocina y salir» o «Guardar sin enviar»
+    if (await p.isVisible('#askDlg[open] [data-askv="guardar"]').catch(() => false)) await p.click('#askBtns [data-askv="guardar"]');
+    await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(400);
 
     // ---------------------------------------------------------------- Mi perfil: las 7 secciones
     // (el premio del Top maid como en la base desde el 14/12: 20, 6 y 3 tokens)
