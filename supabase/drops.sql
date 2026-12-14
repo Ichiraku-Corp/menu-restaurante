@@ -996,12 +996,40 @@ begin
   return jsonb_build_object('cartas', cartas, 'tokens', tokens, 'hechos', hechos);
 end $$;
 
+-- El botín nunca frena un cobro (13/12): si la base corta por tiempo mientras se tira (o el cobro ya viene lento), la mesa queda
+-- pendiente y la tira el panel de quien la abrió (mis_estado → drp_pendientes_revisar). drp_mesa_cobrada no tira dos veces.
+create table if not exists public.drp_mesas_pendientes (
+  order_id bigint primary key references public.pos_orders(id) on delete cascade,
+  at       timestamptz not null default now()
+);
+alter table public.drp_mesas_pendientes enable row level security;
 create or replace function public.drp_tras_cobro() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  begin perform public.drp_mesa_cobrada(new.id); exception when others then raise warning 'drops: %', sqlerrm; end;
+  if clock_timestamp() - statement_timestamp() > interval '4 seconds' then
+    insert into public.drp_mesas_pendientes (order_id) values (new.id) on conflict do nothing;
+    return null;
+  end if;
+  begin perform public.drp_mesa_cobrada(new.id);
+  exception when query_canceled then insert into public.drp_mesas_pendientes (order_id) values (new.id) on conflict do nothing;
+            when others then raise warning 'drops: %', sqlerrm;
+  end;
   return null;
 end $$;
+-- Tira el botín de las mesas que quedaron pendientes (las que abrió p_emp; null: todas), de a pocas
+create or replace function public.drp_pendientes_revisar(p_emp bigint default null) returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0;
+begin
+  for r in select x.order_id from public.drp_mesas_pendientes x join public.pos_orders o on o.id = x.order_id
+           where p_emp is null or o.opened_by = p_emp order by x.at limit 5 for update of x skip locked loop
+    begin perform public.drp_mesa_cobrada(r.order_id); exception when others then raise warning 'drops pendiente: %', sqlerrm; end;
+    delete from public.drp_mesas_pendientes where order_id = r.order_id;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.drp_pendientes_revisar(bigint) from anon, public, authenticated;
 drop trigger if exists drp_tras_cobro on public.pos_orders;
 create trigger drp_tras_cobro after update of status on public.pos_orders
   for each row when (new.status = 'cobrada' and old.status is distinct from 'cobrada') execute function public.drp_tras_cobro();
@@ -2531,7 +2559,7 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
 do $$
 declare t text;
 begin
-  foreach t in array array['drp_items', 'drp_recetas', 'drp_cartas', 'drp_libro', 'drp_tiradas', 'drp_ventas', 'drp_compras', 'drp_cambios'] loop
+  foreach t in array array['drp_items', 'drp_recetas', 'drp_cartas', 'drp_libro', 'drp_tiradas', 'drp_ventas', 'drp_compras', 'drp_cambios', 'drp_mesas_pendientes'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;

@@ -1064,8 +1064,12 @@ end $$;
 -- Cada maid va por su cuenta: si la revisión de una falla, las demás igual reciben lo suyo (tercer revisor, 25/11).
 create or replace function public.mis_tras_cobro() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare f date; e bigint; t0 timestamptz := clock_timestamp();
+declare f date; e bigint; t0 timestamptz := clock_timestamp(); cortado boolean := false;
 begin
+  -- El juego nunca frena un cobro (registros del 13/12: con la base lenta, dos cobros se cortaron a los 8 s midiendo misiones).
+  -- Esta revisión solo adelanta lo que el panel de cada una (mis_estado) revisa igual en su próxima vuelta: si el cobro ya
+  -- viene lento se salta, y si la base corta por tiempo mientras revisa, se deja para el panel y el cobro sigue.
+  if clock_timestamp() - statement_timestamp() > interval '2 seconds' then return null; end if;
   begin
     perform set_config('ichiraku.mis_sin_espera', '1', true);
     f := public.pos_dia_turno(new.closed_at);   -- el día de turno (P5): la mesa cobrada a las 00:20 es del día anterior
@@ -1075,10 +1079,12 @@ begin
         union select new.opened_by union select new.closed_by) z
       where x is not null
     loop
-      exit when clock_timestamp() - t0 > interval '1 second';
-      begin perform public.mis_revisar(e, f, false); exception when others then null; end;
+      exit when cortado or clock_timestamp() - t0 > interval '1 second' or clock_timestamp() - statement_timestamp() > interval '3 seconds';
+      begin perform public.mis_revisar(e, f, false);
+      exception when query_canceled then cortado := true; when others then null;
+      end;
     end loop;
-  exception when others then null;
+  exception when query_canceled then null; when others then null;
   end;
   perform set_config('ichiraku.mis_sin_espera', '', true);
   return null;
@@ -1099,21 +1105,21 @@ declare f date; e record; t0 timestamptz := clock_timestamp(); fin boolean;
 begin
   perform set_config('ichiraku.mis_sin_espera', '1', true);
   f := public.pos_dia_turno(new.opened_at);
-  begin fin := public.mis_cierre_final(f, now()); exception when others then fin := true; end;
+  begin fin := public.mis_cierre_final(f, now()); exception when query_canceled then fin := true; when others then fin := true; end;
   begin
     delete from public.mis_pendientes where fecha < f - 7;
     insert into public.mis_pendientes (employee_id, fecha) select id, f from public.employees where public.mis_juega(id) on conflict do nothing;
     -- (si no es el último, el que se creyó último no lo era: la caja se volvió a abrir ese día)
     if fin then insert into public.mis_cierres (fecha) values (f) on conflict (fecha) do update set at = now();
     else delete from public.mis_cierres where fecha = f; end if;
-  exception when others then null;
+  exception when query_canceled then null; when others then null;
   end;
   begin
     for e in select p.employee_id, p.fecha from public.mis_pendientes p where p.fecha < f or (fin and p.fecha = f) order by p.fecha, p.employee_id loop
-      exit when clock_timestamp() - t0 > interval '2 seconds';
+      exit when clock_timestamp() - t0 > interval '2 seconds' or clock_timestamp() - statement_timestamp() > interval '4 seconds';
       begin
         if public.mis_revisar(e.employee_id, e.fecha, true) >= 0 then delete from public.mis_pendientes where employee_id = e.employee_id and fecha = e.fecha; end if;
-      exception when others then null;
+      exception when query_canceled then exit; when others then null;
       end;
     end loop;
     -- Duelo amistoso: quién vendió más ese día (con el último cierre; si no, al día siguiente, mis_estado)
@@ -2170,16 +2176,32 @@ begin
   perform set_config('ichiraku.mis_aj', '', true); perform set_config('ichiraku.com_reg', '', true);   -- (mis_ajustes y com_reglas)
   -- Cada paso por su cuenta: si uno falla (una misión mal configurada, por ejemplo), la tablet igual muestra lo demás
   -- su misión del día y la de la semana (Parte 8; si mis_revisar se salta por el candado, igual las tiene)
-  begin perform public.mis_asignar_persona(p_emp, f); exception when others then null; end;
-  begin perform public.mis_semana_asignar(p_emp, f); exception when others then null; end;
-  begin perform public.mis_pendientes_revisar(p_emp); exception when others then null; end;   -- lo que el cierre no alcanzó
-  begin perform public.com_resolver_duelos(f - 1); exception when others then null; end;   -- duelos de días anteriores
-  begin perform public.mis_revisar(p_emp, f, false); exception when others then null; end;
-  begin perform public.mis_top_revisar(f); exception when others then null; end;
-  begin perform public.mis_estrellas_guardar(array[p_emp]); exception when others then null; end;   -- el nivel que se le muestra queda (P6)
+  -- (13/12: con la base lenta, estas revisiones pasaban de 8 s y la tablet se quedaba sin panel. Ahora, si la llamada ya va
+  -- lenta, las que son para adelantar se saltan, y si la base corta por tiempo en una, se sigue con el resto: la próxima
+  -- vuelta las hace)
+  begin perform public.mis_asignar_persona(p_emp, f); exception when query_canceled then null; when others then null; end;
+  begin perform public.mis_semana_asignar(p_emp, f); exception when query_canceled then null; when others then null; end;
+  if clock_timestamp() - statement_timestamp() < interval '3 seconds' then
+    begin perform public.mis_pendientes_revisar(p_emp); exception when query_canceled then null; when others then null; end;   -- lo que el cierre no alcanzó
+  end if;
+  if clock_timestamp() - statement_timestamp() < interval '3 seconds' then
+    begin perform public.drp_pendientes_revisar(p_emp); exception when query_canceled then null; when others then null; end;   -- botín que un cobro lento dejó pendiente
+  end if;
+  begin perform public.com_resolver_duelos(f - 1); exception when query_canceled then null; when others then null; end;   -- duelos de días anteriores
+  if clock_timestamp() - statement_timestamp() < interval '4 seconds' then
+    begin perform public.mis_revisar(p_emp, f, false); exception when query_canceled then null; when others then null; end;
+  end if;
+  if clock_timestamp() - statement_timestamp() < interval '4 seconds' then
+    begin perform public.mis_top_revisar(f); exception when query_canceled then null; when others then null; end;
+  end if;
+  if clock_timestamp() - statement_timestamp() < interval '4 seconds' then
+    begin perform public.mis_estrellas_guardar(array[p_emp]); exception when query_canceled then null; when others then null; end;   -- el nivel que se le muestra queda (P6)
+  end if;
   -- Sus logros (logros.sql): se miden como mucho cada 2 minutos y van los nuevos que su tablet todavía no anunció. Si
   -- logros.sql no está instalado o algo falla, la tablet sigue igual, sin la sección
-  begin lg := public.log_tablet(p_emp); exception when others then lg := null; end;
+  if clock_timestamp() - statement_timestamp() < interval '5 seconds' then
+    begin lg := public.log_tablet(p_emp); exception when query_canceled then lg := null; when others then lg := null; end;
+  end if;
   -- Los drops (drops.sql): las cartas nuevas que su tablet todavía no anunció y los legendarios de hoy. Si drops.sql no
   -- está instalado o algo falla, la tablet sigue igual
   begin dr := public.drp_tablet(p_emp); exception when others then dr := null; end;
