@@ -107,6 +107,9 @@ alter table public.pos_orders add column if not exists premio       boolean not 
 alter table public.pos_orders add column if not exists sin_datos    text not null default '';
 -- Mesa que alguien de Caja le pasó a una maid (Edgar, 12/12): sigue contando en sus ventas, pero no da botín ni misiones
 alter table public.pos_orders add column if not exists sin_juego    boolean not null default false;
+-- Recargo de PayPal (Edgar 14/12, «recargo como venta»): el cliente que paga por PayPal manda 5 % más. Lo que llegó de más queda en la
+-- cuenta como recargo: suma a lo vendido y al total, sin servicio ni descuento, y no es un plato (el juego y las misiones no lo cuentan).
+alter table public.pos_orders add column if not exists recargo      numeric(14,2) not null default 0;
 update public.pos_orders set channel = 'yummy' where kind = 'delivery' and channel = 'propio' and label ilike '%yummy%';
 create unique index if not exists pos_orders_one_open_per_table on public.pos_orders (table_id)
   where status = 'abierta' and table_id is not null;
@@ -533,12 +536,13 @@ create or replace function public.pos_totals(p_order bigint)
 returns table (subtotal numeric, discount numeric, service numeric, delivery numeric, total numeric, paid numeric)
 language sql stable security definer set search_path = public as $$
   with s as (
-    select coalesce(sum(i.qty * i.unit_price) filter (where i.status <> 'anulado'), 0) as sub, o.discount, o.service_pct, o.delivery_fee
+    select coalesce(sum(i.qty * i.unit_price) filter (where i.status <> 'anulado'), 0) as sub, o.discount, o.service_pct, o.delivery_fee, o.recargo
     from public.pos_orders o left join public.pos_items i on i.order_id = o.id
     where o.id = p_order group by o.id
-  ), b as (select sub, least(discount, sub) as disc, service_pct, delivery_fee from s)
-  select round(sub, 2), round(disc, 2), round((sub - disc) * service_pct / 100, 2), round(delivery_fee, 2),
-         round(sub - disc, 2) + round((sub - disc) * service_pct / 100, 2) + round(delivery_fee, 2),
+  ), b as (select sub, least(discount, sub) as disc, service_pct, delivery_fee, coalesce(recargo, 0) as rec from s)
+  -- El recargo de PayPal (Edgar 14/12) es venta: va en el subtotal y en el total, pero no lleva servicio ni descuento
+  select round(sub, 2) + round(rec, 2), round(disc, 2), round((sub - disc) * service_pct / 100, 2), round(delivery_fee, 2),
+         round(sub - disc, 2) + round((sub - disc) * service_pct / 100, 2) + round(delivery_fee, 2) + round(rec, 2),
          coalesce((select sum(amount_ref) from public.pos_payments where order_id = p_order and not is_tip), 0) from b
 $$;
 
@@ -580,7 +584,7 @@ begin
     group by g.p order by case when g.p = 0 then 99 else g.p end
   loop
     person := r.p; subtotal := round(r.sub, 2);
-    discount := case when t.subtotal > 0 then round(t.discount * r.sub / t.subtotal, 2) else 0 end;
+    discount := case when t.subtotal - o.recargo > 0 then round(t.discount * r.sub / (t.subtotal - o.recargo), 2) else 0 end;  -- sin el recargo de PayPal
     service := round((subtotal - discount) * o.service_pct / 100, 2);
     delivery := case when r.p > 0 then round(t.delivery / n, 2) else 0 end;
     total := subtotal - discount + service + delivery;
@@ -1433,6 +1437,7 @@ language sql stable security definer set search_path = public as $$
        E'=\n', '' order by case when sp.person = 0 then 99 else sp.person end)
      from public.pos_split(p_order) sp)
     end ||
+    case when o.recargo > 0 then public.pos_line('Recargo PayPal', public.pos_money(o.recargo)) || E'\n' else '' end ||
     public.pos_line('Subtotal', 'Ref ' || public.pos_money(t.subtotal)) || E'\n' ||
     case when t.discount > 0 then public.pos_line('Descuento', '-Ref ' || public.pos_money(t.discount)) || E'\n' else '' end ||
     case when t.service > 0 then public.pos_line('Servicio ' || trim_scale(o.service_pct)::text || '%', 'Ref ' || public.pos_money(t.service)) || E'\n' else '' end ||
@@ -1684,7 +1689,9 @@ begin
         raise exception 'Ese pago de % llegó en % y solo se aceptan dólares (USD, USDT o USDC)', src,
           coalesce(nullif(trim(inc.currency), ''), 'una moneda desconocida');
       end if;
-      if abs(inc.amount - round(p.amount, 2)) > 0.01 then
+      -- PayPal con el recargo del cliente (Edgar 14/12): puede haber llegado hasta 6 % más. El cobro queda por la cuenta y, ya
+      -- cobrada, lo de más pasa a ser su recargo (pos_recargos_paypal, al final de este cobro)
+      if abs(inc.amount - round(p.amount, 2)) > 0.01 and not (p.method = 'paypal' and public.pos_paypal_recargo_ok(p.amount, inc.amount)) then
         raise exception 'Ese pago de % es de % y aquí dice %: tiene que ser el mismo monto que llegó', src,
           public.pos_money(inc.amount), public.pos_money(p.amount);
       end if;
@@ -1774,6 +1781,8 @@ begin
                 else public.pos_give_change(p_order, over, coalesce(p_change_currency, 'REF'), rt, p_emp, sess, who) end;
   end if;
   update public.pos_orders set status = 'cobrada', closed_by = p_emp, closed_at = p_at, session_id = sess, rate = rt where id = p_order;
+  -- Un PayPal elegido que llegó con el recargo del cliente (Edgar 14/12): con la cuenta ya cobrada, el recargo queda en ella y sale en el recibo
+  perform public.pos_recargos_paypal(p_order);
   if p_offline then update public.pos_payments set created_at = p_at where order_id = p_order and created_at = now();
   else
   -- Recibo: el shiba arriba (como la precuenta) y el QR de opinión abajo; la comanda de cocina no lleva el shiba
@@ -3036,6 +3045,36 @@ language sql immutable set search_path = public as $$
      and (position(lower(trim(p_ref)) in lower(p_tx)) > 0 or position(lower(p_tx) in lower(trim(p_ref))) > 0)
 $$;
 revoke execute on function public.pos_ref_coincide(text, text) from anon, public, authenticated;
+-- ¿Lo que llegó por PayPal es el cobro más el recargo del cliente? (Edgar 14/12: paga 5 % más; se acepta hasta 6 % y 5 céntimos
+-- de redondeo). Lo exacto no es recargo.
+create or replace function public.pos_paypal_recargo_ok(p_cobro numeric, p_llego numeric) returns boolean
+language sql immutable set search_path = public as $$
+  select coalesce(p_cobro, 0) > 0 and coalesce(p_llego, 0) > round(p_cobro, 2) + 0.009 and p_llego <= round(p_cobro * 1.06, 2) + 0.05
+$$;
+revoke execute on function public.pos_paypal_recargo_ok(numeric, numeric) from anon, public, authenticated;
+
+-- Recargo de PayPal (Edgar 14/12, «recargo como venta»): cuando la cuenta ya está cobrada, lo que llegó de más queda en ella como
+-- recargo y el cobro pasa a ser lo que de verdad llegó (así cuadra con la cuenta de PayPal y con el cierre). p_order: solo esa cuenta.
+create or replace function public.pos_recargos_paypal(p_order bigint default null) returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; rec numeric;
+begin
+  for r in select y.id, y.order_id, y.amount, x.amount as llego from public.pos_payments y
+           join public.pos_incoming x on x.id = y.incoming_id join public.pos_orders o on o.id = y.order_id
+           where y.method = 'paypal' and y.amount > 0 and not y.is_tip and o.status = 'cobrada' and (p_order is null or y.order_id = p_order)
+             and y.created_at > now() - interval '4 days' and public.pos_paypal_recargo_ok(y.amount, x.amount)
+           order by y.id for update of y skip locked loop
+    rec := round(r.llego - r.amount, 2);
+    update public.pos_orders set recargo = recargo + rec where id = r.order_id;
+    update public.pos_payments set amount = r.llego, amount_ref = r.llego where id = r.id;
+    insert into public.pos_log (action, order_id, detail)
+    values ('recargo_paypal', r.order_id, jsonb_build_object('pago', r.id, 'cobrado', r.amount, 'llego', r.llego, 'recargo', rec));
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.pos_recargos_paypal(bigint) from anon, public, authenticated;
+
 create or replace function public.pos_match_incoming() returns int
 language plpgsql security definer set search_path = public as $$
 declare p record; i record; n int := 0; paso int;
@@ -3047,7 +3086,9 @@ begin
                and created_at > now() - interval '4 days' and (paso = 2 or length(trim(reference)) >= 4)
              order by created_at loop
       select x.* into i from public.pos_incoming x
-      where x.source = p.method and x.payment_id is null and not x.ignored and abs(x.amount - p.amount) < 0.01
+      where x.source = p.method and x.payment_id is null and not x.ignored
+        -- el mismo monto o, en PayPal, el monto más el recargo del cliente (Edgar 14/12)
+        and (abs(x.amount - p.amount) < 0.01 or (p.method = 'paypal' and public.pos_paypal_recargo_ok(p.amount, x.amount)))
         and upper(trim(x.currency)) in ('USD', 'USDT', 'USDC')   -- solo dólares (revisión del 25/11: 55 DOGE comprobaba «Binance 55»)
         and x.received_at between p.created_at - interval '12 hours' and p.created_at + interval '6 hours'
         and (paso = 2 or public.pos_ref_coincide(p.reference, x.tx_id))
@@ -3057,7 +3098,7 @@ begin
               where q.id <> p.id and q.method = p.method and q.amount > 0 and q.incoming_id is null
                 and (q.verified_at is null or q.verified_how like 'manual%') and q.created_at > now() - interval '4 days'
                 and public.pos_ref_coincide(q.reference, x.tx_id)))
-      order by public.pos_ref_coincide(p.reference, x.tx_id) desc, abs(extract(epoch from x.received_at - p.created_at))
+      order by public.pos_ref_coincide(p.reference, x.tx_id) desc, abs(x.amount - p.amount) < 0.01 desc, abs(extract(epoch from x.received_at - p.created_at))
       limit 1;
       if i.id is not null then
         update public.pos_incoming set payment_id = p.id where id = i.id;
@@ -3067,6 +3108,7 @@ begin
       end if;
     end loop;
   end loop;
+  perform public.pos_recargos_paypal();  -- lo que llegó con recargo a una cuenta ya cobrada
   return n;
 end $$;
 

@@ -298,7 +298,11 @@ $("incBody").addEventListener("click", function (e) {
     return;
   }
   var b = e.target.closest("[data-k]"); if (!b || incFor === null) return; var x = incRows[Number(b.dataset.k)], p = pays[incFor];
-  p.incoming_id = x.id; p.reference = x.tx_id; p.amount = num(x.amount).toFixed(2); p.verified = { payer: x.payer, amount: num(x.amount), currency: x.currency };
+  // PayPal con el recargo del cliente (Edgar 14/12): si llegó hasta 6 % más que lo que se cobra, el cobro queda por la cuenta y, ya
+  // cobrada, lo de más se anota solo como «Recargo PayPal» (lo mismo que acepta la base: pos_paypal_recargo_ok)
+  var llego = num(x.amount), cobro = num(p.amount), rec = p.method === "paypal" && cobro > 0 && llego > cobro + 0.009 && llego <= Math.round(cobro * 106) / 100 + 0.05;
+  p.incoming_id = x.id; p.reference = x.tx_id; if (!rec) p.amount = llego.toFixed(2);
+  p.verified = { payer: x.payer, amount: llego, currency: x.currency, cobro: rec ? cobro : null };
   $("incDlg").close(); drawPays();
 });
 $("incClose").addEventListener("click", function () { $("incDlg").close(); });
@@ -329,7 +333,7 @@ $("payOk").addEventListener("click", function () { doPay(false); });
 function doPay(partial) {
   if (paying) return; paying = true; $("payOk").disabled = true; $("payErr").textContent = ""; $("payErr").style.color = "var(--danger)";
   // device_id: la base toma el nombre del equipo de su registro (el aviso de cobro fuera de caja no depende del nombre escrito)
-  var list = pays.map(function (p) { return { method: p.method, amount: p.incoming_id && p.verified ? num(p.verified.amount) : num(p.amount), reference: p.reference, person: payPerson || null, incoming_id: p.incoming_id || null, device: devName() || "Sin nombre", device_id: devId(), tip: !!p.tip, tab_employee_id: p.tab_employee_id || null }; }).filter(function (p) { return p.amount > 0; });
+  var list = pays.map(function (p) { return { method: p.method, amount: p.incoming_id && p.verified ? num(p.verified.cobro != null ? p.verified.cobro : p.verified.amount) : num(p.amount), reference: p.reference, person: payPerson || null, incoming_id: p.incoming_id || null, device: devName() || "Sin nombre", device_id: devId(), tip: !!p.tip, tab_employee_id: p.tab_employee_id || null }; }).filter(function (p) { return p.amount > 0; });
   // Al cobrarle a una persona, el resto de la mesa sigue abierto (abono), salvo que sea lo último que falta.
   if (!(typeof SR !== "undefined" && SR.on) && !clienteListo(cur.data) && !sinDatos && list.some(function (p) { return !p.tip && p.method !== "cuenta" && p.method !== "yummy"; })) {
     $("payErr").textContent = "Faltan los datos del cliente: sin ellos solo se puede cobrar con Yummy o cargar a la cuenta de un empleado."; paying = false; updatePaySums(); return;

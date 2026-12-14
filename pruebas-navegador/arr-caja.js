@@ -147,6 +147,27 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       ok(pago && pago.every((x) => x.d === miId), "cada cobro lleva el id del equipo (la base toma su nombre del registro, no del que escribe la tablet)");
     });
 
+    // ---------------------------------------------------------------- PayPal con el recargo del cliente (Edgar 14/12)
+    // El cliente manda 5 % más por PayPal: al elegir ese pago, el cobro queda por lo que vale la cuenta (la base anota lo de más
+    // como «Recargo PayPal» al cerrarla) y no por lo que llegó, que daría un vuelto que nadie entrega.
+    await paso("PayPal con recargo", async () => {
+      await mesa(9, 2, true);
+      await p.click("#pay"); await p.waitForSelector("#payDlg[open]");
+      await p.click('#payMethods [data-m="paypal"]'); await p.waitForTimeout(150);
+      const linea = p.locator("#payLines .pay").first(), amt = linea.locator(".amt");
+      const cuenta = Number(await amt.inputValue()), llego = Math.round(cuenta * 105) / 100;
+      await S((x) => { window.__PP = [{ id: 31, tx_id: "PP5RECARGO000001", amount: x, currency: "USD", payer: "Cliente PayPal", note: "", received_at: new Date().toISOString() }]; }, llego);
+      await p.click("#payLines [data-ver]"); await p.waitForSelector("#incBody [data-k]"); await p.click('#incBody [data-k="0"]'); await p.waitForTimeout(150);
+      ok(cuenta > 0 && Number(await amt.inputValue()) === cuenta && await amt.evaluate((i) => i.readOnly),
+        "PayPal con 5 % de más: el cobro queda por la cuenta (" + cuenta + "), no por lo que llegó (" + llego + ")");
+      ok(/✓/.test(await linea.locator(".vbtn.ver").innerText()) && !(await vis("#payLines [data-after] .vuelto")), "queda comprobado y sin vuelto");
+      await p.click("#payOk"); await p.waitForTimeout(500);
+      const pago = await S(() => window.__lastPay && window.__lastPay.payments.map((x) => ({ m: x.method, a: x.amount, i: x.incoming_id })));
+      ok(pago && pago.length === 1 && pago[0].m === "paypal" && pago[0].a === cuenta && pago[0].i === 31,
+        "se cobra por la cuenta con el pago de PayPal elegido (la base anota el recargo)");
+      await S(() => { window.__PP = null; });
+    });
+
     // ---------------------------------------------------------------- u7: cuenta dividida, el cobro de una persona da error
     await paso("u7", async () => {
       await mesa(7, 2, true);
