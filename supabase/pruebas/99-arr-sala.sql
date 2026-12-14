@@ -79,9 +79,13 @@ reset role;
 select prueba.ok(:n4 = 1, 'sin número de envío (tablets viejas) se anota como siempre');
 
 -- ---------------------------------------------------------------- m5: lo subido tras un corte llega listo y servido
+-- (hace 40 minutos, o 3 si eso cae en el turno de ayer: entre las 6:00 y las 6:40 de Caracas tomaba el número de otro día y se
+-- confundía con un pedido de hoy en «Preparando»)
+select case when public.pos_dia_turno(now() - interval '40 minutes') = public.pos_dia_turno(now()) then now() - interval '40 minutes'
+            else now() - interval '3 minutes' end as corte_at \gset
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false);
-select (public.pos_offline_sync(jsonb_build_object('uuid', 'srArrCocina01', 'at', now() - interval '40 minutes', 'device', 'Tablet', 'emp', :mesera, 'pin', '2222',
+select (public.pos_offline_sync(jsonb_build_object('uuid', 'srArrCocina01', 'at', :'corte_at'::timestamptz, 'device', 'Tablet', 'emp', :mesera, 'pin', '2222',
   'order', jsonb_build_object('tmp', 'sr-880001', 'kind', 'llevar', 'label', 'Luis'),
   'items', jsonb_build_array(jsonb_build_object('dish_id', :gy, 'name', 'Gyozas', 'qty', 1)))) ->> 'order_id')::bigint as oc \gset
 reset role;
