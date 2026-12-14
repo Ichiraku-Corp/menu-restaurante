@@ -64,12 +64,12 @@ select prueba.ok((select count(*) from public.com_catalogo) = 84 and (select cou
 set role authenticated;
 select public.mis_estado(:mei, '8101') as e0 \gset
 reset role;
-select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'comodines' -> 'catalogo') = 65
+select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'comodines' -> 'catalogo') = 76
   and not exists (select 1 from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where (k ->> 'id')::int in (16, 18))
-  and (select count(*) from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where k ->> 'bloqueo' is null) = 49
+  and (select count(*) from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where k ->> 'bloqueo' is null) = 60
   and (select k ->> 'bloqueo' from jsonb_array_elements(:'e0'::jsonb -> 'comodines' -> 'catalogo') k where (k ->> 'id')::int = 1) = 'nivel'
   and (:'e0'::jsonb -> 'mejoras' ->> 'ventana')::int = 2 and (:'e0'::jsonb -> 'mejoras' ->> 'premium')::int = 2,
-  'sin estrellas ve 65 (sin el Monedero de fichas ni el Pase de arcade: una sola moneda, 6/12): 49 abiertos desde el inicio (2 de drops, 9 de botín y los 15 + 14 de la Parte 9) y los demás con candado de nivel; y en qué nivel abre cada mejora');
+  'sin estrellas ve 76 (sin el Monedero de fichas ni el Pase de arcade: una sola moneda, 6/12): 60 abiertos desde el inicio (2 de drops, 9 de botín y los 15 + 14 + 11 de la Parte 9) y los demás con candado de nivel; y en qué nivel abre cada mejora');
 select prueba.falla(format('select public.com_comprar(%s, %L, 1)', :mei, '8101'), 'se abre con el nivel 3', 'la Diadema no se compra sin el nivel 3 de estrellas');
 select prueba.falla(format('select public.com_comprar(%s, %L, 14)', :mei, '8101'), 'no está en la máquina', 'el Paraguas (rechazado) no se vende');
 
@@ -394,8 +394,8 @@ select prueba.ok((select bool_and((select count(*) filter (where public.com_de_b
                                         and count(*) filter (where k.nivel >= 1 and not public.com_de_botin(k.efecto)) = 1
                                     from unnest(public.com_sorteo(:rin, :'hoy'::date + d, 0)) x join public.com_catalogo k on k.id = x))
                   from generate_series(0, 29) d)
-  and (select count(distinct x) from generate_series(0, 364) d, unnest(public.com_sorteo(:rin, '2026-12-14'::date + d, 0)) x) = 65,
-  'cada día 1 de botín, 1 base (nivel 0) y 1 de nivel 1 o más (Edgar, 10/12); en un año (desde el 14/12/2026) salen los 65 (sin el Monedero ni el Pase de arcade, con los 4 de drops, los 9 de botín y los 29 de la Parte 9, que por rareza salen menos)');
+  and (select count(distinct x) from generate_series(0, 364) d, unnest(public.com_sorteo(:rin, '2026-12-14'::date + d, 0)) x) = 76,
+  'cada día 1 de botín, 1 base (nivel 0) y 1 de nivel 1 o más (Edgar, 10/12); en un año (desde el 14/12/2026) salen los 76 (sin el Monedero ni el Pase de arcade, con los 4 de drops, los 9 de botín y los 40 de la Parte 9, que por rareza salen menos)');
 set role authenticated;
 select public.mis_estado(:rin, '8106') as es \gset
 reset role;
