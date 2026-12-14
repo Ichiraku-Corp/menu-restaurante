@@ -106,11 +106,11 @@ update public.pos_sessions set status = 'cerrada', closed_by = :luz, closed_at =
 set local session_replication_role = origin;
 insert into public.mis_pendientes (employee_id, fecha) values (:mei, :'ult'), (:nami, :'ult');
 select public.mis_top_revisar(:'d1');
-select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',' order by puesto) from public.mis_top_premios where mes = :'pm') = 'Mei:1:10,Nami:2:6'
+select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',' order by puesto) from public.mis_top_premios where mes = :'pm') = 'Mei:1:20,Nami:2:6'
   and exists (select 1 from public.mis_logros where employee_id = :mei and fecha = :'ult' and nivel = 3)
   and not exists (select 1 from public.mis_pendientes where fecha = :'ult')
   and (select (value ->> 'mes')::date from public.pos_kv where key = 'top_maid') = :'pm',
-  's2: con la caja cerrada, primero revisa las misiones pendientes del último día (Mei pasa a 12) y después reparte: Mei +10, Nami +6');
+  's2: con la caja cerrada, primero revisa las misiones pendientes del último día (Mei pasa a 12) y después reparte: Mei +20 (Edgar, 14/12), Nami +6');
 insert into public.pos_sessions (opened_by) values (:luz);   -- la caja de hoy, para lo que sigue
 
 -- ---------------------------------------------------------------- s5) Control de consola (auditoría R2)

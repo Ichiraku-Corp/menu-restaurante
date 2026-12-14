@@ -238,9 +238,9 @@ update public.pos_sessions set status = 'cerrada', closed_by = :kai, closed_at =
 set local session_replication_role = origin;
 select public.mis_top_revisar(:'d7');
 select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',' order by puesto, nombre) from public.mis_top_premios where mes = :'m7')
-                 = 'Mei:1:10,Luz:2:6,Nami:2:6,Sol:3:3'
+                 = 'Mei:1:20,Luz:2:6,Nami:2:6,Sol:3:3'
   and (select sum(delta) from public.mis_puntos where motivo = 'top_maid' and employee_id = :sol) = 3,
-  'E7: el reparto da +10 a la 1.ª, +6 a cada una de las empatadas en el 2.º y +3 a la siguiente (antes la 3.ª no cobraba)');
+  'E7: el reparto da +20 a la 1.ª (Edgar, 14/12), +6 a cada una de las empatadas en el 2.º y +3 a la siguiente (antes la 3.ª no cobraba)');
 insert into public.pos_sessions (opened_by) values (:kai);   -- la caja de hoy, para lo que sigue
 
 -- ---------------------------------------------------------------- E9) Las misiones de cobrar de la cajera

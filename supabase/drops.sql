@@ -1839,6 +1839,10 @@ end $$;
 -- hay, queda en la mochila igual (usa un espacio de más). No cuesta tokens ni cuenta como compra.
 create or replace function public.drp_pack_potenciador(p_emp bigint, p_pack bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
+begin return public.drp_potenciador_azar(p_emp, jsonb_build_object('pack', p_pack)); end $$;
+-- (14/12) el sorteo del potenciador, para el pack y para el premio del Top maid: p_datos dice de dónde salió
+create or replace function public.drp_potenciador_azar(p_emp bigint, p_datos jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
 declare z numeric := random() * 100; t text; k public.com_catalogo; cid bigint; v_fuera boolean;
 begin
   t := case when z < 5 then 'leg' when z < 25 then 'raro' else 'comun' end;
@@ -1852,7 +1856,7 @@ begin
   if k.id is null then return null; end if;
   v_fuera := not (coalesce(public.com_mochila(p_emp) = 'llena', false) and public.com_ocupados(p_emp, public.mis_hoy()) < public.com_espacios_de(p_emp));
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, fuera, datos)
-  values (p_emp, k.id, k.efecto, 0, public.mis_hoy(), public.com_sin_fin(), v_fuera, jsonb_build_object('pack', p_pack)) returning id into cid;
+  values (p_emp, k.id, k.efecto, 0, public.mis_hoy(), public.com_sin_fin(), v_fuera, coalesce(p_datos, '{}'::jsonb)) returning id into cid;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'rareza', k.rareza, 'fuera', v_fuera);
 end $$;
 
@@ -2239,10 +2243,11 @@ end $$;
 -- tirada con la tabla «más tokens»; la roja, una tirada en una rueda de 12 casillas con 5 de Shibu (nada).
 alter table public.drp_items drop constraint if exists drp_items_tipo_check;
 alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha', 'vale'));
--- (Parte 9, tanda C: «objeto», las cartas que dan la Máquina de jugo y la Moneda antimateria)
+-- (Parte 9, tanda C: «objeto», las cartas que dan la Máquina de jugo y la Moneda antimateria; 14/12: «premio», el pack del
+-- Top maid del mes, que entra aunque la mochila esté llena)
 alter table public.drp_cartas drop constraint if exists drp_cartas_origen_check;
 alter table public.drp_cartas add constraint drp_cartas_origen_check
-  check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha', 'objeto'));
+  check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha', 'objeto', 'premio'));
 insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
   ('ficha-roja', 'ficha', 'Ficha roja', 'poco', 3, 'ficha-roja', 410),
   ('ficha-negra', 'ficha', 'Ficha negra', 'poco', 3, 'ficha-negra', 411),
@@ -2457,8 +2462,34 @@ end $$;
 
 -- ---------------------------------------------------------------- Permisos
 -- Las internas no se llaman desde afuera; las de la tablet y Gestión, solo con sesión (adentro verifican el PIN o Gestión)
+-- ---------------------------------------------------------------- El premio del Top maid del mes (Edgar, 14/12)
+-- «Quedar en top maid del mes da 20 tokens + 1 item aleatorio + 1 pack aleatorio» (los 20 tokens los da mis_top_revisar). Por
+-- rareza, como en los packs: el potenciador sale de los que van en packs (común o poco común 75 %, raro 20 %, legendario 5 %) y
+-- el pack es Tokio, Edo, Dessert o Chef 75 % (uno de los 4), Special 20 % e Idol 5 %. Los dos van a su mochila y nunca se pierden:
+-- el potenciador, si la mochila está llena, en un espacio de potenciador libre (o en la mochila igual); el pack entra aunque no
+-- quepa. No cuestan tokens ni cuentan como compra. Solo con los drops prendidos (si no, la 1.ª se lleva sus tokens).
+create or replace function public.drp_pack_azar() returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare z numeric := random() * 100; r text; p text;
+begin
+  r := case when z < 5 then 'leg' when z < 25 then 'raro' else 'poco' end;
+  select i.id into p from public.drp_items i where i.tipo = 'pack' and i.activo and i.rareza = r order by random() limit 1;
+  if p is null then select i.id into p from public.drp_items i where i.tipo = 'pack' and i.activo order by random() limit 1; end if;
+  return p;
+end $$;
+create or replace function public.drp_premio_top(p_emp bigint, p_top bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare dat jsonb := jsonb_build_object('top_maid', p_top); pot jsonb; pk text; car jsonb;
+begin
+  if not coalesce((public.drp_ajustes() ->> 'activo')::boolean, false) then return null; end if;
+  pot := public.drp_potenciador_azar(p_emp, dat);
+  pk := public.drp_pack_azar();
+  if pk is not null then car := public.drp_dar(p_emp, pk, '', 'premio', null, dat); end if;
+  return jsonb_strip_nulls(jsonb_build_object('potenciador', pot, 'pack', car));
+end $$;
+
 revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint), public.drp_completa(bigint), public.drp_zona_orden(bigint),
-  public.drp_bolso(bigint, date),
+  public.drp_bolso(bigint, date), public.drp_potenciador_azar(bigint, jsonb), public.drp_pack_azar(), public.drp_premio_top(bigint, bigint),
   public.drp_ingrediente(bigint, text, text, boolean), public.drp_acabado(), public.drp_pagina(bigint), public.drp_pack(text),
   public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
   public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
