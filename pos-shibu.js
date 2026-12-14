@@ -26,6 +26,7 @@ var MIS_PLATA = ["ventas", "promedio", "primera", "vs_ayer", "vs_semana", "top_v
 var SHIBU_REVISA_MS = 120000, SHIBU_FRESCO_MS = 60000;
 function shibuVuelta() {
   if (!U || (typeof document !== "undefined" && document.hidden)) return;
+  if (typeof basePausa === "function" && basePausa()) return;   // la base está caída o saturada: espera (pos-base.js)
   if (MIS_PIDE.okQuien === U.id && Date.now() - MIS_PIDE.ok < SHIBU_FRESCO_MS) return;
   shibuPoll(false);
 }

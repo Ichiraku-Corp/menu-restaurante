@@ -138,7 +138,7 @@ function attClose() {
   });
 }
 var attFalla = null;   // {id, por}: mesa en la que no se pudo guardar lo anotado al cerrársela
-setInterval(attBeat, 8000);
+setInterval(function () { if (!basePausa()) attBeat(); }, 8000);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) attBeat(); });
 
 // ---------------------------------------------------------------- Pedido
@@ -180,7 +180,7 @@ function loadOrder() {
     cur.data = d; drawTicket();
   }).catch(function (e) { if (cur.order === id) fail(e); });
 }
-setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen() && !pideEnCamino(ORD_PIDE)) loadOrder(); }, 6000);
+setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen() && !pideEnCamino(ORD_PIDE) && !basePausa()) loadOrder(); }, 6000);
 $("back").addEventListener("click", function () {
   var b = this;
   // Con platos anotados sin enviar: quedan guardados en la mesa como «sin enviar», como al «Salir» (auditoría 30/11, S2;

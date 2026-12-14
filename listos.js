@@ -7,7 +7,15 @@
   var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
   var POLL_MS = 4000, NEW_MS = 60000, skew = 0, timer = null, soundOn = false, audio = null, seen = null, nuevos = {};
   var seq = 0, applied = 0;   // una respuesta lenta y vieja no pisa a una más nueva (ni vuelve a sonar)
-  function q(p) { return p.then(function (r) { if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+  function q(p) { return p.then(function (r) { pausaVer(r); if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+  // La base caída o saturada (500 o más, o no contestó a tiempo): se vuelve a preguntar a los 5 s, 10, 20, 40 y hasta 60 s;
+  // la primera respuesta buena lo deja como antes (Sentry, 13/12: preguntar cada pocos segundos la llenaba más)
+  var pausa = { hasta: 0, paso: 0 };
+  function pausaVer(r) {
+    var st = Number(r && r.status) || 0, c = String((r && r.error && r.error.code) || "");
+    if (r && r.error && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c))) { pausa.paso = Math.min(60000, pausa.paso ? pausa.paso * 2 : 5000); pausa.hasta = Date.now() + pausa.paso; }
+    else if (st > 0) { pausa.paso = 0; pausa.hasta = 0; }
+  }
   // La base respondió con un error suyo (500 o más): se avisa a Sentry una vez cada 10 min, solo con el número y el código
   var baseVisto = {};
   function baseSentry(r) {
@@ -21,7 +29,7 @@
   // ---------------------------------------------------------------- Entrar (cuenta de sala, una sola vez)
   sb.auth.onAuthStateChange(function (_e, session) {
     $("login").classList.toggle("hidden", !!session); $("app").classList.toggle("hidden", !session);
-    if (session && !timer) { load(); timer = setInterval(load, POLL_MS); setInterval(tick, 1000); tick(); awake(); }
+    if (session && !timer) { load(); timer = setInterval(function () { if (Date.now() >= pausa.hasta) load(); }, POLL_MS); setInterval(tick, 1000); tick(); awake(); }
   });
   $("login").addEventListener("submit", function (e) {
     e.preventDefault(); $("loginErr").textContent = "";

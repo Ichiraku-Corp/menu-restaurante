@@ -55,7 +55,9 @@ function topModal() { for (var i = MODALS.length - 1; i >= 0; i--) if (MODALS[i]
 // Avisos importantes: quedan fijos arriba hasta tocar «Entendido» (los errores ya no desaparecen solos).
 // Con una ventana abierta (cobro, caja…) el aviso sale arriba dentro de ella: por fuera quedaría detrás
 // y no se podría tocar. Si esa ventana se cierra sin tocar «Entendido», el aviso sigue a la vista.
-function notice(msg, kind) {
+// «info»: el aviso solo repite algo que ya está a la vista (un letrero o el indicador de conexión que se tocó para leerlo):
+// no es una falla y no va a Sentry (revisión de Sentry del 14/12)
+function notice(msg, kind, info) {
   var n = $("notice");
   if (!n) {
     n = document.createElement("div"); n.id = "notice"; n.setAttribute("role", "alert");
@@ -75,7 +77,7 @@ function notice(msg, kind) {
   var h = document.querySelector("header"), hb = h ? h.getBoundingClientRect().bottom : 0;
   n.style.top = dlg ? "" : (hb > 0 ? Math.round(hb) + 8 : 10) + "px";
   n.className = "notice show " + (kind || "err") + (dlg ? " inmodal" : "");
-  if ((kind || "err") === "err" && !repetido) { SON.tocar("error"); avisoSentry(msg); }
+  if ((kind || "err") === "err" && !repetido) { SON.tocar("error"); if (!info) avisoSentry(msg); }
   n.innerHTML = '<span class="nmsg">' + esc(msg) + '</span><button type="button" data-nok>Entendido</button>';
 }
 // La laptop de caja (el equipo «Caja» en una computadora, no la tablet con ese nombre): ahí sobran la sección «Maids» y
@@ -96,10 +98,13 @@ var AVISO_OK = /^(La|El|Los|Las|Lo|No|Ni|Sin|Ya|Esta|Este|Esa|Ese|Eso|Es|Hay|Se|
 // Los avisos que solo piden elegir algo o dicen que no se puede (tamaño, sabor, mesa ocupada, espacios llenos) no son fallas:
 // no van a Sentry (revisión del 14/12: eran un tercio de los avisos y tapaban los de verdad)
 var AVISO_NO_FALLA = /^(Elige (el|la|una|un) |Esa mesa está ocupada|Tus? (mochila|espacios de potenciador)|Los espacios de potenciador)/;
+// Tampoco (14/12, segunda vuelta): que otra persona entró a la mesa y se guardó lo anotado (así funciona la atención), la base
+// caída o saturada (de eso avisa baseSentry, una vez cada 10 min) y la tablet sin wifi (no es una falla del sistema)
+var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed/i;
 function avisoSentry(msg) {
   try {
     if (!window.Sentry || !window.Sentry.captureMessage) return;
-    if (AVISO_NO_FALLA.test(String(msg == null ? "" : msg))) return;
+    if (AVISO_NO_FALLA.test(String(msg == null ? "" : msg)) || AVISO_NO_FALLA_2.test(String(msg == null ? "" : msg))) return;
     var t = String(msg == null ? "" : msg).replace(/\d[\d.,]*/g, "#")
       .replace(/[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü]*/g, function (w) { return AVISO_OK.test(w) ? w : "…"; }).slice(0, 160);
     window.Sentry.captureMessage("Aviso en la tablet: " + t, "warning");
@@ -162,7 +167,20 @@ function fail(e) { console.error(e); toast(errMsg(e), true); if (/PIN incorrecto
 
 if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY) { show("noconfig", true); throw new Error("Falta configurar Supabase en config.js"); }
 var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-function q(p) { return p.then(function (r) { if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+function q(p) { return p.then(function (r) { basePausaVer(r); if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+// Si la base está caída o saturada (respondió 500 o más, o no contestó a tiempo), lo que se pregunta solo cada pocos segundos
+// (mesas, pedido abierto, atención, WhatsApp, Mi perfil, carta) espera antes de volver a preguntar: 5 s, 10, 20, 40 y hasta
+// 60 s. La primera respuesta buena lo deja como antes; lo que toca la gente (abrir, enviar, cobrar) sale siempre. Sin wifi no
+// cambia nada (eso lo maneja el modo sin internet). (Sentry, domingo 13/12 a las 19:11: la base se saturó 3 minutos en plena
+// cena y cada tablet seguía preguntando cada 5 s, lo que la llenaba más)
+var BASE_PAUSA = { hasta: 0, paso: 0 };
+function basePausa() { return Date.now() < BASE_PAUSA.hasta; }
+function basePausaVer(r) {
+  var st = Number(r && r.status) || 0, c = String((r && r.error && r.error.code) || "");
+  if (r && r.error && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c))) {
+    BASE_PAUSA.paso = Math.min(60000, BASE_PAUSA.paso ? BASE_PAUSA.paso * 2 : 5000); BASE_PAUSA.hasta = Date.now() + BASE_PAUSA.paso;
+  } else if (st > 0) { BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0; }
+}
 // Cuando la base responde con un error suyo (500 o más: se cayó, tardó demasiado o se está reiniciando) se avisa a Sentry
 // aunque la tablet no muestre nada; una vez cada 10 minutos por tipo de error. Solo va el número y el código, nunca el mensaje
 // (podría traer nombres). La función que falló queda en el rastro del aviso (revisión de Sentry del 14/12).

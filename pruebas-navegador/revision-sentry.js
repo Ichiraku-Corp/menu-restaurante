@@ -3,6 +3,10 @@
 //  · tocar una línea de la cuenta mientras todavía carga no traba la caja (22/11);
 //  · si el pedido se cerró con platos anotados sin enviar, se ofrece pasarlos a otra cuenta del mismo lugar;
 //  · los avisos que solo piden elegir algo no van a Sentry, y los errores de la base (500 o más) sí, una vez.
+// Segunda vuelta (14/12):
+//  · tampoco van los letreros y el indicador de conexión que se tocan para leerlos, que otra persona entró a la mesa (si lo
+//    anotado se guardó), la base caída (ya avisa baseSentry) ni la tablet sin wifi;
+//  · con la base caída o saturada, lo que se pregunta solo espera (5 s, 10, 20… hasta 60 s); sin wifi no cambia nada.
 // Uso: node pruebas-navegador/revision-sentry.js
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http");
@@ -94,6 +98,57 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     ok(s5.length === 2, "solo 2 avisos a Sentry de 8 (" + JSON.stringify(s5) + ")");
     ok(s5[0] === "warning · Aviso en la tablet: No se pudo guardar lo anotado en … #: El pedido ya está cerrado", "el aviso de verdad sí va, sin nombres ni cifras");
     ok(s5[1] === "error · La base respondió con error 503 (PGRST002)", "la base caída va una vez, con el número y el código");
+
+    // 6) Más avisos que no son fallas (segunda vuelta)
+    const s6 = await p.evaluate(() => {
+      const m = []; window.Sentry = { captureMessage: (t, n) => m.push(n + " · " + t) };
+      notice("Sol entró a Tokio 3 y se te cerró la mesa.", "err");
+      notice("Sol entró a Tokio 3 y se te cerró la mesa. Lo que tenías anotado (2 platos) quedó guardado en la mesa como «sin enviar».", "err");
+      notice("La base tardó demasiado en responder. Espera unos segundos y vuelve a intentar.", "err");
+      notice("canceling statement due to statement timeout", "err");
+      notice("Could not query the database for the schema cache. Retrying.", "err");
+      notice("TypeError: Failed to fetch (krjryvtnzgwwhanmbdrn.supabase.co)", "err");
+      notice("TypeError: Load failed", "err");
+      // un letrero de la caja, tocado para leerlo entero
+      const b = document.createElement("div"); b.className = "banner alert"; b.innerHTML = "<b>⚠ Pagos sin confirmar (1):</b> no aparecieron en la plataforma.<ul><li>Tokio 3 · Binance 10,00</li></ul>";
+      document.getElementById("banners").appendChild(b); b.click(); const letrero = document.getElementById("notice").textContent; b.remove();
+      // el indicador de conexión en rojo, tocado para leerlo
+      HEALTH = { net: ["ok", "Internet: conectado."], lap: ["bad", "La laptop de caja no se conecta desde hace 5 min: no salen comandas ni tickets."], prn: ["ok", "Impresora: imprimiendo al día."] };
+      document.getElementById("health").click(); const salud = document.getElementById("notice").textContent;
+      // y uno de verdad: lo anotado no se pudo guardar
+      notice("Sol entró a Tokio 3, pero lo que tenías anotado (2 Ramen) NO se pudo guardar en la mesa: sin permiso. Sigue en tu pantalla: revísalo y envíalo.", "err");
+      return { m, letrero, salud };
+    });
+    ok(/Pagos sin confirmar/.test(s6.letrero) && /laptop de caja no se conecta/.test(s6.salud), "el letrero y el indicador se siguen viendo al tocarlos");
+    ok(s6.m.length === 1 && /se pudo guardar en la mesa: sin permiso/.test(s6.m[0]), "de 10 avisos, a Sentry solo va el de verdad (" + JSON.stringify(s6.m) + ")");
+
+    // 7) La base caída o saturada: las consultas que se repiten solas esperan, cada vez más; la primera respuesta buena lo deja como antes
+    const s7 = await p.evaluate(() => {
+      const caida = () => q(Promise.resolve({ data: null, error: { code: "PGRST002", message: "Could not query the database for the schema cache" }, status: 503 })).catch(() => {});
+      const lenta = () => q(Promise.resolve({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" }, status: 500 })).catch(() => {});
+      const sinWifi = () => q(Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 })).catch(() => {});
+      const bien = () => q(Promise.resolve({ data: 1, error: null, status: 200 }));
+      const r = {};
+      return sinWifi().then(() => { r.sinWifi = basePausa(); return caida(); })
+        .then(() => { r.p1 = BASE_PAUSA.paso; return lenta(); }).then(() => { r.p2 = BASE_PAUSA.paso; return caida(); })
+        .then(() => caida()).then(() => caida()).then(() => caida()).then(() => { r.tope = BASE_PAUSA.paso; r.pausa = basePausa(); return bien(); })
+        .then(() => { r.despues = basePausa(); r.paso = BASE_PAUSA.paso; return r; });
+    });
+    ok(s7.sinWifi === false, "sin wifi no hay pausa (eso lo maneja el modo sin internet)");
+    ok(s7.p1 === 5000 && s7.p2 === 10000 && s7.tope === 60000 && s7.pausa, "con la base caída espera 5 s, 10 s… hasta 60 s (" + [s7.p1, s7.p2, s7.tope].join(", ") + ")");
+    ok(s7.despues === false && s7.paso === 0, "la primera respuesta buena lo deja como antes");
+    // mientras dura la pausa, las mesas no se vuelven a pedir solas; al terminar, sí
+    const cuenta = (ms) => p.evaluate((ms) => new Promise((listo) => {
+      let n = 0; const real = sb.rpc.bind(sb);
+      sb.rpc = function (nom, a) { if (nom === "pos_state") n++; return real(nom, a); };
+      setTimeout(() => { sb.rpc = real; listo(n); }, ms);
+    }), ms);
+    await p.evaluate(() => { BASE_PAUSA.paso = 60000; BASE_PAUSA.hasta = Date.now() + 60000; ST_PIDE.vuela = false; });
+    const enPausa = await cuenta(5600);
+    await p.evaluate(() => { BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0; ST_PIDE.vuela = false; });
+    const sinPausa = await cuenta(5600);
+    ok(enPausa === 0 && sinPausa >= 1, "en pausa no se piden las mesas; sin pausa, cada 5 s (" + enPausa + " y " + sinPausa + ")");
+
     ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
   } finally { await browser.close(); server.close(); }
   if (fallos) { console.log(fallos + " FALLARON"); process.exit(1); }

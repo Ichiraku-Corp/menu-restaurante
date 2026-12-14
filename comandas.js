@@ -18,7 +18,15 @@
     load();
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function q(p) { return p.then(function (r) { if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+  function q(p) { return p.then(function (r) { pausaVer(r); if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+  // La base caída o saturada (500 o más, o no contestó a tiempo): se vuelve a preguntar a los 5 s, 10, 20, 40 y hasta 60 s;
+  // la primera respuesta buena lo deja como antes (Sentry, 13/12: preguntar cada pocos segundos la llenaba más)
+  var pausa = { hasta: 0, paso: 0 };
+  function pausaVer(r) {
+    var st = Number(r && r.status) || 0, c = String((r && r.error && r.error.code) || "");
+    if (r && r.error && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c))) { pausa.paso = Math.min(60000, pausa.paso ? pausa.paso * 2 : 5000); pausa.hasta = Date.now() + pausa.paso; }
+    else if (st > 0) { pausa.paso = 0; pausa.hasta = 0; }
+  }
   // La base respondió con un error suyo (500 o más): se avisa a Sentry una vez cada 10 min, solo con el número y el código
   var baseVisto = {};
   function baseSentry(r) {
@@ -35,7 +43,7 @@
   // ---------------------------------------------------------------- Entrar
   sb.auth.onAuthStateChange(function (_e, session) {
     $("login").classList.toggle("hidden", !!session); $("app").classList.toggle("hidden", !session);
-    if (session && !timer) { load(); timer = setInterval(load, POLL_MS); setInterval(tick, 1000); }
+    if (session && !timer) { load(); timer = setInterval(function () { if (Date.now() >= pausa.hasta) load(); }, POLL_MS); setInterval(tick, 1000); }
   });
   $("login").addEventListener("submit", function (e) {
     e.preventDefault(); $("loginErr").textContent = "";

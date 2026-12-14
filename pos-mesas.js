@@ -7,7 +7,7 @@ function loadMenu() {
     q(sb.from("dishes").select("id,category_id,name,price,variants,options,options_out,available,position,photo_url,attributes").order("position"))
   ]).then(function (r) { MENU.cats = r[0]; MENU.dishes = r[1]; if (!cur.cat && MENU.cats[0]) cur.cat = MENU.cats[0].id; if (cur.order) drawMenu(); }).catch(fail);
 }
-setInterval(function () { if (U) loadMenu(); }, 60000);
+setInterval(function () { if (U && !basePausa()) loadMenu(); }, 60000);
 function variantsOf(d) { return Array.isArray(d.variants) && d.variants.length ? d.variants : null; }
 // Promociones de hoy (se crean en Gestión). La caja muestra el precio con la promo antes de enviar; el que vale es
 // el que pone el servidor al anotar el plato (pos_add), con la misma regla.
@@ -50,7 +50,7 @@ function healthDraw(okNet) {
 }
 $("health").addEventListener("click", function () {
   var bad = Object.keys(HEALTH).filter(function (k) { return HEALTH[k][0] === "bad"; });
-  if (bad.length) notice(bad.map(function (k) { return HEALTH[k][1]; }).join(" "), "err");
+  if (bad.length) notice(bad.map(function (k) { return HEALTH[k][1]; }).join(" "), "err", true);   // lo que ya marca el indicador: no va a Sentry
   else notice(Object.keys(HEALTH).map(function (k) { return HEALTH[k][1]; }).join(" "), "ok");
 });
 // Una sola consulta del estado a la vez: quien pide mientras hay una en camino recibe la siguiente, que sale
@@ -147,7 +147,7 @@ function readyNoteOn(n) {
 function readyNoteOff() { var n = $("readyNote"); if (n) n.classList.remove("show"); document.body.classList.remove("rn-on"); }
 function today() { return new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10); }
 // La vuelta de 5 s no pide si ya hay una consulta en camino (llega en un momento)
-setInterval(function () { if (U && !document.hidden && !pideEnCamino(ST_PIDE)) refreshState().catch(function () {}); }, 5000);
+setInterval(function () { if (U && !document.hidden && !pideEnCamino(ST_PIDE) && !basePausa()) refreshState().catch(function () {}); }, 5000);
 function drawBanners() {
   var h = "";
   // Avisos cortos, en pastillas (d1). «Caja cerrada» solo a quien cobra: la mesera no puede resolverlo
@@ -205,7 +205,7 @@ $("banners").addEventListener("click", function (e) {
   var c = b.cloneNode(true);
   c.querySelectorAll("button").forEach(function (x) { x.remove(); });
   c.querySelectorAll("li").forEach(function (li) { li.textContent = " · " + li.textContent.trim(); });
-  notice(c.textContent.replace(/\s+/g, " ").trim(), b.classList.contains("alert") ? "err" : "ok");
+  notice(c.textContent.replace(/\s+/g, " ").trim(), b.classList.contains("alert") ? "err" : "ok", true);   // el letrero, entero: no va a Sentry
 });
 
 // Meta del día (solo quien cobra): promedio de ese día de la semana en las últimas 8 semanas contra lo cobrado hoy
@@ -215,7 +215,7 @@ function loadMeta() {
   var u = U;
   rpc("pos_meta").then(function (m) { META = m; if (ST && !$("tablesView").classList.contains("hidden")) drawTables(); }).catch(function (e) { pinViejo(e, u); /* sin la meta, la caja sigue igual */ });
 }
-setInterval(function () { if (U && U.charge && !document.hidden) loadMeta(); }, 60000);
+setInterval(function () { if (U && U.charge && !document.hidden && !basePausa()) loadMeta(); }, 60000);
 function metaTile() {
   if (!U || !U.charge || !META || !num(META.meta)) return "";
   var meta = num(META.meta), v = num(META.vendido), p = Math.round(v / meta * 100), r0 = function (n) { return "Ref " + Math.round(n).toLocaleString("es-VE"); };

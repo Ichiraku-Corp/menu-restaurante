@@ -35,15 +35,26 @@ const URL_ = String(cfg.supabase_url).replace(/\/$/, "");
 const WIDTH = cfg.width || 48;
 const POLL_MS = cfg.poll_ms || 2000;
 
-function log(...a) {
-  const line = new Date().toLocaleString("es-VE", { hour12: false }) + "  " + a.join(" ");
+function logLinea(s) {
+  const line = new Date().toLocaleString("es-VE", { hour12: false }) + "  " + s;
   console.log(line);
-  if (/^ERROR/.test(a.join(" "))) sentryReport(a.join(" "), "error");
   try {
     if (fs.existsSync(LOG) && fs.statSync(LOG).size > 2e6) fs.renameSync(LOG, LOG + ".1");
     fs.appendFileSync(LOG, line + "\n");
   } catch (e) { /* sin log en disco */ }
 }
+// Los ERROR van a Sentry, menos los que se arreglan solos (pasajero): esos quedan en puente.log y, si duran, se avisa una sola
+// vez con alerta() (revisión de Sentry del 14/12, segunda vuelta: eran 3 de cada 4 avisos del puente)
+function log(...a) {
+  const s = a.join(" ");
+  logLinea(s);
+  if (/^ERROR/.test(s) && !pasajero(s)) sentryReport(s, "error");
+}
+// Se arregla solo: sin internet, la base que no contestó (500 o más: reiniciándose o saturada; la cola reintenta cada 2 s) o un
+// ticket que la impresora no tomó (se reintenta solo; si la impresora sigue sin imprimir, a los 2 min avisa printerFalla)
+function pasajero(s) { return RED_CAIDA.test(s) || /\b[a-z_]+: 5\d\d\b/.test(s) || /^ERROR #\d+ \(/.test(s); }
+// Una falla que ya lleva rato (la cola sin conexión, una impresora o los pagos sin revisar): va siempre a Sentry (una vez por hora)
+function alerta(s) { logLinea(s); sentryReport(s, "error", true); }
 
 // ---------------------------------------------------------------- Avisos de errores a Sentry (proyecto puente-ichiraku)
 // Sin dependencias: arma el «envelope» de Sentry a mano. Nunca envía claves, correos ni datos de clientes.
@@ -61,14 +72,14 @@ function sentryFrames(stack) {
     return { function: m[1] || "?", filename: mine ? file.split("/").pop() : file, lineno: +m[3], colno: +m[4], in_app: mine };
   }).filter(Boolean).reverse();
 }
-function sentryReport(err, level) {
+function sentryReport(err, level, siempre) {
   try {
     if (cfg.sentry === false || process.env.PUENTE_SIN_SENTRY) return;
     const dsn = /^https:\/\/([^@]+)@([^/]+)\/(\d+)$/.exec(cfg.sentry_dsn || SENTRY_DSN); if (!dsn) return;
     const msg = sentryScrub(err && err.message ? err.message : err);
     // Los primeros 3 minutos después de prender la laptop el internet todavía se está conectando: esos cortes quedan solo en
     // puente.log (revisión del 14/12: la mitad de los «fetch failed» eran de las 11 de la mañana, al prender)
-    if (level !== "fatal" && process.uptime() < SENTRY_GRACIA_S && RED_CAIDA.test(msg)) return;
+    if (!siempre && level !== "fatal" && process.uptime() < SENTRY_GRACIA_S && RED_CAIDA.test(msg)) return;
     // Un mismo error como mucho una vez por hora, y no más de 40 avisos al día
     const key = msg.replace(/\d+/g, "#").slice(0, 160), now = Date.now(), day = new Date().toISOString().slice(0, 10);
     if (day !== sentryDay) { sentryDay = day; sentryCount = 0; }
@@ -535,19 +546,32 @@ const printerDown = new Set();   // impresoras que fallaron en la vuelta anterio
 // Desde cuándo falla cada impresora: a los 2 minutos se avisa una vez cuántos tickets esperan (revisión de Sentry del 14/12:
 // llegaba cada ticket trabado, pero no que la caja llevaba rato sin imprimir)
 const printerDesde = new Map(), PRINTER_AVISO_MS = 120e3;
-function printerFalla(printer, list) {
+function printerFalla(printer, list, err) {
   const now = Date.now(), f = printerDesde.get(printer) || { desde: now, avisado: false };
   printerDesde.set(printer, f);
   if (f.avisado || now - f.desde < PRINTER_AVISO_MS) return;
   f.avisado = true;
   const n = list.filter((j) => j.printer === printer).length, min = Math.round((now - f.desde) / 60e3);
-  log(`ERROR Impresora «${PRINTER_NAME[printer] || printer}» lleva ${min} min sin imprimir (${n} ${n === 1 ? "ticket esperando" : "tickets esperando"})`);
+  alerta(`ERROR Impresora «${PRINTER_NAME[printer] || printer}» lleva ${min} min sin imprimir (${n} ${n === 1 ? "ticket esperando" : "tickets esperando"})` + (err ? `: ${err}` : ""));
+}
+// La cola sin poder hablar con la base (sin internet o la base caída): a los 3 minutos se avisa una vez; al volver, queda en el log
+const COLA_AVISO_MS = 180e3; let colaDesde = 0, colaAvisada = false;
+function colaFalla(msg) {
+  const now = Date.now();
+  if (!colaDesde) colaDesde = now;
+  if (colaAvisada || now - colaDesde < COLA_AVISO_MS) return;
+  colaAvisada = true;
+  alerta(`ERROR La cola de impresión lleva ${Math.round((now - colaDesde) / 60e3)} min sin conectarse con la base (${String(msg || "").slice(0, 160)}): no salen comandas ni tickets hasta que vuelva`);
+}
+function colaBien() {
+  if (colaDesde && colaAvisada) logLinea(`La cola de impresión volvió a conectarse tras ${Math.round((Date.now() - colaDesde) / 60e3)} min`);
+  colaDesde = 0; colaAvisada = false;
 }
 async function tick() {
   if (busy) return; busy = true;
   try {
     let jobs = await rpc("pos_print_next", { p_limit: 10 });
-    lastOnline = Date.now();
+    lastOnline = Date.now(); colaBien();
     // Volvió el internet y hay comandas hechas sin internet sin subir: primero se suben y se vuelve a pedir la cola. Si una ya
     // había llegado con internet (se perdió la respuesta), la base saca de la cola su comanda repetida (auditoría 30/11, S3)
     if ((jobs || []).length && Date.now() - srAntes > 15e3 && srPending().some((x) => x.type !== "pago")) {
@@ -571,7 +595,7 @@ async function tick() {
         down.add(j.printer); printerDown.add(j.printer);
         await rpc("pos_print_done", { p_id: j.id, p_ok: false, p_error: (PRINTER_NAME[j.printer] || j.printer) + ": " + err }).catch(() => {});
         log(`ERROR #${j.id} (${j.printer}): ${err}`);
-        printerFalla(j.printer, list);
+        printerFalla(j.printer, list, err);
         continue;
       }
       printerDown.delete(j.printer);
@@ -584,7 +608,7 @@ async function tick() {
     if (lastErr) { log("Conexión recuperada"); lastErr = ""; sentryVaciar(); }
   } catch (e) {
     if (e.message !== lastErr) log("ERROR (cola de impresión): " + e.message);
-    lastErr = e.message;
+    lastErr = e.message; colaFalla(e.message);
   } finally { busy = false; }
 }
 
@@ -870,7 +894,7 @@ async function reportCheck(source, err) {
     const f = pagosFallaDesde[source] || (pagosFallaDesde[source] = { desde: Date.now(), avisado: false });
     if (!f.avisado && Date.now() - f.desde >= PAGOS_AVISO_MS) {
       f.avisado = true;
-      log(`ERROR ${source} lleva ${Math.round((Date.now() - f.desde) / 60e3)} min sin poder revisar pagos (${msg}): los pagos por ${source} quedan sin confirmar. Revisa el internet de la laptop.`);
+      alerta(`ERROR ${source} lleva ${Math.round((Date.now() - f.desde) / 60e3)} min sin poder revisar pagos (${msg}): los pagos por ${source} quedan sin confirmar. Revisa el internet de la laptop.`);
     }
   }
   try { await rpc("pos_incoming_checked", { p_source: source, p_error: msg }); } catch (e) { /* se reintenta en la próxima vuelta */ }
@@ -1387,4 +1411,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { tick, camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { log, pasajero, alerta, colaFalla, colaBien, tick, camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
