@@ -210,7 +210,7 @@ rollback;
 
 -- ================================================================ i19: el resumen semanal suma lo cobrado por método, sin vueltos
 begin;
-select (date_trunc('week', now() at time zone 'America/Caracas') - interval '70 days')::date as lun \gset
+select (date_trunc('week', public.pos_dia_turno(now())) - interval '70 days')::date as lun \gset
 insert into public.employees (name, job_title) values ('Nami', 'Maid') returning id as nami \gset
 -- Ref 15 pagados con $20 (vuelto $5)
 insert into public.pos_orders (kind, label, status, opened_by, opened_at, closed_at, service_pct)
@@ -331,7 +331,7 @@ rollback;
 
 -- La laptop (cada minuto) y la función «correo» (cada 5) a la vez: dos conexiones de verdad con dblink
 select extract(isodow from now() at time zone 'America/Caracas') = 1 and extract(hour from now() at time zone 'America/Caracas') < 8 as temprano,
-       (date_trunc('week', now() at time zone 'America/Caracas')::date - 7) as sem \gset
+       (date_trunc('week', public.pos_dia_turno(now()))::date - 7) as sem \gset
 \if :temprano
 \echo 'ok: (lunes antes de las 8 a. m.: el resumen semanal todavía no sale; la carrera se prueba otro día)'
 \else

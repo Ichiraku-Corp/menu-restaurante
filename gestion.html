@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-F4uUbDkwehUsOoWOVUZ+NvqPMEaS4J3kyFsH4lQa7DY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HNzUEt7UfVCsh6mTi2TZU0yQ8XzJFAMexfzWLcCv7VU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -700,7 +700,7 @@
         </div>
         <div class="card">
           <h2>Precios</h2>
-          <p class="muted">Lo que cuesta cada cosa en la expendedora. Al venderla vale la mitad, redondeada hacia arriba (sale sola), y las fichas de póker, 1 token.
+          <p class="muted">Lo que cuesta cada cosa en la expendedora. Al venderla vale la mitad, redondeada hacia arriba (sale sola); los packs marcados «fijo», lo que traen, aunque cambie su precio; y las fichas de póker, 1 token.
             Las páginas y los platos no cambian aquí: valen según su receta.</p>
           <div class="scroll" id="drpPrecios"></div>
           <p style="margin-top:14px"><button type="button" class="primary" id="drpPreciosGuardar">Guardar precios</button></p>
@@ -2013,8 +2013,10 @@
           ': cuesta en la máquina"></td><td class="n" id="drpMitad_' + k + '">' + mitad(cu[k]) + "</td></tr>";
       }).join("") + '</tbody></table><table class="tbl" style="margin-top:12px"><thead><tr><th>Pack</th><th>Cuesta en la máquina (tokens)</th><th>Vale al venderlo (tokens)</th></tr></thead><tbody>' +
       (pr.packs || []).map(function (x) {
-        return "<tr><td>" + esc(x.nombre) + '</td><td><input data-drppack="' + esc(x.id) + '" data-drpmitad="drpMitad_' + esc(x.id) + '" type="number" min="1" max="1000" step="1" inputmode="numeric" value="' +
-          esc(x.precio != null ? x.precio : "") + '" aria-label="' + esc(x.nombre) + ': cuesta en la máquina"></td><td class="n" id="drpMitad_' + esc(x.id) + '">' + mitad(x.precio) + "</td></tr>";
+        // (Parte 10: Chef, Special e Idol se venden por lo que traen, «fijo»: no sale de su precio)
+        return "<tr><td>" + esc(x.nombre) + '</td><td><input data-drppack="' + esc(x.id) + '"' + (x.fija ? "" : ' data-drpmitad="drpMitad_' + esc(x.id) + '"') + ' type="number" min="1" max="1000" step="1" inputmode="numeric" value="' +
+          esc(x.precio != null ? x.precio : "") + '" aria-label="' + esc(x.nombre) + ': cuesta en la máquina"></td><td class="n" id="drpMitad_' + esc(x.id) + '">' +
+          (x.fija ? nf0.format(num(x.vende)) + " (fijo)" : mitad(x.precio)) + "</td></tr>";
       }).join("") + "</tbody></table>";
   }
   // Lo que sale tiene que sumar 100 %; abajo, cuánto es eso en botines (1 en 20, 1 en 200…)

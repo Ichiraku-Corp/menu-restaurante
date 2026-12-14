@@ -173,7 +173,7 @@ const MEDIR = `(function () {
     await mide("Libro · una receta");
     if (await clic("#perfilBody [data-dlibroayuda]")) {
       await p.waitForSelector("#drpDlg[open]"); await mide("Libro · ¿Cómo funciona?");
-      ok(/El plato vale 1,5 veces/.test(await p.textContent("#drpDlg")), "«¿Cómo funciona?» explica el libro en una ventana");
+      ok(/El plato vale el doble/.test(await p.textContent("#drpDlg")), "«¿Cómo funciona?» explica el libro en una ventana");
       await p.evaluate(() => { const d = document.getElementById("drpDlg"); if (d.open) d.close(); });
     } else ok(false, "el libro tiene «¿Cómo funciona?»");
     const cocina = await p.evaluate(() => { const x = [...document.querySelectorAll("#perfilBody [data-dcocinar]")].find((b) => !b.disabled); if (x) x.click(); return !!x; });

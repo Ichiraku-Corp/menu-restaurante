@@ -9,15 +9,19 @@
 -- ---------------------------------------------------------------- Ajustes (pos_kv 'drops'; Gestión › Misiones)
 -- botin (Edgar, 10/12): cada punto de botín de la comanda vale «por_punto» % de chance (la mesa empieza en 0) y la chance
 -- llega hasta «tope» (más de 100 %: botín seguro y lo que sobra es la chance de un 2.º). «tope_tiradas_dia»: mesas con botín
--- por día de cada maid. dist: de cada botín, qué es (suma 1): común 70 %, poco común 22 %, pack 5 %, página 1,5 %, raro 1 %
--- y legendario 0,5 % (1 de cada 200 botines). Características de cada ingrediente que cae: 1 de cada «neon», «dorado» y
--- «especial». Valores en tercios de punto (común = 1 punto cada 3). (base, tope_suerte, minimo, cada, max_monto,
+-- por día de cada maid. dist: de cada botín, qué es (suma 1): común 64,5 %, poco común 22 %, pack 5 %, página 7 %, raro 1 %
+-- y legendario 0,5 % (1 de cada 200 botines). Parte 10 (Edgar, 14/12): la página pasó de 1,5 % a 7 % y sale de los comunes
+-- (antes 70 %). Características de cada ingrediente que cae: 1 de cada «neon», «dorado» y «especial». Valores en tercios de
+-- punto (común = 1 punto cada 3). «factor_plato»: el plato cocinado vale esas veces lo que valen sus ingredientes al venderlos
+-- (Parte 10: 2). «venta_packs»: los packs que no se venden a la mitad de lo que cuestan, sino por lo que traen (Parte 10: Chef 7,
+-- Special 7 e Idol 10 tokens, así abrirlos vale más que venderlos cerrados). (base, tope_suerte, minimo, cada, max_monto,
 -- dias_cinco y cofre_pack eran del sistema de antes: ya no se usan.)
 create or replace function public.drp_ajustes() returns jsonb
 language sql stable security definer set search_path = public as $$
   select '{"activo": true, "base": 0.20, "tope_suerte": 0.40, "tope_tiradas_dia": 30, "minimo": 8, "cada": 20, "max_monto": 4,
-           "dist": {"comun": 0.70, "poco": 0.22, "pack": 0.05, "pagina": 0.015, "raro": 0.01, "leg": 0.005},
-           "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 0, "factor_plato": 1.5,
+           "dist": {"comun": 0.645, "poco": 0.22, "pack": 0.05, "pagina": 0.07, "raro": 0.01, "leg": 0.005},
+           "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 0, "factor_plato": 2,
+           "venta_packs": {"pack-chef": 7, "pack-special": 7, "pack-idol": 10},
            "pack_mesa": {"zona": 90, "chef": 6, "brillante": 3, "legendario": 1}, "cofre_pack": 20,
            "tienda_por_fila": 3, "dias_cinco": 2,
            "mochila": {"base": 10, "por_nivel": 2, "mejora": 4, "precios": [15, 30, 50]},
@@ -1328,12 +1332,13 @@ begin
   return 'comun';
 end $$;
 
--- Lo que vale un plato en puntos: 1,5 veces sus ingredientes (en tercios), redondeado hacia arriba; con un dorado, el triple
--- Lo que vale cada ingrediente al cocinarlo (para el valor del plato), en tercios: lo de siempre (común 1, poco común 3, raro
--- 15, legendario 45), aunque su venta haya cambiado (Parte 9, Edgar 13/12: los platos valen como antes)
+-- Lo que vale un plato en puntos: «factor_plato» veces lo que valen sus ingredientes al venderlos (Parte 10, Edgar 14/12: 2
+-- veces; antes 1,5 veces unos valores «de cocina» que daban menos que venderlos sueltos), redondeado hacia arriba; con un
+-- dorado, el triple. Lo que vale cada ingrediente al cocinarlo, en tercios: lo mismo que al venderlo (hoy común 3, poco común
+-- 6, raro 12 y legendario 39: 1, 2, 4 y 13 tokens), y si cambia su venta en Gestión, cambia también aquí.
 create or replace function public.drp_tercios_cocina(p_rareza text) returns int
-language sql immutable set search_path = public as $$
-  select case p_rareza when 'comun' then 1 when 'poco' then 3 when 'raro' then 15 when 'leg' then 45 else 0 end $$;
+language sql stable security definer set search_path = public as $$
+  select coalesce((select max(i.tercios) from public.drp_items i where i.tipo = 'ingrediente' and i.activo and i.rareza = p_rareza), 0) $$;
 
 create or replace function public.drp_valor_plato(p_tercios int, p_dorado boolean) returns int
 language sql stable security definer set search_path = public as $$
@@ -1511,7 +1516,8 @@ begin
                   'tiene', l.receta_id is not null, 'marcada', coalesce(l.marcada, false),
                   -- Parte 7: su nivel (null si no la tiene) y lo que se quema con ese nivel
                   'nivel', l.nivel, 'quema', greatest((co ->> 'piso')::int, (co ->> 'quema')::int - (coalesce(l.nivel, 1) - 1) * (co ->> 'por_nivel')::int),
-                  'valor', public.drp_valor_plato((select sum((e ->> 'n')::int * public.drp_tercios_cocina(i.rareza))::int from jsonb_array_elements(r.ingredientes) e
+                  -- (Parte 10: lo que valen sus ingredientes al venderlos, sin pedir la tabla de nuevo por cada uno)
+                  'valor', public.drp_valor_plato((select sum((e ->> 'n')::int * i.tercios)::int from jsonb_array_elements(r.ingredientes) e
                                                    join public.drp_items i on i.id = e ->> 'item'), false),
                   'cocinadas', (select count(*) from public.drp_cartas x where x.employee_id = p_emp and x.item_id = 'plato-' || r.id and x.origen = 'cocina' and x.estado <> 'quemada'),
                   'quemadas', (select count(*) from public.drp_cartas x where x.employee_id = p_emp and x.item_id = 'plato-' || r.id and x.origen = 'cocina' and x.estado = 'quemada'))
@@ -2152,12 +2158,23 @@ end $$;
 
 -- Los precios: los ingredientes valen lo mismo dentro de su rareza (al venderlos, en tercios de punto, y en la expendedora, en
 -- puntos); cada pack tiene el suyo
+-- Lo que vale al venderse un pack, en tercios: la mitad de lo que cuesta, hacia arriba; los de «venta_packs» (Parte 10, Edgar
+-- 14/12: Chef, Special e Idol), lo que traen, aunque cambie su precio
+create or replace function public.drp_tercios_venta(p_id text, p_precio int) returns int
+language sql stable security definer set search_path = public as $$
+  select 3 * coalesce(case when (public.drp_ajustes() -> 'venta_packs' ->> p_id) ~ '^\d{1,3}$'
+                           then (public.drp_ajustes() -> 'venta_packs' ->> p_id)::int end,
+                      ceil(greatest(coalesce(p_precio, 0), 0) / 2.0)::int) $$;
+
 create or replace function public.drp_precios() returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'vende', coalesce((select jsonb_object_agg(x.rareza, x.t) from (select rareza, max(tercios) t from public.drp_items where tipo = 'ingrediente' group by rareza) x), '{}'::jsonb),
     'cuesta', coalesce((select jsonb_object_agg(x.rareza, x.p) from (select rareza, max(precio) p from public.drp_items where tipo = 'ingrediente' group by rareza) x), '{}'::jsonb),
-    'packs', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'precio', precio) order by orden) from public.drp_items where tipo = 'pack'), '[]'::jsonb))
+    -- (Parte 10) cada pack con lo que vale al venderlo y si esa venta es fija (no sale de su precio)
+    'packs', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'precio', precio, 'vende', tercios / 3,
+                                                           'fija', public.drp_ajustes() -> 'venta_packs' ? id) order by orden)
+                       from public.drp_items where tipo = 'pack'), '[]'::jsonb))
 $$;
 
 -- Guardar los precios: {"cuesta": {"comun": 1, ...} (tokens), "packs": [{"id": "pack-tokio", "precio": 7}, ...]}. Solo cambia lo
@@ -2183,7 +2200,7 @@ begin
     n := case when jsonb_typeof(x -> 'precio') = 'number' then (x ->> 'precio')::numeric end;
     if n is null or n <> trunc(n) or n < 1 or n > 1000 then raise exception 'Revisa el precio de los packs: un número entero de 1 a 1000 tokens'; end if;
     if not exists (select 1 from public.drp_items where id = x ->> 'id' and tipo = 'pack') then raise exception 'Ese pack no existe'; end if;
-    update public.drp_items set precio = n::int, tercios = 3 * ceil(n / 2.0)::int where id = x ->> 'id' and tipo = 'pack';
+    update public.drp_items set precio = n::int, tercios = public.drp_tercios_venta(id, n::int) where id = x ->> 'id' and tipo = 'pack';
   end loop;
   update public.drp_cartas c set tercios = i.tercios from public.drp_items i
   where i.id = c.item_id and c.estado = 'mochila' and i.tipo in ('ingrediente', 'pack') and c.tercios is distinct from i.tercios;
@@ -2266,8 +2283,11 @@ on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, r
 -- por su rareza y cada pack por su precio); las fichas de póker, a 1 token (arriba); las páginas repetidas y los platos
 -- valen lo de siempre. Las cartas que ya están en las mochilas toman el valor nuevo. (Gestión cambia el precio y la venta
 -- sale sola: gestion_drops_precios.)
+-- Parte 10 (Edgar, 14/12): los packs Chef, Special e Idol se venden por lo que traen (7, 7 y 10 tokens: «venta_packs»).
 update public.drp_items set tercios = 3 * ceil(precio / 2.0)::int
-where tipo in ('ingrediente', 'pack') and precio is not null and tercios is distinct from 3 * ceil(precio / 2.0)::int;
+where tipo = 'ingrediente' and precio is not null and tercios is distinct from 3 * ceil(precio / 2.0)::int;
+update public.drp_items set tercios = public.drp_tercios_venta(id, precio)
+where tipo = 'pack' and precio is not null and tercios is distinct from public.drp_tercios_venta(id, precio);
 update public.drp_cartas c set tercios = i.tercios from public.drp_items i
 where i.id = c.item_id and c.estado = 'mochila' and i.tipo in ('ingrediente', 'pack', 'ficha') and c.tercios is distinct from i.tercios;
 
@@ -2495,7 +2515,7 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
   public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz, jsonb),
   public.drp_contadores(bigint, bigint, date, text, boolean), public.drp_cambio_gratis(bigint, date), public.com_meta(text),
-  public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_tercios_cocina(text), public.drp_semana(bigint, date),
+  public.drp_rango(text), public.drp_zonas(text), public.drp_zona_azar(), public.drp_rareza_azar(), public.drp_valor_plato(int, boolean), public.drp_tercios_cocina(text), public.drp_tercios_venta(text, int), public.drp_semana(bigint, date),
   public.drp_libre(bigint), public.drp_puede(bigint), public.drp_mochila(bigint), public.drp_vitrina(date), public.drp_vitrina(date, bigint),
   public.drp_cambio_n(bigint, date), public.drp_precio_cambio(), public.drp_semilla(bigint, date), public.drp_tablet(bigint),
   public.drp_precios(), public.drp_espacios(bigint, int), public.drp_pilas(bigint), public.drp_cabe(bigint, text, text, int, text),

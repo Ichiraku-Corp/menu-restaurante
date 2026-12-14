@@ -119,10 +119,10 @@ reset role;
 select prueba.ok((select status from public.pos_sessions order by id desc limit 1) = 'cerrada', 'la caja queda cerrada');
 select prueba.ok((select (data -> 'totals' ->> 'total')::numeric from public.pos_reports order by id desc limit 1) = 42, 'el correo de cierre queda en cola con Ref 42 vendidos');
 select prueba.ok((select count(*) from public.pos_orders where status = 'abierta') = 0, 'no quedan mesas abiertas');
-select prueba.ok((public.pos_week_report(date_trunc('week', now() at time zone 'America/Caracas')::date) -> 'totals' ->> 'orders')::int = 3,
+select prueba.ok((public.pos_week_report(date_trunc('week', public.pos_dia_turno(now()))::date) -> 'totals' ->> 'orders')::int = 3,
                  'el resumen semanal cuenta los 3 pedidos cobrados');
-select prueba.ok((public.pos_week_report(date_trunc('week', now() at time zone 'America/Caracas')::date) -> 'delivery' ->> 'orders')::int = 0,
+select prueba.ok((public.pos_week_report(date_trunc('week', public.pos_dia_turno(now()))::date) -> 'delivery' ->> 'orders')::int = 0,
                  'Yummy no suma a lo que se le paga a la empresa de delivery');
-select prueba.ok(jsonb_array_length(public.pos_week_report(date_trunc('week', now() at time zone 'America/Caracas')::date) -> 'outs') = 1,
+select prueba.ok(jsonb_array_length(public.pos_week_report(date_trunc('week', public.pos_dia_turno(now()))::date) -> 'outs') = 1,
                  'el resumen semanal muestra la salida de caja');
 \echo 'TODAS LAS PRUEBAS DE CAJA PASARON'

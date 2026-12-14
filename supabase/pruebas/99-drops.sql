@@ -274,10 +274,10 @@ select prueba.ok((:'e1'::jsonb ->> 'activo')::boolean
   and jsonb_array_length(:'e1'::jsonb -> 'expendedora' -> 'ingredientes') = 3 and jsonb_array_length(:'e1'::jsonb -> 'expendedora' -> 'packs') = 3
   and jsonb_array_length(:'e1'::jsonb -> 'recetas') = 47
   and (select jsonb_object_agg(r ->> 'id', (r ->> 'valor')::int) from jsonb_array_elements(:'e1'::jsonb -> 'recetas') r)
-      @> '{"ramen-shoyu": 6, "ramen-miso": 4, "yakisoba": 3, "onigiri": 2, "maki-roll": 3, "oyakodon": 2, "katsudon": 3, "gyozas": 4, "karaage": 2,
-          "ebi-tempura": 3, "okonomiyaki": 3, "taiyaki": 3, "dango": 4, "mochi-fresa": 4, "matcha-latte": 2, "purin": 2}'::jsonb
+      @> '{"ramen-shoyu": 16, "ramen-miso": 12, "yakisoba": 10, "onigiri": 6, "maki-roll": 10, "oyakodon": 8, "katsudon": 10, "gyozas": 10, "karaage": 6,
+          "ebi-tempura": 8, "okonomiyaki": 10, "taiyaki": 8, "dango": 10, "mochi-fresa": 10, "matcha-latte": 6, "purin": 6}'::jsonb
   and (:'e1'::jsonb -> 'libro' ->> 'total')::int = 47 and (:'e1'::jsonb -> 'libro' ->> 'paginas')::int = 0,
-  'la mochila: sus cartas y sus espacios, sin tope de la semana (Parte 9, Edgar 13/12), el bolso con 1 espacio (el 2.º cuesta 20 tokens; Edgar 10/12: las mejoras a la mitad), la mochila más grande 15, 3 ingredientes y 3 packs en la expendedora y las 47 recetas con lo que vale cada plato (las 16 de antes valen lo mismo)');
+  'la mochila: sus cartas y sus espacios, sin tope de la semana (Parte 9, Edgar 13/12), el bolso con 1 espacio (el 2.º cuesta 20 tokens; Edgar 10/12: las mejoras a la mitad), la mochila más grande 15, 3 ingredientes y 3 packs en la expendedora y las 47 recetas con lo que vale cada plato (Parte 10: 2 veces lo que valen sus ingredientes al venderlos)');
 set role authenticated;
 select public.drp_visto(:mei, '8301', array(select (x ->> 'id')::bigint from jsonb_array_elements(:'m1'::jsonb -> 'drops' -> 'nuevos') x), true);
 reset role;
@@ -346,7 +346,7 @@ select prueba.ok((select i.rareza = 'leg' and i.tipo = 'ingrediente' and c.orige
   and (select estado from public.drp_cartas where id = :x1) = 'usada',
   'el azúcar especial se vuelve una copia de un legendario al azar');
 
--- 8) Cocinar: solo lo del libro; 1,5 veces lo que valen sus cartas; dorado ×3; el neón tapa cualquier ingrediente
+-- 8) Cocinar: solo lo del libro; 2 veces lo que valen sus cartas al venderlas (Parte 10); dorado ×3; el neón tapa cualquier ingrediente
 delete from public.mis_dia where fecha = :'hoy' and grupo = 'meseras' and nivel = 0;
 insert into public.mis_dia (fecha, grupo, nivel, texto, tipo, params, puntos) values (:'hoy', 'meseras', 0, 'Cocina 1 receta', 'drp_cocina', '{"n": 1}', 1);
 select pg_temp.vaciar(:mei);
@@ -354,25 +354,25 @@ select pg_temp.carta(:mei, 'te') k1, pg_temp.carta(:mei, 'leche') k2, pg_temp.ca
 set role authenticated;
 select public.drp_cocinar(:mei, '8301', 'matcha-latte') c1 \gset
 reset role;
-select prueba.ok((:'c1'::jsonb ->> 'vale')::int = 2 and (:'c1'::jsonb ->> 'primera')::boolean
-  and (select tercios = 6 and acabado = '' and estado = 'mochila' and origen = 'cocina' from public.drp_cartas where id = (:'c1'::jsonb -> 'plato' ->> 'id')::bigint)
+select prueba.ok((:'c1'::jsonb ->> 'vale')::int = 6 and (:'c1'::jsonb ->> 'primera')::boolean
+  and (select tercios = 18 and acabado = '' and estado = 'mochila' and origen = 'cocina' from public.drp_cartas where id = (:'c1'::jsonb -> 'plato' ->> 'id')::bigint)
   and (select bool_and(estado = 'usada') from public.drp_cartas where id in (:k1, :k2, :k3))
   and exists (select 1 from public.mis_logros where employee_id = :mei and fecha = :'hoy' and nivel = 0),
-  'cocinar el Matcha latte (té, leche y azúcar): un plato que vale 2 puntos, la primera vez, y la misión extra «Cocina 1 receta» se cumple al momento');
+  'cocinar el Matcha latte (té, leche y azúcar, 1 token cada uno al venderlos): un plato que vale 6 tokens, la primera vez, y la misión extra «Cocina 1 receta» se cumple al momento');
 select pg_temp.vaciar(:mei);
 select pg_temp.carta(:mei, 'te', 'dorado') k4, pg_temp.carta(:mei, 'leche') k5, pg_temp.carta(:mei, 'azucar') k6 \gset
 set role authenticated;
 select public.drp_cocinar(:mei, '8301', 'matcha-latte') c2 \gset
 reset role;
-select prueba.ok((:'c2'::jsonb ->> 'vale')::int = 6 and not (:'c2'::jsonb ->> 'primera')::boolean
+select prueba.ok((:'c2'::jsonb ->> 'vale')::int = 18 and not (:'c2'::jsonb ->> 'primera')::boolean
   and (select acabado from public.drp_cartas where id = (:'c2'::jsonb -> 'plato' ->> 'id')::bigint) = 'dorado',
-  'con un té dorado el plato sale dorado y vale el triple (6)');
+  'con un té dorado el plato sale dorado y vale el triple (18)');
 select pg_temp.vaciar(:mei);
 select pg_temp.carta(:mei, 'arroz', 'neon') k7, pg_temp.carta(:mei, 'leche') k8, pg_temp.carta(:mei, 'azucar') k9 \gset
 set role authenticated;
 select public.drp_cocinar(:mei, '8301', 'matcha-latte') c3 \gset
 reset role;
-select prueba.ok((:'c3'::jsonb ->> 'vale')::int = 2 and (select estado from public.drp_cartas where id = :k7) = 'usada',
+select prueba.ok((:'c3'::jsonb ->> 'vale')::int = 6 and (select estado from public.drp_cartas where id = :k7) = 'usada',
   'sin té, un arroz neón lo tapa (y el plato se valora con lo que vale el neón)');
 select pg_temp.carta(:mei, 'receta-matcha-latte') p3 \gset
 set role authenticated;
@@ -397,9 +397,9 @@ select public.drp_cocinar(:mei, '8301', 'ramen-shoyu', array[:l1, :l2, :l3, :l4,
 select prueba.falla(format('select public.drp_cocinar(%s, %L, %L)', :mei, '8301', 'ramen-shoyu'), 'te faltan ingredientes: fideos', 'sin ingredientes dice cuáles faltan');
 select prueba.falla(format('select public.drp_cocinar(%s, %L, %L)', :mei, '8301', 'gyozas'), 'todavía no está en tu libro', 'solo se cocina lo que está en el libro');
 reset role;
-select prueba.ok((:'c4'::jsonb ->> 'vale')::int = 27 and :'c4'::jsonb -> 'plato' ->> 'rareza' = 'leg'
+select prueba.ok((:'c4'::jsonb ->> 'vale')::int = 38 and :'c4'::jsonb -> 'plato' ->> 'rareza' = 'leg'
   and (select datos ->> 'rareza' from public.drp_cartas where id = (:'c4'::jsonb -> 'plato' ->> 'id')::bigint) = 'leg',
-  'un Ramen shoyu con caldo eterno vale 27 puntos (1,5 veces sus cartas) y sale con el marco morado de su carta más rara');
+  'un Ramen shoyu con caldo eterno vale 38 tokens (2 veces lo que valen sus cartas: 1 + 13 + 2 + 2 + 1) y sale con el marco morado de su carta más rara');
 select pg_temp.carta(:mei, 'fruta') j1, pg_temp.carta(:mei, 'fruta') j2, pg_temp.carta(:mei, 'arroz') j3 \gset
 insert into public.drp_libro (employee_id, receta_id) values (:mei, 'onigiri');
 set role authenticated;
@@ -597,11 +597,11 @@ reset role;
 select prueba.ok(:'li'::jsonb ->> 'zona' = 'tokio' and (:'li'::jsonb ->> 'puntos')::numeric = 6 and (:'li'::jsonb ->> 'chance')::numeric = 6
   and jsonb_array_length(:'li'::jsonb -> 'detalle') = 2 and (:'li'::jsonb -> 'detalle' -> 0 ->> 'puntos')::numeric = 3
   and :'li'::jsonb -> 'hecha' = 'null'::jsonb and not (:'li'::jsonb ->> 'no_cuenta')::boolean and (:'li'::jsonb ->> 'por_punto')::numeric = 1
-  and (:'li'::jsonb -> 'por_botin' ->> 'comun')::numeric = 0.7 and (:'li'::jsonb -> 'por_botin' ->> 'poco')::numeric = 0.22
-  and (:'li'::jsonb -> 'por_botin' ->> 'pack')::numeric = 0.05 and (:'li'::jsonb -> 'por_botin' ->> 'pagina')::numeric = 0.015
+  and (:'li'::jsonb -> 'por_botin' ->> 'comun')::numeric = 0.645 and (:'li'::jsonb -> 'por_botin' ->> 'poco')::numeric = 0.22
+  and (:'li'::jsonb -> 'por_botin' ->> 'pack')::numeric = 0.05 and (:'li'::jsonb -> 'por_botin' ->> 'pagina')::numeric = 0.07
   and (:'li'::jsonb -> 'por_botin' ->> 'raro')::numeric = 0.01 and (:'li'::jsonb -> 'por_botin' ->> 'leg')::numeric = 0.005
   and jsonb_array_length(:'li'::jsonb -> 'items') = 27 and :'li'::jsonb -> 'zonas' = '["tokio", "feria"]'::jsonb,
-  'la lista de una mesa de Tokio con 2 platos de Ref 12: 6 puntos = 6 % de botín, plato por plato; de cada botín 70 % común, 22 % poco común, 5 % pack, 1,5 % página, 1 % raro y 0,5 % legendario; sus 27 ingredientes (Tokio y Feria, con el café, la tapioca y la jamaica de la Parte 6)');
+  'la lista de una mesa de Tokio con 2 platos de Ref 12: 6 puntos = 6 % de botín, plato por plato; de cada botín 64,5 % común, 22 % poco común, 5 % pack, 7 % página (Parte 10), 1 % raro y 0,5 % legendario; sus 27 ingredientes (Tokio y Feria, con el café, la tapioca y la jamaica de la Parte 6)');
 select prueba.ok((:'li1'::jsonb -> 'hecha' ->> 'chance')::numeric = 100 and (:'li1'::jsonb -> 'hecha' ->> 'cartas')::int = 1,
   'la lista de una mesa ya cobrada dice con qué chance tiró y qué salió');
 update public.pos_orders set channel = 'yummy' where id = :o9;

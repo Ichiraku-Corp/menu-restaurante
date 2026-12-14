@@ -36,11 +36,11 @@ create function pg_temp.carta(p_item text) returns bigint language sql as $$
 select prueba.ok((select string_agg(rareza || ':' || precio || ':' || tercios, ' ' order by array_position(array['comun', 'poco', 'raro', 'leg'], rareza))
                   from (select distinct rareza, precio, tercios from public.drp_items where tipo = 'ingrediente') z) = 'comun:2:3 poco:3:6 raro:8:12 leg:25:39'
   and (select string_agg(id || ':' || precio || ':' || tercios, ' ' order by orden) from public.drp_items where tipo = 'pack')
-      = 'pack-tokio:15:24 pack-dessert:15:24 pack-edo:15:24 pack-chef:20:30 pack-special:25:39 pack-idol:30:45'
+      = 'pack-tokio:15:24 pack-dessert:15:24 pack-edo:15:24 pack-chef:20:21 pack-special:25:21 pack-idol:30:30'
   and (select bool_and(tercios = 3) from public.drp_items where tipo = 'ficha')
   and public.drp_precios() -> 'vende' = '{"comun": 3, "poco": 6, "raro": 12, "leg": 39}'::jsonb
   and (public.drp_ajustes() ->> 'tope_semana')::int = 0,
-  'p: el común cuesta 2 y el poco común 3 (Edgar); se vende a la mitad, hacia arriba: común 1, poco común 2, raro 4, legendario 13; los packs 8, 8, 8, 10, 13 y 15; las fichas 1; sin tope');
+  'p: el común cuesta 2 y el poco común 3 (Edgar); se vende a la mitad, hacia arriba: común 1, poco común 2, raro 4, legendario 13; los packs Tokio, Dessert y Edo 8 y (Parte 10) Chef 7, Special 7 e Idol 10; las fichas 1; sin tope');
 select prueba.ok((select min(tercios) || '-' || max(tercios) from public.drp_items where tipo = 'receta') = '3-9'
   and (select bool_and(tercios = 0) from public.drp_items where tipo = 'plato'),
   'p: las páginas valen lo de antes (1 a 3 tokens) y los platos, lo que les da su receta al cocinarlos');
@@ -48,8 +48,8 @@ select prueba.ok((select min(tercios) || '-' || max(tercios) from public.drp_ite
 -- ---------------------------------------------------------------- v Vender
 select pg_temp.carta('fideos') c1, pg_temp.carta('caldo') c2, pg_temp.carta('chashu') c3, pg_temp.carta('caldo-eterno') c4,
        pg_temp.carta('pack-tokio') c5, pg_temp.carta('pack-idol') c6, pg_temp.carta('ficha-roja') c7, pg_temp.carta('ficha-negra') c8 \gset
-select prueba.ok((select string_agg(tercios::text, ' ' order by id) from public.drp_cartas where id in (:c1, :c2, :c3, :c4, :c5, :c6, :c7, :c8)) = '3 6 12 39 24 45 3 3',
-  'v: las cartas nuevas traen su valor: fideos 1, caldo 2, chashu 4, caldo eterno 13, Tokio pack 8, Idol pack 15 y las fichas 1');
+select prueba.ok((select string_agg(tercios::text, ' ' order by id) from public.drp_cartas where id in (:c1, :c2, :c3, :c4, :c5, :c6, :c7, :c8)) = '3 6 12 39 24 30 3 3',
+  'v: las cartas nuevas traen su valor: fideos 1, caldo 2, chashu 4, caldo eterno 13, Tokio pack 8, Idol pack 10 (Parte 10) y las fichas 1');
 select public.mis_saldo(:rin) s0 \gset
 set role authenticated;
 select public.drp_vender(:rin, '9701', :c1) v1 \gset
@@ -60,11 +60,11 @@ select public.drp_vender(:rin, '9701', :c6) v6 \gset
 select public.drp_vender(:rin, '9701', :c7) v7 \gset
 reset role;
 select prueba.ok((:'v1'::jsonb ->> 'ganados')::int = 1 and (:'v3'::jsonb ->> 'ganados')::int = 4 and (:'v4'::jsonb ->> 'ganados')::int = 13
-  and (:'v5'::jsonb ->> 'ganados')::int = 8 and (:'v6'::jsonb ->> 'ganados')::int = 15 and (:'v7'::jsonb ->> 'ganados')::int = 1
-  and (:'v7'::jsonb ->> 'guardado')::int = 0 and public.mis_saldo(:rin) = :s0 + 42,
-  'v: se cobra en tokens enteros: común 1, raro 4, legendario 13, Tokio pack 8, Idol pack 15 y ficha roja 1');
-select prueba.ok(not (:'v7'::jsonb ->> 'cerrada')::boolean and (:'v7'::jsonb ->> 'tope')::int = 0 and (:'v7'::jsonb ->> 'semana')::int = 126,
-  'v: sin tope: vendió 42 tokens en la semana y puede seguir vendiendo');
+  and (:'v5'::jsonb ->> 'ganados')::int = 8 and (:'v6'::jsonb ->> 'ganados')::int = 10 and (:'v7'::jsonb ->> 'ganados')::int = 1
+  and (:'v7'::jsonb ->> 'guardado')::int = 0 and public.mis_saldo(:rin) = :s0 + 37,
+  'v: se cobra en tokens enteros: común 1, raro 4, legendario 13, Tokio pack 8, Idol pack 10 (Parte 10) y ficha roja 1');
+select prueba.ok(not (:'v7'::jsonb ->> 'cerrada')::boolean and (:'v7'::jsonb ->> 'tope')::int = 0 and (:'v7'::jsonb ->> 'semana')::int = 111,
+  'v: sin tope: vendió 37 tokens en la semana y puede seguir vendiendo');
 insert into public.jgo_partidas (employee_id, juego, apuesta, resultado, estado) values (:rin, 'blackjack', 'ficha', jsonb_build_object('ficha', :c8), 'terminada');
 set role authenticated;
 select prueba.falla(format('select public.drp_vender(%s, %L, %s)', :rin, '9701', :c8), 'Esta ficha ya empezó', 'v: la ficha negra que ya empezó no se vende: se juegan sus manos');
@@ -75,11 +75,11 @@ select prueba.ok((:'v2'::jsonb ->> 'ganados')::int = 2, 'v: el poco común (cald
 -- ---------------------------------------------------------------- g Gestión
 select pg_temp.carta('fideos') c9 \gset
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \gset x_
-select public.gestion_drops_precios('{"vende": {"comun": 300}, "cuesta": {"comun": 3}, "packs": [{"id": "pack-chef", "precio": 21}]}'::jsonb) gp \gset
+select public.gestion_drops_precios('{"vende": {"comun": 300}, "cuesta": {"comun": 3}, "packs": [{"id": "pack-tokio", "precio": 21}]}'::jsonb) gp \gset
 select prueba.ok((:'gp'::jsonb -> 'vende' ->> 'comun')::int = 6 and (select tercios from public.drp_items where id = 'fideos') = 6
-  and (select tercios from public.drp_items where id = 'pack-chef') = 33 and (select tercios from public.drp_cartas where id = :c9) = 6,
-  'g: Gestión cambia lo que cuesta (común 3, Chef pack 21) y la venta sale sola (2 y 11 tokens), también la de las cartas que ya están en la mochila; «vende» no se usa');
-select public.gestion_drops_precios('{"cuesta": {"comun": 2}, "packs": [{"id": "pack-chef", "precio": 20}]}'::jsonb) is not null;
+  and (select tercios from public.drp_items where id = 'pack-tokio') = 33 and (select tercios from public.drp_cartas where id = :c9) = 6,
+  'g: Gestión cambia lo que cuesta (común 3, Tokio pack 21) y la venta sale sola (2 y 11 tokens), también la de las cartas que ya están en la mochila; «vende» no se usa');
+select public.gestion_drops_precios('{"cuesta": {"comun": 2}, "packs": [{"id": "pack-tokio", "precio": 15}]}'::jsonb) is not null;
 select prueba.ok((select tercios from public.drp_items where id = 'fideos') = 3 and (select tercios from public.drp_cartas where id = :c9) = 3,
   'g: y vuelve: el común cuesta 2 y se vende en 1');
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \gset x_
