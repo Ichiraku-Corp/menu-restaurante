@@ -14,14 +14,24 @@ $("pay").addEventListener("click", function () {
   abrirCobro(esYummy(cur.data) ? "yummy" : false);
 });
 $("cSkipNoDatos").addEventListener("click", function () {
-  var feria = CLI.feria, id = cur.order;
+  var feria = CLI.feria, id = cur.order, fn = feriaNumLeido();
+  // (Feria, 14/12: el número para ubicarlo también se guarda cuando no da sus datos)
+  if (isNaN(fn)) { $("cErr").textContent = "El número para ubicarlo va del 1 al 30."; return; }
   $("cliDlg").close();
   ask({ title: "¿Por qué no da sus datos?", help: feria ? "El pedido sigue igual. El motivo queda en el pedido, al cobrar ya no se piden y sale contado en el cierre de caja."
                                                        : "Se cobra igual. El motivo queda en el pedido y sale contado en el cierre de caja.",
         chips: ["No quiso dar sus datos", "No tiene teléfono a mano", "Está de paso"], value: "", required: 3, max: 120 }).then(function (m) {
     if (m === null) { if (feria) clientForm("feria"); return; }   // en la Feria se vuelve a pedir
     if (!feria) { abrirCobro("sindatos", m); return; }
-    return rpc("pos_sin_datos", { p_order: id, p_motivo: m }).then(function () { toast("Sigue sin datos del cliente: el motivo queda en el pedido"); return cur.order === id ? loadOrder() : null; });
+    var d0 = cur.order === id ? cur.data || {} : {}, cambia = fn !== (d0.feria_num == null ? null : Number(d0.feria_num));
+    return (feria && cambia ? rpc("pos_feria_num", { p_order: id, p_num: fn }) : Promise.resolve())
+      .then(function () { return rpc("pos_sin_datos", { p_order: id, p_motivo: m }); })
+      .then(function () { toast("Sigue sin datos del cliente: el motivo queda en el pedido"); return cur.order === id ? loadOrder() : null; })
+      // (si el número ya lo tiene otro pedido, vuelve a la ventana con el aviso ahí mismo, para elegir otro)
+      .catch(function (err) {
+        if (cur.order !== id) { toast(errMsg(err), true); return; }
+        clientForm("feria"); $("cFeriaNum").value = fn ? String(fn) : ""; $("cErr").textContent = errMsg(err);
+      });
   }).catch(fail);
 });
 // modo: true = consumo de un empleado (solo a su cuenta); "yummy" = pedido de Yummy (sin datos del cliente);

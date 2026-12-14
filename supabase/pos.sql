@@ -110,6 +110,10 @@ alter table public.pos_orders add column if not exists sin_juego    boolean not 
 -- Recargo de PayPal (Edgar 14/12, «recargo como venta»): el cliente que paga por PayPal manda 5 % más. Lo que llegó de más queda en la
 -- cuenta como recargo: suma a lo vendido y al total, sin servicio ni descuento, y no es un plato (el juego y las misiones no lo cuentan).
 alter table public.pos_orders add column if not exists recargo      numeric(14,2) not null default 0;
+-- Feria de comida (Edgar, 14/12): el número del 1 al 30 que se le da al cliente para ubicarlo cuando toca buscarlo. Sale en la
+-- tablet, en la comanda y en la precuenta. Dos pedidos abiertos no pueden tener el mismo número.
+alter table public.pos_orders add column if not exists feria_num    smallint check (feria_num between 1 and 30);
+create unique index if not exists pos_orders_feria_num_abierta on public.pos_orders (feria_num) where status = 'abierta' and feria_num is not null;
 update public.pos_orders set channel = 'yummy' where kind = 'delivery' and channel = 'propio' and label ilike '%yummy%';
 create unique index if not exists pos_orders_one_open_per_table on public.pos_orders (table_id)
   where status = 'abierta' and table_id is not null;
@@ -854,7 +858,7 @@ begin
                  -- (lo mismo que pos_totals: subtotal sin anulados, descuento hasta el subtotal, servicio y delivery redondeados)
                  'total', round(it.sub - least(o.discount, it.sub), 2) + round((it.sub - least(o.discount, it.sub)) * o.service_pct / 100, 2) + round(o.delivery_fee, 2),
                  'paid', coalesce((select sum(p.amount_ref) from public.pos_payments p where p.order_id = o.id and not p.is_tip), 0),
-                 'precuenta_at', o.precuenta_at, 'phone', o.phone, 'channel', o.channel,
+                 'precuenta_at', o.precuenta_at, 'phone', o.phone, 'channel', o.channel, 'feria_num', o.feria_num,
                  'pending', it.pending, 'items', it.items,
                  -- Listos en cocina: los platos y, aparte, sus extras (auditoría 30/11, S15: un ramen con dos extras decía «3 platos»)
                  'ready', it.ready, 'ready_x', it.ready_x,
@@ -913,7 +917,7 @@ begin
     'id', o.id, 'kind', o.kind, 'table_id', o.table_id, 'label', public.pos_order_label(o.id), 'status', o.status, 'day_number', o.day_number,
     'service_pct', o.service_pct, 'discount_reason', o.discount_reason, 'opened_at', o.opened_at, 'sello', o.sello,
     'customer', o.label, 'phone', o.phone, 'address', o.address, 'delivery_fee', o.delivery_fee, 'precuenta_at', o.precuenta_at,
-    'precuenta_vieja', o.precuenta_vieja,
+    'precuenta_vieja', o.precuenta_vieja, 'feria_num', o.feria_num,
     'client', (select jsonb_build_object('id', c.id, 'name', c.name, 'phone', c.phone)
                       || case when jefe then jsonb_build_object('doc_id', c.doc_id, 'email', c.email) else '{}'::jsonb end
                from public.customers c where c.id = o.customer_id),
@@ -1084,11 +1088,11 @@ alter table public.pos_print_jobs add column if not exists items bigint[];
 -- para que la laptop no lo lea como una orden de impresión («@qr…», «^ANULAR…») (revisión del 25/11).
 create or replace function public.pos_send_core(p_emp bigint, p_order bigint)
 returns int language plpgsql security definer set search_path = public as $$
-declare body text; n int; num int; added boolean; lines text; st text; lbl text; ids bigint[]; knd text;
+declare body text; n int; num int; added boolean; lines text; st text; lbl text; ids bigint[]; knd text; fnum int;
 begin
   -- Bloqueado mientras se envía: dos «Enviar» a la vez del mismo pedido no imprimen dos comandas ni descuentan dos veces
   -- el inventario (el segundo espera y ya no encuentra nada pendiente); y un pedido ya cobrado no se envía.
-  select status, day_number, kind into st, num, knd from public.pos_orders where id = p_order for update;
+  select status, day_number, kind, feria_num into st, num, knd, fnum from public.pos_orders where id = p_order for update;
   if st is distinct from 'abierta' then raise exception 'El pedido ya está cerrado'; end if;
   select count(*), array_agg(id order by id) into n, ids from public.pos_items where order_id = p_order and status = 'pendiente';
   if n = 0 then return 0; end if;
@@ -1109,7 +1113,8 @@ begin
            end, E'\n' order by case when p.status = 'pendiente' then p.id else i.id end, i.id)
     into lines from public.pos_items i left join public.pos_items p on p.id = i.extra_de
     where i.order_id = p_order and i.status = 'pendiente';
-  body := '^' || lbl || E'\n' || case when added then E'^+ AGREGADO\n' else '' end ||
+  body := '^' || lbl || E'\n' || case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end ||
+          case when added then E'^+ AGREGADO\n' else '' end ||
           coalesce('Orden #' || num || '   ', '') || public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines || E'\n=' ||
           -- Para llevar y delivery: al final, en grande y centrado, «PARA LLEVAR» (Edgar, 9/12: así la cocina ve de un vistazo
           -- qué se empaca). Las mesas no cambian.
@@ -1123,7 +1128,8 @@ begin
   insert into public.pos_print_jobs (printer, body, items) values ('cocina', body, ids);
   -- Copia para la comandera de pedidos de afuera (impresora de caja)
   insert into public.pos_print_jobs (printer, body, items) values ('caja', '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n' ||
-    '^' || lbl || E'\n' || public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
+    '^' || lbl || E'\n' || case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end ||
+    public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
     'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n=\n' || lines || E'\n=', ids);
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'enviar', p_order, jsonb_build_object('platos', n));
   return n;
@@ -1417,6 +1423,32 @@ begin
   if not found then raise exception 'Ese pedido ya no está abierto o ya tiene cliente'; end if;
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'abrir_sin_datos', p_order, jsonb_build_object('motivo', m));
 end $$;
+
+-- Feria (Edgar, 14/12): el número del 1 al 30 que se le dio al cliente (null lo quita). Solo en un pedido abierto de la Feria y
+-- sin repetir el de otro pedido abierto (el índice pos_orders_feria_num_abierta también lo cuida si dos tablets lo ponen a la vez).
+create or replace function public.pos_feria_num(p_emp bigint, p_pin text, p_order bigint, p_num integer)
+returns void language plpgsql security definer set search_path = public as $$
+declare o record; otro text;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if p_num is not null and (p_num < 1 or p_num > 30) then raise exception 'El número va del 1 al 30'; end if;
+  select x.id, x.status, x.feria_num, t.area into o
+  from public.pos_orders x left join public.pos_tables t on t.id = x.table_id where x.id = p_order for update of x;
+  if o.id is null then raise exception 'Pedido no encontrado'; end if;
+  if o.status <> 'abierta' then raise exception 'Ese pedido ya no está abierto'; end if;
+  if o.area is distinct from 'Feria' then raise exception 'El número es para los pedidos de la Feria'; end if;
+  if o.feria_num is not distinct from p_num then return; end if;
+  if p_num is not null then
+    select public.pos_order_label(x.id) into otro from public.pos_orders x where x.status = 'abierta' and x.feria_num = p_num and x.id <> p_order limit 1;
+    if otro is not null then raise exception 'El número % ya lo tiene %, que sigue abierta: elige otro', p_num, otro; end if;
+  end if;
+  begin
+    update public.pos_orders set feria_num = p_num where id = p_order;
+  exception when unique_violation then
+    raise exception 'El número % se lo acaban de dar a otro pedido: elige otro', p_num;
+  end;
+  insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'feria_num', p_order, jsonb_build_object('num', p_num, 'antes', o.feria_num));
+end $$;
 -- Para saber rápido qué mesas se pasaron (los logros de «mesas de compañeras» no cuentan las que fueron suyas)
 create index if not exists pos_log_pasar on public.pos_log (order_id) where action = 'pasar_mesa';
 
@@ -1427,6 +1459,8 @@ language sql stable security definer set search_path = public as $$
   select E'~^ICHIRAKU RAMEN\n~' || p_title || E'\n' ||
     -- Para llevar y delivery: el número que el cliente busca en la pantalla de pedidos listos, en grande (auditoría 30/11, S10)
     case when o.kind in ('llevar', 'delivery') and o.day_number is not null then '~^ORDEN #' || o.day_number || E'\n' else '' end ||
+    -- Feria (Edgar, 14/12): el número que tiene el cliente, en grande
+    case when o.feria_num is not null then '~^NÚMERO ' || o.feria_num || E'\n' else '' end ||
     public.pos_order_label(p_order) || '   ' || public.pos_now_txt() || E'\n=\n' ||
     case when coalesce((o.split ->> 'n')::int, 0) < 2 then
     coalesce((select string_agg(public.pos_line(trim_scale(g.q)::text || ' ' || g.name ||
@@ -1480,7 +1514,9 @@ begin
   -- Las mesas de Edo (arriba) imprimen la precuenta en su propia impresora.
   perform public.pos_print(case when exists (select 1 from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = p_order and t.area = 'Edo')
                                 then 'edo' else 'caja' end,
-                           E'@logo\n' || public.pos_bill_text(p_order, 'PRECUENTA - no es factura'));
+                           E'@logo\n' || public.pos_bill_text(p_order, 'PRECUENTA - no es factura') ||
+                           -- (Edgar, 14/12) la maid que atendió la mesa: la dueña de la mesa (quien la abrió o a quien se la pasaron)
+                           coalesce((select E'\n~Te atendió: ' || public.pos_emp_name(o.opened_by) from public.pos_orders o where o.id = p_order), ''));
   insert into public.pos_log (employee_id, action, order_id) values (p_emp, 'precuenta', p_order);
 end $$;
 
@@ -3453,6 +3489,7 @@ begin
     -- y lo que hay que empacar va en la primera tarjeta del pedido.
     'orders', (select coalesce(jsonb_agg(q.x order by q.s, q.oid), '[]'::jsonb) from (
       select p.sent_at s, o.id oid, jsonb_build_object('id', o.id, 'label', public.pos_order_label(o.id), 'kind', o.kind, 'day_number', o.day_number,
+               'feria_num', o.feria_num,   -- (Feria, 14/12: el número que tiene el cliente, para llevarle el plato)
                'waiter', public.pos_emp_name(o.opened_by), 'first_sent', p.sent_at, 'sent', p.sent_at,
                'added', exists (select 1 from public.pos_items y where y.order_id = o.id and y.status in ('enviado', 'anulado') and y.sent_at < p.sent_at),
                'items', jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'variant', p.variant, 'option', p.option, 'notes', p.notes,
@@ -3637,7 +3674,7 @@ begin
     'pos_print(text, text)', 'pos_next_number()', 'pos_staff()', 'pos_check_pin(bigint, text)', 'pos_pin_login(text, boolean)', 'pos_state()', 'pos_order(bigint)',
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
     'pos_enviar(bigint, text, bigint, jsonb)', 'pos_item_edit(bigint, text, bigint, numeric, text)',
-    'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)', 'pos_pasar_mesa(bigint, text, bigint, bigint)', 'pos_sin_datos(bigint, text, bigint, text)',
+    'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)', 'pos_pasar_mesa(bigint, text, bigint, bigint)', 'pos_sin_datos(bigint, text, bigint, text)', 'pos_feria_num(bigint, text, bigint, integer)',
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
