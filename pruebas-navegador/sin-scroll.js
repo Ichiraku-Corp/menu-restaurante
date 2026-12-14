@@ -70,7 +70,8 @@ const MEDIR = `(function () {
   await new Promise((r) => srv.listen(PORT, r)); const b = await chromium.launch();
   const informe = [];
   try {
-    const ctx = await b.newContext({ viewport: { width: 962, height: 601 }, hasTouch: true, deviceScaleFactor: CAP ? 2 : 1 });
+    // (ALTO=571: con 30 px menos, para ver que no queda al límite: la letra puede salir un poco más alta en otra máquina)
+    const ctx = await b.newContext({ viewport: { width: 962, height: Number(process.env.ALTO) || 601 }, hasTouch: true, deviceScaleFactor: CAP ? 2 : 1 });
     const p = await ctx.newPage(); const err = []; p.on("pageerror", (e) => err.push(e.message)); p.on("dialog", (d) => d.accept());
     await p.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript",
       body: "window.__MENU=" + menu + ";" + FALSO + "\n" + FALSO_MIS + "\n" + FALSO_DRP + "\n" + EXTRA9C }));
