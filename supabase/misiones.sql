@@ -347,7 +347,7 @@ alter table public.com_avisos enable row level security;
 -- existe, los precios los pone datos-parte3.sql: esta lista solo actualiza nombre, texto e ícono.)
 insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden) values
   (1,  'Diadema dorada', 'Duplica los tokens de tus misiones', '👑', 'x2_todo', 3, 20, 7, 11),
-  (2,  'Taza de Shibu', 'Duplica los tokens de tus misiones de hoy', '☕', 'x2_hoy', 0, 21, 1, 12),
+  (2,  'Taza de Shibu', 'Duplica los tokens de tus misiones', '☕', 'x2_hoy', 0, 21, 1, 12),
   (3,  'Campana de cocina', 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro potenciador que duplica)', '🛎️', 'x3_proxima', 0, 4, null, 13),
   (4,  'Delantal estrella', 'Duplica los tokens de tu misión difícil', '⭐', 'x2_dificil', 1, 11, 5, 14),
   (5,  'Abanico de fin de semana', 'Duplica los tokens de tus misiones el sábado y el domingo (ocupa su espacio de potenciador desde que lo compras)', '🎐', 'x2_finde', 2, 16, null, 15),
@@ -2009,13 +2009,13 @@ end $$;
 create or replace function public.com_bloqueo(p_emp bigint, p_fecha date, p_comodin int, p_nivel int) returns text
 language sql stable security definer set search_path = public as $$
   with r as (select public.com_reglas() j),
-  sem as (select c.* from public.com_compras c where c.employee_id = p_emp and not (c.datos ?| array['pack', 'top_maid'])
+  sem as (select c.* from public.com_compras c where c.employee_id = p_emp and not (c.datos ?| array['pack', 'top_maid', 'ficha'])
             and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)
   select case
     when k.nivel is null or not public.com_listo(k.efecto) then 'no'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0 and not (k.id = any (public.com_sorteo(p_emp, p_fecha, p_nivel))) then 'sorteo'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0
-         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not (c.datos ?| array['pack', 'top_maid'])
+         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not (c.datos ?| array['pack', 'top_maid', 'ficha'])
                        and public.pos_dia_turno(c.at) = p_fecha) then 'comprado'
     -- Con los drops: se compra si está desbloqueado (cocinando); sin drops, el candado de nivel de estrellas de antes
     when public.com_desbloqueo_activo() and not public.com_libre(p_emp, k.id) then 'receta'

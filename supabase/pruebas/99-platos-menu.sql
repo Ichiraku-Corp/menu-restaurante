@@ -5,7 +5,8 @@
 --      ramen, sushi, postres y bebidas), cada una con su página y su plato, y con ingredientes normales que existen
 --   m3 cada plato del menú va con su receta (el de su nombre y su categoría); de las 16 de antes, Gyozas, Taiyaki y Dangos
 --      también; las otras 13, sin plato
---   m4 lo que vale cada plato nuevo (1,5 veces sus cartas) y su página repetida (más ingredientes, más vale)
+--   m4 lo que vale cada plato nuevo (Parte 10: 2 veces lo que valen sus cartas al venderlas) y su página repetida (más
+--      ingredientes, más vale)
 --   m5 instalar drops.sql de nuevo no cambia nada; un plato que cambió de nombre en Gestión no pierde su receta; un plato que
 --      se agrega después a la carta queda enlazado al instalar de nuevo, y si se borra, la receta queda sin plato
 --   m6 la maid: pega la página del Bubble Tea, lo cocina con té, azúcar y tapioca, y su libro trae las 47 con su plato
@@ -82,12 +83,12 @@ select prueba.ok(not exists (select 1 from public.drp_recetas r where r.orden >=
   'cada plato del menú va con su receta (el de su nombre y su categoría; sin el plato en la carta, la receta queda sin enlace); de las 16 de antes, Gyozas, Taiyaki y Dangos también, y las otras 13 sin plato');
 
 -- m4) Lo que vale cada plato y su página
-select prueba.ok(pg_temp.valor('ramen-hokage') = 7 and pg_temp.valor('ramen-tonkotsu') = 6 and pg_temp.valor('pollo-saiyan') = 2
-  and pg_temp.valor('kyubi') = 4 and pg_temp.valor('dorayaki') = 4 and pg_temp.valor('bubble-tea') = 2 and pg_temp.valor('te-verde') = 1
+select prueba.ok(pg_temp.valor('ramen-hokage') = 20 and pg_temp.valor('ramen-tonkotsu') = 16 and pg_temp.valor('pollo-saiyan') = 8
+  and pg_temp.valor('kyubi') = 12 and pg_temp.valor('dorayaki') = 10 and pg_temp.valor('bubble-tea') = 6 and pg_temp.valor('te-verde') = 4
   and (select string_agg(i.id || ' ' || i.tercios, ', ' order by i.id) from public.drp_items i
        where i.id in ('receta-ramen-hokage', 'receta-milk-tea', 'receta-te-verde'))
       = 'receta-milk-tea 6, receta-ramen-hokage 9, receta-te-verde 3',
-  'el plato vale 1,5 veces sus cartas (Hokage 7, Tonkotsu 6, Kyubi 4, Pollo Saiyan 2, Té Verde 1) y la página repetida vale más si lleva más ingredientes (2 o 3: 1 token; 4: 2; 5 o más: 3)');
+  'el plato vale 2 veces lo que valen sus cartas al venderlas (Hokage 20, Tonkotsu 16, Kyubi 12, Dorayaki 10, Pollo Saiyan 8, Bubble Tea 6, Té Verde 4) y la página repetida vale más si lleva más ingredientes (2 o 3: 1 token; 4: 2; 5 o más: 3)');
 
 -- m5) Instalar de nuevo
 reset role;
@@ -118,10 +119,10 @@ set role authenticated;
 select public.drp_cocinar(:mei, '9601', 'bubble-tea') c1 \gset
 select public.drp_estado(:mei, '9601') e1 \gset
 reset role;
-select prueba.ok((:'c1'::jsonb ->> 'vale')::int = 2
+select prueba.ok((:'c1'::jsonb ->> 'vale')::int = 6
   and (select item_id = 'plato-bubble-tea' and origen = 'cocina' and estado = 'mochila' from public.drp_cartas where id = (:'c1'::jsonb -> 'plato' ->> 'id')::bigint)
   and (select bool_and(estado = 'usada') from public.drp_cartas where id in (:k1, :k2, :k3)),
-  'cocina el Bubble Tea con té, azúcar y tapioca: el plato va a su mochila y vale 2 tokens');
+  'cocina el Bubble Tea con té, azúcar y tapioca: el plato va a su mochila y vale 6 tokens (2 veces lo que valen las 3 cartas)');
 select prueba.ok(jsonb_array_length(:'e1'::jsonb -> 'recetas') = 47
   and (select (r ->> 'dish_id')::bigint from jsonb_array_elements(:'e1'::jsonb -> 'recetas') r where r ->> 'id' = 'bubble-tea') = :bubble
   and (select (r ->> 'tiene')::boolean and (r ->> 'cocinadas')::int = 1 from jsonb_array_elements(:'e1'::jsonb -> 'recetas') r where r ->> 'id' = 'bubble-tea')

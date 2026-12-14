@@ -537,7 +537,7 @@ function drpMochilaHtml() {
   var esObj = !!DRP.sel && /^obj:/.test(DRP.sel);
   if (DRP.sel && !esObj && !grupos.some(function (g) { return g.clave === DRP.sel; })) DRP.sel = null;
   var gsel = DRP.sel && !esObj ? grupos.find(function (g) { return g.clave === DRP.sel; }) : null;
-  var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en el botín de las mesas (1 de cada " + drpUnoDe("pagina", 67) + ") y en el Chef pack.",
+  var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en el botín de las mesas (1 de cada " + drpUnoDe("pagina", 14) + ") y en el Chef pack.",
                 platos: "Cocina una receta de tu libro y el plato aparece aquí.", packs: "Los packs salen en 1 de cada " + drpUnoDe("pack", 20) + " botines y en la expendedora." }[f];
   var grilla = f === "todo" || grupos.length
     ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? guard.map(drpGuardadoRanura).join("") + drpRanurasMas(inf) : "") + "</div>"
@@ -666,7 +666,7 @@ function drpLibroHojas(i) {
   if (!r.tiene) {
     return ['<section class="db-hoja izq falta" aria-label="Página ' + n1 + ': por descubrir"><div class="db-misterio" aria-hidden="true">?</div><h3>???</h3>' +
         '<p class="db-vale">Página por descubrir</p><span class="db-num">' + n1 + "</span></section>",
-      '<section class="db-hoja der falta" aria-label="Página ' + n2 + '"><h4>¿Dónde está?</h4><p>Sale en el botín de las mesas (1 de cada ' + drpUnoDe("pagina", 67) + ') o en el Chef pack de la expendedora.</p>' +
+      '<section class="db-hoja der falta" aria-label="Página ' + n2 + '"><h4>¿Dónde está?</h4><p>Sale en el botín de las mesas (1 de cada ' + drpUnoDe("pagina", 14) + ') o en el Chef pack de la expendedora.</p>' +
         '<span class="db-num">' + n2 + "</span></section>"];
   }
   var est = drpRecetaEstado(r, drpCuenta()), faltan = est.filas.reduce(function (t, f) { return t + f.falta; }, 0);
@@ -720,7 +720,7 @@ function drpLibroHtml() {
 // Cómo funciona el libro (Edgar, 14/12: el texto ya no va debajo del libro, así entra sin bajar; sale al tocar «¿Cómo funciona?»)
 function drpLibroAyuda() {
   var olfato = !!(DRP.est && DRP.est.efectos && DRP.est.efectos.olfato);
-  drpDlg("Cómo funciona el libro", "", '<p class="dd-texto">El plato vale 1,5 veces lo que valen sus cartas. Un ingrediente raro o legendario sirve en lugar del normal y sube el valor; con uno dorado, el plato vale el triple; el neón tapa cualquier ingrediente.</p>' +
+  drpDlg("Cómo funciona el libro", "", '<p class="dd-texto">El plato vale el doble de lo que valen sus ingredientes al venderlos. Un ingrediente raro o legendario sirve en lugar del normal y sube el valor; con uno dorado, el plato vale el triple; el neón tapa cualquier ingrediente.</p>' +
     '<p class="dd-texto">Cada vez que te sale bien (o con una página repetida), la receta sube 1 nivel, hasta el 5: +1 % de que salga y, en los platos de la carta, +10 % de su botín al venderlo.</p>' +
     '<p class="dd-texto">' + (olfato ? "Tu Olfato de chef está activo: los ingredientes de la receta marcada salen más." : "Con el Olfato de chef puesto en un espacio de potenciador, los ingredientes de la receta marcada salen más.") + "</p>",
     [{ txt: "Listo", si: true }]);
