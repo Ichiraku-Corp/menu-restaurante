@@ -131,14 +131,14 @@ const PORT = 8974, URL = "http://localhost:" + PORT;
       "g2: la Gallina se ve en la mochila con las cartas y ocupa un espacio; en los espacios de potenciador queda solo lo puesto (" + JSON.stringify(mo) + ")");
     await p.evaluate(() => { const s = document.querySelector('#perfilBody .drp-ranuras > .drp-ranura.t-potenciador'); if (s) s.click(); }); await p.waitForTimeout(350);
     const det = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj");
-      return d ? { tit: (d.querySelector("h3") || {}).textContent || "", bot: [...d.querySelectorAll("button")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | ") } : null; });
+      return d ? { tit: (d.querySelector("h3") || {}).textContent || "", bot: [...d.querySelectorAll("button:not(.dd-cerrar)")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | ") } : null; });
     ok(!!det && det.tit === "Gallina dorada" && det.bot === "Poner en su espacio | Vender por 2 tokens",
       "g2: desde la mochila se pone en su espacio o se vende (" + JSON.stringify(det) + ")");
     await p.evaluate(() => document.querySelector("#perfilBody .drp-det.obj").scrollIntoView({ block: "end" })); await p.waitForTimeout(200);
     await foto("tg-2-mochila");
     await p.evaluate(() => { const s = document.querySelector('#perfilBody .drp-bo [data-dobj="901"]'); if (s) s.click(); }); await p.waitForTimeout(350);
     const det2 = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj");
-      return d ? [...d.querySelectorAll("button")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | ") : ""; });
+      return d ? [...d.querySelectorAll("button:not(.dd-cerrar)")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | ") : ""; });
     ok(/^Guardar en la mochila \| Vender por/.test(det2), "g2: lo puesto se guarda con «Guardar en la mochila» (" + det2 + ")");
 
     // ------------------------------------------------------------ g3 Con la mochila llena, se pone solo
