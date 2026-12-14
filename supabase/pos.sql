@@ -1209,6 +1209,11 @@ begin
   select * into it from public.pos_items where id = p_item;
   if it.status <> 'pendiente' then raise exception 'Ese plato ya salió a cocina: para cambiarlo, anúlalo con motivo'; end if;
   if p_qty is null or round(p_qty, 2) <= 0 or p_qty > 99 then raise exception 'Cantidad no válida'; end if;
+  -- Un premio de la tarjeta de puntos (Ref 0) no cambia de cantidad (revisión del 14/12: subirla antes de enviarlo daba más
+  -- platos gratis). Para más, se anota otro plato; para deshacerlo, «Quitar canje». La nota sí se cambia.
+  if it.canje is not null and round(p_qty, 2) <> it.qty then
+    raise exception '«%» es un premio de la tarjeta de puntos: la cantidad no se cambia. Para pedir más, anota otro plato.', it.name;
+  end if;
   update public.pos_items set qty = round(p_qty, 2) where extra_de = p_item and status = 'pendiente' and qty = it.qty;
   update public.pos_items set qty = round(p_qty, 2), notes = left(coalesce(trim(p_notes), ''), 120) where id = p_item;
   return 1;
@@ -1659,6 +1664,13 @@ begin
       raise exception 'Método de pago no válido: %', coalesce(nullif(p.method, ''), 'vacío');
     end if;
     if p.method = 'cuenta' and coalesce(p.tip, false) then raise exception 'La propina no puede ir a cuenta'; end if;
+    -- Yummy (revisión del 14/12): solo en los pedidos de Yummy y nunca como propina. Yummy le paga al local lo del pedido; anotado
+    -- en otra cuenta, o como propina que se reparte al equipo, el cierre no lo revisa y el dinero no entra nunca.
+    if p.method = 'yummy' and coalesce(p.tip, false) then raise exception 'La propina no puede ir por Yummy'; end if;
+    -- (lo cobrado sin internet entra igual, para no trabar la subida: lo revisa el cierre)
+    if p.method = 'yummy' and coalesce(o.channel, '') <> 'yummy' and not coalesce(p_offline, false) then
+      raise exception 'Yummy solo se usa en los pedidos de Yummy (Delivery → Nuevo delivery → Yummy)';
+    end if;
     if p.person is not null and (p.person < 1 or p.person > coalesce((o.split ->> 'n')::int, 0)) then p.person := null; end if;
     who := coalesce(p.person, who);
     -- Yummy: se anota en Ref; Yummy le paga al restaurante después por pago móvil (queda «por cobrar», no va en la gaveta)
@@ -2919,6 +2931,10 @@ declare d text := public.pos_doc(p_doc); cid bigint; otro bigint; por text; k te
         antes boolean := false; tel_antes text := ''; permiso boolean := false;
 begin
   perform public.pos_auth(p_emp, p_pin);
+  -- Solo en un pedido abierto (revisión del 14/12): los sellos de la tarjeta se cuentan por cliente, y pasar pedidos ya cobrados
+  -- a otra cédula le daba sellos, y un canje gratis, a quien no los ganó. La tablet solo lo usa con el pedido abierto.
+  perform 1 from public.pos_orders where id = p_order and status = 'abierta' for update;
+  if not found then raise exception 'Ese pedido ya está cerrado: el cliente se anota antes de cobrar'; end if;
   if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Escribe el nombre del cliente'; end if;
   if p_customer is not null then
     select id into cid from public.customers where id = p_customer;
@@ -3615,7 +3631,7 @@ begin
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
-    'pos_set_available(bigint, text, bigint, boolean)', 'pos_set_options_out(bigint, text, bigint, text[])', 'pos_find_customer(bigint, text, text)',
+    'pos_set_available(bigint, text, bigint, boolean)', 'pos_set_options_out(bigint, text, bigint, text[])',
     'pos_set_customer(bigint, text, bigint, text, text, text, text, boolean, bigint, text)', 'pos_inventory()', 'pos_count(bigint, text, jsonb)',
     'pos_session_report(bigint)', 'pos_report_next(integer)', 'pos_report_done(bigint, boolean, text)', 'pos_ranking(date, date)', 'pos_tops()', 'pos_top_dishes(integer)', 'pos_notas(integer)',
     'pos_cancel(bigint, text, bigint, text)', 'pos_set_rate(numeric, text, bigint, text, date, numeric)', 'pos_cash_open(bigint, text, numeric, numeric)',
@@ -3633,6 +3649,9 @@ begin
 end $$;
 -- Funciones internas: solo las llaman otras funciones.
 revoke execute on function public.pos_print(text, text) from authenticated;
+-- Ninguna pantalla la usa (la tablet busca con pos_customer_search, que tapa los datos) y daba la cédula, el teléfono y el correo
+-- completos a cualquier PIN (revisión del 14/12)
+revoke execute on function public.pos_find_customer(bigint, text, text) from anon, public, authenticated;
 revoke execute on function public.pos_pay_core(bigint, bigint, jsonb, text, boolean, timestamptz, boolean, jsonb) from anon, public, authenticated;
 revoke execute on function public.inv_consume_item(bigint, int) from anon, public, authenticated;
 revoke execute on function public.pos_match_incoming() from anon, public, authenticated;
