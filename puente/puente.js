@@ -50,6 +50,7 @@ function log(...a) {
 // Se apaga con "sentry": false en config.json.
 const SENTRY_DSN = "https://40ab87fb8a9d0080d68613e4067fc0f9@o4512402789433344.ingest.us.sentry.io/4512402878234624";
 const sentrySeen = new Map(); let sentryCount = 0, sentryDay = "";
+const SENTRY_GRACIA_S = 180, RED_CAIDA = /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ECONNABORTED|ENETUNREACH|UND_ERR|socket disconnected|no respondió a tiempo/i;
 function sentryScrub(t) {
   return String(t == null ? "" : t).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[correo]").replace(/[A-Za-z0-9_\-]{32,}/g, "[oculto]").slice(0, 2000);
 }
@@ -65,6 +66,9 @@ function sentryReport(err, level) {
     if (cfg.sentry === false || process.env.PUENTE_SIN_SENTRY) return;
     const dsn = /^https:\/\/([^@]+)@([^/]+)\/(\d+)$/.exec(cfg.sentry_dsn || SENTRY_DSN); if (!dsn) return;
     const msg = sentryScrub(err && err.message ? err.message : err);
+    // Los primeros 3 minutos después de prender la laptop el internet todavía se está conectando: esos cortes quedan solo en
+    // puente.log (revisión del 14/12: la mitad de los «fetch failed» eran de las 11 de la mañana, al prender)
+    if (level !== "fatal" && process.uptime() < SENTRY_GRACIA_S && RED_CAIDA.test(msg)) return;
     // Un mismo error como mucho una vez por hora, y no más de 40 avisos al día
     const key = msg.replace(/\d+/g, "#").slice(0, 160), now = Date.now(), day = new Date().toISOString().slice(0, 10);
     if (day !== sentryDay) { sentryDay = day; sentryCount = 0; }
@@ -80,11 +84,43 @@ function sentryReport(err, level) {
       mechanism: { type: level === "fatal" ? "onuncaughtexception" : "generic", handled: level !== "fatal" } }] };
     else ev.message = { formatted: msg };
     const body = JSON.stringify({ event_id: id, sent_at: new Date().toISOString() }) + "\n" + JSON.stringify({ type: "event" }) + "\n" + JSON.stringify(ev) + "\n";
-    const req = require("https").request({ hostname: dsn[2], path: `/api/${dsn[3]}/envelope/?sentry_key=${dsn[1]}&sentry_version=7`, method: "POST",
-      headers: { "Content-Type": "application/x-sentry-envelope", "Content-Length": Buffer.byteLength(body) }, family: 4, timeout: 20000 }, (res) => res.resume());
-    req.on("timeout", () => req.destroy()); req.on("error", () => { /* sin internet: se pierde el aviso, no el puente */ });
-    req.end(body);
+    sentrySend(dsn, body).catch(() => sentryGuardar(body));   // sin internet: se guarda y sale cuando vuelva
   } catch (e) { /* el aviso nunca debe tumbar el puente */ }
+}
+// Los avisos que no salieron por falta de internet quedan en un archivo y se mandan cuando vuelve (revisión de Sentry
+// del 14/12: lo que fallaba justo sin internet nunca llegaba). Como mucho 200; los más viejos se descartan.
+const SENTRY_PEND = path.join(DIR, "sentry-pendientes.txt"), SENTRY_PEND_MAX = 200;
+function sentrySend(dsn, body) {
+  return new Promise((resolve, reject) => {
+    const req = require("https").request({ hostname: dsn[2], path: `/api/${dsn[3]}/envelope/?sentry_key=${dsn[1]}&sentry_version=7`, method: "POST",
+      headers: { "Content-Type": "application/x-sentry-envelope", "Content-Length": Buffer.byteLength(body) }, family: 4, timeout: 20000 },
+      (res) => { res.resume(); if (res.statusCode >= 500) reject(new Error("Sentry " + res.statusCode)); else resolve(); });   // 4xx: no se reintenta
+    req.on("timeout", () => req.destroy(new Error("sin respuesta"))); req.on("error", reject);
+    req.end(body);
+  });
+}
+function sentryGuardar(body) {
+  try {
+    const viejos = fs.existsSync(SENTRY_PEND) ? fs.readFileSync(SENTRY_PEND, "utf8").split("\n").filter(Boolean) : [];
+    viejos.push(Buffer.from(body).toString("base64"));
+    fs.writeFileSync(SENTRY_PEND, viejos.slice(-SENTRY_PEND_MAX).join("\n") + "\n");
+  } catch (e) { /* sin disco: se pierde el aviso, no el puente */ }
+}
+let sentryVaciando = false;
+async function sentryVaciar() {
+  if (sentryVaciando || cfg.sentry === false || process.env.PUENTE_SIN_SENTRY || !fs.existsSync(SENTRY_PEND)) return 0;
+  const dsn = /^https:\/\/([^@]+)@([^/]+)\/(\d+)$/.exec(cfg.sentry_dsn || SENTRY_DSN); if (!dsn) return 0;
+  sentryVaciando = true; let n = 0;
+  try {
+    const todos = fs.readFileSync(SENTRY_PEND, "utf8").split("\n").filter(Boolean);
+    for (; n < todos.length; n++) {
+      try { await sentrySend(dsn, Buffer.from(todos[n], "base64").toString()); } catch (e) { break; }   // sigue sin internet: el resto espera
+    }
+    const resto = todos.slice(n);
+    if (resto.length) fs.writeFileSync(SENTRY_PEND, resto.join("\n") + "\n"); else fs.unlinkSync(SENTRY_PEND);
+  } catch (e) { /* se reintenta en la próxima vuelta */ }
+  sentryVaciando = false;
+  return n;
 }
 // Un fallo inesperado se avisa y el puente termina como antes (el iniciador lo vuelve a arrancar)
 if (require.main === module) process.on("uncaughtException", (e) => { try { log("FALLO INESPERADO: " + (e && e.stack || e)); } catch (x) { /* nada */ } sentryReport(e, "fatal"); setTimeout(() => process.exit(1), 2500); });
@@ -496,6 +532,17 @@ let lastOnline = 0; // última vez que Supabase respondió
 let busy = false, lastErr = "", srAntes = 0;   // srAntes: la última vez que se subió lo hecho sin internet antes de imprimir
 const PRINTER_NAME = { cocina: "Cocina", caja: "Caja", edo: "Edo" };
 const printerDown = new Set();   // impresoras que fallaron en la vuelta anterior
+// Desde cuándo falla cada impresora: a los 2 minutos se avisa una vez cuántos tickets esperan (revisión de Sentry del 14/12:
+// llegaba cada ticket trabado, pero no que la caja llevaba rato sin imprimir)
+const printerDesde = new Map(), PRINTER_AVISO_MS = 120e3;
+function printerFalla(printer, list) {
+  const now = Date.now(), f = printerDesde.get(printer) || { desde: now, avisado: false };
+  printerDesde.set(printer, f);
+  if (f.avisado || now - f.desde < PRINTER_AVISO_MS) return;
+  f.avisado = true;
+  const n = list.filter((j) => j.printer === printer).length, min = Math.round((now - f.desde) / 60e3);
+  log(`ERROR Impresora «${PRINTER_NAME[printer] || printer}» lleva ${min} min sin imprimir (${n} ${n === 1 ? "ticket esperando" : "tickets esperando"})`);
+}
 async function tick() {
   if (busy) return; busy = true;
   try {
@@ -524,16 +571,19 @@ async function tick() {
         down.add(j.printer); printerDown.add(j.printer);
         await rpc("pos_print_done", { p_id: j.id, p_ok: false, p_error: (PRINTER_NAME[j.printer] || j.printer) + ": " + err }).catch(() => {});
         log(`ERROR #${j.id} (${j.printer}): ${err}`);
+        printerFalla(j.printer, list);
         continue;
       }
       printerDown.delete(j.printer);
+      if (printerDesde.has(j.printer) && printerDesde.get(j.printer).avisado) log(`Impresora «${PRINTER_NAME[j.printer] || j.printer}» imprime otra vez`);
+      printerDesde.delete(j.printer);
       markPrinted(j.id);
       await rpc("pos_print_done", { p_id: j.id, p_ok: true });   // si esto falla, la próxima vuelta solo reintenta la confirmación
       log(`Impreso #${j.id} en ${j.printer}`);
     }
-    if (lastErr) { log("Conexión recuperada"); lastErr = ""; }
+    if (lastErr) { log("Conexión recuperada"); lastErr = ""; sentryVaciar(); }
   } catch (e) {
-    if (e.message !== lastErr) log("ERROR: " + e.message);
+    if (e.message !== lastErr) log("ERROR (cola de impresión): " + e.message);
     lastErr = e.message;
   } finally { busy = false; }
 }
@@ -805,7 +855,7 @@ function serveApp() {
 // Lee lo que entró a las cuentas y lo sube a Supabase para que caja lo elija al cobrar (verificado).
 // Claves en config.json: "binance": {"api_key", "api_secret"} (solo lectura) y "paypal": {"client_id", "client_secret"}.
 const crypto = require("crypto");
-const lastErr2 = {};
+const lastErr2 = {}, pagosFallaDesde = {}, PAGOS_AVISO_MS = 3600e3;
 const VERBOSE = process.argv.includes("--pagos");
 function keysInfo() {
   const b = cfg.binance || {}, p = cfg.paypal || {}, m = (v) => (v ? `sí (${String(v).trim().length} letras)` : "NO");
@@ -814,6 +864,15 @@ function keysInfo() {
 async function reportCheck(source, err) {
   const msg = err ? (String(err.message || err) + (err.cause ? " (" + (err.cause.code || err.cause.message) + ")" : "")).slice(0, 200) : "";
   if (msg !== lastErr2[source]) { log(msg ? `ERROR ${source}: ${msg}` : `${source}: conectado y revisando pagos`); lastErr2[source] = msg; }
+  // Una hora sin poder revisar: los pagos por esa plataforma quedan «sin confirmar» en la caja; se avisa una vez (revisión del 14/12)
+  if (!msg) delete pagosFallaDesde[source];
+  else {
+    const f = pagosFallaDesde[source] || (pagosFallaDesde[source] = { desde: Date.now(), avisado: false });
+    if (!f.avisado && Date.now() - f.desde >= PAGOS_AVISO_MS) {
+      f.avisado = true;
+      log(`ERROR ${source} lleva ${Math.round((Date.now() - f.desde) / 60e3)} min sin poder revisar pagos (${msg}): los pagos por ${source} quedan sin confirmar. Revisa el internet de la laptop.`);
+    }
+  }
   try { await rpc("pos_incoming_checked", { p_source: source, p_error: msg }); } catch (e) { /* se reintenta en la próxima vuelta */ }
 }
 // Binance exige que la hora de la consulta coincida con la suya: se usa su reloj, no el de la laptop.
@@ -1320,6 +1379,7 @@ function startBridge() {
     setTimeout(checkUpdate, 20e3); setInterval(checkUpdate, 10 * 60e3);
     srRefreshToken(); setInterval(srRefreshToken, 10 * 60e3);
     setInterval(srSync, 15e3);
+    setTimeout(sentryVaciar, 200e3); setInterval(sentryVaciar, 5 * 60e3);   // avisos que no salieron sin internet
     if (srPending().length) log(`Hay ${srPending().length} envío(s) hechos sin internet por subir`);
     checkBinance(); setInterval(checkBinance, 60e3);          // Binance Pay: casi al instante
     checkPaypal(); setInterval(checkPaypal, 5 * 60e3);        // PayPal: su reporte tarda hasta 3 h en mostrar cada pago
@@ -1327,4 +1387,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { tick, camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { tick, camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };

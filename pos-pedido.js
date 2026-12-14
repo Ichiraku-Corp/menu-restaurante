@@ -57,7 +57,7 @@ function guardarCarrito() {
   if (!U || !cur.order || !cur.cart.length) return Promise.resolve(true);
   // Si está saliendo a cocina, se espera a que termine (lo que salió ya no se guarda otra vez)
   if (sending) return new Promise(function (res) { var t = setInterval(function () { if (!sending) { clearInterval(t); res(guardarCarrito()); } }, 150); });
-  var id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), cc = carritoCuenta(), cuanto = platosTxt(cc.p, cc.x);
+  var id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), cc = carritoCuenta(), cuanto = platosTxt(cc.p, cc.x), mesa = mesaInfo()();
   // Un envío a cocina que se cortó antes (mismo pedido y mismos platos) se reintenta con su número; si no, este guardado no es un envío
   var previo = typeof SR !== "undefined" && SR.dudoso && SR.dudoso.order === id && SR.dudoso.items === srItemsKey(items) && SR.dudoso.envia;
   cur.cart = [];
@@ -71,10 +71,45 @@ function guardarCarrito() {
       notice("Sin conexión: lo que estaba anotado en " + lugar + " quedó guardado en esta tablet y pasa a la mesa cuando vuelva.", "ok");
       return true;
     }
+    if (pedidoCerrado(e) && rescatarAnotado(id, mesa, lugar, cart)) return false;
     if (cur.order === id) { cur.cart = cart.concat(cur.cart); drawTicket(); }
     notice("No se pudo guardar lo anotado en " + lugar + " (" + cuanto + "): " + errMsg(e) + ". Sigue en tu pantalla: revísalo y envíalo.", "err");
     return false;
   });
+}
+// El pedido se cerró (lo cobraron, lo anularon o lo juntaron) mientras alguien tenía platos anotados sin enviar: en vez de
+// dejarlos colgados en una cuenta que ya no acepta nada, se ofrece pasarlos a una cuenta nueva del mismo lugar
+// (revisión de Sentry del 14/12: «No se pudo guardar lo anotado… El pedido ya está cerrado»).
+function pedidoCerrado(e) { return /pedido ya está cerrado/i.test(errMsg(e)); }
+// La mesa o el nombre de la cuenta abierta, leído ahora (al cerrarse, cur.data ya no sirve)
+function mesaInfo() {
+  var d = cur.data, info = d ? { table_id: d.table_id || null, label: d.label || "", kind: d.kind || "" } : null;
+  return function () { return info; };
+}
+function rescatarAnotado(id, mesaDe, lugar, cart) {
+  var info = typeof mesaDe === "function" ? mesaDe() : mesaDe, cc = carritoCuenta(cart), cuanto = platosTxt(cc.p, cc.x);
+  if (!cart.length || !info || !U) return false;
+  // Solo mesas y «para llevar» se pueden reabrir aquí; un delivery necesita sus datos
+  if (!info.table_id && (info.kind === "delivery" || /^(Delivery|Yummy)/.test(info.label))) return false;
+  var abierta = info.table_id && ST && ST.orders.find(function (x) { return x.table_id === info.table_id && x.id !== id; });
+  var pregunta = "El pedido de " + lugar + " ya se cerró (lo cobraron o lo anularon), y tenías " + cuanto +
+    " anotado sin enviar.\n\n" + (abierta ? "¿Pasarlo a la cuenta que está abierta ahora en " + lugar + "?" : "¿Abrir una cuenta nueva en " + lugar + " con lo anotado?") +
+    "\n\nSi dices que no, se descarta.";
+  if (!confirm(pregunta)) { if (cur.order === id) goTables(true); toast("Lo anotado (" + cuanto + ") se descartó"); return true; }
+  var nueva = abierta ? Promise.resolve(abierta.id)
+    : info.table_id ? rpc("pos_open", { p_table: info.table_id })
+    : rpc("pos_open", { p_table: null, p_label: String(info.label || "").replace(/^Para llevar(: *)?/, "").trim() });
+  nueva.then(function (oid) {
+    return openOrder(oid).then(function () {
+      if (cur.order !== oid) return;
+      cur.cart = cart.concat(cur.cart); drawTicket();
+      notice("Lo anotado pasó a " + (abierta ? "la cuenta abierta" : "una cuenta nueva") + " de " + lugar + ". Revísalo y envíalo a cocina.", "ok");
+    });
+  }).catch(function (e) {
+    notice("No se pudo abrir otra cuenta en " + lugar + ": " + errMsg(e) + ". Anota de nuevo: " +
+      cart.map(function (c) { return fmtQ(c.qty) + " " + c.dish.name + (c.variant ? " " + c.variant : ""); }).join(", ") + ".", "err");
+  });
+  return true;
 }
 var attLost = null;
 function attBeat() {
@@ -86,16 +121,17 @@ function attBeat() {
 function attClose() {
   if (!attLost || !cur.order) { attLost = null; return; }
   if (anyDialogOpen() || sending) return;  // en medio de un cobro, una anulación o un envío a cocina: se cierra al terminar
-  var r = attLost, id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), n = items.reduce(function (s2, i) { return s2 + num(i.qty); }, 0);
+  var r = attLost, id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), n = items.reduce(function (s2, i) { return s2 + num(i.qty); }, 0), mesaDe = mesaInfo();
   // Ya se avisó que no se pudo guardar: mientras lo anotado siga en la pantalla no se reintenta solo (al enviarlo, se cierra)
   if (attFalla && attFalla.id === id && attFalla.por === r.por && cur.cart.length) { attLost = null; return; }
-  attLost = null; cur.cart = [];
+  attLost = null; cur.cart = []; drawTicket();   // lo anotado sale ya de la pantalla: no quedan botones de líneas que no existen
   (items.length ? rpc("pos_add", { p_order: id, p_items: items }) : Promise.resolve()).then(function () {
     goTables(true);
     notice(r.por + " entró a " + lugar + " y se te cerró la mesa." + (items.length ? " Lo que tenías anotado (" + fmtQ(n) + (n === 1 ? " plato" : " platos") + ") quedó guardado en la mesa como «sin enviar»." : ""), "err");
   }, function (e) {
     // No se pudo guardar (revisión del 25/11: igual decía «quedó guardado»): lo anotado sigue en la pantalla para no perderlo
     attFalla = { id: id, por: r.por };
+    if (pedidoCerrado(e) && rescatarAnotado(id, mesaDe(), lugar, cart)) return;
     if (cur.order === id) { cur.cart = cart.concat(cur.cart); drawTicket(); }
     notice(r.por + " entró a " + lugar + ", pero lo que tenías anotado (" + cart.map(function (c) { return fmtQ(c.qty) + " " + c.dish.name + (c.variant ? " " + c.variant : ""); }).join(", ") +
       ") NO se pudo guardar en la mesa: " + errMsg(e) + ". Sigue en tu pantalla: revísalo y envíalo.", "err");
@@ -468,6 +504,8 @@ $("lines").addEventListener("click", function (e) {
   var c = e.target.closest("[data-cart]");
   if (c) {
     var ci = Number(c.dataset.cart), it0 = cur.cart[ci];
+    // La línea ya no está en lo anotado (se cerró la mesa o se guardó mientras tanto): solo se redibuja (Sentry, 12/12)
+    if (!it0) { drawTicket(); return; }
     if (c.dataset.xrm) {   // un extra marcado en la ventanita: tocarlo lo quita
       var xid = Number(c.dataset.xrm), xq = (it0.extras || []).find(function (x) { return x.id === xid; });
       it0.extras = (it0.extras || []).filter(function (x) { return x.id !== xid; });
@@ -487,6 +525,7 @@ $("lines").addEventListener("click", function (e) {
     drawTicket(); return;
   }
   var l = e.target.closest("[data-item]"); if (!l || l.classList.contains("void")) return;
+  if (!cur.data || cur.data.id !== cur.order) return;   // la cuenta todavía está cargando (Sentry, 22/11)
   var it = cur.data.items.find(function (i) { return i.id === Number(l.dataset.item); });
   if (!it || it.synthetic) return;
   if (it.status === "pendiente") { pendEditar(it); return; }   // sus opciones, sin borrarlo (S1)
@@ -617,6 +656,13 @@ $("send").addEventListener("click", function () {
       if (e && e.anotado) { quitarEnviados(); if (cur.order === id) loadOrder(); }
       // (14/12) La base no respondió: lo anotado sigue en la pantalla y se reenvía solo
       else if (baseCaida(e) && U && cur.order === id) { console.error(e); reenvioProgramar(id); return; }
+      // El pedido se cerró mientras se anotaba: lo anotado se ofrece en otra cuenta del mismo lugar
+      else if (pedidoCerrado(e) && cur.order === id && cur.cart.length) {
+        var lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, mesa = mesaInfo()();
+        cur.cart = []; drawTicket();
+        if (rescatarAnotado(id, mesa, lugar, cart)) return;
+        cur.cart = cart; drawTicket();
+      }
       fail(e);
     }).then(function () { sending = false; if (cur.order && cur.data) drawTicket(); });
 });

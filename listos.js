@@ -7,7 +7,16 @@
   var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
   var POLL_MS = 4000, NEW_MS = 60000, skew = 0, timer = null, soundOn = false, audio = null, seen = null, nuevos = {};
   var seq = 0, applied = 0;   // una respuesta lenta y vieja no pisa a una más nueva (ni vuelve a sonar)
-  function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
+  function q(p) { return p.then(function (r) { if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+  // La base respondió con un error suyo (500 o más): se avisa a Sentry una vez cada 10 min, solo con el número y el código
+  var baseVisto = {};
+  function baseSentry(r) {
+    try {
+      var st = Number(r && r.status) || 0, c = String((r.error && r.error.code) || ""), k = st + " " + c;
+      if (st < 500 || !window.Sentry || !window.Sentry.captureMessage || (baseVisto[k] && Date.now() - baseVisto[k] < 600e3)) return;
+      baseVisto[k] = Date.now(); window.Sentry.captureMessage("La base respondió con error " + st + (c ? " (" + c + ")" : ""), "error");
+    } catch (e) { /* sin monitoreo: sigue igual */ }
+  }
 
   // ---------------------------------------------------------------- Entrar (cuenta de sala, una sola vez)
   sb.auth.onAuthStateChange(function (_e, session) {

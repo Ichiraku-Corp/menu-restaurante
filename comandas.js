@@ -18,7 +18,16 @@
     load();
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
+  function q(p) { return p.then(function (r) { if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+  // La base respondió con un error suyo (500 o más): se avisa a Sentry una vez cada 10 min, solo con el número y el código
+  var baseVisto = {};
+  function baseSentry(r) {
+    try {
+      var st = Number(r && r.status) || 0, c = String((r.error && r.error.code) || ""), k = st + " " + c;
+      if (st < 500 || !window.Sentry || !window.Sentry.captureMessage || (baseVisto[k] && Date.now() - baseVisto[k] < 600e3)) return;
+      baseVisto[k] = Date.now(); window.Sentry.captureMessage("La base respondió con error " + st + (c ? " (" + c + ")" : ""), "error");
+    } catch (e) { /* sin monitoreo: sigue igual */ }
+  }
   function fmtQ(n) { n = Number(n); return n % 1 ? String(n).replace(".", ",") : String(n); }
   function elapsed(t) { return Math.max(0, Math.floor((Date.now() + skew - new Date(t).getTime()) / 1000)); }
   function mmss(s) { var m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); }

@@ -93,9 +93,13 @@ function sonVisible() { return SON.nombres.length > 0 && !enLaptopCaja(); }
 // pasan a «#» y las palabras con mayúscula (nombres de personas, clientes, áreas o platos) a «…», salvo las de siempre
 // («La», «No», «Ref», «Caja», «PIN»…). Así se ve en qué falla la sala sin que salga nada de nadie.
 var AVISO_OK = /^(La|El|Los|Las|Lo|No|Ni|Sin|Ya|Esta|Este|Esa|Ese|Eso|Es|Hay|Se|Si|Un|Una|Para|Con|Por|Primero|Todavía|Demasiados|Demasiadas|Escribe|Toca|Elige|Abre|Cierra|Revisa|Vuelve|Espera|Pide|Falta|Faltan|Quedan|Solo|Sin|Ref|Bs|PIN|Caja|Mesa|Cuenta|Cocina|WhatsApp|Yummy|Internet)$/;
+// Los avisos que solo piden elegir algo o dicen que no se puede (tamaño, sabor, mesa ocupada, espacios llenos) no son fallas:
+// no van a Sentry (revisión del 14/12: eran un tercio de los avisos y tapaban los de verdad)
+var AVISO_NO_FALLA = /^(Elige (el|la|una|un) |Esa mesa está ocupada|Tus? (mochila|espacios de potenciador)|Los espacios de potenciador)/;
 function avisoSentry(msg) {
   try {
     if (!window.Sentry || !window.Sentry.captureMessage) return;
+    if (AVISO_NO_FALLA.test(String(msg == null ? "" : msg))) return;
     var t = String(msg == null ? "" : msg).replace(/\d[\d.,]*/g, "#")
       .replace(/[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü]*/g, function (w) { return AVISO_OK.test(w) ? w : "…"; }).slice(0, 160);
     window.Sentry.captureMessage("Aviso en la tablet: " + t, "warning");
@@ -158,7 +162,20 @@ function fail(e) { console.error(e); toast(errMsg(e), true); if (/PIN incorrecto
 
 if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY) { show("noconfig", true); throw new Error("Falta configurar Supabase en config.js"); }
 var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
+function q(p) { return p.then(function (r) { if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+// Cuando la base responde con un error suyo (500 o más: se cayó, tardó demasiado o se está reiniciando) se avisa a Sentry
+// aunque la tablet no muestre nada; una vez cada 10 minutos por tipo de error. Solo va el número y el código, nunca el mensaje
+// (podría traer nombres). La función que falló queda en el rastro del aviso (revisión de Sentry del 14/12).
+var BASE_SENTRY = {};
+function baseSentry(r) {
+  try {
+    var st = Number(r && r.status) || 0, c = String((r.error && r.error.code) || "");
+    if (st < 500 || !window.Sentry || !window.Sentry.captureMessage) return;
+    var k = st + " " + c, now = Date.now(); if (BASE_SENTRY[k] && now - BASE_SENTRY[k] < 600e3) return;
+    BASE_SENTRY[k] = now;
+    window.Sentry.captureMessage("La base respondió con error " + st + (c ? " (" + c + ")" : ""), "error");
+  } catch (e) { /* sin monitoreo: sigue igual */ }
+}
 // Consultas que se repiten solas (estado, pedido abierto, WhatsApp, misiones): una a la vez. Una que no vuelve en 20 s
 // (la base corta a los 8 s; lo demás sería la red colgada) ya no frena a las siguientes (día de mucha venta, Parte 1).
 var PIDE_MAX_MS = 20000;
