@@ -544,3 +544,38 @@
   .shibu-pose.bienvenida { width:66px; height:118px; }
   .shibu-pose.bienvenida + .shibu-dice { padding-top:14px; }
 }
+
+/* ---- Hoy sin bajar la pantalla (Edgar, 14/12: «que ningún botón provoque scrollear la pantalla en ningún momento»): las misiones
+   en 2 o 3 columnas, los potenciadores y los premios en chapitas, el legendario más nuevo y los atajos en una fila más baja.
+   Lo prueba pruebas-navegador/sin-scroll.js en la Fire acostada (962 × 601). */
+@media (min-width: 761px) {
+  .hub-panel.hoy .hub-cab { margin-bottom:10px; }
+  .hub-panel.hoy .mis-list { grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px; }
+  .hub-panel.hoy .mis-card { padding:9px 11px; }
+  .hub-panel.hoy .mis-card.hecha { padding-right:62px; }
+  .hub-panel.hoy .mis-sello { right:8px; width:50px; height:50px; margin-top:-25px; }
+  .hub-panel.hoy .mis-sello b { font-size:14px; }
+  .hub-panel.hoy .mis-sello i { font-size:7px; padding:0 3px; }
+  .hub-panel.hoy .mis-sello em { font-size:8px; }
+  .hub-panel.hoy .mis-texto { font-size:15px; line-height:1.25; margin:2px 0 5px; }
+  .hub-panel.hoy .mis-barra { height:8px; }
+  .hub-panel.hoy .hub-sub { margin:12px 0 6px; font-size:15px; }
+  .hub-panel.hoy .hub-com { display:flex; flex-wrap:wrap; gap:6px; }
+  .hub-panel.hoy .hub-com li { display:flex; align-items:center; gap:6px; padding:5px 12px 5px 8px; border-radius:999px; }
+  .hub-panel.hoy .hub-com .cm-ico { font-size:18px; }
+  .hub-panel.hoy .hub-com b { font-size:13px; }
+  .hub-panel.hoy .hub-com small { font-size:12px; }
+  .hub-panel.hoy .hub-atajos { margin:12px 0 0; gap:10px; }
+  .hub-panel.hoy .hub-atajo { flex-basis:200px; gap:10px; padding:8px 14px; }
+  .hub-panel.hoy .hub-atajo .ic { width:28px; height:28px; padding:4px; border-radius:10px; }
+  .hub-panel.hoy .hub-atajo b { font-size:16px; }
+  .hub-panel.hoy .hub-atajo small { font-size:12px; }
+  .hub-panel.hoy .hub-premios { display:flex; flex-wrap:wrap; gap:6px; padding:0; border:0; border-radius:0; box-shadow:none; background:none; }
+  .hub-panel.hoy .hub-premios .canje-row, .hub-panel.hoy .hub-premios .canje-row:last-child { gap:6px; padding:4px 11px; border:2px solid var(--ink); border-radius:999px;
+    background:#fff; font-size:12.5px; }
+  .hub-panel.hoy .drp-hoy-leg { margin:0 0 8px; padding:7px 12px; gap:10px; }
+  .hub-panel.hoy .drp-hoy-leg ~ .drp-hoy-leg { display:none; }   /* (el legendario más nuevo) */
+  .hub-panel.hoy .drp-hoy-leg .dh-ico { font-size:22px; }
+  .hub-panel.hoy .drp-hoy-leg small { display:none; }
+  .hub-panel.hoy .hub-regalo { margin:0 0 8px; padding:6px 10px; }
+}

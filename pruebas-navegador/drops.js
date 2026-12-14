@@ -795,8 +795,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await perfil(p); await seccion(p, "mochila");
   const m7 = await p.evaluate(() => ({ txt: document.querySelector("#perfilBody").textContent, cartas: document.querySelectorAll("#perfilBody .drp-ranura[data-dclave]").length,
     sub: (document.querySelector("#perfilBody .drp-bo .dbo-tit") || {}).textContent || "" }));
-  ok(!/Termina tus mesas/.test(m7.txt) && m7.cartas > 0 && /^Espacios de potenciador2 de 2 · solo hacen efecto los puestos$/.test(m7.sub),
-    "d7: con una mesa abierta la mochila se ve igual, con sus cartas y sus espacios de potenciador (" + m7.cartas + " · " + m7.sub + ")");
+  ok(!/Termina tus mesas/.test(m7.txt) && m7.cartas > 0 && /^Espacios de potenciador2\/2Solo hacen efecto los puestos$/.test(m7.sub),
+    "d7: con una mesa abierta la mochila se ve igual, con sus cartas y sus espacios de potenciador («2/2», Edgar 14/12) (" + m7.cartas + " · " + m7.sub + ")");
   await foto(p, "09a-con-mesa");
   await p.evaluate(() => { const o = document.querySelector('#perfilBody .drp-ranura.obj[data-dobj="901"]'); if (o) o.click(); }); await p.waitForTimeout(300);
   const d7 = await p.evaluate(() => { const b = document.querySelector("#perfilBody .drp-det.obj [data-dbolso]"), n = document.querySelector("#perfilBody .drp-det.obj .dd-mesas");

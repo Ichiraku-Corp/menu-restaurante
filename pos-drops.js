@@ -430,10 +430,13 @@ function drpBolsoHtml() {
   for (var i = dentro.length; i < esp; i++) {
     h += '<button type="button" class="drp-ranura obj libre" data-dir="objetos" aria-label="Espacio de potenciador libre: pon uno de la expendedora"><span class="dr-mas" aria-hidden="true">+</span></button>';
   }
-  var sub = dentro.length > esp ? dentro.length + " potenciadores en " + shibuS(esp, "espacio", "espacios") + ": saca uno para que quepan"
+  // «1/1»: los puestos de los espacios que tiene desbloqueados, para que se vea con qué capacidad cuenta (Edgar, 14/12)
+  var pasa = dentro.length > esp, sub = pasa ? "Saca uno para que quepan"
     // (con mesas abiertas, el aviso va en el detalle del potenciador, junto al botón apagado: aquí no cabe en la Fire)
-    : dentro.length + " de " + esp + " · solo hacen efecto los puestos";
-  return '<div class="drp-bo"><div class="dbo-tit"><b>Espacios de potenciador</b><span>' + esc(sub) + '</span></div><div class="dbo-fila">' + h + "</div></div>";
+    : "Solo hacen efecto los puestos";
+  return '<div class="drp-bo"><div class="dbo-tit"><b>Espacios de potenciador</b><em class="dbo-cuenta' + (pasa ? " pasa" : "") + '" aria-label="' +
+    esc(dentro.length + " de " + shibuS(esp, "espacio ocupado", "espacios ocupados")) + '">' + dentro.length + "/" + esp + "</em><span>" + esc(sub) + '</span></div>' +
+    '<div class="dbo-fila">' + h + "</div></div>";
 }
 function drpAccionesHtml(g) {
   var c = g.carta, s = (DRP.est && DRP.est.semana) || {}, b = [], cerrada = !!s.cerrada, ocup = DRP.ocupada ? " disabled" : "";
@@ -479,13 +482,15 @@ function drpQueHace(c) {
   }).map(function (r) { return r.nombre; });
   return en.length ? "Va en " + (en.length === 1 ? "tu receta " : "tus recetas ") + en.join(", ") + "." : "Sirve para cocinar: todavía no va en ninguna receta de tu libro.";
 }
-// Al lado de la grilla: lo de la carta (o el potenciador) que tocó, con sus botones
+// Al lado de la grilla: lo de la carta (o el potenciador) que tocó, con sus botones. En la Fire acostada sale abajo, encima de la
+// grilla, con su «×» (Edgar, 14/12: que ningún botón obligue a bajar la pantalla)
+var DRP_DET_CERRAR = '<button type="button" class="dd-cerrar" data-dcerrar="1" aria-label="Cerrar">×</button>';
 function drpDetalleHtml(g) {
   if (DRP.sel && /^obj:/.test(DRP.sel)) {
     var oid = DRP.sel.slice(4), o = ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === oid; });
     if (o) {
       var orz = typeof vmComRareza === "function" ? vmComRareza(o) : "", cu = drpObjCuenta(o), fijo = !!o.fijo_hasta && !o.fuera;
-      return '<div class="drp-det obj" aria-live="polite"><span class="dd-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
+      return '<div class="drp-det obj" aria-live="polite">' + DRP_DET_CERRAR + '<span class="dd-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
         (orz || cu ? '<p class="dd-chips">' + (orz ? '<span class="dd-r r-' + orz + '">' + DRP_RAREZA[orz] + "</span>" : "") +
           (cu ? '<span class="dd-cuenta">' + esc(cu.largo.charAt(0).toUpperCase() + cu.largo.slice(1)) + "</span>" : "") + "</p>" : "") +
         // (Edgar, 13/12: solo lo que hace; si vence o no ya lo dice su espacio, «∞» o los días)
@@ -517,7 +522,7 @@ function drpDetalleHtml(g) {
   // (la carta grande al lado de la grilla; en la franja de la Fire, su dibujo en el cuadrito de la mochila)
   var ficha = '<span class="drp-ranura dd-ficha r-' + r + (a ? " a-" + a : "") + " t-" + esc(c.tipo || "ingrediente") + (c.zona ? " z-" + esc(c.zona) : "") + '" aria-hidden="true">' +
     drpRanuraArte(c) + (n > 1 ? '<span class="dr-cant">×' + n + "</span>" : "") + "</span>";
-  return '<div class="drp-det" aria-live="polite">' + drpCarta(c, { n: n }) + ficha + '<div class="dd-txt"><h3>' + esc(nom) + "</h3>" + (chips ? '<p class="dd-chips">' + chips + "</p>" : "") +
+  return '<div class="drp-det" aria-live="polite">' + DRP_DET_CERRAR + drpCarta(c, { n: n }) + ficha + '<div class="dd-txt"><h3>' + esc(nom) + "</h3>" + (chips ? '<p class="dd-chips">' + chips + "</p>" : "") +
     '<p class="dd-que">' + esc(drpQueHace(c)) + "</p></div>" + drpAccionesHtml(g) + "</div>";
 }
 function drpMochilaHtml() {
@@ -697,22 +702,28 @@ function drpLibroVecinas() {
   return { prev: ant == null ? -K : ant, next: sig == null ? null : sig };
 }
 function drpLibroHtml() {
-  var rs = DRP.est.recetas || [], olfato = !!(DRP.est.efectos && DRP.est.efectos.olfato);
+  var rs = DRP.est.recetas || [];
   if (DRP.libroI == null || DRP.libroI >= rs.length || DRP.libroI < -drpLibroK()) DRP.libroI = -1;   // el libro abre en el índice
   var lista = drpLibroLista(), q = DRP.libroQ || "", v = drpLibroVecinas(), h = drpLibroHojas(DRP.libroI);
   return '<div class="drp-book">' +
     '<div class="db-barra"><label class="db-buscar"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>' +
       '<input id="drpLibroBuscar" type="search" autocomplete="off" placeholder="Buscar receta o ingrediente" aria-label="Buscar receta o ingrediente" value="' + esc(q) + '"></label>' +
+      '<button type="button" class="db-ayuda" data-dlibroayuda="1">¿Cómo funciona?</button>' +
       '<span class="db-res" id="drpLibroRes" aria-live="polite">' + (q ? (lista.length ? shibuS(lista.length, "receta", "recetas") : "Ninguna receta tuya con «" + esc(q) + "»") : "") + "</span></div>" +
     '<div class="db-libro">' +
       '<button type="button" class="db-marca" data-dlibro="indice" aria-label="Ir al índice"' + (DRP.libroI < 0 ? ' aria-current="true"' : "") + ">Índice</button>" +
       '<div class="db-abierto" id="drpLibroPag" tabindex="0" aria-roledescription="libro">' + h[0] + h[1] + "</div>" +
       '<button type="button" class="db-esq izq" data-dlibro="prev" aria-label="Página anterior"' + (v.prev == null ? " disabled" : "") + ">‹</button>" +
       '<button type="button" class="db-esq der" data-dlibro="next" aria-label="Página siguiente"' + (v.next == null ? " disabled" : "") + ">›</button></div>" +
-    "</div>" +
-    '<p class="hub-nota">El plato vale 1,5 veces lo que valen sus cartas. Un ingrediente raro o legendario sirve en lugar del normal y sube el valor; con uno dorado, el plato vale el triple; el neón tapa cualquier ingrediente. ' +
-    "Cada vez que te sale bien (o con una página repetida), la receta sube 1 nivel, hasta el 5: +1 % de que salga y, en los platos de la carta, +10 % de su botín al venderlo. " +
-    (olfato ? "Tu Olfato de chef está activo: los ingredientes de la receta marcada salen más." : "Con el Olfato de chef puesto en un espacio de potenciador, los ingredientes de la receta marcada salen más.") + "</p>";
+    "</div>";
+}
+// Cómo funciona el libro (Edgar, 14/12: el texto ya no va debajo del libro, así entra sin bajar; sale al tocar «¿Cómo funciona?»)
+function drpLibroAyuda() {
+  var olfato = !!(DRP.est && DRP.est.efectos && DRP.est.efectos.olfato);
+  drpDlg("Cómo funciona el libro", "", '<p class="dd-texto">El plato vale 1,5 veces lo que valen sus cartas. Un ingrediente raro o legendario sirve en lugar del normal y sube el valor; con uno dorado, el plato vale el triple; el neón tapa cualquier ingrediente.</p>' +
+    '<p class="dd-texto">Cada vez que te sale bien (o con una página repetida), la receta sube 1 nivel, hasta el 5: +1 % de que salga y, en los platos de la carta, +10 % de su botín al venderlo.</p>' +
+    '<p class="dd-texto">' + (olfato ? "Tu Olfato de chef está activo: los ingredientes de la receta marcada salen más." : "Con el Olfato de chef puesto en un espacio de potenciador, los ingredientes de la receta marcada salen más.") + "</p>",
+    [{ txt: "Listo", si: true }]);
 }
 // Pasar la hoja: «prev», «next», «indice» o «i:<n>» (desde el índice)
 function drpLibroIr(que) {
@@ -1130,8 +1141,10 @@ function drpUsarFin(u, r) {
 }
 
 // ---- La ventana de drops (lo que salió del pack, de la cocina, una página nueva, la lista de la mesa)
-function drpDlg(titulo, sub, cuerpo, botones) {
+// clase: un estilo propio de esa ventana (el botín de la mesa va en dos columnas, con «Cerrar» arriba: Edgar, 14/12)
+function drpDlg(titulo, sub, cuerpo, botones, clase) {
   var d = $("drpDlg"); if (!d) return;
+  d.className = "drp-dlg" + (clase ? " " + clase : "");
   d.innerHTML = "<h2>" + esc(titulo) + "</h2>" + (sub ? '<p class="dd-sub">' + esc(sub) + "</p>" : "") + (cuerpo || "") +
     '<div class="dd-bot">' + (botones || [{ txt: "Listo", si: true }]).map(function (b, i) {
       return '<button type="button" class="' + (b.si ? "si" : "") + '" data-dboton="' + i + '"' + (b.id ? ' data-did="' + esc(b.id) + '"' : "") + (b.accion ? ' data-dacc="' + esc(b.accion) + '"' : "") + ">" + esc(b.txt) + "</button>";
@@ -1199,10 +1212,14 @@ function drpPackSigue(todas) {
 }
 // El botín de la mesa (Edgar, 10/12): los puntos de cada plato, lo que suman los objetos del bolso, la chance al cobrar y
 // lo que puede salir de cada botín. Si ya se cobró, también con qué chance tiró y qué salió.
+// En dos columnas y sin bajar (Edgar, 14/12): a la izquierda la mesa, a la derecha lo que puede salir; «Cerrar» arriba y
+// la explicación de los puntos en «¿Cómo se cuentan los puntos?», que la muestra en el lugar de la tabla. Con muchos platos
+// distintos, los de menos puntos van juntos en una línea («y 4 platos más»).
+var DRP_BOTIN_PLATOS = 8;
 function drpListaAbre(orderId) {
   if (!U || !orderId) return;
   var quien = U.id;
-  drpDlg("Botín de la mesa", "Cargando…", '<div class="hub-cargando"><i></i><i></i><i></i></div>', [{ txt: "Cerrar" }]);
+  drpDlg("Botín de la mesa", "Cargando…", '<div class="hub-cargando"><i></i><i></i><i></i></div>', [{ txt: "Cerrar" }], "dd-botin");
   rpc("drp_lista", { p_order: Number(orderId) }).then(function (l) {
     drpQuien(quien);
     var pb = l.por_botin || {}, ch = Number(l.chance) || 0, h = l.hecha, num1 = function (x) { return String(Number(x) || 0).replace(".", ","); };
@@ -1212,11 +1229,17 @@ function drpListaAbre(orderId) {
     // Tokio, Feria, para llevar y delivery comparten la lista (ramen, postres y bebidas); Edo tiene la suya (Edgar, 9/12)
     var zonas = l.zonas || (l.zona ? [l.zona] : ["tokio", "feria", "edo"]), items = l.items || [];
     var titulo = { tokio: "Ramen", feria: "Postres y bebidas", edo: "Edo" };
-    var platos = (l.detalle || []).map(function (x) {
+    var det = (l.detalle || []).slice(), resto = null;
+    if (det.length > DRP_BOTIN_PLATOS) {
+      det.sort(function (a, b) { return (Number(b.puntos) || 0) - (Number(a.puntos) || 0); });
+      var quedan = det.splice(DRP_BOTIN_PLATOS - 1);
+      resto = { n: quedan.length, puntos: Math.round(quedan.reduce(function (s, x) { return s + (Number(x.puntos) || 0); }, 0) * 10) / 10 };
+    }
+    var platos = det.map(function (x) {
       return "<li><span>" + esc(x.nombre) + (Number(x.n) !== 1 ? " <small>×" + esc(num1(x.n)) + "</small>" : "") +
         (x.nivel ? ' <small class="dbt-nv" title="Su receta está en nivel ' + esc(String(x.nivel)) + '">Nv ' + esc(String(x.nivel)) + "</small>" : "") +
         "</span><b>+" + esc(num1(x.puntos)) + "</b></li>";
-    }).join("");
+    }).join("") + (resto ? '<li class="dbt-resto"><span>y ' + resto.n + " platos más</span><b>+" + esc(num1(resto.puntos)) + "</b></li>" : "");
     // (Parte 9: los nuevos también suman puntos, multiplican la chance de la mesa o aseguran el botín)
     var extras = (l.extras || []).map(function (x) {
       var cls = x.seguro ? " seguro" : x.efecto === "bt_d20" ? " dado" : Number(x.pct) < 0 ? " menos" : x.mult != null ? " mult" : x.puntos != null ? " pts" : "";
@@ -1224,7 +1247,7 @@ function drpListaAbre(orderId) {
       return '<span class="dbt-extra' + cls + '">' + esc(cuanto) + " · " + esc(x.nombre) + "</span>";
     }).join("") +
       (l.bento ? '<span class="dbt-extra">×1,5 · Bento completo</span>' : "");
-    var cuerpo = '<div class="drp-botin">' +
+    var cuerpo = '<div class="dbt-dos"><div class="drp-botin">' +
       '<div class="dbt-chance"><b>' + esc(drpPct(ch)) + "</b><span>" + esc(ch >= 100 ? "Botín seguro" + (ch > 100 ? " y " + drpPct(ch - 100) + " de un 2.º" : "") : "de botín al cobrar") + "</span></div>" +
       '<div class="dbt-barra" aria-hidden="true"><i style="width:' + Math.min(ch, 100) + '%"></i></div>' +
       (ch > 100 ? '<div class="dbt-barra dos" aria-hidden="true"><i style="width:' + Math.min(ch - 100, 100) + '%"></i></div>' : "") +
@@ -1237,7 +1260,7 @@ function drpListaAbre(orderId) {
       "</div>" +
       // La tabla de drops (Parte 5, Edgar 12/12: «clara e intuitiva»): una columna por rareza con cuántas veces sale, una fila
       // por zona con el dibujo de cada ingrediente, y abajo los packs y las páginas
-      '<h3 class="dbt-h">Lo que puede salir en cada botín</h3>' +
+      '<div class="dbt-der"><h3 class="dbt-h">Lo que puede salir en cada botín</h3>' +
       '<div class="drp-tabla-caja"><table class="drp-tabla"><thead><tr><th scope="col"><span class="dt-ver">Zona</span></th>' + ["comun", "poco", "raro", "leg"].map(function (r) {
         return '<th scope="col" class="r-' + r + '"><b>' + DRP_RAREZA[r] + "</b><small>" + deCada(pb[r]) + "</small></th>";
       }).join("") + "</tr></thead><tbody>" + zonas.map(function (z) {
@@ -1250,10 +1273,11 @@ function drpListaAbre(orderId) {
       }).join("") + "</tbody></table></div>" +
       '<div class="drp-tabla-extra"><span><b>Pack</b> ' + deCada(pb.pack) + '</span><span><b>Página de receta</b> ' + deCada(pb.pagina) + "</span>" +
         "<span>Neón, dorada o especial: a veces, sobre cualquier carta</span></div>" +
-      '<p class="hub-nota">Cada plato suma por su precio: menos de Ref 5, 1 punto; de Ref 5 a 9, 2; de Ref 10 a 15, 3; de Ref 16 en adelante, 5. ' +
+      '<button type="button" class="dbt-como-btn" data-dbtcomo="1" aria-expanded="false">¿Cómo se cuentan los puntos?</button>' +
+      '<p class="hub-nota dbt-como">Cada plato suma por su precio: menos de Ref 5, 1 punto; de Ref 5 a 9, 2; de Ref 10 a 15, 3; de Ref 16 en adelante, 5. ' +
       "Cada punto es " + esc(drpPct(l.por_punto)) + " de botín. Al cobrar la mesa se tira una vez; pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º. " +
-      "Si la receta del plato está en el libro de quien abrió la mesa, suma 10 % más de sus puntos por cada nivel (Nv).</p>";
-    drpDlg("Botín de la mesa", l.activo === false ? "Los drops están en pausa." : "", cuerpo, [{ txt: "Cerrar" }]);
+      "Si la receta del plato está en el libro de quien abrió la mesa, suma 10 % más de sus puntos por cada nivel (Nv).</p></div></div>";
+    drpDlg("Botín de la mesa", l.activo === false ? "Los drops están en pausa." : "", cuerpo, [{ txt: "Cerrar" }], "dd-botin");
   }).catch(function (err) { if (!(err && err.otraMaid)) drpDlg("No se pudo ver el botín", errMsg(err), "", [{ txt: "Cerrar" }]); });
 }
 // Los juegos ya no esperan a que termine sus mesas (Edgar 13/12): se juega también con mesas propias abiertas
@@ -1310,6 +1334,10 @@ document.addEventListener("click", function (ev) {
     var dorso = t.closest(".drp-carta.dorso.siguiente"); if (dorso) { drpPackSigue(false); return; }
     var uc = t.closest("[data-dusarcarta]"); if (uc) { drpUsarCarta(uc.dataset.dusarcarta); return; }   // (tanda C: «Usar»)
     var ul = t.closest("[data-dlado]"); if (ul) { drpUsarTira(ul.dataset.dlado); return; }
+    // (el botín de la mesa: la explicación de los puntos se ve en el lugar de la tabla, y vuelve con el mismo botón)
+    var co = t.closest("[data-dbtcomo]");
+    if (co) { var der = co.closest(".dbt-der"), ve = der && der.classList.toggle("ver-como"); co.setAttribute("aria-expanded", ve ? "true" : "false");
+              co.textContent = ve ? "Ver lo que puede salir" : "¿Cómo se cuentan los puntos?"; return; }
     var bt = t.closest("[data-dboton]"); if (!bt) return;
     if (bt.dataset.dacc === "todas") { drpPackSigue(true); return; }
     dd.close();
@@ -1338,6 +1366,7 @@ document.addEventListener("click", function (ev) {
     else if (ac.dataset.daccion === "canjear") drpCanjear(id);
     return;
   }
+  if (t.closest("[data-dcerrar]")) { DRP.sel = null; shibuHubPanel(true); return; }
   var c = t.closest(".drp-carta[data-dclave], .drp-ranura[data-dclave]");
   if (c) {
     DRP.sel = DRP.sel === c.dataset.dclave ? null : c.dataset.dclave;
@@ -1350,6 +1379,7 @@ document.addEventListener("click", function (ev) {
     if (c.closest("#drpBandeja")) drpBandejaPinta(); else shibuHubPanel(true);
     return;
   }
+  if (t.closest("[data-dlibroayuda]")) { drpLibroAyuda(); return; }
   var lb = t.closest("[data-dlibro]"); if (lb) { drpLibroIr(lb.dataset.dlibro); return; }
   var cc = t.closest("[data-dcocinar]"); if (cc) { drpCocinar(cc.dataset.dcocinar); return; }
   var mk = t.closest("[data-dmarcar]"); if (mk) { drpMarcar(mk.dataset.dmarcar); return; }

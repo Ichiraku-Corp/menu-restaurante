@@ -755,3 +755,64 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 @keyframes ddCae { from { transform:rotateY(-540deg) scale(1.15); } to { transform:rotateY(0) scale(1); } }
 @keyframes ddCaeSello { from { transform:rotateY(-360deg) scale(1.15); } to { transform:rotateY(180deg) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .drp-dlg .dd-moneda.gira, .drp-dlg .dd-moneda.es-cara, .drp-dlg .dd-moneda.es-sello { animation:none; } }
+
+/* ---- Sin bajar la pantalla (Edgar, 14/12: «que ningún botón provoque scrollear la pantalla en ningún momento; esto va también
+   para la sección de botín»). En la Fire acostada (962 × 601) todo entra sin deslizar: lo prueba pruebas-navegador/sin-scroll.js */
+/* «1/1»: los potenciadores puestos de los espacios que tiene desbloqueados */
+.drp-bo .dbo-cuenta { font:900 13px/1 Poppins, sans-serif; font-style:normal; padding:4px 9px; border-radius:999px; background:var(--ink); color:#fff; }
+.drp-bo .dbo-cuenta.pasa { background:#C0262D; }
+/* El «×» de lo tocado en la mochila (al lado de la grilla deja de estar tocado; en la Fire cierra la franja de abajo) */
+@media (max-width: 760px) { .drp-det:not(.vacio) { position:relative; } }   /* (al lado de la grilla ya es «sticky»: el «×» va en su esquina) */
+.drp-det .dd-cerrar { position:absolute; top:6px; right:6px; z-index:2; display:grid; place-items:center; width:30px; height:30px; padding:0; border-radius:50%;
+  border:2px solid var(--ink); background:#fff; color:var(--ink); font:900 17px/1 Poppins, sans-serif; cursor:pointer; }
+@media (max-width: 1180px) and (min-width: 761px) {
+  .drp-det.vacio { display:none; }
+  /* lo de la carta tocada: una franja abajo, encima de la grilla, con sus botones a la vista */
+  .drp-det:not(.vacio) { position:absolute; top:auto; left:16px; right:16px; bottom:12px; z-index:6; padding:10px 46px 10px 14px;
+    box-shadow:0 -8px 26px rgba(27,45,107,.28), 3px 4px 0 var(--ink); }
+  .drp-det:not(.vacio) .drp-acciones { flex-direction:row; flex-wrap:wrap; justify-content:flex-end; max-width:330px; }
+  .drp-det:not(.vacio) .drp-acciones button { padding:8px 12px 7px; font-size:13.5px; }
+}
+/* El botín de la mesa: dos columnas (la mesa a la izquierda, lo que puede salir a la derecha) y «Cerrar» arriba */
+.drp-dlg.dd-botin { width:min(960px, calc(100vw - 20px)); max-height:calc(100vh - 20px); padding:16px 18px; overflow:hidden; }
+.drp-dlg.dd-botin h2 { padding-right:130px; font-size:22px; }
+.drp-dlg.dd-botin > .dd-bot { position:absolute; top:12px; right:14px; margin:0; }
+.drp-dlg.dd-botin > .dd-bot button { padding:9px 16px; font-size:15px; }
+.dbt-dos { display:grid; grid-template-columns:minmax(0, 37fr) minmax(0, 63fr); gap:14px; align-items:start; margin-top:10px; }
+.dbt-dos .drp-botin { gap:7px; padding:11px 12px; }
+.dbt-dos .dbt-chance b { font-size:32px; }
+.dbt-dos .dbt-chance span { font-size:14px; }
+.dbt-dos .dbt-barra { height:13px; }
+.dbt-dos .dbt-sub { font-size:13px; }
+.dbt-dos .dbt-platos { gap:3px; }
+.dbt-dos .dbt-platos li { padding:4px 9px; font-size:13.5px; line-height:1.25; }
+.dbt-dos .dbt-platos li.dbt-resto span { color:var(--d-muted); font-weight:700; }
+.dbt-dos .dbt-extra { font-size:12px; padding:5px 9px; }
+.dbt-der .dbt-h { margin:0 0 6px; font-size:15px; }
+.dbt-der .drp-tabla-caja { overflow:hidden; margin:0 0 7px; }
+.dbt-der .drp-tabla th, .dbt-der .drp-tabla td { padding:5px 3px; }
+.dbt-der .drp-tabla thead th { padding:6px 3px; font-size:12px; }
+.dbt-der .drp-tabla thead th small { font-size:10.5px; }
+.dbt-der .drp-tabla thead th:first-child { width:76px; }
+.dbt-der .drp-tabla tbody th { font-size:12px; }
+.dbt-der .dt-ing { width:48px; margin:1px; }
+.dbt-der .dt-px { width:34px; height:34px; border-radius:8px; }
+.dbt-der .dt-px img { width:28px; height:28px; }
+.dbt-der .dt-px svg { width:22px; height:22px; }
+.dbt-der .dt-ing small { font-size:9.5px; }
+.dbt-der .drp-tabla-extra { margin:0 0 7px; gap:5px 6px; }
+.dbt-der .drp-tabla-extra span { font-size:11px; padding:3px 8px; }
+.dbt-como-btn { margin:0; padding:6px 13px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); font:800 12.5px/1.2 Poppins, sans-serif;
+  cursor:pointer; box-shadow:1px 2px 0 var(--ink); }
+.dbt-der .dbt-como { display:none; margin:0 0 10px; font-size:14px; line-height:1.5; }
+.dbt-der.ver-como .dbt-como { display:block; }
+.dbt-der.ver-como .drp-tabla-caja, .dbt-der.ver-como .drp-tabla-extra { display:none; }
+/* (de pie o en el teléfono: una columna debajo de la otra) */
+@media (max-width: 700px) {
+  .dbt-dos { grid-template-columns:minmax(0, 1fr); }
+  .drp-dlg.dd-botin { overflow:auto; }
+}
+/* El libro: «¿Cómo funciona?» junto al buscador (la explicación sale en una ventana) */
+.db-ayuda { padding:7px 13px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); font:800 13px/1.2 Poppins, sans-serif; cursor:pointer;
+  box-shadow:1px 2px 0 var(--ink); }
+.drp-dlg .dd-texto { margin:10px 0 0; font:600 15px/1.5 Poppins, sans-serif; }
