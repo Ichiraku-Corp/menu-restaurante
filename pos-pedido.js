@@ -181,14 +181,33 @@ function loadOrder() {
   }).catch(function (e) { if (cur.order === id) fail(e); });
 }
 setInterval(function () { if (U && cur.order && !document.hidden && !anyDialogOpen() && !pideEnCamino(ORD_PIDE) && !basePausa()) loadOrder(); }, 6000);
+// «Enviar a cocina y salir»: el mismo «Enviar» de siempre y, cuando salió, a las mesas. Si no salió (sin respuesta de la base,
+// el pedido cerrado…), se queda en la cuenta con su aviso, como al tocar «Enviar».
+function enviarYSalir() {
+  var id = cur.order, t0 = Date.now();
+  $("send").click();
+  var t = setInterval(function () {
+    if (sending && Date.now() - t0 < 30000) return;
+    clearInterval(t);
+    if (cur.order === id && !cur.cart.length && !REENVIO.t) goTables();
+  }, 150);
+}
 $("back").addEventListener("click", function () {
   var b = this;
-  // Con platos anotados sin enviar: quedan guardados en la mesa como «sin enviar», como al «Salir» (auditoría 30/11, S2;
-  // antes «Mesas» preguntaba y los descartaba). Si no se pudieron guardar, sigue en la cuenta para no perderlos.
+  // Con platos anotados sin enviar (propuesta del 14/12, B2): se pregunta. Lo principal es enviarlos a cocina y salir; «Guardar
+  // sin enviar» los deja en la mesa como «sin enviar», como antes (auditoría 30/11, S2: nunca se descartan). «Cancelar» sigue aquí.
   if (cur.cart.length) {
     if (b.disabled) return;
-    b.disabled = true;
-    guardarCarrito().then(function (ok) { b.disabled = false; if (ok) goTables(); });
+    var cc = carritoCuenta(), cuanto = platosTxt(cc.p, cc.x);
+    var uno = cc.p + cc.x === 1;
+    ask({ title: "Tienes " + cuanto + " sin enviar", help: uno ? "Cocina todavía no lo ve. Si lo guardas sin enviar, queda en la mesa en naranja hasta que alguien lo envíe."
+                                                           : "Cocina todavía no los ve. Si los guardas sin enviar, quedan en la mesa en naranja hasta que alguien los envíe.",
+          botones: [["enviar", "Enviar a cocina y salir"], ["guardar", "Guardar sin enviar", "sec"]] }).then(function (v) {
+      if (v === "enviar") { enviarYSalir(); return; }
+      if (v !== "guardar" || !cur.cart.length) return;
+      b.disabled = true;
+      guardarCarrito().then(function (ok) { b.disabled = false; if (ok) goTables(); });
+    });
     return;
   }
   // mesa abierta por error: se borra sola al salir si no tiene platos
@@ -513,7 +532,18 @@ $("lines").addEventListener("click", function (e) {
       drawTicket(); return;
     }
     if (e.target.closest("[data-inc]")) it0.qty = Math.min(50, it0.qty + 1);
-    else if (e.target.closest("[data-dec]")) { it0.qty -= 1; if (it0.qty <= 0) quitarCarrito(it0); }
+    else if (e.target.closest("[data-dec]")) {
+      if (it0.qty > 1) it0.qty -= 1;
+      else {   // la última unidad (propuesta del 14/12, B3): se pregunta, porque con ella se van sus extras
+        var nx = cur.cart.filter(function (x) { return x.para && x.para.cart === it0; }).length + (it0.extras || []).length;
+        ask({ title: "¿Quitar " + it0.dish.name + (it0.variant ? " " + it0.variant : "") + "?",
+              help: nx ? (nx === 1 ? "También se quita su extra." : "También se quitan sus " + nx + " extras.") : "Todavía no salió a cocina.",
+              botones: [["quitar", nx ? "Quitar con " + (nx === 1 ? "su extra" : "sus " + nx + " extras") : "Quitar"]] }).then(function (v) {
+          if (v === "quitar" && cur.cart.indexOf(it0) >= 0) { quitarCarrito(it0); drawTicket(); }
+        });
+        return;
+      }
+    }
     else if (e.target.closest(".t")) { // tocar el nombre: poner o cambiar la nota para cocina
       var ch = notasDe(it0.dish.id);
       ask({ title: "Nota para cocina · " + it0.dish.name, help: ch.length ? "Toca una nota o escribe otra. Déjalo vacío para quitarla." : "Ej.: sin cebollín, bien cocido, para compartir. Déjalo vacío para quitarla.",

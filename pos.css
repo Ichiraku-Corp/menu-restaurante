@@ -223,7 +223,9 @@
   .psum { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 2px; }
   .psum span { --pc:#888; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:color-mix(in srgb, var(--pc) 14%, var(--surface)); font-weight:700; font-size:13px; font-variant-numeric:tabular-nums; }
   .qty { display:flex; align-items:center; gap:4px; }
-  .qty button { min-height:34px; width:34px; padding:0; border-radius:10px; font-size:20px; font-weight:800; }
+  .qty button { position:relative; min-height:34px; width:34px; padding:0; border-radius:10px; font-size:20px; font-weight:800; }
+  /* (14/12, B3) el toque cuenta un poco por fuera del botón: llega a ~44 px sin cambiar cómo se ve */
+  .qty button::before { content:""; position:absolute; inset:-5px -4px; }
   .qty b { min-width:24px; text-align:center; font-variant-numeric:tabular-nums; }
   .tot { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; padding:3px 0; }
   .tot.big { font-size:24px; font-weight:800; padding-top:6px; }
@@ -593,6 +595,12 @@ body.marking #pin { outline:3px solid var(--info); outline-offset:8px; border-ra
 #notice.inmodal:not(.show) { display:none; }
 #notice.err { border-color:var(--danger); background:var(--danger-soft); color:var(--text); }
 #notice.ok { border-color:var(--ok); background:var(--ok-soft); }
+/* Aviso verde que se va solo: una barrita abajo muestra cuánto le queda (propuesta del 14/12, B4) */
+#notice.ok.auto { overflow:hidden; }
+#notice.ok.auto::after { content:""; position:absolute; left:0; bottom:0; height:3px; width:100%; background:var(--ok); opacity:.55;
+  transform-origin:left; animation:noticeAuto var(--auto, 6s) linear forwards; }
+@keyframes noticeAuto { from { transform:scaleX(1); } to { transform:scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { #notice.ok.auto::after { animation:none; opacity:0; } }
 #notice .nmsg { flex:1; line-height:1.35; }
 #notice button { flex:none; min-height:42px; font-weight:800; }
 

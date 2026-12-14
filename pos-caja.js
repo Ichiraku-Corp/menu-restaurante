@@ -729,7 +729,7 @@ function ask(cfg) {
   // Con notas rápidas no se abre el teclado: se toca una nota (o el campo, para escribir otra)
   var chips = cfg.chips || []; noteChips($("askChips"), chips, i);
   var btns = cfg.botones || [];
-  $("askBtns").innerHTML = btns.map(function (b) { return '<button type="button" class="primary" data-askv="' + esc(b[0]) + '">' + esc(b[1]) + "</button>"; }).join("");
+  $("askBtns").innerHTML = btns.map(function (b) { return '<button type="button"' + (b[2] === "sec" ? "" : ' class="primary"') + ' data-askv="' + esc(b[0]) + '">' + esc(b[1]) + "</button>"; }).join("");
   show("askBtns", btns.length > 0); show("askOk", !btns.length); i.classList.toggle("hidden", btns.length > 0);
   $("askOk").textContent = "Aceptar"; $("askOk").disabled = false;
   if (cfg.leer) {

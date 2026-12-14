@@ -18,6 +18,11 @@ const server = http.createServer((req, res) => {
 let fallos = 0;
 function ok(cond, msg) { if (cond) console.log("ok: " + msg); else { fallos++; console.log("FALLÓ: " + msg); } }
 // Feria (Edgar, 12/12): al abrir un pedido nuevo en una mesa de la Feria se piden teléfono y nombre del cliente
+// (14/12, B2) «Mesas» con platos sin enviar pregunta qué hacer: estas pruebas los siguen guardando sin enviar, como antes
+async function atras(pg) {
+  await pg.click("#back");
+  if (await pg.isVisible('#askDlg[open] [data-askv="guardar"]').catch(() => false)) await pg.click('#askBtns [data-askv="guardar"]');
+}
 async function feriaCliente(pg, tel, nombre) {
   if (!(await pg.waitForSelector("#cliDlg[open]", { timeout: 1500 }).catch(() => null))) return false;
   await pg.fill("#cQ", tel || "04140001122"); await pg.waitForSelector("#cName:visible, #cFicha:visible");
@@ -108,7 +113,13 @@ async function feriaCliente(pg, tel, nombre) {
     ok(!(await page.isVisible("#dishDlg")) && /Gyozas/.test(await page.textContent("#lines")), "toque rápido: un toque añade el plato sin abrir ventana");
     await page.click('#dishes button:has-text("Gyozas")');
     ok(/^2$/.test((await page.locator("#lines .line.new b").first().textContent()).trim()), "otro toque suma uno más en la misma línea");
-    await page.locator("#lines .line.new [data-dec]").first().click(); await page.locator("#lines .line.new [data-dec]").first().click();
+    await page.locator("#lines .line.new [data-dec]").first().click();
+    // (14/12, B3) con una sola unidad, el «−» pregunta antes de quitar el plato (y sus extras)
+    await page.locator("#lines .line.new [data-dec]").first().click(); await page.waitForSelector("#askDlg[open]", { timeout: 3000 });
+    ok(/Quitar Gyozas/.test(await page.textContent("#askTitle")) && await page.locator("#lines .line.new").count() === 1,
+      "con una sola unidad, el «−» pregunta antes de quitar el plato (todavía no lo quitó)");
+    await page.click('#askBtns [data-askv="quitar"]'); await page.waitForTimeout(200);
+    ok(await page.locator("#lines .line.new").count() === 0, "al tocar «Quitar» se quita");
     await page.click('#dishes button:has-text("Pollo Kobayashi")');
     ok(await page.isVisible("#dishDlg") && /Tamaño/.test(await page.textContent("#dishVariants")), "un plato con tamaños abre la ventana para elegir");
     await page.click("#dishCancel");
@@ -171,7 +182,7 @@ async function feriaCliente(pg, tel, nombre) {
     page.off("dialog", enDialogo); autoDialog = true;
     // En el mapa: la mesa que pidió la cuenta dice hace cuánto, y a los 5 minutos se avisa
     await page.evaluate((t) => { window.__S.orders.find((x) => x.status === "abierta" && x.precuenta_at).precuenta_at = t; }, new Date(Date.now() - 7 * 60000).toISOString());
-    await page.click("#back"); await page.waitForSelector("#tablesView:not(.hidden)"); await S(() => refreshState()); await page.waitForTimeout(300);
+    await atras(page); await page.waitForSelector("#tablesView:not(.hidden)"); await S(() => refreshState()); await page.waitForTimeout(300);
     const t3 = (await page.locator('#areaBody [data-table]:has(.num:text-is("3"))').textContent()).replace(/\s+/g, " ");
     ok(/cuenta hace 7 min/.test(t3) && /esperando/.test(t3) && /Mesas esperando[\s\S]*pidió la cuenta hace 7 min/.test(await page.textContent("#banners")),
       "la mesa que pidió la cuenta hace 7 min lo dice y se avisa arriba (" + t3 + ")");
@@ -215,7 +226,7 @@ async function feriaCliente(pg, tel, nombre) {
 
     // Mesa abierta por error: se borra al salir
     await page.click('#areas [data-area="Feria"]'); await page.click('#areaBody [data-table] .num:text-is("6")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
-    await page.click("#back"); await page.waitForTimeout(300);
+    await atras(page); await page.waitForTimeout(300);
     ok(await S(() => !!window.__drop), "una mesa vacía se borra al salir");
 
     // Mesa ocupada: el mapa dice quién está tomando el pedido; al entrar se pregunta y, si entra, a la otra se le cierra
@@ -252,7 +263,7 @@ async function feriaCliente(pg, tel, nombre) {
     await page.click('#areaBody [data-table] .num:text-is("8")'); await page.waitForSelector("#orderView:not(.hidden)"); await feriaCliente(page);
     const o8 = await S(() => cur.order);
     ok((await S(() => window.__ATT[cur.order] && window.__ATT[cur.order].name)) === "Cajera", "al abrir una mesa libre, queda tomando el pedido quien la abrió");
-    await page.click("#back"); await page.waitForTimeout(300);
+    await atras(page); await page.waitForTimeout(300);
     ok(await page.evaluate((x) => window.__soltar === x && !window.__ATT[x], o8), "al volver al mapa, la mesa queda libre");
 
     // Delivery propio: con el teléfono se llenan los datos del cliente
@@ -267,7 +278,7 @@ async function feriaCliente(pg, tel, nombre) {
       "en Yummy no se piden datos del cliente ni costo de delivery");
     await page.click("#dOk"); await page.waitForSelector("#orderView:not(.hidden)");
     ok(await S(() => window.__S.orders.some((o) => o.channel === "yummy" && o.delivery_fee === 0 && /^\d+$/.test(o.label) && !o.phone)), "el pedido queda como Yummy, con su número y sin datos del cliente");
-    await page.click("#back"); await page.waitForTimeout(300);
+    await atras(page); await page.waitForTimeout(300);
     // Revisión del 14/12: el teléfono, la dirección y el costo estaban dentro de un comentario desde la Parte 2. Un delivery
     // nuevo traía los del anterior, «Editar datos» no los cargaba y al guardar se borraban
     await page.click('#areas [data-area="Delivery"]'); await page.click("#newDeliv"); await page.waitForSelector("#delivDlg[open]");
@@ -282,7 +293,7 @@ async function feriaCliente(pg, tel, nombre) {
       "«Editar datos» carga el nombre, el teléfono, la dirección y el costo del pedido");
     await page.fill("#dAddr", "Av. 3, edificio Sol, piso 2"); await page.click("#dOk"); await page.waitForTimeout(500);
     ok(JSON.stringify(await datosRin(dRin)) === JSON.stringify(["Rin Prueba", "0412-555.66.77", "Av. 3, edificio Sol, piso 2", 2]), "al guardar la edición se cambia la dirección y no se borran el teléfono ni el costo");
-    await page.click("#back"); await page.waitForTimeout(300);
+    await atras(page); await page.waitForTimeout(300);
     await page.click('#areas [data-area="Delivery"]'); await page.click("#newDeliv"); await page.waitForSelector("#delivDlg[open]");
     ok(await page.inputValue("#dName") === "" && await page.inputValue("#dPhone") === "" && await page.inputValue("#dAddr") === "" && await page.inputValue("#dFee") === "0",
       "un delivery nuevo empieza vacío: no trae el teléfono, la dirección ni el costo del anterior");

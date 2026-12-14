@@ -11,6 +11,11 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------------------------------------------------------- 1) La laptop: comandas y recibos sin internet
+// (14/12, B2) «Mesas» con platos sin enviar pregunta qué hacer: estas pruebas los siguen guardando sin enviar, como antes
+async function atras(pg) {
+  await pg.click("#back");
+  if (await pg.isVisible('#askDlg[open] [data-askv="guardar"]').catch(() => false)) await pg.click('#askBtns [data-askv="guardar"]');
+}
 async function puente() {
   const impreso = [];
   const printer = net.createServer((s) => { const ch = []; s.on("data", (d) => ch.push(d)); s.on("end", () => impreso.push(Buffer.concat(ch).toString("latin1"))); });
@@ -297,7 +302,7 @@ async function navegador() {
     await t.entrar("1111"); await t.mesa(4);
     await t.plato("Entradas", "Gyozas"); await t.plato("Postres", "Taiyaki");
     const nd = t.dialogos.length;
-    await t.page.click("#back"); await t.page.waitForTimeout(600);
+    await atras(t.page); await t.page.waitForTimeout(600);
     const id = await t.deMesa(4), its = id ? await t.platosDe(id) : [];
     ok(t.dialogos.length === nd && its.length === 2 && its.every((i) => i.status === "pendiente") && await t.page.isVisible("#tablesView"),
       "S2: «Mesas» con platos anotados los deja guardados en la mesa como «sin enviar» (antes preguntaba y los descartaba)");
@@ -320,10 +325,10 @@ async function navegador() {
     ok(!(await t.S(() => cur.cart.length)) && /Gyozas/.test(await t.lineas()) && !/sin enviar/.test(await t.lineas()), "S3: y ya no queda en la pantalla como anotado");
     // Lo guardado «sin enviar» con internet (al salir) también se ve y sale por la laptop sin internet
     await t.S(() => { window.__OFFLINE = false; SR.on = false; srShow(""); });
-    await t.page.click("#back"); await t.page.waitForTimeout(400);
+    await atras(t.page); await t.page.waitForTimeout(400);
     await t.mesa(8); await t.plato("Entradas", "Gyozas");
-    await t.page.click("#back"); await t.page.waitForTimeout(500); await t.entendido();
-    await t.mesa(8); await t.page.click("#back"); await t.page.waitForTimeout(300);   // la tablet guarda la copia de la cuenta
+    await atras(t.page); await t.page.waitForTimeout(500); await t.entendido();
+    await t.mesa(8); await atras(t.page); await t.page.waitForTimeout(300);   // la tablet guarda la copia de la cuenta
     const id8 = await t.deMesa(8), g8 = (await t.platosDe(id8))[0];
     await t.sinInternet();
     await t.mesa(8);
@@ -335,9 +340,9 @@ async function navegador() {
   // S4: en cocina, lo agregado después sale en su propia tarjeta, con su hora, y la fila va por la hora de cada envío
   casos.S4 = async (t) => {
     await t.entrar("1111");
-    await t.mesa(2); await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(400); await t.page.click("#back"); await t.page.waitForTimeout(300);
+    await t.mesa(2); await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(400); await atras(t.page); await t.page.waitForTimeout(300);
     await t.S(() => { window.__S.items.forEach((i) => { i.sent_at = new Date(Date.now() - 15 * 60000).toISOString(); }); });   // hace 15 minutos
-    await t.mesa(6); await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(400); await t.page.click("#back"); await t.page.waitForTimeout(300);
+    await t.mesa(6); await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(400); await atras(t.page); await t.page.waitForTimeout(300);
     await t.S(() => { const f6 = window.__S.items[window.__S.items.length - 1]; f6.sent_at = new Date(Date.now() - 10 * 60000).toISOString(); });
     await t.mesa(2); await t.plato("Postres", "Taiyaki"); await t.page.click("#send"); await t.page.waitForTimeout(400);
     const estado = await t.S(() => JSON.stringify(window.__S));
@@ -397,12 +402,12 @@ async function navegador() {
     await t.entrar("1111"); await t.mesa(10);
     await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(400);
     await t.page.click("#precuenta"); await t.page.waitForTimeout(400);
-    await t.page.click("#back"); await t.page.waitForTimeout(400);
+    await atras(t.page); await t.page.waitForTimeout(400);
     const card10 = () => t.page.locator('#areaBody [data-table]:has(.num:text-is("10"))').textContent();
     ok(/Pidió la cuenta/.test(await card10()), "S8: tras la precuenta, la mesa sale «Pidió la cuenta»");
     await t.mesa(10); await t.plato("Postres", "Mochi"); await t.page.click("#send"); await t.page.waitForTimeout(500);
     ok(/ya no vale: pidieron más después/.test(await t.page.textContent("#totals")), "S8: la cuenta avisa que la precuenta de antes ya no vale (antes seguía «Precuenta impresa a las…»)");
-    await t.page.click("#back"); await t.page.waitForTimeout(500);
+    await atras(t.page); await t.page.waitForTimeout(500);
     ok(/Comiendo/.test(await card10()) && !/Pidió la cuenta/.test(await card10()),
       "S8: con platos nuevos después de la precuenta, la mesa vuelve a «Comiendo» (no sale en «Mesas esperando»)");
     await t.mesa(10);
@@ -413,7 +418,7 @@ async function navegador() {
   // S9: nada se corre solo: el aviso de listo, «Ya lo serví» y los avisos del mapa tienen su lugar fijo
   casos.S9 = async (t) => {
     await t.entrar("1111");
-    await t.mesa(2); await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(400); await t.page.click("#back"); await t.page.waitForTimeout(300);
+    await t.mesa(2); await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(400); await atras(t.page); await t.page.waitForTimeout(300);
     await t.mesa(5);
     for (const [c, p] of [["Ramen", "Hokage"], ["Entradas", "Gyozas"], ["Postres", "Taiyaki"], ["Postres", "Mochi"], ["Postres", "Dangos"], ["Bebidas", "Limonada rosa"], ["Postres", "Dorayaki"], ["Postres", "Japan Cake"]]) await t.plato(c, p);
     await t.page.waitForTimeout(2500);
@@ -424,13 +429,13 @@ async function navegador() {
     const p1 = await pos(), note = await t.S(() => { const r = document.getElementById("readyNote").getBoundingClientRect(), h = document.querySelector("header").getBoundingClientRect(), c = document.getElementById("btnUser").getBoundingClientRect();
       return { arriba: Math.round(r.top) === Math.round(h.top) && Math.round(r.bottom) <= Math.round(h.bottom) + 1, libre: r.right <= c.left }; });
     ok(p0 === p1 && note.arriba && note.libre, "S9: el aviso «Listo en cocina» sale arriba, sobre la barra de arriba, y no mueve «Enviar a cocina» ni «Precuenta» (" + p0 + " → " + p1 + ")");
-    await t.page.click("#back"); await t.page.waitForTimeout(500); await t.entendido();
+    await atras(t.page); await t.page.waitForTimeout(500); await t.entendido();
     await t.mesa(2);
     const conBoton = await t.S(() => ({ ve: !document.getElementById("served").classList.contains("hidden"), lines: Math.round(document.getElementById("lines").getBoundingClientRect().top) }));
     await t.page.click("#served"); await t.page.waitForTimeout(400);
     const sinBoton = await t.S(() => ({ ve: !document.getElementById("served").classList.contains("hidden"), lines: Math.round(document.getElementById("lines").getBoundingClientRect().top) }));
     ok(conBoton.ve && !sinBoton.ve && conBoton.lines === sinBoton.lines, "S9: «Ya lo serví» aparece sin bajar la lista de platos (" + conBoton.lines + " → " + sinBoton.lines + ")");
-    await t.page.click("#back"); await t.page.waitForTimeout(500); await t.entendido();
+    await atras(t.page); await t.page.waitForTimeout(500); await t.entendido();
     await t.page.click('#areas [data-area="Feria"]'); await t.page.waitForTimeout(300);
     const mesa1 = () => t.S(() => Math.round(document.querySelector('#areaBody [data-table]').getBoundingClientRect().top));
     const m0 = await mesa1();
@@ -470,7 +475,7 @@ async function navegador() {
     ok(/Enviar a cocina \(1 plato \+ 2 extras\)/.test(await t.page.textContent("#send")), "S15: «Enviar a cocina (1 plato + 2 extras)» (antes «(3)»)");
     await t.page.click("#send"); await t.page.waitForTimeout(300);
     ok(/Enviado a cocina: 1 plato \+ 2 extras/.test(await t.page.textContent("#toast")), "S15: «Enviado a cocina: 1 plato + 2 extras»");
-    await t.page.click("#back"); await t.page.waitForTimeout(300);
+    await atras(t.page); await t.page.waitForTimeout(300);
     await t.S(() => { const id = window.__S.items.find((i) => i.name === "Teuchi").order_id; window.__S.items.filter((i) => i.order_id === id).forEach((i) => { i.ready_at = new Date().toISOString(); }); return refreshState(); });
     await t.page.waitForSelector("#readyNote.show"); await t.page.waitForTimeout(300);
     ok(/Feria 12: 1 plato \+ 2 extras/.test(await t.page.textContent("#readyNote")), "S15: «Listo en cocina · Feria 12: 1 plato + 2 extras» (antes «3 platos»)");
@@ -502,7 +507,7 @@ async function navegador() {
     await t.plato("Postres", "Taiyaki");
     await t.S(() => { window.__ENVIOS = []; window.__FALLA = { pos_enviar: [{ code: "57014", message: "canceling statement due to statement timeout" }] }; });
     await t.page.click("#send"); await t.page.waitForTimeout(100);
-    await t.page.click("#back"); await t.page.waitForTimeout(1000);
+    await atras(t.page); await t.page.waitForTimeout(1000);
     const a3 = await t.S(() => ({ envios: (window.__ENVIOS || []).length, reenvio: REENVIO.id }));
     const its2 = await t.platosDe(id);
     ok(a3.reenvio === null && its2.some((i) => i.name === "Taiyaki" && i.status === "pendiente") && !its2.some((i) => i.name === "Taiyaki" && i.status === "enviado"),

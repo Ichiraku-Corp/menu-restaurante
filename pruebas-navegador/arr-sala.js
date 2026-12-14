@@ -9,6 +9,11 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------------------------------------------------------- 1) Puente: cola de impresión y delivery sin internet
+// (14/12, B2) «Mesas» con platos sin enviar pregunta qué hacer: estas pruebas los siguen guardando sin enviar, como antes
+async function atras(pg) {
+  await pg.click("#back");
+  if (await pg.isVisible('#askDlg[open] [data-askv="guardar"]').catch(() => false)) await pg.click('#askBtns [data-askv="guardar"]');
+}
 async function puente() {
   // Impresoras falsas: la de cocina se puede apagar y volver a encender en el mismo puerto; la de caja está apagada (puerto 1)
   const impreso = [];
@@ -357,7 +362,7 @@ async function navegador() {
     await t.page.click("#send"); await t.page.waitForTimeout(800);
     await t.page.click("[data-nok]").catch(() => {});
     ok(/sin enviar/.test(await lineas(t)) && JSON.parse(await t.S(() => localStorage.getItem("sr-orders"))).pend, "lo que la laptop no recibió queda pendiente y guardado en la tablet");
-    await t.page.click("#back"); await t.page.waitForTimeout(300);
+    await atras(t.page); await t.page.waitForTimeout(300);
     await t.mesa(10); await t.plato("Entradas", "Imo mochi");
     await t.page.click("#btnUser"); await t.page.waitForTimeout(400);   // «Salir» sin internet: queda guardado en la tablet
     await t.page.click("[data-nok]").catch(() => {});
@@ -387,7 +392,7 @@ async function navegador() {
     await t.mesa(3); await t.plato("Entradas", "Gyozas"); await t.page.click("#send"); await t.page.waitForTimeout(500);
     const A = await t.S(() => cur.order);
     await t.S((a) => { window.__LENTO = a; loadOrder(); }, A);
-    await t.page.click("#back"); await t.page.waitForTimeout(150);
+    await atras(t.page); await t.page.waitForTimeout(150);
     await t.mesa(5);
     await t.page.waitForTimeout(2000);
     ok(await t.S(() => cur.data && cur.data.id === cur.order) && /Feria 5/.test(await t.S(() => document.getElementById("orderTitle").textContent)) && !/Gyozas/.test(await lineas(t)),
@@ -426,7 +431,7 @@ async function navegador() {
     await t.page.click("#send"); await t.page.waitForTimeout(300);
     ok(!/postre/.test(await t.page.textContent("#toast")), "si la comanda lleva postre, no se recuerda");
     await t.page.waitForTimeout(2500);
-    await t.page.click("#back"); await t.page.waitForTimeout(300);
+    await atras(t.page); await t.page.waitForTimeout(300);
     await t.mesa(13); await t.plato("Entradas", "Gyozas");
     await t.page.click("#send"); await t.page.waitForTimeout(300);
     ok(!/postre/.test(await t.page.textContent("#toast")), "ni si no lleva ramen");

@@ -79,6 +79,14 @@ function notice(msg, kind, info) {
   n.className = "notice show " + (kind || "err") + (dlg ? " inmodal" : "");
   if ((kind || "err") === "err" && !repetido) { SON.tocar("error"); if (!info) avisoSentry(msg); }
   n.innerHTML = '<span class="nmsg">' + esc(msg) + '</span><button type="button" data-nok>Entendido</button>';
+  // Los verdes se van solos (propuesta del 14/12, B4): 6 s y un poco más si el texto es largo, con una barrita que se acorta.
+  // Los errores quedan hasta tocar «Entendido».
+  clearTimeout(n._t);
+  if (kind === "ok") {
+    var ms = Math.min(15000, 6000 + 40 * String(msg).length);
+    n.style.setProperty("--auto", ms + "ms"); void n.offsetWidth; n.classList.add("auto");
+    n._t = setTimeout(function () { if (n._kind === "ok" && n._msg === msg) n.classList.remove("show"); }, ms);
+  }
 }
 // La laptop de caja (el equipo «Caja» en una computadora, no la tablet con ese nombre): ahí sobran la sección «Maids» y
 // el botón de volumen, que maneja la propia laptop (Edgar, 6/12). Lo mismo en la segunda PC de caja, «Caja 2» (12/12):
