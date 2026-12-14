@@ -89,7 +89,7 @@ const PORT = 8973, URL = "http://localhost:" + PORT;
       const r = [], carga = async (src) => { const i = new Image(); i.src = src; await new Promise((ok) => { i.onload = i.onerror = ok; }); return i; };
       for (let id = 60; id <= 73; id++) { const src = vmObjPx(id), i = await carga(src); r.push(src && i.naturalWidth === 32 && i.naturalHeight === 32 ? "ok" : id + ":" + src + ":" + i.naturalWidth); }
       const v = await carga("assets/drops/vale-refresco.png");
-      return { mal: r.filter((x) => x !== "ok"), vale: v.naturalWidth + "×" + v.naturalHeight, fuera: vmObjPx(74) };
+      return { mal: r.filter((x) => x !== "ok"), vale: v.naturalWidth + "×" + v.naturalHeight, fuera: vmObjPx(85) };
     });
     ok(px.mal.length === 0 && px.vale === "32×32" && px.fuera === "",
       "b1: los 14 dibujos nuevos (obj-60 a obj-73) y el vale de refresco cargan en 32 × 32 (" + px.mal.join(", ") + ")");

@@ -57,10 +57,10 @@ update public.pos_kv set value = value - 'comodines' - 'mejoras' - 'estrellas_ni
 update public.pos_kv set value = value || '{"comodines": {"vitrina": 0, "duelo_hasta": 24, "activos": 3}}'::jsonb where key = 'misiones';
 
 -- 1) La lista de Edgar y lo que ve la tablet
-select prueba.ok((select count(*) from public.com_catalogo) = 73 and (select count(*) from public.com_catalogo where nivel is not null) = 67
+select prueba.ok((select count(*) from public.com_catalogo) = 84 and (select count(*) from public.com_catalogo where nivel is not null) = 78
   and (select nivel = 3 and puntos = 20 and dias = 7 from public.com_catalogo where id = 1)
   and (select array_agg(id order by id) from public.com_catalogo where nivel is null) = array[14, 15, 26, 27, 28, 29],
-  'los 73 comodines (31 de Edgar, los 4 objetos de drops del 9/12, los 9 de botín del 10/12 y los 15 + 14 de la Parte 9): 67 en la máquina (la Diadema: nivel 3, 20 puntos, 7 días) y 6 fuera');
+  'los 84 comodines (31 de Edgar, los 4 objetos de drops del 9/12, los 9 de botín del 10/12 y los 15 + 14 + 11 de la Parte 9): 78 en la máquina (la Diadema: nivel 3, 20 puntos, 7 días) y 6 fuera');
 set role authenticated;
 select public.mis_estado(:mei, '8101') as e0 \gset
 reset role;
@@ -431,7 +431,7 @@ select prueba.falla(format('select public.com_comprar(%s, %L, 2)', :mei, '0000')
 reset role;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"dueno@prueba.test","aal":"aal2"}', false) \gset x_
 select public.gestion_misiones() as g \gset
-select prueba.ok(jsonb_array_length(:'g'::jsonb -> 'comodines') = 73 and jsonb_array_length(:'g'::jsonb -> 'com_compras') > 10,
+select prueba.ok(jsonb_array_length(:'g'::jsonb -> 'comodines') = 84 and jsonb_array_length(:'g'::jsonb -> 'com_compras') > 10,
   'Gestión ve el catálogo de comodines y las últimas compras');
 select prueba.falla($q$select public.gestion_misiones_ajustes('{"comodines": {"activos": 2, "semana": 3, "vitrina": 40}}')$q$, 'de 0 a 30 en la vitrina',
   'en Gestión la vitrina de comodines va de 0 (todos) a 30');

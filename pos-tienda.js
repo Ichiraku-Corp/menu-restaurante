@@ -380,7 +380,7 @@ function vmSlotMejora(t, i, cod, pts) {
 var VM_ARTE = {};
 // Los objetos en pixel art (Edgar, 9/12: «actualiza los iconos de objetos en el mart a pixel art»): assets/objetos/obj-<id>.png,
 // 32 × 32, los dibuja scripts/objetos-pixel.py. Un objeto nuevo que todavía no tiene dibujo sigue con su ícono.
-var VM_OBJ_PX = 73;   // los 35 del 9/12, los 9 de botín del 10/12 y los 15 + 14 de las tandas A y B de la Parte 9 (13/12)
+var VM_OBJ_PX = 84;   // los 35 del 9/12, los 9 de botín del 10/12 y los 15 + 14 + 11 de las tandas A, B y C de la Parte 9 (13/12)
 function vmObjPx(id) { id = Number(id); return id >= 1 && id <= VM_OBJ_PX ? "assets/objetos/obj-" + id + ".png" : ""; }
 function vmObjIcono(id, icono, cls) {
   var px = vmObjPx(id);

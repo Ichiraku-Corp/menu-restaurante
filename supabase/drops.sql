@@ -370,7 +370,7 @@ language sql stable security definer set search_path = public as $$
     'bolsillo', bool_or(efecto = 'drp_bolsillo'),
     'olfato', bool_or(efecto = 'drp_olfato'),
     'trebol', bool_or(efecto = 'drp_trebol'))
-  from public.com_activas(p_emp, p_fecha) $$;
+  from public.com_efectivas(p_emp, p_fecha) $$;
 
 -- (La probabilidad por tirada con la suerte del bolso era del sistema de antes: con el botín por mesa ya no se usa.)
 drop function if exists public.drp_prob(numeric);
@@ -445,6 +445,10 @@ end $$;
 -- ---------------------------------------------------------------- La mochila tiene espacios (Edgar, 9/12)
 -- Empieza con 10; +2 en cada nivel de estrellas y +4 por cada «Mochila más grande» de la expendedora (hasta 3). Las cartas
 -- iguales van juntas en un espacio (mismo objeto, acabado, valor y rareza). Si una mesa suelta algo que no cabe, se pierde.
+-- Parte 9, tanda C: +5 por cada Bolso de otra dimensión puesto en un espacio de potenciador («dimension» en los ajustes)
+create or replace function public.drp_dimension() returns int
+language sql stable security definer set search_path = public as $$
+  select greatest(coalesce((public.drp_ajustes() -> 'mochila' ->> 'dimension')::int, 5), 0) $$;
 create or replace function public.drp_espacios(p_emp bigint, p_nivel int) returns int
 language sql stable security definer set search_path = public as $$
   select coalesce((a -> 'mochila' ->> 'base')::int, 10)
@@ -452,6 +456,7 @@ language sql stable security definer set search_path = public as $$
        + coalesce((a -> 'mochila' ->> 'mejora')::int, 4)
          * least((select count(*)::int from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'mochila'),
                  jsonb_array_length(coalesce(a -> 'mochila' -> 'precios', '[15, 30, 50]'::jsonb)))
+       + public.drp_dimension() * (select count(*)::int from public.com_activas(p_emp, public.mis_hoy()) x where x.efecto = 'bt_bolso_dim')
   from (select public.drp_ajustes() as a) z $$;
 -- Los espacios que usa: cada pila de cartas iguales y cada potenciador guardado (Edgar, 13/12: lo comprado cae en la mochila;
 -- los potenciadores iguales van juntos, como las cartas)
@@ -482,7 +487,8 @@ end $$;
 -- La chance de que salga («exito») empieza en 25 % y suma 1 % por nivel del plato («por_nivel»; del 1 al 5), 5 % por nivel
 -- de estrellas de la maid («estrella»; del 0 al 5), 10 por cada nivel de la «Sartén de chef» («mejora»; la mejora de cocina
 -- de la expendedora: 3 niveles, de 25, 50 y 75 tokens; Edgar 10/12: la mitad) y 10 por el Gato de la suerte y 10 por el
--- Olfato de chef si están puestos («suerte»). Lo que se quema es el resto, nunca menos de 10 % («piso»). Si se quema, se
+-- Olfato de chef si están puestos («suerte»; Parte 9, tanda C: también el Gato negro michelin). Lo que se quema es el resto,
+-- nunca menos de 10 % («piso»). Si se quema, se
 -- gastan las cartas y no sale nada (sí cuenta para «Cocina 1 receta»). La Sartén sale en la fila E un día de cada 3
 -- («cada_dias»), el mismo para todas, y ese día se puede subir un nivel. «repetida»: el % de las páginas que caen repetidas
 -- (drp_pagina).
@@ -507,17 +513,18 @@ drop function if exists public.drp_quema(bigint, date);
 create or replace function public.drp_quema(p_emp bigint, p_fecha date, p_nivel int default 1) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('quema', greatest(least(z.piso, 100 - z.exito),
-                                              100 - z.exito - z.pn * z.plato - z.est * z.estrellas - z.mej * z.niv - z.sue * (z.gatos + z.olfatos)),
+                                              100 - z.exito - z.pn * z.plato - z.est * z.estrellas - z.mej * z.niv - z.sue * (z.gatos + z.olfatos + z.negros)),
                             'exito', z.exito, 'piso', least(z.piso, 100 - z.exito), 'por_nivel', z.pn, 'plato', z.plato,
                             'estrella', z.est, 'estrellas', z.estrellas, 'mejora', z.mej, 'suerte', z.sue, 'nivel', z.niv,
-                            'gato', z.gatos > 0, 'olfato', z.olfatos > 0)
+                            'gato', z.gatos > 0, 'olfato', z.olfatos > 0, 'negro', z.negros > 0)
   from (select greatest(least(coalesce((a ->> 'exito')::int, 25), 100), 0) as exito, greatest(coalesce((a ->> 'piso')::int, 10), 0) as piso,
                greatest(coalesce((a ->> 'por_nivel')::int, 1), 0) as pn, greatest(coalesce((a ->> 'estrella')::int, 5), 0) as est,
                greatest(coalesce((a ->> 'mejora')::int, 10), 0) as mej, greatest(coalesce((a ->> 'suerte')::int, 10), 0) as sue,
                greatest(least(coalesce(p_nivel, 1), 5), 1) as plato, greatest(coalesce(public.mis_nivel(p_emp, p_fecha), 0), 0) as estrellas,
                public.drp_cocina_nivel(p_emp) as niv,
-               (select count(*)::int from public.com_activas(p_emp, p_fecha) c where c.efecto = 'drp_suerte') as gatos,
-               (select count(*)::int from public.com_activas(p_emp, p_fecha) c where c.efecto = 'drp_olfato') as olfatos
+               (select count(*)::int from public.com_efectivas(p_emp, p_fecha) c where c.efecto = 'drp_suerte') as gatos,
+               (select count(*)::int from public.com_efectivas(p_emp, p_fecha) c where c.efecto = 'drp_olfato') as olfatos,
+               (select count(*)::int from public.com_efectivas(p_emp, p_fecha) c where c.efecto = 'bt_gato_negro') as negros
         from (select public.drp_cocina_aj() as a) y) z $$;
 -- ¿Ya subió su Sartén hoy? (un nivel por día que sale)
 create or replace function public.drp_cocina_hoy(p_emp bigint, p_fecha date) returns boolean
@@ -619,6 +626,8 @@ language sql immutable set search_path = public as $$
 -- (+1 a 6 %), Jarra de propinas (−10 %), Gallina dorada y Guantelete de maid (×1,5; el guantelete, si es el único puesto)
 -- y Dado d20 (1 = sin botín, 2 a 19 = ×0,2 a ×1,9, 20 = seguro). Los dados se tiran al cobrar y llegan en p_tiros
 -- ({"pan": 4, "d20": [17]}); sin cobrar, la lista solo dice que se tiran. La chance nunca baja de 0.
+-- Parte 9, tanda C (Edgar, 13/12): cuentan también los que copian los espejos (com_efectivas) y el Gato negro michelin resta
+-- 10 % como la Jarra. La Señorita mochi y el Guantelete miran los puestos de verdad.
 drop function if exists public.drp_botin(bigint, bigint, date, timestamptz);
 create or replace function public.drp_botin(p_order bigint, p_emp bigint, p_fecha date, p_hora timestamptz default null,
                                             p_tiros jsonb default null) returns jsonb
@@ -633,13 +642,13 @@ declare a jsonb := public.drp_ajustes() -> 'botin'; suman boolean := coalesce((p
   cuenta jsonb := '{}'::jsonb; clave text; unidades numeric := 0; u_beb numeric := 0; u_ram numeric := 0; u_hok numeric := 0;
   maxi numeric := 0; pares int := 0; distintos int := 0; hay_full boolean := false; mesa_n int; hora time; v numeric;
   mult numeric := 1; seguro boolean := false;
-  n_ensayo int; n_mochi int; n_jarra int; n_gallina int; n_guante int; n_pan int; n_d20 int; n_guantes int;
+  n_ensayo int; n_mochi int; n_jarra int; n_gallina int; n_guante int; n_pan int; n_d20 int; n_guantes int; n_negro int;
   bono int := 0; otros int; k_ens int; d20s int[]; m20 numeric := 1;
 begin
   x := coalesce((a ->> 'por_punto')::numeric, 1); tope := coalesce((a ->> 'tope')::numeric, 200);
   pn := greatest(coalesce((a ->> 'nivel')::numeric, 10), 0);   -- % de los puntos del plato por cada nivel de su receta (Parte 7)
   select coalesce(jsonb_object_agg(z.efecto, case when suman then z.n else 1 end), '{}'::jsonb) into cnt
-  from (select c.efecto, count(*)::int n from public.com_activas(p_emp, p_fecha) c group by c.efecto) z;
+  from (select c.efecto, count(*)::int n from public.com_efectivas(p_emp, p_fecha) c group by c.efecto) z;
   n_miso := coalesce((cnt ->> 'bt_miso')::int, 0); n_dango := coalesce((cnt ->> 'bt_dango')::int, 0);
   n_imo := coalesce((cnt ->> 'bt_imo')::int, 0); n_hokage := coalesce((cnt ->> 'bt_hokage')::int, 0);
   n_calc := coalesce((cnt ->> 'bt_calc')::int, 0); n_mazo := coalesce((cnt ->> 'bt_mazo')::int, 0);
@@ -656,6 +665,7 @@ begin
   n_jarra := coalesce((cnt ->> 'bt_jarra')::int, 0); n_gallina := coalesce((cnt ->> 'bt_gallina')::int, 0);
   n_guante := coalesce((cnt ->> 'bt_guantelete')::int, 0); n_pan := coalesce((cnt ->> 'bt_dado_pan')::int, 0);
   n_d20 := coalesce((cnt ->> 'bt_d20')::int, 0); n_guantes := coalesce((cnt ->> 'bt_guantes')::int, 0);
+  n_negro := coalesce((cnt ->> 'bt_gato_negro')::int, 0);
   for r in select i.id, i.dish_id, i.qty, i.unit_price, coalesce(d.name, i.name, '') as nombre, lower(coalesce(c.name, '')) as cat, d.botin,
                   lower(coalesce(c.name, '')) = 'para llevar' as empaque,
                   (select max(l.nivel) from public.drp_libro l join public.drp_recetas rc on rc.id = l.receta_id and rc.activa
@@ -783,6 +793,9 @@ begin
   -- Jarra de propinas: −10 % por jarra
   if n_jarra > 0 then v := 10 * n_jarra; pct := pct - v; usados := array_append(usados, 'bt_jarra');
     ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_jarra', 'pct', -v, 'texto', '−' || v || ' %')); end if;
+  -- Gato negro michelin (tanda C): −10 % por gato
+  if n_negro > 0 then v := 10 * n_negro; pct := pct - v; usados := array_append(usados, 'bt_gato_negro');
+    ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_gato_negro', 'pct', -v, 'texto', '−' || v || ' %')); end if;
   -- Gallina dorada: ×1,5
   if n_gallina > 0 then mult := mult * (1 + 0.5 * n_gallina); usados := array_append(usados, 'bt_gallina');
     ext := ext || jsonb_build_array(jsonb_build_object('efecto', 'bt_gallina', 'mult', trim_scale(1 + 0.5 * n_gallina))); end if;
@@ -852,12 +865,13 @@ begin
   select count(*) into hechas from public.drp_tiradas t where t.employee_id = o.opened_by and t.fecha = f and t.motivo = 'mesa';
   if hechas >= (a ->> 'tope_tiradas_dia')::int then return null; end if;
   -- Parte 9, tanda B: cada dado puesto tira el suyo (Dado de pan 1 a 6, Dado d20 1 a 20) y la cuenta del botín los usa
+  -- (tanda C: los dados y los guantes que copia un espejo también tiran; los contadores son solo los puestos de verdad)
   select coalesce(sum(1 + floor(random() * 6)) filter (where c.efecto = 'bt_dado_pan'), 0)::int as pan,
          coalesce(array_agg(1 + floor(random() * 20)::int) filter (where c.efecto = 'bt_d20'), '{}'::int[]) as d20,
          (count(*) filter (where c.efecto = 'bt_guantes'))::int as guantes,
-         (count(*) filter (where c.efecto in ('bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_galletas', 'bt_neko', 'bt_jarra',
-                                              'bt_mochi', 'bt_gallina')))::int as contadores
-    into act from public.com_activas(o.opened_by, f) c;
+         (select count(*) from public.com_activas(o.opened_by, f) x
+          where x.efecto in ('bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_galletas', 'bt_neko', 'bt_jarra', 'bt_mochi', 'bt_gallina'))::int as contadores
+    into act from public.com_efectivas(o.opened_by, f) c;
   if act.pan > 0 then tiros := tiros || jsonb_build_object('pan', act.pan); end if;
   if cardinality(act.d20) > 0 then tiros := tiros || jsonb_build_object('d20', to_jsonb(act.d20)); end if;
   b := public.drp_botin(p_order, o.opened_by, f, o.closed_at, tiros);
@@ -1097,6 +1111,157 @@ insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos
 on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono, efecto = excluded.efecto,
   nivel = excluded.nivel, puntos = excluded.puntos, dias = excluded.dias, orden = excluded.orden, rareza = excluded.rareza,
   en_packs = excluded.en_packs, updated_at = now();
+-- Parte 9, tanda C (Edgar aprobó el 13/12): 11 potenciadores de cocina, espejos y objetos que se usan. Se consiguen como
+-- los de las tandas A y B (expendedora por rareza y packs). Los usos del Extintor y de la Máquina van en com_compras.datos
+-- («usos»); el Gato negro michelin guarda hasta cuándo no se saca («fijo_hasta»).
+insert into public.com_catalogo (id, nombre, texto, icono, efecto, nivel, puntos, dias, orden, rareza, en_packs) values
+  (74, 'Maid Gourmet', 'Si se te quema un plato: 25 % de salvar 2 de sus ingredientes', '👩‍🍳', 'bt_gourmet', 0, 6, 3, 130, 'poco', true),
+  (75, 'Manopla rápida', 'Si se te quema un plato: 25 % de salvar 1 de sus ingredientes', '🧤', 'bt_manopla', 0, 3, 3, 131, 'comun', true),
+  (76, 'Manopla ultra rápida', 'Si se te quema un plato: 35 % de salvar 1 de sus ingredientes', '⚡', 'bt_manopla_ultra', 0, 4, 3, 132, 'poco', true),
+  (77, 'Extintor', 'Si se te quema un plato, salvas todos sus ingredientes. 2 usos', '🧯', 'bt_extintor', 0, 4, 3, 133, 'comun', true),
+  (78, 'Gato negro michelin', '+10 % de que la receta salga bien y −10 % de botín. Una vez puesto, no se saca en 3 días', '🐈‍⬛', 'bt_gato_negro', 0, 8, 3, 134, 'raro', true),
+  (79, 'Bolso de otra dimensión', '+5 espacios en la mochila. Si lo sacas y no caben, se pierden las cartas que sobran', '👜', 'bt_bolso_dim', 0, 10, 3, 135, 'poco', true),
+  (80, 'Espejo de mano', 'Hace lo mismo que el potenciador de su derecha', '🪞', 'bt_espejo_der', 0, 18, 3, 136, 'raro', true),
+  (81, 'Espejo holográfico', 'Hace lo mismo que el potenciador de su izquierda', '🔮', 'bt_espejo_izq', 0, 18, 3, 137, 'raro', true),
+  (82, 'Máquina de jugo', 'Cambia 1 ingrediente por un líquido al azar de la misma rareza. 5 usos', '🧃', 'bt_jugo', 0, 6, 3, 138, 'poco', true),
+  (83, 'Libro de magia', 'Puesto: eliges un ingrediente y cara o sello. Si aciertas, se vuelve neón, dorado o especial; si fallas, se pierde', '📖', 'bt_libro_magia', 0, 30, 3, 139, 'leg', true),
+  (84, 'Moneda antimateria', 'Eliges un ingrediente de tu mochila y cara o sello. Si aciertas, se duplica; si fallas, se pierde', '🪙', 'bt_moneda', 0, 12, 3, 140, 'raro', true)
+on conflict (id) do update set nombre = excluded.nombre, texto = excluded.texto, icono = excluded.icono, efecto = excluded.efecto,
+  nivel = excluded.nivel, puntos = excluded.puntos, dias = excluded.dias, orden = excluded.orden, rareza = excluded.rareza,
+  en_packs = excluded.en_packs, updated_at = now();
+-- (Las cartas que dan los objetos, la Máquina de jugo y la Moneda antimateria, son de origen «objeto»: ver drp_cartas_origen_check
+-- más abajo, con las fichas)
+-- El Gato negro michelin: al ponerlo en un espacio (comprado, de un pack o movido) queda fijo ese día y los 2 siguientes
+create or replace function public.com_fijar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.efecto = 'bt_gato_negro' and not new.fuera and not new.usado then
+    if tg_op = 'INSERT' then
+      new.datos := coalesce(new.datos, '{}'::jsonb) || jsonb_build_object('fijo_hasta', public.mis_hoy() + 2);
+    elsif old.fuera then
+      new.datos := coalesce(new.datos, '{}'::jsonb) || jsonb_build_object('fijo_hasta', public.mis_hoy() + 2);
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists com_fijar on public.com_compras;
+create trigger com_fijar before insert or update of fuera on public.com_compras for each row execute function public.com_fijar();
+-- ¿Se puede sacar? (si no, el error dice desde cuándo)
+create or replace function public.drp_fijo(p_c public.com_compras) returns void
+language plpgsql stable security definer set search_path = public as $$
+declare h date := (p_c.datos ->> 'fijo_hasta')::date;
+begin
+  if p_c.efecto = 'bt_gato_negro' and not p_c.fuera and h >= public.mis_hoy() then
+    raise exception 'El Gato negro michelin no se puede sacar hasta el %', to_char(h + 1, 'DD/MM'); end if;
+end $$;
+-- Si la mochila queda con menos espacios de los que usa (se sacó o se vendió el Bolso de otra dimensión puesto), se pierden
+-- las pilas de cartas que entraron último hasta que quepa todo
+create or replace function public.drp_recortar(p_emp bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare sobra int; g record; n int := 0; cartas jsonb := '[]'::jsonb;
+begin
+  perform pg_advisory_xact_lock(hashtext('mochila'), p_emp::int);
+  sobra := public.drp_pilas(p_emp) - public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy()));
+  if sobra <= 0 then return null; end if;
+  for g in select array_agg(c.id) as ids, min(c.item_id) as item, min(c.acabado) as acabado, min(i.nombre) as nombre, count(*)::int as k
+           from public.drp_cartas c join public.drp_items i on i.id = c.item_id
+           where c.employee_id = p_emp and c.estado = 'mochila'
+           group by c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')
+           order by max(c.at) desc, max(c.id) desc limit sobra loop
+    update public.drp_cartas set estado = 'perdida', usado_at = now(), visto = true, avisado = true,
+      datos = datos || '{"sin_lugar": true}'::jsonb where id = any (g.ids);
+    n := n + g.k;
+    cartas := cartas || jsonb_build_array(jsonb_build_object('item', g.item, 'nombre', g.nombre, 'acabado', g.acabado, 'n', g.k));
+  end loop;
+  return jsonb_build_object('n', n, 'cartas', cartas);
+end $$;
+-- Cuántas cartas perdería si saca (p_sacar) o vende ese Bolso de otra dimensión puesto: sus espacios menos y, si lo saca, uno
+-- más usado en la mochila (salvo que ya tenga uno igual guardado)
+create or replace function public.drp_pierde(p_emp bigint, p_compra bigint, p_sacar boolean) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(z.k), 0)::int from (
+    select count(*) as k from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila'
+    group by c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')
+    order by max(c.at) desc, max(c.id) desc
+    limit greatest(public.drp_pilas(p_emp)
+                   + case when p_sacar and not exists (select 1 from public.com_compras x join public.com_compras y on y.id = p_compra
+                                                       where x.employee_id = p_emp and x.comodin_id = y.comodin_id and x.fuera and not x.usado
+                                                         and x.hasta >= public.mis_hoy()) then 1 else 0 end
+                   - (public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) - public.drp_dimension()), 0)) z $$;
+-- «Usar» (Edgar, 13/12) la Máquina de jugo, el Libro de magia o la Moneda antimateria sobre un ingrediente de la mochila.
+-- Máquina de jugo (puesta o guardada): el ingrediente pasa a ser otro líquido al azar de su misma rareza, con el mismo acabado
+-- (Leche, Té, Café y Salsas, comunes; Caldo, poco común; Caldo de 12 horas y Matcha, raros; Caldo eterno); 5 usos y se gasta.
+-- Libro de magia (solo puesto, sin límite): un ingrediente sin acabado y cara o sello; si acierta, se vuelve neón, dorado o
+-- especial (4, 2 y 1 de cada 7, como caen en las mesas); si no, se pierde. Moneda antimateria (puesta o guardada, sin
+-- límite): cualquier ingrediente y cara o sello; si acierta, se duplica (en la misma pila); si no, se pierde. Si la carta
+-- va a quedar en una pila nueva, hace falta un espacio libre antes de tirar.
+create or replace function public.drp_usar_objeto(p_emp bigint, p_pin text, p_compra bigint, p_carta bigint, p_lado text default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare f date := public.mis_hoy(); o public.com_compras; k public.com_catalogo; c public.drp_cartas; it public.drp_items; rz text;
+  sale text; gano boolean; nuevo text; ac text; r numeric; usos int; nueva jsonb; sola boolean;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  perform public.drp_puede(p_emp);
+  perform pg_advisory_xact_lock(hashtext('comodines'), p_emp::int);
+  perform pg_advisory_xact_lock(hashtext('mochila'), p_emp::int);
+  select * into o from public.com_compras where id = p_compra and employee_id = p_emp for update;
+  if o.id is null or o.usado or o.hasta < f then raise exception 'Ese potenciador ya no está'; end if;
+  if o.efecto not in ('bt_jugo', 'bt_libro_magia', 'bt_moneda') then raise exception 'Ese potenciador no se usa así'; end if;
+  select * into k from public.com_catalogo where id = o.comodin_id;
+  if o.efecto = 'bt_libro_magia' and o.fuera then raise exception 'Pon el Libro de magia en un espacio de potenciador para usarlo'; end if;
+  select * into c from public.drp_cartas where id = p_carta and employee_id = p_emp for update;
+  if c.id is null or c.estado <> 'mochila' then raise exception 'Esa carta ya no está en tu mochila'; end if;
+  select * into it from public.drp_items where id = c.item_id;
+  if it.tipo <> 'ingrediente' then raise exception 'Elige un ingrediente'; end if;
+  if o.efecto = 'bt_libro_magia' and c.acabado <> '' then raise exception 'Elige un ingrediente sin neón, dorado ni especial'; end if;
+  if o.efecto <> 'bt_jugo' and coalesce(p_lado, '') not in ('cara', 'sello') then raise exception 'Elige cara o sello'; end if;
+  rz := coalesce(c.datos ->> 'rareza', it.rareza);
+  sola := not exists (select 1 from public.drp_cartas x where x.employee_id = p_emp and x.estado = 'mochila' and x.id <> c.id
+                        and x.item_id = c.item_id and x.acabado = c.acabado and x.tercios = c.tercios
+                        and coalesce(x.datos ->> 'rareza', '') = coalesce(c.datos ->> 'rareza', ''));
+  if o.efecto <> 'bt_moneda' and not sola and public.drp_pilas(p_emp) >= public.drp_espacios(p_emp, public.mis_nivel(p_emp, f)) then
+    raise exception 'Tu mochila está llena: haz lugar para usar %', k.nombre; end if;
+  if o.efecto = 'bt_jugo' then
+    select i.id into nuevo from public.drp_items i
+    where i.tipo = 'ingrediente' and i.activo and i.rareza = rz and i.id <> c.item_id
+      and i.id in ('leche', 'te', 'cafe', 'salsas', 'caldo', 'caldo-12h', 'matcha', 'caldo-eterno')
+    order by random() limit 1;
+    if nuevo is null then raise exception 'No hay otro líquido de esa rareza: elige otro ingrediente'; end if;
+    update public.drp_cartas set estado = 'usada', usado_at = now(), visto = true, avisado = true,
+      datos = datos || jsonb_build_object('jugo', o.id) where id = c.id;
+    nueva := public.drp_dar(p_emp, nuevo, c.acabado, 'objeto', null, jsonb_build_object('de', c.id, 'jugo', o.id));
+    update public.drp_cartas set visto = true, avisado = true where id = (nueva ->> 'id')::bigint;
+    usos := coalesce((o.datos ->> 'usos')::int, 0) + 1;
+    update public.com_compras set datos = coalesce(datos, '{}'::jsonb) || jsonb_build_object('usos', usos), usado = usos >= 5,
+      usado_at = case when usos >= 5 then now() else usado_at end where id = o.id;
+    gano := true;
+  else
+    sale := case when random() < 0.5 then 'cara' else 'sello' end;
+    gano := sale = p_lado;
+    if not gano then
+      update public.drp_cartas set estado = 'perdida', usado_at = now(), visto = true, avisado = true,
+        datos = datos || jsonb_build_object(case when o.efecto = 'bt_moneda' then 'moneda' else 'magia' end, o.id) where id = c.id;
+    elsif o.efecto = 'bt_libro_magia' then
+      r := random() * 7;
+      ac := case when r < 4 then 'neon' when r < 6 then 'dorado' else 'especial' end;
+      update public.drp_cartas set acabado = ac, visto = true, avisado = true, datos = datos || jsonb_build_object('magia', o.id) where id = c.id;
+      nueva := jsonb_build_object('id', c.id, 'item', c.item_id, 'tipo', it.tipo, 'nombre', it.nombre, 'rareza', rz, 'zona', it.zona,
+                                  'acabado', ac, 'icono', it.icono, 'perdida', false);
+    else
+      nueva := public.drp_dar(p_emp, c.item_id, c.acabado, 'objeto', null,
+                              case when c.datos ? 'rareza' then jsonb_build_object('rareza', c.datos ->> 'rareza') else '{}'::jsonb end
+                              || jsonb_build_object('de', c.id, 'moneda', o.id));
+      update public.drp_cartas set visto = true, avisado = true where id = (nueva ->> 'id')::bigint;
+    end if;
+  end if;
+  return jsonb_build_object('objeto', jsonb_build_object('id', o.id, 'comodin', o.comodin_id, 'efecto', o.efecto, 'nombre', k.nombre,
+                                                         'usos', usos, 'max', case when o.efecto = 'bt_jugo' then 5 end, 'gastado', coalesce(usos >= 5, false)),
+    'antes', jsonb_build_object('id', c.id, 'item', c.item_id, 'tipo', it.tipo, 'nombre', it.nombre, 'rareza', rz, 'zona', it.zona,
+                                'acabado', c.acabado, 'icono', it.icono),
+    'lado', p_lado, 'salio', sale, 'gano', gano, 'carta', nueva);
+end $$;
+
 -- A cuánto llega el contador de cada uno (null: no tiene)
 create or replace function public.com_meta(p_efecto text) returns int language sql immutable set search_path = public as $$
   select case p_efecto when 'bt_reloj' then 30 when 'bt_tarjeta' then 3 when 'bt_tarjeta_oro' then 5 when 'bt_galletas' then 10
@@ -1364,7 +1529,18 @@ begin
                                            when c.efecto = 'bt_ensayo' then (select count(*)::int from public.pos_orders o where o.opened_by = p_emp
                                              and o.kind = 'mesa' and o.status = 'cobrada' and public.pos_dia_turno(o.closed_at) = f) end,
                               'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > f,
-                              'dias', c.hasta - greatest(c.desde, f) + 1, 'sin_fin', c.hasta >= public.com_sin_fin(), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto))
+                              'dias', c.hasta - greatest(c.desde, f) + 1, 'sin_fin', c.hasta >= public.com_sin_fin(), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto),
+                              -- (Parte 9, tanda C) los usos del Extintor y de la Máquina de jugo, hasta cuándo no se saca el Gato negro,
+                              -- qué copia cada espejo, cuántas cartas se pierden si se saca o se vende el Bolso puesto y cuáles se usan
+                              'usos', case when c.efecto in ('bt_extintor', 'bt_jugo') then coalesce((c.datos ->> 'usos')::int, 0) end,
+                              'usos_max', case c.efecto when 'bt_extintor' then 2 when 'bt_jugo' then 5 end,
+                              'fijo_hasta', case when c.efecto = 'bt_gato_negro' and not c.fuera and (c.datos ->> 'fijo_hasta')::date >= f then (c.datos ->> 'fijo_hasta')::date end,
+                              'copia', case when c.efecto in ('bt_espejo_der', 'bt_espejo_izq') and not c.fuera then
+                                         (select jsonb_build_object('comodin', e.comodin_id, 'nombre', kk.nombre) from public.com_efectivas(p_emp, f) e
+                                          join public.com_catalogo kk on kk.id = e.comodin_id where e.id = c.id and e.copia is not null) end,
+                              'pierde', case when c.efecto = 'bt_bolso_dim' and not c.fuera then
+                                          jsonb_build_object('sacar', public.drp_pierde(p_emp, c.id, true), 'vender', public.drp_pierde(p_emp, c.id, false)) end,
+                              'usable', c.efecto in ('bt_jugo', 'bt_libro_magia', 'bt_moneda'))
                             order by c.fuera, c.desde, c.hasta, c.id)
                           from public.com_compras c join public.com_catalogo k on k.id = c.comodin_id
                           where c.employee_id = p_emp and not c.usado and c.hasta >= f and public.com_ocupa(c.efecto)), '[]'::jsonb)),
@@ -1503,11 +1679,49 @@ end $$;
 -- Se puede quemar (Edgar, 9/12; drp_quema): se gastan las cartas y no sale nada (el plato queda «quemada», sin valor), pero
 -- cuenta para «Cocina 1 receta». El espacio para el plato se revisa antes de saber si se quema. Una receta nueva que sale
 -- bien desbloquea objetos de la máquina (com_desbloquear; al completar el libro, todos los que falten).
+-- Parte 9, tanda C (Edgar, 13/12): si se quema, lo que salva ingredientes del plato quemado. Primero el Extintor (el puesto
+-- más viejo con usos): salva todos y gasta 1 de sus 2 usos. Si no hay, cada Maid Gourmet (25 %: 2), Manopla rápida (25 %: 1)
+-- y Manopla ultra rápida (35 %: 1) tira su suerte, también los que copia un espejo. Se salvan cartas al azar, nunca más de las
+-- que llevaba el plato, y vuelven a la mochila (ocupan lo mismo que antes de cocinar).
+create or replace function public.drp_rescate(p_emp bigint, p_fecha date, p_usar bigint[]) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare e public.com_compras; usos int; n int := 0; x record; quienes jsonb := '[]'::jsonb; ids bigint[];
+begin
+  select * into e from public.com_compras c where c.employee_id = p_emp and c.efecto = 'bt_extintor' and not c.usado and not c.fuera
+    and p_fecha between c.desde and c.hasta order by c.id limit 1 for update;
+  if e.id is not null then
+    usos := coalesce((e.datos ->> 'usos')::int, 0) + 1;
+    update public.com_compras set datos = coalesce(datos, '{}'::jsonb) || jsonb_build_object('usos', usos), usado = usos >= 2,
+      usado_at = case when usos >= 2 then now() else usado_at end where id = e.id;
+    n := cardinality(p_usar);
+    quienes := jsonb_build_array(jsonb_build_object('efecto', 'bt_extintor', 'nombre', (select k.nombre from public.com_catalogo k where k.id = e.comodin_id),
+                                                    'n', n, 'usos', usos, 'max', 2, 'gastado', usos >= 2));
+  else
+    for x in select c.efecto, c.copia, k.nombre from public.com_efectivas(p_emp, p_fecha) c join public.com_catalogo k on k.id = c.comodin_id
+             where c.efecto in ('bt_gourmet', 'bt_manopla', 'bt_manopla_ultra') order by c.id loop
+      if random() < (case x.efecto when 'bt_manopla_ultra' then 0.35 else 0.25 end) then
+        n := n + case x.efecto when 'bt_gourmet' then 2 else 1 end;
+        quienes := quienes || jsonb_build_array(jsonb_build_object('efecto', x.efecto, 'nombre', x.nombre, 'espejo', x.copia is not null,
+                                                                   'n', case x.efecto when 'bt_gourmet' then 2 else 1 end));
+      end if;
+    end loop;
+    n := least(n, cardinality(p_usar));
+  end if;
+  if n <= 0 then return null; end if;
+  ids := array(select u from unnest(p_usar) u order by random() limit n);
+  update public.drp_cartas set estado = 'mochila', usado_at = null, datos = (datos - 'plato' - 'quemada') || '{"salvada": true}'::jsonb
+  where id = any (ids) and employee_id = p_emp;
+  return jsonb_build_object('n', n, 'quienes', quienes,
+    'cartas', (select jsonb_agg(jsonb_build_object('id', c.id, 'item', c.item_id, 'tipo', i.tipo, 'nombre', i.nombre, 'icono', i.icono,
+                                                  'acabado', c.acabado, 'rareza', coalesce(c.datos ->> 'rareza', i.rareza), 'zona', i.zona) order by c.id)
+               from public.drp_cartas c join public.drp_items i on i.id = c.item_id where c.id = any (ids)));
+end $$;
+
 create or replace function public.drp_cocinar(p_emp bigint, p_pin text, p_receta text, p_cartas bigint[] default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); r public.drp_recetas; falta jsonb; usar bigint[] := '{}'; x record; k text; need int; slots int;
   tot int; dorado boolean; rz text; pts int; plato jsonb; primera boolean; neon_n int; msg text; antes int;
-  q jsonb; quemado boolean; nuevos jsonb := '[]'::jsonb; rec jsonb; nv int; nv2 int; dpan int;
+  q jsonb; quemado boolean; nuevos jsonb := '[]'::jsonb; rec jsonb; nv int; nv2 int; dpan int; salvo jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
@@ -1582,7 +1796,7 @@ begin
   -- ¿Se quemó?
   q := public.drp_quema(p_emp, f, nv);
   -- Dado de pan (Parte 9, tanda B): +1 a 6 % de que salga bien, por dado puesto, sin bajar del piso
-  select coalesce(sum(1 + floor(random() * 6)), 0)::int into dpan from public.com_activas(p_emp, f) c where c.efecto = 'bt_dado_pan';
+  select coalesce(sum(1 + floor(random() * 6)), 0)::int into dpan from public.com_efectivas(p_emp, f) c where c.efecto = 'bt_dado_pan';
   if dpan > 0 then
     q := q || jsonb_build_object('quema', greatest((q ->> 'quema')::int - dpan, (q ->> 'piso')::int), 'dado_pan', dpan); end if;
   quemado := random() * 100 < (q ->> 'quema')::numeric;
@@ -1591,6 +1805,8 @@ begin
                                  datos = datos || jsonb_build_object('quema', (q ->> 'quema')::int)
     where id = (plato ->> 'id')::bigint;
     update public.drp_cartas set datos = datos || '{"quemada": true}'::jsonb where id = any (usar);
+    -- Parte 9, tanda C: el Extintor, la Maid Gourmet y las manoplas salvan ingredientes (vuelven a la mochila)
+    salvo := public.drp_rescate(p_emp, f, usar);
   elsif primera then
     nuevos := public.com_desbloquear(p_emp, r.id);
     -- al completar el libro (todas las recetas le salieron bien alguna vez), lo que falte se desbloquea
@@ -1607,7 +1823,7 @@ begin
   begin perform public.mis_revisar(p_emp, f, false); exception when others then null; end;
   if quemado then
     return jsonb_build_object('quemado', true, 'quema', (q ->> 'quema')::int, 'dado_pan', (q ->> 'dado_pan')::int, 'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp),
-                              'nivel', nv);
+                              'nivel', nv, 'salvo', salvo);
   end if;
   return jsonb_build_object('plato', plato || jsonb_build_object('rareza', rz, 'tercios', pts * 3), 'vale', pts, 'primera', primera,
     'receta', rec, 'usadas', to_jsonb(usar), 'puntos', public.mis_saldo(p_emp), 'quema', (q ->> 'quema')::int, 'dado_pan', (q ->> 'dado_pan')::int,
@@ -1792,9 +2008,11 @@ end $$;
 
 -- Sacar un potenciador de su espacio (va a la mochila) o volver a ponerlo (sin mesas propias abiertas: Edgar 13/12). Guardado
 -- no hace efecto, pero sigue contando sus días.
+-- Parte 9, tanda C: el Gato negro michelin no se saca hasta que pasan sus 3 días puesto («fijo_hasta», el último). El Bolso de
+-- otra dimensión se saca aunque la mochila esté llena: lo que no quepa se pierde (drp_recortar).
 create or replace function public.drp_bolso_mover(p_emp bigint, p_pin text, p_compra bigint, p_dentro boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare f date := public.mis_hoy(); c public.com_compras; niv int;
+declare f date := public.mis_hoy(); c public.com_compras; niv int; perdidas jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'Los espacios de potenciador son para las meseras y cajeras'; end if;
@@ -1808,13 +2026,16 @@ begin
     if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tus espacios de potenciador están llenos: saca otro potenciador primero'; end if;
     update public.com_compras set fuera = false where id = c.id;
   elsif not coalesce(p_dentro, true) and not c.fuera then
+    perform public.drp_fijo(c);
     -- (en la mochila ocupa un espacio, salvo que ya tenga uno igual guardado: Edgar, 13/12)
-    if public.com_mochila(p_emp) = 'llena' and not exists (select 1 from public.com_compras x where x.employee_id = p_emp
+    if c.efecto <> 'bt_bolso_dim' and public.com_mochila(p_emp) = 'llena' and not exists (select 1 from public.com_compras x where x.employee_id = p_emp
          and x.comodin_id = c.comodin_id and x.fuera and not x.usado and x.hasta >= f and x.id <> c.id) then
       raise exception 'Tu mochila está llena: haz lugar para guardar el potenciador'; end if;
     update public.com_compras set fuera = true where id = c.id;
+    if c.efecto = 'bt_bolso_dim' then perdidas := public.drp_recortar(p_emp); end if;
   end if;
-  return jsonb_build_object('id', c.id, 'fuera', not coalesce(p_dentro, true), 'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp));
+  return jsonb_build_object('id', c.id, 'fuera', not coalesce(p_dentro, true), 'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp),
+                            'perdidas', perdidas);
 end $$;
 
 -- Vender un potenciador de los espacios (Parte 9, Edgar 13/12): vale la mitad de lo que cuesta en la tienda, redondeado hacia
@@ -1822,7 +2043,7 @@ end $$;
 -- esas mesas, como sacarlo de su espacio); uno guardado, sí.
 create or replace function public.drp_vender_objeto(p_emp bigint, p_pin text, p_compra bigint) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare f date := public.mis_hoy(); c public.com_compras; k public.com_catalogo; pts int;
+declare f date := public.mis_hoy(); c public.com_compras; k public.com_catalogo; pts int; perdidas jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'Los espacios de potenciador son para las meseras y cajeras'; end if;
@@ -1831,14 +2052,15 @@ begin
   select * into c from public.com_compras where id = p_compra and employee_id = p_emp for update;
   if c.id is null or c.usado or c.hasta < f or not public.com_ocupa(c.efecto) then raise exception 'Ese potenciador ya no está en tus espacios'; end if;
   if not public.com_movible(c.efecto) then raise exception 'Ese potenciador no se vende'; end if;
-  if not c.fuera then perform public.drp_libre(p_emp); end if;
+  if not c.fuera then perform public.drp_libre(p_emp); perform public.drp_fijo(c); end if;
   select * into k from public.com_catalogo where id = c.comodin_id;
   pts := ceil(coalesce(k.puntos, 0) / 2.0)::int;
   if pts <= 0 then raise exception 'Ese potenciador no se vende'; end if;
   update public.com_compras set usado = true, datos = coalesce(datos, '{}'::jsonb) || jsonb_build_object('vendido', now(), 'venta', pts) where id = c.id;
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, pts, 'com_venta', c.id);
+  if c.efecto = 'bt_bolso_dim' and not c.fuera then perdidas := public.drp_recortar(p_emp); end if;
   return jsonb_build_object('compra', c.id, 'nombre', k.nombre, 'ganados', pts, 'puntos', public.mis_saldo(p_emp),
-                            'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp));
+                            'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp), 'perdidas', perdidas);
 end $$;
 
 -- La lista de una mesa (al tocar «Botín» en la mesa): sus puntos de botín plato por plato, lo que suman los objetos del bolso
@@ -2017,9 +2239,10 @@ end $$;
 -- tirada con la tabla «más tokens»; la roja, una tirada en una rueda de 12 casillas con 5 de Shibu (nada).
 alter table public.drp_items drop constraint if exists drp_items_tipo_check;
 alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha', 'vale'));
+-- (Parte 9, tanda C: «objeto», las cartas que dan la Máquina de jugo y la Moneda antimateria)
 alter table public.drp_cartas drop constraint if exists drp_cartas_origen_check;
 alter table public.drp_cartas add constraint drp_cartas_origen_check
-  check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha'));
+  check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha', 'objeto'));
 insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
   ('ficha-roja', 'ficha', 'Ficha roja', 'poco', 3, 'ficha-roja', 410),
   ('ficha-negra', 'ficha', 'Ficha negra', 'poco', 3, 'ficha-negra', 411),
@@ -2250,7 +2473,9 @@ revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint),
   public.jgo_ficha_reglas(bigint), public.jgo_ficha_usar(bigint, bigint, text, boolean), public.jgo_ficha_ingrediente(bigint, text),
   public.jgo_ficha_premio(bigint, text, text, bigint), public.jgo_ficha_texto(jsonb), public.jgo_ficha_trag_premio(numeric),
   public.jgo_ficha_carretes(text), public.jgo_ficha_casillas(),
-  public.drp_premio_mision(bigint, int, bigint), public.drp_premio_semana(bigint, bigint), public.drp_pack_potenciador(bigint, bigint)
+  public.drp_premio_mision(bigint, int, bigint), public.drp_premio_semana(bigint, bigint), public.drp_pack_potenciador(bigint, bigint),
+  public.drp_dimension(), public.drp_rescate(bigint, date, bigint[]), public.com_fijar(), public.drp_fijo(public.com_compras),
+  public.drp_recortar(bigint), public.drp_pierde(bigint, bigint, boolean)
   from anon, public, authenticated;
 do $$
 declare t text;
@@ -2267,6 +2492,7 @@ begin
                            'drp_activar(bigint, text, bigint)', 'drp_cocinar(bigint, text, text, bigint[])', 'drp_abrir(bigint, text, bigint)',
                            'drp_comprar(bigint, text, text, integer)', 'drp_cambiar_maquina(bigint, text)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
                            'drp_vender_objeto(bigint, text, bigint)', 'drp_canjear(bigint, text, bigint)',
+                           'drp_usar_objeto(bigint, text, bigint, bigint, text)',
                            'drp_lista(bigint, text, bigint, text)', 'drp_botin_visto(bigint, text, bigint[])', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
                            'gestion_drops_precios(jsonb)', 'jgo_ficha_tragamonedas(bigint, text, bigint)', 'jgo_ficha_ruleta(bigint, text, bigint)',
                            'jgo_ficha_bj(bigint, text, bigint)'] loop

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Dibuja en pixel art (32 × 32) los 59 objetos de la expendedora Shibu Mart (los 9 de botín del 10/12 y los 15 de la tanda A de la
-# Parte 9 incluidos), para mostrarlos con un dibujo en vez de
+# Dibuja en pixel art (32 × 32) los 84 objetos de la expendedora Shibu Mart (los 9 de botín del 10/12 y las tandas A, B y C
+# de la Parte 9 incluidos), para mostrarlos con un dibujo en vez de
 # su emoji. El mismo estilo de los ingredientes de los drops (scripts/drops-pixel.py): figuras con color y sombra, la
 # luz arriba a la izquierda, el contorno Azul Noche que pone el motor y uno o dos píxeles blancos de brillo, con los
 # colores de la marca (azul noche, rosado, celeste, dorado, naranja, crema y blanco). La diadema (1) es una tiara fina
@@ -1121,6 +1121,141 @@ def membresia(L):
     L.mapa(["SS", "S."], 4, 9, PAL)
 
 
+# ------------------------------------------------------------------ 74-84: Parte 9, tanda C (cocina, mochila y los que se usan)
+GATO_N = M("#0B1230", "#141E45", "#20305E", "#33497F", brillo="#6E86C0")
+HOLO = M("#7A86C8", "#B4A6E6", "#F7B6DA", "#BDF0F7", brillo="#FFFFFF")
+JUGO = M("#B8500E", "#E06E1E", "#F38C32", "#FFC070", brillo="#FFE6C8")
+
+
+def maid_gourmet(L):
+    # maid gourmet: un gorro de chef con el moño rosado de las maids y una estrella dorada
+    for (cx, cy, r) in ((10, 11, 6), (16, 8.4, 7), (22, 11, 6)):
+        L.elipse(cx, cy, r, r, BLANCO)
+    L.rect(7, 13, 25, 24, BLANCO, r=1, modo="cilv")
+    L.rect(7, 22, 25, 27, CREMA, r=1, modo="cilv")
+    L.poli([(16, 24.5), (10.4, 21.4), (10.4, 27.6)], ROSA, modo="plano")
+    L.poli([(16, 24.5), (21.6, 21.4), (21.6, 27.6)], ROSA, modo="plano")
+    L.elipse(16, 24.5, 1.6, 1.6, ROSA_C, modo="plano")
+    L.poli(estrella(26.6, 4.8, 3.6), ORO, modo="plano")
+    L.mapa(["ww", "w."], 12, 6, PAL)
+
+
+def _manopla(L, mat, puno):
+    # una manopla de cocina: alta y acolchada, con el pulgar a un lado y el puño de tela
+    L.elipse_r(10.4, 16.6, 2.6, 5, -32, mat)
+    L.rect(12, 3, 24, 24, mat, r=5)
+    for y in (9, 14, 19):
+        L.rect(14, y, 22, y, LINEA, modo="plano", borde=False)
+    L.rect(11, 23, 25, 30, puno, r=1, modo="cilv")
+    L.rect(11, 26, 25, 26, LINEA, modo="plano", borde=False)
+
+
+def manopla_rapida(L):
+    # manopla rápida: una manopla rosada con rayas de velocidad
+    _manopla(L, ROSA, CREMA)
+    for (y, x0) in ((7, 1), (12, 3), (17, 1)):
+        L.rect(x0, y, x0 + 4, y + 1, CELESTE, modo="plano", borde=False)
+    L.mapa(["ww", "w."], 14, 5, PAL)
+
+
+def manopla_ultra(L):
+    # manopla ultra rápida: la manopla dorada con un rayo celeste grande
+    _manopla(L, ORO, NOCHE)
+    L.poli([(21, 2), (13, 15), (17.4, 15), (14, 25), (24, 11), (19.4, 11), (23.6, 2)], CELESTE, modo="plano")
+    for (y, x0) in ((7, 1), (12, 3), (17, 1)):
+        L.rect(x0, y, x0 + 4, y + 1, CELESTE, modo="plano", borde=False)
+
+
+def extintor(L):
+    # extintor: el cilindro rojo, la válvula plateada, la manguera y la etiqueta blanca
+    L.rect(10, 9, 21, 30, ROJO, r=3, modo="cilv")
+    L.rect(12, 5, 19, 10, PLATA, r=1, modo="cilv")
+    L.rect(13, 2, 24, 4, NOCHE, r=1, modo="plano")
+    L.linea([(19, 7), (25, 9), (27, 15), (26, 22)], NOCHE, g=1.6, modo="plano")
+    L.rect(11, 15, 20, 22, BLANCO, modo="plano")
+    L.poli([(15.5, 16.4), (13.4, 20.6), (17.6, 20.6)], ROJO, modo="plano")
+    L.mapa(["w", "w", "w"], 12, 11, PAL)
+
+
+def gato_michelin(L):
+    # gato negro michelin: la cabeza de un gato negro con gorro de chef y estrella dorada
+    L.poli([(5, 14), (7, 5), (12.6, 11)], GATO_N, modo="plano")
+    L.poli([(27, 14), (25, 5), (19.4, 11)], GATO_N, modo="plano")
+    L.elipse(16, 20, 11, 9.4, GATO_N)
+    L.elipse(11.6, 19, 2.2, 2.4, IMO, modo="plano"); L.elipse(20.4, 19, 2.2, 2.4, IMO, modo="plano")
+    L.rect(11, 18, 12, 21, NOCHE, modo="plano", borde=False); L.rect(20, 18, 21, 21, NOCHE, modo="plano", borde=False)
+    L.poli([(16, 23.4), (14.6, 22), (17.4, 22)], ROSA, modo="plano")
+    for (cx, cy, r) in ((13, 6.4, 3.6), (16, 4.6, 4), (19, 6.4, 3.6)):
+        L.elipse(cx, cy, r, r, BLANCO)
+    L.rect(11, 7, 21, 11, BLANCO, r=1, modo="cilv")
+    L.poli(estrella(26.8, 25.6, 3.8), ORO, modo="plano")
+
+
+def bolso_dimension(L):
+    # bolso de otra dimensión: un bolso con la boca abierta a un remolino de estrellas
+    L.linea([(10, 12), (11, 5), (21, 5), (22, 12)], MADERA, g=1.8, modo="plano")
+    L.rect(4, 11, 28, 30, MADERA, r=3, modo="cilv")
+    L.elipse(16, 13.6, 10.4, 3.6, NOCHE, modo="plano")
+    L.elipse(16, 13.6, 6.4, 2.2, ROSA, modo="plano")
+    L.elipse(16, 13.6, 3, 1, CELESTE, modo="plano", borde=False)
+    L.poli(estrella(8, 23, 2.4), ORO, modo="plano")
+    L.rect(14, 20, 18, 24, ORO, r=1, modo="plano")
+    L.mapa(["w", ".", ".", "w"], 25, 2, PAL); L.mapa(["w"], 6, 4, PAL)
+
+
+def _espejo(L, vidrio, mango):
+    L.rect(14, 21, 18, 30, mango, r=1, modo="cilv")
+    L.elipse(16, 12, 10, 10.4, PLATA)
+    L.elipse(16, 12, 7.6, 8, vidrio)
+    L.mapa(["ww.", "w..", "w.."], 11, 7, PAL)
+
+
+def espejo_mano(L):
+    # espejo de mano: un espejo rosado con una flecha dorada hacia la derecha
+    _espejo(L, ESPEJO, ROSA)
+    L.poli([(21, 25), (26, 25), (26, 22.4), (31, 27), (26, 31.6), (26, 29), (21, 29)], ORO, modo="plano")
+
+
+def espejo_holo(L):
+    # espejo holográfico: el vidrio con brillos de colores y una flecha dorada hacia la izquierda
+    _espejo(L, HOLO, CELESTE)
+    L.poli([(11, 25), (6, 25), (6, 22.4), (1, 27), (6, 31.6), (6, 29), (11, 29)], ORO, modo="plano")
+    L.mapa(["S.", ".P"], 18, 14, PAL)
+
+
+def maquina_jugo(L):
+    # máquina de jugo: una licuadora con el vaso lleno de jugo naranja y una gota
+    L.rect(9, 24, 23, 30, PLATA, r=2, modo="cilv")
+    L.rect(13, 26, 15, 27, NOCHE, modo="plano", borde=False); L.rect(17, 26, 19, 27, ROSA, modo="plano", borde=False)
+    L.poli([(9, 6), (23, 6), (21, 24), (11, 24)], CIELO, modo="plano")
+    L.poli([(10, 12), (22, 12), (21, 24), (11, 24)], JUGO, modo="plano")
+    L.rect(8, 3, 24, 6, NOCHE, r=1, modo="plano")
+    L.elipse_r(27, 12, 2.2, 3, 0, JUGO)
+    L.mapa(["w", "w", "w"], 11, 7, PAL)
+
+
+def libro_magia(L):
+    # libro de magia: un libro azul noche con media luna y estrellas doradas, las hojas crema y chispas
+    L.rect(6, 6, 25, 29, CREMA, r=1, modo="plano")
+    L.rect(5, 4, 24, 27, NOCHE, r=2)
+    L.rect(5, 4, 8, 27, NOCHE, modo="plano")
+    L.elipse(16, 14, 5, 5, ORO, modo="plano")
+    L.elipse(18.4, 12.6, 4, 4.2, NOCHE, modo="plano", borde=False)
+    L.poli(estrella(19.4, 20.6, 2.6), ORO, modo="plano")
+    L.poli(estrella(27.6, 6, 2.8), ORO, modo="plano")
+    L.mapa(["S", "", "S"], 28, 15, PAL)
+
+
+def moneda_antimateria(L):
+    # moneda antimateria: una moneda oscura con un anillo que brilla y su órbita
+    L.elipse(16, 16, 12.6, 12.6, CELESTE)
+    L.elipse(16, 16, 10, 10, GATO_N)
+    L.elipse_r(16, 16, 8, 3, 30, ROSA, modo="plano")
+    L.elipse_r(16, 16, 6, 1.4, 30, GATO_N, modo="plano", borde=False)
+    L.elipse(16, 16, 2.2, 2.2, BLANCO, modo="plano")
+    L.mapa(["ww", "w."], 9, 6, PAL)
+
+
 # ------------------------------------------------------------------ catálogo
 OBJETOS = {
     1: ("Diadema dorada", diadema), 2: ("Taza de Shibu", taza), 3: ("Campana de cocina", campana),
@@ -1148,6 +1283,10 @@ OBJETOS = {
     65: ("Tarro de galletas", tarro_galletas), 66: ("Neko cola", neko_cola), 67: ("Jarra de propinas", jarra_propinas),
     68: ("Gallina dorada", gallina), 69: ("Guantelete de maid", guantelete), 70: ("Dado de pan", dado_pan),
     71: ("Dado d20", dado_d20), 72: ("Guantes mágicos", guantes_magicos), 73: ("Membresía", membresia),
+    74: ("Maid Gourmet", maid_gourmet), 75: ("Manopla rápida", manopla_rapida), 76: ("Manopla ultra rápida", manopla_ultra),
+    77: ("Extintor", extintor), 78: ("Gato negro michelin", gato_michelin), 79: ("Bolso de otra dimensión", bolso_dimension),
+    80: ("Espejo de mano", espejo_mano), 81: ("Espejo holográfico", espejo_holo), 82: ("Máquina de jugo", maquina_jugo),
+    83: ("Libro de magia", libro_magia), 84: ("Moneda antimateria", moneda_antimateria),
 }
 
 

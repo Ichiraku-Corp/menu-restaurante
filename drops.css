@@ -179,6 +179,12 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-ranura.obj .dr-cuenta { position:absolute; left:-6px; bottom:-6px; font:900 10px/1 Poppins, sans-serif; padding:3px 5px; border-radius:999px;
   background:#2FB2E8; color:#fff; border:2px solid #fff; white-space:nowrap; }
 .drp-ranura.obj.fuera { opacity:.6; border-style:dashed; background:#F4F4F7; }
+/* Parte 9, tanda C: el Gato negro fijo (arriba a la izquierda) y lo que copia un espejo (arriba a la derecha) */
+.drp-ranura.obj .dr-fijo { position:absolute; left:-6px; top:-6px; z-index:2; font:900 9px/1 Poppins, sans-serif; padding:3px 5px; border-radius:999px;
+  background:#1B2D6B; color:#FFC928; border:2px solid #fff; letter-spacing:.3px; }
+.drp-ranura.obj .dr-copia { position:absolute; right:-9px; top:-9px; z-index:2; width:28px; height:28px; border-radius:50%; background:#fff; border:2.5px solid #2FB2E8;
+  display:flex; align-items:center; justify-content:center; font-size:14px; overflow:hidden; }
+.drp-ranura.obj .dr-copia img.obj-px { display:block; width:20px; height:20px; }
 /* los potenciadores guardados, en la mochila con las cartas (Edgar, 13/12) */
 .drp-ranura.t-potenciador { background:#FDE6F1; }
 .drp-ranura.t-potenciador .dr-emoji { display:flex; align-items:center; justify-content:center; width:74%; height:74%; font-size:30px; line-height:1; pointer-events:none; }
@@ -726,3 +732,26 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 
 /* Parte 9, tanda B: el contador del potenciador en su detalle */
 .drp-det .dd-cuenta { display:inline-block; font:800 12px/1 Poppins, sans-serif; padding:5px 9px; border-radius:999px; background:#CCE3FD; color:#1B2D6B; margin-left:6px; }
+
+/* Parte 9, tanda C: qué copia el espejo, elegir el ingrediente para «Usar», cara o sello y la moneda que gira */
+.drp-det .dd-copia { margin:4px 0 0; font:700 12.5px/1.3 Poppins, sans-serif; color:#1B6E9E; }
+.drp-dlg .dd-elige { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:16px; max-height:46vh; overflow:auto; padding:8px; }
+.drp-dlg .dd-elige .drp-ranura { width:76px; height:76px; cursor:pointer; }
+.drp-dlg .dd-lados { display:flex; justify-content:center; gap:24px; margin-top:18px; }
+.drp-dlg .dd-lado { display:flex; flex-direction:column; align-items:center; gap:8px; padding:14px 22px; border-radius:18px; border:2.5px solid var(--ink); background:#fff;
+  box-shadow:2px 3px 0 var(--ink); cursor:pointer; font:900 18px/1 Poppins, sans-serif; color:var(--ink); }
+.drp-dlg .dd-lado svg { width:100px; height:100px; }
+.drp-dlg .dd-lado:active { transform:translate(1px, 2px); box-shadow:1px 1px 0 var(--ink); }
+.drp-dlg .dd-moneda-caja { display:flex; justify-content:center; margin-top:18px; perspective:700px; }
+.drp-dlg .dd-moneda { position:relative; width:150px; height:150px; transform-style:preserve-3d; }
+.drp-dlg .dd-moneda svg { position:absolute; inset:0; width:100%; height:100%; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+.drp-dlg .dd-moneda svg.b { transform:rotateY(180deg); }
+.drp-dlg .dd-moneda.gira { animation:ddMoneda .45s linear infinite; }
+.drp-dlg .dd-moneda.es-cara { animation:ddCae .5s ease-out both; }
+.drp-dlg .dd-moneda.es-sello { transform:rotateY(180deg); animation:ddCaeSello .5s ease-out both; }
+.drp-dlg .dd-salvadas { display:flex; justify-content:center; gap:10px; margin-top:12px; }
+.drp-dlg .dd-salvadas .drp-ranura { width:60px; height:60px; }
+@keyframes ddMoneda { from { transform:rotateY(0); } to { transform:rotateY(360deg); } }
+@keyframes ddCae { from { transform:rotateY(-540deg) scale(1.15); } to { transform:rotateY(0) scale(1); } }
+@keyframes ddCaeSello { from { transform:rotateY(-360deg) scale(1.15); } to { transform:rotateY(180deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .drp-dlg .dd-moneda.gira, .drp-dlg .dd-moneda.es-cara, .drp-dlg .dd-moneda.es-sello { animation:none; } }

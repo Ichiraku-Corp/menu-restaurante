@@ -1602,7 +1602,9 @@ create or replace function public.com_listo(p_efecto text) returns boolean langu
                       'bt_par', 'bt_trio', 'bt_doble_par', 'bt_full', 'bt_cuatro', 'bt_familia', 'bt_hielera', 'bt_valramero',
                       'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador',
                       'bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_ensayo', 'bt_mochi', 'bt_galletas', 'bt_neko', 'bt_jarra',
-                      'bt_gallina', 'bt_guantelete', 'bt_dado_pan', 'bt_d20', 'bt_guantes', 'bt_membresia') $$;
+                      'bt_gallina', 'bt_guantelete', 'bt_dado_pan', 'bt_d20', 'bt_guantes', 'bt_membresia',
+                      'bt_gourmet', 'bt_manopla', 'bt_manopla_ultra', 'bt_extintor', 'bt_gato_negro', 'bt_bolso_dim', 'bt_espejo_der',
+                      'bt_espejo_izq', 'bt_jugo', 'bt_libro_magia', 'bt_moneda') $$;
 -- Los objetos de botín por mesa (Edgar, 10/12): el Gato y los 9 nuevos
 create or replace function public.com_de_botin(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select p_efecto = 'drp_suerte' or p_efecto like 'bt\_%' $$;
@@ -1739,7 +1741,9 @@ create or replace function public.com_ocupa(p_efecto text) returns boolean langu
                       'bt_par', 'bt_trio', 'bt_doble_par', 'bt_full', 'bt_cuatro', 'bt_familia', 'bt_hielera', 'bt_valramero',
                       'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna', 'bt_lentes', 'bt_despertador',
                       'bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_ensayo', 'bt_mochi', 'bt_galletas', 'bt_neko', 'bt_jarra',
-                      'bt_gallina', 'bt_guantelete', 'bt_dado_pan', 'bt_d20', 'bt_guantes', 'bt_membresia') $$;
+                      'bt_gallina', 'bt_guantelete', 'bt_dado_pan', 'bt_d20', 'bt_guantes', 'bt_membresia',
+                      'bt_gourmet', 'bt_manopla', 'bt_manopla_ultra', 'bt_extintor', 'bt_gato_negro', 'bt_bolso_dim', 'bt_espejo_der',
+                      'bt_espejo_izq', 'bt_jugo', 'bt_libro_magia', 'bt_moneda') $$;
 -- Sin fecha límite (Parte 3, Edgar 12/12): lo que va en el bolso funciona mientras esté adentro y lo que espera a usarse
 -- (Campana, Omamori, Espejito, Tarjeta de sellos) se queda hasta usarlo. Se guarda este día como «hasta» (las cuentas de
 -- días siguen funcionando) y la tablet dice «No vence».
@@ -1769,6 +1773,31 @@ create or replace function public.com_ocupados(p_emp bigint, p_fecha date) retur
 language sql stable security definer set search_path = public as $$
   select count(*)::int from public.com_compras
   where employee_id = p_emp and not usado and hasta >= p_fecha and public.com_ocupa(efecto) and not fuera $$;
+-- Parte 9, tanda C (Edgar, 13/12): lo que copian los espejos: lo que suma a botín o a cocina. No se copian los contadores
+-- (Reloj de arena, tarjetas, Tarro, Neko cola, Jarra, Señorita mochi), el Guantelete (es para cuando va solo), la Membresía,
+-- lo que tiene usos (Extintor, Máquina de jugo, Libro de magia, Moneda antimateria), el Bolso de otra dimensión ni otro espejo
+create or replace function public.com_copiable(p_efecto text) returns boolean language sql immutable set search_path = public as $$
+  select (public.com_de_botin(p_efecto) or p_efecto = 'drp_olfato')
+     and p_efecto not in ('bt_reloj', 'bt_tarjeta', 'bt_tarjeta_oro', 'bt_galletas', 'bt_neko', 'bt_jarra', 'bt_mochi', 'bt_guantelete',
+                          'bt_membresia', 'bt_extintor', 'bt_bolso_dim', 'bt_espejo_der', 'bt_espejo_izq', 'bt_jugo', 'bt_libro_magia',
+                          'bt_moneda') $$;
+-- Lo que hace efecto ese día, con los espejos. Los puestos van en el orden de sus espacios (desde, hasta, id: como los muestra
+-- la tablet). El Espejo de mano copia al de su derecha (el siguiente) y el holográfico al de su izquierda (el anterior), si
+-- ese hace efecto ese día y es copiable: el espejo vale como otro igual (su id, el efecto y el objeto del copiado; «copia» es
+-- el id del copiado). Si al lado no hay nada que copiar, el espejo no hace nada. Los contadores y lo que se gasta siguen
+-- mirando com_activas (los de verdad).
+create or replace function public.com_efectivas(p_emp bigint, p_fecha date)
+returns table (id bigint, efecto text, comodin_id int, copia bigint)
+language sql stable security definer set search_path = public as $$
+  with p as (select c.id, c.efecto, c.comodin_id, c.desde, c.hasta, row_number() over (order by c.desde, c.hasta, c.id) as n
+             from public.com_compras c
+             where c.employee_id = p_emp and not c.usado and c.hasta >= p_fecha and not c.fuera and public.com_ocupa(c.efecto))
+  select a.id, coalesce(v.efecto, a.efecto), coalesce(v.comodin_id, a.comodin_id), v.id
+  from public.com_activas(p_emp, p_fecha) a
+  left join p pa on pa.id = a.id
+  left join p v on a.efecto in ('bt_espejo_der', 'bt_espejo_izq')
+                 and v.n = pa.n + case when a.efecto = 'bt_espejo_der' then 1 else -1 end
+                 and p_fecha between v.desde and v.hasta and public.com_copiable(v.efecto) $$;
 
 -- Las misiones de una maid ese día: su misión del día (Parte 8: en mis_personal, slot 1 a 3 = su dificultad; la que cambió
 -- con la Comandera o eligió con la Carta del menú la reemplaza) y las de los pergaminos (slot 11 a 15). Los días de antes de
@@ -2858,7 +2887,8 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.tienda_limites(bigint, date), public.tienda_bloqueo(bigint, date, jsonb, jsonb),
   public.mis_mejora(text), public.mis_nivel(bigint, date), public.com_listo(text), public.com_de_botin(text), public.com_instantaneo(text), public.com_reglas(), public.com_sorteo(bigint, date, int),
   public.mis_candado(text, bigint), public.mis_pendientes_revisar(bigint),
-  public.com_activas(bigint, date), public.com_ocupados(bigint, date), public.com_misiones(bigint, date), public.com_candidatas(bigint, date, int, text),
+  public.com_activas(bigint, date), public.com_ocupados(bigint, date), public.com_copiable(text), public.com_efectivas(bigint, date),
+  public.com_misiones(bigint, date), public.com_candidatas(bigint, date, int, text),
   public.com_poner_mision(bigint, date, int, int, text, bigint, boolean, bigint), public.com_asignar(bigint, date),
   public.com_efecto(bigint, date, int, boolean), public.com_premiar(bigint, date, int, int, bigint), public.com_hora_feliz(bigint, date),
   public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),

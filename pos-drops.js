@@ -397,8 +397,11 @@ function drpObjRanura(o) {
   var sel = DRP.sel === "obj:" + o.id, dias = o.sin_fin ? "∞" : o.empieza ? "Luego" : (Number(o.dias) || 1) + " d", cu = drpObjCuenta(o);
   return '<button type="button" class="drp-ranura obj' + (o.fuera ? " fuera" : "") + (sel ? " sel" : "") + '" data-dobj="' + esc(o.id) + '" aria-pressed="' + sel + '" aria-label="' +
     esc(o.nombre + (o.fuera ? ", guardado" : "") + ", " + (o.sin_fin ? "no vence" : o.empieza ? "empieza después" : shibuS(Number(o.dias) || 1, "día", "días")) +
-        (cu ? ", " + cu.largo : "")) + '">' +
+        (cu ? ", " + cu.largo : "") + (o.fijo_hasta ? ", no se saca hasta el " + drpDiaSig(o.fijo_hasta) : "") +
+        (o.copia ? ", copia a " + o.copia.nombre : "")) + '">' +
     '<span class="dr-emoji" aria-hidden="true">' + drpObjIcono(o) + "</span>" + (cu ? '<span class="dr-cuenta">' + esc(cu.corto) + "</span>" : "") +
+    (o.fijo_hasta ? '<span class="dr-fijo" aria-hidden="true">FIJO</span>' : "") +
+    (o.copia ? '<span class="dr-copia" aria-hidden="true">' + drpObjIcono({ comodin: o.copia.comodin, icono: "" }) + "</span>" : "") +
     '<span class="dr-dias">' + esc(dias) + "</span></button>";
 }
 // Los contadores de la tanda B (Parte 9): «12/30» (Reloj, tarjetas, Tarro, Neko cola, Jarra) o «+5» (Señorita mochi y Ensayo y
@@ -406,8 +409,19 @@ function drpObjRanura(o) {
 function drpObjCuenta(o) {
   if (o.meta != null) { var n = Number(o.cuenta) || 0; return { corto: n + "/" + o.meta, largo: "lleva " + n + " de " + o.meta }; }
   if (Number(o.bono) > 0) return { corto: "+" + o.bono, largo: "suma +" + o.bono + " de botín" };
+  // (tanda C) los usos que le quedan al Extintor y a la Máquina de jugo
+  if (o.usos_max != null) {
+    var q = Math.max(0, Number(o.usos_max) - (Number(o.usos) || 0));
+    return { corto: q + "/" + o.usos_max, largo: (q === 1 ? "le queda 1 uso" : "le quedan " + q + " usos") + " de " + o.usos_max };
+  }
   return null;
 }
+// (tanda C) el día desde el que se puede sacar el Gato negro michelin: el siguiente a su último día fijo
+function drpDiaSig(f) {
+  var d = new Date(String(f).slice(0, 10) + "T12:00:00"); d.setDate(d.getDate() + 1);
+  return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2);
+}
+function drpObjDe(id) { return ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === String(id); }) || null; }
 function drpBolsoHtml() {
   // (lo guardado va en la mochila, con las cartas: Edgar, 13/12)
   var b = (DRP.est && DRP.est.bolso) || {}, objs = b.objetos || [], dentro = objs.filter(function (o) { return !o.fuera; });
@@ -470,20 +484,28 @@ function drpDetalleHtml(g) {
   if (DRP.sel && /^obj:/.test(DRP.sel)) {
     var oid = DRP.sel.slice(4), o = ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === oid; });
     if (o) {
-      var orz = typeof vmComRareza === "function" ? vmComRareza(o) : "", cu = drpObjCuenta(o);
+      var orz = typeof vmComRareza === "function" ? vmComRareza(o) : "", cu = drpObjCuenta(o), fijo = !!o.fijo_hasta && !o.fuera;
       return '<div class="drp-det obj" aria-live="polite"><span class="dd-emoji" aria-hidden="true">' + drpObjIcono(o) + '</span><div class="dd-txt"><h3>' + esc(o.nombre) + "</h3>" +
         (orz || cu ? '<p class="dd-chips">' + (orz ? '<span class="dd-r r-' + orz + '">' + DRP_RAREZA[orz] + "</span>" : "") +
           (cu ? '<span class="dd-cuenta">' + esc(cu.largo.charAt(0).toUpperCase() + cu.largo.slice(1)) + "</span>" : "") + "</p>" : "") +
         // (Edgar, 13/12: solo lo que hace; si vence o no ya lo dice su espacio, «∞» o los días)
         '<p class="dd-que">' + esc(o.texto || "") + "</p>" +
+        // (tanda C) lo que copia el espejo puesto, hasta cuándo no se saca el Gato negro y el Libro de magia guardado
+        (/^bt_espejo_/.test(o.efecto) && !o.fuera ? '<p class="dd-copia">' + (o.copia ? "Copia: <b>" + esc(o.copia.nombre) + "</b>"
+          : "No copia nada: al lado no hay un potenciador de botín o de cocina") + "</p>" : "") +
+        (fijo ? '<p class="dd-mesas">No se puede sacar ni vender hasta el ' + drpDiaSig(o.fijo_hasta) + ".</p>" : "") +
+        (o.usable && o.efecto === "bt_libro_magia" && o.fuera ? '<p class="dd-mesas">Ponlo en un espacio de potenciador para usarlo.</p>' : "") +
         // (con mesas propias abiertas lo puesto no se cambia: Edgar 13/12)
         (o.movible && drpMesasAbiertas() > 0 ? '<p class="dd-mesas">Con mesas abiertas no se ponen ni se sacan potenciadores: termina tus mesas para cambiarlo.</p>' : "") +
         "</div>" +
-        (o.movible ? '<span class="drp-acciones"><button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' +
-          (DRP.ocupada || drpMesasAbiertas() > 0 ? " disabled" : "") +
+        (o.movible ? '<span class="drp-acciones">' +
+          (o.usable ? '<button type="button" class="b2" data-dusar="' + esc(o.id) + '"' + (DRP.ocupada || (o.efecto === "bt_libro_magia" && o.fuera) ? " disabled" : "") +
+            "><b>Usar</b> <small>en un ingrediente</small></button>" : "") +
+          '<button type="button" class="b3" data-dbolso="' + esc(o.id) + '" data-dentro="' + (o.fuera ? "1" : "0") + '"' +
+          (DRP.ocupada || drpMesasAbiertas() > 0 || fijo ? " disabled" : "") +
           "><b>" + (o.fuera ? "Poner en su espacio" : "Guardar en la mochila") + "</b></button>" +
           // (Parte 9: se vende a la mitad de lo que cuesta; puesto y con mesas abiertas, no)
-          (Number(o.venta) > 0 ? '<button type="button" class="b3" data-dvobj="' + esc(o.id) + '"' + (DRP.ocupada || (!o.fuera && drpMesasAbiertas() > 0) ? " disabled" : "") +
+          (Number(o.venta) > 0 ? '<button type="button" class="b3" data-dvobj="' + esc(o.id) + '"' + (DRP.ocupada || fijo || (!o.fuera && drpMesasAbiertas() > 0) ? " disabled" : "") +
             "><b>Vender</b> <small>por " + esc(tokTxt(Number(o.venta))) + "</small></button>" : "") + "</span>" : "") + "</div>";
     }
   }
@@ -861,7 +883,7 @@ function drpCocinar(receta) {
     // Primero la ruleta (Edgar, 9/12); al frenar, lo que salió
     drpRuleta(rec, pq, !!r.quemado, function () {
       if (!U || U.id !== quien) return;
-      if (r.quemado) drpRuletaQuemado(rec, pq); else drpRuletaListo(r, quien);
+      if (r.quemado) drpRuletaQuemado(rec, pq, r.salvo); else drpRuletaListo(r, quien);
     }, Number(r.quemado ? r.nivel : r.nivel_antes) || null, Number(r.dado_pan) > 0 ? "Dado de pan +" + r.dado_pan + " %" : "");
     // La misión «Cocina 1 receta» ya se revisó en la base: la celebración sale en la próxima revisión
     if (typeof shibuPronto === "function") shibuPronto();
@@ -921,18 +943,33 @@ function drpRuleta(rec, pq, quemado, fin, nivel, extra) {
   });
   setTimeout(frena, T + 200);   // por si la pestaña no dibuja (en segundo plano), igual sale el resultado
 }
-function drpRuletaQuemado(rec, pq) {
+// (tanda C) lo que salvaron el Extintor, la Maid Gourmet o las manoplas
+function drpSalvoTxt(s) {
+  var q = s.quienes || [], ext = q.find(function (x) { return x.efecto === "bt_extintor"; });
+  if (ext) return "¡El Extintor salvó tus " + s.n + " ingredientes! Volvieron a tu mochila." + (ext.gastado ? " El Extintor se gastó." : " Le queda 1 uso.");
+  var quien = q.map(function (x) { return x.nombre + (x.espejo ? " (copiada por un espejo)" : ""); }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+  return "Se " + (s.n === 1 ? "salvó 1 ingrediente" : "salvaron " + s.n + " ingredientes") + " gracias a " + quien.join(" y ") + ": volvieron a tu mochila.";
+}
+function drpRuletaQuemado(rec, pq, salvo) {
   var d = $("drpDlg"); if (!d) return;
   // Si mientras giraba otra ventana tomó su lugar, la ruleta vuelve a salir, ya frenada en el rojo
   if (!d.querySelector(".dd-ruleta-caja")) { drpDlg("", "", drpRuletaHtml(rec, pq), []); var g = d.querySelector(".dd-aguja"); if (g) g.setAttribute("transform", "rotate(" + (360 - pq * 1.8).toFixed(1) + " 100 100)"); }
   var caja = d.querySelector(".dd-ruleta-caja");
   SON.tocar("quemado");
   d.querySelector("h2").textContent = "¡Se quemó!";
-  var sub = d.querySelector(".dd-sub"); if (sub) sub.textContent = "Se gastaron los ingredientes y no salió nada. Igual cuenta para «Cocina 1 receta».";
+  var sub = d.querySelector(".dd-sub");
+  if (sub) sub.textContent = salvo && salvo.n > 0 ? drpSalvoTxt(salvo) : "Se gastaron los ingredientes y no salió nada. Igual cuenta para «Cocina 1 receta».";
   caja.classList.add("quemado");
   caja.querySelector(".dd-r-plato").innerHTML = '<img src="assets/drops/plato-quemado.png" alt="" draggable="false">';
   caja.querySelector(".dd-sello").textContent = "¡SE QUEMÓ!";
   caja.insertAdjacentHTML("beforeend", '<span class="dd-q-shibu" aria-hidden="true"><img src="assets/shibu/pequeno-10-gafas-riendo.webp" alt="" draggable="false"><b class="dd-jaja">¡JAJAJA!</b></span>');
+  if (salvo && salvo.n > 0 && (salvo.cartas || []).length) {
+    caja.insertAdjacentHTML("afterend", '<div class="dd-salvadas">' + salvo.cartas.map(function (c) {
+      var rz = DRP_RAREZA[c.rareza] ? c.rareza : "comun", ac = DRP_ACABADO[c.acabado] ? c.acabado : "";
+      return '<span class="drp-ranura r-' + rz + (ac ? " a-" + ac : "") + " t-ingrediente" + (c.zona ? " z-" + esc(c.zona) : "") + '" role="img" aria-label="' + esc(c.nombre) + '">' +
+        drpRanuraArte(c) + "</span>";
+    }).join("") + "</div>");
+  }
   d.querySelector(".dd-bot").innerHTML = '<button type="button" class="si" data-dboton="0">Listo</button>';
   if (!d.open) d.showModal();
 }
@@ -972,12 +1009,27 @@ function drpMarcar(receta) {
   }).catch(drpFalla);
 }
 // Vender un potenciador (Parte 9): la moneda sale del botón y los espacios y la máquina se ponen al día
-function drpVenderObjeto(id, el) {
+// (tanda C) sin el Bolso de otra dimensión la mochila tiene 5 espacios menos: lo que no cabe se pierde
+function drpPerdidas(r) {
+  var n = r && r.perdidas ? Number(r.perdidas.n) || 0 : 0;
+  if (n > 0) toast("Se " + (n === 1 ? "perdió 1 carta" : "perdieron " + n + " cartas") + ": no cabían en tu mochila sin el Bolso.");
+}
+function drpBolsoAviso(o, vender) {
+  var n = o && !o.fuera && o.pierde ? Number(vender ? o.pierde.vender : o.pierde.sacar) || 0 : 0;
+  if (n <= 0) return false;
+  drpDlg((vender ? "¿Vender el " : "¿Sacar el ") + o.nombre + "?",
+    "Sin él tu mochila tiene 5 espacios menos: se " + (n === 1 ? "pierde 1 carta" : "pierden " + n + " cartas") + ", las últimas que entraron.", "",
+    [{ txt: vender ? "Sí, venderlo" : "Sí, sacarlo", si: true, accion: vender ? "bolsovender" : "bolsosacar", id: o.id }, { txt: "No" }]);
+  return true;
+}
+function drpVenderObjeto(id, el, ya) {
   if (!U || DRP.ocupada || !id) return;
+  if (!ya && drpBolsoAviso(drpObjDe(id), true)) return;
   var quien = U.id;
   DRP.ocupada = true;
   rpc("drp_vender_objeto", { p_compra: Number(id) }).then(function (r) {
     drpQuien(quien);
+    drpPerdidas(r);
     if (el) drpMoneda(el, "+" + tokTxt(r.ganados));
     SON.tocar("cobro");
     drpPuntos(r.puntos);
@@ -997,14 +1049,84 @@ function drpCanjear(id) {
     DRP.sel = null;
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
 }
-function drpBolsoMover(id, dentro) {
+function drpBolsoMover(id, dentro, ya) {
   if (!U || DRP.ocupada) return;
+  if (!ya && !dentro && drpBolsoAviso(drpObjDe(id), false)) return;
   var quien = U.id;
   DRP.ocupada = true;
-  rpc("drp_bolso_mover", { p_compra: Number(id), p_dentro: !!dentro }).then(function () {
+  rpc("drp_bolso_mover", { p_compra: Number(id), p_dentro: !!dentro }).then(function (r) {
     drpQuien(quien);
+    drpPerdidas(r);
     return shibuEstado().then(function (e) { drpQuien(quien); SHIBU.est = e; shibuChip(); });
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
+}
+
+// ---- «Usar» (Parte 9, tanda C, Edgar 13/12): la Máquina de jugo, el Libro de magia y la Moneda antimateria. Primero se elige
+// el ingrediente de la mochila; el libro y la moneda piden cara o sello, y la moneda gira hasta que la base dice qué salió.
+function drpMonedaCara(l, cls) {
+  return '<svg class="' + (cls || "") + '" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#FFC928" stroke="#1B2D6B" stroke-width="4"/>' +
+    '<circle cx="50" cy="50" r="37" fill="none" stroke="#C99A0E" stroke-width="3"/>' +
+    (l === "cara" ? '<path d="M50 20 L57.5 42.5 L80 50 L57.5 57.5 L50 80 L42.5 57.5 L20 50 L42.5 42.5 Z" fill="#FFFFFF" stroke="#1B2D6B" stroke-width="3" stroke-linejoin="round"/>'
+      : '<rect x="29" y="29" width="42" height="42" rx="9" fill="#FFFFFF" stroke="#1B2D6B" stroke-width="3"/>' +
+        '<text x="50" y="63" text-anchor="middle" font-family="Poppins, sans-serif" font-weight="900" font-size="34" fill="#EA5BA6">S</text>') + "</svg>";
+}
+function drpRanuraElige(g) {
+  var c = g.carta, r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? c.acabado : "";
+  return '<button type="button" class="drp-ranura r-' + r + (a ? " a-" + a : "") + " t-ingrediente" + (c.zona ? " z-" + esc(c.zona) : "") + '" data-dusarcarta="' + esc(g.ids[0]) +
+    '" aria-label="' + esc(drpEtiqueta(c, g.ids.length)) + '">' + drpRanuraArte(c) + (g.ids.length > 1 ? '<span class="dr-cant">×' + g.ids.length + "</span>" : "") + "</button>";
+}
+function drpUsar(id) {
+  var o = drpObjDe(id); if (!o || !U || DRP.ocupada) return;
+  var libro = o.efecto === "bt_libro_magia";
+  var gs = drpGrupos(((DRP.est && DRP.est.cartas) || []).filter(function (c) { return c.tipo === "ingrediente" && (!libro || !c.acabado); }));
+  if (!gs.length) { notice(libro ? "No tienes ingredientes sin neón, dorado ni especial" : "No tienes ingredientes en tu mochila", "err"); return; }
+  DRP.usar = { o: o, carta: null };
+  drpDlg(o.nombre, libro ? "Elige un ingrediente sin neón, dorado ni especial" : o.efecto === "bt_jugo" ? "Elige el ingrediente que cambias por un líquido" : "Elige el ingrediente que quieres duplicar",
+    '<div class="drp-ranuras dd-elige">' + gs.map(drpRanuraElige).join("") + "</div>", [{ txt: "Cancelar" }]);
+}
+function drpUsarCarta(cid) {
+  var u = DRP.usar; if (!u || !U) return;
+  u.carta = ((DRP.est && DRP.est.cartas) || []).find(function (c) { return String(c.id) === String(cid); }) || null;
+  if (!u.carta) return;
+  if (u.o.efecto === "bt_jugo") { drpUsarTira(null); return; }
+  drpDlg("¿Cara o sello?", "Si aciertas, tu carta de " + u.carta.nombre + (u.o.efecto === "bt_moneda" ? " se duplica" : " se vuelve neón, dorada o especial") + "; si fallas, se pierde.",
+    '<div class="dd-lados">' + ["cara", "sello"].map(function (l) {
+      return '<button type="button" class="dd-lado" data-dlado="' + l + '">' + drpMonedaCara(l) + "<b>" + (l === "cara" ? "Cara" : "Sello") + "</b></button>";
+    }).join("") + "</div>", [{ txt: "Cancelar" }]);
+}
+function drpUsarTira(lado) {
+  var u = DRP.usar; if (!u || !u.carta || !U || DRP.ocupada) return;
+  var quien = U.id, moneda = u.o.efecto !== "bt_jugo", t0 = Date.now();
+  DRP.ocupada = true;
+  if (moneda) drpDlg("¡Lanzando la moneda!", "Pediste " + lado + ".", '<div class="dd-moneda-caja"><div class="dd-moneda gira">' + drpMonedaCara("cara", "f") + drpMonedaCara("sello", "b") + "</div></div>", []);
+  rpc("drp_usar_objeto", { p_compra: Number(u.o.id), p_carta: Number(u.carta.id), p_lado: lado }).then(function (r) {
+    drpQuien(quien);
+    var espera = moneda ? Math.max(0, (drpQuieto() ? 150 : 1500) - (Date.now() - t0)) : 0;
+    setTimeout(function () { if (U && U.id === quien) drpUsarFin(u, r); }, espera);
+  }).catch(function (e) { var d = $("drpDlg"); if (d && d.open) d.close(); drpFalla(e); })
+    .then(function () { DRP.ocupada = false; DRP.usar = null; DRP.sel = null; if (U && U.id === quien) drpPide(true); });
+}
+function drpUsarFin(u, r) {
+  var o = r.objeto || {}, antes = r.antes || u.carta, nueva = r.carta;
+  if (u.o.efecto === "bt_jugo") {
+    SON.tocar("listo");
+    var q = Math.max(0, (Number(o.max) || 5) - (Number(o.usos) || 0));
+    drpDlg("¡Listo!", "Cambiaste tu carta de " + antes.nombre + " por " + ((nueva && nueva.nombre) || "otro líquido") + "." +
+      (o.gastado ? " La Máquina de jugo se gastó." : " A la Máquina de jugo " + (q === 1 ? "le queda 1 uso." : "le quedan " + q + " usos.")),
+      nueva ? '<div class="drp-cartas">' + drpCarta(nueva, { extra: " ultima" }) + "</div>" : "");
+    return;
+  }
+  var mon = '<div class="dd-moneda-caja"><div class="dd-moneda ' + (r.salio === "sello" ? "es-sello" : "es-cara") + '">' + drpMonedaCara("cara", "f") + drpMonedaCara("sello", "b") + "</div></div>";
+  if (r.gano) {
+    SON.tocar("logro");
+    drpDlg("¡Salió " + r.salio + "! Acertaste",
+      u.o.efecto === "bt_moneda" ? "Ganaste otra carta de " + antes.nombre + "."
+        : "Tu carta de " + antes.nombre + " ahora es " + ({ neon: "neón", dorado: "dorada", especial: "especial" }[nueva && nueva.acabado] || "otra") + ".",
+      mon + (nueva ? '<div class="drp-cartas">' + drpCarta(nueva, { extra: " ultima" }) + "</div>" : ""));
+    return;
+  }
+  SON.tocar("sinbotin");
+  drpDlg("Salió " + r.salio + ": fallaste", "Se perdió tu carta de " + antes.nombre + ".", mon);
 }
 
 // ---- La ventana de drops (lo que salió del pack, de la cocina, una página nueva, la lista de la mesa)
@@ -1186,11 +1308,16 @@ document.addEventListener("click", function (ev) {
   if (dd) {
     if (t.closest("[data-dpack]")) { drpPackAbre(); return; }   // (el pack se toca para abrirlo, Parte 5)
     var dorso = t.closest(".drp-carta.dorso.siguiente"); if (dorso) { drpPackSigue(false); return; }
+    var uc = t.closest("[data-dusarcarta]"); if (uc) { drpUsarCarta(uc.dataset.dusarcarta); return; }   // (tanda C: «Usar»)
+    var ul = t.closest("[data-dlado]"); if (ul) { drpUsarTira(ul.dataset.dlado); return; }
     var bt = t.closest("[data-dboton]"); if (!bt) return;
     if (bt.dataset.dacc === "todas") { drpPackSigue(true); return; }
     dd.close();
     if (bt.dataset.dacc === "vmcambiar" && typeof vmCambiar === "function") { vmCambiar(); return; }   // (cambiar la máquina, Parte 5)
     if (bt.dataset.dacc === "vender" && bt.dataset.did) { drpVender(bt.dataset.did, null); return; }
+    if (bt.dataset.dacc === "bolsosacar" && bt.dataset.did) { drpBolsoMover(bt.dataset.did, false, true); return; }   // (tanda C: el Bolso)
+    if (bt.dataset.dacc === "bolsovender" && bt.dataset.did) { drpVenderObjeto(bt.dataset.did, null, true); return; }
+    if (DRP.usar && !DRP.ocupada) DRP.usar = null;
     if (bt.dataset.dacc === "libro" && typeof shibuHubVe === "function" && $("perfilDlg").open) shibuHubVe("libro");
     DRP.pack = null;
     return;
@@ -1228,6 +1355,7 @@ document.addEventListener("click", function (ev) {
   var mk = t.closest("[data-dmarcar]"); if (mk) { drpMarcar(mk.dataset.dmarcar); return; }
   var bo = t.closest("[data-dbolso]"); if (bo) { drpBolsoMover(bo.dataset.dbolso, bo.dataset.dentro === "1"); return; }
   var vo = t.closest("[data-dvobj]"); if (vo) { drpVenderObjeto(vo.dataset.dvobj, vo); return; }
+  var us = t.closest("[data-dusar]"); if (us) { drpUsar(us.dataset.dusar); return; }   // (tanda C)
   // Un objeto del bolso: se ve al lado, con su botón para sacarlo o ponerlo
   var ob = t.closest("[data-dobj]");
   if (ob) { var k = "obj:" + ob.dataset.dobj; DRP.sel = DRP.sel === k ? null : k; shibuHubPanel(true); return; }

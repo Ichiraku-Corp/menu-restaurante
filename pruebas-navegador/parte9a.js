@@ -1,6 +1,6 @@
 // Parte 9 del plan, tanda A (Edgar, 13/12): los 15 potenciadores nuevos en la tablet, con el Supabase falso y las funciones
 // falsas de recorrido-shibu.js y de drops.js, en la Fire acostada (962×601):
-//  a1 los 15 dibujos nuevos (obj-45 a obj-59, 32 × 32) cargan y la expendedora los usa (los de la tanda B llegan al 73)
+//  a1 los 15 dibujos nuevos (obj-45 a obj-59, 32 × 32) cargan y la expendedora los usa (los de las tandas B y C llegan al 84)
 //  a2 la expendedora: el potenciador de botín del día sale con su rareza arriba a la derecha de su casilla, sin tapar el
 //     código ni el precio, y en su tarjeta al tocarlo; los que no son de botín no tienen rareza
 //  a3 el potenciador que salió en un pack queda guardado en la mochila (Edgar, 13/12) y su detalle dice su rareza y lo que hace
@@ -92,10 +92,10 @@ const PORT = 8971, URL = "http://localhost:" + PORT;
         await new Promise((ok) => { i.onload = i.onerror = ok; });
         r.push(src && i.naturalWidth === 32 && i.naturalHeight === 32 ? "ok" : id + ":" + src + ":" + i.naturalWidth);
       }
-      return { mal: r.filter((x) => x !== "ok"), fuera: vmObjPx(74), uno: vmObjPx(1) };
+      return { mal: r.filter((x) => x !== "ok"), fuera: vmObjPx(85), uno: vmObjPx(1) };
     });
     ok(px.mal.length === 0 && px.fuera === "" && px.uno === "assets/objetos/obj-1.png",
-      "a1: los 15 dibujos nuevos (obj-45 a obj-59) cargan en 32 × 32; el 74 todavía no tiene (" + px.mal.join(", ") + ")");
+      "a1: los 15 dibujos nuevos (obj-45 a obj-59) cargan en 32 × 32; el 85 todavía no tiene (" + px.mal.join(", ") + ")");
 
     // ------------------------------------------------------------ a2 La expendedora
     await perfil(); await seccion("tienda"); await p.waitForTimeout(500);
