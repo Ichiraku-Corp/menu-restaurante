@@ -94,10 +94,8 @@ ok(await p.evaluate(()=>window.__canje&&window.__canje.premio==="bebida"&&window
 ok(await p.isVisible("#payDlg")&&total0!==total1&&/Canje ✓/.test(await p.textContent("#canjeBtn")),"el cobro se vuelve a abrir con el total sin el premio ("+total0+" → "+total1+")");
 await p.check("#selloChk");
 ok(await p.evaluate(()=>document.getElementById("selloBox").classList.contains("marcada")),"al marcar la casilla queda en verde: «Se anota un sello en esta compra»");
-await p.click('#payMethods [data-m="yummy"]');await p.waitForTimeout(200);
-ok(await selloBloqueado(),"si se cobra con Yummy, la casilla del sello se desmarca y se apaga");
-await p.click("#payLines .del");await p.waitForTimeout(200);
-ok(!(await p.isDisabled("#selloChk")),"al quitar el pago de Yummy la casilla vuelve");
+// Revisión del 14/12: Yummy solo en los pedidos de Yummy (que nunca llevan sello); en una mesa ya no aparece
+ok(!(await p.isVisible('#payMethods [data-m="yummy"]')),"en una mesa no aparece Yummy: solo se usa en los pedidos de Yummy");
 await p.check("#selloChk");
 await p.click('#payMethods [data-m="punto_juridico"]');await p.waitForTimeout(200);await p.click("#payOk");await p.waitForTimeout(500);
 ok(await p.evaluate(()=>window.__sello===true),"al cobrar se manda «Tarjeta entregada» con el pago");

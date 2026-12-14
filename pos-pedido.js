@@ -112,11 +112,18 @@ function rescatarAnotado(id, mesaDe, lugar, cart) {
   return true;
 }
 var attLost = null;
+// El aviso de «estoy en esta mesa» (cada 8 s) va de a uno (inicios de sesión lentos, Edgar 14/12): con la base lenta, el
+// siguiente ya no sale mientras el anterior no haya vuelto. Antes se sumaban y hacían fila en la base (13/12 a las 21:41).
+var ATT_PIDE = { vuela: null, desde: 0 };
 function attBeat() {
   if (!U || !cur.order || document.hidden || attOff()) return;
   if (attLost) { attClose(); return; }
-  var id = cur.order, u = U;
-  attCall(id, false).then(function (r) { if (r && r.ok === false && cur.order === id) { attLost = r; attClose(); } }).catch(function (e) { pinViejo(e, u); /* sin señal: se reintenta */ });
+  if (pideEnCamino(ATT_PIDE)) return;
+  var id = cur.order, u = U, p = attCall(id, false);
+  ATT_PIDE.vuela = p; ATT_PIDE.desde = Date.now();
+  var fin = function () { if (ATT_PIDE.vuela === p) ATT_PIDE.vuela = null; };
+  p.then(fin, fin);
+  p.then(function (r) { if (r && r.ok === false && cur.order === id) { attLost = r; attClose(); } }).catch(function (e) { pinViejo(e, u); /* sin señal: se reintenta */ });
 }
 function attClose() {
   if (!attLost || !cur.order) { attLost = null; return; }
@@ -432,7 +439,7 @@ function addToCart(p) {
 
 function drawTicket() {
   var d = cur.data; if (!d) return;
-  $("orderTitle").innerHTML = esc(d.label) + (d.day_number ? "<small>Orden #" + d.day_number + "</small>" : "");
+  $("orderTitle").innerHTML = esc(d.label) + feriaNumHtml(d) + (d.day_number ? "<small>Orden #" + d.day_number + "</small>" : "");
   $("btnClient").innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>' +
     (d.client ? esc(d.client.name) : "Cliente") + "</span>";
   $("btnClient").classList.toggle("has", !!d.client);
@@ -578,6 +585,9 @@ function pendEditar(it) {
   $("pendHelp").textContent = "Sin enviar: todavía no salió a cocina." + (nk ? (nk === 1 ? " Lleva un extra." : " Lleva " + nk + " extras.") : "") +
     " Cambia la cantidad o la nota y toca «Guardar»; para enviarlo, «Enviar a cocina».";
   $("pendQty").textContent = fmtQ(PEND.qty); $("pendNote").value = it.notes || ""; $("pendErr").textContent = "";
+  // Un premio de la tarjeta de puntos no cambia de cantidad (revisión del 14/12): la nota sí
+  $("pendMinus").disabled = $("pendPlus").disabled = !!it.canje;
+  if (it.canje) $("pendHelp").textContent += " Es un premio de la tarjeta de puntos: la cantidad no se cambia (para más, anota otro plato).";
   noteChips($("pendNotes"), notasDe(it.dish_id), $("pendNote"));
   $("pendOk").disabled = false; $("pendDel").disabled = false;
   $("pendDlg").showModal();
@@ -792,12 +802,17 @@ $("pasar").addEventListener("click", function () {
   }).join("") : '<p class="muted">No hay más personal con PIN.</p>';
   $("pasarDlg").showModal();
 });
+// Un pase a la vez (inicios de sesión lentos, Edgar 14/12): con la base lenta, tocar a otra persona o volver a abrir la
+// ventana mandaba otro pase de la misma mesa y esperaban unos detrás de otros (13/12 a las 20:05). Mientras uno va en
+// camino no sale otro (un pase que no vuelve en 20 s ya no frena al siguiente).
+var pasando = 0;
 $("pasarLista").addEventListener("click", function (e) {
-  var b = e.target.closest("[data-a]"); if (!b || b.disabled) return;
-  b.disabled = true;
+  var b = e.target.closest("[data-a]"); if (!b || b.disabled || (pasando && Date.now() - pasando < 20000)) return;
+  var todos = Array.prototype.slice.call($("pasarLista").querySelectorAll("[data-a]"));
+  pasando = Date.now(); todos.forEach(function (x) { x.disabled = true; });
   rpc("pos_pasar_mesa", { p_order: cur.order, p_a: Number(b.dataset.a) }).then(function () {
-    $("pasarDlg").close(); toast("Mesa pasada a " + b.dataset.n); return refreshState().then(loadOrder);
-  }).catch(function (err) { b.disabled = false; fail(err); });
+    pasando = 0; $("pasarDlg").close(); toast("Mesa pasada a " + b.dataset.n); return refreshState().then(loadOrder);
+  }).catch(function (err) { pasando = 0; todos.forEach(function (x) { x.disabled = false; }); fail(err); });
 });
 $("pasarCancel").addEventListener("click", function () { $("pasarDlg").close(); });
 
@@ -824,12 +839,30 @@ function cliModo(m) {
     : falta ? "Falta su teléfono: pídeselo" + (CLI.feria ? "." : " para cobrar.") : CLI.corregir ? "Escribe solo lo que cambia: lo que quede vacío se mantiene." : "";
   $("cErr").textContent = "";
 }
+// Feria (Edgar, 14/12): junto al teléfono y el nombre, el número del 1 al 30 que se le da al cliente para ubicarlo (se puede
+// dejar vacío y cambiarlo después con «Cliente»). La base no deja darle el mismo número a dos pedidos abiertos.
+function esPedidoFeria(d) { var t = d && d.kind === "mesa" && d.table_id ? tableById(d.table_id) : null; return !!t && t.area === "Feria"; }
+// null = vacío; NaN = no es un número del 1 al 30
+function feriaNumLeido() {
+  if ($("cFeriaRow").classList.contains("hidden")) return null;
+  var v = String($("cFeriaNum").value || "").trim(); if (!v) return null;
+  var n = Number(v); return n >= 1 && n <= 30 && Math.floor(n) === n ? n : NaN;
+}
+// Guarda el número si cambió (promesa). Con un número que no va, avisa en la ventana y no sigue.
+function feriaNumGuardar(id) {
+  var n = feriaNumLeido(), d = cur.data || {};
+  if (isNaN(n)) return Promise.reject(new Error("El número para ubicarlo va del 1 al 30."));
+  if ($("cFeriaRow").classList.contains("hidden") || (d.feria_num == null ? null : Number(d.feria_num)) === n) return Promise.resolve(false);
+  return rpc("pos_feria_num", { p_order: id, p_num: n }).then(function () { return true; });
+}
+$("cFeriaNum").addEventListener("input", function () { $("cErr").textContent = ""; });
 // paraCobrar: true = para cobrar; "feria" = al abrir un pedido en la Feria (Edgar, 12/12: teléfono y nombre, o «sin datos»)
 function clientForm(paraCobrar) {
   var d = cur.data || {}, c = d.client || {};
   CLI.cobro = paraCobrar === true; CLI.feria = paraCobrar === "feria"; CLI.elegido = null; CLI.corregir = false; CLI.res = []; CLI.conflicto = null;
   ["cQ", "cDoc", "cName", "cPhone", "cEmail"].forEach(function (id) { $(id).value = ""; });
   $("cConsent").checked = false; $("cRes").innerHTML = "";
+  show("cFeriaRow", (CLI.feria || esPedidoFeria(d)) && !CLI.cobro); $("cFeriaNum").value = d.feria_num ? String(d.feria_num) : "";
   $("cTitle").textContent = CLI.cobro ? "Datos del cliente para cobrar" : CLI.feria ? "Cliente de la Feria: teléfono y nombre" : "Datos del cliente";
   $("cOk").textContent = CLI.cobro ? "Guardar y cobrar" : CLI.feria ? "Guardar y seguir" : "Guardar en el pedido";
   show("cSkipBox", CLI.cobro || CLI.feria); show("cSkip", CLI.cobro); show("cSkipYummy", CLI.cobro);
@@ -924,10 +957,12 @@ function cliGuardar(modo) {
   if (name.length < 2) { $("cErr").textContent = "Escribe el nombre o la razón social."; return; }
   if (tel && tel.length < 10) { $("cErr").textContent = "El teléfono está incompleto (por ejemplo 0414 1234567)."; return; }
   if ((CLI.cobro || CLI.feria) && !tel && !(e && e.tel)) { $("cErr").textContent = "Escribe el teléfono del cliente (por ejemplo 0414 1234567)."; return; }
+  if (isNaN(feriaNumLeido())) { $("cErr").textContent = "El número para ubicarlo va del 1 al 30."; return; }
   var args = { p_order: cur.order, p_doc: $("cDoc").value, p_name: name, p_phone: $("cPhone").value, p_email: $("cEmail").value, p_consent: $("cConsent").checked };
   if (e) args.p_customer = e.id; else args.p_modo = modo || "revisar";
   $("cOk").disabled = true;
-  rpc("pos_set_customer", args).then(function (r) {
+  // (primero el número: si ya lo tiene otro pedido, se avisa aquí y no se guarda nada)
+  feriaNumGuardar(cur.order).then(function () { return rpc("pos_set_customer", args); }).then(function (r) {
     if (r && r.conflicto) { cliConflicto(r); return; }
     $("cliDlg").close(); toast("Cliente guardado en el pedido");
     return loadOrder().then(function () { if (seguir) abrirCobro(false); });

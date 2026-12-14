@@ -469,7 +469,9 @@ language sql stable security definer set search_path = public as $$
   select (select count(distinct (c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')))::int
           from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila')
        + (select count(distinct x.comodin_id)::int from public.com_compras x
-          where x.employee_id = p_emp and x.fuera and not x.usado and x.hasta >= public.mis_hoy() and public.com_movible(x.efecto)) $$;
+          where x.employee_id = p_emp and not x.usado and x.hasta >= public.mis_hoy()
+            -- (Edgar, 14/12) también los de un solo uso: esperan a «Usar» y, activos, hasta que hacen efecto
+            and ((x.fuera and public.com_movible(x.efecto)) or public.com_se_usa(x.efecto))) $$;
 -- ¿Cabe una carta más? Sí, si ya tiene una igual (va a esa pila) o si le queda un espacio libre
 create or replace function public.drp_cabe(p_emp bigint, p_item text, p_acabado text, p_tercios int, p_rareza text) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -1417,8 +1419,8 @@ language sql stable security definer set search_path = public as $$
   from public.drp_cartas c join public.drp_items i on i.id = c.item_id
   where c.employee_id = p_emp and c.estado = 'mochila' $$;
 
--- «Cambiar» (Parte 5): cuántas veces cambió hoy la máquina la maid (0 = nunca: ve la del día, igual para todas), lo que
--- cuesta cada vez («cambio» en los ajustes de los drops; 5 tokens) y la semilla de los sorteos de su máquina
+-- «Cambiar» (Parte 5): cuántas veces cambió hoy la máquina la maid (0 = nunca: ve su máquina del día), lo que cuesta cada
+-- vez («cambio» en los ajustes de los drops; 5 tokens) y la semilla de los sorteos de su máquina
 create or replace function public.drp_cambio_n(p_emp bigint, p_fecha date) returns int
 language sql stable security definer set search_path = public as $$
   select coalesce((select max(c.vuelta) from public.drp_cambios c where c.employee_id = p_emp and c.fecha = p_fecha), 0) $$;
@@ -1426,15 +1428,16 @@ create or replace function public.drp_precio_cambio() returns int
 language sql stable security definer set search_path = public as $$
   select case when x ~ '^\d{1,3}$' and x::int between 1 and 500 then x::int else 5 end
   from (select coalesce(public.drp_ajustes() ->> 'cambio', '') as x) z $$;
+-- Edgar, 14/12 (encuesta por WhatsApp): la máquina, distinta para cada maid. La semilla lleva siempre su id y la vuelta
+-- (vuelta 0 = la de su día; «Cambiar» le saca la siguiente). Sin maid (p_emp nulo), la del día por la fecha, como antes.
 create or replace function public.drp_semilla(p_emp bigint, p_fecha date) returns text
 language sql stable security definer set search_path = public as $$
-  select case when n > 0 then p_fecha::text || ':m' || p_emp::text || ':' || n::text else p_fecha::text end
-  from (select public.drp_cambio_n(p_emp, p_fecha) as n) z $$;
+  select case when p_emp is null then p_fecha::text else p_fecha::text || ':m' || p_emp::text || ':' || public.drp_cambio_n(p_emp, p_fecha)::text end $$;
 
 -- La expendedora del día: 3 ingredientes (un común, un poco común y un raro, o 1 de cada 5 días un legendario) y 3 de los
--- 6 packs. Iguales para todas; cambian al empezar el día de turno. (La comida es tienda_hoy y los potenciadores, com_sorteo.)
--- Con «Cambiar» (Parte 5) la maid ve la suya: la semilla lleva su id y la vuelta. Sin cambios, la semilla es la fecha y sale
--- lo mismo de siempre (la chance del legendario es mis_azar(fecha, 3003) escrita con la semilla).
+-- 6 packs. Distinta para cada maid (Edgar, 14/12; antes, la misma para todas): la semilla lleva su id y la vuelta de
+-- «Cambiar» (Parte 5); cambia al empezar el día de turno. (La comida es tienda_hoy y los potenciadores, com_sorteo.)
+-- Sin maid, la semilla es la fecha y sale la de antes (la chance del legendario es mis_azar(fecha, 3003) escrita con la semilla).
 create or replace function public.drp_vitrina(p_fecha date, p_emp bigint)
 returns table (fila text, slot int, ref text, precio int)
 language sql stable security definer set search_path = public as $$
@@ -1454,7 +1457,7 @@ language sql stable security definer set search_path = public as $$
     select i.id, i.precio, md5(s.t || ':pack:' || i.id) as o from public.drp_items i, s
     where i.tipo = 'pack' and i.activo order by 3 limit greatest(coalesce((public.drp_ajustes() ->> 'tienda_por_fila')::int, 3), 0)) z
 $$;
--- La del día, igual para todas (sin cambios)
+-- La del día sin maid (por la fecha)
 create or replace function public.drp_vitrina(p_fecha date)
 returns table (fila text, slot int, ref text, precio int)
 language sql stable security definer set search_path = public as $$
@@ -2108,6 +2111,7 @@ create or replace function public.drp_lista(p_emp bigint, p_pin text, p_order bi
 language plpgsql volatile security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes(); d jsonb := a -> 'dist'; o public.pos_orders; z text := p_zona; f date := public.mis_hoy();
   quien bigint := p_emp; b jsonb; bt jsonb; pk numeric; t numeric; hecha public.drp_tiradas;
+  m jsonb := a -> 'pack_mesa'; mt numeric; packs jsonb := '[]'::jsonb; zp text;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if p_order is not null then
@@ -2121,6 +2125,16 @@ begin
   b := public.drp_bolso(quien, f);
   pk := (d ->> 'pack')::numeric * case when coalesce((b ->> 'trebol')::boolean, false) then 20.0 / 15.0 else 1 end;
   t := (d ->> 'comun')::numeric + (d ->> 'poco')::numeric + pk + (d ->> 'pagina')::numeric + (d ->> 'raro')::numeric + (d ->> 'leg')::numeric;
+  -- Qué pack es cuando sale un pack (como drp_pack): el de la zona de la mesa casi siempre; a veces Chef, Special o Idol.
+  -- Sin mesa, los de las dos zonas (las de Tokio, Feria, para llevar y delivery sueltan el Tokio pack; las de Edo, el Edo pack)
+  mt := nullif(coalesce((m ->> 'zona')::numeric, 90) + coalesce((m ->> 'chef')::numeric, 6) + coalesce((m ->> 'brillante')::numeric, 3)
+               + coalesce((m ->> 'legendario')::numeric, 1), 0);
+  foreach zp in array case when z is null then array['tokio', 'edo'] else array[z] end loop
+    packs := packs || jsonb_build_array(jsonb_build_object('id', 'pack-' || zp, 'parte', coalesce((m ->> 'zona')::numeric, 90) / mt));
+  end loop;
+  packs := packs || jsonb_build_array(jsonb_build_object('id', 'pack-chef', 'parte', coalesce((m ->> 'chef')::numeric, 6) / mt),
+                                      jsonb_build_object('id', 'pack-special', 'parte', coalesce((m ->> 'brillante')::numeric, 3) / mt),
+                                      jsonb_build_object('id', 'pack-idol', 'parte', coalesce((m ->> 'legendario')::numeric, 1) / mt));
   return jsonb_build_object('zona', z, 'activo', coalesce((a ->> 'activo')::boolean, false),
     'puntos', bt -> 'puntos', 'extra', bt -> 'extra', 'chance', bt -> 'chance', 'detalle', bt -> 'detalle', 'objetos', bt -> 'objetos',
     'extras', bt -> 'extras', 'bento', bt -> 'bento',
@@ -2138,7 +2152,17 @@ begin
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre, 'rareza', i.rareza, 'icono', i.icono, 'zona', i.zona)
                                         order by i.zona, i.nombre)
                       from public.drp_items i where i.tipo = 'ingrediente' and i.activo and (z is null or i.zona = any (public.drp_zonas(z)))), '[]'::jsonb),
-    'zonas', to_jsonb(case when z is null then array['tokio', 'feria', 'edo'] else public.drp_zonas(z) end));
+    'zonas', to_jsonb(case when z is null then array['tokio', 'feria', 'edo'] else public.drp_zonas(z) end),
+    -- Todo lo demás que puede salir, con su dibujo en la tablet (Edgar, 14/12: «que se vea siempre todo lo que puede salir»):
+    -- cada pack con lo que sale de cada botín, y las fichas de póker, que tienen su propia tirada en cada mesa cobrada (con o
+    -- sin botín; de un color al azar)
+    'packs', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre, 'de_botin', round(pk / t * (p.v ->> 'parte')::numeric, 6))
+                                        order by p.n)
+                       from jsonb_array_elements(packs) with ordinality p(v, n) join public.drp_items i on i.id = p.v ->> 'id'
+                       where (p.v ->> 'parte')::numeric > 0), '[]'::jsonb),
+    'fichas', jsonb_build_object('chance', round(coalesce((a -> 'fichas' ->> 'chance')::numeric, 15) / 100, 4),
+                'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre) order by i.orden)
+                                   from public.drp_items i where i.tipo = 'ficha' and i.activo), '[]'::jsonb)));
 end $$;
 
 -- ============================================================================ Gestión › Misiones › Drops

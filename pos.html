@@ -13,12 +13,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=a4ac385c4a">
-<link rel="stylesheet" href="shibu.css?v=270e0c0452">
+<link rel="stylesheet" href="pos.css?v=cd0978ab3f">
+<link rel="stylesheet" href="shibu.css?v=74056236a1">
 <link rel="stylesheet" href="tienda.css?v=75a80ff3e7">
 <link rel="stylesheet" href="juegos.css?v=805c52adf7">
 <link rel="stylesheet" href="logros.css?v=ce98737bfe">
-<link rel="stylesheet" href="drops.css?v=03e0e4c715">
+<link rel="stylesheet" href="drops.css?v=8e1ed6a6a6">
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
 <script src="monitoreo.js?v=becf3892de"></script>
@@ -27,17 +27,18 @@
 <script src="pos-sonido.js?v=290448a374" defer></script>
 <script src="pos-base.js?v=477347c456" defer></script>
 <script src="pos-acceso.js?v=07f1c05ce4" defer></script>
-<script src="pos-mesas.js?v=8d8a9d6c1c" defer></script>
-<script src="pos-pedido.js?v=1d032d9758" defer></script>
-<script src="pos-cobro.js?v=930f705d3f" defer></script>
+<script src="pos-mesas.js?v=8a9ac8bfa9" defer></script>
+<script src="pos-pedido.js?v=4c5177205a" defer></script>
+<script src="pos-cobro.js?v=e9e52b2564" defer></script>
 <script src="pos-whatsapp.js?v=2f4b0e6f5f" defer></script>
 <script src="pos-sinred.js?v=a13afabff2" defer></script>
-<script src="pos-caja.js?v=8fa3b8a226" defer></script>
+<script src="pos-caja.js?v=219ce495ec" defer></script>
+<script src="pos-conteo.js?v=c4989b4293" defer></script>
 <script src="pos-juegos.js?v=35f06233e5" defer></script>
-<script src="pos-shibu.js?v=06663b7381" defer></script>
+<script src="pos-shibu.js?v=2e6df638aa" defer></script>
 <script src="pos-logros.js?v=ff5b902df1" defer></script>
-<script src="pos-tienda.js?v=092fcd61b9" defer></script>
-<script src="pos-drops.js?v=89c884c1c4" defer></script>
+<script src="pos-tienda.js?v=dcfa719ceb" defer></script>
+<script src="pos-drops.js?v=9ebab0b452" defer></script>
 </head>
 <body>
 <header>
@@ -217,6 +218,9 @@
 <!-- Cliente del pedido -->
 <dialog id="cliDlg">
   <h2 id="cTitle">Datos del cliente</h2>
+  <!-- Feria (Edgar, 14/12): el número del 1 al 30 que se le da al cliente para ubicarlo -->
+  <div id="cFeriaRow" class="cferia hidden"><label for="cFeriaNum">Número para ubicarlo <span class="muted">(del 1 al 30)</span></label>
+    <input id="cFeriaNum" type="number" inputmode="numeric" min="1" max="30" step="1" placeholder="—" autocomplete="off"></div>
   <p class="muted" id="cHelp" style="margin-top:0"></p>
   <div id="cBuscar">
     <input id="cQ" type="search" placeholder="Teléfono, cédula o nombre" autocomplete="off" aria-label="Buscar cliente por teléfono, cédula o nombre" enterkeyhint="search">
@@ -289,6 +293,9 @@
   <div id="listBody" style="margin-top:8px"></div>
   <p id="listFoot"></p>
 </dialog>
+
+<!-- Conteo guiado de inventario (Inventario parte 2; pos-conteo.js): la zona, uno por uno con el teclado grande y el resumen -->
+<dialog id="cntDlg" class="cnt-dlg" aria-labelledby="cntTitulo"><div id="cntCuerpo"></div></dialog>
 
 <!-- Cobrar -->
 <dialog id="payDlg" style="width:min(720px, calc(100vw - 20px))">

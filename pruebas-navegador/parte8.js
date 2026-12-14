@@ -49,9 +49,17 @@ async function entra(b, p8, w, h) {
   if (await p.isVisible("#annDlg")) await p.keyboard.press("Escape");
   return { ctx, p, err };
 }
-const tarjetas = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s + " .mis-card")].map((c) => ({
-  cls: c.className, cab: c.querySelector(".mis-nivel").textContent.replace(/\s+/g, " ").trim(),
-  av: c.querySelector(".mis-avance").textContent.replace(/\s+/g, " ").trim() })), sel);
+// Los premios van en dibujos (Edgar, 14/12: «más imágenes para menor texto»): para leerlos, cada dibujo pasa a [token],
+// [pack-chef] o [fichas], y cada ingrediente a {su texto|su rareza}
+const LEE_PREMIO = `(el) => { if (!el) return ""; const c = el.cloneNode(true);
+  c.querySelectorAll(".pr-fichas").forEach((x) => x.replaceWith("[fichas]"));
+  c.querySelectorAll("img").forEach((x) => x.replaceWith("[" + (x.getAttribute("src") || "").replace(/^.*\\//, "").replace(/\\.png$/, "") + "]"));
+  c.querySelectorAll(".tok").forEach((x) => x.replaceWith("[token]"));
+  c.querySelectorAll(".pr-ing").forEach((x) => x.replaceWith("{" + x.textContent + "|" + (([...x.classList].find((k) => /^r-/.test(k)) || "").slice(2)) + "}"));
+  return c.textContent.replace(/\\s+/g, " ").trim(); }`;
+const tarjetas = (p, sel) => p.evaluate(([s, lee]) => { const L = eval(lee); return [...document.querySelectorAll(s + " .mis-card")].map((c) => ({
+  cls: c.className, cab: L(c.querySelector(".mis-nivel")),
+  av: c.querySelector(".mis-avance").textContent.replace(/\s+/g, " ").trim() })); }, [sel, LEE_PREMIO]);
 // Al salir el premio, la ventana baja hasta él: se ve entero dentro de la celebración
 function premioVisible(p) {
   return p.waitForFunction(() => {
@@ -68,10 +76,10 @@ async function fiesta(p, misiones, semana, nuevos) {
   await p.waitForTimeout(3000);
   await p.evaluate(([m, s, n]) => { window.__P8.misiones = m; window.__P8.semana = s; window.__P8.nuevos = n; shibuPoll(false); }, [misiones, semana, nuevos]);
   await p.waitForSelector('#shibuDlg[open][data-modo="fiesta"]', { timeout: 8000 }); await p.waitForTimeout(2600);
-  return p.evaluate(() => ({ tit: document.querySelector("#shibuBody .fiesta-titulo").textContent.trim(),
-    prem: document.querySelector("#shibuBody .fiesta-premio").textContent.replace(/\s+/g, " ").trim(),
+  return p.evaluate((lee) => { const L = eval(lee); return { tit: document.querySelector("#shibuBody .fiesta-titulo").textContent.trim(),
+    prem: L(document.querySelector("#shibuBody .fiesta-premio")),
     pose: (document.querySelector("#shibuBody .shibu-pose") || {}).className || "",
-    cards: [...document.querySelectorAll("#shibuBody .mis-card")].map((c) => c.className) }));
+    cards: [...document.querySelectorAll("#shibuBody .mis-card")].map((c) => c.className) }; }, LEE_PREMIO);
 }
 
 (async () => {
@@ -85,9 +93,9 @@ async function fiesta(p, misiones, semana, nuevos) {
       ok(/✨\s*186\s*de experiencia/.test(est) && /este mes \+40/.test(est) && /Nivel 2 · Idol del local/.test(est),
         "bienvenida: su experiencia (186), la del mes (+40) y su nivel («" + est.replace(/\s+/g, " ").trim() + "»)");
       const t = await tarjetas(p, "#shibuBody");
-      ok(t.length === 2 && /n2/.test(t[0].cls) && t[0].cab === "★★ Regular · 3 tokens + ingrediente poco común" && t[0].av === "6 de 15",
-        "bienvenida: la misión del día dice su dificultad («Regular»), sus tokens y lo que da para la mochila («" + (t[0] || {}).cab + "»)");
-      ok(t.length === 2 && /semana/.test(t[1].cls) && t[1].cab === "📅 Misión de la semana · 10 tokens + Chef pack + ficha de póker"
+      ok(t.length === 2 && /n2/.test(t[0].cls) && t[0].cab === "★★ Regular · [token]3{Ingrediente poco común|poco}" && t[0].av === "6 de 15",
+        "bienvenida: la misión del día dice su dificultad («Regular»), sus tokens con su dibujo y el ingrediente en verde (poco común) («" + (t[0] || {}).cab + "»)");
+      ok(t.length === 2 && /semana/.test(t[1].cls) && t[1].cab === "📅 Misión de la semana · [token]10[pack-chef][fichas]"
         && t[1].av === "12 de 30 · termina el domingo",
         "bienvenida: la tarjeta de la misión de la semana, con su premio y cuánto lleva («" + (t[1] || {}).av + "»)");
       // Con una frase corta de Shibu (el globo en una línea) el pie se ve entero; con la más larga (dos líneas) se ve entero o
@@ -130,7 +138,7 @@ async function fiesta(p, misiones, semana, nuevos) {
         [{ id: 991, nivel: 2, slot: 2, texto: DIA.texto, puntos: 3, comodin: 0, origen: null },
          { id: 992, nivel: 20, slot: 20, texto: SEM.texto, puntos: 10, comodin: 0, origen: null }]);
       ok(f1.tit === "¡Misiones cumplidas!" && /\+13 tokens/.test(f1.prem)
-        && /🎁 1 ingrediente poco común · 1 Chef pack · 1 ficha de póker a tu mochila/.test(f1.prem) && f1.cards.length === 2 && /semana/.test(f1.cards[1])
+        && /\{Ingrediente poco común\|poco\}\[pack-chef\]\[fichas\]a tu mochila/.test(f1.prem) && f1.cards.length === 2 && /semana/.test(f1.cards[1])
         && /dia_completo/.test(f1.pose),
         "la del día y la de la semana juntas: «¡Misiones cumplidas!», +13 tokens, lo que va a la mochila y el Shibu grande («" + f1.prem + "»)");
       ok(await premioVisible(p), "la del día y la de la semana juntas: al salir el premio, la ventana baja hasta él y se ve entero en la tablet");
@@ -139,13 +147,13 @@ async function fiesta(p, misiones, semana, nuevos) {
       const DIA1 = Object.assign({}, DIA, { nivel: 1, slot: 1, texto: "Vende 3 postres", puntos: 2, hecha: true, actual: 3, meta: 3 });
       const f2 = await fiesta(p, [DIA1], Object.assign({}, SEM, { hecha: true, actual: 30 }),
         [{ id: 993, nivel: 1, slot: 1, texto: "Vende 3 postres", puntos: 2, comodin: 0, origen: null }]);
-      ok(f2.tit === "¡Misión del día cumplida!" && /\+2 tokens/.test(f2.prem) && /🎁 1 ingrediente común a tu mochila/.test(f2.prem) && /mision/.test(f2.pose),
+      ok(f2.tit === "¡Misión del día cumplida!" && /\+2 tokens/.test(f2.prem) && /\{Ingrediente común\|comun\}a tu mochila/.test(f2.prem) && /mision/.test(f2.pose),
         "solo la del día: «¡Misión del día cumplida!», +2 tokens y 1 ingrediente común («" + f2.prem + "»)");
       ok(await premioVisible(p), "solo la del día: el premio se ve entero en la tablet");
       await foto(p, "p8-fiesta-dia.png");
       const f3 = await fiesta(p, [DIA1], Object.assign({}, SEM, { hecha: true, actual: 30 }),
         [{ id: 994, nivel: 20, slot: 20, texto: SEM.texto, puntos: 10, comodin: 0, origen: null }]);
-      ok(f3.tit === "¡Misión de la semana cumplida!" && /\+10 tokens/.test(f3.prem) && /1 Chef pack · 1 ficha de póker/.test(f3.prem),
+      ok(f3.tit === "¡Misión de la semana cumplida!" && /\+10 tokens/.test(f3.prem) && /\[pack-chef\]\[fichas\]a tu mochila/.test(f3.prem),
         "solo la de la semana: «¡Misión de la semana cumplida!» con su premio («" + f3.prem + "»)");
       ok(await premioVisible(p), "solo la de la semana: con el Shibu grande, el premio también se ve entero");
       ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
@@ -157,7 +165,7 @@ async function fiesta(p, misiones, semana, nuevos) {
       await p.waitForTimeout(800);
       await p.evaluate(() => document.getElementById("btnShibu").click()); await p.waitForSelector("#perfilDlg[open]"); await p.waitForTimeout(600);
       const t = await tarjetas(p, "#perfilBody");
-      ok(t.length === 2 && t[0].cab === "★★ Regular · 3 tokens" && t[1].cab === "📅 Misión de la semana · 10 tokens",
+      ok(t.length === 2 && t[0].cab === "★★ Regular · [token]3" && t[1].cab === "📅 Misión de la semana · [token]10",
         "sin drops, las misiones dicen solo sus tokens («" + t.map((x) => x.cab).join(" | ") + "»)");
       ok(err.length === 0, "sin drops: sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
       await ctx.close();

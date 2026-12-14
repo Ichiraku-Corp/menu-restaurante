@@ -109,8 +109,16 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     // (lo mismo que el bolso de drp_estado: el Gato de la suerte y el Trébol de packs)
     e.comodines = Object.assign({}, e.comodines, { espacios: D.bolsoEsp, ocupados: 2, activos: [
       { id: 901, comodin: 32, nombre: 'Gato de la suerte', icono: '🐈', efecto: 'drp_suerte', dias: 2, empieza: false, ocupa: true, fuera: false },
-      { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false }] });
+      { id: 902, comodin: 35, nombre: 'Trébol de packs', icono: '🃏', efecto: 'drp_trebol', dias: 1, empieza: false, ocupa: true, fuera: false }].concat(D.solo) });
     return e; };
+  // (Edgar, 14/12) los de un solo uso esperan en la mochila hasta «Usar» (la prueba d7b los pone): com_usar los activa o los gasta
+  D.solo = [];
+  R.com_usar = function (a) { quien(a); D.usos = (D.usos || []).concat([{ id: a.p_compra, datos: a.p_datos || {} }]);
+    var i = D.solo.findIndex(function (x) { return x.id === a.p_compra; }); if (i < 0) throw { message: 'Ese potenciador ya no está en tu mochila' };
+    var x = D.solo[i], gasta = /^(regalo|premio_sorpresa|insignia|cambio)$/.test(x.efecto);
+    if (x.elige && !Object.keys(a.p_datos || {}).length) throw { message: 'Elige a una compañera' };
+    if (gasta) D.solo.splice(i, 1); else Object.assign(x, { espera: false, fuera: false, elige: null });
+    return { id: x.id, mensaje: gasta ? 'Le regalaste 3 tokens a Nami' : 'Activo: cuida tu próxima jugada', gastado: gasta, puntos: M.puntos[1] }; };
   R.drp_estado = function (a) { quien(a); D.pedidos = (D.pedidos || 0) + 1;
     return { juega: true, activo: true, fecha: '2026-12-09', mesas_abiertas: D.mesas, sin_mesas: true, puntos: M.puntos[1],
       semana: { tercios: D.semana, tope: 45, cerrada: D.semana >= 45, abre: '2026-12-14' }, guardado: D.total % 3,
@@ -208,7 +216,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       detalle: [{ nombre: 'Hokage', n: 1, puntos: 5 }, { nombre: 'Ramen de la casa', n: 2, puntos: 6 }, { nombre: 'Dangos', n: 2, puntos: 4 },
                 nv ? { nombre: 'Gyozas', n: 1, puntos: 2.4, nivel: 2 } : { nombre: 'Gyozas', n: 1, puntos: 2 }, { nombre: 'Té verde', n: 1, puntos: 1 }],
       extras: [{ efecto: 'drp_suerte', nombre: 'Gato de la suerte', pct: 7 }], objetos: ['Gato de la suerte'],
-      por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }) }; };
+      por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }),
+      // (Edgar, 14/12: todo lo que puede salir con su dibujo: cada pack con lo suyo y las fichas de póker, con su tirada aparte)
+      packs: [{ id: 'pack-tokio', nombre: 'Tokio pack', de_botin: 0.045 }, { id: 'pack-chef', nombre: 'Chef pack', de_botin: 0.003 },
+              { id: 'pack-special', nombre: 'Special pack', de_botin: 0.0015 }, { id: 'pack-idol', nombre: 'Idol pack', de_botin: 0.0005 }],
+      fichas: { chance: 0.15, items: [{ id: 'ficha-roja', nombre: 'Ficha roja' }, { id: 'ficha-negra', nombre: 'Ficha negra' }, { id: 'ficha-amarilla', nombre: 'Ficha amarilla' }] } }; };
 })();`;
 
 (async () => {
@@ -813,6 +825,66 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); window.__DRP.mesas = 0; });
   await poll(p);
 
+  // ---- d7b (Edgar, 14/12: «los items que se compren, salgan en el inventario»; «se usan desde el inventario, con un botón de
+  // usar»; «al activar se consumen y desaparecen apenas se cumple el efecto»). La Campana ya usada sale con «activo»; el
+  // Omamori y el Cupcake esperan a «Usar» (el Cupcake pide a quién). Cada uno ocupa un espacio.
+  await p.evaluate(() => { window.__DRP.solo.push(
+    { id: 903, comodin: 3, nombre: 'Campana de cocina', icono: '🛎️', efecto: 'x3_proxima', texto: 'Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro potenciador que duplica)',
+      dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: false, espera: false, elige: null },
+    { id: 904, comodin: 19, nombre: 'Omamori de la suerte', icono: '🧿', efecto: 'ficha_dorada', texto: 'Si pierdes tu próxima jugada, te devuelve el token',
+      dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: true, espera: true, elige: null },
+    { id: 905, comodin: 22, nombre: 'Cupcake para una amiga', icono: '🧁', efecto: 'regalo', texto: 'Le regalas 3 tokens a otra maid',
+      dias: 1, sin_fin: true, empieza: false, ocupa: false, fuera: true, espera: true, elige: 'companera' }); });
+  await p.evaluate(() => shibuPoll(false)); await p.waitForTimeout(500);
+  await perfil(p); await seccion(p, "mochila");
+  const camp = await p.evaluate(() => { const r = document.querySelector('#perfilBody .drp-ranura.solo[data-desp="903"]'), c = document.querySelector("#perfilBody .drp-cap");
+    return r ? { activo: (r.querySelector(".dr-activo") || {}).textContent || "", label: r.getAttribute("aria-label"), cap: c ? c.textContent : "" } : null; });
+  ok(!!camp && /activo/i.test(camp.activo) && /Campana de cocina, activo/.test(camp.label) && /próxima misión/.test(camp.label),
+    "d7b: la Campana de cocina (ya usada) sale en la mochila con «activo» (" + JSON.stringify(camp) + ")");
+  await foto(p, "07b-mochila-campana");
+  await p.click('#perfilBody .drp-ranura.solo[data-desp="903"]'); await p.waitForTimeout(250);
+  const campDet = await p.textContent("#perfilBody .drp-det.obj");
+  ok(/Triplica los tokens de la próxima misión/.test(campDet) && /Activo/.test(campDet) && /En tu próxima misión\. Desaparece apenas hace efecto\./.test(campDet)
+    && !/Vender|Poner en su espacio|Guardar en la mochila|Usar/.test(campDet),
+    "d7b: al tocarla dice qué hace, que está activa y cuándo hace efecto, sin botones (" + campDet.replace(/\s+/g, " ").slice(0, 160) + ")");
+  await foto(p, "07c-campana-detalle");
+  await seccion(p, "hoy");
+  ok(!(await p.locator("#perfilBody .hub-com:not(.hub-retos)").count()) && !/Tus potenciadores/.test(await p.textContent("#perfilBody")),
+    "d7b: «Hoy» ya no lista los potenciadores: solo las misiones");
+  await foto(p, "07d-hoy-solo-misiones");
+  // ---- d7c «Usar»: el Omamori se activa; el Cupcake pide a quién y se gasta
+  await seccion(p, "mochila");
+  const u0 = await p.evaluate(() => { const o = document.querySelector('#perfilBody .drp-ranura.solo[data-desp="904"]'), c = document.querySelector("#perfilBody .drp-cap");
+    return { omamori: !!o && !o.querySelector(".dr-activo"), label: o ? o.getAttribute("aria-label") : "", cap: c ? c.textContent : "" }; });
+  ok(u0.omamori && /sin usar: tócalo para usarlo/.test(u0.label) && /20 de 24 espacios/.test(u0.cap),
+    "d7c: el Omamori sin usar está en la mochila sin «activo» y los 3 de un solo uso ocupan su espacio (" + JSON.stringify(u0) + ")");
+  await p.click('#perfilBody .drp-ranura.solo[data-desp="904"]'); await p.waitForTimeout(250);
+  const u1 = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj"), b = d && d.querySelector("[data-dusoesp]");
+    return { txt: d ? d.textContent.replace(/\s+/g, " ") : "", usar: !!b && !b.disabled }; });
+  ok(u1.usar && /Si pierdes tu próxima jugada, te devuelve el token\./.test(u1.txt) && /Al usarlo queda activo y desaparece apenas hace efecto\./.test(u1.txt) && !/Activo/.test(u1.txt),
+    "d7c: al tocarlo dice qué hace, qué pasa al usarlo y tiene «Usar» (" + u1.txt.slice(0, 160) + ")");
+  await foto(p, "07e-omamori-usar");
+  await p.click("#perfilBody [data-dusoesp]"); await p.waitForTimeout(900);
+  const u2 = await p.evaluate(() => { const o = document.querySelector('#perfilBody .drp-ranura.solo[data-desp="904"]'); return { usos: window.__DRP.usos, activo: !!o && !!o.querySelector(".dr-activo") }; });
+  ok(u2.usos.length === 1 && u2.usos[0].id === 904 && JSON.stringify(u2.usos[0].datos) === "{}" && u2.activo,
+    "d7c: «Usar» lo activa en la base y queda con «activo» en la mochila (" + JSON.stringify(u2) + ")");
+  await p.click('#perfilBody .drp-ranura.solo[data-desp="905"]'); await p.waitForTimeout(250);
+  const u3 = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj"), b = d && d.querySelector("[data-dusoesp]");
+    return { txt: d ? d.textContent.replace(/\s+/g, " ") : "", ops: [...d.querySelectorAll("[data-dusop]")].map((x) => x.textContent).join(","), usar: !!b && !b.disabled }; });
+  ok(/¿A quién le regalas\?/.test(u3.txt) && u3.ops === "Nami,Luz" && !u3.usar && /Al usarlo hace efecto en el momento\./.test(u3.txt),
+    "d7c: el Cupcake pide a quién (Nami o Luz) y «Usar» espera a que elija (" + JSON.stringify(u3) + ")");
+  await p.click('#perfilBody [data-dusop="para"][data-v="2"]'); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => { const b = document.querySelector("#perfilBody [data-dusoesp]"), n = document.querySelector('#perfilBody [data-dusop][data-v="2"]');
+      return !!b && !b.disabled && n.getAttribute("aria-pressed") === "true"; }), "d7c: al elegir a Nami, «Usar» se enciende");
+  await foto(p, "07f-cupcake-elige");
+  await p.click("#perfilBody [data-dusoesp]"); await p.waitForTimeout(900);
+  const u4 = await p.evaluate(() => ({ usos: window.__DRP.usos, queda: !!document.querySelector('#perfilBody .drp-ranura.solo[data-desp="905"]'),
+    cap: (document.querySelector("#perfilBody .drp-cap") || {}).textContent || "" }));
+  ok(u4.usos.length === 2 && u4.usos[1].id === 905 && u4.usos[1].datos.para === 2 && !u4.queda && /19 de 24 espacios/.test(u4.cap),
+    "d7c: usado, el Cupcake le regala a Nami y sale de la mochila: queda un espacio más (" + JSON.stringify(u4) + ")");
+  await p.evaluate(() => { window.__DRP.solo.length = 0; return shibuPoll(false); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); });
+
   // ---- d8 La lista de la mesa desde el ticket
   await p.click("#tablesView [data-table]");
   await p.waitForSelector("#orderView:not(.hidden)", { timeout: 8000 }); await p.waitForTimeout(400);
@@ -823,9 +895,17 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     const li = await p.textContent("#drpDlg");
     ok(/Botín de la mesa/.test(li) && /25 %de botín al cobrar/.test(li) && /18 puntos y 7 % de tus potenciadores/.test(li) && /Hokage\+5/.test(li) && /Ramen de la casa ×2\+6/.test(li)
       && /\+7 % · Gato de la suerte/.test(li) && /Lo que puede salir en cada botín/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li)
-      && /Caldo eterno/.test(li) && /Legendario\s*1 de cada 200/.test(li) && /Raro\s*1 de cada 100/.test(li) && /Común\s*70 %/.test(li) && /Pack\s*1 de cada 20/.test(li)
+      && /Caldo eterno/.test(li) && /Legendario\s*1 de cada 200/.test(li) && /Raro\s*1 de cada 100/.test(li) && /Común\s*70 %/.test(li)
       && /Cada punto es 1 % de botín/.test(li) && !/tirada/.test(li),
       "la lista: 25 % de botín (18 puntos de sus platos, uno por uno, y +7 % del Gato), la tabla de lo que puede salir (una columna por rareza con cuántas veces sale, «1 de cada 200» el legendario; Tokio y postres juntos) y cómo se cuentan los puntos (" + li.slice(0, 160) + "…)");
+    // Edgar, 14/12: también lo demás que puede salir, con su dibujo: cada pack con lo suyo, la página y las 3 fichas de póker
+    const otros = await p.evaluate(() => { const o = document.querySelector("#drpDlg .drp-otros");
+      return o ? { txt: o.textContent.replace(/\s+/g, " "), imgs: [...o.querySelectorAll("img")].map((i) => i.getAttribute("src").replace(/^.*\//, "")) } : null; });
+    ok(otros && /Packs/.test(otros.txt) && /Tokio1 de cada 22/.test(otros.txt) && /Chef1 de cada 333/.test(otros.txt) && /Special1 de cada 667/.test(otros.txt)
+       && /Idol1 de cada 2\.000/.test(otros.txt) && /Receta/.test(otros.txt) && /Página1 de cada 67/.test(otros.txt) && /Fichas · 15 % en cada mesa/.test(otros.txt)
+       && /Ruleta/.test(otros.txt) && /Blackjack/.test(otros.txt) && /Tragamonedas/.test(otros.txt)
+       && ["pack-tokio.png", "pack-chef.png", "pack-special.png", "pack-idol.png", "ing-pagina.png", "ficha-roja.png", "ficha-negra.png", "ficha-amarilla.png"].every((x) => otros.imgs.includes(x)),
+      "debajo de la tabla, todo lo demás que puede salir con su dibujo: 4 packs (cada uno con lo suyo), la página y las 3 fichas de póker con su juego (" + JSON.stringify(otros) + ")");
     const bar = await p.evaluate(() => { const i = document.querySelector("#drpDlg .dbt-barra i"); return i ? i.style.width : ""; });
     ok(bar === "25%", "la barra llega a 25 % (" + bar + ")");
     await foto(p, "10-lista");

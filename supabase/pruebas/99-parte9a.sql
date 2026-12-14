@@ -167,8 +167,9 @@ select prueba.ok((select count(*) from (select distinct x.id from sorteos s, unn
                                           join public.com_catalogo k on k.id = x.id where k.id between 45 and 59) z) = 15,
   'v: en 600 días salieron los 15 de la tanda A en la expendedora');
 select prueba.ok(cardinality(public.com_sorteo(:mei, '2040-01-01', 0)) = 3
-  and public.com_sorteo(:mei, '2040-01-01', 0) = public.com_sorteo(:nami, '2040-01-01', 0),
-  'v: la máquina sigue con 3 potenciadores por día, iguales para todas (sin «Cambiar»)');
+  and (select count(*) from generate_series(0, 29) g
+       where public.com_sorteo(:mei, '2040-01-01'::date + g, 0) <> public.com_sorteo(:nami, '2040-01-01'::date + g, 0)) >= 25,
+  'v: la máquina sigue con 3 potenciadores por día, distintos para cada maid (Edgar, 14/12; sin «Cambiar»)');
 
 -- ---------------------------------------------------------------- k Los packs
 select pg_temp.pone(:mei, '{}');

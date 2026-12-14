@@ -49,10 +49,19 @@ async function foto(loc, nombre) { if (CAPTURAS) await loc.screenshot({ path: pa
     ok(/Cliente de la Feria/.test(await page.textContent("#cTitle")) && await page.isVisible("#cSkipNoDatos")
        && !(await page.isVisible("#cSkip")) && !(await page.isVisible("#cSkipYummy")),
       "al abrir una mesa de la Feria se piden teléfono y nombre; solo se ofrece «El cliente no quiere dar datos»");
+    // Feria (Edgar, 14/12): junto al teléfono y el nombre, el número del 1 al 30 para ubicar al cliente
+    ok(await page.isVisible("#cFeriaRow") && (await page.inputValue("#cFeriaNum")) === "", "en la Feria, la ventana del cliente trae el campo del número para ubicarlo (vacío)");
+    await page.fill("#cFeriaNum", "31"); await page.click("#cSkipNoDatos"); await page.waitForTimeout(200);
+    ok(await page.isVisible("#cliDlg") && /del 1 al 30/.test(await page.textContent("#cErr")), "un número fuera del 1 al 30 no se acepta y lo dice");
+    await page.fill("#cFeriaNum", "12");
+    ok((await page.textContent("#cErr")) === "", "al corregir el número, el aviso se borra");
     await foto(page.locator("#cliDlg"), "1-feria.png");
     await page.click("#cSkipNoDatos"); await page.waitForSelector("#askDlg[open]");
     await page.fill("#askInput", "No quiso dar sus datos"); await page.click("#askOk"); await page.waitForTimeout(500);
     ok((await orden(5) || {}).sin_datos === "No quiso dar sus datos" && !(await page.isVisible("#cliDlg")), "«sin datos» deja el motivo en el pedido y sigue");
+    await foto(page.locator("#orderView"), "1a-feria-pedido.png");
+    ok((await orden(5) || {}).feria_num === 12 && /N\.º 12/.test(await page.textContent("#orderTitle")),
+      "el número queda en el pedido y se ve arriba, junto a la mesa («" + (await page.textContent("#orderTitle")).trim() + "»)");
     await page.click('#cats button:has-text("Entradas")'); await page.click('#dishes button:has-text("Gyozas")'); await page.click("#send"); await page.waitForTimeout(500);
     await page.click("#pay"); await page.waitForTimeout(400);
     ok(await page.isVisible("#payDlg") && !(await page.isVisible("#cliDlg")), "al cobrar ya no vuelve a pedir los datos: se cobra «sin datos» con el motivo de la Feria");
@@ -79,6 +88,34 @@ async function foto(loc, nombre) { if (CAPTURAS) await loc.screenshot({ path: pa
     await page.click('#areaBody [data-table] .num:text-is("6")'); await page.waitForSelector("#cliDlg[open]", { timeout: 4000 });
     await page.click("#cCancel"); await page.waitForSelector("#tablesView:not(.hidden)", { timeout: 4000 }); await page.waitForTimeout(400);
     ok(!(await orden(6)), "en la Feria, «Cancelar» no deja el pedido abierto");
+
+    // ---- Feria: el número (cobrada la mesa 5, su 12 quedó libre); no se repite; se ve en la mesa; se cambia con «Cliente»
+    const abreFeria = async (n, num) => {
+      await page.click('#areaBody [data-table] .num:text-is("' + n + '")'); await page.waitForSelector("#cliDlg[open]", { timeout: 4000 });
+      await page.fill("#cFeriaNum", String(num)); await page.click("#cSkipNoDatos"); await page.waitForSelector("#askDlg[open]");
+      await page.fill("#askInput", "Está de paso"); await page.click("#askOk"); await page.waitForTimeout(500);
+    };
+    // (con un plato enviado, para que el pedido siga abierto al volver a las mesas)
+    const unPlato = async () => { await page.click('#cats button:has-text("Entradas")'); await page.click('#dishes button:has-text("Gyozas")'); await page.click("#send"); await page.waitForTimeout(500); };
+    await abreFeria(7, 12);
+    ok((await orden(7) || {}).feria_num === 12, "cobrado el pedido que lo tenía, el número queda libre para otro cliente");
+    await unPlato(); await page.click("#back"); await page.waitForSelector("#tablesView:not(.hidden)"); await page.waitForTimeout(300);
+    await abreFeria(8, 12);
+    ok((await orden(8) || {}).feria_num == null && await page.isVisible("#cliDlg") && /ya lo tiene Feria 7/.test(await page.textContent("#cErr"))
+       && (await page.inputValue("#cFeriaNum")) === "12",
+      "el mismo número no se le da a dos pedidos abiertos: lo dice en la ventana y deja elegir otro");
+    await page.fill("#cFeriaNum", "4"); await page.click("#cSkipNoDatos"); await page.waitForSelector("#askDlg[open]");
+    await page.fill("#askInput", "Está de paso"); await page.click("#askOk"); await page.waitForTimeout(500);
+    ok((await orden(8) || {}).feria_num === 4, "con otro número sí se guarda");
+    await unPlato(); await page.click("#back"); await page.waitForSelector("#tablesView:not(.hidden)"); await page.waitForTimeout(400);
+    const enMesas = await S(() => [...document.querySelectorAll("#areaBody [data-table]")].map((b) => (b.querySelector(".fnum") || {}).textContent || "").filter(Boolean).join(","));
+    ok(enMesas === "N.º 12,N.º 4", "en las mesas de la Feria se ve el número de cada cliente (" + enMesas + ")");
+    await foto(page.locator("#tablesView"), "1b-feria-mesas.png");
+    await page.click('#areaBody [data-table] .num:text-is("8")'); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300);
+    await page.click("#btnClient"); await page.waitForSelector("#cliDlg[open]");
+    ok(await page.isVisible("#cFeriaRow") && (await page.inputValue("#cFeriaNum")) === "4", "con «Cliente» se ve su número y se puede cambiar");
+    await page.click("#cCancel"); await page.waitForTimeout(200);
+    await page.click("#back"); await page.waitForSelector("#tablesView:not(.hidden)"); await page.waitForTimeout(300);
 
     // ---- Yummy: sin datos del cliente, se numera solo
     await page.click('#areas [data-area="Delivery"]'); await page.click("#newDeliv"); await page.waitForSelector("#delivDlg[open]");

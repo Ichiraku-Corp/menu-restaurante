@@ -99,6 +99,8 @@
     $("board").innerHTML = orders.length ? orders.map(function (o) {
       var t0 = o.sent || o.first_sent, s = elapsed(t0), m = s / 60, cls = m >= BAD_MIN ? " bad" : m >= WARN_MIN ? " warn" : "";
       return '<section class="card' + cls + (o.added ? " agregado" : "") + '" data-order="' + o.id + '"><div class="head"><b>' + esc(o.label) +
+        // (Feria, 14/12: el número que tiene el cliente, para llevarle el plato)
+        (o.feria_num ? ' <span class="fnum">N.º ' + Number(o.feria_num) + "</span>" : "") +
         (o.added ? ' <span class="agr">+ AGREGADO</span>' : "") + '</b><span class="t" data-since="' + esc(t0) + '">' + mmss(s) + "</span></div>" +
         '<div class="sub">#' + esc(o.day_number || "") + (o.waiter ? " · " + esc(o.waiter) : "") + "</div>" +
         (function () {

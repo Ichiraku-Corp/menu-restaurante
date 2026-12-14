@@ -41,11 +41,16 @@ async function feriaCliente(pg, tel, nombre) {
     const cocina = await ctx.newPage(); cocina.on("pageerror", (e) => errores.push(e.message));
     await cocina.addInitScript((st) => { window.__INIT = st; }, estado);
     await cocina.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript",
-      body: "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8") + ";(function(){var s=JSON.parse(window.__INIT);Object.assign(window.__S,s);})();" }));
+      body: "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8") + ";(function(){var s=JSON.parse(window.__INIT);Object.assign(window.__S,s);" +
+        // (Feria, 14/12: el cliente de la Feria 2 tiene el número 12)
+        "(window.__S.orders||[]).forEach(function(o){ if(o.table_id===102) o.feria_num=12; });})();" }));
     await cocina.goto("http://localhost:8798/comandas.html");
     await cocina.fill("#email", "t@e.test"); await cocina.fill("#password", "x"); await cocina.click("#login button");
     await cocina.waitForSelector(".card", { timeout: 5000 });
     ok(/bien doradas/.test(await cocina.textContent("#board")), "la comanda llega a cocina con su nota");
+    ok(/^N\.º 12$/.test(((await cocina.textContent(".card .head .fnum").catch(() => "")) || "").trim()),
+      "en la pantalla de cocina, la comanda de la Feria lleva el número que tiene el cliente (N.º 12)");
+    if (process.env.CAPTURA) await cocina.screenshot({ path: path.join(process.env.CAPTURA, "cocina-feria.png") });   // (CAPTURA=carpeta)
     // Una comanda que pasa a rojo (20 min) suena una vez con «demora» (paleta del 5/12); sin repetirse cada segundo
     await cocina.evaluate(() => { window.__son = []; const t = SON.tocar; SON.tocar = function (n, o) { window.__son.push(n); return t(n, o); }; });
     // (el primer segundo después de dibujar toma como base las que ya estaban en rojo: esas no suenan)

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HNzUEt7UfVCsh6mTi2TZU0yQ8XzJFAMexfzWLcCv7VU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6drQ1QxkS9DTPP1iBT97zDebW+rcDkKvMSYItTCBEWo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -1280,15 +1280,28 @@
   // Consulta opcional: si la tabla aún no existe (falta re-ejecutar gestion.sql) devuelve null.
   function opt(p) { return p.then(function (r) { return r.error ? null : r.data; }, function () { return null; }); }
   // ---------------------------------------------------------------- Inicio: lo del día
+  // Una carga a la vez (inicios de sesión lentos en las tablets, Edgar 14/12): el 13/12 «Actualizar» se tocó 13 veces en
+  // 3 segundos y cada toque volvía a pedir las 5 consultas del panel; eso frenó la base para todas las tablets. Mientras
+  // carga, el botón dice «Actualizando…» y no responde, y el repaso de cada minuto espera. (Una carga que no vuelve en 30 s
+  // ya no frena a la siguiente.)
+  var INI = { vuelan: 0, desde: 0 };
+  function iniOcupado() { return INI.vuelan > 0 && Date.now() - INI.desde < 30000; }
+  function iniBoton() { var b = $("iniRefresh"), o = iniOcupado(); if (b) { b.disabled = o; b.textContent = o ? "Actualizando…" : "Actualizar"; } }
+  function iniVuela(p) {
+    INI.vuelan++; INI.desde = Date.now(); iniBoton(); setTimeout(iniBoton, 30500);
+    var fin = function () { INI.vuelan = Math.max(0, INI.vuelan - 1); iniBoton(); };
+    p.then(fin, fin); return p;
+  }
   function loadInicio() {
     if (!mfaOk || $("tabs").querySelector('[data-tab="inicio"]').classList.contains("on") === false) return;
-    leer(function () { return sb.rpc("gestion_inicio"); }).then(drawInicio).catch(function (e) {
+    if (iniOcupado()) return;
+    iniVuela(leer(function () { return sb.rpc("gestion_inicio"); }).then(drawInicio).catch(function (e) {
       var red = esDeRed(e), f = $("iniFecha");
       if (red && $("iniKpis").dataset.ok) { f.textContent = (f.dataset.hoy || "Lo de hoy") + " · sin conexión ahora: reintento solo en un minuto."; return; }
       $("iniKpis").innerHTML = '<div class="kpi"><span>' + (red ? "Sin conexión" : "No se pudo cargar") + "</span><b>—</b><span>" +
         esc(red ? "Revisa el internet: reintento solo en un minuto." : (e.message || "")) + "</span></div>";
-    });
-    leerOpt(function () { return sb.rpc("gestion_meta"); }).then(function (m) { if (m !== undefined) drawMeta(m); });
+    }));
+    iniVuela(leerOpt(function () { return sb.rpc("gestion_meta"); }).then(function (m) { if (m !== undefined) drawMeta(m); }));
     loadKpis(false);
   }
   // ---------------------------------------------------------------- Inicio: indicadores (KPI)
@@ -1302,9 +1315,9 @@
     IND.at = Date.now();
     var pedido = IND.dias;
     // (sin conexión: se vuelve a pedir en el próximo minuto y queda lo que se veía)
-    leerOpt(function () { return sb.rpc("gestion_kpis", { p_dias: pedido }); }).then(function (r) { if (r === undefined) { IND.at = 0; return; } if (pedido === IND.dias) drawKpis(r); });
-    leerOpt(function () { return sb.rpc("gestion_panel", { p_dias: pedido }); }).then(function (r) { if (r !== undefined && pedido === IND.dias) { PN.data = r; drawPanel(); } });
-    if (force !== "dias") leerOpt(function () { return sb.rpc("gestion_ventas_hora", { p_weeks: 4 }); }).then(function (d) { if (d !== undefined) { PN.horas = d; drawPanelHoras(); } });
+    iniVuela(leerOpt(function () { return sb.rpc("gestion_kpis", { p_dias: pedido }); }).then(function (r) { if (r === undefined) { IND.at = 0; return; } if (pedido === IND.dias) drawKpis(r); }));
+    iniVuela(leerOpt(function () { return sb.rpc("gestion_panel", { p_dias: pedido }); }).then(function (r) { if (r !== undefined && pedido === IND.dias) { PN.data = r; drawPanel(); } }));
+    if (force !== "dias") iniVuela(leerOpt(function () { return sb.rpc("gestion_ventas_hora", { p_weeks: 4 }); }).then(function (d) { if (d !== undefined) { PN.horas = d; drawPanelHoras(); } }));
   }
   function syncIndDias() { Array.prototype.forEach.call($("indDias").querySelectorAll("[data-d]"), function (b) { b.classList.toggle("on", Number(b.dataset.d) === IND.dias); }); }
   function fechaCorta(d) { return new Date(String(d) + "T12:00:00").toLocaleDateString("es-VE", { day: "numeric", month: "short" }); }
@@ -1554,7 +1567,7 @@
     $("iniTop").innerHTML = top.length ? top.map(function (t, i) { return '<div class="toprow"><b>' + (i + 1) + "</b><span>" + esc(t.name) + '</span><div class="bar"><i style="width:' + Math.round(num(t.qty) / mx * 100) + '%"></i></div><b class="n">' + nf3.format(num(t.qty)) + "</b></div>"; }).join("")
       : '<p class="muted" style="margin:0">Todavía no hay pedidos hoy.</p>';
   }
-  $("iniRefresh").addEventListener("click", function () { IND.at = 0; loadInicio(); });
+  $("iniRefresh").addEventListener("click", function () { if (iniOcupado()) return; IND.at = 0; loadInicio(); });
   $("iniInd").addEventListener("click", function (e) {
     var a = e.target.closest("a[data-go]"); if (!a) return; e.preventDefault();
     var t = document.querySelector('#tabs [data-tab="' + a.dataset.go + '"]'); if (t) { t.click(); window.scrollTo(0, 0); }

@@ -91,7 +91,8 @@ select prueba.ok((:'est2'::jsonb ->> 'saludo_hoy')::boolean and jsonb_array_leng
 
 -- 4) Lo que NO cuenta: un pedido pagado con Yummy o cargado a la cuenta de un empleado
 set role authenticated;
-select public.pos_open(:mesera, '5555', null, 'Misiones Yummy') as o2 \gset
+-- (Yummy solo en pedidos de Yummy, revisión del 14/12)
+select public.pos_open_delivery(:mesera, '5555', '', '', '', 0, 'yummy') as o2 \gset
 select public.pos_add(:mesera, '5555', :o2, jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Gr', 'qty', 3)));
 select public.pos_send(:mesera, '5555', :o2);
 reset role;

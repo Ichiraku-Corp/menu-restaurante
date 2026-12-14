@@ -272,10 +272,10 @@ function drawTables() {
     var due = all.reduce(function (s, o) { return s + num(o.total) - num(o.paid); }, 0), asked = all.filter(function (o) { return o.precuenta_at; }).length;
     $("areaBody").innerHTML = '<div class="card"><div class="row between"><b style="font-size:20px">' + all.length + (all.length === 1 ? " pedido abierto · " : " pedidos abiertos · ") + ref(due) + " por cobrar</b>" +
       '<span class="muted">' + asked + " pidieron la cuenta</span></div>" + (all.length && window.innerWidth <= 560 ? '<div class="duecards">' + all.map(function (o) {
-        return '<button type="button" data-order="' + o.id + '"><b>' + esc(o.label) + '</b><b class="n">' + ref(num(o.total) - num(o.paid)) + "</b><small>" + esc(o.opened_by || "") + " · " + mins(o.opened_at) + "</small><small style=\"text-align:right\">" +
+        return '<button type="button" data-order="' + o.id + '"><b>' + esc(o.label + feriaNumTxt(o)) + '</b><b class="n">' + ref(num(o.total) - num(o.paid)) + "</b><small>" + esc(o.opened_by || "") + " · " + mins(o.opened_at) + "</small><small style=\"text-align:right\">" +
           (o.precuenta_at ? '<span class="pill bill">pidió la cuenta</span>' : '<span class="pill eat">comiendo</span>') + (num(o.paid) > 0 ? ' <span class="pill paid">abonó</span>' : "") + "</small></button>";
       }).join("") + "</div>" : all.length ? '<table class="tbl" style="margin-top:8px"><thead><tr><th>Pedido</th><th>Tiempo</th><th>Estado</th><th class="r">Total</th><th class="r">Falta</th></tr></thead><tbody>' +
-      all.map(function (o) { return '<tr data-order="' + o.id + '" style="cursor:pointer"><td><b>' + esc(o.label) + '</b><div class="muted">' + esc(o.opened_by || "") + "</div></td><td>" + mins(o.opened_at) + "</td><td>" +
+      all.map(function (o) { return '<tr data-order="' + o.id + '" style="cursor:pointer"><td><b>' + esc(o.label + feriaNumTxt(o)) + '</b><div class="muted">' + esc(o.opened_by || "") + "</div></td><td>" + mins(o.opened_at) + "</td><td>" +
         (o.precuenta_at ? '<span class="pill bill">pidió la cuenta</span>' : '<span class="pill eat">comiendo</span>') +
         (num(o.paid) > 0 ? ' <span class="pill paid">abonó ' + ref(num(o.paid)) + "</span>" : "") + '</td><td class="r">' + ref(o.total) + '</td><td class="r"><b>' + ref(num(o.total) - num(o.paid)) + "</b></td></tr>"; }).join("") +
       "</tbody></table>" : '<p class="muted">No hay mesas por cobrar.</p>') + "</div>";
@@ -318,7 +318,7 @@ function tableCard(o, title, attr) {
   var at = o.atiende && !attMine(o.atiende) ? o.atiende : null;  // alguien está tomando el pedido ahora mismo
   var m = Math.round((Date.now() - new Date(o.opened_at).getTime()) / 60000), cls = (o.precuenta_at ? "bill" : "busy") + (o.pending ? " has-pend" : "") + (num(o.ready) + num(o.ready_x) ? " has-ready" : "") + (at ? " att" : "");
   // Pidió la cuenta: los minutos que lleva esperando van grandes (d6)
-  return '<button type="button" class="' + cls + '" ' + attr + '><span class="st">' + (at ? "Tomando pedido" : o.precuenta_at ? "Pidió la cuenta" : o.items ? "Comiendo" : "Abierta") + '</span><span class="num">' + title + "</span>" +
+  return '<button type="button" class="' + cls + '" ' + attr + '><span class="st">' + (at ? "Tomando pedido" : o.precuenta_at ? "Pidió la cuenta" : o.items ? "Comiendo" : "Abierta") + '</span><span class="num">' + title + feriaNumHtml(o) + "</span>" +
     (at ? '<span class="pill att">' + esc(at.name || "Alguien") + "</span>" : "") +
     '<span class="amt">' + ref(num(o.total) - num(o.paid)) + "</span>" +
     (o.precuenta_at ? "<small>" + esc(o.opened_by || "") + '</small><span class="cuenta' + (minsSince(o.precuenta_at) >= CUENTA_AVISO_MIN ? " late" : "") + '"><span class="vh">cuenta hace </span>' + mins(o.precuenta_at) + "</span>"
@@ -346,6 +346,9 @@ function listosTxt(o) {
   var p = num(o.ready), x = num(o.ready_x);
   return p ? p + (p === 1 ? " listo" : " listos") + (x ? " +" + x + (x === 1 ? " extra" : " extras") : "") : x ? x + (x === 1 ? " extra listo" : " extras listos") : "";
 }
+// Feria (Edgar, 14/12): el número que tiene el cliente para ubicarlo
+function feriaNumHtml(o) { return o && o.feria_num ? '<span class="fnum" title="Número que tiene el cliente">N.º ' + Number(o.feria_num) + "</span>" : ""; }
+function feriaNumTxt(o) { return o && o.feria_num ? " · N.º " + Number(o.feria_num) : ""; }
 function badges(o) {
   return (listosTxt(o) ? '<span class="pill ready">🍜 ' + listosTxt(o) + "</span>" : "") + (waitInfo(o) ? '<span class="pill wait">esperando</span>' : "") + (o.pending ? '<span class="pend">sin enviar</span>' : "") + (num(o.paid) > 0 ? '<span class="pill paid">abonó ' + ref(num(o.paid)) + "</span>" : "");
 }

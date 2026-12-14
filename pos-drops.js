@@ -292,7 +292,9 @@ function drpInfo(e, tab) {
   return l ? l.paginas + " de " + l.total : "";
 }
 function drpFirma(tab) {
-  return [tab, DRP.at, DRP.err, DRP.filtro, DRP.sel, !!DRP.est, drpMesasAbiertas(), DRP.ocupada].join("|");
+  // (14/12) también los de un solo uso (sin usar o activos) y lo que se eligió para usar uno
+  return [tab, DRP.at, DRP.err, DRP.filtro, DRP.sel, !!DRP.est, drpMesasAbiertas(), DRP.ocupada,
+          drpEsperan().map(function (x) { return x.id + (x.espera ? "e" : "a"); }).join(","), JSON.stringify(DRP.usoDatos || null)].join("|");
 }
 function drpPanel(tab) {
   var cab = tab === "libro" ? shibuHubCab("Libro de recetas", DRP.est && DRP.est.libro ? DRP.est.libro.paginas + " de " + DRP.est.libro.total +
@@ -337,6 +339,69 @@ function drpGuardados() {
   });
   return out;
 }
+// Los de un solo uso (Edgar, 14/12: «los items que se compren, salgan en el inventario»; «se usan desde el inventario, con un
+// botón de usar»; «al activar se consumen y desaparecen apenas se cumple el efecto»). Comprados, esperan en la mochila y
+// ocupan 1 espacio; al tocarlos sale «Usar» (con la compañera, la insignia o la misión, si piden elegir). Usados quedan con
+// «activo» hasta que hacen efecto y desaparecen. Lo que hacen viene de la base (texto); esto es por si falta.
+var DRP_SOLO_TXT = {
+  x3_proxima: "Triplica los tokens de la próxima misión que cumplas (×3 es el tope, aunque tengas otro potenciador que duplica).",
+  doble_media: "Mañana tienes dos misiones medias más (2 tokens cada una).",
+  sorpresa: "Te da una misión extra hoy, con premio sorpresa de 1 a 5 tokens.",
+  mapa: "Mañana eliges tu misión del día entre 3.",
+  reloj: "Si un día no cumples, tu racha no se corta.",
+  segunda: "La misión que quedó a menos del 20 % de la meta al cerrar la caja cuenta como cumplida.",
+  fichas3: "Te da 3 fichas para jugar.",
+  ficha_dorada: "Si pierdes tu próxima jugada, te devuelve el token.",
+  carta: "En tu próxima mano de blackjack ves la carta tapada del crupier.",
+  cupon: "Tu próxima comida de la máquina (fila A) cuesta 30 % menos.",
+  corona: "Tu nombre sale con corona en «Tops».",
+  marco: "Tu tarjeta de Shibu y tu chapita se ven doradas.",
+  nombre: "Shibu te llama por tu nombre en vez de «novata»."
+};
+function drpEsperan() {
+  var e = typeof SHIBU !== "undefined" ? SHIBU.est : null;
+  return ((((e && e.comodines) || {}).activos) || []).filter(function (x) { return x && !x.ocupa; });
+}
+// Los espacios que usan (los iguales juntos, como en la base: drp_pilas)
+function drpEsperanEspacios() {
+  var v = {}; drpEsperan().forEach(function (x) { v[x.comodin] = 1; }); return Object.keys(v).length;
+}
+function drpEsperaCuando(o) { return typeof shibuComCuando === "function" ? shibuComCuando(o) : ""; }
+function drpEsperaRanura(o) {
+  var sel = DRP.sel === "esp:" + o.id, rz = typeof vmComRareza === "function" ? vmComRareza(o) : "", act = !o.espera;
+  return '<button type="button" class="drp-ranura t-potenciador solo' + (act ? " activo" : "") + (rz && rz !== "comun" ? " r-" + rz : "") + (sel ? " sel" : "") +
+    '" data-desp="' + esc(o.id) + '" aria-pressed="' + sel + '" aria-label="' + esc(o.nombre + (act ? ", activo: " + drpEsperaCuando(o) : ", sin usar: tócalo para usarlo")) + '">' +
+    '<span class="dr-emoji" aria-hidden="true">' + drpObjIcono(o) + "</span>" + (act ? '<span class="dr-activo" aria-hidden="true">activo</span>' : "") + "</button>";
+}
+// Qué pasa al tocar «Usar»
+function drpUsarNota(x) {
+  if (/^(regalo|premio_sorpresa|insignia|cambio)$/.test(x.efecto)) return "Al usarlo hace efecto en el momento.";
+  if (x.efecto === "doble_media" || x.efecto === "mapa") return "Al usarlo vale para mañana y desaparece apenas hace efecto.";
+  if (x.efecto === "reloj") return "Al usarlo cuida tu racha desde ayer hasta 6 días después.";
+  if (x.efecto === "sorpresa") return "Al usarlo te da hoy tu misión extra y desaparece cuando la cumples.";
+  return "Al usarlo queda activo y desaparece apenas hace efecto.";
+}
+// Lo que se elige para usarlo: a quién (Cupcake), qué insignia (Pin) o qué misión (Comandera)
+function drpUsarOpciones(x) {
+  var e = (typeof SHIBU !== "undefined" && SHIBU.est) || {}, c = e.comodines || {};
+  if (x.elige === "companera") return (c.companeras || []).map(function (o) { return { k: "para", v: o.id, txt: o.nombre }; });
+  if (x.elige === "insignia") return [["estrella", "⭐ Estrella"], ["ramen", "🍜 Ramen"], ["taiyaki", "🐟 Taiyaki"]].map(function (o) {
+    return { k: "insignia", v: o[0], txt: o[1], off: (c.insignias || []).indexOf(o[0]) >= 0 };
+  });
+  if (x.elige === "mision") return (e.misiones || []).filter(function (m) { return m.slot >= 1 && m.slot <= 3; }).map(function (m) {
+    return { k: "nivel", v: m.slot, txt: ((typeof NIVEL_TXT !== "undefined" && NIVEL_TXT[m.slot]) || "") + ": " + m.texto, off: !!m.hecha };
+  });
+  return [];
+}
+function drpUsarElegido(x) { var d = DRP.usoDatos; return d && String(d.id) === String(x.id) ? d : null; }
+function drpUsarElige(x) {
+  if (!x.elige) return "";
+  var d = drpUsarElegido(x), tit = { companera: "¿A quién le regalas?", insignia: "¿Qué insignia quieres?", mision: "¿Qué misión cambias?" }[x.elige] || "Elige";
+  return '<div class="dd-elige"><b>' + esc(tit) + '</b><span class="dd-ops">' + drpUsarOpciones(x).map(function (o) {
+    var on = !!d && d.k === o.k && String(d.v) === String(o.v);
+    return '<button type="button" data-dusop="' + esc(o.k) + '" data-v="' + esc(o.v) + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : "") + (o.off ? " disabled" : "") + ">" + esc(o.txt) + "</button>";
+  }).join("") + "</span></div>";
+}
 function drpGuardadoRanura(g) {
   var o = g.o, sel = DRP.sel === "obj:" + o.id, rz = typeof vmComRareza === "function" ? vmComRareza(o) : "", cu = drpObjCuenta(o);
   return '<button type="button" class="drp-ranura t-potenciador' + (rz && rz !== "comun" ? " r-" + rz : "") + (sel ? " sel" : "") + '" data-dobj="' + esc(o.id) +
@@ -345,7 +410,7 @@ function drpGuardadoRanura(g) {
     (g.ids.length > 1 ? '<span class="dr-cant">×' + g.ids.length + "</span>" : "") + "</button>";
 }
 function drpMochilaInfo() {
-  var m = (DRP.est && DRP.est.mochila) || null, usados = drpGrupos((DRP.est && DRP.est.cartas) || []).length + drpGuardados().length;
+  var m = (DRP.est && DRP.est.mochila) || null, usados = drpGrupos((DRP.est && DRP.est.cartas) || []).length + drpGuardados().length + drpEsperanEspacios();
   var esp = m && m.espacios != null ? Number(m.espacios) : null;
   return { m: m || {}, usados: usados, espacios: esp, llena: esp != null && usados >= esp, sobran: esp != null ? Math.max(0, usados - esp) : 0 };
 }
@@ -486,6 +551,19 @@ function drpQueHace(c) {
 // grilla, con su «×» (Edgar, 14/12: que ningún botón obligue a bajar la pantalla)
 var DRP_DET_CERRAR = '<button type="button" class="dd-cerrar" data-dcerrar="1" aria-label="Cerrar">×</button>';
 function drpDetalleHtml(g) {
+  if (DRP.sel && /^esp:/.test(DRP.sel)) {   // (14/12) uno de un solo uso: qué hace y «Usar»; activo, cuándo hace efecto
+    var eid = DRP.sel.slice(4), x = drpEsperan().find(function (y) { return String(y.id) === eid; });
+    if (x) {
+      var xrz = typeof vmComRareza === "function" ? vmComRareza(x) : "", xt = x.texto || DRP_SOLO_TXT[x.efecto] || "";
+      var hx = '<div class="drp-det obj" aria-live="polite">' + DRP_DET_CERRAR + '<span class="dd-emoji" aria-hidden="true">' + drpObjIcono(x) + '</span><div class="dd-txt"><h3>' + esc(x.nombre) + "</h3>" +
+        '<p class="dd-chips">' + (xrz ? '<span class="dd-r r-' + xrz + '">' + DRP_RAREZA[xrz] + "</span>" : "") + (x.espera ? "" : '<span class="dd-cuenta">Activo</span>') + "</p>" +
+        (xt ? '<p class="dd-que">' + esc(xt.replace(/\.?$/, ".")) + "</p>" : "");
+      if (!x.espera) return hx + '<p class="dd-mesas">' + esc(drpEsperaCuando(x)) + ". Desaparece apenas hace efecto.</p></div></div>";
+      return hx + '<p class="dd-mesas">' + esc(drpUsarNota(x)) + "</p>" + drpUsarElige(x) + "</div>" +
+        '<span class="drp-acciones"><button type="button" class="b2" data-dusoesp="' + esc(x.id) + '"' + (DRP.ocupada || (x.elige && !drpUsarElegido(x)) ? " disabled" : "") +
+        "><b>Usar</b></button></span></div>";
+    }
+  }
   if (DRP.sel && /^obj:/.test(DRP.sel)) {
     var oid = DRP.sel.slice(4), o = ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === oid; });
     if (o) {
@@ -530,17 +608,17 @@ function drpMochilaHtml() {
   if (!DRP_FILTROS.some(function (x) { return x.id === DRP.filtro; })) DRP.filtro = "todo";
   var f = DRP.filtro;
   DRP_FILTROS.forEach(function (x) { cuenta[x.id] = cartas.filter(function (c) { return drpDeFiltro(c, x.id); }).length; });
-  var guard = drpGuardados();
-  cuenta.todo += guard.reduce(function (n, g) { return n + g.ids.length; }, 0);
+  var guard = drpGuardados(), esperan = drpEsperan();
+  cuenta.todo += guard.reduce(function (n, g) { return n + g.ids.length; }, 0) + esperan.length;
   var grupos = drpGrupos(cartas.filter(function (c) { return drpDeFiltro(c, f); }));
   if (f === "todo") grupos.sort(function (a, b) { return DRP_TIPOS.indexOf(a.carta.tipo) - DRP_TIPOS.indexOf(b.carta.tipo); });
-  var esObj = !!DRP.sel && /^obj:/.test(DRP.sel);
+  var esObj = !!DRP.sel && /^(obj|esp):/.test(DRP.sel);
   if (DRP.sel && !esObj && !grupos.some(function (g) { return g.clave === DRP.sel; })) DRP.sel = null;
   var gsel = DRP.sel && !esObj ? grupos.find(function (g) { return g.clave === DRP.sel; }) : null;
   var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en el botín de las mesas (1 de cada " + drpUnoDe("pagina", 14) + ") y en el Chef pack.",
                 platos: "Cocina una receta de tu libro y el plato aparece aquí.", packs: "Los packs salen en 1 de cada " + drpUnoDe("pack", 20) + " botines y en la expendedora." }[f];
   var grilla = f === "todo" || grupos.length
-    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? guard.map(drpGuardadoRanura).join("") + drpRanurasMas(inf) : "") + "</div>"
+    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? guard.map(drpGuardadoRanura).join("") + esperan.map(drpEsperaRanura).join("") + drpRanurasMas(inf) : "") + "</div>"
     : '<p class="drp-vacio">' + esc(vacio) + "</p>";
   return '<div class="drp-mo-cab">' + drpCapacidadHtml(inf) + drpBolsoHtml() + "</div>" +
     '<div class="drp-filtros" role="group" aria-label="Qué cartas ver">' + DRP_FILTROS.map(function (x) {
@@ -1048,6 +1126,29 @@ function drpVenderObjeto(id, el, ya) {
     return shibuEstado().then(function (e) { drpQuien(quien); SHIBU.est = e; shibuChip(); });
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
 }
+// «Usar» uno de un solo uso (Edgar, 14/12). La Cápsula pregunta antes: su premio sale a cocina en el momento.
+function drpUsarEsp(id, ya) {
+  var x = drpEsperan().find(function (y) { return String(y.id) === String(id); });
+  if (!x || !x.espera || !U || DRP.ocupada) return;
+  var d = drpUsarElegido(x); if (x.elige && !d) return;
+  if (!ya && x.efecto === "premio_sorpresa") {
+    drpDlg("¿Usar la " + x.nombre + " ahora?", "Tu premio de comida sale a cocina en este momento.", "",
+      [{ txt: "Sí, usarla", si: true, accion: "usoesp", id: x.id }, { txt: "No" }]);
+    return;
+  }
+  var quien = U.id, datos = {};
+  if (d) datos[d.k] = d.k === "para" || d.k === "nivel" ? Number(d.v) : d.v;
+  DRP.ocupada = true; shibuHubPanel(true);
+  rpc("com_usar", { p_compra: Number(x.id), p_datos: datos }).then(function (r) {
+    drpQuien(quien);
+    SON.tocar("logro");
+    toast((r && r.mensaje) || "¡Listo!");
+    if (r && r.puntos != null) drpPuntos(r.puntos);
+    DRP.usoDatos = null;
+    if (r && r.gastado) DRP.sel = null;
+    return shibuEstado().then(function (e) { drpQuien(quien); SHIBU.est = e; shibuChip(); });
+  }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
+}
 // El vale de la Neko cola (Parte 9, tanda B): se canjea por un refresco que sale a cocina como premio (con la caja abierta)
 function drpCanjear(id) {
   if (!U || DRP.ocupada || !id) return;
@@ -1216,6 +1317,26 @@ function drpPackSigue(todas) {
 // la explicación de los puntos en «¿Cómo se cuentan los puntos?», que la muestra en el lugar de la tabla. Con muchos platos
 // distintos, los de menos puntos van juntos en una línea («y 4 platos más»).
 var DRP_BOTIN_PLATOS = 8;
+// Todo lo demás que puede salir, con su dibujo y poco texto (Edgar, 14/12: «que se vea siempre todo lo que puede salir»):
+// cada pack con lo que sale de cada botín, la página de receta y las fichas de póker, que tienen su propia tirada en cada
+// mesa cobrada (con o sin botín). Con la base de antes (sin «packs»), el pack de la zona con todo lo de los packs.
+function drpOtrosHtml(l, pb, deCada) {
+  var cel = function (img, nombre, cuanto, cls) {
+    return '<span class="do-it"><span class="dt-px' + (cls ? " " + cls : "") + '">' + img + "</span><small>" + esc(nombre) + "</small>" + (cuanto ? "<em>" + cuanto + "</em>" : "") + "</span>";
+  };
+  var zp = l.zona === "edo" ? "pack-edo" : "pack-tokio";
+  var packs = l.packs || [{ id: zp, nombre: DRP_PACK_TXT[zp], de_botin: pb.pack }];
+  var fichas = l.fichas && (l.fichas.items || []).length ? l.fichas : null;
+  return '<div class="drp-otros"><div class="do-grupos"><div class="do-grupo"><b>Packs</b><div class="do-fila">' + packs.map(function (p) {
+      return cel('<img class="dr-pack" src="assets/drops/' + esc(p.id) + '.png" alt="" draggable="false" decoding="async">',
+                 String(p.nombre || DRP_PACK_TXT[p.id] || "Pack").replace(/ pack$/i, ""), deCada(p.de_botin), "pk");
+    }).join("") + "</div></div>" +
+    '<div class="do-grupo"><b>Receta</b><div class="do-fila">' + cel(drpPixel("pagina") || drpSvg("pagina"), "Página", deCada(pb.pagina)) + "</div></div>" +
+    // (las fichas tienen su propia tirada en cada mesa cobrada, aparte del botín)
+    (fichas ? '<div class="do-grupo fichas"><b>Fichas · ' + esc(drpPct(Number(fichas.chance) * 100)) + " en cada mesa</b>" + '<div class="do-fila">' +
+      fichas.items.map(function (f) { return cel(drpFichaImg(f.id), (DRP_FICHA[f.id] && DRP_FICHA[f.id].nombre) || f.nombre, ""); }).join("") + "</div></div>" : "") +
+    '</div><p class="do-nota">Neón, dorada o especial: a veces, sobre cualquier carta.</p></div>';
+}
 function drpListaAbre(orderId) {
   if (!U || !orderId) return;
   var quien = U.id;
@@ -1274,8 +1395,7 @@ function drpListaAbre(orderId) {
           }).join("") : '<span class="dt-nada">—</span>') + "</td>";
         }).join("") + "</tr>";
       }).join("") + "</tbody></table></div>" +
-      '<div class="drp-tabla-extra"><span><b>Pack</b> ' + deCada(pb.pack) + '</span><span><b>Página de receta</b> ' + deCada(pb.pagina) + "</span>" +
-        "<span>Neón, dorada o especial: a veces, sobre cualquier carta</span></div>" +
+      drpOtrosHtml(l, pb, deCada) +
       '<button type="button" class="dbt-como-btn" data-dbtcomo="1" aria-expanded="false">¿Cómo se cuentan los puntos?</button>' +
       '<p class="hub-nota dbt-como">Cada plato suma por su precio: menos de Ref 5, 1 punto; de Ref 5 a 9, 2; de Ref 10 a 15, 3; de Ref 16 en adelante, 5. ' +
       "Cada punto es " + esc(drpPct(l.por_punto)) + " de botín. Al cobrar la mesa se tira una vez; pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º. " +
@@ -1348,6 +1468,7 @@ document.addEventListener("click", function (ev) {
     if (bt.dataset.dacc === "vender" && bt.dataset.did) { drpVender(bt.dataset.did, null); return; }
     if (bt.dataset.dacc === "bolsosacar" && bt.dataset.did) { drpBolsoMover(bt.dataset.did, false, true); return; }   // (tanda C: el Bolso)
     if (bt.dataset.dacc === "bolsovender" && bt.dataset.did) { drpVenderObjeto(bt.dataset.did, null, true); return; }
+    if (bt.dataset.dacc === "usoesp" && bt.dataset.did) { drpUsarEsp(bt.dataset.did, true); return; }   // (la Cápsula, 14/12)
     if (DRP.usar && !DRP.ocupada) DRP.usar = null;
     if (bt.dataset.dacc === "libro" && typeof shibuHubVe === "function" && $("perfilDlg").open) shibuHubVe("libro");
     DRP.pack = null;
@@ -1392,10 +1513,17 @@ document.addEventListener("click", function (ev) {
   // Un objeto del bolso: se ve al lado, con su botón para sacarlo o ponerlo
   var ob = t.closest("[data-dobj]");
   if (ob) { var k = "obj:" + ob.dataset.dobj; DRP.sel = DRP.sel === k ? null : k; shibuHubPanel(true); return; }
+  var es = t.closest("[data-desp]");   // (14/12) uno de un solo uso: se ve al lado, con «Usar»
+  if (es) { var ke = "esp:" + es.dataset.desp; DRP.sel = DRP.sel === ke ? null : ke; DRP.usoDatos = null; shibuHubPanel(true); return; }
+  var uo = t.closest("[data-dusop]");   // (lo que se elige para usarlo)
+  if (uo && DRP.sel && /^esp:/.test(DRP.sel)) { DRP.usoDatos = { id: DRP.sel.slice(4), k: uo.dataset.dusop, v: uo.dataset.v }; shibuHubPanel(true); return; }
+  var ue = t.closest("[data-dusoesp]"); if (ue) { drpUsarEsp(ue.dataset.dusoesp); return; }
   // Un espacio libre del bolso lleva a los objetos de la expendedora; uno cerrado, a sus mejoras
   var dir = t.closest(".drp-ranura[data-dir]");
   if (dir && typeof shibuHubVe === "function") {
-    var fila = dir.dataset.dir; shibuHubVe("tienda");
+    // (14/12: sin los botones de «Hoy», el espacio libre abre la máquina en los potenciadores, con la explicación de Shibu)
+    var fila = dir.dataset.dir; if (fila === "objetos" && typeof VM !== "undefined") VM.modo = "comodines";
+    shibuHubVe("tienda");
     if (typeof vmVeFila === "function") setTimeout(function () { vmVeFila(fila); }, 60);
   }
 });
