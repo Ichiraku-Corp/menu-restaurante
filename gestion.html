@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6drQ1QxkS9DTPP1iBT97zDebW+rcDkKvMSYItTCBEWo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C3DMxkGll+UN/RLcmGfEOYcqA/DrgxYWZrxy0mt+S/E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -2650,7 +2650,7 @@
         { k: "end_date", label: "Fecha de salida (su último día de trabajo)", type: "date", hint: "Cobra la quincena hasta ese día." },
         { k: "notes", label: "Notas", type: "area", full: true }
       ].filter(Boolean),
-      extra: '<p class="help" id="empAviso" hidden></p>' + (S.attendance ? scheduleEditor(e && e.schedule) : ""),
+      extra: '<p class="help" id="empAviso" hidden></p>' + (e ? '<div id="empCarnet" class="emp-carnet" hidden></div>' : "") + (S.attendance ? scheduleEditor(e && e.schedule) : ""),
       confirmDelete: e && "¿Eliminar la ficha de " + e.name + "? Solo se puede si no tiene cuenta, marcas de asistencia, faltas, pagos ni liquidaciones. Si se fue, quita «Activo» y pon su fecha de salida: así se guarda su historial.",
       onInput: function () {
         if (e && $("f_pay_since")) $("f_pay_since").parentNode.hidden = num($("f_pay_quincena").value) === num(e.pay_quincena) && num($("f_monthly_extra").value) === num(e.monthly_extra);
@@ -2674,6 +2674,24 @@
           return q(sb.rpc("pos_set_pin", { p_emp: id, p_pin: pin.toLowerCase() === "borrar" ? "" : pin }));
         });
       }, onDelete: e && deleter("employees", e.id, "No se puede eliminar: tiene pagos de nómina guardados. Desactívalo (quita «Activo») en vez de eliminarlo.") });
+    if (e) empFraseCarnet(e);
+  }
+  // La frase de su carnet de Mi perfil (Edgar, 3/12: «Desde Gestión › Equipo puedes borrar una frase que no quieras ver»).
+  // Sin la función en la base (o sin frase) no sale nada.
+  function empFraseCarnet(e) {
+    var box = $("empCarnet"); if (!box) return;
+    sb.rpc("gestion_carnet", { p_emp: e.id }).then(function (r) {
+      if (!r || r.error || !r.data || !r.data.frase || $("empCarnet") !== box || !$("dlg").open) return;
+      box.hidden = false;
+      box.innerHTML = '<label>Frase de su carnet</label><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span>«' + esc(r.data.frase) + "»</span>" +
+        '<button type="button" class="small danger" id="empFraseBorrar">Borrar frase</button></div><div class="muted">Sale en su carnet de Mi perfil, en la tablet. Ella puede escribir otra.</div>';
+      $("empFraseBorrar").addEventListener("click", function () {
+        if (!confirm("¿Borrar la frase del carnet de " + e.name + "?")) return;
+        var b = this; b.disabled = true;
+        q(sb.rpc("gestion_carnet_borrar_frase", { p_emp: e.id })).then(function () { box.hidden = true; box.innerHTML = ""; toast("Frase borrada"); })
+          .catch(function (er) { b.disabled = false; fail(er); });
+      });
+    }, function () { /* sin red: no se muestra */ });
   }
   $("addEmp").addEventListener("click", function () { empForm(null); });
   $("empList").addEventListener("click", function (ev) {

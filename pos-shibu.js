@@ -80,6 +80,7 @@ function shibuDialogoAbierto() { return !!document.querySelector("dialog[open]")
 // ---- Al entrar y al salir
 function shibuEntrar() {
   shibuSalir();
+  if (typeof carnetEntrar === "function") carnetEntrar();   // su carnet y lo del equipo (pos-carnet.js)
   shibuFrases().then(function () { return shibuPoll(true); });
   SHIBU.timer = setInterval(shibuVuelta, SHIBU_REVISA_MS);
 }
@@ -87,7 +88,7 @@ function shibuSalir() {
   clearInterval(SHIBU.timer); clearTimeout(SHIBU.pronto); clearTimeout(SHIBU.avisosT);
   SHIBU.timer = null; SHIBU.est = null; SHIBU.vistos = {}; SHIBU.desde = {}; SHIBU.chipPts = null; SHIBU.retener = false;
   SHIBU.avisos = []; SHIBU.rectFiesta = null; SHIBU.topVisto = {}; SHIBU.comVistos = {};
-  SHIBU.sesion++; SHIBU.celebrados = {}; SHIBU.saludado = false;
+  SHIBU.sesion++; SHIBU.celebrados = {}; SHIBU.saludado = false; SHIBU.carnetEsperado = false;
   // La pestaña «Maids» de la anterior no se ve ni un momento
   if (typeof cur !== "undefined" && cur.area === "Maids" && $("areaBody")) $("areaBody").innerHTML = "";
   // La máquina queda libre para la que entra (una compra a medias de la anterior ya no se pinta)
@@ -101,6 +102,7 @@ function shibuSalir() {
   HUB.ventas = null; HUB.ventasAt = 0; HUB.ventasErr = ""; HUB.pidiendo = null; HUB.firma = ""; HUB.firmaLado = "";
   if (typeof logrosSalir === "function") logrosSalir();
   if (typeof drpSalir === "function") drpSalir();   // su mochila y sus avisos de drops tampoco
+  if (typeof carnetSalir === "function") carnetSalir();   // ni su carnet
   if ($("perfilLado")) $("perfilLado").innerHTML = "";
   ["shibuDlg", "perfilDlg"].forEach(function (id) { var d = $(id); if (d && d.open) d.close(); });
 }
@@ -457,10 +459,19 @@ function shibuLlena(box) {
 // ---- Bienvenida (primera vez del día)
 function shibuBienvenida() {
   var e = SHIBU.est; if (!e || SHIBU.saludado) return;
+  // (el carnet todavía en camino: se espera un momento para saber si hoy es su cumpleaños)
+  // (y después vuelve a esperar un momento libre, como siempre: nunca sale encima de otra ventana)
+  if (typeof carnetEspera === "function" && !SHIBU.carnetEsperado) {
+    SHIBU.carnetEsperado = true;
+    if (carnetEspera(function () { shibuCuandoLibre(shibuBienvenida); })) return;
+  }
   SHIBU.saludado = true;
   var fuerte = e.tipo_dia === "fuertes" && Math.random() < 0.5;
   var fp = shibuFraseConPose(fuerte ? "manana_fuerte" : "manana"); if (!fp.t) fp = shibuFraseConPose("manana");
   var frase = fp.t;
+  // En su cumpleaños Shibu la felicita (Edgar, 3/12: «Ese día Shibu la felicita»)
+  var cumple = typeof carnetCumpleHoy === "function" && carnetCumpleHoy();
+  if (cumple) frase = carnetSaludoCumple(e.nombre || U.name);
   $("shibuBody").innerHTML = '<div class="shibu-top">' + shibuPose("bienvenida", "entra", fp.pose) + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe · vigilando</small></div>' +
     '<p class="shibu-globo" id="shibuTxt"></p></div></div>' +
     "<h3>Tus misiones de hoy, " + esc(String(e.nombre || U.name).split(" ")[0]) + "</h3>" +
@@ -471,6 +482,7 @@ function shibuBienvenida() {
     '<div id="shibuMis">' + shibuTarjetas(shibuConSemana(e, e.misiones || []), { desde: function () { return 0; } }) + shibuMapaHtml(e) + "</div>" +
     // (Parte 8) cada tarjeta ya dice lo que da: el pie, corto, para que se vea entero en la tablet sin desplazarse
     '<p class="muted shibu-pie">Los tokens son para la expendedora y las fichas de póker abren los juegos.</p>';
+  if (cumple) $("shibuBody").insertAdjacentHTML("afterbegin", typeof carnetFiestaHtml === "function" ? carnetFiestaHtml(shibuQuieto()) : "");
   $("shibuOk").textContent = "¡A trabajar!";
   $("shibuDlg").dataset.modo = "saludo";
   $("shibuDlg").showModal();
@@ -502,10 +514,12 @@ function shibuCelebra() {
   var cosas = [];
   lista.forEach(function (y) { cosas = cosas.concat(shibuPremioClaves(y)); });
   var quieto = shibuQuieto(), sello0 = quieto ? 0 : 0.95, tPremio = quieto ? 0 : sello0 + (lista.length - 1) * 0.45 + 0.55;
+  // (su celebración: la que eligió en su carnet, nivel 4; si no, el confeti de siempre)
   var confeti = "";
   if (!quieto) for (var i = 0; i < 18; i++) confeti += '<i style="left:' + (5 + i * 5.2).toFixed(1) + "%;animation-delay:" + (i % 6 * 0.12).toFixed(2) + 's"></i>';
+  var fiesta = typeof carnetFiestaHtml === "function" ? carnetFiestaHtml(quieto) : '<div class="shibu-confeti" aria-hidden="true">' + confeti + "</div>";
   var fc = shibuFraseConPose(semana ? "dia_completo" : "mision");
-  $("shibuBody").innerHTML = '<div class="shibu-confeti" aria-hidden="true">' + confeti + "</div>" +
+  $("shibuBody").innerHTML = fiesta +
     '<div class="shibu-top">' + shibuPose(semana ? "dia_completo" : "mision", "salta", fc.pose) + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe</small></div><p class="shibu-globo" id="shibuTxt"></p></div></div>' +
     '<div class="shibu-fiesta"><div class="fiesta-titulo">' + (nuevos.length > 1 ? "¡Misiones cumplidas!" : semana ? "¡Misión de la semana cumplida!"
       : diaria ? "¡Misión del día cumplida!" : "¡Misión cumplida!") + "</div>" +
@@ -652,16 +666,19 @@ function shibuHubLado() {
   // Cada 30 s llega lo nuevo de la base: el carnet solo se redibuja si algo cambió (no parpadea ni se come un toque)
   var es = e.estrellas || { total: 0, mes: 0, nivel: 0 };
   var firma = JSON.stringify([nombre, e.grupo, mio && mio.puesto, pts, info, HUB.tab, es.total, es.mes, es.xp, es.siguiente, es.nivel, e.mejoras,
-                              (e.comodines || {}).insignias, es.dias, es.dias_mejoras, tabs.length]);
+                              (e.comodines || {}).insignias, es.dias, es.dias_mejoras, tabs.length, typeof CARNET !== "undefined" ? CARNET.ver + "|" + CARNET.hay : ""]);
   if (firma === HUB.firmaLado && $("perfilLado").firstChild) return;
   HUB.firmaLado = firma;
+  // Con el carnet personalizado (pos-carnet.js, Edgar 3/12): su avatar, sus colores, su título y su vitrina; tocarlo abre «Personalizar»
+  var conCarnet = typeof CARNET !== "undefined" && CARNET.hay && typeof carnetHtml === "function";
   $("perfilLado").innerHTML =
     // (Edgar, 13/12: compacto pero preciso) el nombre, los tokens y la barra de experiencia hacia el siguiente nivel; el marco dice el nivel
+    (conCarnet ? carnetHtml(e, nombre, pts, shibuEstrellasCarnet(es), shibuInsigniasHtml(e)) :
     '<div class="carnet marco-' + shibuMarco(es.nivel) + '">' +
       '<div class="carnet-fila"><b class="carnet-nombre">' + esc(nombre) + "</b>" +
         '<div class="perfil-saldos"><span class="pts">' + tokIco() + '<b id="hubPts">' + pts + "</b> token" + (pts === 1 ? "" : "s") + "</span></div></div>" +
       shibuEstrellasCarnet(es) + shibuInsigniasHtml(e) +
-    "</div>" +
+    "</div>") +
     '<nav class="hub-nav" aria-label="Secciones de mi perfil">' + tabs.map(function (t) {
       var on = HUB.tab === t.id;
       // Logros con tokens por reclamar: una estrellita dorada sobre el ícono (Edgar, 13/12)
@@ -744,6 +761,7 @@ function shibuHubPanel(soloSiCambio) {
     : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top])
     : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
     : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma()
+    : tab === "personalizar" && typeof carnetFirma === "function" ? carnetFirma()
     : (tab === "mochila" || tab === "libro") && typeof drpFirma === "function" ? drpFirma(tab) : "");
   if (soloSiCambio && firma === HUB.firma) return;
   HUB.firma = firma;
@@ -757,7 +775,8 @@ function shibuHubPanel(soloSiCambio) {
   }
   if (tab === "logros" && !(e.logros && typeof logrosPanel === "function")) { HUB.tab = tab = "hoy"; p.className = "hub-panel hoy"; }   // (la base dejó de mandar los logros)
   if ((tab === "mochila" || tab === "libro") && !shibuHayDrops(e)) { HUB.tab = tab = "hoy"; p.className = "hub-panel hoy"; }   // (los drops se apagaron)
-  p.innerHTML = tab === "hoy" ? shibuHubHoy(e) : tab === "ventas" ? shibuHubVentas() : tab === "logros" ? logrosPanel()
+  if (tab === "personalizar" && !(typeof CARNET !== "undefined" && CARNET.hay && typeof carnetPanel === "function")) { HUB.tab = tab = "hoy"; p.className = "hub-panel hoy"; }
+  p.innerHTML = tab === "hoy" ? shibuHubHoy(e) : tab === "ventas" ? shibuHubVentas() : tab === "logros" ? logrosPanel() : tab === "personalizar" ? carnetPanel()
     : tab === "mochila" || tab === "libro" ? drpPanel(tab) : shibuHubTop(e);
   p.scrollTop = y;
   if (tab === "hoy") shibuLlena(p);
@@ -996,9 +1015,13 @@ function shibuOlimpo(e) {
   }).join("; ") : "Todavía nadie suma tokens");
   var fila = function (x) {
     var p = Number(x.puesto), emp = grupos[String(x.puesto)].length > 1;
+    // (su avatar y su título, del carnet: Edgar, 3/12)
+    var cn = typeof carnetTopMaid === "function" ? carnetTopMaid(x.nombre) : null;
     return '<div class="tp-fila' + (p >= 1 && p <= 3 ? " f" + p : "") + (x.yo ? " yo" : "") + (emp ? " empate" : "") + '">' +
       '<span class="tp-rank">' + shibuOrd(p) + (emp ? "<small>EMPATE</small>" : "") + "</span>" +
-      '<span class="tp-nom">' + (x.corona ? '<i class="tp-corona">👑</i>' : "") + "<b>" + esc(String(x.nombre || "").toUpperCase()) + "</b>" +
+      '<span class="tp-nom">' + (cn && cn.ava ? cn.ava : "") + (x.corona ? '<i class="tp-corona">👑</i>' : "") +
+        (cn && cn.titulo ? '<span class="tp-nomtit"><b>' + esc(String(x.nombre || "").toUpperCase()) + '</b><small class="tp-titulo">' + esc(cn.titulo) + "</small></span>"
+                         : "<b>" + esc(String(x.nombre || "").toUpperCase()) + "</b>") +
         (x.yo ? '<em class="tp-tu">◀ TÚ</em>' : "") + "</span>" +
       '<span class="tp-pts">' + (Number(x.puntos) || 0) + "</span>" +
       '<span class="tp-est">' + (x.estrellas != null ? esc(x.estrellas) : "") + "</span>" +
@@ -1087,7 +1110,9 @@ function shibuTabMaids(box) {
       '<div class="row" style="margin-top:10px"><button type="button" class="primary" id="maidsPerfil">Mi perfil</button>' +
       '<button type="button" id="maidsVentas">Mis ventas</button><button type="button" id="maidsTienda">Expendedora</button>' + "</div></div>";
   }
-  box.innerHTML = '<div class="maids-tab">' + (html || '<p class="muted">Aquí salen las misiones de Shibu.</p>') + "</div>";
+  // Quién cumple años hoy (su carnet; solo lo ve el equipo)
+  var cumple = typeof carnetCumpleBanner === "function" ? carnetCumpleBanner() : "";
+  box.innerHTML = '<div class="maids-tab">' + cumple + (html || '<p class="muted">Aquí salen las misiones de Shibu.</p>') + "</div>";
 }
 document.addEventListener("click", function (ev) {
   if (ev.target.closest("#maidsPerfil")) shibuPerfil("hoy");

@@ -290,7 +290,10 @@ function drawTables() {
   }).join("") + "</div>";
 }
 var topsCache = null, topsAt = 0;
+// El avatar que eligió en su carnet (pos-carnet.js, Edgar 3/12); si no eligió, la inicial de siempre
+function carnetAva(id, name) { return typeof carnetAvatarDe === "function" ? carnetAvatarDe(id, name) : null; }
 function drawTops() {
+  if (typeof carnetPide === "function") carnetPide(false);
   if (!topsCache || Date.now() - topsAt > 30000) {
     topsAt = Date.now();
     q(sb.rpc("pos_tops")).then(function (t) { topsCache = t; if (cur.area === "Tops") drawTops(); }).catch(fail);
@@ -302,9 +305,9 @@ function drawTops() {
     return '<div class="card topcard"><div class="row between"><h3>' + title + '</h3><span class="muted">' + sub + "</span></div>" +
       (rows.length ? (function () {
         var w = rows[0];
-        return '<div class="winner">' + avatar(w.name, w.id) + '<div><span class="muted">Mejor vendedor</span><b>' + esc(w.name) + "</b></div><b class=\"n big\">" + ref(num(w.sales)) + "</b></div>" +
+        return '<div class="winner">' + (carnetAva(w.id, w.name) || avatar(w.name, w.id)) + '<div><span class="muted">Mejor vendedor</span><b>' + esc(w.name) + "</b></div><b class=\"n big\">" + ref(num(w.sales)) + "</b></div>" +
           '<ol class="rank">' + rows.map(function (r, i) {
-            return '<li><span class="pos" style="background:' + (medals[i] || "var(--chip)") + ";color:" + (i < 3 ? "#fff" : "var(--text)") + '">' + (i + 1) + "</span>" + avatar(r.name, r.id) +
+            return '<li><span class="pos" style="background:' + (medals[i] || "var(--chip)") + ";color:" + (i < 3 ? "#fff" : "var(--text)") + '">' + (i + 1) + "</span>" + (carnetAva(r.id, r.name) || avatar(r.name, r.id)) +
               '<span class="nm">' + esc(r.name) + '<small>' + fmtQ(r.items) + (num(r.items) === 1 ? " plato · " : " platos · ") + r.orders + (r.orders === 1 ? " pedido" : " pedidos") + '</small></span><span class="br"><i style="width:' + (max ? num(r.sales) / max * 100 : 0).toFixed(1) + '%"></i></span><b class="n">' + ref(num(r.sales)) + "</b></li>";
           }).join("") + "</ol>";
       })() : '<p class="muted">Todavía no hay ventas cobradas.</p>') + "</div>";

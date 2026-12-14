@@ -593,6 +593,8 @@ body.marking #pin { outline:3px solid var(--info); outline-offset:8px; border-ra
 /* Dentro de una ventana abierta: arriba de ella, sin tapar nada (empuja el contenido) */
 #notice.inmodal { position:sticky; top:-12px; left:auto; transform:none; width:auto; margin:0 0 12px; z-index:6; box-shadow:0 6px 16px -8px rgba(0,0,0,.35); transition:none; }
 #notice.inmodal:not(.show) { display:none; }
+/* En Mi perfil el aviso va por encima de «Cerrar» (que está en la misma esquina): si no, «Entendido» quedaba tapado */
+#perfilDlg > #notice.inmodal { z-index:7; }
 #notice.err { border-color:var(--danger); background:var(--danger-soft); color:var(--text); }
 #notice.ok { border-color:var(--ok); background:var(--ok-soft); }
 /* Aviso verde que se va solo: una barrita abajo muestra cuánto le queda (propuesta del 14/12, B4) */
