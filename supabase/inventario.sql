@@ -611,3 +611,238 @@ revoke execute on function public.inv_compra_leida(text, jsonb, text), public.in
 grant execute on function public.inv_compra_leida(text, jsonb, text), public.inv_compra_ver(bigint),
   public.inv_compra_confirmar(bigint, jsonb, boolean), public.inv_compra_descartar(bigint), public.inv_compra_anular(bigint, text),
   public.gestion_compras(integer), public.inv_catalogo_ia() to authenticated, service_role;
+
+-- ============================================================================
+-- Conteo guiado (Inventario parte 2, hito B). Edgar, 14/12: la hoja del conteo del 7/12 quedó en blanco; en la tablet de
+-- caja, «Conteo de inventario» lleva uno por uno por los insumos de una zona (Cocina o Afuera), en el orden de su lugar
+-- (nevera, congelador, despensa, barra, otro) y después por nombre. Por cada uno se anotan los paquetes cerrados y lo
+-- abierto o suelto (en la unidad de compra); «No hay» es 0 y «No lo encuentro» lo deja como estaba.
+--  · Cada anotación se guarda al momento en el conteo abierto de esa zona (uno por zona): si los interrumpen, otra tablet o
+--    la misma después de recargar sigue donde quedó.
+--  · A ciegas: mientras se cuenta, la tablet no recibe lo que dice el sistema. Las diferencias salen en el resumen.
+--  · El stock cambia solo al «Guardar conteo»: un movimiento «conteo» por insumo contado (inv_move), como el de siempre.
+--  · Lo vendido en el día se descuenta al cierre (inv_sales_consumption): contar con la caja abierta y ventas hechas lo
+--    descontaría dos veces, por eso la tablet avisa (ventas_hoy) y recomienda contar antes de abrir o después del cierre.
+-- ============================================================================
+alter table public.ingredients add column if not exists lugar text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ingredients_lugar_check') then
+    alter table public.ingredients add constraint ingredients_lugar_check
+      check (lugar is null or lugar in ('nevera', 'congelador', 'despensa', 'barra', 'otro'));
+  end if;
+end $$;
+
+create table if not exists public.inv_conteos (
+  id           bigint generated always as identity primary key,
+  zona         text not null check (zona in ('cocina', 'afuera')),
+  estado       text not null default 'abierto' check (estado in ('abierto', 'guardado', 'descartado')),
+  empezado_por bigint references public.employees(id) on delete set null,
+  empezado_at  timestamptz not null default now(),
+  cerrado_por  bigint references public.employees(id) on delete set null,
+  cerrado_at   timestamptz,
+  resumen      jsonb
+);
+create unique index if not exists inv_conteos_abierto on public.inv_conteos (zona) where estado = 'abierto';
+create table if not exists public.inv_conteo_lineas (
+  conteo_id     bigint not null references public.inv_conteos(id) on delete cascade,
+  ingredient_id bigint not null references public.ingredients(id) on delete cascade,
+  estado        text not null check (estado in ('contado', 'no_encontrado')),
+  cerrados      numeric(12,3) check (cerrados >= 0),
+  suelto        numeric(12,3) check (suelto >= 0),
+  total         numeric(12,3) check (total >= 0),          -- en la unidad de compra del insumo
+  employee_id   bigint references public.employees(id) on delete set null,
+  at            timestamptz not null default now(),
+  primary key (conteo_id, ingredient_id)
+);
+alter table public.inv_conteos enable row level security;
+alter table public.inv_conteo_lineas enable row level security;
+do $$
+declare t text;
+begin
+  foreach t in array array['inv_conteos', 'inv_conteo_lineas'] loop
+    execute format('drop policy if exists "manage %1$s" on public.%1$I', t);
+    execute format('create policy "manage %1$s" on public.%1$I for select to authenticated using (public.can_manage())', t);
+  end loop;
+end $$;
+revoke all on public.inv_conteos, public.inv_conteo_lineas from anon;
+revoke insert, update, delete, truncate, references, trigger on public.inv_conteos, public.inv_conteo_lineas from authenticated;
+
+-- El orden de la ronda: por lugar y, dentro de cada uno, por nombre (sin lugar, al final)
+create or replace function public.inv_lugar_orden(p text) returns int
+language sql immutable set search_path = public as $$
+  select case p when 'nevera' then 1 when 'congelador' then 2 when 'despensa' then 3 when 'barra' then 4 when 'otro' then 5 else 6 end $$;
+
+-- ¿Se vendió algo con la caja abierta de ahora? (si se cuenta así, lo vendido se descuenta otra vez al cierre)
+create or replace function public.inv_conteo_ventas_hoy() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.pos_sessions s join public.pos_orders o on o.opened_at >= s.opened_at and o.status <> 'anulada'
+                 where s.status = 'abierta') $$;
+
+-- Lo que la tablet necesita para la ronda: los insumos de la zona con lo ya anotado (sin el stock del sistema: a ciegas)
+create or replace function public.inv_conteo_items(p_conteo bigint) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.name, 'paquete', i.buy_qty, 'unidad', i.buy_unit, 'lugar', i.lugar,
+           'estado', l.estado, 'cerrados', l.cerrados, 'suelto', l.suelto, 'total', l.total)
+         order by public.inv_lugar_orden(i.lugar), lower(i.name), i.id), '[]'::jsonb)
+  from public.inv_conteos c join public.ingredients i on i.zone = c.zona and not i.is_prep
+  left join public.inv_conteo_lineas l on l.conteo_id = c.id and l.ingredient_id = i.id
+  where c.id = p_conteo $$;
+
+-- El resumen de un conteo: contados, en 0, no encontrados, sin anotar y las diferencias grandes con el sistema (solo de
+-- los insumos que ya se llevaban: los demás son su primer conteo). Grande: al menos 10 % y Ref 1 de diferencia.
+create or replace function public.inv_conteo_resumen(p_conteo bigint) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with c as (select * from public.inv_conteos where id = p_conteo),
+  it as (select i.*, l.estado, l.total from c join public.ingredients i on i.zone = c.zona and not i.is_prep
+         left join public.inv_conteo_lineas l on l.conteo_id = c.id and l.ingredient_id = i.id),
+  dif as (select it.id, it.name, it.buy_unit, it.stock_qty as sistema, it.total as contado, it.total - it.stock_qty as d,
+                 round(abs(it.total - it.stock_qty) * it.buy_price / nullif(it.buy_qty, 0), 2) as valor
+          from it where it.estado = 'contado' and it.inv_active)
+  select jsonb_build_object('id', c.id, 'zona', c.zona, 'estado', c.estado,
+    'total', (select count(*) from it),
+    'contados', (select count(*) from it where estado = 'contado'),
+    'en_cero', (select count(*) from it where estado = 'contado' and total = 0),
+    'no_encontrados', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nombre', name, 'lugar', lugar)
+                         order by public.inv_lugar_orden(lugar), lower(name)), '[]'::jsonb) from it where estado = 'no_encontrado'),
+    'sin_anotar', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nombre', name, 'lugar', lugar)
+                     order by public.inv_lugar_orden(lugar), lower(name)), '[]'::jsonb) from it where estado is null),
+    'primer_conteo', (select count(*) from it where estado = 'contado' and not inv_active),
+    'diferencias', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nombre', name, 'unidad', buy_unit, 'sistema', sistema,
+                       'contado', contado, 'diferencia', d, 'valor', valor) order by valor desc, lower(name)), '[]'::jsonb)
+                    from (select * from dif where abs(d) >= 0.1 * greatest(abs(sistema), abs(contado)) and coalesce(valor, 0) >= 1
+                          order by valor desc limit 12) z),
+    'minutos', greatest(0, round(extract(epoch from (coalesce(c.cerrado_at, now()) - c.empezado_at)) / 60)::int),
+    'empezado_at', c.empezado_at, 'por', coalesce(public.pos_emp_name(c.empezado_por), ''))
+  from c $$;
+
+-- Al abrir «Conteo de inventario»: las dos zonas, cuántos insumos tienen, cuántos ya se llevan, el último conteo guardado
+-- y el que está abierto (si hay)
+create or replace function public.pos_conteo_inicio(p_emp bigint, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  return jsonb_build_object('ventas_hoy', public.inv_conteo_ventas_hoy(),
+    'zonas', (select jsonb_agg(jsonb_build_object('zona', z.zona,
+        'total', (select count(*) from public.ingredients i where i.zone = z.zona and not i.is_prep),
+        'activos', (select count(*) from public.ingredients i where i.zone = z.zona and not i.is_prep and i.inv_active),
+        'ultimo', (select max(m.created_at) from public.inventory_movements m join public.ingredients i on i.id = m.ingredient_id
+                   where m.kind = 'conteo' and i.zone = z.zona),
+        'abierto', (select jsonb_build_object('id', c.id, 'empezado_at', c.empezado_at, 'por', coalesce(public.pos_emp_name(c.empezado_por), ''),
+                       'anotados', (select count(*) from public.inv_conteo_lineas l where l.conteo_id = c.id))
+                    from public.inv_conteos c where c.zona = z.zona and c.estado = 'abierto')) order by z.o)
+      from (values ('cocina', 1), ('afuera', 2)) z(zona, o)));
+end $$;
+
+-- Empezar (o seguir) el conteo de una zona: devuelve su id y la ronda
+create or replace function public.pos_conteo_abrir(p_emp bigint, p_pin text, p_zona text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cid bigint;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if p_zona is null or p_zona not in ('cocina', 'afuera') then raise exception 'Zona no válida: elige Cocina o Afuera'; end if;
+  perform pg_advisory_xact_lock(hashtext('inv_conteo'), hashtext(p_zona));
+  select id into cid from public.inv_conteos where zona = p_zona and estado = 'abierto';
+  if cid is null then
+    insert into public.inv_conteos (zona, empezado_por) values (p_zona, p_emp) returning id into cid;
+    insert into public.pos_log (employee_id, action, detail) values (p_emp, 'conteo_empezado', jsonb_build_object('conteo', cid, 'zona', p_zona));
+  end if;
+  return jsonb_build_object('id', cid, 'zona', p_zona, 'ventas_hoy', public.inv_conteo_ventas_hoy(), 'items', public.inv_conteo_items(cid));
+end $$;
+
+-- Anotar un insumo: p_estado «contado» (paquetes cerrados y lo suelto; «No hay» manda 0 y 0) o «no_encontrado». p_lugar
+-- (opcional) le cambia el lugar al insumo para la próxima ronda. Devuelve el total y cuántos van.
+create or replace function public.pos_conteo_anotar(p_emp bigint, p_pin text, p_conteo bigint, p_ing bigint, p_estado text,
+  p_cerrados numeric default null, p_suelto numeric default null, p_lugar text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c public.inv_conteos; i public.ingredients; tot numeric;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  select * into c from public.inv_conteos where id = p_conteo for update;
+  if c.id is null then raise exception 'Ese conteo no existe'; end if;
+  if c.estado <> 'abierto' then raise exception 'Ese conteo ya se %: empieza uno nuevo', case c.estado when 'guardado' then 'guardó' else 'descartó' end; end if;
+  select * into i from public.ingredients where id = p_ing;
+  if i.id is null or i.is_prep or i.zone <> c.zona then raise exception 'Ese insumo no es de este conteo'; end if;
+  if p_lugar is not null and p_lugar <> '' then
+    if p_lugar not in ('nevera', 'congelador', 'despensa', 'barra', 'otro') then raise exception 'Lugar no válido: %', p_lugar; end if;
+    update public.ingredients set lugar = p_lugar where id = i.id and lugar is distinct from p_lugar;
+  end if;
+  if p_estado = 'no_encontrado' then
+    insert into public.inv_conteo_lineas (conteo_id, ingredient_id, estado, employee_id)
+    values (c.id, i.id, 'no_encontrado', p_emp)
+    on conflict (conteo_id, ingredient_id) do update set estado = 'no_encontrado', cerrados = null, suelto = null, total = null,
+      employee_id = excluded.employee_id, at = now();
+  elsif p_estado = 'contado' then
+    if p_cerrados is null and p_suelto is null then raise exception 'Escribe cuánto hay (o toca «No hay»)'; end if;
+    if coalesce(p_cerrados, 0) < 0 or coalesce(p_suelto, 0) < 0 or not public.pos_num_ok(coalesce(p_cerrados, 0), 100000)
+       or not public.pos_num_ok(coalesce(p_suelto, 0), 1e7) then raise exception 'Cantidad no válida'; end if;
+    if p_cerrados is not null and p_cerrados <> trunc(p_cerrados) then raise exception 'Los paquetes cerrados van enteros (lo abierto va en «Abierto o suelto»)'; end if;
+    tot := round(coalesce(p_cerrados, 0) * i.buy_qty + coalesce(p_suelto, 0), 3);
+    if not public.pos_num_ok(tot, 1e7) then raise exception 'Cantidad no válida'; end if;
+    insert into public.inv_conteo_lineas (conteo_id, ingredient_id, estado, cerrados, suelto, total, employee_id)
+    values (c.id, i.id, 'contado', p_cerrados, p_suelto, tot, p_emp)
+    on conflict (conteo_id, ingredient_id) do update set estado = 'contado', cerrados = excluded.cerrados, suelto = excluded.suelto,
+      total = excluded.total, employee_id = excluded.employee_id, at = now();
+  else
+    raise exception 'Estado no válido: %', p_estado;
+  end if;
+  return jsonb_build_object('id', i.id, 'estado', p_estado, 'total', tot, 'unidad', i.buy_unit,
+    'anotados', (select count(*) from public.inv_conteo_lineas where conteo_id = c.id));
+end $$;
+
+create or replace function public.pos_conteo_resumen(p_emp bigint, p_pin text, p_conteo bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if not exists (select 1 from public.inv_conteos where id = p_conteo) then raise exception 'Ese conteo no existe'; end if;
+  return public.inv_conteo_resumen(p_conteo);
+end $$;
+
+-- Guardar: el stock de cada insumo contado pasa a ser lo contado (movimiento «conteo», el mismo de siempre). Los «no lo
+-- encuentro» y los que no se anotaron quedan como estaban.
+create or replace function public.pos_conteo_guardar(p_emp bigint, p_pin text, p_conteo bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c public.inv_conteos; l record; n int := 0; res jsonb;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  select * into c from public.inv_conteos where id = p_conteo for update;
+  if c.id is null then raise exception 'Ese conteo no existe'; end if;
+  if c.estado <> 'abierto' then raise exception 'Ese conteo ya se %', case c.estado when 'guardado' then 'guardó' else 'descartó' end; end if;
+  if not exists (select 1 from public.inv_conteo_lineas where conteo_id = c.id and estado = 'contado') then
+    raise exception 'Todavía no contaste ningún insumo';
+  end if;
+  res := public.inv_conteo_resumen(c.id);   -- antes de mover el stock: las diferencias son contra lo que había
+  for l in select cl.ingredient_id, cl.total from public.inv_conteo_lineas cl join public.ingredients i on i.id = cl.ingredient_id
+           where cl.conteo_id = c.id and cl.estado = 'contado' and not i.is_prep order by cl.ingredient_id loop
+    perform public.inv_move(l.ingredient_id::text, 'conteo', l.total, null, 'Conteo guiado (' || c.zona || ')', p_emp, 'conteo:' || c.id);
+    n := n + 1;
+  end loop;
+  update public.inv_conteos set estado = 'guardado', cerrado_por = p_emp, cerrado_at = now(),
+    resumen = res || jsonb_build_object('guardados', n) where id = c.id;
+  insert into public.pos_log (employee_id, action, detail)
+  values (p_emp, 'conteo', jsonb_build_object('conteo', c.id, 'zona', c.zona, 'insumos', n,
+          'no_encontrados', jsonb_array_length(res -> 'no_encontrados'), 'sin_anotar', jsonb_array_length(res -> 'sin_anotar')));
+  return res || jsonb_build_object('guardados', n, 'estado', 'guardado');
+end $$;
+
+-- Descartar el conteo abierto (no toca el stock): para empezar de cero
+create or replace function public.pos_conteo_descartar(p_emp bigint, p_pin text, p_conteo bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare c public.inv_conteos;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  select * into c from public.inv_conteos where id = p_conteo for update;
+  if c.id is null or c.estado <> 'abierto' then raise exception 'Ese conteo ya no está abierto'; end if;
+  update public.inv_conteos set estado = 'descartado', cerrado_por = p_emp, cerrado_at = now() where id = c.id;
+  insert into public.pos_log (employee_id, action, detail)
+  values (p_emp, 'conteo_descartado', jsonb_build_object('conteo', c.id, 'zona', c.zona,
+          'anotados', (select count(*) from public.inv_conteo_lineas where conteo_id = c.id)));
+end $$;
+
+revoke execute on function public.inv_lugar_orden(text), public.inv_conteo_ventas_hoy(), public.inv_conteo_items(bigint),
+  public.inv_conteo_resumen(bigint) from anon, public, authenticated;
+revoke execute on function public.pos_conteo_inicio(bigint, text), public.pos_conteo_abrir(bigint, text, text),
+  public.pos_conteo_anotar(bigint, text, bigint, bigint, text, numeric, numeric, text), public.pos_conteo_resumen(bigint, text, bigint),
+  public.pos_conteo_guardar(bigint, text, bigint), public.pos_conteo_descartar(bigint, text, bigint) from anon, public;
+grant execute on function public.pos_conteo_inicio(bigint, text), public.pos_conteo_abrir(bigint, text, text),
+  public.pos_conteo_anotar(bigint, text, bigint, bigint, text, numeric, numeric, text), public.pos_conteo_resumen(bigint, text, bigint),
+  public.pos_conteo_guardar(bigint, text, bigint), public.pos_conteo_descartar(bigint, text, bigint) to authenticated;

@@ -598,15 +598,6 @@ function guardarSabores(out) {
     agotadosLista(); drawList(); drawMenu();
   }).catch(function (e) { bs.forEach(function (b) { b.disabled = false; }); fail(e); });
 }
-function openCount() {
-  q(sb.rpc("pos_inventory")).then(function (rows) {
-    invRows = rows || []; listMode = "inventario"; $("listTitle").textContent = "Conteo de inventario"; $("listBuscar").classList.remove("hidden");
-    $("listHelp").textContent = invRows.length ? "Escribe lo que hay de verdad, en la unidad de compra. Deja en blanco lo que no contaste." : "Todavía no hay insumos cargados. Se cargan en Gestión → Insumos.";
-    $("listSearch").value = ""; drawList();
-    $("listFoot").innerHTML = invRows.length ? '<button type="button" class="primary big" id="saveCount" style="width:100%">Guardar conteo</button>' : "";
-    $("listDlg").showModal();
-  }).catch(fail);
-}
 var OUTS = [];
 function openPurchase() {
   q(sb.rpc("pos_outside")).then(function (rows) {
@@ -710,10 +701,6 @@ $("listFoot").addEventListener("click", function (e) {
     }).catch(fail).then(function () { sp.disabled = false; });
     return;
   }
-  if (e.target.id !== "saveCount") return;
-  var counts = invRows.filter(function (r) { return r._c != null && String(r._c).trim() !== ""; }).map(function (r) { return { id: r.id, qty: num(r._c) }; });
-  if (!counts.length) return toast("No escribiste ninguna cantidad", true);
-  rpc("pos_count", { p_counts: counts }).then(function (n) { toast("Conteo guardado (" + n + " insumos)"); $("listDlg").close(); }).catch(fail);
 });
 $("listClose").addEventListener("click", function () { $("listDlg").close(); });
 

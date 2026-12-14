@@ -13,6 +13,29 @@
   function tkey(t){ var d=String(t||'').replace(/\D/g,''); return d.length>=10?d.slice(-10):''; }
   function card(c){ var k=tkey(c.phone); return {id:c.id,name:c.name,tel:k?'0'+k.slice(0,3)+' ••• '+k.slice(-4):null,doc:c.doc_id?c.doc_id.charAt(0)+'-•••'+c.doc_id.slice(-3):null,
     correo:!!c.email,acepta:!!c.acepta,visitas:c.visitas||0,gastado:c.gastado||0,ultima:c.ultima||null,suele:c.suele||[],sellos:c.sellos||0,canjes:c.canjes||0}; }
+  // Conteo guiado: insumos de prueba (los de cocina, por lugar y nombre; dos ya se llevaban) y el estado de los conteos
+  S.insumos=[{id:11,nombre:'Aceite de sésamo',paquete:400,unidad:'ml',zona:'cocina',lugar:'nevera',stock:0,activo:false},
+    {id:12,nombre:'Queso crema',paquete:1,unidad:'kg',zona:'cocina',lugar:'nevera',stock:3,activo:true,precio:8},
+    {id:13,nombre:'Mozarrela',paquete:1,unidad:'kg',zona:'cocina',lugar:'congelador',stock:2,activo:true,precio:9},
+    {id:14,nombre:'Wakame',paquete:1,unidad:'kg',zona:'cocina',lugar:'despensa',stock:0,activo:false},
+    {id:15,nombre:'Palillo de banderilla',paquete:100,unidad:'unidad',zona:'cocina',lugar:null,stock:0,activo:false},
+    {id:16,nombre:'Huevos',paquete:1,unidad:'unidad',zona:'cocina',lugar:null,stock:0,activo:false},
+    {id:21,nombre:'Vaso 16 oz',paquete:50,unidad:'unidad',zona:'afuera',lugar:'barra',stock:120,activo:true,precio:5},
+    {id:22,nombre:'Envase bambú gr',paquete:25,unidad:'unidad',zona:'afuera',lugar:null,stock:0,activo:false}];
+  function cnt(){ return S.conteo||(S.conteo={n:0,lista:[],ultimo:{}}); }
+  function cntAb(z){ return cnt().lista.find(function(c){return c.zona===z&&c.estado==='abierto'}); }
+  function cntOrd(l){ return {nevera:1,congelador:2,despensa:3,barra:4,otro:5}[l]||6; }
+  function cntIns(z){ return S.insumos.filter(function(i){return i.zona===z}).sort(function(x,y){ return cntOrd(x.lugar)-cntOrd(y.lugar)||x.nombre.localeCompare(y.nombre,'es'); }); }
+  function cntItems(c){ return cntIns(c.zona).map(function(i){ var l=c.lineas[i.id]||{};
+    return {id:i.id,nombre:i.nombre,paquete:i.paquete,unidad:i.unidad,lugar:i.lugar,estado:l.estado||null,cerrados:l.cerrados==null?null:l.cerrados,suelto:l.suelto==null?null:l.suelto,total:l.total==null?null:l.total}; }); }
+  function cntRes(c){ var its=cntIns(c.zona), L=function(i){return c.lineas[i.id]||{}}, mini=function(i){return {id:i.id,nombre:i.nombre,lugar:i.lugar}};
+    var dif=its.filter(function(i){var l=L(i); return l.estado==='contado'&&i.activo&&Math.abs(l.total-i.stock)>=0.1*Math.max(i.stock,l.total)&&Math.abs(l.total-i.stock)*(i.precio||0)/i.paquete>=1;})
+      .map(function(i){var l=L(i); return {id:i.id,nombre:i.nombre,unidad:i.unidad,sistema:i.stock,contado:l.total,diferencia:l.total-i.stock,valor:Math.round(Math.abs(l.total-i.stock)*(i.precio||0)/i.paquete*100)/100};})
+      .sort(function(x,y){return y.valor-x.valor;});
+    return {id:c.id,zona:c.zona,estado:c.estado,total:its.length,contados:its.filter(function(i){return L(i).estado==='contado'}).length,
+      en_cero:its.filter(function(i){return L(i).estado==='contado'&&L(i).total===0}).length,
+      no_encontrados:its.filter(function(i){return L(i).estado==='no_encontrado'}).map(mini),sin_anotar:its.filter(function(i){return !L(i).estado}).map(mini),
+      primer_conteo:its.filter(function(i){return L(i).estado==='contado'&&!i.activo}).length,diferencias:dif,minutos:3,empezado_at:c.at,por:'Cajera'}; }
   function auth(a){ var e=S.staff.find(function(x){return x.id===a.p_emp}); if(!e||e.pin!==a.p_pin) throw {message:'PIN incorrecto. Vuelve a entrar.'}; return e; }
   function splitTot(o){ if(!o.split||o.split.n<2) return []; var t=tot(o), units=[]; S.items.filter(function(i){return i.order_id===o.id&&i.status!=='anulado'}).forEach(function(i){ var u=o.split.units[i.id]||[]; for(var k=0;k<Math.ceil(i.qty);k++) units.push({p:u[k]||0,price:i.unit_price*Math.min(1,i.qty-k)}); });
     var free=units.some(function(u){return !u.p}), last=0; units.forEach(function(u){ if(u.p>last) last=u.p; }); var list=[]; for(var p=1;p<=o.split.n;p++) list.push(p); if(free) list.push(0); var acc=0;
@@ -133,6 +156,36 @@
       (S.sabores=S.sabores||[]).push({dish:d.id,out:(a.p_out||[]).slice()}); return {available:!ninguno,options_out:d.options_out}; },
     pos_inventory:function(){ return [{id:1,name:'Fideos',unit:'kg',stock:10,min:3},{id:2,name:'Cerdo',unit:'kg',stock:1,min:2}]; },
     pos_count:function(a){ auth(a); window.__count=a.p_counts; return a.p_counts.length; },
+    // Conteo guiado (Inventario parte 2, 14/12): un conteo abierto por zona; la ronda va por lugar y nombre, a ciegas (sin el stock)
+    pos_conteo_inicio:function(a){ auth(a); var C=cnt();
+      return {ventas_hoy:!!S.ventasHoy, zonas:['cocina','afuera'].map(function(z){ var its=cntIns(z), ab=cntAb(z);
+        return {zona:z,total:its.length,activos:its.filter(function(i){return i.activo}).length,ultimo:C.ultimo[z]||null,
+          abierto:ab?{id:ab.id,empezado_at:ab.at,por:'Cajera',anotados:Object.keys(ab.lineas).length}:null}; })}; },
+    pos_conteo_abrir:function(a){ var e=auth(a), C=cnt(); if(['cocina','afuera'].indexOf(a.p_zona)<0) throw {message:'Zona no válida: elige Cocina o Afuera'};
+      var ab=cntAb(a.p_zona); if(!ab){ ab={id:++C.n,zona:a.p_zona,estado:'abierto',at:new Date().toISOString(),por:e.id,lineas:{}}; C.lista.push(ab); }
+      return {id:ab.id,zona:ab.zona,ventas_hoy:!!S.ventasHoy,items:cntItems(ab)}; },
+    pos_conteo_anotar:function(a){ var e=auth(a), c=cnt().lista.find(function(x){return x.id===a.p_conteo}), i=S.insumos.find(function(x){return x.id===a.p_ing});
+      if(!c) throw {message:'Ese conteo no existe'}; if(c.estado!=='abierto') throw {message:'Ese conteo ya se '+(c.estado==='guardado'?'guardó':'descartó')+': empieza uno nuevo'};
+      if(!i||i.zona!==c.zona) throw {message:'Ese insumo no es de este conteo'};
+      if(a.p_lugar){ if(['nevera','congelador','despensa','barra','otro'].indexOf(a.p_lugar)<0) throw {message:'Lugar no válido: '+a.p_lugar}; i.lugar=a.p_lugar; }
+      var tot=null;
+      if(a.p_estado==='contado'){ if(a.p_cerrados==null&&a.p_suelto==null) throw {message:'Escribe cuánto hay (o toca «No hay»)'};
+        if((a.p_cerrados||0)<0||(a.p_suelto||0)<0) throw {message:'Cantidad no válida'};
+        if(a.p_cerrados!=null&&a.p_cerrados!==Math.trunc(a.p_cerrados)) throw {message:'Los paquetes cerrados van enteros (lo abierto va en «Abierto o suelto»)'};
+        tot=Math.round(((a.p_cerrados||0)*i.paquete+(a.p_suelto||0))*1000)/1000;
+        c.lineas[i.id]={estado:'contado',cerrados:a.p_cerrados,suelto:a.p_suelto,total:tot,emp:e.id};
+      } else if(a.p_estado==='no_encontrado'){ c.lineas[i.id]={estado:'no_encontrado',cerrados:null,suelto:null,total:null,emp:e.id}; }
+      else throw {message:'Estado no válido: '+a.p_estado};
+      window.__anotados=(window.__anotados||[]).concat([{ing:i.id,estado:a.p_estado,cerrados:a.p_cerrados,suelto:a.p_suelto,lugar:a.p_lugar||null,total:tot}]);
+      return {id:i.id,estado:a.p_estado,total:tot,unidad:i.unidad,anotados:Object.keys(c.lineas).length}; },
+    pos_conteo_resumen:function(a){ auth(a); var c=cnt().lista.find(function(x){return x.id===a.p_conteo}); if(!c) throw {message:'Ese conteo no existe'}; return cntRes(c); },
+    pos_conteo_guardar:function(a){ var e=auth(a), C=cnt(), c=C.lista.find(function(x){return x.id===a.p_conteo});
+      if(!c) throw {message:'Ese conteo no existe'}; if(c.estado!=='abierto') throw {message:'Ese conteo ya se '+(c.estado==='guardado'?'guardó':'descartó')};
+      var res=cntRes(c), n=0; if(!res.contados) throw {message:'Todavía no contaste ningún insumo'};
+      Object.keys(c.lineas).forEach(function(k){ var l=c.lineas[k], i=S.insumos.find(function(x){return String(x.id)===k}); if(l.estado==='contado'){ i.stock=l.total; i.activo=true; n++; } });
+      c.estado='guardado'; C.ultimo[c.zona]=new Date().toISOString(); window.__conteoGuardado={id:c.id,por:e.id,n:n};
+      return Object.assign(res,{guardados:n,estado:'guardado'}); },
+    pos_conteo_descartar:function(a){ auth(a); var c=cnt().lista.find(function(x){return x.id===a.p_conteo}); if(!c||c.estado!=='abierto') throw {message:'Ese conteo ya no está abierto'}; c.estado='descartado'; },
     pos_move:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.table_id=a.p_table; },
     // Feria (Edgar, 14/12): el número del 1 al 30 para ubicar al cliente; no se repite entre pedidos abiertos
     pos_feria_num:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}), t=o&&tables.find(function(x){return x.id===o.table_id}), n=a.p_num;
