@@ -1229,10 +1229,13 @@ function drpListaAbre(orderId) {
     // Tokio, Feria, para llevar y delivery comparten la lista (ramen, postres y bebidas); Edo tiene la suya (Edgar, 9/12)
     var zonas = l.zonas || (l.zona ? [l.zona] : ["tokio", "feria", "edo"]), items = l.items || [];
     var titulo = { tokio: "Ramen", feria: "Postres y bebidas", edo: "Edo" };
+    // (las líneas de la columna: con más potenciadores o avisos, menos platos sueltos, para que todo entre)
+    var lineas = (l.extras || []).length + (l.bento ? 1 : 0) + (h ? 2 : 0) + (l.no_cuenta ? 2 : 0);
+    var maxP = Math.max(4, Math.min(DRP_BOTIN_PLATOS, 12 - lineas));
     var det = (l.detalle || []).slice(), resto = null;
-    if (det.length > DRP_BOTIN_PLATOS) {
+    if (det.length > maxP) {
       det.sort(function (a, b) { return (Number(b.puntos) || 0) - (Number(a.puntos) || 0); });
-      var quedan = det.splice(DRP_BOTIN_PLATOS - 1);
+      var quedan = det.splice(maxP - 1);
       resto = { n: quedan.length, puntos: Math.round(quedan.reduce(function (s, x) { return s + (Number(x.puntos) || 0); }, 0) * 10) / 10 };
     }
     var platos = det.map(function (x) {

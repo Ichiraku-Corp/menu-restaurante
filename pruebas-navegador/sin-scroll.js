@@ -47,7 +47,9 @@ const MEDIR = `(function () {
   if (se.scrollWidth > vw + 1) out.push("la página mide " + se.scrollWidth + " px de ancho (la pantalla, " + vw + ")");
   var raices = dl.length ? dl : [document.body];
   raices.forEach(function (d) {
-    if (d.tagName === "DIALOG") { var r = d.getBoundingClientRect(); if (r.top < -1 || r.bottom > vh + 1) out.push(nom(d) + " se sale de la pantalla (" + Math.round(r.top) + " a " + Math.round(r.bottom) + ")"); }
+    if (d.tagName === "DIALOG") { var r = d.getBoundingClientRect(); if (r.top < -1 || r.bottom > vh + 1) out.push(nom(d) + " se sale de la pantalla (" + Math.round(r.top) + " a " + Math.round(r.bottom) + ")");
+      // (una ventana que no deja bajar pero corta lo que no entra)
+      if (d.scrollHeight > d.clientHeight + 1) out.push(nom(d) + " se corta: " + d.scrollHeight + " px en " + d.clientHeight); }
     [d].concat(Array.prototype.slice.call(d.querySelectorAll("*"))).forEach(function (el) {
       if (!visible(el)) return;
       var cs = getComputedStyle(el);
@@ -125,11 +127,11 @@ const MEDIR = `(function () {
           "Okonomiyaki", "Onigiri", "Taiyaki", "Neko cola", "Ramune"][i], n: 1 + (i % 3), puntos: 14 - i });
         l.extras = [{ efecto: "drp_suerte", nombre: "Gato de la suerte", pct: 7 }, { efecto: "bt_jarra", nombre: "Jarra de la abundancia", puntos: 3 },
           { efecto: "bt_mult", nombre: "Abanico dorado", mult: 1.5 }, { efecto: "bt_d20", nombre: "Dado de 20", texto: "×2 si sale 20" },
-          { efecto: "bt_gato_negro", nombre: "Gato negro michelin", pct: -10 }, { efecto: "bt_seguro", nombre: "Trébol dorado", seguro: true }];
+          { efecto: "bt_gato_negro", nombre: "Gato negro michelin", pct: -10, texto: "−10 %" }, { efecto: "bt_seguro", nombre: "Trébol dorado", seguro: true }];
         return l; }; });
       await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await mide("Botín de la mesa · 14 platos y 6 potenciadores");
       const resto = await p.evaluate(() => ({ filas: document.querySelectorAll("#drpDlg .dbt-platos li").length, ult: (document.querySelector("#drpDlg .dbt-resto") || {}).textContent || "" }));
-      ok(resto.filas === 8 && /^y 7 platos más\+/.test(resto.ult), "con 14 platos: 7 y «y 7 platos más» con sus puntos (" + JSON.stringify(resto) + ")");
+      ok(resto.filas === 6 && /^y 9 platos más\+/.test(resto.ult), "con 14 platos y 6 potenciadores: 5 y «y 9 platos más» con sus puntos (" + JSON.stringify(resto) + ")");
     }
     else ok(false, "en la comanda está «🎁 Botín»");
     await cerrarTodo(); await clic("#back"); await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(400);
