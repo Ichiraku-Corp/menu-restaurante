@@ -53,6 +53,8 @@ export interface InMsg {
   text?: string; replyId?: string; replyTitle?: string;
   location?: { latitude: number; longitude: number; name?: string; address?: string };
   imageId?: string; referral?: Json;
+  /** Foto, documento, video, audio o sticker: su id en Meta (para bajarlo), tipo y nombre del archivo */
+  media?: { tipo: string; id: string; mime?: string; nombre?: string };
 }
 export interface Status { id: string; status: string; error?: string }
 type Payload = Record<string, unknown>;
@@ -88,7 +90,14 @@ export function parseWebhook(body: Json): { messages: InMsg[]; statuses: Status[
           msg.replyId = r.id; msg.replyTitle = r.title;
         } else if (m.type === "button") { msg.replyId = m.button?.payload; msg.replyTitle = m.button?.text; msg.text = m.button?.text; }
         else if (m.type === "location") msg.location = m.location;
-        else if (m.type === "image") { msg.imageId = m.image?.id; msg.text = m.image?.caption ?? ""; }
+        else if (m.type === "image") {
+          msg.imageId = m.image?.id; msg.text = m.image?.caption ?? "";
+          msg.media = { tipo: "image", id: String(m.image?.id ?? ""), mime: m.image?.mime_type };
+        } else if (["document", "video", "audio", "sticker"].includes(m.type)) {
+          const x = m[m.type] ?? {};
+          msg.media = { tipo: m.type, id: String(x.id ?? ""), mime: x.mime_type, nombre: x.filename };
+          msg.text = x.caption ?? "";
+        }
         messages.push(msg);
       }
       for (const s of v.statuses ?? []) statuses.push({ id: String(s.id), status: String(s.status), error: estadoError(s.errors?.[0]) });
@@ -223,7 +232,7 @@ export function esFactura(texto?: string | null): boolean {
 
 export class Bot {
   constructor(private db: Db, private wa: Wa, private ctx: Json, private now = new Date(),
-              private opts: { alFactura?: (imageId: string) => Promise<void> } = {}) {}
+              private opts: { alFactura?: (imageId: string) => Promise<void>; alArchivo?: (msg: InMsg) => Promise<void> } = {}) {}
 
   private async call(fn: string, args: Record<string, unknown>) {
     const { data, error } = await this.db.rpc(fn, args);
@@ -256,14 +265,22 @@ export class Bot {
 
   async handle(msg: InMsg): Promise<void> {
     const r = await this.call("wa_ingest", { p_phone: msg.from, p_name: msg.name, p_wa_id: msg.id, p_type: msg.type,
-      p_body: msg.text || msg.replyTitle || (msg.location ? "📍 Ubicación" : msg.imageId ? "🖼️ Imagen" : `[${msg.type}]`),
-      p_payload: msg.replyId || msg.location || msg.imageId ? { reply_id: msg.replyId, location: msg.location, image_id: msg.imageId } : null,
+      p_body: msg.text || msg.replyTitle || (msg.location ? "📍 Ubicación" : msg.imageId ? "🖼️ Imagen" : msg.media ? etiquetaMedia(msg.media) : `[${msg.type}]`),
+      p_payload: msg.replyId || msg.location || msg.imageId || msg.media
+        ? { reply_id: msg.replyId, location: msg.location, image_id: msg.imageId, media: msg.media } : null,
       p_referral: msg.referral ?? null });
     if (r.duplicate) return;
     await this.wa.markRead(msg.id).catch(() => {});
     // La factura del dueño: se responde a Meta enseguida y la lectura sigue aparte (tarda unos segundos)
     if (r.dueno && msg.imageId && esFactura(msg.text) && this.opts.alFactura) {
       const tarea = this.opts.alFactura(msg.imageId).catch((e) => console.error("factura por WhatsApp", e));
+      const er = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+      if (er?.waitUntil) er.waitUntil(tarea); else await tarea;
+      return;
+    }
+    // Lo demás que manda el dueño (foto, documento, video, audio) se guarda para que Claude lo lea (Edgar, 14/12)
+    if (r.dueno && msg.media && this.opts.alArchivo) {
+      const tarea = this.opts.alArchivo(msg).catch((e) => console.error("archivo del dueño", e));
       const er = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
       if (er?.waitUntil) er.waitUntil(tarea); else await tarea;
       return;
@@ -496,7 +513,7 @@ export class Bot {
 }
 
 // ---------------------------------------------------------------- Cola de avisos (wa_outbox)
-export async function flushOutbox(db: Db, wa: Wa): Promise<{ sent: number; failed: number }> {
+export async function flushOutbox(db: Db, wa: Wa, opts: { firmar?: (ruta: string) => Promise<string | null> } = {}): Promise<{ sent: number; failed: number }> {
   const { data, error } = await db.rpc("wa_outbox_next", { p_limit: 20 });
   if (error) throw new Error(error.message);
   let sent = 0, failed = 0, salud: string | undefined;
@@ -506,10 +523,24 @@ export async function flushOutbox(db: Db, wa: Wa): Promise<{ sent: number; faile
       const params = (m.params ?? []) as string[];
       r = await wa.send(m.phone, { type: "template", template: { name: m.template, language: { code: "es" },
         components: params.length ? [{ type: "body", parameters: params.map((p) => ({ type: "text", text: String(p) })) }] : [] } });
-    } else if (m.in_window) {
-      r = await wa.send(m.phone, text(m.body));
-    } else {
+    } else if (!m.in_window) {
       r = { error: "Pasaron más de 24 h desde el último mensaje del cliente: hace falta una plantilla aprobada" };
+    } else if (m.kind === "encuesta") {
+      // Encuesta para el dueño: botones o lista, ya armados por la base (wa_dueno_encuesta)
+      r = m.payload?.interactive ? await wa.send(m.phone, { type: "interactive", interactive: m.payload.interactive }) : { error: "La encuesta llegó sin opciones" };
+    } else if (m.kind === "media") {
+      // Imagen, video o documento del depósito privado: Meta lo baja con un enlace firmado por una hora
+      const p = m.payload ?? {}, link = opts.firmar ? await opts.firmar(String(p.ruta ?? "")).catch(() => null) : null;
+      if (!link) r = { error: `No se pudo preparar el archivo para enviarlo (${p.ruta ?? "sin ruta"})` };
+      else {
+        const tipo = p.tipo === "imagen" ? "image" : p.tipo === "video" ? "video" : "document";
+        const obj: Json = { link };
+        if (p.texto) obj.caption = String(p.texto).slice(0, 1024);
+        if (tipo === "document" && p.nombre) obj.filename = String(p.nombre);
+        r = await wa.send(m.phone, { type: tipo, [tipo]: obj });
+      }
+    } else {
+      r = await wa.send(m.phone, text(m.body));
     }
     // Meta no dijo por qué (131000 y parecidos): se le pregunta cómo está el número, una vez por vuelta (Edgar, 14/12)
     if (r.error && FALLA_SIN_CAUSA.test(r.error) && wa.salud) r.error += " · " + (salud ??= await wa.salud().catch((e) => "salud: " + String(e?.message ?? e)));
@@ -645,12 +676,54 @@ export async function facturaDelDueno(env: Record<string, string>, db: DbConFoto
     ". Revísala y confírmala en Gestión › Cocina › Inventario › Compras con factura; nada cambia hasta que la confirmes." + (j.dudas ? "\nLa IA dice: " + j.dudas : ""));
 }
 
+// ---------------------------------------------------------------- Archivos que manda el dueño
+const MEDIA_MAX = 25 * 1024 * 1024;   // como el depósito «whatsapp-dueno» (un video de WhatsApp llega hasta 16 MB)
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/3gpp": "3gp",
+  "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/aac": "aac", "audio/mp4": "m4a", "audio/amr": "amr", "application/pdf": "pdf", "text/plain": "txt",
+  "text/csv": "csv", "application/msword": "doc", "application/vnd.ms-excel": "xls", "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx" };
+export function extension(mime: string, nombre?: string): string {
+  const n = /\.([A-Za-z0-9]{1,8})$/.exec(nombre ?? "")?.[1];
+  return n ? n.toLowerCase() : EXT[String(mime).split(";")[0].trim().toLowerCase()] ?? "bin";
+}
+function etiquetaMedia(m: { tipo: string; nombre?: string }): string {
+  return m.tipo === "document" ? "📄 " + (m.nombre || "Documento") : m.tipo === "video" ? "🎬 Video" : m.tipo === "audio" ? "🎤 Audio" : m.tipo === "sticker" ? "Sticker" : "🖼️ Imagen";
+}
+type DbArchivos = Db & { storage: { from(b: string): {
+  upload(path: string, body: Uint8Array, o: { contentType: string; upsert: boolean }): PromiseLike<{ error: { message: string } | null }>;
+  createSignedUrl?(path: string, seconds: number): PromiseLike<{ data: { signedUrl: string } | null; error: { message: string } | null }>;
+} } };
+/** Baja de Meta lo que mandó el dueño y lo guarda en el depósito privado «whatsapp-dueno» (entrada/AAAA-MM/…); anota la ruta en su mensaje. */
+export async function guardarArchivoDueno(env: Record<string, string>, db: DbArchivos, msg: InMsg, f: typeof fetch = fetch, ahora = new Date()): Promise<string | null> {
+  const m = msg.media;
+  if (!m?.id || !/^\d{3,40}$/.test(m.id)) return null;
+  const auth = { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` };
+  const meta = await f(`https://graph.facebook.com/${env.WHATSAPP_API_VERSION || "v23.0"}/${m.id}`, { headers: auth });
+  if (!meta.ok) { await meta.body?.cancel(); return null; }
+  const info = await meta.json().catch(() => ({}));
+  if (!info.url || Number(info.file_size ?? 0) > MEDIA_MAX) return null;
+  const r = await f(info.url, { headers: auth });
+  if (!r.ok) { await r.body?.cancel(); return null; }
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (!bytes.length || bytes.length > MEDIA_MAX) return null;
+  const mime = String(info.mime_type || m.mime || "application/octet-stream");
+  const mes = new Date(ahora.getTime() - 4 * 3600e3).toISOString().slice(0, 7);   // mes de Caracas
+  const ruta = `entrada/${mes}/${msg.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100)}.${extension(mime, m.nombre)}`;
+  const sub = await db.storage.from("whatsapp-dueno").upload(ruta, bytes, { contentType: mime.split(";")[0].trim(), upsert: true });
+  if (sub.error) { console.error("archivo del dueño", sub.error.message); return null; }
+  await db.rpc("wa_dueno_archivo", { p_wa_id: msg.id, p_ruta: ruta, p_mime: mime, p_nombre: m.nombre ?? "" });
+  return ruta;
+}
+
 // ---------------------------------------------------------------- Entrada HTTP
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-export async function handler(req: Request, env = Deno.env.toObject(), deps?: { db?: Db; wa?: Wa; now?: Date; staffOk?: boolean; fetch?: typeof fetch; alFactura?: (imageId: string) => Promise<void> }): Promise<Response> {
+export async function handler(req: Request, env = Deno.env.toObject(), deps?: { db?: Db; wa?: Wa; now?: Date; staffOk?: boolean; fetch?: typeof fetch;
+  alFactura?: (imageId: string) => Promise<void>; alArchivo?: (msg: InMsg) => Promise<void>; firmar?: (ruta: string) => Promise<string | null> }): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
 
@@ -665,6 +738,12 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps?: { 
   const db: Db = deps?.db ?? createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const wa = deps?.wa ?? metaClient(env);
   const raw = await req.text();
+  // Enlace firmado (una hora) para que Meta baje un archivo del depósito privado «whatsapp-dueno»
+  const almacen = (db as Partial<DbArchivos>).storage;
+  const firmar = deps?.firmar ?? (almacen ? async (ruta: string) => {
+    const s = await almacen.from("whatsapp-dueno").createSignedUrl?.(ruta, 3600);
+    return s?.data?.signedUrl ?? null;
+  } : undefined);
 
   // Mensajes de Meta (firmados)
   const sig = req.headers.get("x-hub-signature-256");
@@ -678,18 +757,19 @@ export async function handler(req: Request, env = Deno.env.toObject(), deps?: { 
       const { data: ctx, error } = await db.rpc("wa_context", {});
       if (error) console.error("wa_context", error.message);
       const bot = new Bot(db, wa, ctx ?? { bot_active: false }, deps?.now,
-        { alFactura: deps?.alFactura ?? ((id: string) => facturaDelDueno(env, db as DbConFotos, id, deps?.fetch ?? fetch).then(() => {})) });
+        { alFactura: deps?.alFactura ?? ((id: string) => facturaDelDueno(env, db as DbConFotos, id, deps?.fetch ?? fetch).then(() => {})),
+          alArchivo: deps?.alArchivo ?? ((m: InMsg) => guardarArchivoDueno(env, db as DbArchivos, m, deps?.fetch ?? fetch).then(() => {})) });
       // Siempre se responde 200 a Meta: si algo falla se registra, pero Meta no debe reintentar en bucle.
       for (const m of messages) await bot.handle(m).catch((e) => console.error("mensaje", m.id, e));
     }
-    await flushOutbox(db, wa).catch((e) => console.error("cola", e));
+    await flushOutbox(db, wa, { firmar }).catch((e) => console.error("cola", e));
     return new Response("ok", { status: 200 });
   }
 
   let body: Json = {};
   try { body = JSON.parse(raw || "{}"); } catch { return json({ error: "JSON no válido" }, 400); }
   // Enviar la cola: sin sesión (solo hace salir lo pendiente, ver arriba)
-  if (body.action === "flush") return json(await flushOutbox(db, wa));
+  if (body.action === "flush") return json(await flushOutbox(db, wa, { firmar }));
   // Perfil del WhatsApp: sin sesión (solo aplica lo que dice la base, ver arriba)
   if (body.action === "perfil") return json(await aplicarPerfil(db, env, deps?.fetch ?? fetch));
 

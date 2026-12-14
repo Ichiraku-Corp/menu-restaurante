@@ -3,7 +3,7 @@
 // Ejecutar:  PGHOST=localhost PGUSER=postgres PGPASSWORD=… deno test -A supabase/functions/tests/whatsapp_test.ts
 // Sin PGHOST solo corren las pruebas que no usan base de datos.
 import postgres from "npm:postgres@3.4.7";
-import { aplicarPerfil, Bot, type Db, esFactura, facturaDelDueno, flushOutbox, handler, hoursText, metaError, openDays, parseWebhook, resumenSalud, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
+import { aplicarPerfil, Bot, type Db, esFactura, extension, facturaDelDueno, flushOutbox, guardarArchivoDueno, handler, hoursText, metaError, openDays, parseWebhook, resumenSalud, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -176,6 +176,78 @@ Deno.test("si Meta falla sin decir por qué, la cola anota cómo está el númer
   eq(await flushOutbox(db, wa), { sent: 0, failed: 2 }, "las dos fallan");
   eq(hechos.map((h) => h.p_error), ["(#131000) Something went wrong · salud: LIMITED", "(#131000) Something went wrong · salud: LIMITED"], "el error lleva la salud del número");
   assert(preguntas <= 1, "a Meta se le pregunta una sola vez");
+});
+
+Deno.test("archivos del dueño: el webhook reconoce documento, video, audio y foto (14/12)", () => {
+  const body = { entry: [{ changes: [{ field: "messages", value: { contacts: [], messages: [
+    { from: "584120000000", id: "w1", type: "document", document: { id: "111", mime_type: "application/pdf", filename: "menu.pdf", caption: "el menú" } },
+    { from: "584120000000", id: "w2", type: "video", video: { id: "222", mime_type: "video/mp4" } },
+    { from: "584120000000", id: "w3", type: "audio", audio: { id: "333", mime_type: "audio/ogg; codecs=opus" } },
+    { from: "584120000000", id: "w4", type: "image", image: { id: "444", mime_type: "image/jpeg", caption: "mira" } },
+  ] } }] }] };
+  const { messages: m } = parseWebhook(body);
+  eq(m.map((x) => [x.media?.tipo, x.media?.id, x.media?.nombre ?? null, x.text ?? null]),
+    [["document", "111", "menu.pdf", "el menú"], ["video", "222", null, ""], ["audio", "333", null, ""], ["image", "444", null, "mira"]], "tipo, id, nombre y texto");
+  eq(m[3].imageId, "444", "la foto sigue con su imageId (facturas y pagos)");
+  eq([extension("application/pdf", "Menú final.PDF"), extension("audio/ogg; codecs=opus"), extension("video/mp4"), extension("x/raro")], ["pdf", "ogg", "mp4", "bin"], "extensiones");
+});
+
+Deno.test("archivos del dueño: lo que manda se guarda para Claude; la factura sigue su camino; lo de un cliente no se guarda", async () => {
+  const guardados: string[] = [], facturas: string[] = [];
+  const conDueno = (dueno: boolean): Db => ({ rpc: (fn: string) => Promise.resolve(fn === "wa_ingest"
+    ? { data: { conversation_id: 2, bot_paused: dueno, dueno }, error: null } : { data: null, error: null }) });
+  const wa = { markRead: () => Promise.resolve(), send: () => Promise.resolve({}) } as unknown as Wa;
+  const opts = { alFactura: (id: string) => { facturas.push(id); return Promise.resolve(); }, alArchivo: (m: { id: string }) => { guardados.push(m.id); return Promise.resolve(); } };
+  const doc = { id: "w1", from: "584120000000", name: "E", type: "document", text: "", media: { tipo: "document", id: "111", nombre: "menu.pdf" } };
+  await new Bot(conDueno(true), wa, { bot_active: true }, new Date(), opts).handle(doc);
+  await new Bot(conDueno(true), wa, { bot_active: true }, new Date(), opts).handle({ id: "w2", from: "584120000000", name: "E", type: "image", text: "factura de hoy", imageId: "444", media: { tipo: "image", id: "444" } });
+  await new Bot(conDueno(false), wa, { bot_active: false }, new Date(), opts).handle({ ...doc, id: "w3" });
+  eq(guardados, ["w1"], "el documento del dueño se guarda; el de un cliente no");
+  eq(facturas, ["444"], "la foto con «factura» se sigue leyendo como factura");
+});
+
+Deno.test("archivos del dueño: se bajan de Meta y quedan en «whatsapp-dueno»/entrada con su ruta anotada", async () => {
+  const env = { WHATSAPP_TOKEN: "t" };
+  const f = ((url: string | URL | Request) => {
+    const u = String(url);
+    if (u.endsWith("/111")) return Promise.resolve(new Response(JSON.stringify({ url: "https://lookaside.fbsbx.com/doc", mime_type: "application/pdf", file_size: 5 })));
+    if (u.endsWith("/999")) return Promise.resolve(new Response(JSON.stringify({ url: "https://lookaside.fbsbx.com/big", mime_type: "video/mp4", file_size: 40 * 1024 * 1024 })));
+    if (u === "https://lookaside.fbsbx.com/doc") return Promise.resolve(new Response(new Uint8Array([37, 80, 68, 70, 45])));
+    return Promise.resolve(new Response("no", { status: 404 }));
+  }) as typeof fetch;
+  const subidas: string[] = [], anotadas: unknown[] = [];
+  const db = { rpc: (fn: string, a?: Record<string, unknown>) => { if (fn === "wa_dueno_archivo") anotadas.push(a); return Promise.resolve({ data: null, error: null }); },
+    storage: { from: (b: string) => ({ upload: (p: string, _b: Uint8Array, o: { contentType: string }) => { subidas.push(`${b}:${p}:${o.contentType}`); return Promise.resolve({ error: null }); } }) } };
+  const msg = { id: "wamid.HBg=", from: "5841", name: "E", type: "document", media: { tipo: "document", id: "111", nombre: "menu.pdf" } };
+  const ruta = await guardarArchivoDueno(env, db, msg, f, new Date("2026-12-01T02:00:00Z"));   // en Caracas aún es 30/11
+  eq(ruta, "entrada/2026-11/wamidHBg.pdf", "ruta con el mes de Caracas y la extensión del nombre");
+  eq(subidas, ["whatsapp-dueno:entrada/2026-11/wamidHBg.pdf:application/pdf"], "se sube al depósito privado");
+  eq(anotadas, [{ p_wa_id: "wamid.HBg=", p_ruta: ruta, p_mime: "application/pdf", p_nombre: "menu.pdf" }], "y se anota en su mensaje");
+  eq(await guardarArchivoDueno(env, db, { ...msg, media: { tipo: "video", id: "999" } }, f), null, "un archivo de más de 25 MB no se baja");
+  eq(await guardarArchivoDueno(env, db, { ...msg, media: { tipo: "video", id: "../x" } }, f), null, "un id raro no se pide");
+});
+
+Deno.test("cola: la encuesta sale con sus botones y el archivo con un enlace firmado; sin enlace, falla con motivo (14/12)", async () => {
+  const filas = [
+    { id: 1, phone: "5841", in_window: true, kind: "encuesta", body: "¿Cuál?", payload: { interactive: { type: "button", body: { text: "¿Cuál?" }, action: { buttons: [] } } } },
+    { id: 2, phone: "5841", in_window: true, kind: "media", body: "La pantalla", payload: { tipo: "imagen", ruta: "salida/a.png", texto: "La pantalla" } },
+    { id: 3, phone: "5841", in_window: true, kind: "media", body: "[documento]", payload: { tipo: "documento", ruta: "salida/b.pdf", texto: "", nombre: "plan.pdf" } },
+    { id: 4, phone: "5841", in_window: false, kind: "encuesta", body: "x", payload: { interactive: { type: "button" } } },
+  ];
+  // deno-lint-ignore no-explicit-any
+  const hechos: any[] = [], enviados: unknown[] = [];
+  const db: Db = { rpc: (fn: string, a?: Record<string, unknown>) => Promise.resolve(fn === "wa_outbox_next" ? { data: filas, error: null } : (hechos.push(a), { data: null, error: null })) };
+  const wa: Wa = { send: (_to, p) => { enviados.push(p); return Promise.resolve({ id: "w" + enviados.length }); }, markRead: () => Promise.resolve() };
+  eq(await flushOutbox(db, wa, { firmar: (r) => Promise.resolve("https://x.supabase.co/sign/" + r) }), { sent: 3, failed: 1 }, "tres salen y la de fuera de las 24 h no");
+  eq(enviados, [
+    { type: "interactive", interactive: filas[0].payload.interactive },
+    { type: "image", image: { link: "https://x.supabase.co/sign/salida/a.png", caption: "La pantalla" } },
+    { type: "document", document: { link: "https://x.supabase.co/sign/salida/b.pdf", filename: "plan.pdf" } },
+  ], "lo que se le pide a Meta");
+  assert(/24 h/.test(hechos[3].p_error), "fuera de las 24 h queda el motivo");
+  hechos.length = 0; enviados.length = 0;
+  eq(await flushOutbox(db, wa), { sent: 1, failed: 3 }, "sin acceso a los archivos, los archivos fallan");
+  assert(/No se pudo preparar el archivo para enviarlo \(salida\/a\.png\)/.test(hechos[1].p_error), "con el motivo: " + hechos[1].p_error);
 });
 
 Deno.test("un fallo interno de la base no se le muestra al cliente; una regla del negocio sí", async () => {

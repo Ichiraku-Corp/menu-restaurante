@@ -142,6 +142,10 @@ create table if not exists public.wa_outbox (
   sent_at         timestamptz
 );
 create index if not exists wa_outbox_pending on public.wa_outbox (id) where status = 'pendiente';
+-- Encuestas con botones y archivos (imagen, video, documento) para el dueño (Edgar, 14/12): lo que se manda va en payload
+alter table public.wa_outbox add column if not exists payload jsonb not null default '{}'::jsonb;
+alter table public.wa_outbox drop constraint if exists wa_outbox_kind_check;
+alter table public.wa_outbox add constraint wa_outbox_kind_check check (kind in ('texto', 'plantilla', 'encuesta', 'media'));
 -- Un envío aparta sus mensajes por 2 minutos (claimed_at): si la caja, Meta y un aviso piden enviar la cola al mismo
 -- tiempo, ningún mensaje sale dos veces (Edgar, 6/12)
 alter table public.wa_outbox add column if not exists claimed_at timestamptz;
@@ -352,7 +356,7 @@ begin
     update public.wa_settings set owner_conv = cid, owner_code = '', owner_code_until = null where id = 1;
     update public.wa_conversations set bot_paused = true, step = '', unread = 0 where id = cid;
     perform public.wa_queue(cid, '✅ Listo: desde este WhatsApp hablas con Claude, el asistente del sistema de Ichiraku. ' ||
-      'Aquí te aviso y te respondo. Lo que cambie el sistema (publicar, borrar o dinero) lo confirmas en la app de Claude.', 'Claude');
+      'Aquí te aviso y te respondo, y me puedes contestar las encuestas con los botones. Lo que mueva dinero, las claves o borrar datos lo confirmas en la app de Claude.', 'Claude');
     perform public.wa_event(cid, 'dueno');
   end if;
   -- La conversación del dueño no pasa por el bot (y no cuenta como cliente sin leer)
@@ -541,7 +545,7 @@ language sql security definer set search_path = public as $$
                    limit greatest(1, least(coalesce(p_limit, 20), 50)) for update skip locked)
     returning o.*)
   select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'conversation_id', p.conversation_id, 'phone', c.phone, 'kind', p.kind,
-    'body', p.body, 'template', p.template, 'params', p.params, 'sent_by', p.sent_by,
+    'body', p.body, 'template', p.template, 'params', p.params, 'payload', p.payload, 'sent_by', p.sent_by,
     'in_window', coalesce(c.last_in_at > now() - interval '24 hours', false)) order by p.id), '[]'::jsonb)
   from picked p join public.wa_conversations c on c.id = p.conversation_id
 $$;
@@ -557,8 +561,13 @@ begin
     sent_at = case when p_ok then now() end, error = left(coalesce(p_error, ''), 500), claimed_at = case when p_ok then claimed_at end
   where id = p_id;
   if p_ok then
-    perform public.wa_log_out(o.conversation_id, p_wa_id, case when o.kind = 'plantilla' then 'template' else 'text' end,
-      coalesce(nullif(o.body, ''), o.template), case when o.kind = 'plantilla' then jsonb_build_object('params', o.params) end, o.sent_by);
+    perform public.wa_log_out(o.conversation_id, p_wa_id,
+      case o.kind when 'plantilla' then 'template' when 'encuesta' then 'interactive'
+                  when 'media' then case o.payload ->> 'tipo' when 'imagen' then 'image' when 'video' then 'video' else 'document' end
+                  else 'text' end,
+      coalesce(nullif(o.body, ''), o.template),
+      case o.kind when 'plantilla' then jsonb_build_object('params', o.params) when 'encuesta' then o.payload
+                  when 'media' then o.payload end, o.sent_by);
   end if;
 end $$;
 
@@ -844,6 +853,86 @@ begin
   return jsonb_build_object('id', oid, 'ventana_hasta', cv.last_in_at + interval '24 hours');
 end $$;
 
+-- Encuesta para Edgar por WhatsApp (Edgar, 14/12: «enviame una encuesta por whatsapp de una decisión que puedas aplicar acá»):
+-- de 2 a 3 opciones cortas (hasta 20 letras) salen como botones; si son más o más largas, como lista (hasta 10). Su respuesta
+-- vuelve como un mensaje suyo con reply_id «enc:<clave>:<n>». Solo dentro de las 24 h desde su último mensaje; si no, espera
+-- a que escriba (encuesta del 14/12: sin plantillas). Lo que mueva dinero, claves o borrar datos se confirma en la app.
+create or replace function public.wa_dueno_encuesta(p_pregunta text, p_opciones text[], p_clave text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cv record; ops text[]; n int; clave text; inter jsonb; cuerpo text; oid bigint; largas boolean;
+begin
+  select c.* into cv from public.wa_settings s join public.wa_conversations c on c.id = s.owner_conv where s.id = 1;
+  if cv.id is null then raise exception 'Todavía no hay conversación del dueño: falta el código de vínculo'; end if;
+  if not coalesce(cv.last_in_at > now() - interval '24 hours', false) then
+    raise exception 'Pasaron más de 24 horas desde el último mensaje de Edgar: la encuesta espera a que escriba';
+  end if;
+  if length(btrim(coalesce(p_pregunta, ''))) = 0 then raise exception 'Falta la pregunta'; end if;
+  select array_agg(btrim(x) order by i) into ops from unnest(p_opciones) with ordinality u(x, i) where btrim(coalesce(x, '')) <> '';
+  n := coalesce(array_length(ops, 1), 0);
+  if n < 2 or n > 10 then raise exception 'Una encuesta lleva de 2 a 10 opciones'; end if;
+  clave := coalesce(nullif(regexp_replace(coalesce(p_clave, ''), '[^A-Za-z0-9_-]', '', 'g'), ''), substr(md5(random()::text || clock_timestamp()::text), 1, 8));
+  select bool_or(length(x) > 20) into largas from unnest(ops) x;
+  cuerpo := left(btrim(p_pregunta), 900) || E'\n\n' || (select string_agg(i || '. ' || x, E'\n' order by i) from unnest(ops) with ordinality u(x, i));
+  if n <= 3 and not largas then
+    inter := jsonb_build_object('type', 'button', 'body', jsonb_build_object('text', left(btrim(p_pregunta), 1024)),
+      'action', jsonb_build_object('buttons', (select jsonb_agg(jsonb_build_object('type', 'reply', 'reply',
+          jsonb_build_object('id', 'enc:' || clave || ':' || i, 'title', x)) order by i) from unnest(ops) with ordinality u(x, i))));
+  else
+    inter := jsonb_build_object('type', 'list', 'body', jsonb_build_object('text', left(cuerpo, 4096)),
+      'action', jsonb_build_object('button', 'Elegir', 'sections', jsonb_build_array(jsonb_build_object('title', 'Opciones',
+        'rows', (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', 'enc:' || clave || ':' || i,
+            'title', case when length(x) <= 24 then x else left(i || '. ' || x, 23) || '…' end,
+            'description', case when length(x) > 24 then case when length(x) > 72 then left(x, 71) || '…' else x end end)) order by i)
+          from unnest(ops) with ordinality u(x, i))))));
+  end if;
+  insert into public.wa_outbox (conversation_id, kind, body, payload, sent_by)
+  values (cv.id, 'encuesta', cuerpo, jsonb_build_object('clave', clave, 'opciones', to_jsonb(ops), 'interactive', inter), 'Claude')
+  returning id into oid;
+  perform public.wa_avisar();
+  return jsonb_build_object('id', oid, 'clave', clave, 'ventana_hasta', cv.last_in_at + interval '24 hours');
+end $$;
+
+-- Claude le manda a Edgar una imagen, un video o un documento: el archivo ya está en el depósito privado «whatsapp-dueno»,
+-- en salida/; la función «whatsapp» lo firma por una hora y Meta lo baja de ahí. Mismas 24 h que un texto.
+create or replace function public.wa_dueno_media(p_tipo text, p_ruta text, p_texto text default '', p_nombre text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cv record; oid bigint;
+begin
+  select c.* into cv from public.wa_settings s join public.wa_conversations c on c.id = s.owner_conv where s.id = 1;
+  if cv.id is null then raise exception 'Todavía no hay conversación del dueño: falta el código de vínculo'; end if;
+  if not coalesce(cv.last_in_at > now() - interval '24 hours', false) then
+    raise exception 'Pasaron más de 24 horas desde el último mensaje de Edgar: WhatsApp solo deja enviar una plantilla aprobada';
+  end if;
+  if coalesce(p_tipo, '') not in ('imagen', 'video', 'documento') then raise exception 'El tipo es imagen, video o documento'; end if;
+  if coalesce(p_ruta, '') !~ '^salida/[A-Za-z0-9_./-]+$' or p_ruta like '%..%' then
+    raise exception 'El archivo tiene que estar en salida/ del depósito whatsapp-dueno';
+  end if;
+  insert into public.wa_outbox (conversation_id, kind, body, payload, sent_by)
+  values (cv.id, 'media', coalesce(nullif(left(btrim(coalesce(p_texto, '')), 1024), ''), '[' || p_tipo || ']'),
+          jsonb_build_object('tipo', p_tipo, 'ruta', p_ruta, 'texto', left(btrim(coalesce(p_texto, '')), 1024),
+                             'nombre', left(btrim(coalesce(p_nombre, '')), 240)), 'Claude')
+  returning id into oid;
+  perform public.wa_avisar();
+  return jsonb_build_object('id', oid, 'ventana_hasta', cv.last_in_at + interval '24 hours');
+end $$;
+
+-- Lo que Edgar manda (foto, documento, video, audio) queda guardado en el depósito privado: la función «whatsapp» anota
+-- dónde, en el mensaje, y Claude lo baja de ahí para leerlo. Solo en la conversación del dueño.
+create or replace function public.wa_dueno_archivo(p_wa_id text, p_ruta text, p_mime text default '', p_nombre text default '') returns void
+language sql security definer set search_path = public as $$
+  update public.wa_messages m set payload = coalesce(m.payload, '{}'::jsonb)
+         || jsonb_strip_nulls(jsonb_build_object('ruta', p_ruta, 'mime', nullif(p_mime, ''), 'nombre', nullif(p_nombre, '')))
+  where m.wa_id = p_wa_id and m.direction = 'in' and public.wa_es_dueno(m.conversation_id) $$;
+
+-- El depósito de los archivos de la conversación del dueño: privado (sin políticas: solo la función y la sesión de Claude)
+insert into storage.buckets (id, name, public) values ('whatsapp-dueno', 'whatsapp-dueno', false) on conflict (id) do update set public = false;
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'storage' and table_name = 'buckets' and column_name = 'file_size_limit') then
+    execute $q$update storage.buckets set file_size_limit = 26214400 where id = 'whatsapp-dueno'$q$;   -- 25 MB (un video de WhatsApp llega hasta 16 MB)
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------- Perfil del WhatsApp
 -- Foto y «Info» del perfil (Edgar, 6/12: «una foto de perfil con la foto de nex»). La foto es una imagen de assets/ del
 -- sitio; la función «whatsapp» la sube a Meta cuando se le pide «perfil» y anota en perfil_aplicado lo que quedó puesto,
@@ -873,7 +962,8 @@ begin
                            'wa_order_submit(bigint)', 'wa_reservation_create(bigint, text, integer, timestamptz, text, text)',
                            'wa_outbox_next(integer)', 'wa_outbox_done(bigint, boolean, text, text)',
                            'wa_set_step(bigint, text, jsonb)', 'wa_state(bigint)', 'wa_handoff(bigint)', 'wa_order_cancel(bigint)',
-                           'wa_zone_search(text)', 'wa_es_dueno(bigint)', 'wa_perfil()', 'wa_perfil_hecho(jsonb)'] loop
+                           'wa_zone_search(text)', 'wa_es_dueno(bigint)', 'wa_perfil()', 'wa_perfil_hecho(jsonb)',
+                           'wa_dueno_archivo(text, text, text, text)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;
@@ -888,7 +978,8 @@ begin
   revoke execute on function public.wa_stats(integer) from anon, public;
   grant execute on function public.wa_stats(integer) to authenticated;
   -- La sesión de Claude (por la API de administración, como dueña de la base): nadie más las llama
-  foreach f in array array['wa_avisar()', 'wa_dueno_codigo()', 'wa_dueno_estado()', 'wa_dueno_nuevos(bigint)', 'wa_dueno_enviar(text)'] loop
+  foreach f in array array['wa_avisar()', 'wa_dueno_codigo()', 'wa_dueno_estado()', 'wa_dueno_nuevos(bigint)', 'wa_dueno_enviar(text)',
+                           'wa_dueno_encuesta(text, text[], text)', 'wa_dueno_media(text, text, text, text)'] loop
     execute format('revoke execute on function public.%s from anon, public, authenticated', f);
   end loop;
   -- La carta (sin sesión) solo puede crear carritos.
