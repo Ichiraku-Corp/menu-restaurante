@@ -1,10 +1,11 @@
 -- Parte 5 del plan (Edgar, 13/12): «Cambiar» la máquina, sin límite, 5 tokens cada vez.
---   c1 sin cambios la máquina es la de siempre: la misma para todas y la de la fórmula de antes (ingredientes, packs y potenciadores)
+--   c1 sin cambios cada maid ve su máquina del día (Edgar, 14/12: distinta para cada una): la de su semilla, con su id y la
+--      vuelta 0 (ingredientes, packs y potenciadores); sin maid, la de la fecha (la fórmula de antes)
 --   c2 cambiar cuesta 5 tokens, queda anotada la vuelta y la maid ve otra máquina (la semilla lleva su id y la vuelta); las demás
---      siguen con la del día
+--      siguen con la suya
 --   c3 lo nuevo se compra aparte: lo de la vuelta anterior queda comprado y lo de la vuelta nueva se compra una vez
 --   c4 los potenciadores de su máquina: compra los nuevos; los de la máquina del día que ya no le salen, no
---   c5 al día siguiente vuelve la máquina de todas
+--   c5 al día siguiente cada una vuelve a su máquina del día (vuelta 0)
 --   c6 las reglas: PIN, sin tokens, con una mesa propia abierta, con los drops apagados, sin límite; el precio de los ajustes
 --   c7 Gestión cuenta lo gastado en cambios; permisos
 -- Todo en una transacción que se deshace al final.
@@ -82,24 +83,27 @@ create function pg_temp.estado_vitrina(p_e jsonb) returns text language sql immu
 
 -- ---------------------------------------------------------------- c1 Sin cambios, la máquina de siempre
 select prueba.ok((select bool_and(pg_temp.vitrina(:'hoy'::date + d, null) = pg_temp.vitrina_antes(:'hoy'::date + d)
-                                  and pg_temp.vitrina(:'hoy'::date + d, :mei) = pg_temp.vitrina_antes(:'hoy'::date + d)
-                                  and pg_temp.vitrina(:'hoy'::date + d, :nami) = pg_temp.vitrina_antes(:'hoy'::date + d)
+                                  and pg_temp.vitrina(:'hoy'::date + d, :mei) = pg_temp.vitrina_s((:'hoy'::date + d)::text || ':m' || :mei || ':0')
+                                  and pg_temp.vitrina(:'hoy'::date + d, :nami) = pg_temp.vitrina_s((:'hoy'::date + d)::text || ':m' || :nami || ':0')
                                   and (select string_agg(fila || slot || '=' || ref || '@' || precio, ' ' order by fila, slot)
                                        from public.drp_vitrina(:'hoy'::date + d)) = pg_temp.vitrina_antes(:'hoy'::date + d))
                   from generate_series(-10, 79) d)
-  and (select count(*) from generate_series(-10, 79) d where pg_temp.vitrina_antes(:'hoy'::date + d) ~ 'ingredientes3=[^ ]+' and
-         (select rareza from public.drp_items where id = (select ref from public.drp_vitrina(:'hoy'::date + d) where fila = 'ingredientes' and slot = 3)) = 'leg')
+  and (select count(*) from generate_series(-10, 79) d where pg_temp.vitrina(:'hoy'::date + d, :mei) <> pg_temp.vitrina(:'hoy'::date + d, :nami)) >= 80
+  and (select count(*) from generate_series(-10, 79) d where
+         (select rareza from public.drp_items where id = (select ref from public.drp_vitrina(:'hoy'::date + d, :mei) where fila = 'ingredientes' and slot = 3)) = 'leg')
       between 5 and 40,
-  'c1: sin cambios, los ingredientes y packs del día son los de siempre (90 días, con y sin legendario), iguales para todas');
-select prueba.ok((select bool_and(public.com_sorteo(:mei, :'hoy'::date + d, 0) = pg_temp.sorteo_s((:'hoy'::date + d)::text)
-                                  and public.com_sorteo(:nami, :'hoy'::date + d, 3) = pg_temp.sorteo_s((:'hoy'::date + d)::text)
+  'c1: sin cambios, cada maid ve sus ingredientes y packs del día (de su semilla; 90 días, con y sin legendario), distintos a los de las demás; sin maid, los de la fecha como antes');
+select prueba.ok((select bool_and(public.com_sorteo(:mei, :'hoy'::date + d, 0) = pg_temp.sorteo_s((:'hoy'::date + d)::text || ':m' || :mei || ':0')
+                                  and public.com_sorteo(:nami, :'hoy'::date + d, 3) = pg_temp.sorteo_s((:'hoy'::date + d)::text || ':m' || :nami || ':0')
                                   and public.com_sorteo(null, :'hoy'::date + d, 0) = pg_temp.sorteo_s((:'hoy'::date + d)::text))
-                  from generate_series(-10, 79) d),
-  'c1: y los 3 potenciadores del día también son los de siempre, iguales para todas');
-select prueba.ok(public.drp_cambio_n(:mei, :'hoy') = 0 and public.drp_semilla(:mei, :'hoy') = :'hoy'::date::text and public.drp_precio_cambio() = 5
-  and (select (e -> 'cambio' ->> 'precio')::int = 5 and (e -> 'cambio' ->> 'vuelta')::int = 0 and pg_temp.estado_vitrina(e) = pg_temp.vitrina_antes(:'hoy')
+                  from generate_series(-10, 79) d)
+  and (select count(*) from generate_series(-10, 79) d where public.com_sorteo(:mei, :'hoy'::date + d, 0) <> public.com_sorteo(:nami, :'hoy'::date + d, 0)) >= 60,
+  'c1: y los 3 potenciadores del día también salen de su semilla: distintos para cada una');
+select prueba.ok(public.drp_cambio_n(:mei, :'hoy') = 0 and public.drp_semilla(:mei, :'hoy') = :'hoy'::date::text || ':m' || :mei || ':0'
+  and public.drp_semilla(null, :'hoy') = :'hoy'::date::text and public.drp_precio_cambio() = 5
+  and (select (e -> 'cambio' ->> 'precio')::int = 5 and (e -> 'cambio' ->> 'vuelta')::int = 0 and pg_temp.estado_vitrina(e) = pg_temp.vitrina(:'hoy', :mei)
        from (select public.drp_estado(:mei, '9501') e) z),
-  'c1: la tablet recibe lo que cuesta cambiar (5) y que todavía no la cambió');
+  'c1: la tablet recibe lo que cuesta cambiar (5), que todavía no la cambió y su máquina');
 
 -- ---------------------------------------------------------------- c2 Cambiar
 select public.mis_saldo(:mei) as s0, pg_temp.vitrina(:'hoy', :mei) as v0, public.com_sorteo(:mei, :'hoy', 0) as p0 \gset
@@ -116,10 +120,10 @@ select prueba.ok(public.drp_semilla(:mei, :'hoy') = :'hoy'::date::text || ':m' |
   and pg_temp.estado_vitrina(public.drp_estado(:mei, '9501')) = pg_temp.vitrina(:'hoy', :mei)
   and (public.drp_estado(:mei, '9501') -> 'cambio' ->> 'vuelta')::int = 1,
   'c2: su máquina sale de la semilla con su id y la vuelta (ingredientes, packs y potenciadores), y es la que ve la tablet');
-select prueba.ok(pg_temp.vitrina(:'hoy', :nami) = pg_temp.vitrina_antes(:'hoy') and pg_temp.vitrina(:'hoy', null) = pg_temp.vitrina_antes(:'hoy')
-  and public.com_sorteo(:nami, :'hoy', 0) = pg_temp.sorteo_s(:'hoy'::date::text)
-  and pg_temp.estado_vitrina(public.drp_estado(:nami, '9502')) = pg_temp.vitrina_antes(:'hoy'),
-  'c2: las demás siguen con la máquina del día');
+select prueba.ok(pg_temp.vitrina(:'hoy', :nami) = pg_temp.vitrina_s(:'hoy'::date::text || ':m' || :nami || ':0') and pg_temp.vitrina(:'hoy', null) = pg_temp.vitrina_antes(:'hoy')
+  and public.com_sorteo(:nami, :'hoy', 0) = pg_temp.sorteo_s(:'hoy'::date::text || ':m' || :nami || ':0')
+  and pg_temp.estado_vitrina(public.drp_estado(:nami, '9502')) = pg_temp.vitrina(:'hoy', :nami),
+  'c2: las demás siguen con su máquina del día');
 -- Cambia de verdad: en 4 vueltas salen al menos 3 máquinas distintas (y otros potenciadores)
 select public.drp_cambiar_maquina(:mei, '9501') \g /dev/null
 select pg_temp.vitrina(:'hoy', :mei) as v2, public.com_sorteo(:mei, :'hoy', 0) as p2 \gset
@@ -189,11 +193,11 @@ select prueba.ok(public.com_sorteo(:nami, :'hoy', 0) = pg_temp.sorteo_s(:'hoy'::
 
 -- ---------------------------------------------------------------- c5 Al día siguiente
 select prueba.ok(public.drp_cambio_n(:mei, :'hoy'::date + 1) = 0
-  and pg_temp.vitrina(:'hoy'::date + 1, :mei) = pg_temp.vitrina_antes(:'hoy'::date + 1)
-  and pg_temp.vitrina(:'hoy'::date + 1, :luz) = pg_temp.vitrina_antes(:'hoy'::date + 1)
-  and public.com_sorteo(:mei, :'hoy'::date + 1, 0) = pg_temp.sorteo_s((:'hoy'::date + 1)::text)
-  and public.com_sorteo(:luz, :'hoy'::date + 1, 0) = pg_temp.sorteo_s((:'hoy'::date + 1)::text),
-  'c5: al empezar el día siguiente todas vuelven a la máquina del día');
+  and pg_temp.vitrina(:'hoy'::date + 1, :mei) = pg_temp.vitrina_s((:'hoy'::date + 1)::text || ':m' || :mei || ':0')
+  and pg_temp.vitrina(:'hoy'::date + 1, :luz) = pg_temp.vitrina_s((:'hoy'::date + 1)::text || ':m' || :luz || ':0')
+  and public.com_sorteo(:mei, :'hoy'::date + 1, 0) = pg_temp.sorteo_s((:'hoy'::date + 1)::text || ':m' || :mei || ':0')
+  and public.com_sorteo(:luz, :'hoy'::date + 1, 0) = pg_temp.sorteo_s((:'hoy'::date + 1)::text || ':m' || :luz || ':0'),
+  'c5: al empezar el día siguiente cada una vuelve a su máquina del día (vuelta 0)');
 
 -- ---------------------------------------------------------------- c6 Las reglas
 set role authenticated;

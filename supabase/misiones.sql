@@ -1644,13 +1644,13 @@ create or replace function public.com_duelo_hasta() returns int
 language sql stable security definer set search_path = public as $$
   select case when h ~ '^\d{1,2}$' then case when h::int <= 24 then h::int else 18 end else 18 end
   from (select public.com_reglas() ->> 'duelo_hasta' as h) z $$;
--- El sorteo de la máquina: los objetos del día («vitrina» en los ajustes: 3; 0 = todos). Edgar, 9/12: los mismos para todas
--- (antes, cada maid veía los suyos). Salen de la fecha: todos menos uno de nivel 0, que puede comprar cualquiera, y uno de
--- nivel 1 o más, con candado para quien no llega (así no sale casi todo con candado; auditoría 30/11, E11).
--- No cambia en el día, salvo para la maid que «Cambia» la máquina (Parte 5): la semilla lleva su id y la vuelta
--- (drp_semilla) y ve otros hasta que empieza el día siguiente. p_nivel ya no cambia el sorteo (queda para no tocar a quien
--- la llama). (La de antes, sin el nivel, se borra al final del archivo, cuando ya nadie la llama.)
--- Depende solo del día y de la vuelta de la maid (el catálogo y las reglas no cambian dentro de una llamada): dentro de
+-- El sorteo de la máquina: los objetos del día («vitrina» en los ajustes: 3; 0 = todos). Edgar, 14/12: distintos para cada
+-- maid (del 9/12 al 14/12 fueron los mismos para todas): salen de su semilla (drp_semilla: la fecha, su id y la vuelta de
+-- «Cambiar»): todos menos uno de nivel 0, que puede comprar cualquiera, y uno de nivel 1 o más, con candado para quien no
+-- llega (así no sale casi todo con candado; auditoría 30/11, E11). No cambia en el día, salvo cuando ella «Cambia» la
+-- máquina. p_nivel ya no cambia el sorteo (queda para no tocar a quien la llama). (La de antes, sin el nivel, se borra
+-- al final del archivo, cuando ya nadie la llama.)
+-- Depende solo del día, de la maid y de su vuelta (el catálogo y las reglas no cambian dentro de una llamada): dentro de
 -- mis_estado se calcula una vez (mis_memo); antes se recalculaba por cada objeto del catálogo, unas 40 veces por llamada
 -- (prueba de carga, 12/12)
 create or replace function public.com_sorteo(p_emp bigint, p_fecha date, p_nivel int) returns int[]
