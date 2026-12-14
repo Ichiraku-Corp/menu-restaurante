@@ -407,6 +407,28 @@
 .mis-com { font-style:normal; background:#FCE4F1; color:#B22C77; border-radius:8px; padding:0 6px; margin-left:4px; font-weight:800; white-space:nowrap; }
 .fiesta-com { display:block; font-size:13px; font-weight:700; color:#B22C77; }
 .fiesta-cosas { display:block; margin-top:2px; font-size:13px; font-weight:700; color:var(--ink); }
+/* Los premios de las misiones en dibujos (Edgar, 14/12: «más imágenes para menor texto»): el token con su número, el Chef
+   pack, la ficha (las tres juntas: sale de un color al azar) y el ingrediente en palabras con el fondo de su rareza (azul
+   común, verde poco común, rojo raro) */
+.pr-premio { display:inline-flex; align-items:center; flex-wrap:wrap; gap:5px; vertical-align:middle; }
+.pr-tok, .mis-nivel .pr-tok { display:inline-flex; align-items:center; font:900 13px/1 "Poppins", sans-serif; color:var(--ink); white-space:nowrap; }
+.pr-tok .tok { width:17px; height:17px; margin-right:3px; vertical-align:0; }
+.pr-pack { height:30px; width:auto; image-rendering:pixelated; filter:drop-shadow(1px 1px 0 rgba(27,45,107,.35)); }
+.pr-fichas { display:inline-flex; align-items:center; }
+.pr-fichas img { width:22px; height:22px; image-rendering:pixelated; }
+.pr-fichas img + img { margin-left:-11px; }
+.mis-card .pr-pack { height:26px; margin:-4px 0; }
+.mis-card .pr-fichas img { margin:-2px 0; }
+.pr-ing, .mis-nivel .pr-ing { display:inline-block; padding:1px 9px; border-radius:999px; font:800 11px/1.55 "Poppins", sans-serif; color:#fff; white-space:nowrap; }
+.pr-ing.r-comun { background:#2A6FD6; }
+.pr-ing.r-poco { background:var(--d-poco, #2E9E5B); }
+.pr-ing.r-raro { background:var(--d-raro, #E03A3A); }
+/* (lo que va a la mochila sigue en la misma línea de los tokens si cabe: así la celebración no crece) */
+.fiesta-van { display:inline-flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:7px; margin:0 0 0 10px; vertical-align:middle; font-size:13px; font-weight:700; color:var(--ink); }
+.fiesta-van .pr-pack { height:38px; }
+.fiesta-van .pr-fichas img { width:28px; height:28px; }
+.fiesta-van .pr-fichas img + img { margin-left:-14px; }
+.fiesta-van .pr-ing { font-size:12.5px; padding:2px 11px; }
 .mapa-box { margin:12px 0 0; padding:12px 14px; border:2px solid var(--ink); border-radius:14px; background:#FFF6D8; display:grid; gap:6px; }
 .mapa-box > b { font:900 15px/1.2 "Poppins", sans-serif; }
 .mapa-box > small { color:var(--muted); font-weight:700; }

@@ -216,7 +216,11 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       detalle: [{ nombre: 'Hokage', n: 1, puntos: 5 }, { nombre: 'Ramen de la casa', n: 2, puntos: 6 }, { nombre: 'Dangos', n: 2, puntos: 4 },
                 nv ? { nombre: 'Gyozas', n: 1, puntos: 2.4, nivel: 2 } : { nombre: 'Gyozas', n: 1, puntos: 2 }, { nombre: 'Té verde', n: 1, puntos: 1 }],
       extras: [{ efecto: 'drp_suerte', nombre: 'Gato de la suerte', pct: 7 }], objetos: ['Gato de la suerte'],
-      por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }) }; };
+      por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }),
+      // (Edgar, 14/12: todo lo que puede salir con su dibujo: cada pack con lo suyo y las fichas de póker, con su tirada aparte)
+      packs: [{ id: 'pack-tokio', nombre: 'Tokio pack', de_botin: 0.045 }, { id: 'pack-chef', nombre: 'Chef pack', de_botin: 0.003 },
+              { id: 'pack-special', nombre: 'Special pack', de_botin: 0.0015 }, { id: 'pack-idol', nombre: 'Idol pack', de_botin: 0.0005 }],
+      fichas: { chance: 0.15, items: [{ id: 'ficha-roja', nombre: 'Ficha roja' }, { id: 'ficha-negra', nombre: 'Ficha negra' }, { id: 'ficha-amarilla', nombre: 'Ficha amarilla' }] } }; };
 })();`;
 
 (async () => {
@@ -891,9 +895,17 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     const li = await p.textContent("#drpDlg");
     ok(/Botín de la mesa/.test(li) && /25 %de botín al cobrar/.test(li) && /18 puntos y 7 % de tus potenciadores/.test(li) && /Hokage\+5/.test(li) && /Ramen de la casa ×2\+6/.test(li)
       && /\+7 % · Gato de la suerte/.test(li) && /Lo que puede salir en cada botín/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li)
-      && /Caldo eterno/.test(li) && /Legendario\s*1 de cada 200/.test(li) && /Raro\s*1 de cada 100/.test(li) && /Común\s*70 %/.test(li) && /Pack\s*1 de cada 20/.test(li)
+      && /Caldo eterno/.test(li) && /Legendario\s*1 de cada 200/.test(li) && /Raro\s*1 de cada 100/.test(li) && /Común\s*70 %/.test(li)
       && /Cada punto es 1 % de botín/.test(li) && !/tirada/.test(li),
       "la lista: 25 % de botín (18 puntos de sus platos, uno por uno, y +7 % del Gato), la tabla de lo que puede salir (una columna por rareza con cuántas veces sale, «1 de cada 200» el legendario; Tokio y postres juntos) y cómo se cuentan los puntos (" + li.slice(0, 160) + "…)");
+    // Edgar, 14/12: también lo demás que puede salir, con su dibujo: cada pack con lo suyo, la página y las 3 fichas de póker
+    const otros = await p.evaluate(() => { const o = document.querySelector("#drpDlg .drp-otros");
+      return o ? { txt: o.textContent.replace(/\s+/g, " "), imgs: [...o.querySelectorAll("img")].map((i) => i.getAttribute("src").replace(/^.*\//, "")) } : null; });
+    ok(otros && /Packs/.test(otros.txt) && /Tokio1 de cada 22/.test(otros.txt) && /Chef1 de cada 333/.test(otros.txt) && /Special1 de cada 667/.test(otros.txt)
+       && /Idol1 de cada 2\.000/.test(otros.txt) && /Receta/.test(otros.txt) && /Página1 de cada 67/.test(otros.txt) && /Fichas · 15 % en cada mesa/.test(otros.txt)
+       && /Ruleta/.test(otros.txt) && /Blackjack/.test(otros.txt) && /Tragamonedas/.test(otros.txt)
+       && ["pack-tokio.png", "pack-chef.png", "pack-special.png", "pack-idol.png", "ing-pagina.png", "ficha-roja.png", "ficha-negra.png", "ficha-amarilla.png"].every((x) => otros.imgs.includes(x)),
+      "debajo de la tabla, todo lo demás que puede salir con su dibujo: 4 packs (cada uno con lo suyo), la página y las 3 fichas de póker con su juego (" + JSON.stringify(otros) + ")");
     const bar = await p.evaluate(() => { const i = document.querySelector("#drpDlg .dbt-barra i"); return i ? i.style.width : ""; });
     ok(bar === "25%", "la barra llega a 25 % (" + bar + ")");
     await foto(p, "10-lista");

@@ -2110,6 +2110,7 @@ create or replace function public.drp_lista(p_emp bigint, p_pin text, p_order bi
 language plpgsql volatile security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes(); d jsonb := a -> 'dist'; o public.pos_orders; z text := p_zona; f date := public.mis_hoy();
   quien bigint := p_emp; b jsonb; bt jsonb; pk numeric; t numeric; hecha public.drp_tiradas;
+  m jsonb := a -> 'pack_mesa'; mt numeric; packs jsonb := '[]'::jsonb; zp text;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if p_order is not null then
@@ -2123,6 +2124,16 @@ begin
   b := public.drp_bolso(quien, f);
   pk := (d ->> 'pack')::numeric * case when coalesce((b ->> 'trebol')::boolean, false) then 20.0 / 15.0 else 1 end;
   t := (d ->> 'comun')::numeric + (d ->> 'poco')::numeric + pk + (d ->> 'pagina')::numeric + (d ->> 'raro')::numeric + (d ->> 'leg')::numeric;
+  -- Qué pack es cuando sale un pack (como drp_pack): el de la zona de la mesa casi siempre; a veces Chef, Special o Idol.
+  -- Sin mesa, los de las dos zonas (las de Tokio, Feria, para llevar y delivery sueltan el Tokio pack; las de Edo, el Edo pack)
+  mt := nullif(coalesce((m ->> 'zona')::numeric, 90) + coalesce((m ->> 'chef')::numeric, 6) + coalesce((m ->> 'brillante')::numeric, 3)
+               + coalesce((m ->> 'legendario')::numeric, 1), 0);
+  foreach zp in array case when z is null then array['tokio', 'edo'] else array[z] end loop
+    packs := packs || jsonb_build_array(jsonb_build_object('id', 'pack-' || zp, 'parte', coalesce((m ->> 'zona')::numeric, 90) / mt));
+  end loop;
+  packs := packs || jsonb_build_array(jsonb_build_object('id', 'pack-chef', 'parte', coalesce((m ->> 'chef')::numeric, 6) / mt),
+                                      jsonb_build_object('id', 'pack-special', 'parte', coalesce((m ->> 'brillante')::numeric, 3) / mt),
+                                      jsonb_build_object('id', 'pack-idol', 'parte', coalesce((m ->> 'legendario')::numeric, 1) / mt));
   return jsonb_build_object('zona', z, 'activo', coalesce((a ->> 'activo')::boolean, false),
     'puntos', bt -> 'puntos', 'extra', bt -> 'extra', 'chance', bt -> 'chance', 'detalle', bt -> 'detalle', 'objetos', bt -> 'objetos',
     'extras', bt -> 'extras', 'bento', bt -> 'bento',
@@ -2140,7 +2151,17 @@ begin
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre, 'rareza', i.rareza, 'icono', i.icono, 'zona', i.zona)
                                         order by i.zona, i.nombre)
                       from public.drp_items i where i.tipo = 'ingrediente' and i.activo and (z is null or i.zona = any (public.drp_zonas(z)))), '[]'::jsonb),
-    'zonas', to_jsonb(case when z is null then array['tokio', 'feria', 'edo'] else public.drp_zonas(z) end));
+    'zonas', to_jsonb(case when z is null then array['tokio', 'feria', 'edo'] else public.drp_zonas(z) end),
+    -- Todo lo demás que puede salir, con su dibujo en la tablet (Edgar, 14/12: «que se vea siempre todo lo que puede salir»):
+    -- cada pack con lo que sale de cada botín, y las fichas de póker, que tienen su propia tirada en cada mesa cobrada (con o
+    -- sin botín; de un color al azar)
+    'packs', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre, 'de_botin', round(pk / t * (p.v ->> 'parte')::numeric, 6))
+                                        order by p.n)
+                       from jsonb_array_elements(packs) with ordinality p(v, n) join public.drp_items i on i.id = p.v ->> 'id'
+                       where (p.v ->> 'parte')::numeric > 0), '[]'::jsonb),
+    'fichas', jsonb_build_object('chance', round(coalesce((a -> 'fichas' ->> 'chance')::numeric, 15) / 100, 4),
+                'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre) order by i.orden)
+                                   from public.drp_items i where i.tipo = 'ficha' and i.activo), '[]'::jsonb)));
 end $$;
 
 -- ============================================================================ Gestión › Misiones › Drops

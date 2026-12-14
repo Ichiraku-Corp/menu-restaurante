@@ -91,8 +91,8 @@ await pin("1111");await p.waitForSelector("#tablesView:not(.hidden)");await p.wa
 if(await p.isVisible("#annDlg")) await p.keyboard.press("Escape");
 await p.waitForSelector("#shibuDlg[open]",{timeout:6000});await p.waitForTimeout(2200);
 ok(await p.locator("#shibuBody .mis-card").count()===4&&/Tus misiones de hoy/.test(await p.textContent("#shibuBody")),"al entrar por primera vez en el día, Shibu la recibe con sus 3 misiones y la extra");
-ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#shibuBody .mis-card")].pop();return c.classList.contains("n0")&&/Extra del día · 1 token/.test(c.textContent)&&/Vende 3 artículos de la tienda del menú/.test(c.textContent)&&/1 de 3/.test(c.textContent);}),
-  "la extra del día (la tienda del menú) va al final, con su token y su avance");
+ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#shibuBody .mis-card")].pop();return c.classList.contains("n0")&&/Extra del día · 1(?!\d)/.test(c.textContent)&&!!c.querySelector(".pr-tok .tok")&&(c.querySelector(".pr-tok")||{}).title==="1 token"&&/Vende 3 artículos de la tienda del menú/.test(c.textContent)&&/1 de 3/.test(c.textContent);}),
+  "la extra del día (la tienda del menú) va al final, con su token (el dibujo y el 1) y su avance");
 const frase=await p.textContent("#shibuTxt");
 const fr=JSON.parse(fs.readFileSync(path.join(ROOT,"data/shibu.json"),"utf8"));
 ok(frase.length>5&&fr.manana.concat(fr.manana_fuerte).map(x=>x.replace(/\bnovata\b/gi,"Mesera")).indexOf(frase)>=0&&!/novata/i.test(frase),
@@ -282,9 +282,9 @@ ok(/Nami te regaló 3 tokens/.test(await p.textContent(".shibu-aviso.com"))&&(aw
 await p.click("#btnShibu");await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(700);
 ok(await p.evaluate(()=>{const c=[...document.querySelectorAll("#perfilBody .mis-card")];const per=c.find(x=>/Vende 2 bebidas/.test(x.textContent)),sor=c.find(x=>/🥠/.test(x.textContent));
     return c.length===6&&per&&/🗒️ Libreta de pedidos/.test(per.textContent)&&per.classList.contains("propia")&&/×2/.test(per.querySelector(".mis-com").textContent)
-      &&sor&&/\? tokens/.test(sor.textContent)&&/🥠 Galleta de la fortuna/.test(sor.textContent)&&/🔔 ×3 a la próxima/.test(sor.textContent)
+      &&sor&&(sor.querySelector(".pr-tok b")||{}).textContent==="?"&&(sor.querySelector(".pr-tok")||{}).title==="Tokens sorpresa"&&/🥠 Galleta de la fortuna/.test(sor.textContent)&&/🔔 ×3 a la próxima/.test(sor.textContent)
       &&/×2 \+1/.test(c[1].querySelector(".mis-com").textContent);}),
-  "en «Hoy» salen sus misiones de la Libreta de pedidos y de la Galleta de la fortuna (con «? tokens», cada una con el nombre de su carta), y lo que suman sus cartas: ×2, +1 y la Campana");
+  "en «Hoy» salen sus misiones de la Libreta de pedidos y de la Galleta de la fortuna (con el token y «?», cada una con el nombre de su carta), y lo que suman sus cartas: ×2, +1 y la Campana");
 // (Edgar, 14/12: en «Hoy» solo las misiones; lo comprado se ve en la mochila)
 ok(!/Tus potenciadores/.test(await p.textContent("#perfilBody"))&&!(await p.locator("#perfilBody .hub-com:not(.hub-retos)").count())
   &&!(await p.$("#perfilBody .hub-atajo")),"«Hoy» ya no lista los potenciadores (están en la mochila) ni tiene botones abajo");

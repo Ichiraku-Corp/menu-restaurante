@@ -1317,6 +1317,26 @@ function drpPackSigue(todas) {
 // la explicación de los puntos en «¿Cómo se cuentan los puntos?», que la muestra en el lugar de la tabla. Con muchos platos
 // distintos, los de menos puntos van juntos en una línea («y 4 platos más»).
 var DRP_BOTIN_PLATOS = 8;
+// Todo lo demás que puede salir, con su dibujo y poco texto (Edgar, 14/12: «que se vea siempre todo lo que puede salir»):
+// cada pack con lo que sale de cada botín, la página de receta y las fichas de póker, que tienen su propia tirada en cada
+// mesa cobrada (con o sin botín). Con la base de antes (sin «packs»), el pack de la zona con todo lo de los packs.
+function drpOtrosHtml(l, pb, deCada) {
+  var cel = function (img, nombre, cuanto, cls) {
+    return '<span class="do-it"><span class="dt-px' + (cls ? " " + cls : "") + '">' + img + "</span><small>" + esc(nombre) + "</small>" + (cuanto ? "<em>" + cuanto + "</em>" : "") + "</span>";
+  };
+  var zp = l.zona === "edo" ? "pack-edo" : "pack-tokio";
+  var packs = l.packs || [{ id: zp, nombre: DRP_PACK_TXT[zp], de_botin: pb.pack }];
+  var fichas = l.fichas && (l.fichas.items || []).length ? l.fichas : null;
+  return '<div class="drp-otros"><div class="do-grupos"><div class="do-grupo"><b>Packs</b><div class="do-fila">' + packs.map(function (p) {
+      return cel('<img class="dr-pack" src="assets/drops/' + esc(p.id) + '.png" alt="" draggable="false" decoding="async">',
+                 String(p.nombre || DRP_PACK_TXT[p.id] || "Pack").replace(/ pack$/i, ""), deCada(p.de_botin), "pk");
+    }).join("") + "</div></div>" +
+    '<div class="do-grupo"><b>Receta</b><div class="do-fila">' + cel(drpPixel("pagina") || drpSvg("pagina"), "Página", deCada(pb.pagina)) + "</div></div>" +
+    // (las fichas tienen su propia tirada en cada mesa cobrada, aparte del botín)
+    (fichas ? '<div class="do-grupo fichas"><b>Fichas · ' + esc(drpPct(Number(fichas.chance) * 100)) + " en cada mesa</b>" + '<div class="do-fila">' +
+      fichas.items.map(function (f) { return cel(drpFichaImg(f.id), (DRP_FICHA[f.id] && DRP_FICHA[f.id].nombre) || f.nombre, ""); }).join("") + "</div></div>" : "") +
+    '</div><p class="do-nota">Neón, dorada o especial: a veces, sobre cualquier carta.</p></div>';
+}
 function drpListaAbre(orderId) {
   if (!U || !orderId) return;
   var quien = U.id;
@@ -1375,8 +1395,7 @@ function drpListaAbre(orderId) {
           }).join("") : '<span class="dt-nada">—</span>') + "</td>";
         }).join("") + "</tr>";
       }).join("") + "</tbody></table></div>" +
-      '<div class="drp-tabla-extra"><span><b>Pack</b> ' + deCada(pb.pack) + '</span><span><b>Página de receta</b> ' + deCada(pb.pagina) + "</span>" +
-        "<span>Neón, dorada o especial: a veces, sobre cualquier carta</span></div>" +
+      drpOtrosHtml(l, pb, deCada) +
       '<button type="button" class="dbt-como-btn" data-dbtcomo="1" aria-expanded="false">¿Cómo se cuentan los puntos?</button>' +
       '<p class="hub-nota dbt-como">Cada plato suma por su precio: menos de Ref 5, 1 punto; de Ref 5 a 9, 2; de Ref 10 a 15, 3; de Ref 16 en adelante, 5. ' +
       "Cada punto es " + esc(drpPct(l.por_punto)) + " de botín. Al cobrar la mesa se tira una vez; pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º. " +
