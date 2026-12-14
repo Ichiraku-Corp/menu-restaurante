@@ -89,10 +89,30 @@ export function parseWebhook(body: Json): { messages: InMsg[]; statuses: Status[
         else if (m.type === "image") { msg.imageId = m.image?.id; msg.text = m.image?.caption ?? ""; }
         messages.push(msg);
       }
-      for (const s of v.statuses ?? []) statuses.push({ id: String(s.id), status: String(s.status), error: s.errors?.[0]?.title });
+      for (const s of v.statuses ?? []) statuses.push({ id: String(s.id), status: String(s.status), error: estadoError(s.errors?.[0]) });
     }
   }
   return { messages, statuses };
+}
+
+// Por qué no llegó un mensaje (un estado «failed»): el título y, si Meta lo da, el detalle y el código (14/12)
+function estadoError(e: Json): string | undefined {
+  if (!e) return undefined;
+  const det = e.error_data?.details ?? (e.message && e.message !== e.title ? e.message : "");
+  return [e.title, det].filter(Boolean).join(" · ") + (e.code ? ` [código ${e.code}]` : "");
+}
+
+// El error completo de la API de Meta: el mensaje solo («(#131000) Something went wrong») no dice por qué; el subcódigo,
+// el detalle y la traza sí (Edgar, 14/12: los mensajes para él dejaron de salir con ese error y no se sabía la causa)
+export function metaError(j: Json, status: number): string {
+  const e = j?.error;
+  if (!e) return `HTTP ${status}`;
+  const partes = [String(e.message ?? `HTTP ${status}`)];
+  if (e.error_subcode) partes.push(`subcódigo ${e.error_subcode}`);
+  if (e.error_data?.details) partes.push(String(e.error_data.details));
+  if (e.error_user_msg) partes.push(String(e.error_user_msg));
+  if (e.fbtrace_id) partes.push(`traza ${e.fbtrace_id}`);
+  return partes.join(" · ").slice(0, 600);
 }
 
 // ---------------------------------------------------------------- Mensajes de WhatsApp
@@ -539,7 +559,7 @@ export function metaClient(env: Record<string, string>): Wa {
       const res = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
         body: JSON.stringify({ messaging_product: "whatsapp", ...body }) });
       const j = await res.json().catch(() => ({}));
-      return res.ok ? { id: j.messages?.[0]?.id } : { error: String(j.error?.message ?? `HTTP ${res.status}`) };
+      return res.ok ? { id: j.messages?.[0]?.id } : { error: metaError(j, res.status) };
     } catch (e) {
       return { error: String((e as Error).message ?? e) };
     }

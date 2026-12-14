@@ -3,7 +3,7 @@
 // Ejecutar:  PGHOST=localhost PGUSER=postgres PGPASSWORD=… deno test -A supabase/functions/tests/whatsapp_test.ts
 // Sin PGHOST solo corren las pruebas que no usan base de datos.
 import postgres from "npm:postgres@3.4.7";
-import { aplicarPerfil, Bot, type Db, esFactura, facturaDelDueno, flushOutbox, handler, hoursText, openDays, parseWebhook, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
+import { aplicarPerfil, Bot, type Db, esFactura, facturaDelDueno, flushOutbox, handler, hoursText, metaError, openDays, parseWebhook, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -138,13 +138,24 @@ Deno.test("lectura del webhook: texto, botón, lista, ubicación, imagen, anunci
       { from: "584141234567", id: "m4", type: "location", location: { latitude: 10.1, longitude: -67.9 } },
       { from: "584141234567", id: "m5", type: "image", image: { id: "img1", caption: "pago" } },
     ],
-    statuses: [{ id: "out1", status: "failed", errors: [{ title: "Re-engagement" }] }],
+    statuses: [{ id: "out1", status: "failed", errors: [{ title: "Re-engagement" }] },
+      { id: "out2", status: "failed", errors: [{ code: 131049, title: "Not delivered", message: "Not delivered", error_data: { details: "Message not delivered to maintain healthy ecosystem engagement." } }] }],
   } }] }] };
   const { messages: m, statuses: s } = parseWebhook(body);
   eq(m.map((x) => x.replyId ?? x.text ?? x.imageId ?? null), ["hola", "kind:llevar", "zone:3", null, "pago"], "contenidos");
   eq([m[0].name, m[0].referral.source_id, m[3].location?.latitude, m[4].imageId], ["Naruto", "ad1", 10.1, "img1"], "datos extra");
-  eq(s, [{ id: "out1", status: "failed", error: "Re-engagement" }], "estados");
+  eq(s, [{ id: "out1", status: "failed", error: "Re-engagement" },
+    { id: "out2", status: "failed", error: "Not delivered · Message not delivered to maintain healthy ecosystem engagement. [código 131049]" }], "estados, con el detalle y el código");
   eq(parseWebhook({}).messages.length, 0, "un cuerpo vacío no rompe nada");
+});
+
+Deno.test("el error de Meta se guarda completo: subcódigo, detalle y traza (14/12)", () => {
+  eq(metaError({ error: { message: "(#131000) Something went wrong", type: "OAuthException", code: 131000, error_subcode: 2494010,
+    error_data: { messaging_product: "whatsapp", details: "Something went wrong" }, fbtrace_id: "AbC123" } }, 400),
+    "(#131000) Something went wrong · subcódigo 2494010 · Something went wrong · traza AbC123", "todo lo que da Meta");
+  eq(metaError({ error: { message: "(#100) Invalid parameter" } }, 400), "(#100) Invalid parameter", "solo el mensaje");
+  eq(metaError({}, 502), "HTTP 502", "sin cuerpo, el estado HTTP");
+  assert(metaError({ error: { message: "x", error_data: { details: "y".repeat(900) } } }, 400).length <= 600, "como mucho 600 letras");
 });
 
 Deno.test("un fallo interno de la base no se le muestra al cliente; una regla del negocio sí", async () => {
