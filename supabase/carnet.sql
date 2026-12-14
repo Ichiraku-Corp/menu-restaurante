@@ -4,11 +4,13 @@
 --   desde el primer día · el color de su inicial y su cumpleaños (solo día y mes, si ella quiere)
 --   1 · Debut          · una frase corta y su plato favorito
 --   2 · Idol del local · avatar (8 dibujos) y colores del carnet (6)
---   3 · Estrella       · fondos con dibujo (6) y títulos por logros
+--   3 · Estrella       · fondos con dibujo (6) (y los títulos por logros, que están apagados: Edgar, 14/12, «Quitar los títulos»)
 --   4 · Superestrella  · vitrina de 3 insignias y su celebración propia
---   5 · Leyenda        · avatar y fondo dorados que brillan (y el título «Leyenda del local»)
+--   5 · Leyenda        · avatar y fondo dorados que brillan
 -- Lo ve el equipo en las tablets (su carnet, el Top maid, los Tops y «Hoy cumple…» en la pestaña Maids). Los clientes no
 -- ven nada de esto. Desde Gestión › Equipo se puede borrar una frase.
+-- Los títulos quedan hechos pero apagados (pos_kv 'carnet' → "titulos": true los prende): sin ellos no se miden, no se eligen,
+-- no van en la vitrina y no salen en ningún lado.
 -- Se instala después de misiones.sql y drops.sql (usa sus funciones).
 
 create table if not exists public.carnet (
@@ -39,14 +41,19 @@ create table if not exists public.carnet_titulos (
 alter table public.carnet_titulos enable row level security;
 revoke all on public.carnet_titulos from anon, authenticated;
 
--- Qué nivel pide cada cosa, desde cuándo cuentan los títulos (null: todo lo que ya pasó) y sus metas. Se cambian en
--- pos_kv 'carnet' (por ejemplo {"titulos_desde": "2026-12-15"} o {"metas": {"ramen": 250}}).
+-- Qué nivel pide cada cosa, si hay títulos (apagados: Edgar, 14/12), desde cuándo cuentan (null: todo lo que ya pasó) y sus
+-- metas. Se cambian en pos_kv 'carnet' (por ejemplo {"titulos": true, "titulos_desde": "2026-12-15"} o {"metas": {"ramen": 250}}).
 create or replace function public.carnet_ajustes() returns jsonb
 language sql stable security definer set search_path = public as $$
   select '{"niveles": {"color": 0, "cumple": 0, "frase": 1, "plato": 1, "avatar": 2, "tema": 2, "fondo": 3, "titulo": 3,
                        "vitrina": 4, "celebracion": 4, "dorado": 5},
-           "titulos_desde": null, "racha_desde": "2026-12-14", "frase_max": 40, "metas": {}}'::jsonb
+           "titulos": false, "titulos_desde": null, "racha_desde": "2026-12-14", "frase_max": 40, "metas": {}}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'carnet'), '{}'::jsonb) $$;
+
+-- ¿Están prendidos los títulos? (Edgar, 14/12: «Quitar los títulos»; apagados si no se dice otra cosa)
+create or replace function public.carnet_con_titulos() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((public.carnet_ajustes() ->> 'titulos')::boolean, false) $$;
 
 -- Lo que se puede elegir (la tablet tiene los dibujos de cada uno)
 create or replace function public.carnet_opciones() returns jsonb
@@ -183,7 +190,8 @@ language sql stable set search_path = public as $$
 create or replace function public.carnet_json(p_emp bigint, p_todo boolean) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('id', e.id, 'nombre', e.name, 'corto', public.pos_emp_name(e.id), 'color', c.color, 'avatar', c.avatar, 'tema', c.tema, 'fondo', c.fondo,
-           'titulo', c.titulo, 'titulo_txt', (select t.nombre from public.carnet_titulos t where t.employee_id = e.id and t.clave = c.titulo),
+           'titulo', case when public.carnet_con_titulos() then c.titulo end,
+           'titulo_txt', case when public.carnet_con_titulos() then (select t.nombre from public.carnet_titulos t where t.employee_id = e.id and t.clave = c.titulo) end,
            'vitrina', to_jsonb(coalesce(c.vitrina, '{}')), 'dorado', coalesce(c.dorado, false), 'cumple_hoy', public.carnet_cumple_hoy(c.cumple))
          || case when p_todo then jsonb_build_object('frase', c.frase, 'plato_id', c.plato_id,
                    'plato', (select d.name from public.dishes d where d.id = c.plato_id), 'celebracion', c.celebracion,
@@ -216,7 +224,8 @@ begin
   niv := coalesce((est ->> 'nivel')::int, 0);
   return jsonb_build_object('nivel', niv, 'xp', coalesce((est ->> 'xp')::int, 0), 'niveles', est -> 'niveles', 'nombres', est -> 'nombres',
     'pide', aj -> 'niveles', 'frase_max', coalesce((aj ->> 'frase_max')::int, 40),
-    'titulos', public.carnet_titulos_medir(p_emp, niv),
+    'con_titulos', public.carnet_con_titulos(),
+    'titulos', case when public.carnet_con_titulos() then public.carnet_titulos_medir(p_emp, niv) else '[]'::jsonb end,
     'pines', coalesce((select jsonb_agg(distinct x.datos ->> 'insignia') from public.com_compras x where x.employee_id = p_emp and x.efecto = 'insignia'), '[]'::jsonb),
     'carnet', public.carnet_json(p_emp, true));
 end $$;
@@ -273,6 +282,7 @@ begin
         update public.carnet set cumple = make_date(2000, mm, dd) where employee_id = p_emp;
       end if;
     elsif k = 'titulo' then
+      if not public.carnet_con_titulos() then raise exception 'Eso no se cambia en el carnet'; end if;
       if jsonb_typeof(v) not in ('string', 'null') then raise exception 'Ese título no es tuyo todavía'; end if;
       if txt is not null and not exists (select 1 from public.carnet_titulos t where t.employee_id = p_emp and t.clave = txt) then
         raise exception 'Ese título no es tuyo todavía'; end if;
@@ -287,7 +297,8 @@ begin
         foreach x in array vit loop
           if not ((x like 'pin\_%' and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia'
                                                                                 and 'pin_' || (c.datos ->> 'insignia') = x))
-                  or (x like 'tit\_%' and exists (select 1 from public.carnet_titulos t where t.employee_id = p_emp and 'tit_' || t.clave = x))) then
+                  or (x like 'tit\_%' and public.carnet_con_titulos()
+                      and exists (select 1 from public.carnet_titulos t where t.employee_id = p_emp and 'tit_' || t.clave = x))) then
             raise exception 'Esa insignia no es tuya todavía';
           end if;
         end loop;
@@ -330,7 +341,7 @@ begin
 end $$;
 
 -- Permisos: la tablet usa las de pos_ (con el PIN) y Gestión las de gestion_ (revisan quién es); lo demás, solo por dentro
-revoke execute on function public.carnet_ajustes(), public.carnet_opciones(), public.carnet_titulos_def(), public.carnet_titulos_medir(bigint, int),
+revoke execute on function public.carnet_ajustes(), public.carnet_con_titulos(), public.carnet_opciones(), public.carnet_titulos_def(), public.carnet_titulos_medir(bigint, int),
   public.carnet_cumple_hoy(date), public.carnet_json(bigint, boolean), public.carnet_frase_limpia(text)
   from public, anon, authenticated;
 revoke execute on function public.pos_carnet(bigint, text), public.pos_carnet_guardar(bigint, text, jsonb), public.pos_carnets(bigint, text),

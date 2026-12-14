@@ -26,7 +26,7 @@ const menu = fs.readFileSync(path.join(ROOT, "data/menu.json"), "utf8");
 // El carnet en la base falsa (window.__CN): el nivel, los títulos, los pines y el carnet de cada una (nombres inventados)
 const EXTRA = `(function(){ var R=window.__R, S=window.__S, M=window.__MIS;
   S.staff[0].name='Rin';
-  var C=window.__CN={nivel:2, xp:186, sinFuncion:false, llamadas:[], pedidos:0, pines:['estrella'],
+  var C=window.__CN={nivel:2, xp:186, sinFuncion:false, llamadas:[], pedidos:0, pines:['estrella'], conTitulos:true,
     titulos:[{clave:'ramen',nombre:'Reina del ramen',como:'300 ramen en tus mesas',lleva:300,meta:300,ganado:true,nuevo:true},
       {clave:'dulce',nombre:'Dulce como Dango',como:'400 postres o bebidas en tus mesas',lleva:212,meta:400,ganado:false,nuevo:false},
       {clave:'mesa_llena',nombre:'Mesa llena',como:'25 mesas cobradas en un mismo día',lleva:25,meta:25,ganado:true,nuevo:false},
@@ -48,7 +48,8 @@ const EXTRA = `(function(){ var R=window.__R, S=window.__S, M=window.__MIS;
     var e=quien(a); C.pedidos++; var y=yo(e);
     return {fecha:'2026-12-15',todas:Object.keys(C.otras).map(function(k){return C.otras[k];}).concat([publico(y)]),yo:JSON.parse(JSON.stringify(y))}; };
   R.pos_carnet=function(a){ if(C.sinFuncion) throw {message:'Could not find the function',code:'PGRST202'}; var e=quien(a);
-    return {nivel:C.nivel,xp:C.xp,niveles:[25,150,450,1000,2000],nombres:NOM,pide:PIDE,frase_max:40,titulos:JSON.parse(JSON.stringify(C.titulos)),pines:C.pines.slice(),carnet:JSON.parse(JSON.stringify(yo(e)))}; };
+    return {nivel:C.nivel,xp:C.xp,niveles:[25,150,450,1000,2000],nombres:NOM,pide:PIDE,frase_max:40,con_titulos:C.conTitulos,
+      titulos:C.conTitulos?JSON.parse(JSON.stringify(C.titulos)):[],pines:C.pines.slice(),carnet:JSON.parse(JSON.stringify(yo(e)))}; };
   R.pos_carnet_guardar=function(a){ var e=quien(a), y=yo(e), c=a.p_cambios||{}; C.llamadas.push(JSON.parse(JSON.stringify(c)));
     Object.keys(c).forEach(function(k){ if(C.nivel<PIDE[k]) throw {message:'Se abre en el nivel '+PIDE[k]+' ('+NOM[PIDE[k]-1]+')'};
       if(k==='frase'&&c[k]&&/(\\.com|https?:|@)/i.test(c[k])) throw {message:'Sin enlaces ni correos en la frase'}; });
@@ -231,14 +232,23 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
     }
     // ---------------------------------------------------------------- 3) La Fire acostada y el teléfono
     for (const [w, h, n] of [[962, 601, "fire"], [390, 844, "telefono"]]) {
-      const { ctx, p, err } = await entra(b, w, h, `(function(){ var C=window.__CN; C.nivel=4; C.mio[1]={id:1,nombre:'Rin',corto:'Rin',color:null,avatar:'ramen',tema:'celeste',fondo:'estrellas',
-        titulo:'ramen',titulo_txt:'Reina del ramen',vitrina:['pin_estrella','tit_ramen'],dorado:false,cumple_hoy:false,frase:'¡Okaerinasai!',plato_id:null,plato:null,celebracion:'sakura',cumple_dia:null,cumple_mes:null}; })();`);
+      // (como en producción: sin títulos, Edgar 14/12)
+      const { ctx, p, err } = await entra(b, w, h, `(function(){ var C=window.__CN; C.nivel=4; C.conTitulos=false; C.pines=['estrella','ramen'];
+        C.mio[1]={id:1,nombre:'Rin',corto:'Rin',color:null,avatar:'ramen',tema:'celeste',fondo:'estrellas',
+        titulo:null,titulo_txt:null,vitrina:['pin_estrella','pin_ramen'],dorado:false,cumple_hoy:false,frase:'¡Okaerinasai!',plato_id:null,plato:null,celebracion:'sakura',cumple_dia:null,cumple_mes:null}; })();`);
       await nivel(p, 4, 640);
       await perfil(p);
       ok(await p.isVisible("#perfilLado .cn-ava.con-dibujo") && await sinDesborde(p), n + ": el carnet con su avatar, sin salirse de la pantalla");
       await foto(p, "11-" + n + "-perfil.png");
       await personaliza(p);
       ok(await p.isVisible("#perfilBody .cn-panel") && await sinDesborde(p), n + ": «Personalizar» entra en la pantalla");
+      ok(await p.locator("#perfilBody [data-cn-sub]").count() === 3 && await p.locator('#perfilBody [data-cn-sub="titulos"]').count() === 0
+         && !(await p.isVisible("#perfilLado .cn-titulo")),
+        n + ": sin títulos (Edgar, 14/12): «Personalizar» tiene 3 partes y el carnet no lleva título");
+      await personaliza(p, "vitrina");
+      ok(/Elige cuáles de tus pines/.test(await p.textContent("#perfilBody .cn-grupo")) && await p.locator("#perfilBody [data-cn-vit]").count() === 2,
+        n + ": la vitrina, solo con sus pines");
+      await personaliza(p, "carnet");
       await foto(p, "12-" + n + "-personalizar.png");
       ok(!err.length, n + ": sin errores de la página" + (err.length ? ": " + err.join(" | ") : ""));
       await ctx.close();

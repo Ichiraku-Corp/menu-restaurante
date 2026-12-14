@@ -98,10 +98,19 @@ select prueba.ok(:'g4'::jsonb ->> 'frase' is null and :'g4'::jsonb ->> 'plato_id
   'quitar deja vacío solo lo que se quitó');
 select public.pos_carnet_guardar(:rin, '7205', '{"avatar": "gato", "frase": "Cada mesa es una partida nueva."}') \g /dev/null
 
--- ---------------------------------------------------------------- 3) Títulos por logros: se miden, se guardan y quedan para siempre
+-- ---------------------------------------------------------------- 2b) Sin títulos (Edgar, 14/12: «Quitar los títulos»): apagados si no se dice otra cosa
+select public.pos_carnet(:nami, '7202') as s0 \gset
+select prueba.ok(not (:'s0'::jsonb ->> 'con_titulos')::boolean and :'s0'::jsonb -> 'titulos' = '[]'::jsonb, 'sin títulos: no se miden ni se muestran');
+select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :nami, '7202', '{"titulo": "ramen"}'), 'Eso no se cambia en el carnet',
+  'sin títulos no se elige ninguno');
+select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :nami, '7202', '{"vitrina": ["tit_ramen"]}'), 'Esa insignia no es tuya todavía',
+  'ni va uno en la vitrina');
 reset role;
+select prueba.ok(not exists (select 1 from public.carnet_titulos where employee_id = :nami), 'y no se guarda ninguno');
+
+-- ---------------------------------------------------------------- 3) Títulos por logros (prendidos): se miden, se guardan y quedan para siempre
 -- Metas chicas para la prueba, y los títulos cuentan desde hace 5 días (la racha también)
-insert into public.pos_kv (key, value) values ('carnet', jsonb_build_object('titulos_desde', :'hoy'::date - 5, 'racha_desde', :'hoy'::date - 5,
+insert into public.pos_kv (key, value) values ('carnet', jsonb_build_object('titulos', true, 'titulos_desde', :'hoy'::date - 5, 'racha_desde', :'hoy'::date - 5,
   'metas', jsonb_build_object('ramen', 3, 'dulce', 2, 'mesa_llena', 2, 'cinco', 2, 'racha', 2, 'caja', 1, 'veterana', 2)))
   on conflict (key) do update set value = excluded.value;
 -- Nami: lo de antes del inicio no cuenta; después, 3 ramen y 1 postre en dos mesas el mismo día; otro día una más
@@ -190,6 +199,17 @@ select prueba.ok(exists (select 1 from jsonb_array_elements(:'eq'::jsonb -> 'tod
   'el equipo ve avatar, título, lo dorado y quién cumple hoy; la frase, el plato, la fecha y la celebración solo los ve ella');
 select prueba.ok(not exists (select 1 from jsonb_array_elements(:'eq'::jsonb -> 'todas') x where (x ->> 'id')::bigint = :kai),
   'quien no tiene carnet no sale');
+-- Si se apagan los títulos, el que había elegido deja de salir (sin borrarlo)
+reset role;
+update public.pos_kv set value = value || '{"titulos": false}' where key = 'carnet';
+set role authenticated;
+select public.pos_carnets(:mei, '7201') as eq2 \gset
+select prueba.ok(exists (select 1 from jsonb_array_elements(:'eq2'::jsonb -> 'todas') x
+                         where (x ->> 'id')::bigint = :nami and x ->> 'titulo_txt' is null and x ->> 'titulo' is null and x ->> 'avatar' = 'ramen'),
+  'con los títulos apagados, el título de cada una deja de salir');
+reset role;
+update public.pos_kv set value = value || '{"titulos": true}' where key = 'carnet';
+set role authenticated;
 select prueba.falla(format('select public.pos_carnet(%s, %L)', :kai, '7204'), 'El carnet es de quienes juegan', 'cocina no tiene carnet');
 select prueba.falla(format('select public.pos_carnet(%s, %L)', :mei, '0000'), 'PIN', 'con el PIN de ella');
 select prueba.falla('select * from public.carnet', 'permission denied', 'la tabla no se lee desde la tablet');

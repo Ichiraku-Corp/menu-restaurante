@@ -1,9 +1,10 @@
 // El carnet crece con los niveles (Edgar, 3/12: aprobó «El carnet crece con las estrellas» tal cual; desde la Parte 8 los
 // niveles salen de la experiencia). Cada maid personaliza su carnet de Mi perfil con su PIN: lo que todavía no abrió sale
 // con candado y dice cuánta experiencia le falta. Desde el primer día: el color de su inicial y su cumpleaños; nivel 1, una
-// frase y su plato favorito; nivel 2, avatar y colores; nivel 3, fondo y título; nivel 4, vitrina y celebración; nivel 5,
-// avatar y fondo dorados. El equipo ve el avatar, los colores y el título en el carnet, el Top maid y los Tops, y quién
-// cumple años hoy (pestaña Maids). Los clientes no ven nada de esto.
+// frase y su plato favorito; nivel 2, avatar y colores; nivel 3, fondo; nivel 4, vitrina y celebración; nivel 5, avatar y
+// fondo dorados. El equipo ve el avatar y los colores en el carnet, el Top maid y los Tops, y quién cumple años hoy (pestaña
+// Maids). Los clientes no ven nada de esto. Los títulos por logros están hechos pero apagados (Edgar, 14/12: «Quitar los
+// títulos»): solo salen si la base los prende (pos_carnet → con_titulos).
 // Funciona con supabase/carnet.sql. Si la base todavía no lo tiene (o el puente de la laptop es de antes), todo sigue como
 // antes: sin avatar ni «Personalizar».
 "use strict";
@@ -212,6 +213,8 @@ function carnetDetalle(siempre) {
 }
 function carnetFirma() { return [CARNET.ver, CARNET.sub, !!CARNET.det, CARNET.detErr, CARNET.guardando].join("|"); }
 var CN_SUBS = [["carnet", "Carnet"], ["sobre", "Sobre ti"], ["titulos", "Títulos"], ["vitrina", "Vitrina y fiesta"]];
+// Las partes de «Personalizar»: «Títulos» solo con los títulos prendidos en la base
+function carnetSubs() { var d = CARNET.det || {}; return CN_SUBS.filter(function (s) { return s[0] !== "titulos" || !!d.con_titulos; }); }
 function carnetPanel() {
   var cab = typeof shibuHubCab === "function" ? shibuHubCab("Tu carnet", "Elige cómo se ve. Lo que tiene candado se abre al subir de nivel.") : "";
   var d = CARNET.det;
@@ -220,10 +223,11 @@ function carnetPanel() {
       '</span><button type="button" id="cnReintentar">Reintentar</button></div>';
     return cab + '<div class="hub-cargando" role="status" aria-label="Cargando tu carnet"><i></i><i></i><i></i></div>';
   }
-  var e = SHIBU.est || {}, nombre = String(e.nombre || (U && U.name) || "");
+  var e = SHIBU.est || {}, nombre = String(e.nombre || (U && U.name) || ""), subs = carnetSubs();
+  if (!subs.some(function (s) { return s[0] === CARNET.sub; })) CARNET.sub = "carnet";
   var vista = carnetHtml(e, nombre, e.puntos || 0, typeof shibuEstrellasCarnet === "function" ? shibuEstrellasCarnet(e.estrellas || {}) : "", "", true);
   return cab + '<div class="cn-panel"><div class="cn-vista">' + vista + carnetNivelTxt() + "</div>" +
-    '<div class="cn-opciones"><div class="cn-subs" role="tablist">' + CN_SUBS.map(function (s) {
+    '<div class="cn-opciones"><div class="cn-subs" role="tablist">' + subs.map(function (s) {
       return '<button type="button" role="tab" class="cn-sub' + (CARNET.sub === s[0] ? " on" : "") + '" aria-selected="' + (CARNET.sub === s[0]) + '" data-cn-sub="' + s[0] + '">' + s[1] + "</button>";
     }).join("") + "</div>" + '<div class="cn-grupo">' + carnetSub(CARNET.sub) + "</div></div></div>";
 }
@@ -305,8 +309,8 @@ function carnetSub(sub) {
         var on = vit.indexOf(k) >= 0;
         return '<button type="button" class="cn-opc cn-opc-ins' + (on ? " on" : "") + '" data-cn-vit="' + esc(k) + '"' + (abV ? "" : " disabled") + ' aria-pressed="' + on + '">' +
           cnInsHtml(k, cnInsNombre(k, d.titulos)) + "<small>" + esc(cnInsNombre(k, d.titulos)) + "</small></button>";
-      }).join("") + "</div>" : '<p class="cn-vacio">Todavía no tienes insignias: salen con el «Pin de honor» de la expendedora y con tus títulos.</p>'),
-      "Elige hasta 3 para lucir en tu carnet: tus pines y las insignias de tus títulos.") +
+      }).join("") + "</div>" : '<p class="cn-vacio">Todavía no tienes insignias: salen con el «Pin de honor» de la expendedora' + (d.con_titulos ? " y con tus títulos" : "") + ".</p>"),
+      d.con_titulos ? "Elige hasta 3 para lucir en tu carnet: tus pines y las insignias de tus títulos." : "Elige cuáles de tus pines lucen en tu carnet (hasta 3).") +
     carnetSeccion("celebracion", "Tu celebración", '<div class="cn-fila-opc">' + Object.keys(CN_FIESTA).map(function (k) {
         return carnetOpc("celebracion", k === "confeti" ? "" : k, (c.celebracion || "confeti") === k, '<span class="cn-mues cn-fiesta-' + k + '"></span>', CN_FIESTA[k]);
       }).join("") + "</div>" + '<button type="button" id="cnFiestaVer"' + (abC ? "" : " disabled") + ">Verla</button>",
