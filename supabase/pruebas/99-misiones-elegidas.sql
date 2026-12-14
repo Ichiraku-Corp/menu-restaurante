@@ -258,13 +258,13 @@ insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values
   (:rin, :'pm', 1, 'Fácil', 2), (:yumi, :'pm', 1, 'Fácil', 1), (:caja, :'pm', 3, 'Difícil de caja', 9);
 select public.mis_top_revisar(:'hoy');
 select public.mis_top_revisar(:'hoy');
-select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',' order by puesto) from public.mis_top_premios where mes = :'pm') = 'Sakura:1:10,Hana:2:6,Rin:3:3'
-  and (select sum(delta) from public.mis_puntos where motivo = 'top_maid') = 19 and (select count(*) from public.mis_puntos where motivo = 'top_maid') = 3,
-  'al empezar el mes, las 3 primeras del Top maid del mes pasado ganan +10, +6 y +3 puntos (una sola vez; la 4.ª y la cajera no)');
+select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',' order by puesto) from public.mis_top_premios where mes = :'pm') = 'Sakura:1:20,Hana:2:6,Rin:3:3'
+  and (select sum(delta) from public.mis_puntos where motivo = 'top_maid') = 29 and (select count(*) from public.mis_puntos where motivo = 'top_maid') = 3,
+  'al empezar el mes, las 3 primeras del Top maid del mes pasado ganan +20 (Edgar, 14/12), +6 y +3 puntos (una sola vez; la 4.ª y la cajera no)');
 set role authenticated;
 select public.mis_estado(:maid, '7171') as es \gset
 reset role;
-select prueba.ok((:'es'::jsonb -> 'top_premio' ->> 'puesto')::int = 1 and (:'es'::jsonb -> 'top_premio' ->> 'puntos')::int = 10
+select prueba.ok((:'es'::jsonb -> 'top_premio' ->> 'puesto')::int = 1 and (:'es'::jsonb -> 'top_premio' ->> 'puntos')::int = 20
   and :'es'::jsonb -> 'campeona' ->> 'nombre' = 'Sakura',
   'la ganadora recibe su premio en la tablet y todas ven quién fue la Top maid del mes pasado');
 set role authenticated;

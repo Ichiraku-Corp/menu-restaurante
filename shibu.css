@@ -579,3 +579,18 @@
   .hub-panel.hoy .drp-hoy-leg small { display:none; }
   .hub-panel.hoy .hub-regalo { margin:0 0 8px; padding:6px 10px; }
 }
+
+/* ---- El premio del Top maid del mes (Edgar, 14/12): la 1.ª también se lleva 1 potenciador y 1 pack, que ya están en su mochila */
+.fiesta-cosas { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:8px; }
+.fiesta-cosa { display:inline-flex; align-items:center; gap:8px; padding:5px 14px 5px 6px; border:2px solid var(--ink); border-radius:999px; background:#fff;
+  animation:premioAparece .45s cubic-bezier(.34,1.56,.64,1) both; animation-delay:.25s; }
+.fiesta-cosa + .fiesta-cosa { animation-delay:.45s; }
+.fiesta-cosa .fc-ic { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:#FDE6F1; font-style:normal; font-size:20px; overflow:hidden; }
+.fiesta-cosa .fc-ic img { display:block; width:28px; height:28px; image-rendering:pixelated; }
+.fiesta-cosa .fc-ic img.fc-pack { width:auto; height:32px; }
+.fiesta-cosa.pack .fc-ic { background:#EEF0F7; }
+.fiesta-cosa b { font:800 15px/1.15 "Poppins", sans-serif; }
+.fiesta-cosa small { font:700 12px/1 "Poppins", sans-serif; color:var(--muted); }
+.fiesta-cosa.r-raro { box-shadow:0 0 0 2px rgba(214,58,58,.35); } .fiesta-cosa.r-leg { box-shadow:0 0 0 2px rgba(123,63,214,.45), 0 0 10px rgba(123,63,214,.35); }
+.fiesta-mochila { font-size:13px; color:var(--muted); }
+@media (prefers-reduced-motion: reduce) { .fiesta-cosa { animation:none; } }

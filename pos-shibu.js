@@ -974,7 +974,8 @@ function shibuOrd(n) {
 function shibuOlimpo(e) {
   var r = e.ranking;
   if (!r) return "";   // una base que todavía no manda el ranking
-  var mes = shibuMes(e.fecha), premios = e.premios_top || [10, 6, 3];
+  // (Edgar, 14/12: la 1.ª también se lleva 1 potenciador y 1 pack al azar, con los drops prendidos)
+  var mes = shibuMes(e.fecha), premios = e.premios_top || [20, 6, 3], cosas = shibuHayDrops(e);
   // Cada maid en su fila con el puesto que manda la base (con empate, el mismo, y la siguiente en el puesto siguiente, como
   // cobran): las empatadas dicen «EMPATE» (auditoría 30/11, E7)
   var grupos = {}, orden = [];
@@ -1005,12 +1006,12 @@ function shibuOlimpo(e) {
     '<div class="tp-arc" role="img" aria-label="' + esc(aria) + '"><div class="tp-arc-tit">HIGH SCORE <span>' + esc(mes.toUpperCase()) + "</span></div>" +
     '<div class="tp-arc-cab" aria-hidden="true"><span>RANK</span><span>MAID</span><span>TOKENS</span><span>⭐</span><span>LOGROS</span></div>' +
     '<div class="tp-filas">' + filas + "</div>" +
-    '<div class="tp-arc-pie"><span class="tp-parpadeo">★ ' + (premios[0] ? "+" + premios[0] + " TOKENS PARA LA 1.ª AL CERRAR EL MES" : "TOP MAID") + " ★</span></div></div>";
+    '<div class="tp-arc-pie"><span class="tp-parpadeo">★ ' + (premios[0] ? "+" + premios[0] + " TOKENS" + (cosas ? ", 1 POTENCIADOR Y 1 PACK" : "") + " PARA LA 1.ª AL CERRAR EL MES" : "TOP MAID") + " ★</span></div></div>";
   if (e.campeona && e.campeona.nombre) h += '<p class="olimpo-campeona"><i aria-hidden="true">👑</i> Top maid de ' + esc(shibuMes(e.campeona.mes)) + ": <b>" + esc(e.campeona.nombre) + "</b></p>";
   if (!r.length) h += '<p class="olimpo-nota">Todavía nadie suma tokens de misiones este mes: la primera que sume sale arriba de la tabla.</p>';
   var yo = r.filter(function (x) { return x.yo; })[0];
   if (!yo && r.length && e.grupo === "meseras") h += '<p class="olimpo-nota">Tú todavía no sumas tokens de misiones este mes.</p>';
-  h += '<p class="olimpo-nota">Al cerrar el mes, la 1.ª gana +' + premios[0] + ", la 2.ª +" + premios[1] + " y la 3.ª +" + premios[2] +
+  h += '<p class="olimpo-nota">Al cerrar el mes, la 1.ª gana +' + premios[0] + (cosas ? " tokens, 1 potenciador y 1 pack al azar; la 2.ª +" : ", la 2.ª +") + premios[1] + " y la 3.ª +" + premios[2] +
     " tokens para la tienda; si empatan, cada una cobra el premio de su puesto. Cuentan los tokens de las misiones del día" +
     " (no los de los juegos ni los de las misiones extra de los potenciadores)." +
     (r.some(function (x) { return x.estrellas != null; }) ? " ⭐ son sus estrellas" + (r.some(function (x) { return x.logros != null; }) ? " y LOGROS, cuántos logros tiene cada una." : ".") : "") + "</p>";
@@ -1026,6 +1027,18 @@ function shibuEstatua(puesto) {
     shibuDestellos([[88, 70, 9], [236, 64, 11], [100, 128, 7], [226, 126, 8]]) +
     '<line x1="40" y1="222" x2="280" y2="222" stroke="' + t + '" stroke-width="2.5"/></svg>';
 }
+// (Edgar, 14/12) el potenciador y el pack de la 1.ª: su dibujo, su nombre y que ya están en su mochila
+function shibuTopCosas(d) {
+  d = d || {}; var pot = d.potenciador, pk = d.pack; if (!pot && !pk) return "";
+  var rz = { comun: "Común", poco: "Poco común", raro: "Raro", leg: "Legendario" };
+  return '<div class="fiesta-cosas">' +
+    (pot ? '<span class="fiesta-cosa r-' + esc(pot.rareza || "comun") + '"><i class="fc-ic" aria-hidden="true">' +
+      (typeof drpObjIcono === "function" ? drpObjIcono({ comodin: pot.comodin, icono: pot.icono }) : esc(pot.icono || "✨")) + "</i><b>" + esc(pot.nombre || "") +
+      "</b><small>" + esc(rz[pot.rareza] || "") + "</small></span>" : "") +
+    (pk ? '<span class="fiesta-cosa pack"><i class="fc-ic" aria-hidden="true">' + '<img class="fc-pack" src="assets/drops/' + esc(/^pack-[a-z]+$/.test(pk.item || "") ? pk.item : "pack-tokio") + '.png" alt="" decoding="async">' +
+      "</i><b>" + esc(pk.nombre || "") + "</b><small>Pack</small></span>" : "") +
+    '</div><div class="fiesta-mis fiesta-mochila">Ya están en tu mochila</div>';
+}
 // El premio del Top maid del mes pasado: se celebra una sola vez y los puntos vuelan a la chapita
 function shibuTopPremio() {
   var e = SHIBU.est, p = shibuTopPendiente(e); if (!p) return;
@@ -1036,7 +1049,7 @@ function shibuTopPremio() {
     (frase ? '<div class="shibu-top">' + shibuPose("top_maid", "salta") + '<div class="shibu-dice"><div class="shibu-nom"><b>Shibu</b> <small>el jefe</small></div><p class="shibu-globo" id="shibuTxt"></p></div></div>' : "") +
     '<div class="shibu-fiesta"><div class="fiesta-titulo">' + (p.puesto === 1 ? "¡Fuiste la Top maid de " + esc(mes) + "!" : "¡" + p.puesto + ".º lugar del Top maid de " + esc(mes) + "!") + "</div>" +
     '<div class="fiesta-mis">Tu premio por el mes</div>' +
-    '<div class="fiesta-premio"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + p.puntos + "</b> tokens para la tienda</div></div>";
+    '<div class="fiesta-premio"><i class="fiesta-moneda" aria-hidden="true"></i><b>+' + p.puntos + "</b> tokens para la tienda</div>" + shibuTopCosas(p.datos) + "</div>";
   $("shibuOk").textContent = "¡Gracias!";
   var d = $("shibuDlg");
   d.dataset.modo = "top"; d.dataset.top = p.id; d.dataset.pts = p.puntos;

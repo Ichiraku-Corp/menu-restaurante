@@ -18,7 +18,7 @@ language plpgsql stable security definer set search_path = public as $$
 declare memo boolean := coalesce(current_setting('ichiraku.mis_cache', true), '') = '1'; v jsonb;
 begin
   if memo and coalesce(current_setting('ichiraku.mis_aj', true), '') <> '' then return current_setting('ichiraku.mis_aj')::jsonb; end if;
-  v := '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [10, 6, 3],
+  v := '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [20, 6, 3],
          "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.25,
          "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [25, 150, 450, 1000, 2000],
          "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
@@ -1345,7 +1345,9 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Premio del Top maid (Edgar, 24/11): al empezar un mes, las 3 primeras del mes anterior ganan puntos extra para la tienda
--- (+10, +6 y +3; se cambian en pos_kv 'misiones' → premios_top). Se reparte una sola vez, la primera vez que una tablet
+-- (+20, +6 y +3; se cambian en pos_kv 'misiones' → premios_top). Desde el 14/12 (Edgar: «quedar en top maid del mes da 20
+-- tokens + 1 item aleatorio + 1 pack aleatorio»), la 1.ª además se lleva 1 potenciador y 1 pack al azar, por rareza como
+-- en los packs (drp_premio_top, en drops.sql), a su mochila: nunca se pierden. Quedan en mis_top_premios.datos. Se reparte una sola vez, la primera vez que una tablet
 -- revisa las misiones en el mes nuevo. Con empate, cada una gana el premio de su puesto y la siguiente, el del puesto
 -- siguiente (mis_ranking_filas: 1, 2, 2, 3). Queda como historia del Top maid.
 create table if not exists public.mis_top_premios (
@@ -1359,6 +1361,7 @@ create table if not exists public.mis_top_premios (
   visto       boolean not null default false,
   unique (mes, employee_id));
 alter table public.mis_top_premios enable row level security;
+alter table public.mis_top_premios add column if not exists datos jsonb not null default '{}'::jsonb;   -- (14/12) el potenciador y el pack de la 1.ª
 
 -- El mes tiene que estar contado completo antes de repartir (auditoría 25/11, s2): mientras siga abierta una caja de ese mes
 -- (su cierre todavía no midió las misiones del último día) no se reparte; las misiones del cierre que quedaron pendientes
@@ -1366,7 +1369,7 @@ alter table public.mis_top_premios enable row level security;
 create or replace function public.mis_top_revisar(p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
 declare v_mes date := (date_trunc('month', p_fecha) - interval '1 month')::date; v_fin date := date_trunc('month', p_fecha)::date;
-  premios jsonb := public.mis_ajustes() -> 'premios_top'; pend record; espera text;
+  premios jsonb := public.mis_ajustes() -> 'premios_top'; pend record; espera text; t record;
 begin
   if exists (select 1 from public.pos_kv where key = 'top_maid' and (value ->> 'mes')::date >= v_mes) then return; end if;
   if exists (select 1 from public.pos_sessions s where s.status = 'abierta' and s.opened_at < public.mis_turno_ini(v_fin)) then return; end if;
@@ -1393,6 +1396,12 @@ begin
     on conflict (mes, employee_id) do nothing
     returning id, employee_id, puntos)
   insert into public.mis_puntos (employee_id, delta, motivo, ref_id) select employee_id, puntos, 'top_maid', id from ins;
+  -- (Edgar, 14/12) la 1.ª (con empate, cada una de las primeras) también se lleva 1 potenciador y 1 pack al azar a su mochila
+  if to_regprocedure('public.drp_premio_top(bigint, bigint)') is not null then
+    for t in select p.id, p.employee_id from public.mis_top_premios p where p.mes = v_mes and p.puesto = 1 and p.datos = '{}'::jsonb order by p.id loop
+      update public.mis_top_premios set datos = coalesce(public.drp_premio_top(t.employee_id, t.id), '{}'::jsonb) where id = t.id;
+    end loop;
+  end if;
   insert into public.pos_kv (key, value) values ('top_maid', jsonb_build_object('mes', v_mes))
   on conflict (key) do update set value = excluded.value, updated_at = now();
 end $$;
@@ -2000,13 +2009,13 @@ end $$;
 create or replace function public.com_bloqueo(p_emp bigint, p_fecha date, p_comodin int, p_nivel int) returns text
 language sql stable security definer set search_path = public as $$
   with r as (select public.com_reglas() j),
-  sem as (select c.* from public.com_compras c where c.employee_id = p_emp and not (c.datos ? 'pack')
+  sem as (select c.* from public.com_compras c where c.employee_id = p_emp and not (c.datos ?| array['pack', 'top_maid'])
             and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)
   select case
     when k.nivel is null or not public.com_listo(k.efecto) then 'no'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0 and not (k.id = any (public.com_sorteo(p_emp, p_fecha, p_nivel))) then 'sorteo'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0
-         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not (c.datos ? 'pack')
+         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not (c.datos ?| array['pack', 'top_maid'])
                        and public.pos_dia_turno(c.at) = p_fecha) then 'comprado'
     -- Con los drops: se compra si está desbloqueado (cocinando); sin drops, el candado de nivel de estrellas de antes
     when public.com_desbloqueo_activo() and not public.com_libre(p_emp, k.id) then 'receta'
@@ -2223,8 +2232,8 @@ begin
                   'regalo', c.regalo, 'nota', c.nota) order by c.at desc)
                 from (select * from public.tienda_canjes where employee_id = p_emp order by at desc limit 10) c), '[]'::jsonb),
     'ranking', public.mis_ranking(f, p_emp),
-    'premios_top', coalesce(aj -> 'premios_top', '[10, 6, 3]'::jsonb),
-    'top_premio', (select jsonb_build_object('id', t.id, 'mes', t.mes, 'puesto', t.puesto, 'puntos', t.puntos)
+    'premios_top', coalesce(aj -> 'premios_top', '[20, 6, 3]'::jsonb),
+    'top_premio', (select jsonb_build_object('id', t.id, 'mes', t.mes, 'puesto', t.puesto, 'puntos', t.puntos, 'datos', t.datos)
                    from public.mis_top_premios t where t.employee_id = p_emp and not t.visto order by t.mes desc limit 1),
     'campeona', (select jsonb_build_object('mes', t.mes, 'nombre', t.nombre) from public.mis_top_premios t
                  where t.mes = (date_trunc('month', f) - interval '1 month')::date and t.puesto = 1 order by t.nombre limit 1),

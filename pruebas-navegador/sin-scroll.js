@@ -137,6 +137,9 @@ const MEDIR = `(function () {
     await cerrarTodo(); await clic("#back"); await p.waitForSelector("#tablesView:not(.hidden)"); await p.waitForTimeout(400);
 
     // ---------------------------------------------------------------- Mi perfil: las 7 secciones
+    // (el premio del Top maid como en la base desde el 14/12: 20, 6 y 3 tokens)
+    await p.evaluate(() => { const o = window.__R.mis_estado; window.__R.mis_estado = function (a) { const r = o(a); r.premios_top = [20, 6, 3]; return r; }; shibuPoll(false); });
+    await p.waitForTimeout(600);
     await clic("#btnShibu"); await p.waitForSelector("#perfilDlg[open]"); await p.waitForTimeout(700);
     const tabs = await p.$$eval("#perfilLado [data-hub]", (bs) => bs.map((x) => x.dataset.hub).filter((x, i, a) => a.indexOf(x) === i));
     for (const t of tabs) { await seccion(t); await mide("Mi perfil · " + t); }
@@ -204,9 +207,16 @@ const MEDIR = `(function () {
     await mide("Mochila · llena");
     await clic("#perfilClose"); await p.waitForTimeout(400);   // (con su «Cerrar», como la maid)
     // El premio del Top maid del mes (sale solo, en la ventana de Shibu)
-    await p.evaluate(() => { window.__MIS.top = { id: 77, mes: "2026-11-01", puesto: 1, puntos: 20 }; shibuPoll(false); });
+    // (Edgar, 14/12: la 1.ª se lleva 20 tokens, 1 potenciador y 1 pack, que ya están en su mochila)
+    await p.evaluate(() => { window.__MIS.top = { id: 77, mes: "2026-11-01", puesto: 1, puntos: 20, datos: {
+      potenciador: { id: 501, comodin: 32, nombre: "Gato de la suerte", icono: "🐈", rareza: "poco" }, pack: { id: 9001, item: "pack-chef", nombre: "Chef pack" } } }; shibuPoll(false); });
     if (await p.waitForSelector("#shibuDlg[open]", { timeout: 9000 }).then(() => true, () => false)) {
-      await p.waitForTimeout(800); await mide("Top maid · el premio del mes"); await clic("#shibuOk"); await p.waitForTimeout(300);
+      await p.waitForTimeout(1200); await mide("Top maid · el premio del mes");
+      const fi = await p.evaluate(() => ({ txt: document.getElementById("shibuBody").textContent.replace(/\s+/g, " "),
+        pack: !!document.querySelector("#shibuBody .fiesta-cosa.pack img.fc-pack[src$='pack-chef.png']") }));
+      ok(/\+20 tokens para la tienda/.test(fi.txt) && /Gato de la suerte\s*Poco común/.test(fi.txt) && /Chef pack\s*Pack/.test(fi.txt) && /Ya están en tu mochila/.test(fi.txt) && fi.pack,
+        "el premio del Top maid: +20 tokens, el potenciador y el pack que salieron, que ya están en su mochila (" + fi.txt.slice(0, 160) + ")");
+      await clic("#shibuOk"); await p.waitForTimeout(300);
     } else ok(false, "sale el premio del Top maid");
     await cerrarTodo();
 
