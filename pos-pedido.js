@@ -930,7 +930,10 @@ $("btnClient").addEventListener("click", clientForm);
 var delivEdit = null;
 function delivForm(d) {
   delivEdit = d; $("delivTitle").textContent = d ? "Datos del delivery" : "Nuevo delivery"; $("dErr").textContent = "";
-  $("dName").value = d && d.channel !== "yummy" ? d.customer : "";   // (el de Yummy es su número) $("dPhone").value = d ? d.phone : ""; $("dAddr").value = d ? d.address : ""; $("dFee").value = d ? num(d.delivery_fee) : "0";
+  $("dName").value = d && d.channel !== "yummy" ? d.customer : "";   // (el de Yummy es su número)
+  // Revisión del 14/12: estas tres quedaron dentro del comentario de arriba desde la Parte 2, y un delivery nuevo traía el
+  // teléfono, la dirección y el costo del anterior; al editar no se cargaban y al guardar se borraban
+  $("dPhone").value = d && d.phone || ""; $("dAddr").value = d && d.address || ""; $("dFee").value = d ? num(d.delivery_fee) : "0";
   $("dChan").value = d && d.channel === "yummy" ? "yummy" : "propio"; delivChan();
   $("dCard").classList.add("hidden"); delivPhoneKey = "";
   $("delivDlg").showModal(); setTimeout(function () { if ($("dChan").value !== "yummy") $(d ? "dName" : "dPhone").focus(); }, 50);

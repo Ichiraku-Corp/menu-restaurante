@@ -139,13 +139,22 @@ if (require.main === module) process.on("unhandledRejection", (e) => { try { log
 
 // ---------------------------------------------------------------- Sesión
 let token = null, refresh = null, expires = 0;
+// Tiempo límite de cada pedido a la base (revisión del 14/12): sin él, una conexión trabada (el wifi que se cae a mitad de un
+// pedido) dejaba la cola de impresión esperando hasta 5 minutos. La base corta sus consultas a los 8 s, así que 20 s alcanza;
+// si se pasa, la próxima vuelta lo intenta otra vez. Es un corte de red como cualquier otro: queda en puente.log y, si dura
+// 3 minutos, colaFalla avisa una vez (RED_CAIDA reconoce «no respondió a tiempo»).
+const BASE_MS = Number(process.env.PUENTE_BASE_MS) || 20e3;
+function sinRespuesta(e, que) {
+  return e && (e.name === "TimeoutError" || e.name === "AbortError") ? new Error(`${que}: la base no respondió a tiempo (${BASE_MS / 1000} s)`) : e;
+}
 async function auth() {
   const body = refresh && Date.now() < expires + 6 * 3600e3
     ? { grant_type: "refresh_token", data: { refresh_token: refresh } }
     : { grant_type: "password", data: { email: cfg.email, password: cfg.password } };
   const r = await fetch(`${URL_}/auth/v1/token?grant_type=${body.grant_type}`, {
     method: "POST", headers: { apikey: cfg.anon_key, "Content-Type": "application/json" }, body: JSON.stringify(body.data),
-  });
+    signal: AbortSignal.timeout(BASE_MS),
+  }).catch((e) => { throw sinRespuesta(e, "entrar con la cuenta impresora"); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { refresh = null; throw new Error("No se pudo entrar con la cuenta impresora: " + (j.error_description || j.msg || r.status)); }
   token = j.access_token; refresh = j.refresh_token; expires = Date.now() + (j.expires_in || 3600) * 1000;
@@ -156,9 +165,10 @@ async function rpc(name, args) {
     method: "POST",
     headers: { apikey: cfg.anon_key, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(args || {}),
-  });
+    signal: AbortSignal.timeout(BASE_MS),
+  }).catch((e) => { throw sinRespuesta(e, name); });
   if (r.status === 401) { token = null; throw new Error("Sesión vencida, se renovará"); }
-  const text = await r.text();
+  const text = await r.text().catch((e) => { throw sinRespuesta(e, name); });
   if (!r.ok) throw new Error(`${name}: ${r.status} ${text.slice(0, 200)}`);
   return text ? JSON.parse(text) : null;
 }
@@ -1337,7 +1347,7 @@ async function camFoto(canal, detalle) {
 }
 async function camStorage(metodo, ruta, cuerpo, tipo) {
   if (!token || Date.now() > expires - 120e3) await auth();
-  const r = await fetch(`${URL_}/storage/v1/object/${ruta}`, { method: metodo, body: cuerpo,
+  const r = await fetch(`${URL_}/storage/v1/object/${ruta}`, { method: metodo, body: cuerpo, signal: AbortSignal.timeout(90e3),   // una foto con internet lento
     headers: { apikey: cfg.anon_key, Authorization: `Bearer ${token}`, "Content-Type": tipo } });
   if (r.status === 401) token = null;
   if (!r.ok) throw new Error(`no se pudo ${metodo === "DELETE" ? "borrar" : "subir"} la foto (${r.status} ${(await r.text()).slice(0, 120)})`);
@@ -1371,7 +1381,7 @@ async function camTick() {
 }
 // Revisión automática: Nex mira la foto y, si ve algo grave, le escribe al dueño (no se espera la respuesta)
 function camRevisar(id) {
-  fetch(`${URL_}/functions/v1/nex`, { method: "POST", body: JSON.stringify({ action: "revisar_foto", foto_id: id }),
+  fetch(`${URL_}/functions/v1/nex`, { method: "POST", body: JSON.stringify({ action: "revisar_foto", foto_id: id }), signal: AbortSignal.timeout(120e3),
     headers: { apikey: cfg.anon_key, Authorization: `Bearer ${token}`, "Content-Type": "application/json" } })
     .then((r) => r.json()).then((j) => { if (j && j.alerta) log(`Cámaras: Nex vio algo en ${j.camara}: ${j.lo_que_se_ve}`); })
     .catch(() => { /* si Nex no responde, la foto queda igual en Gestión */ });

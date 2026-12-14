@@ -140,8 +140,19 @@ const ORDER = { id: 41, status: "por_aceptar", kind: "delivery", zone: "Centro",
     await page.click('#waTabs [data-watab="chats"]'); await page.waitForSelector('#waBody [data-waconv="3"]', { timeout: 5000 });
     await page.click('#waBody [data-waconv="3"]'); await page.waitForSelector("#waText", { timeout: 5000 });
     ok(/ramen picante/.test(await page.textContent("#waMsgs")), "se abre la conversación");
+    // Revisión del 14/12: con el chat abierto, la vuelta de cada 5 s rehacía la pantalla y borraba lo que se estaba escribiendo
+    await page.fill("#waText", "Hola, ya te");
+    await S(() => { document.getElementById("waText").dataset.mismo = "1";
+      window.__W.msgs[3].push({ id: 2, direction: "in", body: "¿y hacen delivery?", status: "recibido", sent_by: "", created_at: new Date().toISOString() }); });
+    await page.waitForFunction(() => /hacen delivery/.test(document.getElementById("waMsgs").textContent), null, { timeout: 15000 });
+    ok(await page.inputValue("#waText") === "Hola, ya te" && await S(() => document.getElementById("waText").dataset.mismo === "1" && document.activeElement === document.getElementById("waText")),
+      "con el chat abierto, el mensaje nuevo aparece solo y lo que se está escribiendo sigue igual (ni se borra ni se cierra el teclado)");
+    await page.click("#waBack"); await page.waitForSelector('#waBody [data-waconv="3"]', { timeout: 5000 });
+    await page.click('#waBody [data-waconv="3"]'); await page.waitForSelector("#waText", { timeout: 5000 });
+    ok(await page.inputValue("#waText") === "Hola, ya te", "si se vuelve a la lista y se entra otra vez, lo escrito sigue ahí");
     await page.fill("#waText", "¡Sí! El Kyojuro está picante 🌶️"); await page.click("#waSend"); await page.waitForTimeout(2200);
     ok(await S(() => window.__W.calls.some((c) => c.fn === "wa_reply" && /Kyojuro/.test(c.args.p_text))), "responder a mano llega a la base");
+    ok(await page.inputValue("#waText") === "", "después de enviar, la respuesta queda en blanco");
     await page.waitForSelector("#waBot", { timeout: 5000 });
     ok(true, "después de responder ofrece «Devolver al bot»");
     await page.click("#waBot"); await page.waitForTimeout(500);

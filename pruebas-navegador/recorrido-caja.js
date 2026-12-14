@@ -268,6 +268,25 @@ async function feriaCliente(pg, tel, nombre) {
     await page.click("#dOk"); await page.waitForSelector("#orderView:not(.hidden)");
     ok(await S(() => window.__S.orders.some((o) => o.channel === "yummy" && o.delivery_fee === 0 && /^\d+$/.test(o.label) && !o.phone)), "el pedido queda como Yummy, con su número y sin datos del cliente");
     await page.click("#back"); await page.waitForTimeout(300);
+    // Revisión del 14/12: el teléfono, la dirección y el costo estaban dentro de un comentario desde la Parte 2. Un delivery
+    // nuevo traía los del anterior, «Editar datos» no los cargaba y al guardar se borraban
+    await page.click('#areas [data-area="Delivery"]'); await page.click("#newDeliv"); await page.waitForSelector("#delivDlg[open]");
+    await page.selectOption("#dChan", "propio");
+    await page.fill("#dPhone", "0412-555.66.77"); await page.fill("#dName", "Rin Prueba"); await page.fill("#dAddr", "Av. 3, edificio Sol"); await page.fill("#dFee", "2");
+    await page.click("#dOk"); await page.waitForSelector("#orderView:not(.hidden)"); await page.waitForTimeout(300);
+    const dRin = await S(() => cur.order);
+    const datosRin = (x) => page.evaluate((id) => { const o = window.__S.orders.find((y) => y.id === id); return [o.label, o.phone, o.address, o.delivery_fee]; }, x);
+    ok(JSON.stringify(await datosRin(dRin)) === JSON.stringify(["Rin Prueba", "0412-555.66.77", "Av. 3, edificio Sol", 2]), "el delivery propio se guarda con nombre, teléfono, dirección y costo");
+    await page.click("#editDeliv"); await page.waitForSelector("#delivDlg[open]");
+    ok(await page.inputValue("#dName") === "Rin Prueba" && await page.inputValue("#dPhone") === "0412-555.66.77" && await page.inputValue("#dAddr") === "Av. 3, edificio Sol" && Number(await page.inputValue("#dFee")) === 2,
+      "«Editar datos» carga el nombre, el teléfono, la dirección y el costo del pedido");
+    await page.fill("#dAddr", "Av. 3, edificio Sol, piso 2"); await page.click("#dOk"); await page.waitForTimeout(500);
+    ok(JSON.stringify(await datosRin(dRin)) === JSON.stringify(["Rin Prueba", "0412-555.66.77", "Av. 3, edificio Sol, piso 2", 2]), "al guardar la edición se cambia la dirección y no se borran el teléfono ni el costo");
+    await page.click("#back"); await page.waitForTimeout(300);
+    await page.click('#areas [data-area="Delivery"]'); await page.click("#newDeliv"); await page.waitForSelector("#delivDlg[open]");
+    ok(await page.inputValue("#dName") === "" && await page.inputValue("#dPhone") === "" && await page.inputValue("#dAddr") === "" && await page.inputValue("#dFee") === "0",
+      "un delivery nuevo empieza vacío: no trae el teléfono, la dirección ni el costo del anterior");
+    await page.click("#dCancel"); await page.waitForTimeout(200);
 
     // Cierre: arqueo con diferencia pide nota
     await S(() => { window.__S.premios = [{ quien: "Mesera", premio: "Taiyaki", qty: 1, valor: 2.5 }]; });
