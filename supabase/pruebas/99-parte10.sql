@@ -26,17 +26,22 @@ create function pg_temp.carta(p_emp bigint, p_item text, p_acabado text default 
   select p_emp, i.id, p_acabado, i.tercios, 'prueba', 'mochila' from public.drp_items i where i.id = p_item returning id $$;
 
 -- ---------------------------------------------------------------- p1) Lo que cae
-select prueba.ok((public.drp_ajustes() -> 'dist' ->> 'pagina')::numeric = 0.07 and (public.drp_ajustes() -> 'dist' ->> 'comun')::numeric = 0.645
+-- (Edgar, 15/12: la página pasó a 20 % y entraron los tokens directos, 10 %, los dos sacados del común; ver 99-botin-tokens.sql)
+select prueba.ok((public.drp_ajustes() -> 'dist' ->> 'pagina')::numeric = 0.20 and (public.drp_ajustes() -> 'dist' ->> 'comun')::numeric = 0.415
+  and (public.drp_ajustes() -> 'dist' ->> 'tokens')::numeric = 0.10
   and (select sum(v::numeric) from jsonb_each_text(public.drp_ajustes() -> 'dist') e(k, v)) = 1
   and (public.drp_ajustes() -> 'botin' ->> 'por_punto')::numeric = 1
   and public.drp_puntos_item(4.5, null, false) = 1 and public.drp_puntos_item(9, null, false) = 2
   and public.drp_puntos_item(12, null, false) = 3 and public.drp_puntos_item(20, null, false) = 5,
-  'p1: el botín sigue igual (1 punto = 1 %; 1, 2, 3 o 5 puntos por plato) y de lo que cae, 7 % son páginas y 64,5 % comunes');
+  'p1: el botín sigue igual (1 punto = 1 %; 1, 2, 3 o 5 puntos por plato) y de lo que cae, 20 % son páginas, 10 % tokens y 41,5 % comunes');
 create temp table caidas as select jsonb_array_elements(public.drp_tirar(:mei, 'tokio', 3000, 1, 'prueba', null, :'hoy', '{"seguro": true}'::jsonb)) c;
 select prueba.ok((select count(*) from caidas) = 3000
-  and abs((select count(*) from caidas where c ->> 'tipo' = 'receta') / 3000.0 - 0.07) < 0.015,
-  'p1: en 3.000 tiradas seguras las páginas salen cerca de 7 de cada 100 (salieron ' || (select count(*) from caidas where c ->> 'tipo' = 'receta') || ')');
+  and abs((select count(*) from caidas where c ->> 'tipo' = 'receta') / 3000.0 - 0.20) < 0.03
+  and abs((select count(*) from caidas where c ->> 'tipo' = 'tokens') / 3000.0 - 0.10) < 0.02,
+  'p1: en 3.000 tiradas seguras las páginas salen cerca de 20 de cada 100 y los tokens cerca de 10 (salieron '
+    || (select count(*) from caidas where c ->> 'tipo' = 'receta') || ' y ' || (select count(*) from caidas where c ->> 'tipo' = 'tokens') || ')');
 delete from public.drp_cartas where employee_id = :mei;
+delete from public.mis_puntos where employee_id = :mei and motivo = 'drp_tokens';
 
 -- ---------------------------------------------------------------- p2) El plato vale 2 veces sus ingredientes
 insert into public.drp_libro (employee_id, receta_id) values (:mei, 'yakisoba'), (:mei, 'matcha-latte');

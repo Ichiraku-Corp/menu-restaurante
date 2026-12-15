@@ -216,7 +216,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       detalle: [{ nombre: 'Hokage', n: 1, puntos: 5 }, { nombre: 'Ramen de la casa', n: 2, puntos: 6 }, { nombre: 'Dangos', n: 2, puntos: 4 },
                 nv ? { nombre: 'Gyozas', n: 1, puntos: 2.4, nivel: 2 } : { nombre: 'Gyozas', n: 1, puntos: 2 }, { nombre: 'Té verde', n: 1, puntos: 1 }],
       extras: [{ efecto: 'drp_suerte', nombre: 'Gato de la suerte', pct: 7 }], objetos: ['Gato de la suerte'],
-      por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }),
+      por_botin: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, tokens: 0.1, raro: 0.01, leg: 0.005 }, tokens_botin: { min: 1, max: 5 }, items: items.filter(function (i) { return i.zona === 'tokio' || i.zona === 'feria'; }),
       // (Edgar, 14/12: todo lo que puede salir con su dibujo: cada pack con lo suyo y las fichas de póker, con su tirada aparte)
       packs: [{ id: 'pack-tokio', nombre: 'Tokio pack', de_botin: 0.045 }, { id: 'pack-chef', nombre: 'Chef pack', de_botin: 0.003 },
               { id: 'pack-special', nombre: 'Special pack', de_botin: 0.0015 }, { id: 'pack-idol', nombre: 'Idol pack', de_botin: 0.0005 }],
@@ -788,6 +788,20 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(/Tu mochila está llena: se perdió Maíz/.test(avp.txt) && avp.tachada, "con la mochila llena, el aviso dice qué se perdió y lo muestra tachado (" + avp.txt + ")");
   await foto(p, "08b-perdida");
   await p.waitForTimeout(4800);
+  // Tokens directos (Edgar, 15/12): «¡Tokio 2 soltó una carta y 3 tokens!» con el chip dorado «+3 tokens»; solo tokens, «soltó 1 token»
+  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8005, item: "tokens", tipo: "tokens", nombre: "Tokens", rareza: "poco", zona: null, acabado: "", icono: "token", origen: "mesa", order_id: 82, mesa: "Tokio 2", chance: 9, tokens: 3 },
+    { id: 8006, item: "fideos", tipo: "ingrediente", nombre: "Fideos", rareza: "comun", zona: "tokio", acabado: "", icono: "fideos", origen: "mesa", order_id: 82, mesa: "Tokio 2", chance: 9 }]; });
+  await poll(p); await p.waitForTimeout(500);
+  const avt = await p.evaluate(() => { const el = document.getElementById("drpAviso"), ch = el.querySelector(".drp-nombre.r-tokens"); return { txt: el.textContent, chip: ch ? ch.textContent : "" }; });
+  ok(/Tokio 2 soltó una carta y 3 tokens!/.test(avt.txt) && avt.chip === "+3 tokens" && /Fideos/.test(avt.txt),
+    "tokens directos: «¡Tokio 2 soltó una carta y 3 tokens!» con el chip dorado «+3 tokens» (" + avt.txt + ")");
+  await foto(p, "08d-tokens");
+  await p.waitForTimeout(3600);
+  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8007, item: "tokens", tipo: "tokens", nombre: "Tokens", rareza: "poco", zona: null, acabado: "", icono: "token", origen: "mesa", order_id: 83, mesa: "Edo 3", chance: 11, tokens: 1 }]; });
+  await poll(p); await p.waitForTimeout(500);
+  const avt1 = await p.evaluate(() => document.getElementById("drpAviso").textContent);
+  ok(/Edo 3 soltó 1 token!/.test(avt1), "solo tokens: «¡Edo 3 soltó 1 token!» (" + avt1 + ")");
+  await p.waitForTimeout(3600);
   // Sin botín (Edgar, 10/12): las mesas que no soltaron nada salen juntas, con la chance que tenían, y suena distinto
   await p.evaluate(() => { window.__son = []; window.__DRP.sinBotin = [{ tirada: 9001, order_id: 80, mesa: "Tokio 4", chance: 6, puntos: 6 },
     { tirada: 9002, order_id: 81, mesa: "Edo 1", chance: 12.5, puntos: 12.5 }]; });
@@ -903,9 +917,9 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       return o ? { txt: o.textContent.replace(/\s+/g, " "), imgs: [...o.querySelectorAll("img")].map((i) => i.getAttribute("src").replace(/^.*\//, "")) } : null; });
     ok(otros && /Packs/.test(otros.txt) && /Tokio1 de cada 22/.test(otros.txt) && /Chef1 de cada 333/.test(otros.txt) && /Special1 de cada 667/.test(otros.txt)
        && /Idol1 de cada 2\.000/.test(otros.txt) && /Receta/.test(otros.txt) && /Página1 de cada 67/.test(otros.txt) && /Fichas · 15 % en cada mesa/.test(otros.txt)
-       && /Ruleta/.test(otros.txt) && /Blackjack/.test(otros.txt) && /Tragamonedas/.test(otros.txt)
-       && ["pack-tokio.png", "pack-chef.png", "pack-special.png", "pack-idol.png", "ing-pagina.png", "ficha-roja.png", "ficha-negra.png", "ficha-amarilla.png"].every((x) => otros.imgs.includes(x)),
-      "debajo de la tabla, todo lo demás que puede salir con su dibujo: 4 packs (cada uno con lo suyo), la página y las 3 fichas de póker con su juego (" + JSON.stringify(otros) + ")");
+       && /Ruleta/.test(otros.txt) && /Blackjack/.test(otros.txt) && /Tragamonedas/.test(otros.txt) && /Tokens1 a 510 %/.test(otros.txt)
+       && ["pack-tokio.png", "pack-chef.png", "pack-special.png", "pack-idol.png", "ing-pagina.png", "token.svg", "ficha-roja.png", "ficha-negra.png", "ficha-amarilla.png"].every((x) => otros.imgs.includes(x)),
+      "debajo de la tabla, todo lo demás que puede salir con su dibujo: 4 packs (cada uno con lo suyo), la página, los tokens directos (de 1 a 5, 10 %) y las 3 fichas de póker con su juego (" + JSON.stringify(otros) + ")");
     const bar = await p.evaluate(() => { const i = document.querySelector("#drpDlg .dbt-barra i"); return i ? i.style.width : ""; });
     ok(bar === "25%", "la barra llega a 25 % (" + bar + ")");
     await foto(p, "10-lista");

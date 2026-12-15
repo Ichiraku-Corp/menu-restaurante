@@ -29,8 +29,10 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet
 -- Al cocinar nunca se quema (éxito 100): lo que se quema se prueba en 17b. Las páginas que caen son siempre nuevas
 -- (repetida 0): las repetidas se prueban en 17c
 -- Cada botín que cae trae 1 ítem (cuantos): los 2, 3 o 5 ítems se prueban en 99-arreglos-juego.sql
-insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb)
-on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}}'::jsonb;
+-- Lo que sale de cada botín, como antes del 15/12 (la página al 7 % y sin tokens): la página al 20 % y los tokens directos
+-- se prueban en 99-botin-tokens.sql
+insert into public.pos_kv (key, value) values ('drops', '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}, "dist": {"comun": 0.645, "poco": 0.22, "pack": 0.05, "pagina": 0.07, "raro": 0.01, "leg": 0.005}}'::jsonb)
+on conflict (key) do update set value = '{"botin": {"por_punto": 100, "tope": 100}, "mochila": {"base": 200}, "cocina": {"exito": 100, "piso": 0, "repetida": 0}, "cuantos": {"1": 1}, "fichas": {"chance": 0}, "dist": {"comun": 0.645, "poco": 0.22, "pack": 0.05, "pagina": 0.07, "raro": 0.01, "leg": 0.005}}'::jsonb;
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
 update public.pos_kv set value = value - 'comodines' - 'sin_mesas' - 'tienda_por_dia' - 'mejoras' where key = 'misiones';
 -- Un pedido abierto de una maid: un plato de cada sección pedida, a Ref p_precio cada uno (sin mesa: para llevar)

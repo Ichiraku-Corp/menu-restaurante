@@ -11,7 +11,8 @@
 -- llega hasta «tope» (más de 100 %: botín seguro y lo que sobra es la chance de un 2.º). «tope_tiradas_dia»: mesas con botín
 -- por día de cada maid. dist: de cada botín, qué es (suma 1): común 64,5 %, poco común 22 %, pack 5 %, página 7 %, raro 1 %
 -- y legendario 0,5 % (1 de cada 200 botines). Parte 10 (Edgar, 14/12): la página pasó de 1,5 % a 7 % y sale de los comunes
--- (antes 70 %). Características de cada ingrediente que cae: 1 de cada «neon», «dorado» y «especial». Valores en tercios de
+-- (antes 70 %). Edgar, 15/12 (encuestas por WhatsApp): la página sube a 20 % y entran los tokens directos, 10 % (de 1 a 5
+-- tokens al azar, «tokens_botin»), los dos sacados del común (64,5 → 41,5 %). Características de cada ingrediente que cae: 1 de cada «neon», «dorado» y «especial». Valores en tercios de
 -- punto (común = 1 punto cada 3). «factor_plato»: el plato cocinado vale esas veces lo que valen sus ingredientes al venderlos
 -- (Parte 10: 2). «venta_packs»: los packs que no se venden a la mitad de lo que cuestan, sino por lo que traen (Parte 10: Chef 7,
 -- Special 7 e Idol 10 tokens, así abrirlos vale más que venderlos cerrados). (base, tope_suerte, minimo, cada, max_monto,
@@ -19,7 +20,8 @@
 create or replace function public.drp_ajustes() returns jsonb
 language sql stable security definer set search_path = public as $$
   select '{"activo": true, "base": 0.20, "tope_suerte": 0.40, "tope_tiradas_dia": 30, "minimo": 8, "cada": 20, "max_monto": 4,
-           "dist": {"comun": 0.645, "poco": 0.22, "pack": 0.05, "pagina": 0.07, "raro": 0.01, "leg": 0.005},
+           "dist": {"comun": 0.415, "poco": 0.22, "pack": 0.05, "pagina": 0.20, "tokens": 0.10, "raro": 0.01, "leg": 0.005},
+           "tokens_botin": {"min": 1, "max": 5},
            "neon": 50, "dorado": 100, "especial": 200, "tope_semana": 0, "factor_plato": 2,
            "venta_packs": {"pack-chef": 7, "pack-special": 7, "pack-idol": 10},
            "pack_mesa": {"zona": 90, "chef": 6, "brillante": 3, "legendario": 1}, "cofre_pack": 20,
@@ -569,6 +571,23 @@ begin
                             'acabado', coalesce(p_acabado, ''), 'icono', it.icono, 'perdida', perdida);
 end $$;
 
+-- Tokens directos del botín (Edgar, 15/12): de «min» a «max» al azar (tokens_botin), directo al saldo: mis_puntos «drp_tokens»
+-- con la comanda, para descontarlos si se anula (drp_tras_anular). No es una carta: la fila de drp_cartas queda «usada» (no
+-- ocupa la mochila ni cuenta como carta) y sirve para el aviso de la tablet y las cuentas de Gestión.
+create or replace function public.drp_dar_tokens(p_emp bigint, p_origen text, p_order bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare a jsonb := public.drp_ajustes() -> 'tokens_botin'; lo int; hi int; n int; cid bigint;
+begin
+  lo := greatest(coalesce((a ->> 'min')::int, 1), 1); hi := greatest(coalesce((a ->> 'max')::int, 5), lo);
+  n := lo + floor(random() * (hi - lo + 1))::int;
+  insert into public.drp_cartas (employee_id, item_id, acabado, tercios, origen, order_id, datos, estado, usado_at)
+  values (p_emp, 'tokens', '', 0, p_origen, p_order, jsonb_build_object('tokens', n), 'usada', now())
+  returning id into cid;
+  insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, n, 'drp_tokens', p_order);
+  return jsonb_build_object('id', cid, 'item', 'tokens', 'tipo', 'tokens', 'nombre', 'Tokens', 'rareza', 'poco', 'zona', null,
+                            'acabado', '', 'icono', 'token', 'perdida', false, 'tokens', n);
+end $$;
+
 -- Las tiradas: n veces, con probabilidad p de que suelte algo. Devuelve las cartas que salieron.
 -- p_opc: {"seguro": true} cada tirada suelta algo; {"poco": true} además, un poco común asegurado (cofre difícil)
 create or replace function public.drp_tirar(p_emp bigint, p_zona text, p_n int, p_prob numeric, p_origen text, p_order bigint,
@@ -577,20 +596,22 @@ returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare a jsonb := public.drp_ajustes(); d jsonb := a -> 'dist'; b jsonb := public.drp_bolso(p_emp, p_fecha);
   sale jsonb := '[]'::jsonb; c jsonb; r numeric; k text; it text; i int; ac text; pk numeric; t numeric;
-  zona text := coalesce(p_zona, 'tokio');
+  zona text := coalesce(p_zona, 'tokio'); tk numeric := coalesce((d ->> 'tokens')::numeric, 0);
 begin
   pk := (d ->> 'pack')::numeric * case when coalesce((b ->> 'trebol')::boolean, false) then 20.0 / 15.0 else 1 end;
-  t := (d ->> 'comun')::numeric + (d ->> 'poco')::numeric + pk + (d ->> 'pagina')::numeric + (d ->> 'raro')::numeric + (d ->> 'leg')::numeric;
+  t := (d ->> 'comun')::numeric + (d ->> 'poco')::numeric + pk + (d ->> 'pagina')::numeric + tk + (d ->> 'raro')::numeric + (d ->> 'leg')::numeric;
   for i in 1 .. greatest(coalesce(p_n, 0), 0) loop
     if not coalesce((p_opc ->> 'seguro')::boolean, false) and random() >= p_prob then continue; end if;
     r := random() * t;
     if r < (d ->> 'leg')::numeric then k := 'leg';
     elsif r < (d ->> 'leg')::numeric + (d ->> 'raro')::numeric then k := 'raro';
     elsif r < (d ->> 'leg')::numeric + (d ->> 'raro')::numeric + (d ->> 'pagina')::numeric then k := 'pagina';
-    elsif r < (d ->> 'leg')::numeric + (d ->> 'raro')::numeric + (d ->> 'pagina')::numeric + pk then k := 'pack';
-    elsif r < (d ->> 'leg')::numeric + (d ->> 'raro')::numeric + (d ->> 'pagina')::numeric + pk + (d ->> 'poco')::numeric then k := 'poco';
+    elsif r < (d ->> 'leg')::numeric + (d ->> 'raro')::numeric + (d ->> 'pagina')::numeric + tk then k := 'tokens';
+    elsif r < (d ->> 'leg')::numeric + (d ->> 'raro')::numeric + (d ->> 'pagina')::numeric + tk + pk then k := 'pack';
+    elsif r < (d ->> 'leg')::numeric + (d ->> 'raro')::numeric + (d ->> 'pagina')::numeric + tk + pk + (d ->> 'poco')::numeric then k := 'poco';
     else k := 'comun'; end if;
     if k = 'pagina' then c := public.drp_dar(p_emp, public.drp_pagina(p_emp), '', p_origen, p_order);
+    elsif k = 'tokens' then c := public.drp_dar_tokens(p_emp, p_origen, p_order);
     elsif k = 'pack' then c := public.drp_dar(p_emp, public.drp_pack(zona), '', p_origen, p_order);
     else
       it := public.drp_ingrediente(p_emp, zona, k, coalesce((b ->> 'olfato')::boolean, false));
@@ -1060,7 +1081,9 @@ begin
     -- (Parte 9, tanda B) los tokens que dio la mesa se descuentan una sola vez, aunque se anule dos veces
     insert into public.mis_puntos (employee_id, delta, motivo, ref_id)
     select m.employee_id, -sum(m.delta)::int, 'com_anulado', new.id from public.mis_puntos m
-    where m.ref_id = new.id and m.motivo in ('com_galletas', 'com_jarra', 'com_anulado') group by m.employee_id having sum(m.delta) > 0;
+    where m.ref_id = new.id and m.motivo in ('com_galletas', 'com_jarra', 'drp_tokens', 'com_anulado') group by m.employee_id having sum(m.delta) > 0;
+    -- (15/12) los tokens directos del botín: su fila queda anulada (los tokens se descontaron arriba)
+    update public.drp_cartas set estado = 'anulada' where order_id = new.id and item_id = 'tokens' and estado = 'usada' and origen in ('mesa', 'cinco');
   exception when others then raise warning 'drops: %', sqlerrm;
   end;
   return null;
@@ -1474,6 +1497,7 @@ language sql stable security definer set search_path = public as $$
                   'zona', i.zona, 'acabado', c.acabado, 'icono', i.icono, 'origen', c.origen, 'order_id', c.order_id, 'perdida', c.estado = 'perdida',
                   'mesa', (select t.area || ' ' || t.number from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = c.order_id),
                   'chance', (select t.chance from public.drp_tiradas t where t.id = c.tirada_id),
+                  'tokens', (c.datos ->> 'tokens')::int,
                   -- (Parte 9, tanda B) el potenciador que la dio: Reloj de arena, tarjetas, Neko cola
                   'por', (select k.nombre from public.com_catalogo k where k.efecto = c.datos ->> 'por' limit 1))
                   order by c.id)
@@ -2125,7 +2149,8 @@ begin
   end if;
   b := public.drp_bolso(quien, f);
   pk := (d ->> 'pack')::numeric * case when coalesce((b ->> 'trebol')::boolean, false) then 20.0 / 15.0 else 1 end;
-  t := (d ->> 'comun')::numeric + (d ->> 'poco')::numeric + pk + (d ->> 'pagina')::numeric + (d ->> 'raro')::numeric + (d ->> 'leg')::numeric;
+  t := (d ->> 'comun')::numeric + (d ->> 'poco')::numeric + pk + (d ->> 'pagina')::numeric + coalesce((d ->> 'tokens')::numeric, 0)
+       + (d ->> 'raro')::numeric + (d ->> 'leg')::numeric;
   -- Qué pack es cuando sale un pack (como drp_pack): el de la zona de la mesa casi siempre; a veces Chef, Special o Idol.
   -- Sin mesa, los de las dos zonas (las de Tokio, Feria, para llevar y delivery sueltan el Tokio pack; las de Edo, el Edo pack)
   mt := nullif(coalesce((m ->> 'zona')::numeric, 90) + coalesce((m ->> 'chef')::numeric, 6) + coalesce((m ->> 'brillante')::numeric, 3)
@@ -2149,7 +2174,9 @@ begin
     -- de cada botín, lo que sale de cada clase (cada ingrediente de su clase sale por igual)
     'por_botin', jsonb_build_object('comun', round((d ->> 'comun')::numeric / t, 5), 'poco', round((d ->> 'poco')::numeric / t, 5),
                    'pack', round(pk / t, 5), 'pagina', round((d ->> 'pagina')::numeric / t, 5),
+                   'tokens', round(coalesce((d ->> 'tokens')::numeric, 0) / t, 5),
                    'raro', round((d ->> 'raro')::numeric / t, 5), 'leg', round((d ->> 'leg')::numeric / t, 5)),
+    'tokens_botin', a -> 'tokens_botin',
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nombre', i.nombre, 'rareza', i.rareza, 'icono', i.icono, 'zona', i.zona)
                                         order by i.zona, i.nombre)
                       from public.drp_items i where i.tipo = 'ingrediente' and i.activo and (z is null or i.zona = any (public.drp_zonas(z)))), '[]'::jsonb),
@@ -2229,7 +2256,10 @@ begin
          'tiradas', (select count(*) from public.drp_tiradas t where t.employee_id = e.id and t.fecha >= d0 and t.motivo = 'mesa'),
          'con_botin', (select count(*) from public.drp_tiradas t where t.employee_id = e.id and t.fecha >= d0 and t.motivo = 'mesa'
                          and jsonb_array_length(t.resultado) > 0),
-         'drops', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen in ('mesa', 'cinco', 'cofre') and c.at >= t0),
+         'drops', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen in ('mesa', 'cinco', 'cofre') and c.item_id <> 'tokens' and c.at >= t0),
+         -- (15/12) los tokens directos del botín, aparte de las cartas
+         'tokens_botin', (select coalesce(sum((c.datos ->> 'tokens')::int), 0) from public.drp_cartas c
+                          where c.employee_id = e.id and c.item_id = 'tokens' and c.estado <> 'anulada' and c.at >= t0),
          'raros', (select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
                    where c.employee_id = e.id and c.at >= t0 and i.rareza = 'raro' and i.tipo = 'ingrediente'),
          'legendarios', (select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
@@ -2331,9 +2361,10 @@ begin
     raise exception 'Revisa los ajustes: «botin» lleva por_punto (de 0,1 a 10 %%) y tope (de 100 a 300 %%)'; end if;
   if jsonb_typeof(v -> 'dist') <> 'object' or (select count(*) from jsonb_each(v -> 'dist') e
                                                where e.key in ('comun', 'poco', 'pack', 'pagina', 'raro', 'leg') and jsonb_typeof(e.value) = 'number'
-                                                 and (e.value #>> '{}')::numeric >= 0) <> 6 then
-    raise exception 'Revisa los ajustes: «dist» lleva comun, poco, pack, pagina, raro y leg, cada uno un número'; end if;
-  select sum((v -> 'dist' ->> k)::numeric) into suma from unnest(array['comun', 'poco', 'pack', 'pagina', 'raro', 'leg']) k;
+                                                 and (e.value #>> '{}')::numeric >= 0) <> 6
+     or (v -> 'dist' ? 'tokens' and (jsonb_typeof(v -> 'dist' -> 'tokens') <> 'number' or (v -> 'dist' ->> 'tokens')::numeric < 0)) then
+    raise exception 'Revisa los ajustes: «dist» lleva comun, poco, pack, pagina, raro y leg (y tokens), cada uno un número'; end if;
+  select sum(coalesce((v -> 'dist' ->> k)::numeric, 0)) into suma from unnest(array['comun', 'poco', 'pack', 'pagina', 'tokens', 'raro', 'leg']) k;
   if abs(suma - 1) > 0.001 then raise exception 'Revisa los ajustes: lo de «dist» tiene que sumar 1 (ahora suma %)', round(suma, 4); end if;
   if jsonb_typeof(v -> 'pack_mesa') <> 'object' or (select count(*) from jsonb_each(v -> 'pack_mesa') e
                                                     where e.key in ('zona', 'chef', 'brillante', 'legendario') and jsonb_typeof(e.value) = 'number'
@@ -2367,7 +2398,7 @@ end $$;
 -- Premios (encuesta del 13/12): la negra da 3 manos (ganar +2 tokens, blackjack +3, empate o perder 0); la amarilla, una
 -- tirada con la tabla «más tokens»; la roja, una tirada en una rueda de 12 casillas con 5 de Shibu (nada).
 alter table public.drp_items drop constraint if exists drp_items_tipo_check;
-alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha', 'vale'));
+alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha', 'vale', 'tokens'));
 -- (Parte 9, tanda C: «objeto», las cartas que dan la Máquina de jugo y la Moneda antimateria; 14/12: «premio», el pack del
 -- Top maid del mes, que entra aunque la mochila esté llena)
 alter table public.drp_cartas drop constraint if exists drp_cartas_origen_check;
@@ -2384,6 +2415,12 @@ on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, r
 -- que sale a cocina como premio (drp_canjear, con la caja abierta).
 insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
   ('vale-refresco', 'vale', 'Vale de refresco', 'poco', 0, 'vale-refresco', 420)
+on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, tercios = excluded.tercios,
+  icono = excluded.icono, orden = excluded.orden, activo = true;
+
+-- Tokens directos del botín (Edgar, 15/12): el ítem de la fila que deja drp_dar_tokens (no es carta: no se vende ni ocupa lugar)
+insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
+  ('tokens', 'tokens', 'Tokens', 'poco', 0, 'token', 430)
 on conflict (id) do update set tipo = excluded.tipo, nombre = excluded.nombre, rareza = excluded.rareza, tercios = excluded.tercios,
   icono = excluded.icono, orden = excluded.orden, activo = true;
 
@@ -2619,7 +2656,7 @@ end $$;
 revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint), public.drp_completa(bigint), public.drp_zona_orden(bigint),
   public.drp_bolso(bigint, date), public.drp_potenciador_azar(bigint, jsonb), public.drp_pack_azar(), public.drp_premio_top(bigint, bigint),
   public.drp_ingrediente(bigint, text, text, boolean), public.drp_acabado(), public.drp_pagina(bigint), public.drp_pack(text),
-  public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
+  public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_dar_tokens(bigint, text, bigint), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
   public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
   public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz, jsonb),
   public.drp_contadores(bigint, bigint, date, text, boolean), public.drp_cambio_gratis(bigint, date), public.com_meta(text),

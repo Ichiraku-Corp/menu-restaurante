@@ -10,8 +10,9 @@
 //   ventaza   (caja)  las monedas y un arpegio: una venta grande
 //   mision    (perfil) tres notas que suben y el golpe del sello
 //   logro     (perfil) arpegio con brillo; más largo cuanto más raro el logro
-//   drop      (sala)  campanita corta al cobrar: lo que soltó la mesa; lo raro y lo legendario, más largo
-//   botín     (sala)  al enviar a cocina: un «tic» por plato que sube de tono y un «pop» por potenciador; después, «enviado»
+//   drop      (sala)  al cobrar, lo que soltó la mesa: la tapa de un cofre y campanas que suben; más largo cuanto más raro
+//   botín     (sala)  al enviar a cocina: un «clac» de ficha por plato que sube de tono, una pila de fichas por potenciador
+//                     (un «fuuum» y un acorde si multiplica); después, «enviado»
 //   ruleta    (perfil) tics de la ruleta de cocinar, que frenan con la aguja
 //   horno     (perfil) el «¡ding!» del horno: el plato salió
 //   quemado   (perfil) un chisporroteo y tres notas que caen: el plato se quemó
@@ -62,6 +63,18 @@ var SON = (function () {
     s.buffer = buf; fl.type = "highpass"; fl.frequency.value = 2600; g.gain.value = vol;
     s.connect(fl); fl.connect(g); g.connect(salida); s.start(t);
   }
+  // Ruido filtrado que puede barrer de frecuencia (el «fuuum» de las fichas que multiplican, el brillo del cofre)
+  function ruido(t, dur, tipo, f, q, vol, f2) {
+    var n = Math.max(1, Math.floor(ctx.sampleRate * dur)), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; fl.type = tipo; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur); fl.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(salida); s.start(t); s.stop(t + dur + 0.02);
+  }
+  // Una campana: parciales inarmónicos (suena a metal, no a teclado)
+  function campana(f, t, dur, vol) { nota(f, t, dur, vol); nota(f * 2.756, t, dur * 0.5, vol * 0.3); nota(f * 5.404, t, dur * 0.25, vol * 0.1); }
+  var PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33];
   var PALETA = {
     listo: function (t) { nota(880, t, 0.4, 0.4); nota(1318.5, t + 0.18, 0.42, 0.4); },
     enviado: function (t) { nota(880, t, 1.3, 0.36); nota(2429, t, 0.7, 0.14); nota(4752, t, 0.35, 0.07); },
@@ -69,12 +82,16 @@ var SON = (function () {
     cobro: function (t) { nota(1568, t, 0.07, 0.2, "triangle"); nota(2093, t + 0.075, 0.28, 0.22, "triangle"); },
     ventaza: function (t) { PALETA.cobro(t); [784, 988, 1175, 1568].forEach(function (f, i) { nota(f, t + 0.3 + i * 0.075, 0.3, 0.2); }); nota(3136, t + 0.62, 0.5, 0.06); },
     mision: function (t) { [659, 784, 1047].forEach(function (f, i) { nota(f, t + i * 0.1, 0.24, 0.26, "triangle"); }); golpe(180, t + 0.36, 0.09, 0.9); nota(98, t + 0.36, 0.14, 0.3); },
-    // Un drop de la mesa: una campanita corta; lo raro suena más largo y lo legendario con un brillo propio
+    // Un drop de la mesa (Edgar, 15/12, encuesta de sonidos: «Cofre»): la tapa de madera de un cofre y campanas que suben, más
+    // cuanto más raro; lo raro con brillo y lo legendario con un golpe grave y un acorde largo (al volumen del de antes)
     drop: function (t, o) {
-      var r = (o && o.rareza) || "comun";
-      if (r === "leg") { [523, 784, 1047, 1568, 2093].forEach(function (f, i) { nota(f, t + i * 0.09, 0.5, 0.22, "triangle"); }); nota(3136, t + 0.5, 0.9, 0.08); return; }
-      if (r === "raro") { [659, 988, 1319].forEach(function (f, i) { nota(f, t + i * 0.08, 0.36, 0.24, "triangle"); }); return; }
-      nota(r === "poco" ? 1175 : 988, t, 0.16, 0.22, "triangle"); nota(r === "poco" ? 1568 : 1319, t + 0.09, 0.26, 0.2, "triangle");
+      var r = (o && o.rareza) || "comun", v = 0.74, t1 = t + 0.12;
+      if (r === "leg") nota(55, t, 0.7, 0.35 * v, "sine", 41);
+      golpe(300, t, 0.07, 1.4 * v); nota(130, t, 0.12, 0.22 * v, "triangle", 98);
+      (r === "leg" ? [880, 1109, 1319, 1760, 2217] : r === "raro" ? [1319, 1760, 2217] : r === "poco" ? [1319, 1760] : [1319])
+        .forEach(function (f, i) { campana(f, t1 + i * 0.075, r === "leg" ? 0.9 : 0.5, 0.16 * v); });
+      if (r === "raro" || r === "leg") ruido(t1, r === "leg" ? 1.2 : 0.6, "highpass", 6000, 0.7, 0.05 * v);
+      if (r === "leg") { campana(1760, t1 + 0.45, 1.4, 0.12 * v); campana(2637, t1 + 0.45, 1.2, 0.06 * v); }
     },
     logro: function (t, o) {
       var r = (o && o.rareza) || "comun", N = r === "legendario" ? [523, 659, 784, 1047, 1319, 1568] : r === "raro" ? [523, 659, 784, 1047, 1319] : r === "poco" ? [523, 659, 784, 1047] : [523, 659, 784];
@@ -82,14 +99,23 @@ var SON = (function () {
       var fin = t + N.length * 0.085; nota(N[N.length - 1], fin, 0.7, 0.2); nota(N[N.length - 1] * 1.5, fin, 0.6, 0.07);
       if (r === "legendario") [2637, 3136, 3951].forEach(function (f, i) { nota(f, fin + 0.12 + i * 0.09, 0.3, 0.05); });
     },
-    // La barra de botín al enviar (15/12): un «tic» por plato que sube de tono, y un «pop» por potenciador (más brillante el que multiplica)
+    // La barra de botín al enviar (Edgar, 15/12, encuesta de sonidos: «Fichas»): el «clac» de cerámica de una ficha de póker por
+    // plato, con una nota que sube por la escala pentatónica (siempre suena bien); por potenciador, una pila de fichas y dos
+    // notas; si multiplica, un «fuuum» que sube y un acorde con brillo (al volumen del de antes)
     botin_tic: function (t, o) {
-      var f = 784 * Math.pow(2, Math.min(Number(o.paso) || 0, 14) / 12);
-      golpe(2800, t, 0.012, 0.2); nota(f, t, 0.09, 0.15, "triangle"); nota(f * 2, t, 0.05, 0.04);
+      var f = 659.25 * Math.pow(2, PENTA[Math.min(Number(o.paso) || 0, 14)] / 12), v = 1.08;
+      golpe(3400, t, 0.010, 0.55 * v); golpe(2600, t + 0.022, 0.008, 0.32 * v);
+      nota(f, t + 0.004, 0.12, 0.14 * v); nota(f * 2, t + 0.004, 0.05, 0.03 * v);
     },
     botin_pop: function (t, o) {
-      if (o.fuerte) { nota(523, t, 0.1, 0.22, "sine", 1046); nota(1568, t + 0.06, 0.36, 0.16); nota(2093, t + 0.12, 0.42, 0.1); return; }
-      nota(440, t, 0.08, 0.22, "sine", 880); nota(1319, t + 0.035, 0.14, 0.08, "triangle");
+      var v = 1.08;
+      if (o.fuerte) {
+        ruido(t, 0.26, "bandpass", 700, 1.2, 0.2 * v, 5200);
+        [1047, 1319, 1568].forEach(function (f) { nota(f, t + 0.22, 0.45, 0.12 * v, "triangle"); });
+        nota(3136, t + 0.26, 0.35, 0.04 * v); return;
+      }
+      [3600, 3100, 2700].forEach(function (f, i) { golpe(f, t + i * 0.032, 0.009, 0.45 * v); });
+      nota(1319, t + 0.1, 0.12, 0.13 * v, "triangle"); nota(1661, t + 0.16, 0.24, 0.13 * v, "triangle");
     },
     sinbotin: function (t) { nota(659, t, 0.16, 0.16, "triangle"); nota(523, t + 0.17, 0.18, 0.14, "triangle"); nota(440, t + 0.36, 0.34, 0.12, "triangle"); },
     error: function (t) { nota(330, t, 0.13, 0.22, "triangle"); nota(247, t + 0.14, 0.2, 0.22, "triangle"); },

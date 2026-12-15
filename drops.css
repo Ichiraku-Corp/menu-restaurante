@@ -384,6 +384,8 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-nombre.r-poco { background:var(--d-poco); color:#fff; box-shadow:none; }
 .drp-nombre.r-raro { background:var(--d-raro); color:#fff; box-shadow:none; }
 .drp-nombre.r-leg { background:var(--d-leg); color:#fff; box-shadow:none; }
+.drp-nombre.r-tokens { background:#FFC928; color:#4A3600; box-shadow:inset 0 0 0 1.5px #B8860B; }
+.drp-otros .dt-px.tk .dr-tok { width:30px; height:30px; display:block; margin:auto; }
 .drp-nombre.a-neon { box-shadow:0 0 0 2px #2FB2E8, 0 0 8px #EA5BA6; }
 .drp-nombre.a-dorado { background:linear-gradient(140deg,#FFF6CF,#FFD95A 50%,#F5B800); color:#4A3600; box-shadow:none; }
 .drp-nombre.a-especial { background:linear-gradient(90deg,#FF4D6D,#FFC928,#2FB2E8,#7B3FD0); color:#fff; box-shadow:none; }

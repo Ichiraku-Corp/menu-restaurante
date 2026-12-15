@@ -124,6 +124,7 @@ const EXTRA = `(function () {
       eq: Array.prototype.map.call(document.querySelectorAll("#drpBarraEquipos [data-drpsinef]"), (i) => i.dataset.drpsinef + (i.checked ? ":sin" : ":con") + ":" + i.parentNode.textContent.trim().split(" (")[0]).join(",") }));
     ok(bb.barra && bb.efecto && bb.eq === "tabletcaja001:con:Caja 1,firetokio0003:sin:Fire Tokio",
       "la barra de botín: prendida, con el efecto, y las tablets que entraron con la Fire sin el efecto (" + bb.eq + ")");
+    ok((await p.inputValue("#drpDist_tokens")) === "0", "los tokens directos tienen su lugar en lo que sale (los ajustes guardados de antes no los traen: 0)");
     await p.check('#drpBarraEquipos [data-drpsinef="tabletcaja001"]');
     await p.waitForTimeout(100);
     ok(/raro 1 en 50/.test(await p.textContent("#drpDistSuma")), "con el raro en 2 %, sale en 1 de cada 50 botines");
@@ -131,7 +132,8 @@ const EXTRA = `(function () {
     const aj = (await llamadas(p, "gestion_drops_ajustes"))[0] || {};
     const pa = aj.p_ajustes || {};
     ok(pa.botin && pa.botin.por_punto === 1.5 && pa.botin.tope === 200 && pa.dist && pa.dist.comun === 0.69 && pa.dist.raro === 0.02 && pa.dist.leg === 0.005
-      && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90 && pa.fichas && pa.fichas.chance === 20 && !("base" in pa) && !("cofre_pack" in pa) && !("bono_mision" in pa),
+      && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90 && pa.fichas && pa.fichas.chance === 20 && !("base" in pa) && !("cofre_pack" in pa) && !("bono_mision" in pa)
+      && pa.dist.tokens === 0,
       "guarda el botín (1,5 % por punto, hasta 200 %) y lo que sale en fracciones: común 0,69, raro 0,02, legendario 0,005, tope 20 (" + JSON.stringify(pa).slice(0, 160) + "…)");
     ok(JSON.stringify(pa.barra) === JSON.stringify({ activa: true, efecto: true, sin_efecto: ["tabletcaja001", "firetokio0003"] }),
       "y la barra: prendida, con el efecto, sin él en la Caja 1 y la Fire (" + JSON.stringify(pa.barra) + ")");

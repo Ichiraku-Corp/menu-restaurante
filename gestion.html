@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KHiER5kT2YzYwilv+mM8vEuFRE5QaS8UPZRrVWcArPI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-60qtLRg6cmkgKPdz9vumguEUWH9zSBKw2NVGnEuq07Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -676,6 +676,7 @@
             <div><label for="drpDist_poco">Poco común</label><input id="drpDist_poco" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
             <div><label for="drpDist_pack">Pack</label><input id="drpDist_pack" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
             <div><label for="drpDist_pagina">Página del libro</label><input id="drpDist_pagina" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
+            <div><label for="drpDist_tokens">Tokens directos (de 1 a 5)</label><input id="drpDist_tokens" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
             <div><label for="drpDist_raro">Raro</label><input id="drpDist_raro" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
             <div><label for="drpDist_leg">Legendario</label><input id="drpDist_leg" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
           </div>
@@ -1953,7 +1954,7 @@
   // ---------------------------------------------------------------- Equipo › Misiones: los drops de las mesas (drops.sql)
   // El resumen por maid desde el lunes (o 14 días, o el mes), lo más raro con su comanda, las probabilidades y topes y los precios
   var DRP = { d: null, lleno: false };
-  var DRP_RAREZA = { comun: "Común", poco: "Poco común", raro: "Raro", leg: "Legendario" }, DRP_DIST = ["comun", "poco", "pack", "pagina", "raro", "leg"];
+  var DRP_RAREZA = { comun: "Común", poco: "Poco común", raro: "Raro", leg: "Legendario" }, DRP_DIST = ["comun", "poco", "pack", "pagina", "tokens", "raro", "leg"];
   var DRP_ACABADO = { neon: "neón", dorado: "dorado", especial: "especial" }, DRP_PACKS = ["zona", "chef", "brillante", "legendario"];
   var DRP_ORIGEN = { mesa: "Mesa", cinco: "5 estrellas", cofre: "Cofre de misión" }, DRP_ESTADO = { mochila: "En la mochila", vendida: "Vendida", usada: "Usada", anulada: "Anulada" };
   // Puntos en tercios: 7 → «2 1/3»; y al revés, lo que se escribe («1/3», «2 1/3», «5» o «0,33») → tercios
@@ -2061,7 +2062,7 @@
     var d = function (k) { return num($("drpDist_" + k).value) / 100; };
     DRP_DIST.forEach(function (k) { t += num($("drpDist_" + k).value); });
     $("drpDistSuma").innerHTML = (Math.abs(t - 100) <= 0.1 ? "Suman 100 %." : '<b style="color:var(--danger)">Suman ' + nf1.format(t) + " %: tienen que sumar 100.</b>") +
-      " De cada botín: pack " + uno(d("pack")) + " · página " + uno(d("pagina")) + " · raro " + uno(d("raro")) + " · legendario " + uno(d("leg")) + ".";
+      " De cada botín: pack " + uno(d("pack")) + " · página " + uno(d("pagina")) + " · tokens " + uno(d("tokens")) + " · raro " + uno(d("raro")) + " · legendario " + uno(d("leg")) + ".";
   }
   $("drpAjustes").addEventListener("input", function (e) { if (/^drpDist_/.test(e.target.id || "")) drpSuma(); });
   // (al escribir lo que cuesta, al lado se ve en cuánto se vende: la mitad, hacia arriba)

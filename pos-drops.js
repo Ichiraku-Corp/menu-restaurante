@@ -146,6 +146,8 @@ function drpPackHtml(item, precio) {
     (precio != null ? '<span class="dp-pc">' + tokIco() + precio + "</span>" : "") + "</span>";
 }
 function drpNombreChip(c) {
+  // (15/12) los tokens directos del botín: no son carta, van al saldo
+  if (c.tipo === "tokens") { var nt = Number(c.tokens) || 0; return '<span class="drp-nombre r-tokens">+' + nt + (nt === 1 ? " token" : " tokens") + "</span>"; }
   var r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? " a-" + c.acabado : "";
   var nom = c.tipo === "pack" ? c.nombre : c.tipo === "receta" ? "Página: " + String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre;
   return '<span class="drp-nombre r-' + r + a + (c.perdida ? " perdida" : "") + '">' + esc(nom + (c.acabado && DRP_ACABADO[c.acabado] ? " · " + DRP_ACABADO[c.acabado].toLowerCase() : "") +
@@ -248,8 +250,13 @@ function drpSigue() {
     var soloFicha = g.cartas.every(function (c) { return c.tipo === "ficha"; });   // (Parte 4: la ficha cae aparte del botín)
     var leg = maxR === 3, k = g.origen === "cofre" ? "COFRE DE MISIÓN" : g.origen === "cinco" ? "5 ESTRELLAS" : soloFicha ? "FICHA DE PÓKER"
       : "BOTÍN DE LA MESA" + (g.chance != null ? " · " + drpPct(g.chance) : "");
+    // (15/12) los tokens directos van aparte de las cartas: «soltó 2 cartas y 3 tokens»
+    var nCart = g.cartas.filter(function (c) { return c.tipo !== "tokens"; }).length;
+    var nTok = g.cartas.reduce(function (s, c) { return s + (c.tipo === "tokens" ? Number(c.tokens) || 0 : 0); }, 0);
+    var tokTxt = nTok ? nTok + (nTok === 1 ? " token" : " tokens") : "";
+    var cartTxt = nCart === 1 ? "una carta" : nCart + " cartas";
     var tit = g.origen === "cofre" ? "¡Tu cofre trae " + g.cartas.length + (g.cartas.length === 1 ? " carta!" : " cartas!")
-      : (g.mesa ? "¡" + g.mesa + " soltó " : "¡Tu pedido soltó ") + (soloFicha ? "una ficha de póker!" : g.cartas.length === 1 ? "una carta!" : g.cartas.length + " cartas!");
+      : (g.mesa ? "¡" + g.mesa + " soltó " : "¡Tu pedido soltó ") + (soloFicha ? "una ficha de póker!" : !nCart && nTok ? tokTxt + "!" : cartTxt + (nTok ? " y " + tokTxt : "") + "!");
     if (leg) tit = "¡LEGENDARIO! " + tit;
     SON.tocar("drop", { rareza: ["comun", "poco", "raro", "leg"][maxR] });
     el.className = "drp-aviso" + (leg ? " leg" : "");
@@ -1332,6 +1339,10 @@ function drpOtrosHtml(l, pb, deCada) {
                  String(p.nombre || DRP_PACK_TXT[p.id] || "Pack").replace(/ pack$/i, ""), deCada(p.de_botin), "pk");
     }).join("") + "</div></div>" +
     '<div class="do-grupo"><b>Receta</b><div class="do-fila">' + cel(drpPixel("pagina") || drpSvg("pagina"), "Página", deCada(pb.pagina)) + "</div></div>" +
+    // (15/12) los tokens directos, de «min» a «max», al saldo
+    (Number(pb.tokens) > 0 ? '<div class="do-grupo"><b>Tokens</b><div class="do-fila">' +
+      cel('<img class="dr-tok" src="assets/token.svg" alt="" draggable="false" decoding="async">',
+          (l.tokens_botin ? l.tokens_botin.min + " a " + l.tokens_botin.max : "1 a 5"), deCada(pb.tokens), "tk") + "</div></div>" : "") +
     // (las fichas tienen su propia tirada en cada mesa cobrada, aparte del botín)
     (fichas ? '<div class="do-grupo fichas"><b>Fichas · ' + esc(drpPct(Number(fichas.chance) * 100)) + " en cada mesa</b>" + '<div class="do-fila">' +
       fichas.items.map(function (f) { return cel(drpFichaImg(f.id), (DRP_FICHA[f.id] && DRP_FICHA[f.id].nombre) || f.nombre, ""); }).join("") + "</div></div>" : "") +
