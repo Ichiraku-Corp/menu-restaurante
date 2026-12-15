@@ -726,6 +726,11 @@ dialog h2 { font-weight:900; }
 #dishDlg { width:min(760px, calc(100vw - 32px)); }
 #dishDlg > .row.between { position:sticky; bottom:-20px; z-index:3; margin:14px -20px -20px; padding:12px 20px 16px; background:var(--surface);
   border-top:1.5px solid var(--line); box-shadow:0 -10px 18px -14px rgba(0,0,0,.35); }
+/* Falta elegir el tamaño o la opción (15/12): «Añadir» lo dice, y al tocarlo se marcan esos botones (sin aviso rojo) */
+#dishAdd.falta { background:var(--surface); color:var(--ink); border:2px dashed var(--accent); box-shadow:none; }
+#dishVariants.pide > .muted, #dishOptions.pide > .muted { color:var(--ink); font-weight:800; }
+#dishVariants.pide .chips button, #dishOptions.pide .chips button:not([disabled]) { border-color:var(--accent); animation:pidePulso .6s ease-out 2; }
+@keyframes pidePulso { 0% { box-shadow:0 0 0 0 var(--accent-line); transform:scale(1); } 35% { transform:scale(1.06); } 100% { box-shadow:0 0 0 12px transparent; transform:scale(1); } }
 #dishExtras .xchips { display:grid; grid-template-columns:repeat(auto-fill, minmax(208px, 1fr)); gap:8px; }
 #dishExtras .xchips button { justify-content:flex-start; gap:8px; text-align:left; border-radius:16px; padding:8px 12px; }
 #dishExtras .xchips button small { margin-left:auto; white-space:nowrap; }

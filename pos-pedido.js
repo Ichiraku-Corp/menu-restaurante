@@ -360,20 +360,33 @@ $("paraSuelto").addEventListener("click", function () { var p = PARA; PARA = nul
 $("paraCancel").addEventListener("click", function () { PARA = null; $("paraDlg").close(); });
 function dishOf(b) { return b && MENU.dishes.find(function (x) { return x.id === Number(b.dataset.dish); }); }
 function needsChoice(d) { var vs = variantsOf(d); return (vs && vs.length > 1) || (d.options || []).length > 0; }
+// Al mantener presionado, la ventana se abre debajo del dedo, y al soltarlo ese toque caía en ella: en la tablet de 10"
+// justo en «Cancelar», y la ventana se cerraba sola (revisión de la nota del plato, 15/12). Ese toque no cuenta: solo los
+// que empiezan dentro de la ventana ya abierta.
+var FANTASMA = null;
+function abrirConToqueLargo(d) {
+  if (isExtra(d)) pedirExtra(d); else pickDish(d);
+  var m = topModal(); FANTASMA = m ? { dlg: m, t: Date.now() } : null;
+}
+document.addEventListener("pointerdown", function (e) { if (FANTASMA && FANTASMA.dlg.contains(e.target)) FANTASMA = null; }, true);
+document.addEventListener("click", function (e) {
+  var f = FANTASMA; if (!f) return; FANTASMA = null;
+  if (f.dlg.open && f.dlg.contains(e.target) && Date.now() - f.t < 2000) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 $("dishes").addEventListener("pointerdown", function (e) {
   var b = e.target.closest("[data-dish]"); LONG.fired = false; clearTimeout(LONG.t);
   if (!b || b.disabled) return;
   LONG.t = setTimeout(function () {
     var d = dishOf(b); if (!d) return;
     LONG.fired = true; try { if (navigator.vibrate) navigator.vibrate(25); } catch (x) {}
-    if (isExtra(d)) pedirExtra(d); else pickDish(d);
+    abrirConToqueLargo(d);
   }, 450);
 });
 ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) { $("dishes").addEventListener(ev, function () { clearTimeout(LONG.t); }); });
 $("dishes").addEventListener("contextmenu", function (e) {
   var b = e.target.closest("[data-dish]"); if (!b) return;
   e.preventDefault(); clearTimeout(LONG.t);
-  if (!LONG.fired && !b.disabled) { var d = dishOf(b); if (d) { LONG.fired = true; if (isExtra(d)) pedirExtra(d); else pickDish(d); } }
+  if (!LONG.fired && !b.disabled) { var d = dishOf(b); if (d) { LONG.fired = true; abrirConToqueLargo(d); } }
 });
 $("dishes").addEventListener("click", function (e) {
   var b = e.target.closest("[data-dish]"); if (!b) return;
@@ -400,6 +413,7 @@ function pickDish(d) {
   $("dishExtras").innerHTML = xs.length ? '<div class="muted">Extras <small>(uno por plato)</small></div><div class="chips xchips">' + xs.map(function (x) {
     return '<button type="button" data-x="' + x.id + '">' + (emojiOf(x) ? '<span class="emo" aria-hidden="true">' + esc(emojiOf(x)) + "</span> " : "") + esc(extraLabel(x)) + " <small>+" + esc(ref(priceOf(x, ""))) + "</small></button>"; }).join("") + "</div>" : "";
   if (vs && vs.length === 1) pick.variant = vs[0].label;
+  $("dishVariants").classList.remove("pide"); $("dishOptions").classList.remove("pide");
   $("qVal").textContent = "1"; $("dishNote").value = ""; noteChips($("dishNotes"), notasDe(d.id), $("dishNote")); markPick();
   $("dishDlg").showModal();
 }
@@ -407,7 +421,27 @@ function markPick() {
   document.querySelectorAll("#dishVariants [data-v]").forEach(function (b) { b.classList.toggle("on", b.dataset.v === pick.variant); });
   document.querySelectorAll("#dishOptions [data-o]").forEach(function (b) { b.classList.toggle("on", b.dataset.o === pick.option); });
   document.querySelectorAll("#dishExtras [data-x]").forEach(function (b) { b.classList.toggle("on", pick.extras.some(function (x) { return x.id === Number(b.dataset.x); })); });
-  var nx = pick.extras.length; $("dishAdd").textContent = nx ? "Añadir con " + nx + (nx === 1 ? " extra" : " extras") : "Añadir";
+  // «Añadir» dice lo que falta elegir (15/12): antes se escribía la nota, se tocaba «Añadir» y salía el aviso rojo «Elige el
+  // tamaño», con sonido de error (las maids lo contaban como «la nota da error»)
+  var nx = pick.extras.length, f = faltaElegir(), b = $("dishAdd");
+  b.textContent = f === "tamano" ? "Elige el tamaño" : f === "opcion" ? "Elige una opción" : nx ? "Añadir con " + nx + (nx === 1 ? " extra" : " extras") : "Añadir";
+  b.classList.toggle("falta", !!f);
+  if (pick.variant) $("dishVariants").classList.remove("pide");
+  if (pick.option) $("dishOptions").classList.remove("pide");
+}
+// Lo que falta elegir antes de añadir el plato: "tamano", "opcion" o ""
+function faltaElegir() {
+  if (!pick) return "";
+  if (variantsOf(pick.dish) && !pick.variant) return "tamano";
+  if ((pick.dish.options || []).length && !pick.option) return "opcion";
+  return "";
+}
+// Sin aviso rojo ni sonido: se baja el teclado y se marcan los botones del tamaño o de la opción, a la vista
+function pedirEleccion(f) {
+  var box = $(f === "tamano" ? "dishVariants" : "dishOptions"), a = document.activeElement;
+  if (a && a.blur && $("dishDlg").contains(a)) a.blur();
+  box.classList.remove("pide"); void box.offsetWidth; box.classList.add("pide");
+  try { box.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { box.scrollIntoView(false); }
 }
 $("dishExtras").addEventListener("click", function (e) {
   var b = e.target.closest("[data-x]"); if (!b || !pick) return;
@@ -421,11 +455,15 @@ $("qMinus").addEventListener("click", function () { pick.qty = Math.max(1, pick.
 $("qPlus").addEventListener("click", function () { pick.qty = Math.min(50, pick.qty + 1); $("qVal").textContent = pick.qty; });
 $("dishCancel").addEventListener("click", function () { $("dishDlg").close(); });
 $("dishAdd").addEventListener("click", function () {
-  if (variantsOf(pick.dish) && !pick.variant) return toast("Elige el tamaño", true);
-  if ((pick.dish.options || []).length && !pick.option) return toast("Elige una opción (" + pick.dish.options.filter(function (o) { return (pick.dish.options_out || []).indexOf(o) < 0; }).join(" / ") + ")", true);
+  if (!pick) return;
+  var f = faltaElegir(); if (f) return pedirEleccion(f);
   if ((pick.dish.options_out || []).indexOf(pick.option) >= 0) return toast(pick.option + " está agotado: elige otro", true);
   pick.notes = $("dishNote").value.trim(); addToCart(pick); $("dishDlg").close();
 });
+// «Enter» del teclado de la tablet: en la nota del plato es «Añadir»; en la de un plato sin enviar, «Guardar» (antes no hacía
+// nada y el teclado tapaba los botones)
+$("dishNote").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); $("dishAdd").click(); } });
+$("pendNote").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); $("pendOk").click(); } });
 function addToCart(p) {
   var same = cur.cart.find(function (c) { return !c.para && c.dish.id === p.dish.id && c.variant === p.variant && c.option === p.option && c.notes === p.notes && !p.notes && sameExtras(c.extras, p.extras); });
   if (same) same.qty += p.qty; else cur.cart.push({ dish: p.dish, variant: p.variant, option: p.option, qty: p.qty, notes: p.notes || "", extras: (p.extras || []).slice() });

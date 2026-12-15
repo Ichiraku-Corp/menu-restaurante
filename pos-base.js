@@ -52,6 +52,33 @@ var MODALS = [];
   P.showModal = function () { sm.apply(this, arguments); var d = this; MODALS = MODALS.filter(function (x) { return x !== d && x.open; }); MODALS.push(d); };
 })();
 function topModal() { for (var i = MODALS.length - 1; i >= 0; i--) if (MODALS[i].open) return MODALS[i]; return null; }
+// El teclado de la tablet tapa la mitad de abajo de la pantalla y, con ella, «Añadir», «Guardar» o «Aceptar» de la ventana
+// abierta (revisión de la nota del plato, 15/12: en Sentry, tocaban la ventana para bajar el teclado y llegar a «Añadir»).
+// Mientras el teclado está abierto, la ventana del frente se acomoda en la parte de la pantalla que se ve.
+(function () {
+  var vv = window.visualViewport, puesta = null;
+  if (!vv) return;
+  function soltar() {
+    if (!puesta) return;
+    ["max-height", "margin-top", "margin-bottom"].forEach(function (p) { puesta.style.removeProperty(p); });
+    puesta = null;
+  }
+  function acomodar() {
+    var d = topModal(), tapa = window.innerHeight - vv.height > 90;
+    if (puesta && (puesta !== d || !tapa)) soltar();
+    if (!d || !tapa) return;
+    d.style.maxHeight = Math.max(220, Math.floor(vv.height - 16)) + "px";
+    d.style.marginTop = Math.max(0, Math.round(vv.offsetTop + 8)) + "px";
+    d.style.marginBottom = "auto";
+    puesta = d;
+    var a = document.activeElement;
+    if (a && a !== d && d.contains(a) && a.scrollIntoView) a.scrollIntoView({ block: "nearest" });
+  }
+  vv.addEventListener("resize", acomodar);
+  vv.addEventListener("scroll", acomodar);
+  document.addEventListener("focusin", function () { setTimeout(acomodar, 250); });
+  document.addEventListener("close", function () { soltar(); acomodar(); }, true);   // «close» no sube: se escucha al bajar
+})();
 // Avisos importantes: quedan fijos arriba hasta tocar «Entendido» (los errores ya no desaparecen solos).
 // Con una ventana abierta (cobro, caja…) el aviso sale arriba dentro de ella: por fuera quedaría detrás
 // y no se podría tocar. Si esa ventana se cierra sin tocar «Entendido», el aviso sigue a la vista.
