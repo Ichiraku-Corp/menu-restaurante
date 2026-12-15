@@ -837,6 +837,18 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .dbt-der .dbt-como { display:none; margin:0 0 10px; font-size:14px; line-height:1.5; }
 .dbt-der.ver-como .dbt-como { display:block; }
 .dbt-der.ver-como .drp-tabla-caja, .dbt-der.ver-como .drp-otros { display:none; }
+/* El «?» de la comanda (Edgar, 15/12, en el lugar de «Pasar»): la misma ventana, con solo la tabla de lo que puede salir a
+   lo ancho (sin el % de botín de la mesa, que ya sale en la barra y en «🎁 Botín») */
+.dtb-sola { margin-top:10px; }
+/* («Cerrar» más bajito y a la altura del título, para que no tape la columna «Legendario») */
+.drp-dlg.dd-tabla > .dd-bot { top:13px; }
+.drp-dlg.dd-tabla > .dd-bot button { min-height:34px; padding:5px 16px; }
+/* (a lo ancho hay lugar: dibujos un poco más grandes y nombres más anchos, para que no se corten) */
+.dtb-sola .dt-ing { width:60px; }
+.dtb-sola .dt-px { width:36px; height:36px; }
+.dtb-sola .dt-px img { width:30px; height:30px; }
+/* (entra sin bajar en la Fire; solo si alguna vez no entrara, se baja en vez de cortarse) */
+.drp-dlg.dd-tabla { overflow-y:auto; }
 /* (de pie o en el teléfono: una columna debajo de la otra) */
 @media (max-width: 700px) {
   .dbt-dos { grid-template-columns:minmax(0, 1fr); }

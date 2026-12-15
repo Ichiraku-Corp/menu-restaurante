@@ -122,6 +122,10 @@ const MEDIR = `(function () {
       ok(como.nota && !como.tabla && como.btn === "Ver lo que puede salir", "«¿Cómo se cuentan los puntos?» muestra la explicación en el lugar de la tabla (" + JSON.stringify(como) + ")");
       await mide("Botín de la mesa · cómo se cuentan los puntos");
       await clic("#drpDlg [data-dbtcomo]"); await cerrarTodo();
+      // El «?» (Edgar, 15/12): solo la tabla de lo que puede salir, también sin bajar
+      if (await p.isVisible("#drpTablaBtn")) { await p.click("#drpTablaBtn"); await p.waitForSelector("#drpDlg[open]"); await mide("Lo que puede salir en cada botín (el «?»)"); }
+      else ok(false, "en la comanda está el «?»");
+      await cerrarTodo();
       // Una mesa grande: 14 platos distintos y 6 potenciadores (los de menos puntos van juntos en «y 7 platos más»)
       await p.evaluate(() => { const R = window.__R, o = R.drp_lista; R.drp_lista = function (a) { const l = o(a);
         l.detalle = []; for (let i = 0; i < 14; i++) l.detalle.push({ nombre: ["Hokage", "Ramen de la casa", "Tonkotsu", "Gyozas", "Takoyaki", "Dangos", "Mochi", "Té verde", "Matcha latte",

@@ -1351,19 +1351,47 @@ function drpOtrosHtml(l, pb, deCada) {
       fichas.items.map(function (f) { return cel(drpFichaImg(f.id), (DRP_FICHA[f.id] && DRP_FICHA[f.id].nombre) || f.nombre, ""); }).join("") + "</div></div>" : "") +
     '</div><p class="do-nota">Neón, dorada o especial: a veces, sobre cualquier carta.</p></div>';
 }
+// (en la tabla: lo común en %, lo raro como «1 de cada N botines»)
+function drpDeCada(x) { x = Number(x) || 0; return x >= 0.1 ? esc(drpPct(x * 100)) : x > 0 ? "1 de cada " + Math.round(1 / x).toLocaleString("es-VE") : "nunca"; }
+// La tabla de drops (Parte 5, Edgar 12/12: «clara e intuitiva»): una columna por rareza con cuántas veces sale, una fila
+// por zona con el dibujo de cada ingrediente, y abajo los packs, la página, los tokens y las fichas. Va a la derecha en
+// «🎁 Botín» y sola en el «?» de la comanda (Edgar, 15/12).
+function drpTablaHtml(l) {
+  var pb = l.por_botin || {};
+  // Tokio, Feria, para llevar y delivery comparten la lista (ramen, postres y bebidas); Edo tiene la suya (Edgar, 9/12)
+  var zonas = l.zonas || (l.zona ? [l.zona] : ["tokio", "feria", "edo"]), items = l.items || [];
+  var titulo = { tokio: "Ramen", feria: "Postres y bebidas", edo: "Edo" };
+  return '<div class="drp-tabla-caja"><table class="drp-tabla"><thead><tr><th scope="col"><span class="dt-ver">Zona</span></th>' + ["comun", "poco", "raro", "leg"].map(function (r) {
+      return '<th scope="col" class="r-' + r + '"><b>' + DRP_RAREZA[r] + "</b><small>" + drpDeCada(pb[r]) + "</small></th>";
+    }).join("") + "</tr></thead><tbody>" + zonas.map(function (z) {
+      return '<tr><th scope="row">' + esc(titulo[z] || DRP_ZONA[z] || z) + "</th>" + ["comun", "poco", "raro", "leg"].map(function (r) {
+        var de = items.filter(function (i) { return i.zona === z && i.rareza === r; });
+        return '<td class="r-' + r + '">' + (de.length ? de.map(function (i) {
+          return '<span class="dt-ing"><span class="dt-px">' + (drpPixel(i.id) || drpSvg(i.icono)) + "</span><small>" + esc(i.nombre) + "</small></span>";
+        }).join("") : '<span class="dt-nada">—</span>') + "</td>";
+      }).join("") + "</tr>";
+    }).join("") + "</tbody></table></div>" +
+    drpOtrosHtml(l, pb, drpDeCada);
+}
+// El «?» de la comanda (Edgar, 15/12, en el lugar de «Pasar»): solo la tabla de lo que puede salir, sin el % de botín de
+// la mesa (ese ya sale en la barra y en «🎁 Botín»)
+var DRP_TABLA_TIT = "Lo que puede salir en cada botín";
+function drpTablaAbre(orderId) {
+  if (!U || !orderId) return;
+  var quien = U.id;
+  drpDlg(DRP_TABLA_TIT, "Cargando…", '<div class="hub-cargando"><i></i><i></i><i></i></div>', [{ txt: "Cerrar" }], "dd-botin dd-tabla");
+  rpc("drp_lista", { p_order: Number(orderId) }).then(function (l) {
+    drpQuien(quien);
+    drpDlg(DRP_TABLA_TIT, l.activo === false ? "Los drops están en pausa." : "", '<div class="dbt-der dtb-sola">' + drpTablaHtml(l) + "</div>", [{ txt: "Cerrar" }], "dd-botin dd-tabla");
+  }).catch(function (err) { if (!(err && err.otraMaid)) drpDlg("No se pudo ver la tabla", errMsg(err), "", [{ txt: "Cerrar" }]); });
+}
 function drpListaAbre(orderId) {
   if (!U || !orderId) return;
   var quien = U.id;
   drpDlg("Botín de la mesa", "Cargando…", '<div class="hub-cargando"><i></i><i></i><i></i></div>', [{ txt: "Cerrar" }], "dd-botin");
   rpc("drp_lista", { p_order: Number(orderId) }).then(function (l) {
     drpQuien(quien);
-    var pb = l.por_botin || {}, ch = Number(l.chance) || 0, h = l.hecha, num1 = function (x) { return String(Number(x) || 0).replace(".", ","); };
-    var uno = function (x) { x = Number(x) || 0; return x >= 0.01 ? drpPct(x * 100) : "1 en " + Math.round(1 / x).toLocaleString("es-VE"); };
-    // (en la tabla: lo común en %, lo raro como «1 de cada N botines»)
-    var deCada = function (x) { x = Number(x) || 0; return x >= 0.1 ? esc(drpPct(x * 100)) : x > 0 ? "1 de cada " + Math.round(1 / x).toLocaleString("es-VE") : "nunca"; };
-    // Tokio, Feria, para llevar y delivery comparten la lista (ramen, postres y bebidas); Edo tiene la suya (Edgar, 9/12)
-    var zonas = l.zonas || (l.zona ? [l.zona] : ["tokio", "feria", "edo"]), items = l.items || [];
-    var titulo = { tokio: "Ramen", feria: "Postres y bebidas", edo: "Edo" };
+    var ch = Number(l.chance) || 0, h = l.hecha, num1 = function (x) { return String(Number(x) || 0).replace(".", ","); };
     // (las líneas de la columna: con más potenciadores o avisos, menos platos sueltos, para que todo entre)
     var lineas = (l.extras || []).length + (l.bento ? 1 : 0) + (h ? 2 : 0) + (l.no_cuenta ? 2 : 0);
     var maxP = Math.max(4, Math.min(DRP_BOTIN_PLATOS, 12 - lineas));
@@ -1396,20 +1424,8 @@ function drpListaAbre(orderId) {
                                                             : "Los pedidos de Yummy y los premios de la tienda no dan botín.") + "</p>" : "") +
       (h ? '<p class="dbt-hecha">Ya se cobró: tenía ' + esc(drpPct(h.chance)) + " y " + (h.cartas > 0 ? "soltó " + esc(shibuS(h.cartas, "carta", "cartas")) : "no soltó nada") + ".</p>" : "") +
       "</div>" +
-      // La tabla de drops (Parte 5, Edgar 12/12: «clara e intuitiva»): una columna por rareza con cuántas veces sale, una fila
-      // por zona con el dibujo de cada ingrediente, y abajo los packs y las páginas
-      '<div class="dbt-der"><h3 class="dbt-h">Lo que puede salir en cada botín</h3>' +
-      '<div class="drp-tabla-caja"><table class="drp-tabla"><thead><tr><th scope="col"><span class="dt-ver">Zona</span></th>' + ["comun", "poco", "raro", "leg"].map(function (r) {
-        return '<th scope="col" class="r-' + r + '"><b>' + DRP_RAREZA[r] + "</b><small>" + deCada(pb[r]) + "</small></th>";
-      }).join("") + "</tr></thead><tbody>" + zonas.map(function (z) {
-        return '<tr><th scope="row">' + esc(titulo[z] || DRP_ZONA[z] || z) + "</th>" + ["comun", "poco", "raro", "leg"].map(function (r) {
-          var de = items.filter(function (i) { return i.zona === z && i.rareza === r; });
-          return '<td class="r-' + r + '">' + (de.length ? de.map(function (i) {
-            return '<span class="dt-ing"><span class="dt-px">' + (drpPixel(i.id) || drpSvg(i.icono)) + "</span><small>" + esc(i.nombre) + "</small></span>";
-          }).join("") : '<span class="dt-nada">—</span>') + "</td>";
-        }).join("") + "</tr>";
-      }).join("") + "</tbody></table></div>" +
-      drpOtrosHtml(l, pb, deCada) +
+      // La tabla de drops (drpTablaHtml), con su título
+      '<div class="dbt-der"><h3 class="dbt-h">' + DRP_TABLA_TIT + "</h3>" + drpTablaHtml(l) +
       '<button type="button" class="dbt-como-btn" data-dbtcomo="1" aria-expanded="false">¿Cómo se cuentan los puntos?</button>' +
       '<p class="hub-nota dbt-como">Cada plato suma por su precio: menos de Ref 5, 1 punto; de Ref 5 a 9, 2; de Ref 10 a 15, 3; de Ref 16 en adelante, 5. ' +
       "Cada punto es " + esc(drpPct(l.por_punto)) + " de botín. Al cobrar la mesa se tira una vez; pasando de 100 %, el botín es seguro y lo que sobra es la chance de un 2.º. " +
@@ -1589,8 +1605,9 @@ document.addEventListener("click", function (ev) {
   if (DRP.sinClic && Date.now() - DRP.sinClic < 350 && ev.target.closest && ev.target.closest("#drpBandeja")) { ev.stopPropagation(); ev.preventDefault(); }
   DRP.sinClic = 0;
 }, true);
-// La lista de la mesa, desde el ticket
+// La lista de la mesa y el «?» con la tabla, desde el ticket
 (function () {
-  var b = $("drpListaBtn");
+  var b = $("drpListaBtn"), t = $("drpTablaBtn");
   if (b) b.addEventListener("click", function () { if (typeof cur !== "undefined" && cur.order) drpListaAbre(cur.order); });
+  if (t) t.addEventListener("click", function () { if (typeof cur !== "undefined" && cur.order) drpTablaAbre(cur.order); });
 })();

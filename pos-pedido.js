@@ -549,10 +549,10 @@ function drawTicket() {
   // Solo quien tiene permiso cobra, descuenta y anula (el servidor también lo exige)
   ["pay", "discount", "cancel"].forEach(function (id) { show(id, !!(U && U.charge)); });
   $("move").classList.toggle("hidden", d.kind !== "mesa");
-  // Pasar la mesa (solo mesas, como «Mover»): quien la tiene o quien cobra (el servidor también lo exige)
-  show("pasar", d.kind === "mesa" && !!U && (U.charge || pasarDueno() === U.id));
-  // El botín de la mesa (Edgar 10/12): sus puntos, la chance al cobrar y lo que puede salir
-  show("drpListaBtn", !!U && typeof drpActivo === "function" && drpActivo() && (d.kind === "mesa" || d.kind === "llevar"));
+  // El botín de la mesa (Edgar 10/12): sus puntos, la chance al cobrar y lo que puede salir; y el «?» con solo la tabla
+  // de lo que puede salir (Edgar 15/12, en el lugar de «Pasar», que ya no está: cada mesa queda para quien la abre)
+  var conBotin = !!U && typeof drpActivo === "function" && drpActivo() && (d.kind === "mesa" || d.kind === "llevar");
+  show("drpTablaBtn", conBotin); show("drpListaBtn", conBotin);
   // (15/12) la barra de botín arriba de los platos y los «+N» de los platos sin enviar (pos-barra.js)
   if (typeof barraPinta === "function") { try { barraPinta(d); } catch (e) { console.error(e); } }
   $("splitBtn").disabled = !hasItems || pending > 0;
@@ -827,38 +827,6 @@ $("moveTables").addEventListener("click", function (e) {
   rpc("pos_move", { p_order: cur.order, p_table: Number(b.dataset.table) }).then(function () { $("moveDlg").close(); toast("Mesa cambiada"); return refreshState().then(loadOrder); }).catch(fail);
 });
 $("moveCancel").addEventListener("click", function () { $("moveDlg").close(); });
-
-// ---------------------------------------------------------------- Pasar la mesa a otra mesera (Edgar, 3/12)
-// Toda la mesa cuenta para quien la tiene (ventas, misiones y Top maid): si una la abrió para otra, se la pasa.
-function pasarDueno() {
-  if (cur && cur.data && cur.data.opened_by_id != null) return cur.data.opened_by_id;   // el pedido dice quién lo tiene
-  var o = cur && (ST.orders || []).find(function (x) { return x.id === cur.order; }); return o ? o.opened_by_id : null;
-}
-$("pasar").addEventListener("click", function () {
-  var dueno = pasarDueno(), d = (cur && cur.data) || {};
-  $("pasarTxt").textContent = "Ahora la tiene " + (d.opened_by || "nadie") + ". Lo que se venda en esta mesa cuenta para quien la tenga." +
-    // Edgar, 12/12: las mesas que pasa alguien de Caja cuentan en ventas, pero no dan botín ni misiones
-    (U && U.caja ? " Como la pasas desde Caja, cuenta en sus ventas, pero no le da botín ni misiones." : "");
-  var gente = (staffList || []).filter(function (p) { return p.id !== dueno; });
-  $("pasarLista").innerHTML = gente.length ? gente.map(function (p) {
-    var n = String(p.name || "").split(" ")[0];
-    return '<button type="button" data-a="' + p.id + '" data-n="' + esc(n) + '">' + avatar(n, p.id) + "<span>" + esc(n) + "</span></button>";
-  }).join("") : '<p class="muted">No hay más personal con PIN.</p>';
-  $("pasarDlg").showModal();
-});
-// Un pase a la vez (inicios de sesión lentos, Edgar 14/12): con la base lenta, tocar a otra persona o volver a abrir la
-// ventana mandaba otro pase de la misma mesa y esperaban unos detrás de otros (13/12 a las 20:05). Mientras uno va en
-// camino no sale otro (un pase que no vuelve en 20 s ya no frena al siguiente).
-var pasando = 0;
-$("pasarLista").addEventListener("click", function (e) {
-  var b = e.target.closest("[data-a]"); if (!b || b.disabled || (pasando && Date.now() - pasando < 20000)) return;
-  var todos = Array.prototype.slice.call($("pasarLista").querySelectorAll("[data-a]"));
-  pasando = Date.now(); todos.forEach(function (x) { x.disabled = true; });
-  rpc("pos_pasar_mesa", { p_order: cur.order, p_a: Number(b.dataset.a) }).then(function () {
-    pasando = 0; $("pasarDlg").close(); toast("Mesa pasada a " + b.dataset.n); return refreshState().then(loadOrder);
-  }).catch(function (err) { pasando = 0; todos.forEach(function (x) { x.disabled = false; }); fail(err); });
-});
-$("pasarCancel").addEventListener("click", function () { $("pasarDlg").close(); });
 
 // ---------------------------------------------------------------- Cliente del pedido (para factura y registro)
 // Para cobrar hacen falta el nombre y el teléfono del cliente (Edgar, 23/11); la cédula y el correo son opcionales.

@@ -912,7 +912,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.click("#tablesView [data-table]");
   await p.waitForSelector("#orderView:not(.hidden)", { timeout: 8000 }); await p.waitForTimeout(400);
   const vis = await p.isVisible("#drpListaBtn");
-  ok(vis && /🎁 Botín/.test(await p.textContent("#drpListaBtn")), "en la comanda sale «🎁 Botín» junto a «Pasar»");
+  ok(vis && /🎁 Botín/.test(await p.textContent("#drpListaBtn")) && await p.isVisible("#drpTablaBtn") && (await p.textContent("#drpTablaBtn")).trim() === "?" && !(await p.$("#pasar")),
+    "en la comanda salen «?» y «🎁 Botín» (en el lugar de «Pasar», que ya no está)");
   if (vis) {
     await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
     const li = await p.textContent("#drpDlg");
@@ -940,7 +941,19 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       && /suma 10 % más de sus puntos por cada nivel \(Nv\)/.test(ln.t),
       "Parte 7: en la lista de la mesa, las Gyozas con su receta en nivel 2 dicen «Nv 2» y suman 2,4; los puntos van con coma (18,4) (" + ln.nv + ")");
     await foto(p, "10b-lista-niveles");
-    await p.evaluate(() => { window.__DRP.listaNivel = false; });
+    await p.evaluate(() => { window.__DRP.listaNivel = false; document.getElementById("drpDlg").close(); });
+    // ---- d8b El «?» (Edgar, 15/12, en el lugar de «Pasar»): solo la tabla de lo que puede salir, sin el % de botín de la mesa
+    await p.click("#drpTablaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
+    const ta = await p.evaluate(() => { const d = document.getElementById("drpDlg");
+      return { t: d.textContent.replace(/\s+/g, " "), h2: d.querySelector("h2").textContent, tabla: !!d.querySelector(".drp-tabla"), otros: !!d.querySelector(".drp-otros"),
+        chance: !!d.querySelector(".dbt-chance, .dbt-barra, .dbt-platos, .dbt-como-btn"), cerrar: [...d.querySelectorAll(".dd-bot button")].map((b) => b.textContent).join(","),
+        filas: [...d.querySelectorAll(".drp-tabla tbody th")].map((x) => x.textContent).join(",") }; });
+    ok(ta.h2 === "Lo que puede salir en cada botín" && ta.tabla && ta.otros && !ta.chance && ta.cerrar === "Cerrar" && ta.filas === "Ramen,Postres y bebidas"
+       && /Legendario\s*1 de cada 200/.test(ta.t) && /Común\s*70 %/.test(ta.t) && /Caldo eterno/.test(ta.t) && /Fichas · 15 % en cada mesa/.test(ta.t)
+       && !/de botín al cobrar/.test(ta.t) && !/puntos/.test(ta.t) && !/Gato de la suerte/.test(ta.t),
+      "d8b: el «?» abre solo la tabla de lo que puede salir (rarezas, Ramen y Postres y bebidas, packs, página, tokens y fichas), sin el % de botín de la mesa ni sus platos (" + ta.t.slice(0, 140) + "…)");
+    await foto(p, "10c-tabla");
+    await p.evaluate(() => document.getElementById("drpDlg").close());
   }
   ok(p.err.length === 0, "sin errores de JavaScript" + (p.err.length ? ": " + p.err.join(" | ") : ""));
 

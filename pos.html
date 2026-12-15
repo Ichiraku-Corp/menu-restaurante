@@ -13,12 +13,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=8d8b9fc20e">
+<link rel="stylesheet" href="pos.css?v=0798f114dc">
 <link rel="stylesheet" href="shibu.css?v=aef58f54ba">
 <link rel="stylesheet" href="tienda.css?v=75a80ff3e7">
 <link rel="stylesheet" href="juegos.css?v=805c52adf7">
 <link rel="stylesheet" href="logros.css?v=ce98737bfe">
-<link rel="stylesheet" href="drops.css?v=1436ab3e13">
+<link rel="stylesheet" href="drops.css?v=a22783a04d">
 <link rel="stylesheet" href="pos-carnet.css?v=9a4c1d5b46">
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
@@ -26,10 +26,10 @@
 <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
 <script src="reporte-cierre.js?v=d5b1da341d"></script>
 <script src="pos-sonido.js?v=f46b7c3fc0" defer></script>
-<script src="pos-base.js?v=02162f3c11" defer></script>
+<script src="pos-base.js?v=9177f53bc4" defer></script>
 <script src="pos-acceso.js?v=07f1c05ce4" defer></script>
 <script src="pos-mesas.js?v=b46fccc228" defer></script>
-<script src="pos-pedido.js?v=c0ef85d361" defer></script>
+<script src="pos-pedido.js?v=ae78685d25" defer></script>
 <script src="pos-cobro.js?v=e9e52b2564" defer></script>
 <script src="pos-whatsapp.js?v=2f4b0e6f5f" defer></script>
 <script src="pos-sinred.js?v=a13afabff2" defer></script>
@@ -39,7 +39,7 @@
 <script src="pos-shibu.js?v=2078175125" defer></script>
 <script src="pos-logros.js?v=ff5b902df1" defer></script>
 <script src="pos-tienda.js?v=dcfa719ceb" defer></script>
-<script src="pos-drops.js?v=bfd6315032" defer></script>
+<script src="pos-drops.js?v=804c9bfb71" defer></script>
 <script src="pos-barra.js?v=5ccd74da27" defer></script>
 <script src="pos-carnet.js?v=98eee22613" defer></script>
 </head>
@@ -116,7 +116,7 @@
         <div class="dishes" id="dishes"></div>
       </div>
       <div class="ticket card" style="margin-top:10px">
-        <div class="meta"><b id="orderMeta"></b><span class="by"><span class="muted" id="orderBy"></span><button type="button" class="pasar-chip hidden" id="pasar" title="Pasar la mesa a otra mesera">Pasar</button><button type="button" class="pasar-chip hidden" id="drpListaBtn" title="Los puntos de botín de esta mesa">🎁 Botín</button></span></div>
+        <div class="meta"><b id="orderMeta"></b><span class="by"><span class="muted" id="orderBy"></span><button type="button" class="pasar-chip ayuda-chip hidden" id="drpTablaBtn" title="Lo que puede salir en cada botín" aria-label="Lo que puede salir en cada botín">?</button><button type="button" class="pasar-chip hidden" id="drpListaBtn" title="Los puntos de botín de esta mesa">🎁 Botín</button></span></div>
         <button type="button" id="served" class="readybtn hidden">🍜 <span id="servedTxt"></span></button>
         <div class="lines" id="lines"></div>
         <div id="totals" class="totals"></div>
@@ -208,14 +208,6 @@
   <div class="tabs" id="moveAreas"></div>
   <div class="tables" id="moveTables"></div>
   <p style="margin-top:12px"><button type="button" id="moveCancel">Cancelar</button></p>
-</dialog>
-
-<!-- Pasar la mesa a otra mesera (Edgar, 3/12): toda la mesa cuenta para quien la tiene -->
-<dialog id="pasarDlg">
-  <h2>Pasar a otra mesera</h2>
-  <p class="muted" id="pasarTxt" style="margin-top:0"></p>
-  <div class="pasar-lista" id="pasarLista"></div>
-  <p style="margin-top:12px"><button type="button" id="pasarCancel">Cancelar</button></p>
 </dialog>
 
 <!-- Cliente del pedido -->

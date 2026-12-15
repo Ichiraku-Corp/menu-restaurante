@@ -1,6 +1,6 @@
 // Parte 2 del plan (Edgar, 12/12): caja y equipo, en un navegador real con los Supabase falsos.
 // Feria con teléfono y nombre al abrir (o «sin datos»), Yummy sin datos y numerado, punto jurídico y punto natural (cobro y
-// cierre), el aviso al pasar una mesa desde Caja y el rol fijo en Gestión › Equipo.
+// cierre) y el rol fijo en Gestión › Equipo. («Pasar» la mesa ya no está: Edgar, 15/12.)
 // Uso: node pruebas-navegador/caja-equipo.js   (CAPTURAS=carpeta guarda las capturas para aprobar)
 "use strict";
 const fs = require("fs");
@@ -71,11 +71,8 @@ async function foto(loc, nombre) { if (CAPTURAS) await loc.screenshot({ path: pa
     await foto(page.locator("#payDlg"), "2-cobrar.png");
     await page.click("#payCancel"); await page.waitForTimeout(200);
 
-    // ---- Pasar la mesa desde Caja: el aviso
-    await page.click("#pasar"); await page.waitForSelector("#pasarDlg[open]");
-    ok(/Como la pasas desde Caja, cuenta en sus ventas, pero no le da botín ni misiones/.test(await page.textContent("#pasarTxt")), "al pasar una mesa desde Caja, avisa que no da botín ni misiones");
-    await foto(page.locator("#pasarDlg"), "3-pasar.png");
-    await page.click("#pasarCancel"); await page.waitForTimeout(150);
+    // ---- «Pasar» ya no está (Edgar, 15/12: «no trae ninguna utilidad»): ni el botón ni su ventana
+    ok(!(await page.$("#pasar")) && !(await page.$("#pasarDlg")), "en la cuenta ya no está «Pasar» (ni su ventana)");
     // Se cobra con el punto jurídico (así el cierre no queda con pedidos abiertos)
     await page.click("#pay"); await page.waitForSelector("#payDlg[open]");
     await page.click('#payMethods [data-m="punto_juridico"]'); await page.waitForTimeout(200);

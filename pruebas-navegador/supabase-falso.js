@@ -197,7 +197,6 @@
       o.feria_num=n; window.__feriaNums=(window.__feriaNums||[]).concat([[o.id,n]]); },
     pos_sin_datos:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); if(!o||o.status!=='abierta') throw {message:'Ese pedido ya no está abierto o ya tiene cliente'};
       if(String(a.p_motivo||'').trim().length<3) throw {message:'Escribe por qué no da sus datos'}; o.sin_datos=String(a.p_motivo).trim(); },
-    pos_pasar_mesa:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); if(!o||o.status!=='abierta') throw {message:'Ese pedido ya no está abierto'}; o.opened_by_id=a.p_a; },
     pos_cancel:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.status='anulada'; },
     pos_pay:function(a){ auth(a); if(!S.session) throw {message:'La caja está cerrada'};
       if(a.p_op&&(S.ops=S.ops||{})[a.p_op]) return Object.assign({},S.ops[a.p_op],{repetido:true});
