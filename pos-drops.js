@@ -248,7 +248,9 @@ function drpSigue() {
     var maxR = g.cartas.reduce(function (m, c) { return Math.max(m, ["comun", "poco", "raro", "leg"].indexOf(c.rareza)); }, 0);
     var perdidas = g.cartas.filter(function (c) { return c.perdida; });
     var soloFicha = g.cartas.every(function (c) { return c.tipo === "ficha"; });   // (Parte 4: la ficha cae aparte del botín)
-    var leg = maxR === 3, k = g.origen === "cofre" ? "COFRE DE MISIÓN" : g.origen === "cinco" ? "5 ESTRELLAS" : soloFicha ? "FICHA DE PÓKER"
+    // (15/12) el Secreto 77: la cuenta de la mesa quedó justo en $77,00 y la dueña ganó una ficha
+    var secreto = g.origen === "especial" && g.cartas.some(function (c) { return c.secreto; });
+    var leg = maxR === 3, k = secreto ? "SECRETO 77" : g.origen === "cofre" ? "COFRE DE MISIÓN" : g.origen === "cinco" ? "5 ESTRELLAS" : soloFicha ? "FICHA DE PÓKER"
       : "BOTÍN DE LA MESA" + (g.chance != null ? " · " + drpPct(g.chance) : "");
     // (15/12) los tokens directos van aparte de las cartas: «soltó 2 cartas y 3 tokens»
     var nCart = g.cartas.filter(function (c) { return c.tipo !== "tokens"; }).length;
@@ -257,15 +259,16 @@ function drpSigue() {
     var cartTxt = nCart === 1 ? "una carta" : nCart + " cartas";
     var tit = g.origen === "cofre" ? "¡Tu cofre trae " + g.cartas.length + (g.cartas.length === 1 ? " carta!" : " cartas!")
       : (g.mesa ? "¡" + g.mesa + " soltó " : "¡Tu pedido soltó ") + (soloFicha ? "una ficha de póker!" : !nCart && nTok ? tokTxt + "!" : cartTxt + (nTok ? " y " + tokTxt : "") + "!");
+    if (secreto) tit = "¡La cuenta de " + (g.mesa || "tu pedido") + " dio $77,00!";
     if (leg) tit = "¡LEGENDARIO! " + tit;
-    SON.tocar("drop", { rareza: ["comun", "poco", "raro", "leg"][maxR] });
+    SON.tocar("drop", { rareza: secreto ? "raro" : ["comun", "poco", "raro", "leg"][maxR] });
     el.className = "drp-aviso" + (leg ? " leg" : "");
     el.innerHTML = '<span class="dv-bol">' + drpSvg("bolso") + '</span><span><span class="dv-k">' + esc(k) + '</span><div class="dv-t">' + esc(tit) + "</div>" +
       '<span class="dv-items">' + g.cartas.map(drpNombreChip).join("") + "</span>" +
       (perdidas.length ? '<span class="dv-perdida">Tu mochila está llena: se ' + (perdidas.length === 1 ? "perdió " : "perdieron ") +
         esc(perdidas.map(function (c) { return c.nombre; }).join(", ")) + ". Haz lugar vendiendo o cocinando.</span>" : "") + "</span>";
     rpc("drp_visto", { p_ids: g.cartas.map(function (c) { return c.id; }), p_aviso: true }).catch(function () {});
-    if (leg || perdidas.length) dura = 4200;
+    if (leg || perdidas.length || secreto) dura = 4200;
   }
   if (popover) { try { if (!el.matches(":popover-open")) el.showPopover(); } catch (err) { /* ya estaba abierto */ } }
   else { var dl = document.querySelectorAll("dialog[open]"), host = dl.length ? dl[dl.length - 1] : document.body; if (el.parentNode !== host) host.appendChild(el); }

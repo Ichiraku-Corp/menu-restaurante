@@ -588,6 +588,27 @@ begin
                             'acabado', '', 'icono', 'token', 'perdida', false, 'tokens', n);
 end $$;
 
+-- Secreto 77 (Edgar, 15/12, encuesta por WhatsApp «secreto77»: «Sí, así»): al enviar a cocina, si la cuenta de la mesa queda
+-- justo en $77,00 (el total que paga el cliente, con el servicio), la dueña de la mesa gana 1 ficha de póker al azar (roja,
+-- negra o amarilla). Una vez por mesa y sin pistas en pantalla: el aviso de la tablet («SECRETO 77») sale solo cuando pasa.
+-- Como el botín, no cuentan Yummy, los premios de la tienda ni las mesas que pasó la caja, ni quien no juega. La llama
+-- pos_send_core con el pedido bloqueado, así que dos envíos a la vez no dan dos fichas.
+create or replace function public.drp_secreto77(p_order bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare o public.pos_orders; tot numeric;
+begin
+  if not coalesce((public.drp_ajustes() ->> 'activo')::boolean, false) then return null; end if;
+  select * into o from public.pos_orders where id = p_order;
+  if o.id is null or o.opened_by is null or o.status is distinct from 'abierta' then return null; end if;
+  if coalesce(o.channel, 'propio') = 'yummy' or coalesce(o.premio, false) or coalesce(o.sin_juego, false) then return null; end if;
+  if not public.mis_juega(o.opened_by) then return null; end if;
+  select t.total into tot from public.pos_totals(p_order) t;
+  if tot is distinct from 77.00 then return null; end if;
+  if exists (select 1 from public.drp_cartas c where c.order_id = p_order and c.datos ->> 'secreto' = '77') then return null; end if;
+  return public.drp_dar(o.opened_by, (array['ficha-roja', 'ficha-negra', 'ficha-amarilla'])[1 + floor(random() * 3)::int], '', 'especial',
+                        p_order, jsonb_build_object('secreto', '77'));
+end $$;
+
 -- Las tiradas: n veces, con probabilidad p de que suelte algo. Devuelve las cartas que salieron.
 -- p_opc: {"seguro": true} cada tirada suelta algo; {"poco": true} además, un poco común asegurado (cofre difícil)
 create or replace function public.drp_tirar(p_emp bigint, p_zona text, p_n int, p_prob numeric, p_origen text, p_order bigint,
@@ -1498,11 +1519,14 @@ language sql stable security definer set search_path = public as $$
                   'mesa', (select t.area || ' ' || t.number from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = c.order_id),
                   'chance', (select t.chance from public.drp_tiradas t where t.id = c.tirada_id),
                   'tokens', (c.datos ->> 'tokens')::int,
+                  -- (15/12) la ficha del Secreto 77: el aviso dice «SECRETO 77»
+                  'secreto', c.datos ->> 'secreto',
                   -- (Parte 9, tanda B) el potenciador que la dio: Reloj de arena, tarjetas, Neko cola
                   'por', (select k.nombre from public.com_catalogo k where k.efecto = c.datos ->> 'por' limit 1))
                   order by c.id)
                 from (select x.* from public.drp_cartas x
-                      where x.employee_id = p_emp and not x.avisado and x.origen in ('mesa', 'cinco', 'cofre') and x.estado <> 'anulada'
+                      where x.employee_id = p_emp and not x.avisado and x.estado <> 'anulada'
+                        and (x.origen in ('mesa', 'cinco', 'cofre') or (x.origen = 'especial' and x.datos ? 'secreto'))
                         and x.at > now() - interval '1 day' order by x.id limit 20) c
                 join public.drp_items i on i.id = c.item_id), '[]'::jsonb),
     -- las mesas cobradas que no soltaron nada y que su tablet todavía no anunció («sin botín esta vez»)
@@ -2656,7 +2680,8 @@ end $$;
 revoke execute on function public.drp_ajustes(), public.drp_monto_orden(bigint), public.drp_completa(bigint), public.drp_zona_orden(bigint),
   public.drp_bolso(bigint, date), public.drp_potenciador_azar(bigint, jsonb), public.drp_pack_azar(), public.drp_premio_top(bigint, bigint),
   public.drp_ingrediente(bigint, text, text, boolean), public.drp_acabado(), public.drp_pagina(bigint), public.drp_pack(text),
-  public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_dar_tokens(bigint, text, bigint), public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
+  public.drp_dar(bigint, text, text, text, bigint, jsonb), public.drp_dar_tokens(bigint, text, bigint), public.drp_secreto77(bigint),
+  public.drp_tirar(bigint, text, int, numeric, text, bigint, date, jsonb),
   public.drp_mesa_cobrada(bigint), public.drp_cuantos(), public.drp_tras_cobro(), public.drp_tras_anular(),
   public.drp_puntos_item(numeric, smallint, boolean), public.drp_botin(bigint, bigint, date, timestamptz, jsonb),
   public.drp_contadores(bigint, bigint, date, text, boolean), public.drp_cambio_gratis(bigint, date), public.com_meta(text),

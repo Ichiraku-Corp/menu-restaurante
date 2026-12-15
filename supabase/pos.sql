@@ -1132,6 +1132,9 @@ begin
     public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
     'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n=\n' || lines || E'\n=', ids);
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'enviar', p_order, jsonb_build_object('platos', n));
+  -- Secreto 77 (Edgar, 15/12): si la cuenta quedó justo en $77,00, la dueña de la mesa gana una ficha de póker (drops.sql).
+  -- Nunca frena el envío: si algo falla ahí, la comanda sale igual.
+  begin perform public.drp_secreto77(p_order); exception when others then null; end;
   return n;
 end $$;
 revoke execute on function public.pos_send_core(bigint, bigint) from anon, public, authenticated;

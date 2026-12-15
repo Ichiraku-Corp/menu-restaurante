@@ -802,6 +802,15 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   const avt1 = await p.evaluate(() => document.getElementById("drpAviso").textContent);
   ok(/Edo 3 soltó 1 token!/.test(avt1), "solo tokens: «¡Edo 3 soltó 1 token!» (" + avt1 + ")");
   await p.waitForTimeout(3600);
+  // Secreto 77 (Edgar, 15/12): la cuenta quedó justo en $77,00 → «SECRETO 77 · ¡La cuenta de Edo 1 dio $77,00!» con la ficha
+  await p.evaluate(() => { window.__DRP.nuevos = [{ id: 8008, item: "ficha-roja", tipo: "ficha", nombre: "Ficha roja", rareza: "poco", zona: null, acabado: "", icono: "ficha-roja", origen: "especial", order_id: 84, mesa: "Edo 1", secreto: "77" }]; });
+  await poll(p); await p.waitForTimeout(500);
+  const av77 = await p.evaluate(() => { const el = document.getElementById("drpAviso"); return { ve: el.classList.contains("ve"), txt: el.textContent }; });
+  ok(av77.ve && /SECRETO 77/.test(av77.txt) && /La cuenta de Edo 1 dio \$77,00!/.test(av77.txt) && /Ficha roja/.test(av77.txt),
+    "secreto 77: «SECRETO 77 · ¡La cuenta de Edo 1 dio $77,00!» con la ficha que ganó (" + av77.txt + ")");
+  await foto(p, "08e-secreto77");
+  await p.waitForTimeout(4800);
+  ok((await p.evaluate(() => window.__DRP.avisado.indexOf(8008) >= 0)), "secreto 77: la base lo marca avisado");
   // Sin botín (Edgar, 10/12): las mesas que no soltaron nada salen juntas, con la chance que tenían, y suena distinto
   await p.evaluate(() => { window.__son = []; window.__DRP.sinBotin = [{ tirada: 9001, order_id: 80, mesa: "Tokio 4", chance: 6, puntos: 6 },
     { tirada: 9002, order_id: 81, mesa: "Edo 1", chance: 12.5, puntos: 12.5 }]; });
