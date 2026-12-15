@@ -524,7 +524,7 @@
 .tp-arc::after { content:""; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(180deg, rgba(255,255,255,.05) 0 2px, transparent 2px 4px); }
 .tp-arc-tit { justify-self:center; color:#FF5EAD; font-weight:900; font-size:28px; letter-spacing:.14em; text-align:center; text-shadow:0 0 10px #EA5BA6, 3px 3px 0 #2FB2E8; }
 .tp-arc-tit span { color:#FFE066; font-size:18px; text-shadow:0 0 8px #FFC928; white-space:nowrap; }
-.tp-arc-cab, .tp-fila { display:grid; grid-template-columns:76px minmax(0, 1fr) 90px 54px 78px; align-items:center; gap:8px; padding:4px 10px; }
+.tp-arc-cab, .tp-fila { display:grid; grid-template-columns:76px minmax(0, 1fr) 90px 78px 54px; align-items:center; gap:8px; padding:4px 10px; }
 .tp-arc-cab { color:#2FB2E8; font-weight:900; font-size:13px; letter-spacing:.12em; border-bottom:2px dashed #2FB2E8; }
 .tp-arc-cab span:nth-child(n+3) { text-align:right; }
 .tp-filas { display:grid; gap:2px; }
@@ -544,6 +544,30 @@
 .tp-fila.yo { background:rgba(234,91,166,.2); border-radius:8px; box-shadow:inset 4px 0 0 #FF5EAD; }
 .tp-fila.vacio { color:#4A5578; text-shadow:none; }
 .tp-arc-pie { justify-self:center; margin-top:4px; color:#2FB2E8; font-weight:900; font-size:15px; letter-spacing:.12em; text-align:center; }
+/* (Edgar, 14/12) Top maid con 5 partes: la columna TICKET (el promedio por mesa y, debajo, cuántas mesas; apagada mientras no
+   llegue al mínimo de mesas del mes) y, debajo de la tabla, de dónde sale su puntaje */
+.tp-arc.con-tk .tp-arc-cab, .tp-arc.con-tk .tp-fila { grid-template-columns:76px minmax(0, 1fr) 90px 96px 78px 54px; }
+.tp-fila .tp-tk { display:grid; justify-items:end; line-height:1; }
+.tp-fila .tp-tk b { font-size:.86em; }
+.tp-fila .tp-tk small { margin-top:2px; color:#7FB8D6; font-size:10px; letter-spacing:.08em; text-shadow:none; }
+.tp-fila .tp-tk.poco b { opacity:.45; }
+.tp-fila .tp-tk.poco small { color:#FF8CC4; }
+.olimpo-tuyo { margin:8px 0 0; padding:8px 12px; border:3px solid #2A2A3E; border-radius:12px; background:#05060F; color:#9FE8FF;
+  font:700 13px/1.35 "Courier New", ui-monospace, monospace; letter-spacing:.02em; box-shadow:3px 4px 0 var(--ink); }
+.olimpo-tuyo b { color:#FFE066; text-shadow:0 0 6px rgba(255,201,40,.6); }
+/* En la Fire acostada (962 × 601) y las tablets bajas, todo el Top maid cabe sin bajar, con 6 o 7 maids */
+@media (min-width: 761px) and (max-height: 700px) {
+  .tp-arc { gap:4px; padding:10px 16px 10px; }
+  .tp-arc-tit { font-size:22px; } .tp-arc-tit span { font-size:15px; }
+  .tp-fila { min-height:30px; font-size:17px; }
+  .tp-fila.f1 { min-height:38px; font-size:22px; } .tp-fila.f2 { min-height:34px; font-size:20px; } .tp-fila.f3 { min-height:34px; font-size:19px; }
+  .tp-fila.f3 + .tp-fila:not(.f1):not(.f2):not(.f3) { padding-top:5px; }
+  .tp-fila .tp-tk b { font-size:.8em; } .tp-fila .tp-tk small { margin-top:1px; font-size:9px; }
+  .tp-arc-pie { margin-top:2px; font-size:13px; }
+  .olimpo-campeona { margin-top:5px; padding:5px 12px; font-size:14px; }
+  .olimpo-tuyo { margin-top:5px; padding:5px 10px; font-size:12px; }
+  .hub-panel .olimpo-nota, .olimpo-nota { margin-top:5px; font-size:11.5px; line-height:1.28; }
+}
 .tp-parpadeo { animation:tpParpadeo 1.2s steps(2) infinite; }
 @keyframes tpParpadeo { 50% { opacity:.25; } }
 /* La Top maid del mes pasado, en una placa de la misma máquina */
@@ -555,7 +579,11 @@
 @media (max-width: 760px) {
   .tp-arc { padding:12px 10px 12px; border-width:5px; }
   .tp-arc-tit { font-size:22px; } .tp-arc-tit span { font-size:15px; }
-  .tp-arc-cab, .tp-fila { grid-template-columns:54px minmax(0, 1fr) 62px 40px 54px; gap:6px; padding:4px 6px; }
+  .tp-arc-cab, .tp-fila { grid-template-columns:54px minmax(0, 1fr) 62px 54px 40px; gap:6px; padding:4px 6px; }
+  /* con el ticket no cabe LOGROS: en el teléfono se esconde (lo dice la nota) */
+  .tp-arc.con-tk .tp-arc-cab, .tp-arc.con-tk .tp-fila { grid-template-columns:46px minmax(0, 1fr) 54px 66px 34px; }
+  .tp-arc.con-tk .tp-arc-cab span:nth-child(5), .tp-arc.con-tk .tp-fila .tp-lgs { display:none; }
+  .olimpo-tuyo { font-size:12px; padding:7px 10px; }
   .tp-arc-cab { font-size:11px; letter-spacing:.06em; }
   .tp-fila { font-size:16px; } .tp-fila.f1 { font-size:19px; } .tp-fila.f2, .tp-fila.f3 { font-size:17.5px; }
   .tp-arc-pie { font-size:12.5px; letter-spacing:.08em; }

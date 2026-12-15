@@ -11,6 +11,7 @@
 //   mision    (perfil) tres notas que suben y el golpe del sello
 //   logro     (perfil) arpegio con brillo; más largo cuanto más raro el logro
 //   drop      (sala)  campanita corta al cobrar: lo que soltó la mesa; lo raro y lo legendario, más largo
+//   botín     (sala)  al enviar a cocina: un «tic» por plato que sube de tono y un «pop» por potenciador; después, «enviado»
 //   ruleta    (perfil) tics de la ruleta de cocinar, que frenan con la aguja
 //   horno     (perfil) el «¡ding!» del horno: el plato salió
 //   quemado   (perfil) un chisporroteo y tres notas que caen: el plato se quemó
@@ -81,6 +82,15 @@ var SON = (function () {
       var fin = t + N.length * 0.085; nota(N[N.length - 1], fin, 0.7, 0.2); nota(N[N.length - 1] * 1.5, fin, 0.6, 0.07);
       if (r === "legendario") [2637, 3136, 3951].forEach(function (f, i) { nota(f, fin + 0.12 + i * 0.09, 0.3, 0.05); });
     },
+    // La barra de botín al enviar (15/12): un «tic» por plato que sube de tono, y un «pop» por potenciador (más brillante el que multiplica)
+    botin_tic: function (t, o) {
+      var f = 784 * Math.pow(2, Math.min(Number(o.paso) || 0, 14) / 12);
+      golpe(2800, t, 0.012, 0.2); nota(f, t, 0.09, 0.15, "triangle"); nota(f * 2, t, 0.05, 0.04);
+    },
+    botin_pop: function (t, o) {
+      if (o.fuerte) { nota(523, t, 0.1, 0.22, "sine", 1046); nota(1568, t + 0.06, 0.36, 0.16); nota(2093, t + 0.12, 0.42, 0.1); return; }
+      nota(440, t, 0.08, 0.22, "sine", 880); nota(1319, t + 0.035, 0.14, 0.08, "triangle");
+    },
     sinbotin: function (t) { nota(659, t, 0.16, 0.16, "triangle"); nota(523, t + 0.17, 0.18, 0.14, "triangle"); nota(440, t + 0.36, 0.34, 0.12, "triangle"); },
     error: function (t) { nota(330, t, 0.13, 0.22, "triangle"); nota(247, t + 0.14, 0.2, 0.22, "triangle"); },
     // La ruleta de cocinar (Edgar, 9/12): un tic de madera en cada clavija que pasa la aguja (los tiempos los da la ruleta)
@@ -98,10 +108,11 @@ var SON = (function () {
     comanda: function (t) { [0, 0.16].forEach(function (d) { golpe(1100, t + d, 0.06, 1.6); nota(1100, t + d, 0.06, 0.25, "square"); }); nota(1175, t + 0.34, 0.7, 0.45); nota(2350, t + 0.34, 0.4, 0.12); },
     demora: function (t) { nota(196, t, 0.3, 0.4, "triangle"); nota(196, t + 0.36, 0.3, 0.4, "triangle"); }
   };
-  // Toca un sonido de la paleta. El mismo sonido no se repite en menos de 0,6 s (varios avisos juntos suenan una vez).
+  // Toca un sonido de la paleta. El mismo sonido no se repite en menos de 0,6 s (varios avisos juntos suenan una vez), salvo
+  // los que van seguidos a propósito (opc.repetir: los «tic» de la barra de botín)
   function tocar(nombre, opc) {
     var fn = PALETA[nombre]; if (!fn || nivel === "silencio" || !ctx || ctx.state !== "running") return false;
-    var ahora = Date.now(); if (ultimo[nombre] && ahora - ultimo[nombre] < 600) return false; ultimo[nombre] = ahora;
+    var ahora = Date.now(); if (!(opc && opc.repetir) && ultimo[nombre] && ahora - ultimo[nombre] < 600) return false; ultimo[nombre] = ahora;
     try { fn(ctx.currentTime + 0.02, opc || {}); return true; } catch (e) { return false; }
   }
   function poner(n) {

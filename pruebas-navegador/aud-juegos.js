@@ -97,7 +97,7 @@ try{
   ok(/2\.ª \(empate\) Mei \(tú\) y Luz con 20 tokens/.test(aria)&&/3\.ª Sol con 9 tokens/.test(aria)&&/4\.ª Rin con 4 tokens/.test(aria),
     "E7: el lector de pantalla dice «2.ª (empate) Mei (tú) y Luz», «3.ª Sol» y «4.ª Rin» ("+aria+")");
   const nota=await texto(p,"#perfilBody .olimpo-caja > .olimpo-nota:last-child");
-  ok(/si empatan, cada una cobra el premio de su puesto/.test(nota)&&/misiones del día \(no los de los juegos ni los de las misiones extra de los potenciadores\)/.test(nota),
+  ok(/si empatan, cada una cobra el premio de su puesto/.test(nota)&&/TOKENS: los de las misiones del día \(no los de juegos ni misiones extra\)/.test(nota),
     "E6/E7: la nota dice que con empate cada una cobra su premio y que cuentan las misiones del día, no las extra de los potenciadores");
   await p.evaluate(()=>{const n=document.querySelector("#perfilBody .olimpo-caja > .olimpo-nota:last-child");n.scrollIntoView({block:"end"});});await p.waitForTimeout(200);
   await foto(p,"E6");

@@ -27,7 +27,8 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
 const EXTRA = `(function () {
   var A = { activo: true, base: 0.2, tope_suerte: 0.4, tope_tiradas_dia: 30, minimo: 8, cada: 20, max_monto: 4, botin: { por_punto: 1, tope: 200 },
     dist: { comun: 0.7, poco: 0.22, pack: 0.05, pagina: 0.015, raro: 0.01, leg: 0.005 }, neon: 50, dorado: 100, especial: 200,
-    tope_semana: 15, factor_plato: 1.5, pack_mesa: { zona: 90, chef: 6, brillante: 3, legendario: 1 }, cofre_pack: 20, tienda_por_fila: 3, dias_cinco: 2 };
+    tope_semana: 15, factor_plato: 1.5, pack_mesa: { zona: 90, chef: 6, brillante: 3, legendario: 1 }, cofre_pack: 20, tienda_por_fila: 3, dias_cinco: 2,
+    barra: { activa: true, efecto: true, sin_efecto: ['firetokio0003'] } };
   var P = { vende: { comun: 3, poco: 6, raro: 12, leg: 39 }, cuesta: { comun: 2, poco: 3, raro: 8, leg: 25 },
     packs: [{ id: 'pack-tokio', nombre: 'Tokio pack', precio: 15 }, { id: 'pack-dessert', nombre: 'Dessert pack', precio: 15 }, { id: 'pack-edo', nombre: 'Edo pack', precio: 15 },
             { id: 'pack-chef', nombre: 'Chef pack', precio: 20 }, { id: 'pack-special', nombre: 'Special pack', precio: 25 }, { id: 'pack-idol', nombre: 'Idol pack', precio: 30 }] };
@@ -46,6 +47,9 @@ const EXTRA = `(function () {
                   { quien: 'Mei', nombre: 'Fideos', rareza: 'comun', tipo: 'ingrediente', acabado: 'neon', origen: 'mesa', order_id: 4517, estado: 'vendida', at: hace(7) },
                   { quien: 'Nami', nombre: 'Chashu flameado', rareza: 'raro', tipo: 'ingrediente', acabado: 'dorado', origen: 'cinco', order_id: 4490, estado: 'mochila', at: hace(26) }] };
     },
+    // las tablets que entraron (la barra de botín: sin el efecto en algunas)
+    gestion_drops_equipos: function () { D.llamadas.push(['gestion_drops_equipos', {}]);
+      return [{ id: 'tabletcaja001', nombre: 'Caja 1', visto: hace(1) }, { id: 'firetokio0003', nombre: 'Fire Tokio', visto: hace(30) }]; },
     gestion_drops_ajustes: function (a) { D.llamadas.push(['gestion_drops_ajustes', a]); A = Object.assign({}, A, a.p_ajustes); return JSON.parse(JSON.stringify(A)); },
     gestion_drops_precios: function (a) { D.llamadas.push(['gestion_drops_precios', a]);
       var x = a.p_precios; Object.assign(P.vende, x.vende || {}); Object.assign(P.cuesta, x.cuesta || {});
@@ -115,6 +119,12 @@ const EXTRA = `(function () {
     await p.fill("#drpFichas", "120"); await p.click("#drpGuardar"); await p.waitForTimeout(200);
     ok(/fichas de póker va de 0 a 100 %/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 0, "la chance de las fichas va de 0 a 100: 120 no se manda");
     await p.fill("#drpFichas", "20");
+    // ---- La barra de botín de la comanda: prendida, con el efecto, y la lista de tablets con la Fire sin el efecto
+    const bb = await p.evaluate(() => ({ barra: document.getElementById("drpBarra").checked, efecto: document.getElementById("drpBarraEfecto").checked,
+      eq: Array.prototype.map.call(document.querySelectorAll("#drpBarraEquipos [data-drpsinef]"), (i) => i.dataset.drpsinef + (i.checked ? ":sin" : ":con") + ":" + i.parentNode.textContent.trim().split(" (")[0]).join(",") }));
+    ok(bb.barra && bb.efecto && bb.eq === "tabletcaja001:con:Caja 1,firetokio0003:sin:Fire Tokio",
+      "la barra de botín: prendida, con el efecto, y las tablets que entraron con la Fire sin el efecto (" + bb.eq + ")");
+    await p.check('#drpBarraEquipos [data-drpsinef="tabletcaja001"]');
     await p.waitForTimeout(100);
     ok(/raro 1 en 50/.test(await p.textContent("#drpDistSuma")), "con el raro en 2 %, sale en 1 de cada 50 botines");
     await p.click("#drpGuardar"); await p.waitForTimeout(300);
@@ -123,6 +133,8 @@ const EXTRA = `(function () {
     ok(pa.botin && pa.botin.por_punto === 1.5 && pa.botin.tope === 200 && pa.dist && pa.dist.comun === 0.69 && pa.dist.raro === 0.02 && pa.dist.leg === 0.005
       && pa.tope_semana === 20 && pa.activo === true && pa.pack_mesa.zona === 90 && pa.fichas && pa.fichas.chance === 20 && !("base" in pa) && !("cofre_pack" in pa) && !("bono_mision" in pa),
       "guarda el botín (1,5 % por punto, hasta 200 %) y lo que sale en fracciones: común 0,69, raro 0,02, legendario 0,005, tope 20 (" + JSON.stringify(pa).slice(0, 160) + "…)");
+    ok(JSON.stringify(pa.barra) === JSON.stringify({ activa: true, efecto: true, sin_efecto: ["tabletcaja001", "firetokio0003"] }),
+      "y la barra: prendida, con el efecto, sin él en la Caja 1 y la Fire (" + JSON.stringify(pa.barra) + ")");
     ok(/Probabilidades y topes guardados/.test(await toast(p)), "y lo confirma");
     await p.fill("#drpPorPunto", "20"); await p.click("#drpGuardar"); await p.waitForTimeout(200);
     ok(/vale de 0,1 a 10 %/.test(await toast(p)) && (await llamadas(p, "gestion_drops_ajustes")).length === 1, "cada punto de botín vale de 0,1 a 10 %: 20 no se manda");

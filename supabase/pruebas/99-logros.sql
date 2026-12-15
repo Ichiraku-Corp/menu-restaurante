@@ -91,6 +91,10 @@ select prueba.ok(public.log_revisar(:mei) = 0 and not exists (select 1 from publ
 
 -- ---------------------------------------------------------------- 4) Platos, secciones, comandas y turnos
 select public.mis_saldo(:mei) as saldo0 \gset
+-- (el Top maid de antes de diciembre de 2026, solo por misiones: desde diciembre los tokens de los logros cuentan en «tokens
+-- ganados», 99-top-mezcla.sql)
+insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
+update public.pos_kv set value = value || '{"top_mezcla_desde": "2999-01-01"}' where key = 'misiones';
 select coalesce(json_agg(r)::text, '[]') as top0 from public.mis_ranking_filas(:'hoy') r \gset
 select prueba.lg_comanda(:mei, prueba.lg_hora(:'hoy'::date - 2), '[{"d": "Hokage", "q": 2, "p": 25}, {"d": "Rengoku", "p": 12}, {"d": "Pollo Kyojuro", "v": "Peq", "p": 8}]', :tokio1) \gset x_
 select prueba.lg_comanda(:mei, prueba.lg_hora(:'hoy'::date - 2, 30), '[{"d": "Kakashi", "v": "Gr", "p": 15}, {"d": "Jugo Sakura", "p": 4}]', :edo1) \gset x_
@@ -141,7 +145,8 @@ select prueba.ok(public.log_revisar(:mei) = 0 and (select count(*) from public.l
   'volver a medir no da nada dos veces');
 select prueba.ok((select coalesce(json_agg(r)::text, '[]') from public.mis_ranking_filas(:'hoy') r) = :'top0'
   and not exists (select 1 from public.mis_logros where employee_id = :mei),
-  'los puntos de los logros no cambian el Top maid (que cuenta solo las misiones)');
+  'los puntos de los logros no cambian el Top maid por misiones (la regla de antes de diciembre)');
+update public.pos_kv set value = value - 'top_mezcla_desde' where key = 'misiones';
 
 -- ---------------------------------------------------------------- 6) Estrellas (hasta 2 por día, como en el carnet)
 do $$

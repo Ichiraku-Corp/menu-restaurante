@@ -844,3 +844,50 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .db-ayuda { padding:7px 13px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); font:800 13px/1.2 Poppins, sans-serif; cursor:pointer;
   box-shadow:1px 2px 0 var(--ink); }
 .drp-dlg .dd-texto { margin:10px 0 0; font:600 15px/1.5 Poppins, sans-serif; }
+
+/* ---- La barra de botín de la comanda (Edgar, 14/12: eligió la «A · Barra»; pos-barra.js). Arriba de los platos: la chance al
+   cobrar, la barra que se llena hasta el 100 % (botín seguro, en dorado) y los potenciadores de quien abrió la mesa. Al enviar,
+   los puntos vuelan encima de todo (la capa no recibe toques: la cuenta se sigue usando). */
+.bb { display:flex; align-items:center; gap:10px; margin:6px 0 4px; padding:6px 10px; border:1.5px solid #F2A9CB; border-radius:14px;
+  background:linear-gradient(90deg, #FFF6E0, #FDE3EF); cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; flex:none; }
+.bb.hidden { display:none; }
+.bb:focus-visible { outline:3px solid #2FB2E8; outline-offset:2px; }
+.bb-num { display:flex; flex-direction:column; line-height:1; min-width:70px; }
+.bb-num small { font:800 9.5px/1 Poppins, sans-serif; letter-spacing:.12em; color:#56628C; }
+.bb-num b { display:inline-block; transform-origin:left center; font:900 23px/1.05 Poppins, sans-serif; color:#1B2D6B; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bb-med { flex:1; min-width:40px; height:11px; border:1.5px solid #EADFD3; border-radius:99px; background:#fff; overflow:hidden; }
+.bb-med i { display:block; width:0; height:100%; border-radius:99px; background:linear-gradient(90deg, #2FB2E8, #EA5BA6); transition:width .25s ease-out; }
+.bb.seguro .bb-med i { background:linear-gradient(90deg, #FFC928, #FFE58A, #FFC928); }
+.bb.seguro .bb-num b { color:#B07F00; }
+.bb-pots { display:flex; gap:5px; flex:none; }
+.bb-pot { display:grid; place-items:center; width:32px; height:32px; border:1.5px solid #EADFD3; border-radius:9px; background:#fff; }
+.bb-pot img, .bb-pot .obj-px { width:26px; height:26px; image-rendering:pixelated; }
+.bb-pot i { font-style:normal; font-size:18px; }
+.bb-pot.bb-mas { font:800 12px/1 Poppins, sans-serif; color:#56628C; }
+.bb.cargando .bb-num b { color:#9AA3C0; }
+.bb.no-cuenta { background:#F1EEF4; border-color:#D9D3E0; }
+.bb.no-cuenta .bb-num b { font-size:15px; color:#6B7290; }
+.bb.no-cuenta .bb-med, .bb.no-cuenta .bb-pots { opacity:.35; }
+.bb.brilla { box-shadow:0 0 0 3px #FFC928, 0 0 22px 6px rgba(255,201,40,.65); }
+/* los «+N» de los platos sin enviar */
+.bb-mini { display:inline-block; margin-left:7px; padding:3px 7px 2px; border-radius:99px; background:#E3F5FC; color:#1A8CBF; font:800 11.5px/1 Poppins, sans-serif;
+  vertical-align:middle; white-space:nowrap; }
+/* lo que vuela: los puntos, el % y el × (encima de todo, sin recibir toques) */
+.bb-capa { position:fixed; inset:0; z-index:2147483000; pointer-events:none; }
+.bb-chip { position:absolute; left:0; top:0; padding:6px 11px 5px; border-radius:999px; color:#fff; font:800 19px/1 Poppins, sans-serif; white-space:nowrap;
+  box-shadow:0 3px 0 rgba(27,45,107,.35), 0 6px 14px rgba(27,45,107,.18); will-change:transform, opacity; }
+.bb-chip.pts { background:#2FB2E8; } .bb-chip.pct { background:#EA5BA6; } .bb-chip.mult { background:#FFC928; color:#1B2D6B; } .bb-chip.menos { background:#8C93AE; }
+.bb-chispa { position:absolute; left:0; top:0; width:10px; height:10px; background:#FFC928;
+  clip-path:polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+/* la Fire acostada y las tablets bajas: más baja, para que los platos sigan a la vista */
+@media (max-height: 700px) {
+  .bb { gap:8px; margin:4px 0 3px; padding:4px 9px; border-radius:12px; }
+  .bb-num { min-width:62px; } .bb-num b { font-size:19px; }
+  .bb-pot { width:27px; height:27px; border-radius:8px; } .bb-pot img, .bb-pot .obj-px { width:22px; height:22px; }
+  .bb-chip { font-size:16px; padding:5px 9px 4px; }
+}
+@media (max-width: 600px) {
+  .bb-num { min-width:60px; } .bb-num b { font-size:20px; }
+  .bb-pot { width:28px; height:28px; } .bb-pot img, .bb-pot .obj-px { width:23px; height:23px; }
+}
+@media (prefers-reduced-motion: reduce) { .bb-med i { transition:none; } }

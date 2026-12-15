@@ -205,7 +205,7 @@ ok(await p.evaluate(()=>{
 ok(await p.evaluate(()=>[...document.querySelectorAll("#perfilBody .tp-fila")].map(f=>[".tp-pts",".tp-est",".tp-lgs"].map(c=>f.querySelector(c).textContent).join("/")).join("|"))==="34/12/12|20/7/3|18/3/5|9/1/2",
   "cada fila muestra sus tokens, sus estrellas y sus logros");
 ok(/Top maid de octubre:\s*Sakura/.test(await p.textContent("#perfilBody .olimpo-campeona"))&&/\+10 TOKENS PARA LA 1\.ª AL CERRAR EL MES/.test(await p.textContent("#perfilBody .tp-arc-pie"))
-  &&/la 1\.ª gana \+10, la 2\.ª \+6 y la 3\.ª \+3 tokens/.test(await p.textContent("#perfilBody .olimpo-caja")),
+  &&/la 1\.ª \+10 tokens; la 2\.ª \+6 y la 3\.ª \+3 \(si empatan/.test(await p.textContent("#perfilBody .olimpo-caja")),
   "abajo, la Top maid del mes pasado y el premio de fin de mes");
 await foto("top-maid.png");
 // 4) La Expendedora, dentro de Mi perfil

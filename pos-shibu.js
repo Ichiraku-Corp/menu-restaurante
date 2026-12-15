@@ -758,7 +758,7 @@ function shibuHubPanel(soloSiCambio) {
   var e = SHIBU.est, p = $("perfilBody"); if (!e || !p) return;
   var tab = HUB.tab;
   var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.semana, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios, e.mejoras, e.estrellas])
-    : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top])
+    : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top, e.top_regla])
     : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
     : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma()
     : tab === "personalizar" && typeof carnetFirma === "function" ? carnetFirma()
@@ -809,7 +809,8 @@ function shibuRetosHtml(e) {
 }
 // ---- Top maid: la tabla de récords del mes. La cajera ve una línea fija: ella no entra (auditoría 30/11, E15)
 function shibuHubTop(e) {
-  return shibuHubCab("Top maid", "Las maids con más tokens de misiones en " + esc(shibuMes(e.fecha)) + ".") +
+  return shibuHubCab("Top maid", shibuTopRegla(e).mezcla ? "Las maids con más puntos en " + esc(shibuMes(e.fecha)) + ": " + esc(shibuReglaCorta(shibuTopRegla(e))) + "."
+                                                        : "Las maids con más tokens de misiones en " + esc(shibuMes(e.fecha)) + ".") +
     (e.grupo === "cajeras" ? '<p class="hub-nota top-cajera">Las cajeras no entran en el Top maid: tus tokens van a la máquina.</p>' : "") +
     (shibuOlimpo(e) || '<p class="muted">El Top maid sale cuando la base lo mande.</p>');
 }
@@ -999,22 +1000,60 @@ function shibuOrd(n) {
   n = Number(n) || 0; var d = n % 100;
   return n + (d >= 11 && d <= 13 ? "TH" : ({ 1: "ST", 2: "ND", 3: "RD" })[n % 10] || "TH");
 }
+// (Edgar, 14/12 y 15/12: «es desde ya», «ya no cuenta tokens; pon logros en su lugar, con solo 5 %; el resto a estrellas;
+// estrellas sale al final») Top maid por puntaje desde diciembre: ticket 60 %, misiones 15 %, logros 5 % y estrellas 20 %
+// (tokens y nivel, 0: no se muestran). El ticket promedio y las mesas de cada una se ven en la tabla. La regla la manda la
+// base (mis_estado.top_regla); sin ella, la de fábrica.
+var TOP_PESOS = { ticket: 60, misiones: 15, logros: 5, estrellas: 20, nivel: 0, tokens: 0 };
+var TOP_PARTES = [["ticket", "ticket"], ["misiones", "misiones"], ["logros", "logros"], ["estrellas", "estrellas"], ["tokens", "tokens"], ["nivel", "nivel"]];
+function shibuTopRegla(e) {
+  var g = (e && e.top_regla) || {}, p = g.pesos || {}, w = {};
+  Object.keys(TOP_PESOS).forEach(function (k) { var v = Number(p[k]); w[k] = p[k] != null && isFinite(v) ? v : TOP_PESOS[k]; });
+  return { mezcla: !!g.mezcla || ((e && e.ranking) || []).some(function (x) { return x.mezcla; }), pesos: w,
+           min: Number(g.min_mesas) > 0 ? Number(g.min_mesas) : 30, desde: g.desde || "2026-12-01" };
+}
+// 87,5 · 15 · 9,4 (un decimal, sin «,0») y el ticket con 2 decimales
+function shibuNum(n) { n = Math.round((Number(n) || 0) * 10) / 10; return String(n).replace(".", ","); }
+function shibuNum1(n) { return (Math.round((Number(n) || 0) * 10) / 10).toFixed(1).replace(".", ","); }
+function shibuTk(n) { return (Number(n) || 0).toFixed(2).replace(".", ","); }
+// Las partes en una línea: «ticket 50,9 · misiones 15 · logros 3,6 · estrellas 17,8» (las de peso 0 no salen)
+function shibuPartes(x, pesos) {
+  var p = (x && x.partes) || {};
+  return TOP_PARTES.filter(function (k) { return !pesos || Number(pesos[k[0]]) > 0; }).map(function (k) { return k[1] + " " + shibuNum(p[k[0]]); }).join(" · ");
+}
+// «ticket, misiones, logros y estrellas» (el subtítulo)
+function shibuReglaCorta(rg) {
+  var l = TOP_PARTES.filter(function (k) { return Number(rg.pesos[k[0]]) > 0; }).map(function (k) { return k[1]; });
+  return l.length > 1 ? l.slice(0, -1).join(", ") + " y " + l[l.length - 1] : l.join("");
+}
+// «ticket 60 % (con 30 mesas o más), misiones 15 %, logros 5 % y estrellas 20 %»
+function shibuRegla(rg) {
+  var nom = { ticket: "ticket", misiones: "misiones", logros: "logros", estrellas: "estrellas", nivel: "nivel", tokens: "tokens ganados" };
+  var l = TOP_PARTES.filter(function (k) { return Number(rg.pesos[k[0]]) > 0; }).map(function (k) {
+    return nom[k[0]] + " " + shibuNum(rg.pesos[k[0]]) + " %" + (k[0] === "ticket" ? " (con " + rg.min + " mesas o más)" : "");
+  });
+  return l.length > 1 ? l.slice(0, -1).join(", ") + " y " + l[l.length - 1] : l.join("");
+}
 function shibuOlimpo(e) {
   var r = e.ranking;
   if (!r) return "";   // una base que todavía no manda el ranking
   // (Edgar, 14/12: la 1.ª también se lleva 1 potenciador y 1 pack al azar, con los drops prendidos)
   var mes = shibuMes(e.fecha), premios = e.premios_top || [20, 6, 3], cosas = shibuHayDrops(e);
+  var rg = shibuTopRegla(e), mz = rg.mezcla, tk = r.some(function (x) { return x.mesas != null; });
+  var valor = function (x) { return mz ? shibuNum1(x.puntaje) : String(Number(x.puntos) || 0); };
   // Cada maid en su fila con el puesto que manda la base (con empate, el mismo, y la siguiente en el puesto siguiente, como
   // cobran): las empatadas dicen «EMPATE» (auditoría 30/11, E7)
   var grupos = {}, orden = [];
   r.forEach(function (x) { var k = String(x.puesto); if (!grupos[k]) { grupos[k] = []; orden.push(k); } grupos[k].push(x); });
   var aria = "Top maid de " + mes + ". " + (r.length ? orden.map(function (k) {
     var g = grupos[k], lg = g.every(function (x) { return x.logros != null; });
-    return k + ".ª" + (g.length > 1 ? " (empate) " : " ") + g.map(function (x) { return x.nombre + (x.yo ? " (tú)" : ""); }).join(" y ") + " con " + tokTxt(g[0].puntos) +
+    return k + ".ª" + (g.length > 1 ? " (empate) " : " ") + g.map(function (x) {
+        return x.nombre + (x.yo ? " (tú)" : "") + (tk && x.mesas ? ", ticket " + shibuTk(x.ticket) + " en " + shibuS(Number(x.mesas), "mesa", "mesas") : "");
+      }).join(" y ") + " con " + (mz ? shibuNum(g[0].puntaje) + " puntos" : tokTxt(g[0].puntos)) +
       (lg ? (g.length > 1 ? " (" + g.map(function (x) { return x.logros; }).join(" y ") + " logros)" : " y " + shibuS(g[0].logros, "logro", "logros")) : "");
-  }).join("; ") : "Todavía nadie suma tokens");
+  }).join("; ") : (mz ? "Todavía nadie suma puntos" : "Todavía nadie suma tokens"));
   var fila = function (x) {
-    var p = Number(x.puesto), emp = grupos[String(x.puesto)].length > 1;
+    var p = Number(x.puesto), emp = grupos[String(x.puesto)].length > 1, pocas = Number(x.mesas) < rg.min;
     // (su avatar y su título, del carnet: Edgar, 3/12)
     var cn = typeof carnetTopMaid === "function" ? carnetTopMaid(x.nombre) : null;
     return '<div class="tp-fila' + (p >= 1 && p <= 3 ? " f" + p : "") + (x.yo ? " yo" : "") + (emp ? " empate" : "") + '">' +
@@ -1023,30 +1062,51 @@ function shibuOlimpo(e) {
         (cn && cn.titulo ? '<span class="tp-nomtit"><b>' + esc(String(x.nombre || "").toUpperCase()) + '</b><small class="tp-titulo">' + esc(cn.titulo) + "</small></span>"
                          : "<b>" + esc(String(x.nombre || "").toUpperCase()) + "</b>") +
         (x.yo ? '<em class="tp-tu">◀ TÚ</em>' : "") + "</span>" +
-      '<span class="tp-pts">' + (Number(x.puntos) || 0) + "</span>" +
-      '<span class="tp-est">' + (x.estrellas != null ? esc(x.estrellas) : "") + "</span>" +
-      '<span class="tp-lgs">' + (x.logros != null ? esc(x.logros) : "") + "</span></div>";
+      '<span class="tp-pts">' + valor(x) + "</span>" +
+      // el ticket promedio y, debajo, sus mesas (apagado mientras no llegue al mínimo de mesas del mes)
+      (tk ? '<span class="tp-tk' + (pocas ? " poco" : "") + '">' + (Number(x.mesas) > 0 ? "<b>" + shibuTk(x.ticket) + "</b>" : "<b>-</b>") +
+            "<small>" + (Number(x.mesas) || 0) + (Number(x.mesas) === 1 ? " MESA" : " MESAS") + "</small></span>" : "") +
+      '<span class="tp-lgs">' + (x.logros != null ? esc(x.logros) : "") + "</span>" +
+      '<span class="tp-est">' + (x.estrellas != null ? esc(x.estrellas) : "") + "</span></div>";
   };
   // Las primeras 3 filas siempre están: las que faltan, vacías («- - -»), con el puesto que les tocaría
   var filas = r.map(fila).join(""), ult = r.reduce(function (m, x) { return Math.max(m, Number(x.puesto) || 0); }, 0);
   for (var i = r.length; i < 3; i++) {
     ult++;
     filas += '<div class="tp-fila vacio' + (ult <= 3 ? " f" + ult : "") + '"><span class="tp-rank">' + shibuOrd(ult) + '</span><span class="tp-nom">- - -</span>' +
-      "<span></span><span></span><span></span></div>";
+      '<span class="tp-pts"></span>' + (tk ? '<span class="tp-tk"></span>' : "") + '<span class="tp-lgs"></span><span class="tp-est"></span></div>';
   }
   var h = '<section class="olimpo-caja" aria-label="Top maid de ' + esc(mes) + '"><h3 class="olimpo-tit">Top maid de ' + esc(mes) + "</h3>" +
-    '<div class="tp-arc" role="img" aria-label="' + esc(aria) + '"><div class="tp-arc-tit">HIGH SCORE <span>' + esc(mes.toUpperCase()) + "</span></div>" +
-    '<div class="tp-arc-cab" aria-hidden="true"><span>RANK</span><span>MAID</span><span>TOKENS</span><span>⭐</span><span>LOGROS</span></div>' +
+    '<div class="tp-arc' + (tk ? " con-tk" : "") + '" role="img" aria-label="' + esc(aria) + '"><div class="tp-arc-tit">HIGH SCORE <span>' + esc(mes.toUpperCase()) + "</span></div>" +
+    '<div class="tp-arc-cab" aria-hidden="true"><span>RANK</span><span>MAID</span><span>' + (mz ? "PUNTOS" : "TOKENS") + "</span>" +
+      (tk ? "<span>TICKET</span>" : "") + "<span>LOGROS</span><span>⭐</span></div>" +
     '<div class="tp-filas">' + filas + "</div>" +
     '<div class="tp-arc-pie"><span class="tp-parpadeo">★ ' + (premios[0] ? "+" + premios[0] + " TOKENS" + (cosas ? ", 1 POTENCIADOR Y 1 PACK" : "") + " PARA LA 1.ª AL CERRAR EL MES" : "TOP MAID") + " ★</span></div></div>";
   if (e.campeona && e.campeona.nombre) h += '<p class="olimpo-campeona"><i aria-hidden="true">👑</i> Top maid de ' + esc(shibuMes(e.campeona.mes)) + ": <b>" + esc(e.campeona.nombre) + "</b></p>";
-  if (!r.length) h += '<p class="olimpo-nota">Todavía nadie suma tokens de misiones este mes: la primera que sume sale arriba de la tabla.</p>';
+  if (!r.length) h += '<p class="olimpo-nota">' + (mz ? "Todavía nadie suma puntos este mes: la primera que sume sale arriba de la tabla."
+                                                      : "Todavía nadie suma tokens de misiones este mes: la primera que sume sale arriba de la tabla.") + "</p>";
   var yo = r.filter(function (x) { return x.yo; })[0];
-  if (!yo && r.length && e.grupo === "meseras") h += '<p class="olimpo-nota">Tú todavía no sumas tokens de misiones este mes.</p>';
-  h += '<p class="olimpo-nota">Al cerrar el mes, la 1.ª gana +' + premios[0] + (cosas ? " tokens, 1 potenciador y 1 pack al azar; la 2.ª +" : ", la 2.ª +") + premios[1] + " y la 3.ª +" + premios[2] +
-    " tokens para la tienda; si empatan, cada una cobra el premio de su puesto. Cuentan los tokens de las misiones del día" +
-    " (no los de los juegos ni los de las misiones extra de los potenciadores)." +
-    (r.some(function (x) { return x.estrellas != null; }) ? " ⭐ son sus estrellas" + (r.some(function (x) { return x.logros != null; }) ? " y LOGROS, cuántos logros tiene cada una." : ".") : "") + "</p>";
+  if (!yo && r.length && e.grupo === "meseras") h += '<p class="olimpo-nota">' + (mz ? "Tú todavía no sumas puntos este mes." : "Tú todavía no sumas tokens de misiones este mes.") + "</p>";
+  var regla = shibuRegla(rg);
+  // Lo suyo: con la mezcla, de dónde sale su puntaje; antes de enero, la regla nueva y cómo iría con ella
+  if (yo && yo.partes && tk) {
+    if (mz) {
+      h += '<p class="olimpo-tuyo"><b>Tus ' + shibuNum(yo.puntaje) + " puntos:</b> " + esc(shibuPartes(yo, rg.pesos)) + "." +
+        (Number(yo.mesas) < rg.min ? " Tu ticket cuenta desde " + rg.min + " mesas: llevas " + (Number(yo.mesas) || 0) + "." : "") + "</p>";
+    } else {
+      // su puesto con el puntaje (con empate, el mismo), sin tocar las filas que manda la base
+      var pts = r.map(function (x) { return Math.round((Number(x.puntaje) || 0) * 10); }).sort(function (a, b) { return b - a; }), dist = [];
+      pts.forEach(function (v) { if (dist.indexOf(v) < 0) dist.push(v); });
+      var pos = dist.indexOf(Math.round((Number(yo.puntaje) || 0) * 10)) + 1;
+      h += '<p class="olimpo-tuyo"><b>★ Desde ' + esc(shibuMes(rg.desde)) + ":</b> " + regla + ". Hoy irías " + pos + ".ª con " + shibuNum(yo.puntaje) + " puntos.</p>";
+    }
+  }
+  h += '<p class="olimpo-nota">Al cerrar el mes: la 1.ª +' + premios[0] + (cosas ? " tokens, 1 potenciador y 1 pack" : " tokens") + "; la 2.ª +" + premios[1] + " y la 3.ª +" + premios[2] +
+    " (si empatan, cada una cobra el premio de su puesto). " +
+    (mz ? "PUNTOS: " + regla + "; en cada parte la mejor del mes tiene la parte completa y las demás, en proporción."
+        : "TOKENS: los de las misiones del día (no los de juegos ni misiones extra).") +
+    (tk ? " TICKET: lo que deja en promedio cada mesa que abrió (con servicio)."
+        : (r.some(function (x) { return x.estrellas != null; }) ? " ⭐ estrellas" + (r.some(function (x) { return x.logros != null; }) ? " y LOGROS, sus logros." : ".") : "")) + "</p>";
   return h + "</section>";
 }
 // La estatua sola (para la celebración del premio del mes)

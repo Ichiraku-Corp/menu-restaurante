@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C3DMxkGll+UN/RLcmGfEOYcqA/DrgxYWZrxy0mt+S/E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KHiER5kT2YzYwilv+mM8vEuFRE5QaS8UPZRrVWcArPI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -665,6 +665,11 @@
             <div><label for="drpFichas">Fichas de póker: chance por mesa cobrada (%)</label><input id="drpFichas" type="number" step="1" min="0" max="100" inputmode="numeric">
               <div class="muted">Una tirada aparte del botín, con el color al azar: roja = ruleta, negra = blackjack (3 manos), amarilla = tragamonedas. Con 0 no caen fichas.</div></div>
           </div>
+          <h3>Barra de botín en la comanda</h3>
+          <label class="row" style="color:var(--text);font-size:15px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="drpBarra" style="flex:none;margin-top:4px"> <span>En la cuenta de cada mesa: la chance de botín al cobrar, los puntos de cada plato y los potenciadores de quien abrió la mesa</span></label>
+          <label class="row" style="color:var(--text);font-size:15px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="drpBarraEfecto" style="flex:none;margin-top:4px"> <span>Efecto al «Enviar a cocina»: los puntos vuelan a la barra, los potenciadores reaccionan y al final suena la campanita (si tocan la pantalla, se salta)</span></label>
+          <div class="muted" style="margin-top:6px">Sin el efecto en estas tablets (la barra se sigue viendo):</div>
+          <div id="drpBarraEquipos" class="row" style="flex-wrap:wrap;gap:6px 16px;margin-top:4px"><span class="muted">Cargando…</span></div>
           <h3>Qué sale en cada botín (%)</h3>
           <div class="grid3">
             <div><label for="drpDist_comun">Común</label><input id="drpDist_comun" type="number" step="0.01" min="0" max="100" inputmode="decimal"></div>
@@ -2006,6 +2011,20 @@
       }).join("") + "</tbody></table>" : '<div class="empty">Todavía nada raro en estos días.</div>';
     if (!DRP.lleno) { drpLlena(a, d.precios || {}); DRP.lleno = true; }
   }
+  // Las tablets que entraron en los últimos 45 días, marcadas las que van sin el efecto de la barra (15/12). Si la lista no
+  // carga, al guardar quedan las que ya estaban.
+  function drpEquipos(sin) {
+    var box = $("drpBarraEquipos"); DRP.sinEf = sin.slice(); DRP.equipos = null;
+    q(sb.rpc("gestion_drops_equipos")).then(function (eq) {
+      DRP.equipos = eq || [];
+      var extra = sin.filter(function (id) { return !DRP.equipos.some(function (x) { return x.id === id; }); });
+      box.innerHTML = DRP.equipos.concat(extra.map(function (id) { return { id: id, nombre: "" }; })).map(function (x) {
+        var nom = x.nombre || "Equipo sin nombre (" + x.id.slice(0, 6) + "…)";
+        return '<label class="row" style="margin:0;color:var(--text)"><input type="checkbox" data-drpsinef="' + esc(x.id) + '"' + (sin.indexOf(x.id) >= 0 ? " checked" : "") + "> " +
+          esc(nom) + (x.visto ? ' <small class="muted">(' + esc(fechaCorta(String(x.visto).slice(0, 10))) + ")</small>" : "") + "</label>";
+      }).join("") || '<span class="muted">Todavía no entró ninguna tablet.</span>';
+    }).catch(function () { box.innerHTML = '<span class="muted">No se pudo cargar la lista de tablets: al guardar quedan como estaban.</span>'; });
+  }
   // Los formularios se llenan al entrar y después de guardar (cambiar «Desde» no borra lo que se está escribiendo)
   function drpLlena(a, pr) {
     var pc = function (x) { return Math.round(num(x) * 10000) / 100; };   // 0,2 → 20
@@ -2017,6 +2036,10 @@
     DRP_PACKS.forEach(function (k) { $("drpPack_" + k).value = num((a.pack_mesa || {})[k]); });
     $("drpTopeSemana").value = num(a.tope_semana); $("drpFactor").value = num(a.factor_plato); $("drpPorFila").value = num(a.tienda_por_fila);
     drpSuma();
+    // (15/12) la barra de botín de la comanda, su efecto y las tablets sin efecto
+    var ba = a.barra || {};
+    $("drpBarra").checked = ba.activa !== false; $("drpBarraEfecto").checked = ba.efecto !== false;
+    drpEquipos(ba.sin_efecto || []);
     // (Parte 9, Edgar 13/12: lo que vale al venderla es la mitad de lo que cuesta, hacia arriba: se ve, no se escribe)
     var cu = pr.cuesta || {}, mitad = function (c) { c = num(c); return c > 0 ? nf0.format(Math.ceil(c / 2)) : "—"; };
     $("drpPrecios").innerHTML = '<table class="tbl"><thead><tr><th>Ingredientes</th><th>Cuesta en la máquina (tokens)</th><th>Vale al venderla (tokens)</th></tr></thead><tbody>' +
@@ -2058,7 +2081,10 @@
       tope_tiradas_dia: Math.round(v("drpTopeDia")), dist: dist,
       neon: Math.round(v("drpNeon")), dorado: Math.round(v("drpDorado")), especial: Math.round(v("drpEspecial")), pack_mesa: pm,
       tope_semana: Math.round(v("drpTopeSemana")), factor_plato: v("drpFactor"), tienda_por_fila: Math.round(v("drpPorFila")),
-      fichas: { chance: Math.round(v("drpFichas")) } };
+      fichas: { chance: Math.round(v("drpFichas")) },
+      barra: { activa: $("drpBarra").checked, efecto: $("drpBarraEfecto").checked,
+               sin_efecto: DRP.equipos ? Array.prototype.map.call(document.querySelectorAll("#drpBarraEquipos [data-drpsinef]:checked"), function (i) { return i.dataset.drpsinef; })
+                                       : (DRP.sinEf || []) } };
     if (!(p.botin.por_punto >= 0.1 && p.botin.por_punto <= 10)) return toast("Cada punto de botín vale de 0,1 a 10 %");
     if (!($("drpFichas").value !== "" && p.fichas.chance >= 0 && p.fichas.chance <= 100)) return toast("La chance de las fichas de póker va de 0 a 100 %");
     if (!(p.botin.tope >= 100 && p.botin.tope <= 300)) return toast("La chance de botín llega hasta un número de 100 a 300 %");

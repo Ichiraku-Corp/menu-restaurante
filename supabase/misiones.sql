@@ -1317,16 +1317,128 @@ end $$;
 -- cuenta también la misión de la semana (lugar 20), el día en que se cumple.
 -- Con empate, el mismo puesto, y la siguiente queda en el puesto siguiente (1, 2, 2, 3) y cobra su premio (auditoría
 -- 30/11, E7: con rank() quedaba 4.ª y no cobraba el de la 3.ª).
+--
+-- Top maid por puntaje (Edgar, 14/12 por WhatsApp: «misiones 15, 50 % ticket, 10 % nivel, 10 % monedas y estrellas 15 %»,
+-- y para las monedas, «tokens ganados»; el 15/12: «es desde ya, y el % que le di al nivel, ahora va a ticket» y «ya no
+-- cuenta tokens. Pon logros en su lugar, pero con solo 5 %. El resto, agrégalo a estrellas», confirmado en las encuestas).
+-- Desde diciembre de 2026 el puesto (y con él el premio del mes) sale de un puntaje de 0 a 100 que junta las partes del
+-- mes. En cada una, la mejor del mes se lleva la parte completa y las demás, en proporción:
+--   · ticket 60 %: lo que deja en promedio cada mesa que abrió en el mes (comer aquí, cobrada, sin premios, sin Yummy y
+--     sin cuentas de empleado; el total con servicio, como en el recibo). Solo cuenta con 30 mesas o más en el mes;
+--   · misiones 15 %: los tokens de las misiones del día, como arriba;
+--   · logros 5 %: cuántos logros tiene (los de la columna LOGROS);
+--   · estrellas 20 %: sus estrellas, las que muestra el Top maid;
+--   · tokens y nivel, 0 % (se calculan igual: con peso, tokens son los que ganó en el mes sin juegos, empates, fichas,
+--     devoluciones ni recargas de prueba, y el nivel, el que nunca baja).
+-- Hasta noviembre de 2026 se ordenaba y se premiaba por los tokens de las misiones.
+-- Los pesos, el mínimo de mesas y el primer mes con la mezcla se cambian en pos_kv 'misiones' → top_pesos, top_min_mesas
+-- y top_mezcla_desde. Con la mezcla entran también las que tienen mesas aunque no sumen tokens de misiones.
+create or replace function public.mis_top_regla(p_fecha date) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare a jsonb := public.mis_ajustes(); d date; w jsonb := '{}'::jsonb; k text;
+begin
+  d := case when (a ->> 'top_mezcla_desde') ~ '^\d{4}-\d{2}-\d{2}$' then (a ->> 'top_mezcla_desde')::date else date '2026-12-01' end;
+  -- (un peso que no sea un número se toma como el de fábrica)
+  foreach k in array array['misiones', 'ticket', 'nivel', 'tokens', 'logros', 'estrellas'] loop
+    w := w || jsonb_build_object(k, case when (a -> 'top_pesos' ->> k) ~ '^\d{1,3}(\.\d+)?$' then (a -> 'top_pesos' ->> k)::numeric
+                                         else ('{"misiones": 15, "ticket": 60, "nivel": 0, "tokens": 0, "logros": 5, "estrellas": 20}'::jsonb ->> k)::numeric end);
+  end loop;
+  return jsonb_build_object('mezcla', date_trunc('month', p_fecha)::date >= d, 'desde', d, 'pesos', w,
+                            'min_mesas', case when (a ->> 'top_min_mesas') ~ '^\d{1,4}$' then (a ->> 'top_min_mesas')::int else 30 end);
+end $$;
+
+-- Las filas del Top maid de un mes, con las 5 partes. «partes» es lo que suma cada una (con su peso, ya en puntos de 0 a
+-- su peso) y «puntaje», la suma: las dos con 1 decimal, así lo que se ve suma justo el puntaje. «puesto» va por los tokens
+-- de misiones hasta noviembre de 2026 y por el puntaje desde diciembre («mezcla»). El nivel y las estrellas se miden al día de
+-- hoy, o al último del mes si el mes ya pasó (el premio se reparte con el mes cerrado).
+drop function if exists public.mis_top_filas(date);   -- (15/12: con los logros; las de SQL que la usan no se tocan)
+create or replace function public.mis_top_filas(p_fecha date)
+returns table (employee_id bigint, nombre text, puntos int, mesas int, ticket numeric, nivel int, tokens int, estrellas int,
+               logros int, partes jsonb, puntaje numeric, mezcla boolean, puesto int)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  g jsonb := public.mis_top_regla(p_fecha);
+  mz boolean := coalesce((g ->> 'mezcla')::boolean, false);
+  minm int := coalesce((g ->> 'min_mesas')::int, 30);
+  wm numeric := coalesce((g -> 'pesos' ->> 'misiones')::numeric, 0);
+  wt numeric := coalesce((g -> 'pesos' ->> 'ticket')::numeric, 0);
+  wn numeric := coalesce((g -> 'pesos' ->> 'nivel')::numeric, 0);
+  wk numeric := coalesce((g -> 'pesos' ->> 'tokens')::numeric, 0);
+  we numeric := coalesce((g -> 'pesos' ->> 'estrellas')::numeric, 0);
+  wl numeric := coalesce((g -> 'pesos' ->> 'logros')::numeric, 0);
+  m0 date := date_trunc('month', p_fecha)::date;
+  m1 date := (date_trunc('month', p_fecha) + interval '1 month')::date;
+  t0 timestamptz := public.mis_turno_ini(date_trunc('month', p_fecha)::date);
+  t1 timestamptz := public.mis_turno_ini((date_trunc('month', p_fecha) + interval '1 month')::date);
+  f date := greatest(p_fecha, least((date_trunc('month', p_fecha) + interval '1 month')::date - 1, public.mis_hoy()));
+  tope int := coalesce(jsonb_array_length(public.mis_ajustes() -> 'estrellas_niveles'), 5);
+begin
+  return query
+  with mis as (
+    select l.employee_id as emp, sum(l.puntos)::int as p
+    from public.mis_logros l
+    where l.fecha >= m0 and l.fecha < m1 and (l.nivel <= 3 or l.nivel = 20)
+    group by l.employee_id),
+  o as (
+    select o.id, o.opened_by as emp, o.discount, o.service_pct, o.delivery_fee, o.recargo
+    from public.pos_orders o
+    where o.status = 'cobrada' and o.kind = 'mesa' and coalesce(o.channel, 'propio') = 'propio' and not coalesce(o.premio, false)
+      and o.closed_at >= t0 and o.closed_at < t1 and o.opened_by is not null
+      and not exists (select 1 from public.pos_payments y where y.order_id = o.id and y.method in ('cuenta', 'yummy'))),
+  -- el total de cada mesa, como pos_totals (subtotal − descuento + servicio + delivery + recargo), en una sola pasada
+  s as (
+    select o.emp, o.discount, o.service_pct, o.delivery_fee, o.recargo, coalesce(sum(i.qty * i.unit_price), 0) as sub
+    from o left join public.pos_items i on i.order_id = o.id and i.status <> 'anulado'
+    group by o.id, o.emp, o.discount, o.service_pct, o.delivery_fee, o.recargo),
+  tt as (
+    select s.emp, round(s.sub - least(s.discount, s.sub), 2) + round((s.sub - least(s.discount, s.sub)) * s.service_pct / 100, 2)
+                  + round(s.delivery_fee, 2) + round(coalesce(s.recargo, 0), 2) as tot
+    from s),
+  tk as (select tt.emp, count(*)::int as n, avg(tt.tot) as t from tt where tt.tot > 0 group by tt.emp),
+  tok as (
+    select y.employee_id as emp, sum(y.delta)::int as k
+    from public.mis_puntos y
+    where y.at >= t0 and y.at < t1 and y.delta > 0
+      and split_part(y.motivo, ':', 1) not in ('juego', 'jugada', 'empate', 'ficha', 'fichas_a_puntos', 'devolucion', 'recarga_prueba')
+    group by y.employee_id),
+  b as (
+    select e.id as emp, public.pos_emp_name(e.id) as nom, coalesce(mis.p, 0) as p, coalesce(tk.n, 0) as n, tk.t,
+           greatest(public.mis_nivel_de(coalesce(x.xp, 0)), least(coalesce(gm.nivel, 0), tope)) as niv,
+           coalesce(tok.k, 0) as k, coalesce(st.total, 0) as est, public.mis_ranking_logros(e.id) as lg
+    from public.employees e
+    left join mis on mis.emp = e.id
+    left join tk on tk.emp = e.id
+    left join tok on tok.emp = e.id
+    left join public.mis_experiencia_todas(f) x on x.employee_id = e.id
+    left join public.mis_estrellas_todas(f) st on st.employee_id = e.id
+    left join public.mis_estrellas_max gm on gm.employee_id = e.id
+    where public.mis_juega(e.id) and public.mis_grupo(e.id) = 'meseras'
+      and (coalesce(mis.p, 0) > 0 or (mz and coalesce(tk.n, 0) > 0))),
+  c as (select b.*, case when b.n >= minm then coalesce(b.t, 0) else 0 end as t_ok from b),
+  mx as (select max(c.p) as p, max(c.t_ok) as t, max(c.niv) as niv, max(c.k) as k, max(greatest(c.est, 0)) as est, max(coalesce(c.lg, 0)) as lg from c),
+  pt as (
+    select c.*,
+      round(case when mx.p > 0 then wm * greatest(c.p, 0)::numeric / mx.p else 0 end, 1) as pm,
+      round(case when mx.t > 0 then wt * c.t_ok::numeric / mx.t else 0 end, 1) as ptk,
+      round(case when mx.niv > 0 then wn * c.niv::numeric / mx.niv else 0 end, 1) as pn,
+      round(case when mx.k > 0 then wk * c.k::numeric / mx.k else 0 end, 1) as pk,
+      round(case when mx.est > 0 then we * greatest(c.est, 0)::numeric / mx.est else 0 end, 1) as pe,
+      round(case when mx.lg > 0 then wl * coalesce(c.lg, 0)::numeric / mx.lg else 0 end, 1) as pl
+    from c cross join mx),
+  q as (select pt.*, pt.pm + pt.ptk + pt.pn + pt.pk + pt.pe + pt.pl as tot from pt)
+  select q.emp, q.nom, q.p, q.n, round(q.t, 2), q.niv, q.k, q.est, q.lg,
+         jsonb_build_object('misiones', q.pm, 'ticket', q.ptk, 'nivel', q.pn, 'tokens', q.pk, 'logros', q.pl, 'estrellas', q.pe),
+         q.tot, mz, (dense_rank() over (order by case when mz then q.tot else q.p::numeric end desc))::int
+  from q
+  where q.p > 0 or q.tot > 0;
+end $$;
+
+-- Las de siempre (el premio del mes, mis_top_revisar, y las pruebas): el puesto ya viene con la regla del mes
 create or replace function public.mis_ranking_filas(p_fecha date)
 returns table (employee_id bigint, nombre text, puntos int, puesto int)
 language sql stable security definer set search_path = public as $$
-  select e.id, public.pos_emp_name(e.id), sum(l.puntos)::int, (dense_rank() over (order by sum(l.puntos) desc))::int
-  from public.mis_logros l join public.employees e on e.id = l.employee_id
-  where l.fecha >= date_trunc('month', p_fecha)::date and l.fecha < (date_trunc('month', p_fecha) + interval '1 month')::date
-    and (l.nivel <= 3 or l.nivel = 20)
-    and public.mis_juega(e.id) and public.mis_grupo(e.id) = 'meseras'
-  group by e.id
-  having sum(l.puntos) > 0
+  select t.employee_id, t.nombre, t.puntos, t.puesto from public.mis_top_filas(p_fecha) t
 $$;
 -- Cuántos logros ganó cada una (Edgar, 3/12: el total junto a cada nombre del Top maid). Los logros son de logros.sql, que
 -- se instala después: mientras su tabla no exista, null (la tablet no muestra el total)
@@ -1336,19 +1448,19 @@ begin
   return (select count(*)::int from public.log_ganados g where g.employee_id = p_emp);
 exception when undefined_table then return null;
 end $$;
--- Para la tablet: «yo» marca a quien pregunta
+-- Para la tablet: «yo» marca a quien pregunta. Con las 5 partes (Edgar, 14/12): las mesas y el ticket del mes, el nivel, los
+-- tokens ganados en el mes, lo que suma cada parte («partes») y el puntaje; «mezcla»: el puesto va por el puntaje (desde diciembre)
 create or replace function public.mis_ranking(p_fecha date, p_emp bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('puesto', r.puesto, 'nombre', r.nombre, 'puntos', r.puntos, 'yo', r.employee_id = p_emp,
-                                               'estrellas', coalesce(s.total, 0), 'logros', public.mis_ranking_logros(r.employee_id),
-                                               'corona', public.mis_mejora_ok(r.employee_id, p_fecha, 'corona',
-                                                 greatest(public.mis_nivel_de(coalesce(x.xp, 0)),
-                                                          coalesce((select g.nivel from public.mis_estrellas_max g where g.employee_id = r.employee_id), 0))),
+                                               'estrellas', r.estrellas, 'logros', r.logros,
+                                               'corona', public.mis_mejora_ok(r.employee_id, p_fecha, 'corona', r.nivel),
                                                'insignias', coalesce((select jsonb_agg(distinct c.datos ->> 'insignia') from public.com_compras c
-                                                                      where c.employee_id = r.employee_id and c.efecto = 'insignia'), '[]'::jsonb))
+                                                                      where c.employee_id = r.employee_id and c.efecto = 'insignia'), '[]'::jsonb),
+                                               'mesas', r.mesas, 'ticket', r.ticket, 'nivel', r.nivel, 'tokens', r.tokens,
+                                               'partes', r.partes, 'puntaje', r.puntaje, 'mezcla', r.mezcla)
                             order by r.puesto, r.nombre), '[]'::jsonb)
-  from public.mis_ranking_filas(p_fecha) r left join public.mis_estrellas_todas(p_fecha) s on s.employee_id = r.employee_id
-  left join public.mis_experiencia_todas(p_fecha) x on x.employee_id = r.employee_id
+  from public.mis_top_filas(p_fecha) r
 $$;
 
 -- Premio del Top maid (Edgar, 24/11): al empezar un mes, las 3 primeras del mes anterior ganan puntos extra para la tienda
@@ -2285,6 +2397,7 @@ begin
                 from (select * from public.tienda_canjes where employee_id = p_emp order by at desc limit 10) c), '[]'::jsonb),
     'ranking', public.mis_ranking(f, p_emp),
     'premios_top', coalesce(aj -> 'premios_top', '[20, 6, 3]'::jsonb),
+    'top_regla', public.mis_top_regla(f),
     'top_premio', (select jsonb_build_object('id', t.id, 'mes', t.mes, 'puesto', t.puesto, 'puntos', t.puntos, 'datos', t.datos)
                    from public.mis_top_premios t where t.employee_id = p_emp and not t.visto order by t.mes desc limit 1),
     'campeona', (select jsonb_build_object('mes', t.mes, 'nombre', t.nombre) from public.mis_top_premios t
@@ -3029,7 +3142,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.mis_tras_cobro(), public.mis_tras_cierre(), public.jgo_cobrar(bigint, text), public.jgo_pagar(bigint, text, int, bigint),
   public.jgo_contadores(bigint), public.jgo_bj_vista(bigint), public.jgo_bj_terminar(bigint, text), public.jgo_ruleta_casillas(),
   public.mis_grupo(bigint), public.mis_azar(date, bigint), public.mis_hay_promo(date), public.mis_ranking(date, bigint),
-  public.mis_ranking_filas(date), public.mis_top_revisar(date),
+  public.mis_ranking_filas(date), public.mis_top_revisar(date), public.mis_top_regla(date), public.mis_top_filas(date),
   public.opinion_atendieron(bigint), public.mis_estrellas_todas(date), public.mis_experiencia_todas(date), public.mis_estrellas(bigint, date),
   public.mis_nivel_de(int), public.mis_estrellas_guardar(bigint[]), public.mis_estrellas_tras_opinion(),
   public.mis_cierre_final(date, timestamptz), public.mis_dia_cerrado(date), public.mis_top_ventas_dado(date, bigint),

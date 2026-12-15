@@ -553,6 +553,8 @@ function drawTicket() {
   show("pasar", d.kind === "mesa" && !!U && (U.charge || pasarDueno() === U.id));
   // El botín de la mesa (Edgar 10/12): sus puntos, la chance al cobrar y lo que puede salir
   show("drpListaBtn", !!U && typeof drpActivo === "function" && drpActivo() && (d.kind === "mesa" || d.kind === "llevar"));
+  // (15/12) la barra de botín arriba de los platos y los «+N» de los platos sin enviar (pos-barra.js)
+  if (typeof barraPinta === "function") { try { barraPinta(d); } catch (e) { console.error(e); } }
   $("splitBtn").disabled = !hasItems || pending > 0;
   label("splitBtn", "users", splitN(d) ? "Dividida entre " + splitN(d) + " · cambiar" : "Dividir por persona");
   label("moreBtn", "dots", "Más opciones" + (splitN(d) ? " · dividida entre " + splitN(d) : "") + (num(d.totals.discount) ? " · con descuento" : ""));
@@ -712,6 +714,8 @@ $("send").addEventListener("click", function () {
   var enviados = cur.cart.map(function (c) { return { c: c, qty: c.qty }; });
   if (!items.length && !sinEnviar().n) return;
   sending = true; $("send").disabled = true;
+  // (15/12) dónde estaba cada plato en la pantalla, para el efecto de la barra de botín al salir
+  var fx = null; try { fx = typeof barraAntes === "function" ? barraAntes(id) : null; } catch (e) { console.error(e); }
   // Lo enviado sale de la pantalla (lo que se anotó mientras tanto se queda)
   var quitarEnviados = function () {
     if (cur.order !== id) return;
@@ -724,7 +728,9 @@ $("send").addEventListener("click", function () {
       quitarEnviados();   // ya salió: recién ahora se quita de la pantalla
       if (REENVIO.id === id) { reenvioParar(); reenvioQuitarAviso(); }   // (14/12) salió en un reintento: el aviso rojo se va
       var n = num(r.n), que = platosTxt(r.platos, r.extras);
-      if (n && !r.ya) campanita();
+      // (15/12) con la barra de botín, la campanita suena al final del efecto (los puntos vuelan a la barra y reaccionan los
+      // potenciadores); sin barra o sin efecto, ya
+      if (n && !r.ya) { var conFx = false; try { conFx = !!fx && typeof barraEnvio === "function" && barraEnvio(fx); } catch (e) { console.error(e); } if (!conFx) campanita(); }
       toast(r.ya ? "Ya estaba en cocina (" + que + ")" : n ? "Enviado a cocina: " + que + (postre ? " · ¿Le ofreciste postre? 🍮" : "") : "Nada que enviar");
       try { if (n && !r.ya && typeof shibuPronto === "function") shibuPronto(); } catch (e) { console.error(e); }   // las misiones avanzan: Shibu avisa enseguida
       return cur.order === id ? loadOrder() : null;

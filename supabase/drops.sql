@@ -28,7 +28,8 @@ language sql stable security definer set search_path = public as $$
            "cocina": {"quema": 60, "mejora": 10, "suerte": 10, "piso": 10, "precios": [25, 50, 75], "cada_dias": 3},
            "botin": {"por_punto": 1, "tope": 200},
            "cuantos": {"1": 70, "2": 19, "3": 10, "5": 1},
-           "fichas": {"chance": 15}, "pack_potenciador": 10}'::jsonb
+           "fichas": {"chance": 15}, "pack_potenciador": 10,
+           "barra": {"activa": true, "efecto": true, "sin_efecto": []}}'::jsonb
          || coalesce((select value from public.pos_kv where key = 'drops'), '{}'::jsonb)
 $$;
 
@@ -2165,7 +2166,54 @@ begin
                                    from public.drp_items i where i.tipo = 'ficha' and i.activo), '[]'::jsonb)));
 end $$;
 
+-- La barra de botín de la comanda (Edgar, 14/12 por WhatsApp: «efectos de sumatoria estilo Balatro al enviar a cocina»; eligió
+-- la «A · Barra»). Lo justo para dibujarla y animar lo que suma cada envío, más liviano que drp_lista: la chance al cobrar
+-- con lo que ya se envió, los puntos de cada plato (en el orden en que se anotaron), lo que suma cada potenciador (con su id
+-- del catálogo, para su dibujo) y los potenciadores de botín que tiene puestos quien abrió la mesa, en el orden de sus
+-- espacios (un espejo sale con su propio dibujo y hace lo del que copia). Con los drops apagados, solo «activo».
+-- La barra se apaga en Gestión › Drops (pos_kv 'drops' → barra.activa) y el efecto al enviar también, para todas (barra.efecto)
+-- o solo en algunas tablets (barra.sin_efecto: sus códigos de equipo; p_dev es el de la tablet que pregunta).
+drop function if exists public.drp_botin_mesa(bigint, text, bigint);   -- (la primera, sin la tablet)
+create or replace function public.drp_botin_mesa(p_emp bigint, p_pin text, p_order bigint, p_dev text default null) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare a jsonb := public.drp_ajustes(); o public.pos_orders; f date := public.mis_hoy(); quien bigint; bt jsonb;
+  ba jsonb := coalesce(a -> 'barra', '{}'::jsonb);
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  select * into o from public.pos_orders where id = p_order;
+  if o.id is null then raise exception 'Esa comanda no existe'; end if;
+  if not coalesce((a ->> 'activo')::boolean, false) then return jsonb_build_object('activo', false, 'order', o.id); end if;
+  if not coalesce((ba ->> 'activa')::boolean, true) then return jsonb_build_object('activo', true, 'barra', false, 'order', o.id); end if;
+  quien := coalesce(o.opened_by, p_emp);
+  bt := public.drp_botin(o.id, quien, f);
+  return jsonb_build_object('activo', true, 'barra', true, 'order', o.id,
+    'efecto', coalesce((ba ->> 'efecto')::boolean, true) and not coalesce((ba -> 'sin_efecto') ? coalesce(p_dev, ''), false),
+    'chance', bt -> 'chance', 'puntos', bt -> 'puntos', 'extra', bt -> 'extra', 'detalle', bt -> 'detalle', 'bento', bt -> 'bento',
+    'por_punto', coalesce((a -> 'botin' ->> 'por_punto')::numeric, 1), 'tope', coalesce((a -> 'botin' ->> 'tope')::numeric, 200),
+    'extras', (select coalesce(jsonb_agg(x.e || jsonb_build_object('id', k.id) order by x.n), '[]'::jsonb)
+               from jsonb_array_elements(bt -> 'extras') with ordinality x(e, n) left join public.com_catalogo k on k.efecto = x.e ->> 'efecto'),
+    -- Yummy, los premios de la tienda y las mesas que pasó la caja no dan botín
+    'no_cuenta', coalesce(o.channel, 'propio') = 'yummy' or coalesce(o.premio, false) or coalesce(o.sin_juego, false),
+    'puestos', coalesce((select jsonb_agg(jsonb_build_object('id', cc.comodin_id, 'efecto', ef.efecto, 'nombre', k.nombre, 'espejo', ef.copia is not null)
+                                          order by cc.desde, cc.hasta, cc.id)
+                         from public.com_efectivas(quien, f) ef join public.com_compras cc on cc.id = ef.id
+                         left join public.com_catalogo k on k.id = cc.comodin_id
+                         where ef.efecto = any (array['drp_suerte', 'bt_mazo', 'bt_calc', 'bt_miso', 'bt_dango', 'bt_imo', 'bt_hokage', 'bt_bento',
+                                                      'bt_linterna', 'bt_cliente', 'bt_par', 'bt_trio', 'bt_doble_par', 'bt_full', 'bt_cuatro',
+                                                      'bt_familia', 'bt_hielera', 'bt_valramero', 'bt_rey', 'bt_num2', 'bt_num3', 'bt_sol', 'bt_luna',
+                                                      'bt_lentes', 'bt_despertador', 'bt_ensayo', 'bt_mochi', 'bt_jarra', 'bt_gallina', 'bt_guantelete',
+                                                      'bt_dado_pan', 'bt_d20', 'bt_guantes', 'bt_gato_negro'])), '[]'::jsonb));
+end $$;
+
 -- ============================================================================ Gestión › Misiones › Drops
+-- Las tablets y equipos que entraron en los últimos 45 días (para apagar el efecto de la barra en alguna: 15/12)
+create or replace function public.gestion_drops_equipos() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.can_manage() then raise exception 'Sin permiso'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'nombre', d.name, 'visto', d.last_seen) order by lower(d.name), d.last_seen desc)
+                   from public.pos_devices d where d.last_seen > now() - interval '45 days'), '[]'::jsonb);
+end $$;
 -- El resumen por maid desde un día (por omisión, el lunes de esta semana) y los últimos drops que vale la pena mirar
 create or replace function public.gestion_drops(p_desde date default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -2297,6 +2345,14 @@ begin
     v := jsonb_set(v, '{fichas}', coalesce(base -> 'fichas', '{}'::jsonb) || (p_ajustes -> 'fichas')); end if;
   if coalesce(jsonb_typeof(v -> 'fichas' -> 'chance'), '') <> 'number' or (v -> 'fichas' ->> 'chance')::numeric not between 0 and 100 then
     raise exception 'Revisa los ajustes: «fichas» lleva chance (de 0 a 100 %%)'; end if;
+  -- la barra de botín de la comanda (15/12): prendida, con efecto y las tablets sin efecto (por su id); lo que no viene queda
+  if jsonb_typeof(p_ajustes -> 'barra') = 'object' then
+    v := jsonb_set(v, '{barra}', coalesce(base -> 'barra', '{}'::jsonb) || (p_ajustes -> 'barra')); end if;
+  if coalesce(jsonb_typeof(v -> 'barra' -> 'activa'), '') <> 'boolean' or coalesce(jsonb_typeof(v -> 'barra' -> 'efecto'), '') <> 'boolean'
+     or coalesce(jsonb_typeof(v -> 'barra' -> 'sin_efecto'), '') <> 'array' or jsonb_array_length(v -> 'barra' -> 'sin_efecto') > 60
+     or exists (select 1 from jsonb_array_elements(v -> 'barra' -> 'sin_efecto') e where jsonb_typeof(e) <> 'string' or (e #>> '{}') !~ '^[a-z0-9]{8,40}$') then
+    raise exception 'Revisa los ajustes: «barra» lleva activa y efecto (sí o no) y sin_efecto (las tablets, por su código)'; end if;
+  v := jsonb_set(v, '{barra}', jsonb_build_object('activa', v -> 'barra' -> 'activa', 'efecto', v -> 'barra' -> 'efecto', 'sin_efecto', v -> 'barra' -> 'sin_efecto'));
   v := v - array(select k from jsonb_object_keys(v) k where not (base ? k));
   insert into public.pos_kv (key, value) values ('drops', v)
   on conflict (key) do update set value = excluded.value, updated_at = now();
@@ -2596,7 +2652,7 @@ begin
                            'drp_comprar(bigint, text, text, integer)', 'drp_cambiar_maquina(bigint, text)', 'drp_marcar(bigint, text, text)', 'drp_bolso_mover(bigint, text, bigint, boolean)',
                            'drp_vender_objeto(bigint, text, bigint)', 'drp_canjear(bigint, text, bigint)',
                            'drp_usar_objeto(bigint, text, bigint, bigint, text)',
-                           'drp_lista(bigint, text, bigint, text)', 'drp_botin_visto(bigint, text, bigint[])', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
+                           'drp_lista(bigint, text, bigint, text)', 'drp_botin_mesa(bigint, text, bigint, text)', 'gestion_drops_equipos()', 'drp_botin_visto(bigint, text, bigint[])', 'drp_ampliar(bigint, text, text)', 'gestion_drops(date)', 'gestion_drops_ajustes(jsonb)',
                            'gestion_drops_precios(jsonb)', 'jgo_ficha_tragamonedas(bigint, text, bigint)', 'jgo_ficha_ruleta(bigint, text, bigint)',
                            'jgo_ficha_bj(bigint, text, bigint)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);

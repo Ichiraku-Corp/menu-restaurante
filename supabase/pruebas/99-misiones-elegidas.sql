@@ -228,6 +228,9 @@ insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values
 insert into public.mis_puntos (employee_id, delta, motivo) values (:hana, 3, 'juego:ruleta');
 create function pg_temp.del_top(p_rk jsonb, p_nombre text) returns jsonb language sql immutable as $$
   select x from jsonb_array_elements(p_rk) x where x ->> 'nombre' = p_nombre $$;
+-- (el orden por misiones: la regla de antes de diciembre de 2026; la de ahora, por puntaje, en 99-top-mezcla.sql)
+insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
+update public.pos_kv set value = value || '{"top_mezcla_desde": "2999-01-01"}' where key = 'misiones';
 select public.mis_ranking(:'hoy', :hana) as rk \gset
 select prueba.ok((pg_temp.del_top(:'rk', 'Sakura') ->> 'puntos')::int = 4 and (pg_temp.del_top(:'rk', 'Hana') ->> 'puntos')::int = 2
   and (pg_temp.del_top(:'rk', 'Sakura') ->> 'puesto')::int < (pg_temp.del_top(:'rk', 'Hana') ->> 'puesto')::int
@@ -238,6 +241,7 @@ insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values 
 select public.mis_ranking(:'hoy', :hana) as rk \gset
 select prueba.ok((pg_temp.del_top(:'rk', 'Hana') ->> 'puesto')::int = (pg_temp.del_top(:'rk', 'Sakura') ->> 'puesto')::int,
   'con los mismos puntos, las dos comparten el puesto');
+update public.pos_kv set value = value - 'top_mezcla_desde' where key = 'misiones';
 set role authenticated;
 select public.mis_estado(:hana, '7373') as eh \gset
 reset role;

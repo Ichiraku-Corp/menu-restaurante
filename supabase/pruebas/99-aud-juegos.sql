@@ -211,6 +211,9 @@ select prueba.ok(not exists (select 1 from public.mis_logros where employee_id =
   'E5: Zoe (sin ventas antes) no gana las 2 misiones por vender Ref 8 y su tablet las ve sin meta (antes ganaba 5 puntos)');
 
 -- ---------------------------------------------------------------- E6) El Top maid cuenta solo las misiones del día
+-- (E6 y E7 prueban la regla de los tokens de misiones, la de hasta diciembre de 2026, aunque los meses de la prueba ya sean
+-- de 2027: la de 5 partes, que va desde enero, tiene su propia prueba en 99-top-mezcla.sql)
+update public.pos_kv set value = value || '{"top_mezcla_desde": "2999-01-01"}' where key = 'misiones';
 -- Un mes más adelante: Rin cumplió sus 3 misiones del día (1 + 2 + 3) y la extra (1), y 3 de cartas (Libreta 1, Cuaderno 3,
 -- Galleta 5: lugares 11, 13 y 15); Zoe, 8 puntos de misiones del día
 select date_trunc('month', :'hoy'::date + 70)::date as m6 \gset
@@ -242,6 +245,7 @@ select prueba.ok((select string_agg(nombre || ':' || puesto || ':' || puntos, ',
   and (select sum(delta) from public.mis_puntos where motivo = 'top_maid' and employee_id = :sol) = 3,
   'E7: el reparto da +20 a la 1.ª (Edgar, 14/12), +6 a cada una de las empatadas en el 2.º y +3 a la siguiente (antes la 3.ª no cobraba)');
 insert into public.pos_sessions (opened_by) values (:kai);   -- la caja de hoy, para lo que sigue
+update public.pos_kv set value = value - 'top_mezcla_desde' where key = 'misiones';
 
 -- ---------------------------------------------------------------- E9) Las misiones de cobrar de la cajera
 select prueba.ok((select string_agg(numero || ':' || texto || ':' || (params ->> 'n'), ' | ' order by numero) from public.mis_catalogo where numero in (108, 110, 112))
