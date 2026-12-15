@@ -145,11 +145,11 @@ const MEDIR = `(function () {
     // partes de cada una, con «MEZCLA» = 1 como en enero: el puesto por el puntaje)
     await p.evaluate(() => { const o = window.__R.mis_estado; window.__R.mis_estado = function (a) { const r = o(a); r.premios_top = [20, 6, 3];
       const tk = [[118, 22.47, 90.1], [89, 21.19, 85.4], [111, 25.59, 85.1], [18, 25.36, 9.8], [49, 26.51, 83.7]];
-      r.top_regla = { mezcla: !!window.MEZCLA, desde: "2027-01-01", min_mesas: 30, pesos: { misiones: 15, ticket: 50, nivel: 10, tokens: 10, estrellas: 15 } };
+      r.top_regla = { mezcla: !!window.MEZCLA, desde: "2027-01-01", min_mesas: 30, pesos: { misiones: 15, ticket: 60, nivel: 0, tokens: 0, logros: 5, estrellas: 20 } };
       // (6 maids, como el diciembre real)
       const filas = (r.ranking || []).concat([{ puesto: 5, nombre: "Rei", puntos: 6, yo: false, estrellas: 1, logros: 1 }, { puesto: 6, nombre: "Nana", puntos: 5, yo: false, estrellas: 3, logros: 0 }]);
       r.ranking = filas.map((x, i) => Object.assign({}, x, { mesas: tk[i % 5][0], ticket: tk[i % 5][1], puntaje: tk[i % 5][2], nivel: 2, tokens: 58,
-        mezcla: !!window.MEZCLA, partes: { ticket: 42.4, misiones: 15, estrellas: 13.3, nivel: 10, tokens: 9.4 } }));
+        mezcla: !!window.MEZCLA, partes: { ticket: 50.9, misiones: 15, logros: 3.6, estrellas: 17.8, nivel: 0, tokens: 0 } }));
       return r; }; shibuPoll(false); });
     await p.waitForTimeout(600);
     await clic("#btnShibu"); await p.waitForSelector("#perfilDlg[open]"); await p.waitForTimeout(700);
