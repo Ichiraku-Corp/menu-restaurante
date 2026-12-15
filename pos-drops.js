@@ -1354,8 +1354,8 @@ function drpOtrosHtml(l, pb, deCada) {
 // (en la tabla: lo común en %, lo raro como «1 de cada N botines»)
 function drpDeCada(x) { x = Number(x) || 0; return x >= 0.1 ? esc(drpPct(x * 100)) : x > 0 ? "1 de cada " + Math.round(1 / x).toLocaleString("es-VE") : "nunca"; }
 // La tabla de drops (Parte 5, Edgar 12/12: «clara e intuitiva»): una columna por rareza con cuántas veces sale, una fila
-// por zona con el dibujo de cada ingrediente, y abajo los packs, la página, los tokens y las fichas. Va a la derecha en
-// «🎁 Botín» y sola en el «?» de la comanda (Edgar, 15/12).
+// por zona con el dibujo de cada ingrediente, y abajo los packs, la página, los tokens y las fichas. Va a la derecha en el
+// botín de la mesa (al tocar la barra de botín) y sola en el «?» de la comanda (Edgar, 15/12).
 function drpTablaHtml(l) {
   var pb = l.por_botin || {};
   // Tokio, Feria, para llevar y delivery comparten la lista (ramen, postres y bebidas); Edo tiene la suya (Edgar, 9/12)
@@ -1373,8 +1373,8 @@ function drpTablaHtml(l) {
     }).join("") + "</tbody></table></div>" +
     drpOtrosHtml(l, pb, drpDeCada);
 }
-// El «?» de la comanda (Edgar, 15/12, en el lugar de «Pasar»): solo la tabla de lo que puede salir, sin el % de botín de
-// la mesa (ese ya sale en la barra y en «🎁 Botín»)
+// El «?» de la comanda (Edgar, 15/12: reemplaza a «🎁 Botín»; «Pasar» tampoco está): solo la tabla de lo que puede salir,
+// sin el % de botín de la mesa (ese ya sale en la barra de botín, que al tocarla abre el botín de la mesa)
 var DRP_TABLA_TIT = "Lo que puede salir en cada botín";
 function drpTablaAbre(orderId) {
   if (!U || !orderId) return;
@@ -1605,9 +1605,8 @@ document.addEventListener("click", function (ev) {
   if (DRP.sinClic && Date.now() - DRP.sinClic < 350 && ev.target.closest && ev.target.closest("#drpBandeja")) { ev.stopPropagation(); ev.preventDefault(); }
   DRP.sinClic = 0;
 }, true);
-// La lista de la mesa y el «?» con la tabla, desde el ticket
+// El «?» del ticket, con la tabla (el botín de la mesa se abre tocando la barra de botín: pos-barra.js)
 (function () {
-  var b = $("drpListaBtn"), t = $("drpTablaBtn");
-  if (b) b.addEventListener("click", function () { if (typeof cur !== "undefined" && cur.order) drpListaAbre(cur.order); });
+  var t = $("drpTablaBtn");
   if (t) t.addEventListener("click", function () { if (typeof cur !== "undefined" && cur.order) drpTablaAbre(cur.order); });
 })();

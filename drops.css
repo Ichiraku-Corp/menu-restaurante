@@ -837,8 +837,8 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .dbt-der .dbt-como { display:none; margin:0 0 10px; font-size:14px; line-height:1.5; }
 .dbt-der.ver-como .dbt-como { display:block; }
 .dbt-der.ver-como .drp-tabla-caja, .dbt-der.ver-como .drp-otros { display:none; }
-/* El «?» de la comanda (Edgar, 15/12, en el lugar de «Pasar»): la misma ventana, con solo la tabla de lo que puede salir a
-   lo ancho (sin el % de botín de la mesa, que ya sale en la barra y en «🎁 Botín») */
+/* El «?» de la comanda (Edgar, 15/12: reemplaza a «🎁 Botín» y a «Pasar»): la misma ventana del botín, con solo la tabla de
+   lo que puede salir a lo ancho (sin el % de botín de la mesa, que ya sale en la barra de botín) */
 .dtb-sola { margin-top:10px; }
 /* («Cerrar» más bajito y a la altura del título, para que no tape la columna «Legendario») */
 .drp-dlg.dd-tabla > .dd-bot { top:13px; }

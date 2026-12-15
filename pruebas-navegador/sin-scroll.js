@@ -111,8 +111,9 @@ const MEDIR = `(function () {
     await p.click('#areaBody [data-table] .num:text-is("3")'); await p.waitForSelector("#orderView:not(.hidden)"); await p.waitForTimeout(400);
     for (const pl of ["Gyozas", "Imo mochi", "Asuka Corn Dog"]) { await p.click('#cats button:has-text("Entradas")'); await p.click('#dishes button:has-text("' + pl + '")'); await p.waitForTimeout(120); }
     await mide("Comanda con 3 platos");
-    if (await p.isVisible("#drpListaBtn")) {
-      await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await mide("Botín de la mesa");
+    if (await p.isVisible("#drpTablaBtn")) {
+      // (el botín de la mesa se abre tocando la barra de botín: pos-barra.js)
+      await p.evaluate(() => drpListaAbre(cur.order)); await p.waitForSelector("#drpDlg[open]"); await mide("Botín de la mesa");
       const arriba = await p.evaluate(() => { const b = document.querySelector("#drpDlg .dd-bot button"), h = document.querySelector("#drpDlg h2");
         return !!b && !!h && b.textContent === "Cerrar" && Math.abs(b.getBoundingClientRect().top - h.getBoundingClientRect().top) < 30; });
       ok(arriba, "el botín: «Cerrar» va arriba, a la altura del título");
@@ -123,8 +124,7 @@ const MEDIR = `(function () {
       await mide("Botín de la mesa · cómo se cuentan los puntos");
       await clic("#drpDlg [data-dbtcomo]"); await cerrarTodo();
       // El «?» (Edgar, 15/12): solo la tabla de lo que puede salir, también sin bajar
-      if (await p.isVisible("#drpTablaBtn")) { await p.click("#drpTablaBtn"); await p.waitForSelector("#drpDlg[open]"); await mide("Lo que puede salir en cada botín (el «?»)"); }
-      else ok(false, "en la comanda está el «?»");
+      await p.click("#drpTablaBtn"); await p.waitForSelector("#drpDlg[open]"); await mide("Lo que puede salir en cada botín (el «?»)");
       await cerrarTodo();
       // Una mesa grande: 14 platos distintos y 6 potenciadores (los de menos puntos van juntos en «y 7 platos más»)
       await p.evaluate(() => { const R = window.__R, o = R.drp_lista; R.drp_lista = function (a) { const l = o(a);
@@ -134,11 +134,11 @@ const MEDIR = `(function () {
           { efecto: "bt_mult", nombre: "Abanico dorado", mult: 1.5 }, { efecto: "bt_d20", nombre: "Dado de 20", texto: "×2 si sale 20" },
           { efecto: "bt_gato_negro", nombre: "Gato negro michelin", pct: -10, texto: "−10 %" }, { efecto: "bt_seguro", nombre: "Trébol dorado", seguro: true }];
         return l; }; });
-      await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await mide("Botín de la mesa · 14 platos y 6 potenciadores");
+      await p.evaluate(() => drpListaAbre(cur.order)); await p.waitForSelector("#drpDlg[open]"); await mide("Botín de la mesa · 14 platos y 6 potenciadores");
       const resto = await p.evaluate(() => ({ filas: document.querySelectorAll("#drpDlg .dbt-platos li").length, ult: (document.querySelector("#drpDlg .dbt-resto") || {}).textContent || "" }));
       ok(resto.filas === 6 && /^y 9 platos más\+/.test(resto.ult), "con 14 platos y 6 potenciadores: 5 y «y 9 platos más» con sus puntos (" + JSON.stringify(resto) + ")");
     }
-    else ok(false, "en la comanda está «🎁 Botín»");
+    else ok(false, "en la comanda está el «?»");
     await cerrarTodo(); await clic("#back"); await p.waitForTimeout(250);
     // Flujo de sala (Edgar, 14/12): con platos sin enviar, salir pregunta «Enviar a cocina y salir» o «Guardar sin enviar»
     if (await p.isVisible('#askDlg[open] [data-askv="guardar"]').catch(() => false)) await p.click('#askBtns [data-askv="guardar"]');

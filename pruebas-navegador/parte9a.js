@@ -175,7 +175,7 @@ const PORT = 8971, URL = "http://localhost:" + PORT;
     await p.waitForTimeout(300);
     await p.click("#tablesView [data-table]");
     await p.waitForSelector("#orderView:not(.hidden)", { timeout: 8000 }); await p.waitForTimeout(400);
-    const lista = async () => { await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600); await letras();
+    const lista = async () => { await p.evaluate(() => drpListaAbre(cur.order)); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600); await letras();
       return p.evaluate(() => ({ ch: document.querySelector("#drpDlg .dbt-chance").textContent, sub: document.querySelector("#drpDlg .dbt-sub").textContent,
         ext: [...document.querySelectorAll("#drpDlg .dbt-extra")].map((x) => x.textContent + "|" + x.className).join(" / ") })); };
     const l3 = await lista();

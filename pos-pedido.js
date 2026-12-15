@@ -549,10 +549,10 @@ function drawTicket() {
   // Solo quien tiene permiso cobra, descuenta y anula (el servidor también lo exige)
   ["pay", "discount", "cancel"].forEach(function (id) { show(id, !!(U && U.charge)); });
   $("move").classList.toggle("hidden", d.kind !== "mesa");
-  // El botín de la mesa (Edgar 10/12): sus puntos, la chance al cobrar y lo que puede salir; y el «?» con solo la tabla
-  // de lo que puede salir (Edgar 15/12, en el lugar de «Pasar», que ya no está: cada mesa queda para quien la abre)
-  var conBotin = !!U && typeof drpActivo === "function" && drpActivo() && (d.kind === "mesa" || d.kind === "llevar");
-  show("drpTablaBtn", conBotin); show("drpListaBtn", conBotin);
+  // El «?» con solo la tabla de lo que puede salir en cada botín (Edgar 15/12: reemplaza a «🎁 Botín» y a «Pasar», que ya
+  // no están; cada mesa queda para quien la abre). El botín de la mesa (sus puntos y la chance al cobrar) se abre tocando la
+  // barra de botín (pos-barra.js).
+  show("drpTablaBtn", !!U && typeof drpActivo === "function" && drpActivo() && (d.kind === "mesa" || d.kind === "llevar"));
   // (15/12) la barra de botín arriba de los platos y los «+N» de los platos sin enviar (pos-barra.js)
   if (typeof barraPinta === "function") { try { barraPinta(d); } catch (e) { console.error(e); } }
   $("splitBtn").disabled = !hasItems || pending > 0;

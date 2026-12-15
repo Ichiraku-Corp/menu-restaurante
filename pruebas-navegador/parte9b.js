@@ -147,7 +147,7 @@ const PORT = 8973, URL = "http://localhost:" + PORT;
     await p.waitForTimeout(300);
     await p.click("#tablesView [data-table]");
     await p.waitForSelector("#orderView:not(.hidden)", { timeout: 8000 }); await p.waitForTimeout(400);
-    await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600); await letras();
+    await p.evaluate(() => drpListaAbre(cur.order)); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600); await letras();
     const ex = await p.evaluate(() => [...document.querySelectorAll("#drpDlg .dbt-extra")].map((x) => x.textContent + "|" + x.className).join(" / "));
     ok(ex === "−10 % · Jarra de propinas|dbt-extra menos / +1 a 6 % · Dado de pan|dbt-extra / Se tira al cobrar · Dado d20|dbt-extra dado / " +
               "×1,5 · Gallina dorada|dbt-extra mult / +5 puntos · Señorita mochi|dbt-extra pts / 5 % de 1 ítem más · Guantes mágicos|dbt-extra",

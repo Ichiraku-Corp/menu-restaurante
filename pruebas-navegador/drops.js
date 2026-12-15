@@ -908,14 +908,14 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.evaluate(() => { window.__DRP.solo.length = 0; return shibuPoll(false); }); await p.waitForTimeout(400);
   await p.evaluate(() => { if (document.getElementById("perfilDlg").open) document.getElementById("perfilDlg").close(); });
 
-  // ---- d8 La lista de la mesa desde el ticket
+  // ---- d8 La lista de la mesa (se abre al tocar la barra de botín: pos-barra.js, probado en barra-botin.js) y el «?»
   await p.click("#tablesView [data-table]");
   await p.waitForSelector("#orderView:not(.hidden)", { timeout: 8000 }); await p.waitForTimeout(400);
-  const vis = await p.isVisible("#drpListaBtn");
-  ok(vis && /🎁 Botín/.test(await p.textContent("#drpListaBtn")) && await p.isVisible("#drpTablaBtn") && (await p.textContent("#drpTablaBtn")).trim() === "?" && !(await p.$("#pasar")),
-    "en la comanda salen «?» y «🎁 Botín» (en el lugar de «Pasar», que ya no está)");
+  const vis = await p.isVisible("#drpTablaBtn");
+  ok(vis && (await p.textContent("#drpTablaBtn")).trim() === "?" && !(await p.$("#drpListaBtn")) && !(await p.$("#pasar")),
+    "en la comanda sale solo el «?» (reemplaza a «🎁 Botín»; «Pasar» tampoco está)");
   if (vis) {
-    await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
+    await p.evaluate(() => drpListaAbre(cur.order)); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
     const li = await p.textContent("#drpDlg");
     ok(/Botín de la mesa/.test(li) && /25 %de botín al cobrar/.test(li) && /18 puntos y 7 % de tus potenciadores/.test(li) && /Hokage\+5/.test(li) && /Ramen de la casa ×2\+6/.test(li)
       && /\+7 % · Gato de la suerte/.test(li) && /Lo que puede salir en cada botín/.test(li) && /Ramen/.test(li) && /Postres y bebidas/.test(li) && /Azúcar/.test(li)
@@ -935,7 +935,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     await foto(p, "10-lista");
     // Parte 7: el plato cuya receta está en el libro de quien abrió la mesa dice su nivel y suma más (las Gyozas en nivel 2: 2,4)
     await p.evaluate(() => { document.getElementById("drpDlg").close(); window.__DRP.listaNivel = true; });
-    await p.click("#drpListaBtn"); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
+    await p.evaluate(() => drpListaAbre(cur.order)); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(600);
     const ln = await p.evaluate(() => ({ t: document.getElementById("drpDlg").textContent, nv: [...document.querySelectorAll("#drpDlg .dbt-nv")].map((x) => x.textContent).join(",") }));
     ok(/Gyozas Nv 2\+2,4/.test(ln.t) && ln.nv === "Nv 2" && /18,4 puntos y 7 % de tus potenciadores/.test(ln.t) && /25,4 %de botín al cobrar/.test(ln.t)
       && /suma 10 % más de sus puntos por cada nivel \(Nv\)/.test(ln.t),
