@@ -29,6 +29,11 @@ async function escena(browser, nombre, vp, puerto) {
     Object.defineProperty(vv, "offsetTop", { get: () => arriba }); Object.defineProperty(vv, "offsetLeft", { get: () => 0 }); Object.defineProperty(vv, "scale", { get: () => 1 });
     Object.defineProperty(window, "visualViewport", { get: () => vv, configurable: true });
     window.__teclado = (a, o) => { alto = a; arriba = o || 0; vv.dispatchEvent(new Event("resize")); };
+    // Cuántas veces se corre un campo a la vista (K) y la pantalla completa, contada sin ponerla de verdad (G)
+    window.__siv = 0; const siv = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () { window.__siv++; return siv.apply(this, arguments); };
+    window.__fullPedidos = 0;
+    Element.prototype.requestFullscreen = function () { window.__fullPedidos++; return Promise.resolve(); };
   });
   const page = await ctx.newPage();
   const errores = []; page.on("pageerror", (e) => errores.push(e.message));
@@ -123,6 +128,16 @@ async function escena(browser, nombre, vp, puerto) {
           return { vis: Math.round(vis), dlg: Math.round(d.bottom), add: Math.round(a.bottom), nota: Math.round(n.bottom), addTop: Math.round(a.top) }; });
         ok(k.dlg <= k.vis && k.add <= k.vis && k.nota <= k.vis && k.addTop >= 0, "K · con el teclado abierto, la ventana, la nota y «Añadir» quedan en la parte que se ve (" + JSON.stringify(k) + ")");
         await cap("K-teclado");
+        // Mientras se escribe, la ventana ya no se mueve: ni con un cambio chico del teclado (la barra de sugerencias) ni
+        // cuando el navegador corre la pantalla (Edgar, 16/12, en una Fire: «El teclado sale, y oprimo las teclas, pero no
+        // se escribe nada»)
+        const quieta = () => S(() => { const d = document.getElementById("dishDlg"); return d.style.marginTop + "|" + d.style.maxHeight + "|" + window.__siv; });
+        const k0 = await quieta();
+        await S((a) => window.__teclado(a + 40, 30), tapa); await page.waitForTimeout(350);
+        await S(() => window.visualViewport.dispatchEvent(new Event("scroll"))); await page.waitForTimeout(300);
+        await S(() => document.getElementById("dishNote").dispatchEvent(new Event("focusin", { bubbles: true }))); await page.waitForTimeout(350);
+        const k1 = await quieta();
+        ok(k0 === k1, "K · mientras se escribe la ventana no se mueve (" + k0 + " → " + k1 + ")");
         await S(() => window.__teclado(0)); await page.waitForTimeout(150);
         ok(await S(() => !document.getElementById("dishDlg").style.maxHeight), "K · al cerrar el teclado, la ventana vuelve a su lugar");
         await page.locator("#dishVariants [data-v]").first().click();
@@ -174,6 +189,23 @@ async function escena(browser, nombre, vp, puerto) {
       console.log("F · tocar un plato ya enviado abre: «" + (abrioF ? await page.textContent("#askTitle") : "nada") + "»");
       if (abrioF) await page.click("#askCancel");
     }
+
+    // G) Pantalla completa elegida y la tablet fuera de ella (el teclado la saca): tocar un campo para escribir, o tocar con
+    // un campo con el foco o con el teclado abierto, no la vuelve a poner (Edgar, 16/12, en una Fire: «El teclado sale, y
+    // oprimo las teclas, pero no se escribe nada»); ya sin teclado, el primer toque fuera sí
+    await verPlatos();
+    await S(() => { localStorage.setItem("pos-full", "1"); window.__fullPedidos = 0; });
+    await page.click("#search"); const g1 = await S(() => window.__fullPedidos);
+    await page.locator("#cats button").first().click(); const g2 = await S(() => window.__fullPedidos);
+    await S(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.__teclado(320); });
+    await page.locator("#cats button").first().click(); const g3 = await S(() => window.__fullPedidos);
+    await S(() => window.__teclado(0));
+    await page.locator("#cats button").first().click(); const g4 = await S(() => window.__fullPedidos);
+    ok(g1 === 0, "G · tocar un campo para escribir no vuelve a poner la pantalla completa (" + g1 + ")");
+    ok(g2 === 0, "G · con un campo con el foco, tocar otro botón tampoco (" + g2 + ")");
+    ok(g3 === 0, "G · con el teclado abierto, tampoco (" + g3 + ")");
+    ok(g4 === 1, "G · ya sin teclado, el primer toque fuera la vuelve a poner (" + g4 + ")");
+    await S(() => localStorage.removeItem("pos-full"));
     ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   } catch (e) { fallos++; console.log("FALLÓ (excepción): " + e.message); await cap("excepcion"); }
   await ctx.close();

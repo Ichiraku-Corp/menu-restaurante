@@ -55,28 +55,38 @@ function topModal() { for (var i = MODALS.length - 1; i >= 0; i--) if (MODALS[i]
 // El teclado de la tablet tapa la mitad de abajo de la pantalla y, con ella, «Añadir», «Guardar» o «Aceptar» de la ventana
 // abierta (revisión de la nota del plato, 15/12: en Sentry, tocaban la ventana para bajar el teclado y llegar a «Añadir»).
 // Mientras el teclado está abierto, la ventana del frente se acomoda en la parte de la pantalla que se ve.
+// Se acomoda una sola vez, cuando el teclado termina de abrirse, y después no se mueve mientras se escribe (Edgar, 16/12, en
+// una Fire: «El teclado sale, y oprimo las teclas, pero no se escribe nada» en la nota; en «Buscar», fuera de una ventana, sí
+// escribía). Antes se volvía a mover con cada cambio del teclado (la barra de sugerencias que aparece al escribir) y cada vez
+// que el navegador corría la pantalla para mostrar el campo: ventana y navegador se corrían uno al otro y el teclado quedaba
+// sin escribir en el campo. Solo un cambio grande (girar la tablet, otro teclado) la vuelve a acomodar.
 (function () {
-  var vv = window.visualViewport, puesta = null;
+  var vv = window.visualViewport, puesta = null, alto = 0, t = 0;
   if (!vv) return;
   function soltar() {
     if (!puesta) return;
     ["max-height", "margin-top", "margin-bottom"].forEach(function (p) { puesta.style.removeProperty(p); });
-    puesta = null;
+    puesta = null; alto = 0;
   }
   function acomodar() {
     var d = topModal(), tapa = window.innerHeight - vv.height > 90;
     if (puesta && (puesta !== d || !tapa)) soltar();
     if (!d || !tapa) return;
+    if (puesta === d && Math.abs(vv.height - alto) < 150) return;   // ya acomodada para este teclado
     d.style.maxHeight = Math.max(220, Math.floor(vv.height - 16)) + "px";
     d.style.marginTop = Math.max(0, Math.round(vv.offsetTop + 8)) + "px";
     d.style.marginBottom = "auto";
-    puesta = d;
+    puesta = d; alto = vv.height;
     var a = document.activeElement;
     if (a && a !== d && d.contains(a) && a.scrollIntoView) a.scrollIntoView({ block: "nearest" });
   }
-  vv.addEventListener("resize", acomodar);
-  vv.addEventListener("scroll", acomodar);
-  document.addEventListener("focusin", function () { setTimeout(acomodar, 250); });
+  // El teclado se abre en varios pasos: se espera a que termine. Al cerrarse, la ventana vuelve en seguida a su lugar.
+  function cambio() {
+    clearTimeout(t);
+    if (window.innerHeight - vv.height > 90) t = setTimeout(acomodar, 200); else soltar();
+  }
+  vv.addEventListener("resize", cambio);
+  document.addEventListener("focusin", function () { clearTimeout(t); t = setTimeout(acomodar, 250); });
   document.addEventListener("close", function () { soltar(); acomodar(); }, true);   // «close» no sube: se escucha al bajar
 })();
 // Avisos importantes: quedan fijos arriba hasta tocar «Entendido» (los errores ya no desaparecen solos).

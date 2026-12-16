@@ -236,6 +236,18 @@ var canFull = !appFull && !!(document.documentElement.requestFullscreen || docum
 var FULL_ON = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 var FULL_OFF = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+// Un campo donde se escribe con el teclado de la tablet (no un botón, una casilla ni un selector)
+function campoTexto(el) {
+  if (!el || el.nodeType !== 1) return false;
+  if (el.isContentEditable) return true;
+  var t = el.closest ? el.closest("input, textarea") : null;
+  return !!t && (t.tagName === "TEXTAREA" || !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/i.test(t.type || "text"));
+}
+// Se está escribiendo: se toca un campo, hay uno con el foco o el teclado tapa parte de la pantalla
+function escribiendo(t) {
+  var vv = window.visualViewport;
+  return campoTexto(t) || campoTexto(document.activeElement) || !!(vv && window.innerHeight - vv.height > 90);
+}
 function wantFull() { try { return localStorage.getItem("pos-full") === "1"; } catch (e) { return false; } }
 function goFull() {
   var el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
@@ -257,9 +269,12 @@ if (canFull) {
   });
   ["fullscreenchange", "webkitfullscreenchange"].forEach(function (ev) { document.addEventListener(ev, syncFull); });
   // Si ya se eligió pantalla completa, se recupera con el primer toque (los navegadores exigen un toque), con o sin sesión.
+  // Pero no mientras se escribe (Edgar, 16/12, en una Fire: «El teclado sale, y oprimo las teclas, pero no se escribe
+  // nada»): el teclado saca la tablet de pantalla completa y, si al tocar el campo se vuelve a poner, el teclado queda
+  // abierto pero sin escribir en el campo. Vuelve sola con el primer toque fuera, ya sin teclado.
   document.addEventListener("pointerdown", function (e) {
     if (e.target && e.target.closest && e.target.closest("#btnFull")) return;   // el botón decide
-    if (wantFull() && !isFull()) goFull();
+    if (wantFull() && !isFull() && !escribiendo(e.target)) goFull();
   }, true);
 }
 syncFull();
