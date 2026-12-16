@@ -17,6 +17,11 @@ async function sign(raw: string, secret: string) {
 Deno.test("factura por WhatsApp: solo las fotos del dueño que dicen «factura», «compra» o «nota de entrega»", async () => {
   assert(esFactura("Factura") && esFactura("la factura de hoy") && esFactura("compra del mercado") && esFactura("Nota de entrega 55"), "con la palabra, sí");
   assert(!esFactura("") && !esFactura(undefined) && !esFactura("mira esto") && !esFactura("refactura"), "sin la palabra (o dentro de otra), no");
+  // (16/12) la palabra suelta: «comprar», «compraste» o «facturación» no son una factura; el plural, sí
+  assert(!esFactura("No me deja comprar la foto de equipo. Recuerda que si no hay espacio en el lugar de los potenciadores, pasa al inventario.")
+    && !esFactura("¿lo compraste?") && !esFactura("la facturación del mes") && !esFactura("COMPRADO"), "«comprar» y parecidas, no");
+  assert(esFactura("Facturas de hoy") && esFactura("compras del mercado") && esFactura("COMPRA") && esFactura("notas de entrega") && esFactura("factura."),
+    "el plural y con mayúsculas o un punto pegado, sí");
   const llamadas: string[] = [], leidas: string[] = [];
   const conDueno = (dueno: boolean): Db => ({ rpc: (fn: string) => { llamadas.push(fn);
     return Promise.resolve(fn === "wa_ingest" ? { data: { conversation_id: 2, bot_paused: dueno, dueno }, error: null } : { data: null, error: null }); } });
