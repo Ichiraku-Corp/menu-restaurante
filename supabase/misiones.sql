@@ -1878,7 +1878,8 @@ create or replace function public.com_ocupa(p_efecto text) returns boolean langu
 create or replace function public.com_sin_fin() returns date language sql immutable set search_path = public as $$ select date '2099-12-31' $$;
 create or replace function public.com_no_vence(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select (public.com_ocupa(p_efecto) and p_efecto not in ('bandera', 'duelo')) or p_efecto in ('x3_proxima', 'ficha_dorada', 'carta', 'cupon') $$;
--- Los que se pueden sacar y volver a poner (la Foto de equipo y el Control de consola duran solo ese día y son de todas)
+-- Los que se pueden sacar y volver a poner (la Foto de equipo y el Control de consola duran solo ese día y son de todas:
+-- guardados en la mochila se ponen, pero puestos ya no se sacan; Edgar, 16/12)
 create or replace function public.com_movible(p_efecto text) returns boolean language sql immutable set search_path = public as $$
   select public.com_ocupa(p_efecto) and p_efecto not in ('bandera', 'duelo') $$;
 -- «Usar» (Edgar, 14/12: «se usan desde el inventario, con un botón de usar»; «al activar se consumen y desaparecen apenas se
@@ -2090,12 +2091,13 @@ begin
 end $$;
 
 -- Foto de equipo (la bandera): si hoy el local pasa la meta del día por 10 %, cada maid que trabajó gana +1 (una vez).
+-- La que espera en la mochila no cuenta: vale el día que se pone en su espacio (Edgar, 16/12).
 -- Con llegar a la meta (68 % de los días) salía casi gratis (Edgar, 1/12; auditoría 30/11, E13).
 create or replace function public.com_bandera(p_emp bigint, p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record; m jsonb;
 begin
-  select * into c from public.com_compras x where x.efecto = 'bandera' and x.desde = p_fecha order by x.id limit 1;
+  select * into c from public.com_compras x where x.efecto = 'bandera' and x.desde = p_fecha and not x.fuera order by x.id limit 1;
   if c.id is null or not public.mis_juega(p_emp) or not public.mis_trabajo(p_emp, p_fecha) then return; end if;
   if not public.mis_candado('bandera', p_emp) then return; end if;
   if exists (select 1 from public.mis_puntos where employee_id = p_emp and motivo = 'bandera' and ref_id = c.id) then return; end if;
@@ -2111,15 +2113,17 @@ end $$;
 -- comprándola al final). Si la retada no trabajó después del reto, se devuelven los puntos.
 create or replace function public.com_resolver_duelos(p_fecha date) returns void
 language plpgsql security definer set search_path = public as $$
-declare c record; va numeric; vb numeric; rival bigint; nom text;
+declare c record; va numeric; vb numeric; rival bigint; nom text; ini timestamptz;
 begin
-  for c in select * from public.com_compras where efecto = 'duelo' and not usado and desde <= p_fecha order by id for update loop
+  -- (Edgar, 16/12) el que espera en la mochila todavía no empezó; el que se puso desde la mochila cuenta desde que se puso («inicio»)
+  for c in select * from public.com_compras where efecto = 'duelo' and not usado and not fuera and desde <= p_fecha order by id for update loop
     rival := (c.datos ->> 'rival')::bigint; nom := coalesce(public.pos_emp_name(rival), 'tu compañera');
-    select coalesce(sum(m.monto), 0) into va from public.mis_items(c.employee_id, c.desde) m where m.enviada >= c.at;
-    select coalesce(sum(m.monto), 0) into vb from public.mis_items(rival, c.desde) m where m.enviada >= c.at;
-    if not exists (select 1 from public.mis_items(rival, c.desde) m where m.enviada >= c.at)
+    ini := coalesce((c.datos ->> 'inicio')::timestamptz, c.at);
+    select coalesce(sum(m.monto), 0) into va from public.mis_items(c.employee_id, c.desde) m where m.enviada >= ini;
+    select coalesce(sum(m.monto), 0) into vb from public.mis_items(rival, c.desde) m where m.enviada >= ini;
+    if not exists (select 1 from public.mis_items(rival, c.desde) m where m.enviada >= ini)
        and not exists (select 1 from public.pos_orders o where o.closed_by = rival and o.status = 'cobrada' and not coalesce(o.premio, false)
-                         and o.closed_at >= c.at and o.closed_at < public.mis_turno_ini(c.desde + 1)) then
+                         and o.closed_at >= ini and o.closed_at < public.mis_turno_ini(c.desde + 1)) then
       update public.com_compras set usado = true, usado_at = now(), datos = datos || jsonb_build_object('resultado', 'no_trabajo') where id = c.id;
       if c.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (c.employee_id, c.puntos, 'comodin_devuelto', c.id); end if;
       insert into public.com_avisos (employee_id, icono, texto)
@@ -2156,6 +2160,25 @@ begin
   return coalesce((select max(c.at) from public.drp_cambios c where c.employee_id = p_emp and c.fecha = p_fecha), '-infinity');
 end $$;
 
+-- Por qué la Foto de equipo o el Control de consola no se pueden poner hoy: el Control, pasada su hora límite (auditoría
+-- 25/11, s5: con la hora del turno, pasada la medianoche sigue siendo tarde hasta que empieza el turno siguiente, P5; con 24,
+-- sin hora límite); la Foto, si hoy ya hay una puesta o si el local ya pasó la meta por 10 % (saldría gratis, s7). Edgar,
+-- 16/12: entonces esperan en la mochila para otro día (com_comprar) y se ponen cuando se pueda (drp_bolso_mover)
+create or replace function public.com_hoy_no(p_efecto text, p_fecha date) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare m jsonb;
+begin
+  if p_efecto = 'duelo' then
+    if p_fecha = public.mis_hoy() and public.com_duelo_hasta() < 24
+       and extract(hour from (now() at time zone 'America/Caracas') - interval '6 hours') + 6 >= public.com_duelo_hasta() then return 'tarde'; end if;
+  elsif p_efecto = 'bandera' then
+    if exists (select 1 from public.com_compras c where c.efecto = 'bandera' and c.desde = p_fecha and not c.fuera) then return 'bandera'; end if;
+    m := public.meta_dia(p_fecha);
+    if (m ->> 'meta') is not null and coalesce((m ->> 'vendido')::numeric, 0) >= round((m ->> 'meta')::numeric * 1.10, 2) then return 'meta'; end if;
+  end if;
+  return null;
+end $$;
+
 -- Por qué un comodín no se puede comprar ahora (sin contar los puntos): null si se puede
 -- (Edgar, 16/12: «sin límite, de ningún tipo de compra… 10 diario, pero sin decirlo en ningún momento»): ya no hay 3 por
 -- semana ni «uno por semana»; cada objeto de la máquina se compra una vez por vuelta («Cambiar» saca otros) y, escondido,
@@ -2180,18 +2203,16 @@ language sql stable security definer set search_path = public as $$
     -- (Edgar, 14/12) los de un solo uso esperan en la mochila: sin lugar no se compran
     when public.com_se_usa(k.efecto) and public.com_mochila(p_emp) = 'llena' then 'mochila'
     -- Lo que se puede guardar va a la mochila; si está llena, a un espacio de potenciador libre (aunque tenga mesas abiertas);
-    -- si tampoco hay, no se compra (Edgar, 13/12). La Foto de equipo y el Control de consola (no se guardan) y todo, sin
-    -- drops, como antes: con los espacios llenos no se compran.
+    -- si tampoco hay, no se compra (Edgar, 13/12). La Foto de equipo y el Control de consola, al revés: se ponen solos en un
+    -- espacio libre y, con los espacios llenos, esperan en la mochila (Edgar, 16/12: «si no hay espacio en el lugar de los
+    -- potenciadores, pasa al inventario»). Sin drops, como antes: con los espacios llenos no se compran.
     when public.com_ocupa(k.efecto) and public.com_ocupados(p_emp, p_fecha) >= public.com_espacios_de(p_emp)
-         and (not public.com_movible(k.efecto) or coalesce(public.com_mochila(p_emp), 'llena') = 'llena') then 'activos'
-    -- El Control de consola se compra hasta su hora límite (auditoría 25/11, s5), con la hora del turno: pasada la
-    -- medianoche (24, 25…) sigue siendo tarde hasta que empieza el turno siguiente (P5). Con 24, sin hora límite.
-    when k.efecto = 'duelo' and p_fecha = public.mis_hoy() and public.com_duelo_hasta() < 24
-         and extract(hour from (now() at time zone 'America/Caracas') - interval '6 hours') + 6 >= public.com_duelo_hasta() then 'tarde'
-    when k.efecto = 'bandera' and exists (select 1 from public.com_compras c where c.efecto = 'bandera' and c.desde = p_fecha) then 'bandera'
-    -- La Foto de equipo no se vende si el local ya pasó la meta de hoy por 10 %, lo que ella pide (auditoría 25/11, s7)
-    when k.efecto = 'bandera' and (select (m ->> 'meta') is not null and coalesce((m ->> 'vendido')::numeric, 0) >= round((m ->> 'meta')::numeric * 1.10, 2)
-                                   from (select public.meta_dia(p_fecha) as m) z) then 'meta'
+         and coalesce(public.com_mochila(p_emp), 'llena') = 'llena' then 'activos'
+    -- La Foto de equipo y el Control de consola que hoy no se pueden poner (com_hoy_no: el Control pasada su hora límite; la
+    -- Foto si hoy ya hay una o si el local ya pasó la meta por 10 %) esperan en la mochila para otro día (Edgar, 16/12); sin
+    -- lugar en la mochila (o sin drops) no se compran, como antes, y se dice por qué
+    when k.efecto in ('bandera', 'duelo') and coalesce(public.com_mochila(p_emp), 'llena') = 'llena' and public.com_hoy_no(k.efecto, p_fecha) is not null
+      then public.com_hoy_no(k.efecto, p_fecha)
     when k.efecto = 'insignia'
          and (select count(distinct c.datos ->> 'insignia') from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia')
              + (select count(*) from public.com_compras c where c.employee_id = p_emp and c.efecto = 'insignia' and c.fuera and not c.usado) >= 3 then 'insignias'
@@ -2242,10 +2263,10 @@ language sql stable security definer set search_path = public as $$
     'hora_feliz', (select coalesce(sum(p.delta), 0) from public.mis_puntos p where p.employee_id = p_emp and p.motivo = 'hora_feliz:' || p_fecha::text),
     'bandera', (select jsonb_build_object('de', public.pos_emp_name(c.employee_id), 'mia', c.employee_id = p_emp,
                   'cumplida', exists (select 1 from public.mis_puntos p where p.motivo = 'bandera' and p.ref_id = c.id and p.employee_id = p_emp))
-                from public.com_compras c where c.efecto = 'bandera' and c.desde = p_fecha order by c.id limit 1),
+                from public.com_compras c where c.efecto = 'bandera' and c.desde = p_fecha and not c.fuera order by c.id limit 1),
     'duelos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'reta', c.employee_id = p_emp,
                   'con', public.pos_emp_name(case when c.employee_id = p_emp then (c.datos ->> 'rival')::bigint else c.employee_id end)) order by c.id)
-                from public.com_compras c where c.efecto = 'duelo' and c.desde = p_fecha and not c.usado
+                from public.com_compras c where c.efecto = 'duelo' and c.desde = p_fecha and not c.usado and not c.fuera
                   and (c.employee_id = p_emp or (c.datos ->> 'rival')::bigint = p_emp)), '[]'::jsonb),
     -- la Carta del menú (Parte 8): elige su misión del día entre 3 de la misma dificultad
     'mapa', (select jsonb_build_object('compra', c.id, 'slot', z.slot,
@@ -2486,7 +2507,7 @@ create or replace function public.com_comprar(p_emp bigint, p_pin text, p_comodi
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); k record; est jsonb; niv int; b text; cid bigint; v_desde date := f; v_hasta date := f;
   v_usado boolean := false; dat jsonb := '{}'::jsonb; otra bigint; quien text; msg text; mis jsonb; ent jsonb; dow int := extract(isodow from f)::int;
-  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int; v_moc text; v_fuera boolean := false; v_espera boolean := false;
+  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int; v_moc text; v_fuera boolean := false; v_espera boolean := false; v_hoy text;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'Los potenciadores son para las meseras y cajeras'; end if;
@@ -2556,7 +2577,14 @@ begin
   end if;
   -- Adónde va (Edgar, 13/12): lo que se puede guardar cae en la mochila; si está llena, se pone en un espacio de potenciador
   -- libre, aunque tenga mesas abiertas (com_bloqueo ya revisó que lo haya). Sin drops, se pone como antes.
-  if public.com_movible(k.efecto) then v_moc := public.com_mochila(p_emp); v_fuera := coalesce(v_moc = 'libre', false); end if;
+  if public.com_movible(k.efecto) then v_moc := public.com_mochila(p_emp); v_fuera := coalesce(v_moc = 'libre', false);
+  -- La Foto de equipo y el Control de consola valen el día que se ponen: se ponen solos si hay un espacio libre y, si no,
+  -- esperan en la mochila sin vencer (Edgar, 16/12: «si no hay espacio en el lugar de los potenciadores, pasa al inventario»)
+  -- (y también si hoy no se pueden poner: com_hoy_no; com_bloqueo ya revisó que haya lugar en la mochila)
+  elsif k.efecto in ('bandera', 'duelo') then
+    v_hoy := public.com_hoy_no(k.efecto, f);
+    if v_hoy is not null or public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then v_fuera := true; v_hasta := public.com_sin_fin(); end if;
+  end if;
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, usado, usado_at, datos, fuera)
   values (p_emp, k.id, k.efecto, k.puntos, v_desde, v_hasta, v_usado, case when v_usado then now() end, dat, v_fuera) returning id into cid;
   if k.puntos > 0 then insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (p_emp, -k.puntos, 'comodin_compra', cid); end if;
@@ -2564,6 +2592,14 @@ begin
   -- Lo que pasa al comprarlo (lo que espera en la mochila, al usarlo)
   if v_espera then
     msg := 'Quedó en tu mochila: tócalo y dale a «Usar» cuando quieras';
+  elsif v_fuera and k.efecto = 'bandera' then
+    msg := case v_hoy when 'meta' then 'Hoy el local ya pasó la meta por 10 %: tu Foto de equipo quedó en tu mochila para ponerla otro día'
+                      when 'bandera' then 'Hoy ya hay Foto de equipo: la tuya quedó en tu mochila para ponerla otro día'
+                      else 'Quedó en tu mochila: el día que la pongas en su espacio de potenciador, si el local pasa la meta por 10 %, todas ganan +1' end;
+  elsif v_fuera and k.efecto = 'duelo' then
+    msg := case when v_hoy = 'tarde' then 'Hoy ya pasó la hora del reto: quedó en tu mochila. El reto con ' || coalesce(public.pos_emp_name(otra), 'tu compañera')
+                                          || ' empieza el día que lo pongas en su espacio de potenciador'
+                else 'Quedó en tu mochila: el reto con ' || coalesce(public.pos_emp_name(otra), 'tu compañera') || ' empieza cuando lo pongas en su espacio de potenciador' end;
   elsif k.efecto = 'regalo' then
     insert into public.mis_puntos (employee_id, delta, motivo, ref_id) values (otra, 3, 'regalo', cid);
     insert into public.com_avisos (employee_id, icono, texto) values (otra, '🎁', quien || ' te regaló 3 tokens');
@@ -2597,7 +2633,7 @@ begin
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;
   -- (en la mochila no hace efecto: la misión extra de la Libreta, por ejemplo, llega cuando se pone en su espacio)
-  if v_fuera and not v_espera then msg := 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras';
+  if v_fuera and not v_espera and k.efecto not in ('bandera', 'duelo') then msg := 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras';
   elsif v_moc = 'llena' then msg := 'Tu mochila está llena: quedó puesto en su espacio de potenciador';
   end if;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'icono', k.icono, 'mensaje', msg,
@@ -3162,7 +3198,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.com_misiones(bigint, date), public.com_candidatas(bigint, date, int, text),
   public.com_poner_mision(bigint, date, int, int, text, bigint, boolean, bigint), public.com_asignar(bigint, date),
   public.com_efecto(bigint, date, int, boolean), public.com_premiar(bigint, date, int, int, bigint), public.com_hora_feliz(bigint, date),
-  public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_vuelta_ini(bigint, date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),
+  public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_vuelta_ini(bigint, date), public.com_hoy_no(text, date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),
   public.tienda_vitrina_extra(date), public.tienda_entregar(bigint, text, bigint, int, boolean, text, boolean), public.tienda_sorpresa(bigint, text, int),
   public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean),
   public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta(),

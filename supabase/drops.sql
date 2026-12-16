@@ -473,8 +473,9 @@ language sql stable security definer set search_path = public as $$
           from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila')
        + (select count(distinct x.comodin_id)::int from public.com_compras x
           where x.employee_id = p_emp and not x.usado and x.hasta >= public.mis_hoy()
-            -- (Edgar, 14/12) también los de un solo uso: esperan a «Usar» y, activos, hasta que hacen efecto
-            and ((x.fuera and public.com_movible(x.efecto)) or public.com_se_usa(x.efecto))) $$;
+            -- (Edgar, 14/12) también los de un solo uso: esperan a «Usar» y, activos, hasta que hacen efecto; (16/12) y la Foto de
+            -- equipo y el Control de consola guardados
+            and ((x.fuera and public.com_ocupa(x.efecto)) or public.com_se_usa(x.efecto))) $$;
 -- ¿Cabe una carta más? Sí, si ya tiene una igual (va a esa pila) o si le queda un espacio libre
 create or replace function public.drp_cabe(p_emp bigint, p_item text, p_acabado text, p_tercios int, p_rareza text) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -1616,7 +1617,11 @@ begin
                                            when c.efecto = 'bt_ensayo' then (select count(*)::int from public.pos_orders o where o.opened_by = p_emp
                                              and o.kind = 'mesa' and o.status = 'cobrada' and public.pos_dia_turno(o.closed_at) = f) end,
                               'desde', c.desde, 'hasta', c.hasta, 'empieza', c.desde > f,
-                              'dias', c.hasta - greatest(c.desde, f) + 1, 'sin_fin', c.hasta >= public.com_sin_fin(), 'fuera', c.fuera, 'movible', public.com_movible(c.efecto),
+                              'dias', c.hasta - greatest(c.desde, f) + 1, 'sin_fin', c.hasta >= public.com_sin_fin(), 'fuera', c.fuera,
+                              -- (Edgar, 16/12) la Foto de equipo y el Control de consola guardados se ponen (puestos, ya no se sacan) y
+                              -- valen el día que se ponen; el Control dice a quién reta
+                              'movible', public.com_movible(c.efecto) or c.fuera, 'un_dia', c.efecto in ('bandera', 'duelo'),
+                              'con', case when c.efecto = 'duelo' then public.pos_emp_name((c.datos ->> 'rival')::bigint) end,
                               -- (Parte 9, tanda C) los usos del Extintor y de la Máquina de jugo, hasta cuándo no se saca el Gato negro,
                               -- qué copia cada espejo, cuántas cartas se pierden si se saca o se vende el Bolso puesto y cuáles se usan
                               'usos', case when c.efecto in ('bt_extintor', 'bt_jugo') then coalesce((c.datos ->> 'usos')::int, 0) end,
@@ -2103,7 +2108,7 @@ end $$;
 -- otra dimensión se saca aunque la mochila esté llena: lo que no quepa se pierde (drp_recortar).
 create or replace function public.drp_bolso_mover(p_emp bigint, p_pin text, p_compra bigint, p_dentro boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare f date := public.mis_hoy(); c public.com_compras; niv int; perdidas jsonb;
+declare f date := public.mis_hoy(); c public.com_compras; niv int; perdidas jsonb; msg text; rival bigint;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'Los espacios de potenciador son para las meseras y cajeras'; end if;
@@ -2111,11 +2116,34 @@ begin
   perform pg_advisory_xact_lock(hashtext('comodines'), p_emp::int);
   select * into c from public.com_compras where id = p_compra and employee_id = p_emp for update;
   if c.id is null or c.usado or c.hasta < f then raise exception 'Ese potenciador ya se acabó'; end if;
-  if not public.com_movible(c.efecto) then raise exception 'Ese potenciador no se saca de su espacio'; end if;
+  -- (Edgar, 16/12) la Foto de equipo y el Control de consola guardados en la mochila se ponen; puestos, ya no se sacan
+  if not public.com_movible(c.efecto) and not (coalesce(p_dentro, true) and c.fuera and c.efecto in ('bandera', 'duelo')) then
+    raise exception 'Ese potenciador no se saca de su espacio'; end if;
   niv := public.mis_nivel(p_emp, f);
   if coalesce(p_dentro, true) and c.fuera then
     if public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then raise exception 'Tus espacios de potenciador están llenos: saca otro potenciador primero'; end if;
-    update public.com_compras set fuera = false where id = c.id;
+    if c.efecto = 'bandera' then
+      -- vale el día que se pone, con las reglas de cuando se compra para hoy (com_hoy_no): una por día y no si el local ya pasó la meta
+      perform pg_advisory_xact_lock(hashtext('comodines'), 0);
+      if public.com_hoy_no(c.efecto, f) = 'bandera' then raise exception 'Hoy ya hay Foto de equipo: otra compañera la puso. Ponla otro día'; end if;
+      if public.com_hoy_no(c.efecto, f) = 'meta' then raise exception 'El local ya pasó la meta de hoy por 10 %%: ponla otro día'; end if;
+      update public.com_compras set fuera = false, desde = f, hasta = f where id = c.id;
+      msg := 'Foto de equipo puesta: si hoy el local pasa la meta por 10 %, todas ganan +1';
+    elsif c.efecto = 'duelo' then
+      -- el reto empieza al ponerlo (hasta la hora límite del Control de consola) y la retada se entera en ese momento
+      if public.com_hoy_no(c.efecto, f) = 'tarde' then
+        raise exception 'El Control de consola se pone hasta las %: ponlo mañana',
+          (public.com_duelo_hasta() + 11) % 12 + 1 || case when public.com_duelo_hasta() between 12 and 23 then ' p. m.' else ' a. m.' end; end if;
+      rival := (c.datos ->> 'rival')::bigint;
+      update public.com_compras set fuera = false, desde = f, hasta = f, datos = datos || jsonb_build_object('inicio', now()) where id = c.id;
+      if rival is not null then
+        insert into public.com_avisos (employee_id, icono, texto)
+        values (rival, '🎮', coalesce(public.pos_emp_name(p_emp), 'Una compañera') || ' te retó con el Control de consola: ¡desde ahora, que gane la que más venda!');
+      end if;
+      msg := 'Reto con ' || coalesce(public.pos_emp_name(rival), 'tu compañera') || ': si desde ahora vendes más que ella, ganas 4 tokens';
+    else
+      update public.com_compras set fuera = false where id = c.id;
+    end if;
   elsif not coalesce(p_dentro, true) and not c.fuera then
     perform public.drp_fijo(c);
     -- (en la mochila ocupa un espacio, salvo que ya tenga uno igual guardado: Edgar, 13/12)
@@ -2126,7 +2154,7 @@ begin
     if c.efecto = 'bt_bolso_dim' then perdidas := public.drp_recortar(p_emp); end if;
   end if;
   return jsonb_build_object('id', c.id, 'fuera', not coalesce(p_dentro, true), 'ocupados', public.com_ocupados(p_emp, f), 'espacios', public.com_espacios_de(p_emp),
-                            'perdidas', perdidas);
+                            'perdidas', perdidas, 'mensaje', msg);
 end $$;
 
 -- Vender un potenciador de los espacios (Parte 9, Edgar 13/12): vale la mitad de lo que cuesta en la tienda, redondeado hacia
@@ -2142,7 +2170,8 @@ begin
   perform pg_advisory_xact_lock(hashtext('puntos'), p_emp::int);   -- sus puntos se mueven de a uno (tienda, comodines, drops)
   select * into c from public.com_compras where id = p_compra and employee_id = p_emp for update;
   if c.id is null or c.usado or c.hasta < f or not public.com_ocupa(c.efecto) then raise exception 'Ese potenciador ya no está en tus espacios'; end if;
-  if not public.com_movible(c.efecto) then raise exception 'Ese potenciador no se vende'; end if;
+  -- (Edgar, 16/12) guardados en la mochila, la Foto de equipo y el Control de consola también se venden
+  if not public.com_movible(c.efecto) and not c.fuera then raise exception 'Ese potenciador no se vende'; end if;
   if not c.fuera then perform public.drp_libre(p_emp); perform public.drp_fijo(c); end if;
   select * into k from public.com_catalogo where id = c.comodin_id;
   pts := ceil(coalesce(k.puntos, 0) / 2.0)::int;

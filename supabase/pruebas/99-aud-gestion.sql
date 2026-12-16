@@ -136,9 +136,11 @@ select public.svc_month_save('2025-06-01', jsonb_build_object('service_manual', 
 select public.svc_month_close('2025-06-01') \g /dev/null
 select prueba.ok((select (from_bonus, to_payroll) = (10.00, 0.00) from public.svc_lines where month = '2025-06-01' and employee_id = :zoe) and public.pos_tab_balance(:zoe) = 4,
   'G3: al liquidar, a quien ya no tiene quincena se le descuenta del bono y el resto (Ref 4) queda en su cuenta');
--- Una falta no se vuelve deuda
-insert into public.payroll_adjustments (employee_id, period, kind, days, amount_ref, reason) values (:kai, '2026-12-16', 'falta', 16, 999, 'Mal escrita');
-select (select f from jsonb_array_elements(public.gestion_nomina('2026-12-16') -> 'filas') f where (f ->> 'employee_id')::bigint = :kai) as f \gset
+-- Una falta no se vuelve deuda (en una quincena sin nada más de Kai: un mes después de la que recibió lo pasado «A la
+-- quincena». Antes era la del 16/12, que desde ese día es la primera sin pagar y tiene esos Ref 30)
+select (:'qk'::date + interval '1 month')::date as qf \gset
+insert into public.payroll_adjustments (employee_id, period, kind, days, amount_ref, reason) values (:kai, :'qf', 'falta', 16, 999, 'Mal escrita');
+select (select f from jsonb_array_elements(public.gestion_nomina(:'qf') -> 'filas') f where (f ->> 'employee_id')::bigint = :kai) as f \gset
 select prueba.ok((:'f'::jsonb ->> 'cobra')::numeric = 0 and (:'f'::jsonb ->> 'no_alcanza')::numeric = 0, 'las faltas bajan lo que cobra hasta 0, pero no son deuda');
 rollback;
 

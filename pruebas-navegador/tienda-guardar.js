@@ -7,6 +7,8 @@
 //  g3 con la mochila llena se pone solo en un espacio de potenciador libre (también con mesas abiertas)
 //  g4 con la mochila y los espacios llenos no se compra («Sin lugar»)
 //  g5 el que ya tiene en la mochila dice «En tu mochila»; el Regalo pregunta lo de siempre
+//  g6 la Foto de equipo con los espacios llenos (Edgar, 16/12: «si no hay espacio en el lugar de los potenciadores, pasa al
+//     inventario»): se compra y queda en la mochila; desde ahí se pone (con el aviso verde de qué pasa hoy) y, puesta, ya no se saca
 //  y sin errores de JavaScript.
 // Uso: node pruebas-navegador/tienda-guardar.js   (CAPTURA=carpeta guarda las capturas, al doble de resolución)
 "use strict";
@@ -46,7 +48,7 @@ const EXTRA_TG = `(function () { var R = window.__R, D = window.__DRP, M = windo
   P.ocupados = function () { return P.todos().filter(function (x) { return !x.fuera; }).length; };
   function bloqueos() { var lleno = P.ocupados() >= P.espacios;
     P.cat.forEach(function (k) { k.bloqueo = P.compras.some(function (c) { return c.comodin === k.id; }) ? 'activo'
-      : k.movible ? (lleno && P.llena ? 'activos' : null) : k.efecto === 'bandera' && lleno ? 'activos' : null; }); }
+      : k.movible || k.efecto === 'bandera' ? (lleno && P.llena ? 'activos' : null) : null; }); }
   var me = R.mis_estado;
   R.mis_estado = function (a) { var e = me(a); bloqueos();
     e.comodines = Object.assign({}, e.comodines, { catalogo: P.cat, espacios: P.espacios, ocupados: P.ocupados(), activos: JSON.parse(JSON.stringify(P.todos())) });
@@ -62,13 +64,25 @@ const EXTRA_TG = `(function () { var R = window.__R, D = window.__DRP, M = windo
     if (k.movible) {
       if (P.llena && lleno) throw { message: 'Tu mochila y tus espacios de potenciador están llenos: haz lugar para comprarlo' };
       fuera = !P.llena; }
+    // (16/12) la Foto de equipo se pone sola si hay un espacio libre; si no, espera en la mochila
+    if (k.efecto === 'bandera') fuera = lleno;
     if (M.puntos[1] < k.puntos) throw { message: 'Te faltan tokens' };
     M.puntos[1] -= k.puntos; M.compras.push({ id: k.id, datos: a.p_datos });
     P.compras.push({ id: ++P.seq, comodin: k.id, nombre: k.nombre, icono: k.icono, texto: k.texto, efecto: k.efecto, rareza: k.rareza, venta: Math.ceil(k.puntos / 2),
-                     dias: 27778, sin_fin: true, empieza: false, ocupa: true, fuera: fuera, movible: k.movible });
+                     dias: 27778, sin_fin: true, empieza: false, ocupa: true, fuera: fuera, movible: k.movible || fuera, un_dia: k.efecto === 'bandera' });
     return { id: P.seq, comodin: k.id, nombre: k.nombre, puntos: M.puntos[1], guardado: fuera,
-             mensaje: fuera ? 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras'
+             mensaje: fuera && k.efecto === 'bandera' ? 'Quedó en tu mochila: el día que la pongas en su espacio de potenciador, si el local pasa la meta por 10 %, todas ganan +1'
+               : fuera ? 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras'
                : k.movible && P.llena ? 'Tu mochila está llena: quedó puesto en su espacio de potenciador' : 'No vence: funciona mientras ocupe su espacio de potenciador' }; };
+  // Poner y sacar lo de esta prueba, como la base (drp_bolso_mover): la Foto de equipo puesta vale hoy y ya no se saca
+  var mv = R.drp_bolso_mover;
+  R.drp_bolso_mover = function (a) { var o = P.todos().find(function (x) { return x.id === a.p_compra; });
+    if (!o) return mv(a);
+    if (a.p_dentro && o.fuera && P.ocupados() >= P.espacios) throw { message: 'Tus espacios de potenciador están llenos: saca otro potenciador primero' };
+    if (!a.p_dentro && !o.fuera && !o.movible) throw { message: 'Ese potenciador no se saca de su espacio' };
+    o.fuera = !a.p_dentro; if (o.un_dia && !o.fuera) o.movible = false;
+    return { id: o.id, fuera: o.fuera, ocupados: P.ocupados(), espacios: P.espacios,
+             mensaje: o.un_dia && !o.fuera ? 'Foto de equipo puesta: si hoy el local pasa la meta por 10 %, todas ganan +1' : null }; };
 })();`;
 const PORT = 8974, URL = "http://localhost:" + PORT;
 
@@ -155,8 +169,8 @@ const PORT = 8974, URL = "http://localhost:" + PORT;
       icono: '🍡', efecto: 'bt_mochi', nivel: 0, puntos: 16, dias: 3, rareza: 'raro', elige: null, movible: true }); }); await alDia();
     await elegir("Señorita mochi");
     const g4 = { bloq: await bloq("Señorita mochi"), lcd: await p.textContent("#vmMsg"), boton: !(await p.isDisabled("#vmComprar")), foto: await bloq("Foto de equipo") };
-    ok(g4.bloq === "Sin lugar" && /TU MOCHILA Y TUS ESPACIOS ESTÁN LLENOS · HAZ LUGAR PARA COMPRARLO/.test(g4.lcd) && !g4.boton && g4.foto === "Sin espacio",
-      "g4: con la mochila y los espacios llenos no se compra: «Sin lugar» y la pantalla dice que haga lugar (" + JSON.stringify(g4) + ")");
+    ok(g4.bloq === "Sin lugar" && /TU MOCHILA Y TUS ESPACIOS ESTÁN LLENOS · HAZ LUGAR PARA COMPRARLO/.test(g4.lcd) && !g4.boton && g4.foto === "Sin lugar",
+      "g4: con la mochila y los espacios llenos no se compra (tampoco la Foto de equipo): «Sin lugar» y la pantalla dice que haga lugar (" + JSON.stringify(g4) + ")");
     await foto("tg-3-sin-lugar");
     await p.evaluate(() => { window.__TG.compras = window.__TG.compras.filter((c) => c.comodin !== 41); window.__TG.cat.forEach((k) => { if (k.id === 41) k.bloqueo = null; });
       window.__DRP.mesas = 1; window.__MIS.puntos[1] = 60; }); await alDia();
@@ -175,6 +189,44 @@ const PORT = 8974, URL = "http://localhost:" + PORT;
     await elegir("Cupcake para una amiga");
     const c5 = await caja();
     ok(c5.ve && c5.tit === "¿A quién le regalas?" && !c5.boton, "g5: el Regalo pregunta a quién, como siempre (" + JSON.stringify(c5) + ")");
+
+    // ------------------------------------------------------------ g6 La Foto de equipo con los espacios llenos: a la mochila
+    const g6a = { ocup: await p.evaluate(() => window.__TG.ocupados() + "/" + window.__TG.espacios), bloq: await bloq("Foto de equipo") };
+    await elegir("Foto de equipo");
+    const c6 = await caja();
+    await comprar();
+    const m6 = await p.textContent("#vmMsg"), g6 = await globo("Quedó en tu mochila: el día que la pongas en su espacio de potenciador, si el local pasa la meta por 10 %, todas ganan \\+1");
+    ok(g6a.ocup === "2/2" && g6a.bloq === "" && c6.boton && /¡LISTO! FOTO DE EQUIPO · A TU MOCHILA/.test(m6) && g6,
+      "g6: con los espacios llenos, la Foto de equipo se compra y queda en la mochila (" + JSON.stringify(g6a) + " · " + m6 + ")");
+    await seccion("mochila");
+    const fid = await p.evaluate(() => { const c = window.__TG.compras.find((x) => x.comodin === 21); return c ? c.id : 0; });
+    await p.evaluate((id) => { const s = document.querySelector('#perfilBody .drp-ranuras [data-dobj="' + id + '"]'); if (s) s.click(); }, fid); await p.waitForTimeout(350);
+    const det6 = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj");
+      return d ? { tit: (d.querySelector("h3") || {}).textContent || "", nota: [...d.querySelectorAll(".dd-mesas")].map((x) => x.textContent).join(" | "),
+                   bot: [...d.querySelectorAll("button:not(.dd-cerrar)")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | ") } : null; });
+    ok(!!det6 && det6.tit === "Foto de equipo" && det6.nota === "Vale el día que la pongas en su espacio. Puesta, ya no se saca."
+      && det6.bot === "Poner en su espacio | Vender por 1 token",
+      "g6: en la mochila dice que vale el día que se pone, y se pone o se vende (" + JSON.stringify(det6) + ")");
+    await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj"); if (d) d.scrollIntoView({ block: "end" }); }); await p.waitForTimeout(200);
+    await foto("tg-4-foto-mochila");
+    // (con los espacios llenos, la base no la deja poner: aviso rojo)
+    await p.evaluate(() => document.querySelector("#perfilBody .drp-det.obj [data-dbolso]").click()); await p.waitForTimeout(500);
+    const r6 = await p.evaluate(() => { const n = document.getElementById("notice"); return n && n.classList.contains("show") ? n.className + " · " + n.textContent : ""; });
+    await p.evaluate(() => { const n = document.querySelector("#notice [data-nok]"); if (n) n.click(); });
+    // Saca el Gato y la pone: el aviso verde dice qué pasa hoy; puesta, ya no se mueve
+    await p.evaluate(() => drpBolsoMover(901, false, true)); await p.waitForTimeout(600);
+    await p.evaluate((id) => { const s = document.querySelector('#perfilBody .drp-ranuras [data-dobj="' + id + '"]');
+      if (s && s.getAttribute("aria-pressed") !== "true") s.click(); }, fid); await p.waitForTimeout(300);
+    await p.evaluate(() => document.querySelector("#perfilBody .drp-det.obj [data-dbolso]").click()); await p.waitForTimeout(600);
+    const p6 = await p.evaluate((id) => { const n = document.getElementById("notice"), d = document.querySelector("#perfilBody .drp-det.obj");
+      return { aviso: n && n.classList.contains("show") && n.closest("#perfilDlg") ? n.className + " · " + n.querySelector(".nmsg").textContent : "",
+        puesta: !!document.querySelector('#perfilBody .drp-bo [data-dobj="' + id + '"]'),
+        nota: d ? [...d.querySelectorAll(".dd-mesas")].map((x) => x.textContent).join(" | ") : "", bot: d ? d.querySelectorAll("button:not(.dd-cerrar)").length : -1 }; }, fid);
+    ok(/espacios de potenciador están llenos/.test(r6) && /\berr\b/.test(r6), "g6: con los espacios llenos no se pone: aviso rojo (" + r6 + ")");
+    ok(/\bok\b/.test(p6.aviso) && /Foto de equipo puesta: si hoy el local pasa la meta por 10 %, todas ganan \+1$/.test(p6.aviso) && p6.puesta
+      && p6.nota === "Vale solo hoy: puesta, ya no se saca de su espacio." && p6.bot === 0,
+      "g6: puesta, el aviso verde (dentro de Mi perfil) dice qué pasa hoy y ya no tiene botones para sacarla ni venderla (" + JSON.stringify(p6) + ")");
+    await foto("tg-5-foto-puesta");
     ok(err.length === 0, "sin errores de JavaScript" + (err.length ? ": " + err.join(" | ") : ""));
     await ctx.close();
   } finally { await b.close(); srv.close(); }

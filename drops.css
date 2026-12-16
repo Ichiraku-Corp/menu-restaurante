@@ -794,6 +794,8 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-bo .dbo-cuenta.pasa { background:#C0262D; }
 /* El «×» de lo tocado en la mochila (al lado de la grilla deja de estar tocado; en la Fire cierra la franja de abajo) */
 @media (max-width: 760px) { .drp-det:not(.vacio) { position:relative; } }   /* (al lado de la grilla ya es «sticky»: el «×» va en su esquina) */
+/* (16/12) en el teléfono, el texto no pasa por debajo del «×» (tapaba «10 %» en la Foto de equipo) */
+@media (max-width: 760px) { .drp-det:not(.vacio) .dd-txt { padding-right:26px; } }
 .drp-det .dd-cerrar { position:absolute; top:6px; right:6px; z-index:2; display:grid; place-items:center; width:30px; height:30px; padding:0; border-radius:50%;
   border:2px solid var(--ink); background:#fff; color:var(--ink); font:900 17px/1 Poppins, sans-serif; cursor:pointer; }
 @media (max-width: 1180px) and (min-width: 761px) {

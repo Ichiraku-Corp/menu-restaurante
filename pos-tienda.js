@@ -160,7 +160,7 @@ function vmBloqueoLcd(t) {
            nivel: "SE ABRE CON EL NIVEL " + p.n + " (" + p.xp + " DE EXPERIENCIA)", agotado: "AGOTADO ESTA SEMANA · VUELVE EL LUNES",
            semana: "YA COMPRASTE " + (r.semana || 3) + " CARTAS ESTA SEMANA · VUELVE EL LUNES", uno_semana: "ES UNA POR SEMANA · VUELVE EL LUNES",
            activo: vmComGuardado(t) ? "YA LO TIENES EN TU MOCHILA" : "YA LO TIENES PUESTO",
-           activos: t.movible && vmHayDrops() ? "TU MOCHILA Y TUS ESPACIOS ESTÁN LLENOS · HAZ LUGAR PARA COMPRARLO"
+           activos: vmSeGuarda(t) && vmHayDrops() ? "TU MOCHILA Y TUS ESPACIOS ESTÁN LLENOS · HAZ LUGAR PARA COMPRARLO"
              : "TUS ESPACIOS DE POTENCIADOR ESTÁN LLENOS · SACA UNO O ESPERA A QUE SE ACABE UNO" + (vmHayDrops() ? " · O COMPRA UN ESPACIO EN MEJORAS" : ""),
           
            maximo: "TU MOCHILA YA ESTÁ AL MÁXIMO", bolso_max: "TU BOLSO YA TIENE TODOS SUS ESPACIOS",
@@ -174,6 +174,9 @@ function vmBloqueoLcd(t) {
            // (Edgar, 14/12: los de un solo uso esperan en la mochila; sin lugar no se compran)
            mochila: "TU MOCHILA ESTÁ LLENA · HAZ LUGAR PARA COMPRARLO" }[t.bloqueo] || "";
 }
+// Lo que, con los espacios llenos, espera en la mochila: los que se sacan y se ponen y (Edgar, 16/12: «si no hay espacio en el
+// lugar de los potenciadores, pasa al inventario») la Foto de equipo y el Control de consola, que valen el día que se ponen
+function vmSeGuarda(t) { return !!t && (!!t.movible || t.efecto === "bandera" || t.efecto === "duelo"); }
 // Si el potenciador que ya tiene está guardado en la mochila (Edgar, 13/12: lo comprado cae en la mochila)
 function vmComGuardado(t) { return !!t && (vmComInfo().activos || []).some(function (x) { return x.comodin === t.id && x.fuera; }); }
 // Cuántas recetas nuevas le faltan para desbloquear un objeto (Edgar, 9/12): «1 receta nueva», «3 recetas nuevas»
@@ -182,7 +185,7 @@ function vmBloqueoCorto(t) {
   var r = vmComInfo().reglas || {};
   return { recarga: "Recargando", hoy: "Mañana", grande: "1 por semana", nivel: "Nivel " + vmNivelAbre(t).n, agotado: "Agotado",
            semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: vmComGuardado(t) ? "En tu mochila" : "Ya puesto",
-           activos: t.movible && vmHayDrops() ? "Sin lugar" : "Sin espacio", maximo: "Al máximo", bolso_max: "Al máximo",
+           activos: vmSeGuarda(t) && vmHayDrops() ? "Sin lugar" : "Sin espacio", maximo: "Al máximo", bolso_max: "Al máximo",
            maximo_cocina: "Al máximo", cocina_hoy: "Ya subió hoy", receta: (Number(t.falta) || 1) === 1 ? "1 receta" : t.falta + " recetas",
            bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana", dia: "Mañana",
            tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda", mochila: "Sin lugar" }[t.bloqueo] || "";

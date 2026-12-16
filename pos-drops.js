@@ -496,6 +496,16 @@ function drpDiaSig(f) {
   var d = new Date(String(f).slice(0, 10) + "T12:00:00"); d.setDate(d.getDate() + 1);
   return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2);
 }
+// La Foto de equipo y el Control de consola (Edgar, 16/12: «si no hay espacio en el lugar de los potenciadores, pasa al
+// inventario»): guardados, esperan en la mochila y valen el día que se ponen; puestos, valen ese día y no se sacan
+function drpUnDiaNota(o) {
+  var duelo = o.efecto === "duelo";
+  if (!o.fuera) return "Vale solo hoy: " + (duelo ? "puesto" : "puesta") + ", ya no se saca de su espacio.";
+  if (!duelo) return "Vale el día que la pongas en su espacio. Puesta, ya no se saca.";
+  var h = typeof vmDueloHasta === "function" ? vmDueloHasta() : 18;
+  return "El reto con " + (o.con || "tu compañera") + " empieza cuando lo pongas en su espacio" +
+    (h < 24 && typeof vmHora === "function" ? " (se pone hasta las " + vmHora(h) + ")" : "") + ". Puesto, ya no se saca.";
+}
 function drpObjDe(id) { return ((((DRP.est && DRP.est.bolso) || {}).objetos) || []).find(function (x) { return String(x.id) === String(id); }) || null; }
 function drpBolsoHtml() {
   // (lo guardado va en la mochila, con las cartas: Edgar, 13/12)
@@ -587,6 +597,8 @@ function drpDetalleHtml(g) {
         (/^bt_espejo_/.test(o.efecto) && !o.fuera ? '<p class="dd-copia">' + (o.copia ? "Copia: <b>" + esc(o.copia.nombre) + "</b>"
           : "No copia nada: al lado no hay un potenciador de botín o de cocina") + "</p>" : "") +
         (fijo ? '<p class="dd-mesas">No se puede sacar ni vender hasta el ' + drpDiaSig(o.fijo_hasta) + ".</p>" : "") +
+        // (Edgar, 16/12) la Foto de equipo y el Control de consola valen el día que se ponen; puestos, ya no se sacan
+        (o.un_dia ? '<p class="dd-mesas">' + esc(drpUnDiaNota(o)) + "</p>" : "") +
         (o.usable && o.efecto === "bt_libro_magia" && o.fuera ? '<p class="dd-mesas">Ponlo en un espacio de potenciador para usarlo.</p>' : "") +
         // (con mesas propias abiertas lo puesto no se cambia: Edgar 13/12)
         (o.movible && drpMesasAbiertas() > 0 ? '<p class="dd-mesas">Con mesas abiertas no se ponen ni se sacan potenciadores: termina tus mesas para cambiarlo.</p>' : "") +
@@ -1186,6 +1198,8 @@ function drpBolsoMover(id, dentro, ya) {
     drpPerdidas(r);
     DRP.ocupada = false;
     drpRedibuja();
+    // (la Foto de equipo y el Control de consola puestos: qué pasa hoy, en el aviso verde que se ve dentro de Mi perfil)
+    if (r && r.mensaje) notice(r.mensaje, "ok", true);
     drpPide(true);
     shibuEstado().then(function (e) { if (U && U.id === quien) { SHIBU.est = e; shibuChip(); } }).catch(function () {});
   }).catch(function (err) {
@@ -1200,7 +1214,7 @@ function drpMovido(id, r) {
   if (!r || r.fuera == null) return;
   var fuera = !!r.fuera, o = drpObjDe(id), b = DRP.est && DRP.est.bolso;
   DRP.local = (DRP.local || 0) + 1;   // (la firma de la mochila cambia y se vuelve a dibujar ya, sin esperar a drp_estado)
-  if (o) o.fuera = fuera;
+  if (o) { o.fuera = fuera; if (o.un_dia && !fuera) o.movible = false; }   // (la Foto y el Control puestos ya no se sacan)
   if (b) { if (r.ocupados != null) b.ocupados = r.ocupados; if (r.espacios != null) b.espacios = r.espacios; }
   (((SHIBU.est && SHIBU.est.comodines) || {}).activos || []).forEach(function (x) { if (String(x.id) === String(id)) x.fuera = fuera; });
 }
