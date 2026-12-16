@@ -811,9 +811,9 @@ reset role;
 update public.pos_kv set value = jsonb_set(value, '{cocina,cada_dias}', '1') where key = 'drops';
 set role authenticated;
 select public.drp_ampliar(:luz, '8303', 'cocina') s1 \gset
-select prueba.ok(not public.drp_cocina_hoy(:luz, :'hoy'), 'el mismo día puede subir otro nivel (Edgar, 16/12: sin el tope de uno por día)');
 select (public.drp_estado(:luz, '8303') -> 'cocina') ecoc \gset
 reset role;
+select prueba.ok(not public.drp_cocina_hoy(:luz, :'hoy'), 'el mismo día puede subir otro nivel (Edgar, 16/12: sin el tope de uno por día)');
 select prueba.ok((:'s1'::jsonb ->> 'pagado')::int = 25 and (:'s1'::jsonb ->> 'nivel')::int = 1 and (:'s1'::jsonb ->> 'precio')::int = 50
   and (:'ecoc'::jsonb ->> 'quema')::int = 64 and (:'ecoc'::jsonb ->> 'sale')::boolean and not (:'ecoc'::jsonb ->> 'hoy')::boolean
   and (:'ecoc'::jsonb ->> 'nivel')::int = 1 and (:'ecoc'::jsonb ->> 'max')::int = 3,

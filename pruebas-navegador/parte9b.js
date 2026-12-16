@@ -133,12 +133,10 @@ const PORT = 8973, URL = "http://localhost:" + PORT;
     const cb0 = await p.evaluate(() => { const c = document.getElementById("vmCambiar"); return c ? { b: c.querySelector("b").textContent, aria: c.getAttribute("aria-label") } : null; });
     ok(!!cb0 && cb0.b === "Gratis" && cb0.aria === "Cambiar la máquina gratis", "b4: con la Membresía, «Cambiar» dice «Gratis» (" + JSON.stringify(cb0) + ")");
     await foto("p9b-3-cambiar");
-    await p.evaluate(() => document.getElementById("vmCambiar").click()); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(400);
-    const dlg = await p.evaluate(() => ({ txt: document.querySelector("#drpDlg").textContent,
-      si: [...document.querySelectorAll("#drpDlg button")].map((x) => x.textContent.trim()).join(" | ") }));
-    ok(/Gratis con tu Membresía/.test(dlg.txt) && /Cambiar gratis/.test(dlg.si), "b4: pregunta «Cambiar gratis» (" + dlg.si + ")");
-    await p.evaluate(() => { const x = [...document.querySelectorAll("#drpDlg button")].find((b) => /Cambiar gratis/.test(b.textContent)); if (x) x.click(); });
-    await p.waitForTimeout(1500);
+    // (Edgar, 16/12: «Cambiar» cambia al tocarlo, sin preguntar)
+    await p.evaluate(() => document.getElementById("vmCambiar").click()); await p.waitForTimeout(1500);
+    const dlg = await p.evaluate(() => ({ abierto: document.getElementById("drpDlg").open, msg: document.getElementById("vmMsg").textContent }));
+    ok(!dlg.abierto && /MIRA LO NUEVO/.test(dlg.msg), "b4: al tocarlo cambia gratis, sin preguntar (" + JSON.stringify(dlg) + ")");
     const cb1 = await p.evaluate(() => { const c = document.getElementById("vmCambiar"); return c ? { b: c.querySelector("b").textContent, aria: c.getAttribute("aria-label") } : null; });
     ok(!!cb1 && cb1.aria === "Cambiar la máquina por 5 tokens" && /5/.test(cb1.b), "b4: después de usarla, vuelve a costar 5 (" + JSON.stringify(cb1) + ")");
 
