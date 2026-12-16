@@ -309,8 +309,10 @@ ok(await p.evaluate(()=>{const t=document.querySelector('#vmSlots [data-fila="ob
   &&/ESPACIOS DE POTENCIADOR/.test(await p.textContent("#vmRecibo")),
   "la máquina abre en la fila de los potenciadores: sus 3 del día (el de nivel 3 con candado) y sus espacios de potenciador en el recibo");
 await p.waitForFunction(()=>/máximo ×3\.$/.test(document.getElementById("vmGlobo").textContent),null,{timeout:20000}).catch(()=>{});   // la escribe letra por letra
-ok(/Hoy te salieron estos 3 potenciadores; mañana salen otros\. Tienes 3 espacios de potenciador y puedes comprar 3 por semana \(llevas 0\)\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo")),
-  "Shibu explica los potenciadores del día y las reglas de los espacios de potenciador");
+// (Edgar, 16/12: se compran sin límite y el tope escondido de cada día no se dice: el globo ya no habla de «por semana»)
+ok(/Hoy te salieron estos 3 potenciadores; (mañana|con «Cambiar») salen otros\. Tienes 3 espacios de potenciador\. Juntas, una misión vale como máximo ×3\./.test(await p.textContent("#vmGlobo"))
+  && !/por semana|llevas|al día|10/.test(await p.textContent("#vmGlobo")),
+  "Shibu explica los potenciadores del día y las reglas de los espacios de potenciador, sin topes de compra");
 await p.click('#vmSlots .vm-slot[data-i="6"]');await p.waitForTimeout(250);
 ok(/C1 · TAZA DE SHIBU · 3 TOKENS/.test(await p.textContent("#vmMsg"))&&await p.isEnabled("#vmComprar")&&await p.isHidden("#vmElige"),"al elegir la Taza la pantalla dice su precio y el botón se prende");
 ok(/Qué hace: Duplica los tokens de tus misiones de hoy/.test(await p.textContent("#vmInfo"))&&!/No vence|Espacios de potenciador:|como máximo/.test(await p.textContent("#vmInfo"))

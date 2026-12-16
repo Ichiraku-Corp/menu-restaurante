@@ -1745,8 +1745,10 @@ language plpgsql stable security definer set search_path = public as $$
 declare memo boolean := coalesce(current_setting('ichiraku.mis_cache', true), '') = '1'; v jsonb;
 begin
   if memo and coalesce(current_setting('ichiraku.com_reg', true), '') <> '' then return current_setting('ichiraku.com_reg')::jsonb; end if;
+  -- (Edgar, 16/12: «sin límite, de ningún tipo de compra… 10 diario, pero sin decirlo en ningún momento») «dia»: el tope
+  -- escondido de potenciadores comprados por día; «semana» y «uno_semana» ya no se usan (quedan para los ajustes guardados)
   v := '{"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3, "duelo_hasta": 18,
-         "desbloqueo": true, "desbloquea_primera": 1, "desbloquea_cada": 1}'::jsonb
+         "desbloqueo": true, "desbloquea_primera": 1, "desbloquea_cada": 1, "dia": 10}'::jsonb
        || coalesce(public.mis_ajustes() -> 'comodines', '{}'::jsonb);
   if memo then perform set_config('ichiraku.com_reg', v::text, true); end if;
   return v;
@@ -2147,24 +2149,33 @@ begin
   return case when public.drp_pilas(p_emp) < public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) then 'libre' else 'llena' end;
 end $$;
 
+-- Desde cuándo corre la vuelta de la máquina que ve la maid (Edgar, 16/12): lo que compró queda «Comprado» hasta que
+-- «Cambia» la máquina; sin cambios (o sin drops), desde que empezó el día. (drops.sql se instala después: plpgsql)
+create or replace function public.com_vuelta_ini(p_emp bigint, p_fecha date) returns timestamptz
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if to_regclass('public.drp_cambios') is null then return '-infinity'; end if;
+  return coalesce((select max(c.at) from public.drp_cambios c where c.employee_id = p_emp and c.fecha = p_fecha), '-infinity');
+end $$;
+
 -- Por qué un comodín no se puede comprar ahora (sin contar los puntos): null si se puede
+-- (Edgar, 16/12: «sin límite, de ningún tipo de compra… 10 diario, pero sin decirlo en ningún momento»): ya no hay 3 por
+-- semana ni «uno por semana»; cada objeto de la máquina se compra una vez por vuelta («Cambiar» saca otros) y, escondido,
+-- hasta 10 al día («dia» en las reglas; la tablet solo dice «vuelve mañana»)
 create or replace function public.com_bloqueo(p_emp bigint, p_fecha date, p_comodin int, p_nivel int) returns text
 language sql stable security definer set search_path = public as $$
   with r as (select public.com_reglas() j),
-  sem as (select c.* from public.com_compras c where c.employee_id = p_emp and not (c.datos ?| array['pack', 'top_maid', 'ficha'])
-            and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)
+  hoy as (select c.* from public.com_compras c where c.employee_id = p_emp and not (c.datos ?| array['pack', 'top_maid', 'ficha'])
+            and public.pos_dia_turno(c.at) = p_fecha)
   select case
     when k.nivel is null or not public.com_listo(k.efecto) then 'no'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0 and not (k.id = any (public.com_sorteo(p_emp, p_fecha, p_nivel))) then 'sorteo'
     when coalesce((select (j ->> 'vitrina')::int from r), 3) > 0
-         and exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not (c.datos ?| array['pack', 'top_maid', 'ficha'])
-                       and public.pos_dia_turno(c.at) = p_fecha) then 'comprado'
+         and exists (select 1 from hoy where hoy.comodin_id = k.id and hoy.at >= public.com_vuelta_ini(p_emp, p_fecha)) then 'comprado'
     -- Con los drops: se compra si está desbloqueado (cocinando); sin drops, el candado de nivel de estrellas de antes
     when public.com_desbloqueo_activo() and not public.com_libre(p_emp, k.id) then 'receta'
     when not public.com_desbloqueo_activo() and coalesce(p_nivel, 0) < k.nivel then 'nivel'
-    when (select count(*) from sem) >= coalesce((select (j ->> 'semana')::int from r), 3) then 'semana'
-    when exists (select 1 from jsonb_array_elements_text(coalesce((select j -> 'uno_semana' from r), '[]'::jsonb)) u where u::int = k.id)
-         and exists (select 1 from sem where sem.comodin_id = k.id) then 'uno_semana'
+    when (select count(*) from hoy) >= greatest(coalesce((select (j ->> 'dia')::int from r), 10), 1) then 'dia'
     -- (14/12) de los de un solo uso, uno igual a la vez en la mochila: también los que se usaban al comprarlos
     when exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and not c.usado and c.hasta >= p_fecha
                    and (not public.com_instantaneo(k.efecto) or (c.fuera and public.com_se_usa(k.efecto)))) then 'activo'
@@ -2493,14 +2504,15 @@ begin
   b := public.com_bloqueo(p_emp, f, k.id, niv);
   if b = 'no' then raise exception 'Ese potenciador no está en la máquina'; end if;
   if b = 'sorteo' then raise exception 'Ese potenciador no te salió hoy en la máquina'; end if;
-  if b = 'comprado' then raise exception 'Ya la compraste hoy: mañana salen otras'; end if;
+  if b = 'comprado' then
+    raise exception '%', case when public.com_mochila(p_emp) is null then 'Ya la compraste hoy: mañana salen otras'
+                              else 'Ya la compraste: con «Cambiar» salen otras' end; end if;
   if b = 'nivel' then raise exception 'Este potenciador se abre con el nivel % (% de experiencia)', k.nivel, (est -> 'niveles') ->> (k.nivel - 1); end if;
   if b = 'receta' then
     nv := coalesce(public.com_falta(p_emp, k.id), 1);
     raise exception 'Este potenciador todavía no está desbloqueado: se desbloquea cocinando % del libro',
       case when nv = 1 then '1 receta nueva' else nv || ' recetas nuevas' end; end if;
-  if b = 'semana' then raise exception 'Ya compraste % potenciadores esta semana: vuelve el lunes', public.com_reglas() ->> 'semana'; end if;
-  if b = 'uno_semana' then raise exception 'Este potenciador es uno por semana: vuelve el lunes'; end if;
+  if b = 'dia' then raise exception 'Por hoy ya no hay más potenciadores: vuelve mañana'; end if;
   if b = 'activo' then
     if exists (select 1 from public.com_compras c where c.employee_id = p_emp and c.comodin_id = k.id and c.fuera and not c.usado and public.com_se_usa(c.efecto)) then
       raise exception 'Ya lo tienes en tu mochila: úsalo primero'; end if;
@@ -3155,7 +3167,7 @@ revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), publi
   public.com_misiones(bigint, date), public.com_candidatas(bigint, date, int, text),
   public.com_poner_mision(bigint, date, int, int, text, bigint, boolean, bigint), public.com_asignar(bigint, date),
   public.com_efecto(bigint, date, int, boolean), public.com_premiar(bigint, date, int, int, bigint), public.com_hora_feliz(bigint, date),
-  public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),
+  public.com_bandera(bigint, date), public.com_resolver_duelos(date), public.com_vuelta_ini(bigint, date), public.com_bloqueo(bigint, date, int, int), public.com_estado(bigint, date, int),
   public.tienda_vitrina_extra(date), public.tienda_entregar(bigint, text, bigint, int, boolean, text, boolean), public.tienda_sorpresa(bigint, text, int),
   public.jgo_casillas(bigint), public.jgo_dorada(bigint, boolean),
   public.mis_tipo_opinion(text), public.mis_cobradas(bigint, date), public.tienda_rota_orden(date), public.com_duelo_hasta(),

@@ -80,14 +80,15 @@ select prueba.ok((:'tp'::jsonb ->> 'puntos')::int = 20 and (:'tp'::jsonb ->> 'pu
 
 -- ---------------------------------------------------------------- t4) El potenciador regalado no cuenta como compra
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
-update public.pos_kv set value = value || '{"comodines": {"desbloqueo": false, "vitrina": 0, "semana": 1}}'::jsonb where key = 'misiones';
+-- (desde el 16/12 no hay tope por semana: el que queda es el escondido de cada día, «dia»)
+update public.pos_kv set value = value || '{"comodines": {"desbloqueo": false, "vitrina": 0, "dia": 1}}'::jsonb where key = 'misiones';
 select (select k.id from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto) order by k.nivel, k.id limit 1) kx \gset
 select public.com_bloqueo(:mei, :'hoy', :kx, 9) b1 \gset
 insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, fuera, datos)
 select :mei, k.id, k.efecto, 5, :'hoy', :'hoy'::date + 6, true, '{}'::jsonb from public.com_catalogo k where k.id = :kx;
 select public.com_bloqueo(:mei, :'hoy', :kx, 9) b2 \gset
-select prueba.ok(:'b1' is distinct from 'semana' and :'b2' = 'semana',
-  't4: con 1 compra por semana, el regalo del Top maid no la gasta (después de comprar uno: «' || :'b2' || '»)');
+select prueba.ok(:'b1' is distinct from 'dia' and :'b2' = 'dia',
+  't4: con el tope del día en 1, el regalo del Top maid no lo gasta (después de comprar uno: «' || :'b2' || '»)');
 
 -- ---------------------------------------------------------------- t5) El pack, por rareza
 create temp table packs as select public.drp_pack_azar() p from generate_series(1, 4000);

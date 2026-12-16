@@ -197,7 +197,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
       if (c.precio == null) throw { message: 'Tu Sartén de chef ya está al máximo' };
       if (c.hoy) throw { message: 'Hoy ya subiste tu Sartén de chef: el próximo nivel, la próxima vez que salga' };
       if (M.puntos[e.id] < c.precio) throw { message: 'Te faltan ' + (c.precio - M.puntos[e.id]) + ' tokens' };
-      var pago = c.precio; M.puntos[e.id] -= pago; c.nivel++; c.quema = Math.max(c.piso, c.quema - c.mejora); c.precio = c.nivel < 3 ? [25, 50, 75][c.nivel] : null; c.hoy = true;
+      var pago = c.precio; M.puntos[e.id] -= pago; c.nivel++; c.quema = Math.max(c.piso, c.quema - c.mejora); c.precio = c.nivel < 3 ? [25, 50, 75][c.nivel] : null;   // (Edgar, 16/12: sin el tope de un nivel por día)
       return { tipo: 'cocina', pagado: pago, puntos: M.puntos[e.id], precio: c.precio, nivel: c.nivel, quema: c.quema }; }
     var precio = a.p_tipo === 'mochila' ? precioMochila() : precioBolso();
     if (precio == null) throw { message: a.p_tipo === 'mochila' ? 'Tu mochila ya está al máximo' : 'Ya tienes todos los espacios de potenciador' };
@@ -700,21 +700,16 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   ok(!!cb0 && /Cambiar/.test(cb0.txt) && /5/.test(cb0.txt) && cb0.aria === "Cambiar la máquina por 5 tokens" && cb0.letrero,
     "d5b: en el letrero de la máquina está «Cambiar» con su precio, 5 tokens (" + JSON.stringify(cb0) + ")");
   const ing0 = await ingDe(), pts0 = await p.evaluate(() => SHIBU.est.puntos);
-  await p.evaluate(() => document.getElementById("vmCambiar").click()); await p.waitForSelector("#drpDlg[open]"); await p.waitForTimeout(300);
-  const dc = await p.evaluate(() => ({ t: document.querySelector("#drpDlg h2").textContent, sub: (document.querySelector("#drpDlg .dd-sub") || {}).textContent || "",
-    bot: [...document.querySelectorAll("#drpDlg button")].map((x) => x.textContent).join(","), llamadas: window.__DRP.cambios.length }));
-  ok(dc.t === "¿Cambiar la máquina?" && /otros potenciadores, ingredientes y packs de hoy, solo para ti/.test(dc.sub) && /La comida y las mejoras no cambian/.test(dc.sub)
-    && /Cambiar por 5 tokens/.test(dc.bot) && /\bNo\b/.test(dc.bot) && dc.llamadas === 0,
-    "d5b: antes pide confirmación, sin cobrar todavía: qué cambia (potenciadores, ingredientes y packs, solo para ella) y qué no (" + dc.sub + ")");
-  await foto(p, "06e-cambiar");
-  await p.evaluate(() => document.querySelector('#drpDlg [data-dacc="vmcambiar"]').click());
+  // Edgar, 16/12: «no hace falta preguntar al presionar cambiar… solo se hace automáticamente al darle al botón»
+  await p.evaluate(() => document.getElementById("vmCambiar").click());
   await p.waitForFunction(() => /Lo nuevo es solo para ti, hasta mañana\./.test(document.getElementById("vmGlobo").textContent), null, { timeout: 15000 }).catch(() => {});
   const dc2 = await p.evaluate(() => ({ llamadas: window.__DRP.cambios.length, pts: SHIBU.est.puntos, dlg: document.getElementById("drpDlg").open,
     globo: document.getElementById("vmGlobo").textContent, msg: document.getElementById("vmMsg").textContent }));
   const ing1 = await ingDe();
   ok(dc2.llamadas === 1 && dc2.pts === pts0 - 5 && !dc2.dlg && ing1 !== ing0 && /^fideos,naruto,/.test(ing1) && /MIRA LO NUEVO/.test(dc2.msg)
     && /¡Cambié la máquina! Lo nuevo es solo para ti, hasta mañana\./.test(dc2.globo),
-    "d5b: al confirmar llama una vez a drp_cambiar_maquina, cobra 5 tokens y la máquina muestra lo nuevo; Shibu dice que es solo para ella, hasta mañana (" + ing0 + " → " + ing1 + ")");
+    "d5b: al tocar «Cambiar» no pregunta (Edgar, 16/12): llama una vez a drp_cambiar_maquina, cobra 5 tokens y la máquina muestra lo nuevo; Shibu dice que es solo para ella, hasta mañana (" + ing0 + " → " + ing1 + ")");
+  await foto(p, "06e-cambiar");
   // El precio lo manda la base: si cambia, el botón también
   await p.evaluate(() => { window.__DRP.cambioPrecio = 7; return drpPide(true).then(() => vmSaldo()); }); await p.waitForTimeout(200);
   ok(await p.evaluate(() => document.getElementById("vmCambiar").getAttribute("aria-label") === "Cambiar la máquina por 7 tokens" && /7/.test(document.querySelector("#vmCambiar b").textContent)),
@@ -739,8 +734,8 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
   await p.waitForTimeout(2600);
   const sa = await p.evaluate(() => ({ ampliar: window.__DRP.ampliar.join(","), msg: document.getElementById("vmMsg").textContent,
     e3: ([...document.querySelectorAll("#vmSlots .vm-slot.mejora")][2] || {}).textContent || "" }));
-  ok(/cocina/.test(sa.ampliar) && /SARTÉN DE CHEF SUBIÓ AL NIVEL 1: AHORA SE TE QUEMA UN 10 % MENOS/.test(sa.msg) && /Ya subió hoy/.test(sa.e3),
-    "mantener el botón sube la Sartén al nivel 1 (ahora se quema un 10 % menos) y hoy ya no se sube otra vez (" + sa.msg + " · " + sa.e3.replace(/\s+/g, " ").trim() + ")");
+  ok(/cocina/.test(sa.ampliar) && /SARTÉN DE CHEF SUBIÓ AL NIVEL 1: AHORA SE TE QUEMA UN 10 % MENOS/.test(sa.msg) && !/Ya subió hoy/.test(sa.e3) && /50/.test(sa.e3),
+    "mantener el botón sube la Sartén al nivel 1 (ahora se quema un 10 % menos) y hoy se puede seguir subiendo: el próximo, 50 (Edgar, 16/12: sin límite; " + sa.msg + " · " + sa.e3.replace(/\s+/g, " ").trim() + ")");
   // La bandeja: «Vender cartas ↓» baja hasta ella; tocar una carta saca su pestaña «Vender» entera (no la corta la fila)
   await p.evaluate(() => document.getElementById("vmIrVender").click()); await p.waitForTimeout(700);
   await p.evaluate(() => document.querySelectorAll("#drpBandeja .drp-carta")[1].click()); await p.waitForTimeout(400);

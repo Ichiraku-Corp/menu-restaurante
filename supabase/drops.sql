@@ -535,10 +535,11 @@ language sql stable security definer set search_path = public as $$
                (select count(*)::int from public.com_efectivas(p_emp, p_fecha) c where c.efecto = 'drp_olfato') as olfatos,
                (select count(*)::int from public.com_efectivas(p_emp, p_fecha) c where c.efecto = 'bt_gato_negro') as negros
         from (select public.drp_cocina_aj() as a) y) z $$;
--- ¿Ya subió su Sartén hoy? (un nivel por día que sale)
+-- ¿Ya subió su Sartén hoy? Antes, un nivel por día que sale; desde el 16/12 (Edgar: «sin límite, de ningún tipo de
+-- compra») el día que sale sube los niveles que quiera (hasta el máximo): siempre «no». Queda para quien la llama.
 create or replace function public.drp_cocina_hoy(p_emp bigint, p_fecha date) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.mis_ampliaciones m where m.employee_id = p_emp and m.tipo = 'cocina' and public.pos_dia_turno(m.at) = p_fecha) $$;
+  select false $$;
 
 -- Lo que cuesta la próxima ampliación (null si ya está al máximo): la «Mochila más grande» (15, 30 y 50 tokens), los
 -- espacios del bolso (20 y 40) y la «Sartén de chef» (25, 50 y 75). Edgar (9/12) las quiso caras, metas de largo plazo;
@@ -2057,7 +2058,7 @@ end $$;
 
 -- Ampliar para siempre en la expendedora (Edgar, 9/12): la «Mochila más grande» (+4 espacios, hasta 3 veces), un espacio
 -- más en el bolso (empieza con 1, hasta 3) o un nivel de la «Sartén de chef» (−10 % de quemar, hasta 3; solo el día que
--- sale en la máquina, 1 de cada 3, y un nivel por día). Cada vez cuesta más.
+-- sale en la máquina, 1 de cada 3; desde el 16/12, sin el tope de un nivel por día). Cada vez cuesta más.
 create or replace function public.drp_ampliar(p_emp bigint, p_pin text, p_tipo text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare precio int; aid bigint; f date := public.mis_hoy();

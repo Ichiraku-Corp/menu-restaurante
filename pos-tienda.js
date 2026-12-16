@@ -143,7 +143,7 @@ function vmItems() {
 function vmPrecio(t) { return !vmPorPuntos(t) && t.precio != null ? t.precio : t.puntos; }
 function vmPuntos() { return (SHIBU.est && SHIBU.est.puntos) || 0; }
 // Economía (Edgar, 25/11): el nivel 4 regala un premio; cada premio dice por qué no se puede pedir ahora
-// (la base lo decide: tope del mes, 2 al día, 1 grande por semana, nivel de la ventana premium o unidades de la semana)
+// (la base lo decide: el nivel de la ventana premium y, escondido desde el 16/12, el tope de cada día; Edgar: sin límites)
 function vmRegalo() { return !!(SHIBU.est && SHIBU.est.regalo); }
 // En qué nivel se abre (y con cuánta experiencia, Parte 8): el comodín dice el suyo; la premium y la ventana extra, el de su mejora
 function vmNivelAbre(t) {
@@ -167,7 +167,9 @@ function vmBloqueoLcd(t) {
            maximo_cocina: "TU SARTÉN DE CHEF YA ESTÁ AL MÁXIMO", cocina_hoy: "HOY YA SUBISTE TU SARTÉN · EL PRÓXIMO NIVEL, CUANDO VUELVA A SALIR",
            receta: "SE DESBLOQUEA COCINANDO " + vmFaltaTxt(t).toUpperCase() + " DEL LIBRO",
            bandera: "HOY YA HAY FOTO DE EQUIPO", insignias: "YA TIENES LAS 3 INSIGNIAS", sin_misiones: "NO TE QUEDAN MISIONES POR CAMBIAR HOY",
-           comprado: "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
+           comprado: vmHayDrops() ? "COMPRADO · «CAMBIAR» TRAE OTROS" : "YA LA COMPRASTE HOY · MAÑANA SALEN OTRAS", sorteo: "NO TE SALIÓ HOY",
+           // (Edgar, 16/12: el tope de cada día no se dice en ningún momento; corto, para que quepa en la pantalla)
+           dia: "HOY NO HAY MÁS · VUELVE MAÑANA",
            tarde: "SE COMPRA HASTA LAS " + vmHora(vmDueloHasta()).toUpperCase() + " · VUELVE MAÑANA", meta: "EL LOCAL YA PASÓ LA META DE HOY POR 10 % · VUELVE MAÑANA",
            // (Edgar, 14/12: los de un solo uso esperan en la mochila; sin lugar no se compran)
            mochila: "TU MOCHILA ESTÁ LLENA · HAZ LUGAR PARA COMPRARLO" }[t.bloqueo] || "";
@@ -182,7 +184,7 @@ function vmBloqueoCorto(t) {
            semana: (r.semana || 3) + " por semana", uno_semana: "1 por semana", activo: vmComGuardado(t) ? "En tu mochila" : "Ya puesto",
            activos: t.movible && vmHayDrops() ? "Sin lugar" : "Sin espacio", maximo: "Al máximo", bolso_max: "Al máximo",
            maximo_cocina: "Al máximo", cocina_hoy: "Ya subió hoy", receta: (Number(t.falta) || 1) === 1 ? "1 receta" : t.falta + " recetas",
-           bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana",
+           bandera: "Ya hay hoy", insignias: "Completas", sin_misiones: "Sin misiones", comprado: "Comprado", sorteo: "Mañana", dia: "Mañana",
            tarde: "Hasta las " + vmHora(vmDueloHasta()), meta: "Meta lograda", mochila: "Sin lugar" }[t.bloqueo] || "";
 }
 // (las recetas del libro van en la firma: cuando llegan, la fila de comida cambia la foto por el dibujo del plato)
@@ -212,12 +214,13 @@ function vmMensajeInicial() {
   }
   vmMensaje("ELIGE ALGO DE LA MÁQUINA"); vmGlobo("");
 }
-// Los objetos del día: cuántos caben en el bolso, cuántos se compran por semana y el tope de los que multiplican (E10)
+// Los objetos del día: cuántos caben en el bolso y el tope de los que multiplican (E10). Edgar, 16/12: se compran sin
+// límite (el tope escondido de cada día no se dice en ningún momento)
 function vmGloboObjetos() {
-  var c = vmComInfo(), r = c.reglas || {};
+  var c = vmComInfo();
   if (!c.catalogo || !c.catalogo.length) return;
-  vmGlobo("Hoy te salieron estos " + c.catalogo.length + " potenciadores; mañana salen otros. Tienes " + shibuS(c.espacios || 3, "espacio de potenciador", "espacios de potenciador") +
-    " y puedes comprar " + (r.semana || 3) + " por semana (llevas " + (c.semana || 0) + "). " + VM_TOPE);
+  vmGlobo("Hoy te salieron estos " + c.catalogo.length + " potenciadores; " + (vmHayDrops() ? "con «Cambiar» salen otros. " : "mañana salen otros. ") +
+    "Tienes " + shibuS(c.espacios || 3, "espacio de potenciador", "espacios de potenciador") + ". " + VM_TOPE);
 }
 // Abrir la tienda es abrir Mi perfil en la expendedora
 function abrirTienda() { if (typeof shibuPerfil === "function") shibuPerfil("tienda"); }
@@ -471,15 +474,12 @@ function vmCambiarHtml() {
   return vmHayDrops() ? '<button type="button" class="vm-cambiar' + (vmCambioGratis() ? " gratis" : "") + '" id="vmCambiar" aria-label="' + vmCambioEtiqueta() + '">' +
     '<span class="vc-ico" aria-hidden="true">↻</span><span class="vc-txt">Cambiar</span><b>' + vmCambioB() + "</b></button>" : "";
 }
+// Edgar, 16/12: «no hace falta preguntar al presionar cambiar… solo se hace automáticamente al darle al botón»
 function vmCambiarPide() {
   if (VM.ocupada || !U) return;
-  var n = vmCambioPrecio(), gratis = vmCambioGratis();
-  if (!gratis && vmPuntos() < n) { vmGlobo("Cambiar la máquina cuesta " + tokTxt(n) + ": te faltan tokens."); return; }
-  if (typeof drpDlg !== "function") return;
-  drpDlg("¿Cambiar la máquina?", (gratis ? "Gratis con tu Membresía:" : "Por " + tokTxt(n)) +
-    " salen otros potenciadores, ingredientes y packs de hoy, solo para ti. La comida y las mejoras no cambian.",
-    '<div class="vm-cambio-ej" aria-hidden="true"><span>B</span><span>C</span><span>D</span><i>↻</i></div>',
-    [{ txt: gratis ? "Cambiar gratis" : "Cambiar por " + tokTxt(n), si: true, accion: "vmcambiar" }, { txt: "No" }]);
+  var n = vmCambioPrecio();
+  if (!vmCambioGratis() && vmPuntos() < n) { vmGlobo("Cambiar la máquina cuesta " + tokTxt(n) + ": te faltan tokens."); return; }
+  vmCambiar();
 }
 function vmCambiar() {
   if (VM.ocupada || !U) return;

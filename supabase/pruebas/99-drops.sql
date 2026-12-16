@@ -811,11 +811,11 @@ reset role;
 update public.pos_kv set value = jsonb_set(value, '{cocina,cada_dias}', '1') where key = 'drops';
 set role authenticated;
 select public.drp_ampliar(:luz, '8303', 'cocina') s1 \gset
-select prueba.falla(format('select public.drp_ampliar(%s, %L, %L)', :luz, '8303', 'cocina'), 'hoy ya subiste', 'un nivel por día que sale');
+select prueba.ok(not public.drp_cocina_hoy(:luz, :'hoy'), 'el mismo día puede subir otro nivel (Edgar, 16/12: sin el tope de uno por día)');
 select (public.drp_estado(:luz, '8303') -> 'cocina') ecoc \gset
 reset role;
 select prueba.ok((:'s1'::jsonb ->> 'pagado')::int = 25 and (:'s1'::jsonb ->> 'nivel')::int = 1 and (:'s1'::jsonb ->> 'precio')::int = 50
-  and (:'ecoc'::jsonb ->> 'quema')::int = 64 and (:'ecoc'::jsonb ->> 'sale')::boolean and (:'ecoc'::jsonb ->> 'hoy')::boolean
+  and (:'ecoc'::jsonb ->> 'quema')::int = 64 and (:'ecoc'::jsonb ->> 'sale')::boolean and not (:'ecoc'::jsonb ->> 'hoy')::boolean
   and (:'ecoc'::jsonb ->> 'nivel')::int = 1 and (:'ecoc'::jsonb ->> 'max')::int = 3,
   'el día que sale, el 1.er nivel cuesta 25 tokens (el 2.º, 50; Edgar 10/12: la mitad): ahora un plato de nivel 1 se quema el 64 % (75 − 1 − 10), y la tablet lo sabe');
 update public.mis_ampliaciones set at = at - interval '2 days' where employee_id = :luz and tipo = 'cocina';

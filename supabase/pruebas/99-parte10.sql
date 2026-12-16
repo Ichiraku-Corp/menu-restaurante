@@ -84,9 +84,10 @@ select public.drp_vender(:mei, '9301', :ch) v1 \gset
 reset role;
 select prueba.ok((:'v1'::jsonb ->> 'ganados')::int = 7 and public.mis_saldo(:mei) = :s0 + 7, 'p3: vender un Chef pack da 7 tokens');
 
--- ---------------------------------------------------------------- p4) El potenciador de una ficha no gasta una compra de la semana
+-- ---------------------------------------------------------------- p4) El potenciador de una ficha no gasta una compra del día
+-- (desde el 16/12 no hay tope por semana: el que queda es el escondido de cada día, «dia»)
 insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on conflict (key) do nothing;
-update public.pos_kv set value = value || '{"comodines": {"desbloqueo": false, "vitrina": 0, "semana": 1}}'::jsonb where key = 'misiones';
+update public.pos_kv set value = value || '{"comodines": {"desbloqueo": false, "vitrina": 0, "dia": 1}}'::jsonb where key = 'misiones';
 select (select k.id from public.com_catalogo k where k.nivel is not null and public.com_listo(k.efecto) order by k.nivel, k.id limit 1) kx \gset
 insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, fuera, datos)
 select :mei, k.id, k.efecto, 0, :'hoy', public.com_sin_fin(), true, '{"partida": 1, "juego": "ruleta", "ficha": true}'::jsonb
@@ -96,8 +97,8 @@ insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, 
 select :mei, k.id, k.efecto, 5, :'hoy', :'hoy'::date + 6, true, '{}'::jsonb from public.com_catalogo k
 where public.com_movible(k.efecto) and k.id <> :kx order by k.id desc limit 1;
 select coalesce(public.com_bloqueo(:mei, :'hoy', :kx, 9), 'libre') b2 \gset
-select prueba.ok(:'b1' = 'libre' and :'b2' = 'semana',
-  'p4: con 1 compra por semana, el potenciador que salió de una ficha no la gasta (después de comprar uno: «' || :'b2' || '»)');
+select prueba.ok(:'b1' = 'libre' and :'b2' = 'dia',
+  'p4: con el tope del día en 1, el potenciador que salió de una ficha no lo gasta (después de comprar uno: «' || :'b2' || '»)');
 
 -- ---------------------------------------------------------------- p5) La Taza de Shibu
 select prueba.ok((select texto from public.com_catalogo where efecto = 'x2_hoy') = 'Duplica los tokens de tus misiones',

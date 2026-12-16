@@ -634,9 +634,6 @@ img.obj-px { image-rendering:crisp-edges; image-rendering:pixelated; -webkit-use
 .vm-vidrio.cambio .vm-col[data-col="objetos"], .vm-vidrio.cambio .vm-col[data-col="ingredientes"], .vm-vidrio.cambio .vm-col[data-col="packs"] { animation:vmCambio .8s ease-out both; }
 @keyframes vmCambio { 0% { transform:scale(.94); filter:brightness(1.8); } 60% { transform:scale(1.02); } 100% { transform:none; filter:none; } }
 @media (prefers-reduced-motion: reduce) { .vm-vidrio.cambio .vm-col { animation:none !important; } }
-.vm-cambio-ej { display:flex; justify-content:center; align-items:center; gap:8px; margin:6px 0 2px; }
-.vm-cambio-ej span { display:grid; place-items:center; width:44px; height:44px; border:2.5px solid var(--ink); border-radius:12px; background:#FCE4F1; font:900 18px/1 "Poppins", sans-serif; }
-.vm-cambio-ej i { font:900 26px/1 "Poppins", sans-serif; font-style:normal; color:#EA5BA6; }
 /* El dibujo del plato en pixel art (Parte 6, Edgar 13/12): sin el marco blanco de las fotos y agrandado sin suavizar */
 .vm-sala .vm-prod img.px-plato, .vm-sala .vm-cayendo img.px-plato, .vm-sala .vm-premio img.px-plato, .vm-info .vi-foto img.px-plato {
   background:none; border:0; border-radius:0; box-shadow:none; image-rendering:pixelated; aspect-ratio:1; }

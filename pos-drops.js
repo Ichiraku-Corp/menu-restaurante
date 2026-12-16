@@ -303,7 +303,7 @@ function drpInfo(e, tab) {
 }
 function drpFirma(tab) {
   // (14/12) también los de un solo uso (sin usar o activos) y lo que se eligió para usar uno
-  return [tab, DRP.at, DRP.err, DRP.filtro, DRP.sel, !!DRP.est, drpMesasAbiertas(), DRP.ocupada,
+  return [tab, DRP.at, DRP.local || 0, DRP.err, DRP.filtro, DRP.sel, !!DRP.est, drpMesasAbiertas(), DRP.ocupada,
           drpEsperan().map(function (x) { return x.id + (x.espera ? "e" : "a"); }).join(","), JSON.stringify(DRP.usoDatos || null)].join("|");
 }
 function drpPanel(tab) {
@@ -1171,6 +1171,10 @@ function drpCanjear(id) {
     DRP.sel = null;
   }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
 }
+// Poner un potenciador en su espacio o guardarlo en la mochila (Edgar, 16/12: «el tiempo de demora para colocar o quitar un
+// item del inventario es muy alto»). Antes, después de moverlo se esperaba a Mi perfil (mis_estado, ~1 s) y recién después a
+// la mochila (drp_estado, ~0,6 s), una detrás de otra. Ahora el potenciador cambia de lugar apenas responde la base y las dos
+// se ponen al día por detrás, a la vez y sin trabar la pantalla.
 function drpBolsoMover(id, dentro, ya) {
   if (!U || DRP.ocupada) return;
   if (!ya && !dentro && drpBolsoAviso(drpObjDe(id), false)) return;
@@ -1178,9 +1182,27 @@ function drpBolsoMover(id, dentro, ya) {
   DRP.ocupada = true;
   rpc("drp_bolso_mover", { p_compra: Number(id), p_dentro: !!dentro }).then(function (r) {
     drpQuien(quien);
+    drpMovido(id, r);
     drpPerdidas(r);
-    return shibuEstado().then(function (e) { drpQuien(quien); SHIBU.est = e; shibuChip(); });
-  }).catch(drpFalla).then(function () { DRP.ocupada = false; if (U && U.id === quien) drpPide(true); });
+    DRP.ocupada = false;
+    drpRedibuja();
+    drpPide(true);
+    shibuEstado().then(function (e) { if (U && U.id === quien) { SHIBU.est = e; shibuChip(); } }).catch(function () {});
+  }).catch(function (err) {
+    drpFalla(err);
+    DRP.ocupada = false;
+    if (U && U.id === quien) drpPide(true);
+  });
+}
+// Lo que cambió, a la vista enseguida: el potenciador queda puesto o guardado (con la cuenta de espacios que manda la base)
+// y la tienda ya lo sabe. Lo demás (las cartas que se pierdan, por ejemplo) llega con drp_estado un momento después.
+function drpMovido(id, r) {
+  if (!r || r.fuera == null) return;
+  var fuera = !!r.fuera, o = drpObjDe(id), b = DRP.est && DRP.est.bolso;
+  DRP.local = (DRP.local || 0) + 1;   // (la firma de la mochila cambia y se vuelve a dibujar ya, sin esperar a drp_estado)
+  if (o) o.fuera = fuera;
+  if (b) { if (r.ocupados != null) b.ocupados = r.ocupados; if (r.espacios != null) b.espacios = r.espacios; }
+  (((SHIBU.est && SHIBU.est.comodines) || {}).activos || []).forEach(function (x) { if (String(x.id) === String(id)) x.fuera = fuera; });
 }
 
 // ---- «Usar» (Parte 9, tanda C, Edgar 13/12): la Máquina de jugo, el Libro de magia y la Moneda antimateria. Primero se elige
@@ -1494,7 +1516,6 @@ document.addEventListener("click", function (ev) {
     var bt = t.closest("[data-dboton]"); if (!bt) return;
     if (bt.dataset.dacc === "todas") { drpPackSigue(true); return; }
     dd.close();
-    if (bt.dataset.dacc === "vmcambiar" && typeof vmCambiar === "function") { vmCambiar(); return; }   // (cambiar la máquina, Parte 5)
     if (bt.dataset.dacc === "vender" && bt.dataset.did) { drpVender(bt.dataset.did, null); return; }
     if (bt.dataset.dacc === "bolsosacar" && bt.dataset.did) { drpBolsoMover(bt.dataset.did, false, true); return; }   // (tanda C: el Bolso)
     if (bt.dataset.dacc === "bolsovender" && bt.dataset.did) { drpVenderObjeto(bt.dataset.did, null, true); return; }
