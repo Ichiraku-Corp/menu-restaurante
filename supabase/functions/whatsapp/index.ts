@@ -226,8 +226,9 @@ const INTERNAL_ERROR = /permission denied|does not exist|syntax error|violates|n
 // ---------------------------------------------------------------- Conversación
 // Una foto que Edgar manda al chat del local con la palabra «factura» (o «compra», «nota de entrega») es una factura de compra
 // (Edgar, 7/12): la IA la lee y la compra queda «por revisar» en Gestión. Sin esa palabra, la foto queda para la conversación.
+// La palabra suelta (también en plural): «No me deja comprar la foto de equipo» no es una factura (Edgar, 16/12).
 export function esFactura(texto?: string | null): boolean {
-  return /(^|[^a-záéíóúñ])(factura|compra|nota de entrega)/i.test(String(texto ?? ""));
+  return /(^|[^a-záéíóúñ])(facturas?|compras?|notas? de entrega)(?![a-záéíóúñ])/i.test(String(texto ?? ""));
 }
 
 export class Bot {
