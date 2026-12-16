@@ -59,11 +59,11 @@ insert into public.pos_kv (key, value) values ('misiones', '{}'::jsonb) on confl
 update public.pos_kv set value = value || '{"estrellas_niveles": [0, 0, 0, 0, 0], "comodines": {"vitrina": 0, "activos": 10, "activos_max": 10, "semana": 20, "suman": true, "uno_semana": [], "desbloqueo": false}}'::jsonb
 where key = 'misiones';
 select public.com_comprar(:mei, '9301', 6) as c_coletero, public.com_comprar(:mei, '9301', 3) as c_campana \gset
--- (lo que va en un espacio de potenciador cae primero en la mochila: Edgar, 13/12; aquí se pone en su espacio)
+-- (lo que va en un espacio de potenciador se pone solo en uno libre: Edgar, 16/12; ponerlo otra vez no cambia nada)
 select public.drp_bolso_mover(:mei, '9301', (:'c_coletero'::jsonb ->> 'id')::bigint, true) is not null as puesto_coletero \gset
 -- (la Campana espera en la mochila hasta que la maid toca «Usar»: Edgar, 14/12)
 select public.com_usar(:mei, '9301', (:'c_campana'::jsonb ->> 'id')::bigint) as u_campana \gset
-select prueba.ok(:'puesto_coletero' and :'c_coletero'::jsonb ->> 'mensaje' = 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras'
+select prueba.ok(:'puesto_coletero' and :'c_coletero'::jsonb ->> 'mensaje' = 'No vence: funciona mientras ocupe su espacio de potenciador'
   and :'c_campana'::jsonb ->> 'mensaje' = 'Quedó en tu mochila: tócalo y dale a «Usar» cuando quieras'
   and :'u_campana'::jsonb ->> 'mensaje' = 'Activo: triplica tu próxima misión'
   and (select hasta = public.com_sin_fin() from public.com_compras where id = (:'c_coletero'::jsonb ->> 'id')::bigint)

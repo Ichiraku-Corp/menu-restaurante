@@ -164,7 +164,7 @@ const PORT = 8971, URL = "http://localhost:" + PORT;
                img: img ? img.getAttribute("src") + ":" + img.naturalWidth : "", dentro: r.top >= dr.top - 1 && r.bottom <= dr.bottom + 1 && r.bottom <= innerHeight,
                cls: d.className, listo: [...dlg.querySelectorAll("[data-dboton]")].map((x) => x.textContent).join(",") }; });
     ok(!!pot && pot.nom === "La luna" && pot.chip === "dd-r r-raro" && /Raro/.test(pot.txt) && pot.img === "assets/objetos/obj-57.png:32"
-      && !/Quedó guardado|No vence/.test(pot.txt) && /¡Y trajo un potenciador! Quedó en tu mochila\./.test(pot.sub) && pot.listo === "Listo",
+      && !/Quedó guardado|No vence/.test(pot.txt) && /¡Y trajo un potenciador! Tus espacios de potenciador están llenos: quedó en tu mochila\./.test(pot.sub) && pot.listo === "Listo",
       "a4: al dar vuelta la última carta sale el potenciador del pack (La luna, rara) con su dibujo y lo que hace; dónde quedó lo dice el título (" + JSON.stringify(pot) + ")");
     ok(!!pot && pot.dentro, "a4: el potenciador se ve entero dentro de la ventana del pack");
     await foto("p9a-3-pack");

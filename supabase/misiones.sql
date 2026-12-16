@@ -2507,7 +2507,7 @@ create or replace function public.com_comprar(p_emp bigint, p_pin text, p_comodi
 language plpgsql security definer set search_path = public as $$
 declare f date := public.mis_hoy(); k record; est jsonb; niv int; b text; cid bigint; v_desde date := f; v_hasta date := f;
   v_usado boolean := false; dat jsonb := '{}'::jsonb; otra bigint; quien text; msg text; mis jsonb; ent jsonb; dow int := extract(isodow from f)::int;
-  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int; v_moc text; v_fuera boolean := false; v_espera boolean := false; v_hoy text;
+  v_datos jsonb := coalesce(p_datos, '{}'::jsonb); nv int; v_fuera boolean := false; v_espera boolean := false; v_hoy text;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not public.mis_juega(p_emp) then raise exception 'Los potenciadores son para las meseras y cajeras'; end if;
@@ -2575,15 +2575,17 @@ begin
   elsif k.efecto = 'reloj' then v_desde := f - 1; v_hasta := f + 6;
   elsif k.efecto in ('regalo', 'premio_sorpresa', 'insignia', 'cambio') then v_usado := true;
   end if;
-  -- Adónde va (Edgar, 13/12): lo que se puede guardar cae en la mochila; si está llena, se pone en un espacio de potenciador
-  -- libre, aunque tenga mesas abiertas (com_bloqueo ya revisó que lo haya). Sin drops, se pone como antes.
-  if public.com_movible(k.efecto) then v_moc := public.com_mochila(p_emp); v_fuera := coalesce(v_moc = 'libre', false);
-  -- La Foto de equipo y el Control de consola valen el día que se ponen: se ponen solos si hay un espacio libre y, si no,
-  -- esperan en la mochila sin vencer (Edgar, 16/12: «si no hay espacio en el lugar de los potenciadores, pasa al inventario»)
-  -- (y también si hoy no se pueden poner: com_hoy_no; com_bloqueo ya revisó que haya lugar en la mochila)
-  elsif k.efecto in ('bandera', 'duelo') then
-    v_hoy := public.com_hoy_no(k.efecto, f);
-    if v_hoy is not null or public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then v_fuera := true; v_hasta := public.com_sin_fin(); end if;
+  -- Adónde va (Edgar, 16/12: «si no hay espacio en el lugar de los potenciadores, pasa al inventario»; «el arreglo debe ser
+  -- para cualquier otro item también»): lo que ocupa un espacio de potenciador se pone solo en uno libre y vale ya, aunque tenga
+  -- mesas abiertas; con los espacios llenos espera en la mochila (com_bloqueo ya revisó que haya lugar) y se pone a mano. La
+  -- Foto de equipo y el Control de consola valen el día que se ponen: también esperan en la mochila, sin vencer, si hoy no se
+  -- pueden poner (com_hoy_no). Antes (13/12) caía primero en la mochila. Sin drops (sin mochila), se pone como antes.
+  if public.com_ocupa(k.efecto) then
+    if k.efecto in ('bandera', 'duelo') then v_hoy := public.com_hoy_no(k.efecto, f); end if;
+    if v_hoy is not null or public.com_ocupados(p_emp, f) >= public.com_espacios_de(p_emp) then
+      v_fuera := true;
+      if k.efecto in ('bandera', 'duelo') then v_hasta := public.com_sin_fin(); end if;
+    end if;
   end if;
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, usado, usado_at, datos, fuera)
   values (p_emp, k.id, k.efecto, k.puntos, v_desde, v_hasta, v_usado, case when v_usado then now() end, dat, v_fuera) returning id into cid;
@@ -2633,8 +2635,8 @@ begin
     msg := case when v_hasta > f then 'Vale hasta el ' || to_char(v_hasta, 'DD/MM') else 'Vale hoy' end;
   end if;
   -- (en la mochila no hace efecto: la misión extra de la Libreta, por ejemplo, llega cuando se pone en su espacio)
-  if v_fuera and not v_espera and k.efecto not in ('bandera', 'duelo') then msg := 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras';
-  elsif v_moc = 'llena' then msg := 'Tu mochila está llena: quedó puesto en su espacio de potenciador';
+  if v_fuera and not v_espera and k.efecto not in ('bandera', 'duelo') then
+    msg := 'Tus espacios de potenciador están llenos: quedó en tu mochila. Ponlo en su espacio cuando hagas lugar';
   end if;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'icono', k.icono, 'mensaje', msg,
                             'puntos', public.mis_saldo(p_emp), 'premio', ent, 'mision', mis, 'guardado', v_fuera);

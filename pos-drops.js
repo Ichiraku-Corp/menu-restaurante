@@ -1324,7 +1324,7 @@ function drpDlgPack() {
     cuerpo += drpPackPotHtml(pot, !p.potVisto);
     if (!p.potVisto) { p.potVisto = true; SON.tocar("drop", { rareza: pot.rareza === "comun" ? "poco" : pot.rareza }); }
   }
-  drpDlg(p.r.nombre || "Pack", todas ? (pot ? (pot.fuera === false ? "¡Y trajo un potenciador! Tu mochila está llena: quedó puesto en un espacio de potenciador." : "¡Y trajo un potenciador! Quedó en tu mochila.") : "Todo pasó a tu mochila.") : espera ? "¡La última es la más rara! Tócala para verla." : "Dándose vuelta…", cuerpo,
+  drpDlg(p.r.nombre || "Pack", todas ? (pot ? (pot.fuera === false ? "¡Y trajo un potenciador! Quedó puesto en un espacio libre: ya funciona." : "¡Y trajo un potenciador! Tus espacios de potenciador están llenos: quedó en tu mochila.") : "Todo pasó a tu mochila.") : espera ? "¡La última es la más rara! Tócala para verla." : "Dándose vuelta…", cuerpo,
     todas ? [{ txt: "Listo", si: true }] : [{ txt: "Ver todas", accion: "todas" }]);
 }
 // El potenciador del pack (Parte 9, Edgar 13/12: «1 de cada 10 packs trae un potenciador»): su dibujo, su rareza y dónde quedó

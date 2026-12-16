@@ -501,7 +501,7 @@ select public.com_comprar(:luz, '8303', 32) g1 \gset
 select public.com_comprar(:luz, '8303', 33) g2 \gset
 select public.com_comprar(:luz, '8303', 2) g3 \gset
 select public.com_comprar(:luz, '8303', 3) is not null as campana \gset
--- lo que dura cae en la mochila (Edgar, 13/12; ver 99-tienda-guardar.sql) y desde ahí se pone en sus espacios
+-- lo que dura se pone solo en un espacio libre (Edgar, 16/12; ver 99-tienda-guardar.sql): ponerlo otra vez no cambia nada
 select public.drp_bolso_mover(:luz, '8303', (:'g1'::jsonb ->> 'id')::bigint, true) is not null;
 select public.drp_bolso_mover(:luz, '8303', (:'g2'::jsonb ->> 'id')::bigint, true) is not null;
 select public.drp_bolso_mover(:luz, '8303', (:'g3'::jsonb ->> 'id')::bigint, true) is not null;
@@ -509,9 +509,9 @@ select public.com_comprar(:luz, '8303', 6) g6 \gset
 select prueba.falla(format('select public.drp_bolso_mover(%s, %L, %s, true)', :luz, '8303', :'g6'::jsonb ->> 'id'), 'tus espacios de potenciador están llenos',
   'con los espacios de potenciador llenos no se pone otro que dura');
 reset role;
-select prueba.ok((:'g1'::jsonb ->> 'guardado')::boolean and (:'g6'::jsonb ->> 'guardado')::boolean and public.com_ocupados(:luz, :'hoy') = 3
+select prueba.ok(not (:'g1'::jsonb ->> 'guardado')::boolean and (:'g6'::jsonb ->> 'guardado')::boolean and public.com_ocupados(:luz, :'hoy') = 3
   and (select fuera from public.com_compras where id = (:'g6'::jsonb ->> 'id')::bigint),
-  'lo que dura cae en la mochila: se pone desde ahí y, con los espacios llenos, el Coletero espera en la mochila');
+  'lo que dura se pone solo en un espacio libre y, con los espacios llenos, el Coletero espera en la mochila');
 select prueba.ok(:'campana' and (public.drp_bolso(:luz, :'hoy') ->> 'suerte')::numeric = 0.10 and (public.drp_bolso(:luz, :'hoy') ->> 'bolsillo')::boolean,
   'la Campana de cocina (un solo uso) entra igual; el Gato de la suerte y el Bolsillo extra, puestos, están activos');
 -- con una mesa propia abierta, lo puesto no se cambia (Edgar, 13/12)

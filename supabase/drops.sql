@@ -1946,7 +1946,9 @@ begin
     order by -ln(greatest(random(), 1e-9)) / case c.rareza when 'comun' then 2 else 1 end limit 1;
   end if;
   if k.id is null then return null; end if;
-  v_fuera := not (coalesce(public.com_mochila(p_emp) = 'llena', false) and public.com_ocupados(p_emp, public.mis_hoy()) < public.com_espacios_de(p_emp));
+  -- (Edgar, 16/12) como lo comprado: en un espacio de potenciador libre si lo hay (vale ya); si no, en la mochila (aunque esté
+  -- llena). Uno que no ocupa espacio (de un solo uso) espera en la mochila a que lo usen.
+  v_fuera := not public.com_ocupa(k.efecto) or public.com_ocupados(p_emp, public.mis_hoy()) >= public.com_espacios_de(p_emp);
   insert into public.com_compras (employee_id, comodin_id, efecto, puntos, desde, hasta, fuera, datos)
   values (p_emp, k.id, k.efecto, 0, public.mis_hoy(), public.com_sin_fin(), v_fuera, coalesce(p_datos, '{}'::jsonb)) returning id into cid;
   return jsonb_build_object('id', cid, 'comodin', k.id, 'nombre', k.nombre, 'texto', k.texto, 'icono', k.icono, 'rareza', k.rareza, 'fuera', v_fuera);

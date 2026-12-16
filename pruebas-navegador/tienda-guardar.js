@@ -1,10 +1,10 @@
-// Lo comprado en la tienda cae en la mochila (Edgar, 13/12: «al comprar, va automáticamente al inventario. Si no hay espacio
-// en el inventario se equipa automáticamente en un espacio libre de potenciador, y si no hay espacio en ninguno, no deja
-// comprarlo»), con el Supabase falso y las funciones falsas de recorrido-shibu.js y de drops.js, en la Fire acostada (962×601):
-//  g1 la compra no pregunta nada: va a la mochila; la pantalla dice «A TU MOCHILA» y Shibu, que quedó en la mochila
-//  g2 en la mochila se ve con las cartas y ocupa un espacio; en los espacios de potenciador queda solo lo puesto; desde la
-//     mochila se pone en su espacio o se vende, y lo puesto se guarda con «Guardar en la mochila»
-//  g3 con la mochila llena se pone solo en un espacio de potenciador libre (también con mesas abiertas)
+// Adónde va lo comprado en la tienda (Edgar, 16/12: «si no hay espacio en el lugar de los potenciadores, pasa al inventario»;
+// «el arreglo debe ser para cualquier otro item también»; en la encuesta, «Al espacio libre». Antes, el 13/12, caía primero en
+// la mochila), con el Supabase falso y las funciones falsas de recorrido-shibu.js y de drops.js, en la Fire acostada (962×601):
+//  g1 la compra no pregunta nada: con un espacio libre se pone sola y Shibu dice que ya funciona
+//  g2 con los espacios llenos va a la mochila: la pantalla dice «A TU MOCHILA»; en la mochila se ve con las cartas y ocupa un
+//     espacio; desde ahí se pone en su espacio o se vende, y lo puesto se guarda con «Guardar en la mochila»
+//  g3 con la mochila llena y un espacio libre, también se pone sola (y con mesas abiertas)
 //  g4 con la mochila y los espacios llenos no se compra («Sin lugar»)
 //  g5 el que ya tiene en la mochila dice «En tu mochila»; el Regalo pregunta lo de siempre
 //  g6 la Foto de equipo con los espacios llenos (Edgar, 16/12: «si no hay espacio en el lugar de los potenciadores, pasa al
@@ -61,19 +61,18 @@ const EXTRA_TG = `(function () { var R = window.__R, D = window.__DRP, M = windo
       + Object.keys(P.compras.filter(function (c) { return c.fuera; }).reduce(function (m, c) { m[c.comodin] = 1; return m; }, {})).length });
     return e; };
   R.com_comprar = function (a) { var k = P.cat.find(function (x) { return x.id === a.p_comodin; }), lleno = P.ocupados() >= P.espacios, fuera = false;
-    if (k.movible) {
+    // (16/12) lo que ocupa un espacio se pone solo en uno libre; con los espacios llenos, a la mochila; sin lugar, no se compra
+    if (k.movible || k.efecto === 'bandera') {
       if (P.llena && lleno) throw { message: 'Tu mochila y tus espacios de potenciador están llenos: haz lugar para comprarlo' };
-      fuera = !P.llena; }
-    // (16/12) la Foto de equipo se pone sola si hay un espacio libre; si no, espera en la mochila
-    if (k.efecto === 'bandera') fuera = lleno;
+      fuera = lleno; }
     if (M.puntos[1] < k.puntos) throw { message: 'Te faltan tokens' };
     M.puntos[1] -= k.puntos; M.compras.push({ id: k.id, datos: a.p_datos });
     P.compras.push({ id: ++P.seq, comodin: k.id, nombre: k.nombre, icono: k.icono, texto: k.texto, efecto: k.efecto, rareza: k.rareza, venta: Math.ceil(k.puntos / 2),
                      dias: 27778, sin_fin: true, empieza: false, ocupa: true, fuera: fuera, movible: k.movible || fuera, un_dia: k.efecto === 'bandera' });
     return { id: P.seq, comodin: k.id, nombre: k.nombre, puntos: M.puntos[1], guardado: fuera,
              mensaje: fuera && k.efecto === 'bandera' ? 'Quedó en tu mochila: el día que la pongas en su espacio de potenciador, si el local pasa la meta por 10 %, todas ganan +1'
-               : fuera ? 'Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras'
-               : k.movible && P.llena ? 'Tu mochila está llena: quedó puesto en su espacio de potenciador' : 'No vence: funciona mientras ocupe su espacio de potenciador' }; };
+               : fuera ? 'Tus espacios de potenciador están llenos: quedó en tu mochila. Ponlo en su espacio cuando hagas lugar'
+               : 'No vence: funciona mientras ocupe su espacio de potenciador' }; };
   // Poner y sacar lo de esta prueba, como la base (drp_bolso_mover): la Foto de equipo puesta vale hoy y ya no se saca
   var mv = R.drp_bolso_mover;
   R.drp_bolso_mover = function (a) { var o = P.todos().find(function (x) { return x.id === a.p_compra; });
@@ -123,30 +122,35 @@ const PORT = 8974, URL = "http://localhost:" + PORT;
     await p.evaluate(() => document.getElementById("btnShibu").click()); await p.waitForSelector("#perfilDlg[open]"); await p.waitForTimeout(700); await letras();
     await seccion("tienda"); await p.waitForTimeout(400);
 
-    // ------------------------------------------------------------ g1 Comprar: a la mochila, sin preguntar
+    // ------------------------------------------------------------ g1 Comprar con un espacio libre: se pone sola
     await elegir("Gallina dorada");
     const c1 = await caja();
     ok(!c1.ve && c1.boton, "g1: al elegir la Gallina no pregunta nada y el botón se prende (" + JSON.stringify(c1) + ")");
     await comprar();
-    const u1 = await ultima(), m1 = await p.textContent("#vmMsg"), g1 = await globo("Quedó en tu mochila: ponlo en su espacio de potenciador cuando quieras");
-    ok(u1 === '{"id":68,"datos":{}}' && /¡LISTO! GALLINA DORADA · A TU MOCHILA/.test(m1) && g1,
-      "g1: la compra va a la mochila: la pantalla dice «A TU MOCHILA» y Shibu, que quedó en la mochila (" + u1 + " · " + m1 + ")");
+    const u1 = await ultima(), m1 = await p.textContent("#vmMsg"), g1 = await globo("No vence: funciona mientras ocupe su espacio de potenciador");
+    ok(u1 === '{"id":68,"datos":{}}' && /¡LISTO! GALLINA DORADA$/.test(m1.trim()) && g1,
+      "g1: con un espacio libre, la Gallina se pone sola: la pantalla no dice «A TU MOCHILA» y Shibu dice que ya funciona (" + u1 + " · " + m1 + ")");
     await foto("tg-1-compra");
 
-    // ------------------------------------------------------------ g2 En la mochila, con las cartas
+    // ------------------------------------------------------------ g2 Con los espacios llenos, a la mochila
+    await elegir("Sello Hokage");
+    await comprar();
+    const m2 = await p.textContent("#vmMsg"), g2 = await globo("Tus espacios de potenciador están llenos: quedó en tu mochila\\. Ponlo en su espacio cuando hagas lugar");
+    ok(/¡LISTO! SELLO HOKAGE · A TU MOCHILA/.test(m2) && g2,
+      "g2: con los espacios llenos, el Sello Hokage va a la mochila: la pantalla dice «A TU MOCHILA» y Shibu, por qué (" + m2 + ")");
     await seccion("mochila");
     const mo = await p.evaluate(() => {
       const g = [...document.querySelectorAll("#perfilBody .drp-ranuras > .drp-ranura")], pot = g.filter((x) => x.classList.contains("t-potenciador"));
       const cartas = g.filter((x) => x.hasAttribute("data-dclave")).length, cap = (document.querySelector("#perfilBody .dcap-txt b") || {}).textContent || "";
       const bo = [...document.querySelectorAll("#perfilBody .drp-bo .dbo-fila > *")].map((x) => (x.getAttribute("aria-label") || "").split(",")[0] || x.className).join(" · ");
       return { pot: pot.map((x) => x.getAttribute("aria-label")).join(" | "), cartas, cap, bo, sep: !!document.querySelector("#perfilBody .drp-bo .dbo-sep") }; });
-    ok(mo.pot === "Gallina dorada, potenciador guardado" && mo.cap === (mo.cartas + 1) + " de 20 espacios"
-      && mo.bo === "Gato de la suerte · Espacio de potenciador libre: pon uno de la expendedora" && !mo.sep,
-      "g2: la Gallina se ve en la mochila con las cartas y ocupa un espacio; en los espacios de potenciador queda solo lo puesto (" + JSON.stringify(mo) + ")");
+    ok(mo.pot === "Sello Hokage, potenciador guardado" && mo.cap === (mo.cartas + 1) + " de 20 espacios"
+      && mo.bo === "Gato de la suerte · Gallina dorada" && !mo.sep,
+      "g2: el Sello se ve en la mochila con las cartas y ocupa un espacio; en los espacios de potenciador quedan los puestos (" + JSON.stringify(mo) + ")");
     await p.evaluate(() => { const s = document.querySelector('#perfilBody .drp-ranuras > .drp-ranura.t-potenciador'); if (s) s.click(); }); await p.waitForTimeout(350);
     const det = await p.evaluate(() => { const d = document.querySelector("#perfilBody .drp-det.obj");
       return d ? { tit: (d.querySelector("h3") || {}).textContent || "", bot: [...d.querySelectorAll("button:not(.dd-cerrar)")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | ") } : null; });
-    ok(!!det && det.tit === "Gallina dorada" && det.bot === "Poner en su espacio | Vender por 2 tokens",
+    ok(!!det && det.tit === "Sello Hokage" && det.bot === "Poner en su espacio | Vender por 10 tokens",
       "g2: desde la mochila se pone en su espacio o se vende (" + JSON.stringify(det) + ")");
     await p.evaluate(() => document.querySelector("#perfilBody .drp-det.obj").scrollIntoView({ block: "end" })); await p.waitForTimeout(200);
     await foto("tg-2-mochila");
@@ -155,37 +159,33 @@ const PORT = 8974, URL = "http://localhost:" + PORT;
       return d ? [...d.querySelectorAll("button:not(.dd-cerrar)")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" | ") : ""; });
     ok(/^Guardar en la mochila \| Vender por/.test(det2), "g2: lo puesto se guarda con «Guardar en la mochila» (" + det2 + ")");
 
-    // ------------------------------------------------------------ g3 Con la mochila llena, se pone solo
+    // ------------------------------------------------------------ g3 Con la mochila llena y un espacio libre, también se pone sola
     await seccion("tienda"); await p.waitForTimeout(300);
-    await p.evaluate(() => { window.__TG.llena = true; }); await alDia();
-    await elegir("Sello Hokage");
+    await p.evaluate(() => { window.__TG.cat.push({ id: 64, nombre: 'Señorita mochi', texto: 'Cada mesa tuya sin botín le suma +1 de botín; cuando sale botín, vuelve a 0',
+      icono: '🍡', efecto: 'bt_mochi', nivel: 0, puntos: 16, dias: 3, rareza: 'raro', elige: null, movible: true });
+      // (vendió la Gallina: queda un espacio libre; la mochila, llena; y una mesa abierta)
+      window.__TG.compras = window.__TG.compras.filter((c) => c.comodin !== 68); window.__TG.llena = true; window.__DRP.mesas = 1; window.__MIS.puntos[1] = 60; });
+    await alDia();
+    await elegir("Señorita mochi");
+    const g3a = { bloq: await bloq("Señorita mochi"), boton: !(await p.isDisabled("#vmComprar")) };
     await comprar();
-    const u3 = await ultima(), m3 = await p.textContent("#vmMsg"), g3 = await globo("Tu mochila está llena: quedó puesto en su espacio de potenciador");
-    ok(u3 === '{"id":41,"datos":{}}' && /¡LISTO! SELLO HOKAGE$/.test(m3.trim()) && g3,
-      "g3: con la mochila llena, el Sello Hokage se pone solo en el espacio libre (" + m3 + ")");
+    const m3 = await p.textContent("#vmMsg"), g3 = await globo("No vence: funciona mientras ocupe su espacio de potenciador");
+    ok(g3a.bloq === "" && g3a.boton && /¡LISTO! SEÑORITA MOCHI$/.test(m3.trim()) && g3,
+      "g3: con la mochila llena, un espacio libre y una mesa abierta, la Señorita mochi se pone sola (" + JSON.stringify(g3a) + " · " + m3 + ")");
 
     // ------------------------------------------------------------ g4 Sin lugar en ninguno: no se compra
-    await p.evaluate(() => { window.__TG.cat.push({ id: 64, nombre: 'Señorita mochi', texto: 'Cada mesa tuya sin botín le suma +1 de botín; cuando sale botín, vuelve a 0',
-      icono: '🍡', efecto: 'bt_mochi', nivel: 0, puntos: 16, dias: 3, rareza: 'raro', elige: null, movible: true }); }); await alDia();
-    await elegir("Señorita mochi");
-    const g4 = { bloq: await bloq("Señorita mochi"), lcd: await p.textContent("#vmMsg"), boton: !(await p.isDisabled("#vmComprar")), foto: await bloq("Foto de equipo") };
+    await alDia();
+    await elegir("Gallina dorada");
+    const g4 = { bloq: await bloq("Gallina dorada"), lcd: await p.textContent("#vmMsg"), boton: !(await p.isDisabled("#vmComprar")), foto: await bloq("Foto de equipo") };
     ok(g4.bloq === "Sin lugar" && /TU MOCHILA Y TUS ESPACIOS ESTÁN LLENOS · HAZ LUGAR PARA COMPRARLO/.test(g4.lcd) && !g4.boton && g4.foto === "Sin lugar",
       "g4: con la mochila y los espacios llenos no se compra (tampoco la Foto de equipo): «Sin lugar» y la pantalla dice que haga lugar (" + JSON.stringify(g4) + ")");
     await foto("tg-3-sin-lugar");
-    await p.evaluate(() => { window.__TG.compras = window.__TG.compras.filter((c) => c.comodin !== 41); window.__TG.cat.forEach((k) => { if (k.id === 41) k.bloqueo = null; });
-      window.__DRP.mesas = 1; window.__MIS.puntos[1] = 60; }); await alDia();
-    await elegir("Señorita mochi");
-    const g4b = { bloq: await bloq("Señorita mochi"), boton: !(await p.isDisabled("#vmComprar")) };
-    await comprar();
-    const m4 = await p.textContent("#vmMsg"), g4c = await globo("Tu mochila está llena: quedó puesto en su espacio de potenciador");
-    ok(g4b.bloq === "" && g4b.boton && /¡LISTO! SEÑORITA MOCHI$/.test(m4.trim()) && g4c,
-      "g3: con la mochila llena y una mesa abierta se pone igual en el espacio libre (" + JSON.stringify(g4b) + " · " + m4 + ")");
     await p.evaluate(() => { window.__DRP.mesas = 0; window.__TG.llena = false; }); await alDia();
 
     // ------------------------------------------------------------ g5 «En tu mochila» y el Regalo
-    await elegir("Gallina dorada");
-    const g5 = { bloq: await bloq("Gallina dorada"), lcd: await p.textContent("#vmMsg") };
-    ok(g5.bloq === "En tu mochila" && /YA LO TIENES EN TU MOCHILA/.test(g5.lcd), "g5: la Gallina que ya tiene en la mochila dice «En tu mochila» (" + JSON.stringify(g5) + ")");
+    await elegir("Sello Hokage");
+    const g5 = { bloq: await bloq("Sello Hokage"), lcd: await p.textContent("#vmMsg") };
+    ok(g5.bloq === "En tu mochila" && /YA LO TIENES EN TU MOCHILA/.test(g5.lcd), "g5: el Sello que ya tiene en la mochila dice «En tu mochila» (" + JSON.stringify(g5) + ")");
     await elegir("Cupcake para una amiga");
     const c5 = await caja();
     ok(c5.ve && c5.tit === "¿A quién le regalas?" && !c5.boton, "g5: el Regalo pregunta a quién, como siempre (" + JSON.stringify(c5) + ")");

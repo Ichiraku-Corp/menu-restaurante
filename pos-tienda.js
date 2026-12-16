@@ -12,7 +12,7 @@ var VM_COLS = 3, VM_MANTENER_MS = 1200, VM_ESPERA_MS = 20000;
 // agrandan la mochila y el bolso para siempre. Cada estante tiene su letra (A, B, C, D, E) y cada casilla su número (A1,
 // A2, A3…). Sin drops, la máquina tiene solo las dos primeras filas.
 // (VM.modo ya no cambia la vitrina: dice a qué fila ir al abrir, «premios» o «comodines», desde los atajos de «Hoy»)
-var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Potenciadores", sub: "van a tu mochila" },
+var VM_FILAS = [{ id: "comida", txt: "Comida", sub: "se canjea por tokens y va a cocina" }, { id: "objetos", txt: "Potenciadores", sub: "se ponen en un espacio libre" },
                 { id: "ingredientes", txt: "Ingredientes", sub: "cartas sueltas para cocinar" }, { id: "packs", txt: "Packs", sub: "se abren en tu mochila" },
                 { id: "mejoras", txt: "Mejoras", sub: "más espacio, para siempre" }];
 function vmEsCom(t) { return !!t && t.fila === "objetos"; }

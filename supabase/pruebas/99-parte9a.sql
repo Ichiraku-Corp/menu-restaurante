@@ -179,8 +179,8 @@ select public.drp_abrir(:mei, '9601', :pk1) ab1 \gset
 select prueba.ok((:'ab1'::jsonb -> 'potenciador' ->> 'comodin')::int between 45 and 59
   and jsonb_array_length(:'ab1'::jsonb -> 'cartas') = 5
   and exists (select 1 from public.com_compras c where c.employee_id = :mei and c.id = (:'ab1'::jsonb -> 'potenciador' ->> 'id')::bigint
-                and c.fuera and c.puntos = 0 and (c.datos ->> 'pack')::bigint = :pk1 and c.hasta = public.com_sin_fin()),
-  'k: un pack puede traer, además de sus 5 cartas, un potenciador de la tanda A, guardado (fuera de sus espacios) y sin costo («' ||
+                and not c.fuera and c.puntos = 0 and (c.datos ->> 'pack')::bigint = :pk1 and c.hasta = public.com_sin_fin()),
+  'k: un pack puede traer, además de sus 5 cartas, un potenciador de la tanda A, sin costo y, con un espacio libre, puesto (Edgar, 16/12) («' ||
   (:'ab1'::jsonb -> 'potenciador' ->> 'nombre') || '»)');
 update public.pos_kv set value = value || '{"pack_potenciador": 0}' where key = 'drops';
 select (public.drp_dar(:mei, 'pack-tokio', '', 'prueba', null) ->> 'id')::bigint pk2 \gset
