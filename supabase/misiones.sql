@@ -18,8 +18,11 @@ language plpgsql stable security definer set search_path = public as $$
 declare memo boolean := coalesce(current_setting('ichiraku.mis_cache', true), '') = '1'; v jsonb;
 begin
   if memo and coalesce(current_setting('ichiraku.mis_aj', true), '') <> '' then return current_setting('ichiraku.mis_aj')::jsonb; end if;
+  -- (Edgar, 16/12: «sin límite, de ningún tipo de compra… 10 diario, pero sin decirlo en ningún momento») la comida:
+  -- sin tope del mes (0), 10 premios al día que la tablet no dice y sin «1 grande por semana» ni unidades por semana
+  -- («grandes_semana» y «rota_por_semana» quedan para los ajustes guardados; tienda_bloqueo y tienda_quedan ya no los usan)
   v := '{"activo": true, "juegos": true, "tope_juegos": 3, "plato_semana": "", "premios_top": [20, 6, 3],
-         "tope_mes_usd": 60, "canjes_dia": 2, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.25,
+         "tope_mes_usd": 0, "canjes_dia": 10, "grande_puntos": 25, "grandes_semana": 1, "punto_usd": 0.25,
          "rota_ventanas": 3, "rota_por_semana": 5, "premium_nivel": 2, "estrellas_niveles": [25, 150, 450, 1000, 2000],
          "comodines": {"activos": 1, "activos_max": 3, "bolso_precios": [20, 40], "semana": 3, "suman": true, "uno_semana": [22, 23], "vitrina": 3},
          "mejoras": {"bronce": 1, "nombre": 1, "ventana": 2, "plata": 3, "oro": 4, "canje": 4, "gratis": 4, "animado": 5, "llavero": 5, "corona": 5},
@@ -1659,14 +1662,11 @@ language sql stable security definer set search_path = public as $$
      or r.item_id in (select r2.item_id from r r2 where not ((r2.ventana = 'premium' or r2.extra) and r2.rp > 1)
                       order by r2.o limit greatest((select k from n), 0))
 $$;
--- Unidades que quedan esta semana de un premio que rota (null: los demás no se acaban)
+-- Unidades que quedan esta semana de un premio que rota. Desde el 16/12 (Edgar: sin límites de compra) ya no se acaban:
+-- siempre null (la tablet no muestra «Quedan»). Queda para quien la llama.
 create or replace function public.tienda_quedan(p_item bigint, p_fecha date) returns int
 language sql stable security definer set search_path = public as $$
-  select case when t.ventana = 'rota' then greatest(0,
-           coalesce(t.por_semana, (public.mis_ajustes() ->> 'rota_por_semana')::int, 5)
-           - (select count(*) from public.tienda_canjes c where c.item_id = t.id and c.estado <> 'rechazado'
-                and public.pos_dia_turno(c.at) between public.tienda_lunes(p_fecha) and public.tienda_lunes(p_fecha) + 6)::int) end
-  from public.tienda_items t where t.id = p_item
+  select null::int
 $$;
 -- Lo que llevan gastado todas en el mes (insumos de los premios que salieron)
 create or replace function public.tienda_gasto_mes(p_fecha date) returns numeric
@@ -1683,7 +1683,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'canjes_hoy', (select count(*) from c where public.pos_dia_turno(c.at) = p_fecha),   -- el día de turno (P5)
     -- Mejora de nivel (Edgar, 25/11): desde el nivel 4 de estrellas (y 30 días trabajados), un premio más al día
-    'canjes_dia', (select coalesce((a ->> 'canjes_dia')::int, 2) from aj)
+    'canjes_dia', (select coalesce((a ->> 'canjes_dia')::int, 10) from aj)
                   + case when public.mis_mejora_ok(p_emp, p_fecha, 'canje') then 1 else 0 end,
     'grande_puntos', (select coalesce((a ->> 'grande_puntos')::int, 15) from aj),
     'grande_semana', (select count(*) from c where not c.regalo
@@ -1701,12 +1701,10 @@ create or replace function public.tienda_bloqueo(p_item bigint, p_fecha date, p_
 language sql stable security definer set search_path = public as $$
   select case
     when (p_lim ->> 'tope_mes') is not null and (p_lim ->> 'gasto_mes')::numeric + public.tienda_costo(t.id) > (p_lim ->> 'tope_mes')::numeric then 'recarga'
+    -- (Edgar, 16/12) el tope del día es escondido (10) y ya no hay «1 grande por semana» ni unidades por semana
     when (p_lim ->> 'canjes_hoy')::int >= (p_lim ->> 'canjes_dia')::int then 'hoy'
-    when not coalesce((p_lim ->> 'regalo')::boolean, false) and public.tienda_puntos(t.id) >= (p_lim ->> 'grande_puntos')::int
-         and (p_lim ->> 'grande_semana')::int >= (p_lim ->> 'grandes_semana')::int then 'grande'
     when t.ventana = 'premium' and coalesce((p_est ->> 'nivel')::int, 0) < coalesce((public.mis_ajustes() ->> 'premium_nivel')::int, 2) then 'nivel'
     when t.id = public.tienda_vitrina_extra(p_fecha) and coalesce((p_est ->> 'nivel')::int, 0) < coalesce(public.mis_mejora('ventana'), 99) then 'nivel'
-    when t.ventana = 'rota' and public.tienda_quedan(t.id, p_fecha) <= 0 then 'agotado'
   end
   from public.tienda_items t where t.id = p_item
 $$;
@@ -2300,11 +2298,10 @@ declare f date := public.mis_hoy(); lim jsonb; est jsonb; it record;
 begin
   perform pg_advisory_xact_lock(hashtext('tienda'), 0);
   lim := public.tienda_limites(p_emp, f); est := public.mis_estrellas(p_emp, f);
-  if (lim ->> 'canjes_hoy')::int >= (lim ->> 'canjes_dia')::int then raise exception 'Ya pediste % premios hoy: vuelve mañana', lim ->> 'canjes_dia'; end if;
+  if (lim ->> 'canjes_hoy')::int >= (lim ->> 'canjes_dia')::int then raise exception 'Por hoy ya no hay más comida: vuelve mañana'; end if;
   select t.* into it from public.tienda_items t
   where t.id in (select v.item_id from public.tienda_vitrina(f) v union select public.tienda_vitrina_extra(f))
     and coalesce(public.tienda_bloqueo(t.id, f, lim, est), 'nivel') = 'nivel'
-    and (t.ventana <> 'rota' or public.tienda_quedan(t.id, f) > 0)
   order by random() limit 1;
   if it.id is null then raise exception 'Ahora la máquina no tiene premios para sorprenderte: prueba otro día'; end if;
   return public.tienda_entregar(p_emp, p_pin, it.id, p_pts, false, 'Premio sorpresa', false);
@@ -2460,10 +2457,8 @@ begin
   bloqueo := public.tienda_bloqueo(it.id, f, lim, est);
   n_abre := case when it.ventana = 'premium' then public.mis_mejora('premium') else public.mis_mejora('ventana') end;
   if bloqueo = 'recarga' then raise exception 'La máquina se está recargando: vuelve el día 1'; end if;
-  if bloqueo = 'hoy' then raise exception 'Ya pediste % premios hoy: vuelve mañana', lim ->> 'canjes_dia'; end if;
-  if bloqueo = 'grande' then raise exception 'Ya pediste tu premio grande de la semana: vuelve el lunes'; end if;
+  if bloqueo = 'hoy' then raise exception 'Por hoy ya no hay más comida: vuelve mañana'; end if;
   if bloqueo = 'nivel' then raise exception 'Este premio se abre con el nivel % (% de experiencia)', n_abre, (est -> 'niveles') ->> (n_abre - 1); end if;
-  if bloqueo = 'agotado' then raise exception 'Se agotó esta semana: vuelve el lunes'; end if;
   -- Cupón de Shibu (comodín): el próximo premio cuesta 30 % menos
   if not regalo then
     select x.id into cup from public.com_activas(p_emp, f) x where x.efecto = 'cupon' order by x.id limit 1;

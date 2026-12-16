@@ -366,7 +366,7 @@ select prueba.ok((select r -> 'insignias' from jsonb_array_elements(public.mis_r
   'el Top maid muestra sus insignias');
 
 -- 15) Mejoras de nivel: un premio más al día (nivel 4), la ventana extra que rota (nivel 2) y la corona de Leyenda (nivel 5)
-select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 3, 'con el nivel 4 puede pedir 3 premios al día (1 más)');
+select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 11, 'con el nivel 4 su tope escondido del día sube en 1 (10 + 1)');
 select public.tienda_vitrina_extra(:'hoy') as extra \gset
 set role authenticated;
 select public.mis_estado(:mei, '8101') as ev \gset
@@ -377,9 +377,9 @@ select prueba.ok((select bool_and((r ->> 'corona')::boolean) from jsonb_array_el
 update public.pos_kv set value = value - 'estrellas_niveles' where key = 'misiones';
 -- (el nivel que alcanzó queda guardado y no baja: para la prueba se borra el nivel 5 de mentira de arriba)
 delete from public.mis_estrellas_max where employee_id = :mei;
-select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 2
+select prueba.ok((public.tienda_limites(:mei, :'hoy') ->> 'canjes_dia')::int = 10
   and public.tienda_bloqueo(:extra, :'hoy', public.tienda_limites(:mei, :'hoy'), public.mis_estrellas(:mei, :'hoy')) = 'nivel',
-  'sin ese nivel vuelve a 2 premios al día y la ventana extra queda cerrada');
+  'sin ese nivel vuelve al tope de 10 al día y la ventana extra queda cerrada');
 select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '8101', :extra), 'se abre con el nivel 2', 'la ventana extra no se compra sin el nivel 2');
 
 -- 17) El sorteo de la máquina: los 3 objetos del día son los de cada maid (Edgar, 14/12: distintos para cada una; del 9/12 al

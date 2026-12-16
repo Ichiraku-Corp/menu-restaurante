@@ -4,6 +4,7 @@
 --   l3 el tope escondido: 10 potenciadores por día (lo que le dieron packs, el Top maid y las fichas no cuenta); el que se
 --      pasa dice «vuelve mañana», sin el número; lo de ayer no cuenta
 --   l4 la Sartén de chef: el día que sale sube varios niveles seguidos (antes, uno por día)
+--   l5 la comida: 10 premios al día escondidos, sin tope del mes ni unidades por semana (lo demás, en 99-economia.sql)
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
 \set QUIET 1
@@ -105,6 +106,13 @@ reset role;
 select prueba.ok((:'s1'::jsonb ->> 'pagado')::int = 25 and (:'s2'::jsonb ->> 'pagado')::int = 50 and public.drp_cocina_nivel(:ada) = 2
   and not public.drp_cocina_hoy(:ada, :'hoy') and public.mis_saldo(:ada) = 500 - 75,
   'l4: el mismo día sube dos niveles seguidos (25 y 50 tokens), sin «Hoy ya subiste tu Sartén»');
+
+-- ---------------------------------------------------------------- l5 La comida
+select prueba.ok((public.mis_ajustes() ->> 'canjes_dia')::int = 10 and coalesce((public.mis_ajustes() ->> 'tope_mes_usd')::numeric, 0) = 0
+  and (public.tienda_limites(:sol, :'hoy') ->> 'tope_mes') is null and (public.tienda_limites(:sol, :'hoy') ->> 'canjes_dia')::int = 10,
+  'l5: la comida tiene el tope escondido de 10 al día y ningún tope del mes');
+select prueba.ok(coalesce((select bool_and(public.tienda_quedan(t.id, :'hoy') is null) from public.tienda_items t where t.ventana = 'rota'), true),
+  'l5: las que rotan ya no cuentan unidades por semana');
 
 rollback;
 \echo TODAS LAS PRUEBAS DE COMPRAR SIN LÍMITES PASARON

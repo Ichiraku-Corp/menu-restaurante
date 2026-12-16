@@ -200,16 +200,17 @@ function vmMensajeInicial() {
   if (comida.length && comida.every(function (x) { return x.bloqueo === "recarga"; })) {
     vmMensaje("LA COMIDA SE RECARGA · VUELVE EL DÍA 1", "falta"); vmGlobo("La comida se está recargando: vuelve el día 1. Lo demás de la máquina sigue abierto."); return;
   }
+  // (Edgar, 16/12: el tope de cada día no se dice en ningún momento)
   if (e.canjes_dia && e.canjes_hoy >= e.canjes_dia) {
-    vmMensaje("YA PEDISTE TUS " + e.canjes_dia + " PREMIOS DE COMIDA DE HOY", "falta"); vmGlobo("Por hoy ya pediste tu comida. Lo demás de la máquina sigue abierto."); return;
+    vmMensaje("POR HOY YA NO HAY MÁS COMIDA · VUELVE MAÑANA", "falta"); vmGlobo("Por hoy ya pediste tu comida. Lo demás de la máquina sigue abierto."); return;
   }
   if (vmRegalo()) { vmMensaje("🎁 TIENES 1 PREMIO GRATIS", "ok"); vmGlobo("¡Llegaste al nivel 4! Elige la comida que quieras: va por la casa."); return; }
-  // Con el nivel pero sin los días trabajados que piden el premio gratis y el premio extra del día (auditoría 30/11, E3):
-  // la pantalla lo dice (en la Fire el globo de Shibu no se ve)
-  var dias = typeof shibuDiasRegalo === "function" ? shibuDiasRegalo(e, ["gratis", "canje"]) : null;
+  // Con el nivel pero sin los días trabajados que pide el premio gratis (auditoría 30/11, E3): la pantalla lo dice (en la
+  // Fire el globo de Shibu no se ve). El premio extra del día ya no se nombra: la comida no tiene tope a la vista (16/12)
+  var dias = typeof shibuDiasRegalo === "function" ? shibuDiasRegalo(e, ["gratis"]) : null;
   if (dias) {
-    vmMensaje("🎁 PREMIO GRATIS Y PREMIO EXTRA: CON " + dias.pide + " DÍAS TRABAJADOS · LLEVAS " + dias.lleva);
-    vmGlobo("Tu premio gratis y el premio extra del día se abren con " + dias.pide + " días trabajados: llevas " + dias.lleva + ".");
+    vmMensaje("🎁 PREMIO GRATIS: CON " + dias.pide + " DÍAS TRABAJADOS · LLEVAS " + dias.lleva);
+    vmGlobo("Tu premio gratis se abre con " + dias.pide + " días trabajados: llevas " + dias.lleva + ".");
     return;
   }
   vmMensaje("ELIGE ALGO DE LA MÁQUINA"); vmGlobo("");

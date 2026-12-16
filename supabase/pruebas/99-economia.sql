@@ -1,6 +1,7 @@
 -- Economía de la expendedora y estrellas de los clientes (Edgar, 25/11; doc «Economía de puntos y estrellas»):
--- precio = carta ÷ $0,25 (mínimo 3; Edgar, 10/12), 2 premios al día, 1 grande por semana, ventanas fijas / que rotan / premium, unidades
--- por semana, tope del mes en insumos y estrellas de las opiniones con sus niveles (que no se pierden).
+-- precio = carta ÷ $0,25 (mínimo 3; Edgar, 10/12), ventanas fijas / que rotan / premium, tope del mes en insumos (si se pone) y
+-- estrellas de las opiniones con sus niveles (que no se pierden). Desde el 16/12 (Edgar: «sin límite, de ningún tipo de
+-- compra… 10 diario, pero sin decirlo»): 10 premios al día escondidos, sin «1 grande por semana» ni unidades por semana.
 -- Todo en una transacción que se deshace al final.
 \set ON_ERROR_STOP 1
 \set QUIET 1
@@ -60,44 +61,52 @@ set role authenticated;
 select public.mis_estado(:mei, '7101') as e0 \gset
 reset role;
 select prueba.ok(jsonb_array_length(:'e0'::jsonb -> 'tienda') = 7
-  and (select bool_and((t ->> 'quedan')::int = 5) from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where t ->> 'ventana' = 'rota')
+  and (select bool_and(t ->> 'quedan' is null) from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where t ->> 'ventana' = 'rota')
   and (select t ->> 'bloqueo' from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where t ->> 'ventana' = 'premium') = 'nivel'
   and (select string_agg((t ->> 'bloqueo') || '/' || (t ->> 'abre'), ',') from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where (t ->> 'extra')::boolean) = 'nivel/2'
   and (select (t ->> 'puntos')::int from jsonb_array_elements(:'e0'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :refresco) = 10
-  and (:'e0'::jsonb -> 'estrellas' ->> 'total')::int = 0 and (:'e0'::jsonb ->> 'canjes_dia')::int = 2,
-  'la tablet ve las 7 ventanas con su precio, 5 unidades en las que rotan, la 4.ª que rota y la premium cerradas hasta el nivel 2 y sus estrellas en 0');
+  and (:'e0'::jsonb -> 'estrellas' ->> 'total')::int = 0 and (:'e0'::jsonb ->> 'canjes_dia')::int = 10,
+  'la tablet ve las 7 ventanas con su precio, sin unidades en las que rotan, la 4.ª que rota y la premium cerradas hasta el nivel 2, sus estrellas en 0 y el tope escondido de 10 al día');
 
--- 4) Comprar: se descuentan los tokens de la carta ÷ $0,25; 2 premios al día como máximo
+-- 4) Comprar: se descuentan los tokens de la carta ÷ $0,25; el tope del día (10, escondido; aquí en 2 para probarlo)
 select item_id as rota1 from public.tienda_vitrina(:'hoy') where ventana = 'rota' order by item_id limit 1 \gset
 select public.mis_saldo(:mei) as s0 \gset
 set role authenticated;
 select public.tienda_canjear(:mei, '7101', :refresco) as c1 \gset
 select public.tienda_canjear(:mei, '7101', :rota1) as c2 \gset
-select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '7101', :refresco), 'Ya pediste 2 premios hoy', 'el tercer premio del día no sale');
 reset role;
+select prueba.ok(public.tienda_bloqueo(:refresco, :'hoy', public.tienda_limites(:mei, :'hoy'), public.mis_estrellas(:mei, :'hoy')) is null,
+  'con 2 premios de hoy, el tercero sale (antes: 2 al día)');
+update public.pos_kv set value = value || '{"canjes_dia": 2}'::jsonb where key = 'misiones';
+set role authenticated;
+select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :mei, '7101', :refresco), 'Por hoy ya no hay más comida: vuelve mañana',
+  'al llegar al tope del día dice «vuelve mañana», sin el número');
+reset role;
+update public.pos_kv set value = value - 'canjes_dia' where key = 'misiones';
 select prueba.ok(public.mis_saldo(:mei) = :s0 - 10 - public.tienda_puntos(:rota1)
   and (select costo > 0 and puntos = 10 from public.tienda_canjes where id = (:'c1'::jsonb ->> 'id')::bigint)
-  and public.tienda_quedan(:rota1, :'hoy') = 4,
-  'se descuentan los tokens de la carta ÷ $0,25, cada premio guarda lo que cuesta en insumos y baja una unidad de la semana');
+  and public.tienda_quedan(:rota1, :'hoy') is null,
+  'se descuentan los tokens de la carta ÷ $0,25, cada premio guarda lo que cuesta en insumos y las que rotan ya no cuentan unidades');
 
--- 5) Un premio grande (25 tokens o más: $6,25 de carta) por semana
+-- 5) Un premio grande (25 tokens o más: $6,25 de carta): desde el 16/12, sin «uno por semana»
 insert into public.tienda_items (nombre, puntos, dish_id, variant, ventana)
 select 'Teuchi grande de prueba', 1, id, 'Gr', 'fija' from public.dishes where name = 'Teuchi' returning id as grande \gset
 set role authenticated;
 select public.tienda_canjear(:nami, '7102', :grande) as g1 \gset
-select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :nami, '7102', :grande), 'premio grande de la semana', 'el segundo premio grande de la semana no sale');
 reset role;
+select prueba.ok(public.tienda_bloqueo(:grande, :'hoy', public.tienda_limites(:nami, :'hoy'), public.mis_estrellas(:nami, :'hoy')) is null,
+  'el segundo premio grande de la semana también sale (antes: 1 por semana)');
 select prueba.ok(public.tienda_puntos(:grande) = 60 and (:'g1'::jsonb ->> 'id') is not null, 'un ramen grande de $15 cuesta 60 tokens y sale el primero de la semana');
 
--- 6) Las que rotan tienen unidades por semana para todas
+-- 6) Las que rotan ya no tienen unidades por semana (aunque Gestión les haya puesto 2)
 update public.tienda_items set por_semana = 2 where id = :rota1;
 set role authenticated;
 select public.tienda_canjear(:nami, '7102', :rota1) as c3 \gset
-select prueba.falla(format('select public.tienda_canjear(%s, %L, %s)', :luz, '7103', :rota1), 'Se agotó esta semana', 'cuando se acaban las unidades de la semana no sale más');
 select public.mis_estado(:luz, '7103') as e1 \gset
 reset role;
-select prueba.ok((select (t ->> 'quedan')::int = 0 and t ->> 'bloqueo' = 'agotado' from jsonb_array_elements(:'e1'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :rota1),
-  'la tablet lo muestra agotado');
+select prueba.ok(public.tienda_bloqueo(:rota1, :'hoy', public.tienda_limites(:luz, :'hoy'), public.mis_estrellas(:luz, :'hoy')) is null
+  and (select t ->> 'quedan' is null and t ->> 'bloqueo' is null from jsonb_array_elements(:'e1'::jsonb -> 'tienda') t where (t ->> 'id')::bigint = :rota1),
+  'con las 2 unidades de la semana ya pedidas, sigue saliendo y la tablet no dice «agotado» ni «Quedan»');
 
 -- 7) Estrellas: las opiniones de 4 o 5 suman 1 a cada maid que atendió; las de 1 o 2 restan 1; las de 3 no cuentan
 create function pg_temp.opinion(p_emps bigint[], p_estrellas int, p_cuando timestamptz default now()) returns bigint language plpgsql as $$

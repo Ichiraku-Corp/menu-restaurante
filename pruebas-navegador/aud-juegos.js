@@ -144,8 +144,9 @@ const E3=ANTES?{estrellas:est(104,40,5),regalo:true,canjes_dia:3}:{estrellas:est
   await p.waitForTimeout(300);
   await foto(p,"E3");
   const lcd=await p.evaluate(()=>{const m=document.getElementById("vmMsg"),r=m.getBoundingClientRect();return {t:m.textContent,ve:r.width>0&&r.top>=0&&r.bottom<=innerHeight};});
-  ok(lcd.t==="🎁 PREMIO GRATIS Y PREMIO EXTRA: CON 30 DÍAS TRABAJADOS · LLEVAS 12"&&lcd.ve
-    &&await texto(p,"#vmGlobo")==="Tu premio gratis y el premio extra del día se abren con 30 días trabajados: llevas 12."
+  // (16/12: la comida no tiene tope a la vista, así que ya no se nombra el «premio extra del día»)
+  ok(lcd.t==="🎁 PREMIO GRATIS: CON 30 DÍAS TRABAJADOS · LLEVAS 12"&&lcd.ve
+    &&await texto(p,"#vmGlobo")==="Tu premio gratis se abre con 30 días trabajados: llevas 12."
     &&(await p.$$eval("#vmSlots .vm-slot .vm-etiqueta",l=>l.map(x=>x.textContent).join())).indexOf("GRATIS")<0,
     "E3: con el nivel 5 y 12 días trabajados la máquina no regala el premio y su pantalla dice cuándo se abre («"+lcd.t+"»)");
   ok(err.length===0,"E3: sin errores de JavaScript"+(err.length?": "+err.join(" | "):""));

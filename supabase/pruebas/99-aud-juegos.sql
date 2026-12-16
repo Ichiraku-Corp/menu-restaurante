@@ -85,7 +85,8 @@ select prueba.ok((:'est1'::jsonb ->> 'total')::int = 3 and (:'est1'::jsonb ->> '
 -- Con los niveles de 1 en 1, Mei es nivel 5, pero con solo 2 días trabajados: sin premio gratis ni premio extra al día
 update public.pos_kv set value = value || '{"estrellas_niveles": [1, 2, 3, 4, 5]}' where key = 'misiones';
 select public.tienda_limites(:mei, :'hoy') as lim \gset
-select prueba.ok(not (:'lim'::jsonb ->> 'regalo')::boolean and (:'lim'::jsonb ->> 'canjes_dia')::int = 2,
+-- (desde el 16/12 el tope del día es 10, escondido; el premio extra suma 1: 11)
+select prueba.ok(not (:'lim'::jsonb ->> 'regalo')::boolean and (:'lim'::jsonb ->> 'canjes_dia')::int = 10,
   'E3: con el nivel 5 pero 2 días trabajados no hay premio gratis ni premio extra al día (piden además 30 días trabajados)');
 -- Nami: nivel 5 (5 estrellas en 3 días) y 30 días trabajados (anotó algo cobrado cada uno de los últimos 30 días)
 select count(pg_temp.pedido(:nami, pg_temp.a_las(:'hoy'::date - g, 13), array['Teuchi'], 10)) from generate_series(1, 30) g \gset x_
@@ -99,8 +100,8 @@ select :premio_luz, id, name, 1, 0, 'enviado', :luz, pg_temp.a_las(:'hoy'::date 
 select prueba.ok(public.mis_dias_trabajados(:nami, :'hoy') = 30 and public.mis_dias_trabajados(:luz, :'hoy') = 3 and public.mis_dias_trabajados(:mei, :'hoy') = 2,
   'E3: días trabajados = días en que anotó algo cobrado o cobró (Nami 30, Luz 3 sin contar el premio de la máquina, Mei 2)');
 select public.tienda_limites(:nami, :'hoy') as limn \gset
-select prueba.ok((:'limn'::jsonb ->> 'regalo')::boolean and (:'limn'::jsonb ->> 'canjes_dia')::int = 3
-  and not (public.tienda_limites(:luz, :'hoy') ->> 'regalo')::boolean and (public.tienda_limites(:luz, :'hoy') ->> 'canjes_dia')::int = 2,
+select prueba.ok((:'limn'::jsonb ->> 'regalo')::boolean and (:'limn'::jsonb ->> 'canjes_dia')::int = 11
+  and not (public.tienda_limites(:luz, :'hoy') ->> 'regalo')::boolean and (public.tienda_limites(:luz, :'hoy') ->> 'canjes_dia')::int = 10,
   'E3: con nivel 5 y 30 días trabajados, Nami tiene su premio gratis y un premio más al día; Luz (3 días) todavía no');
 insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos, visto) values (:nami, :'hoy', 1, 'Prueba', 2, true), (:luz, :'hoy', 1, 'Prueba', 1, true);
 select public.mis_ranking(:'hoy', :nami) as rk \gset
