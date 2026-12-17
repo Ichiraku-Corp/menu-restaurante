@@ -3434,6 +3434,24 @@ begin
        where b.version > coalesce(p_version, 0) order by x->>'path', b.version desc) f));
 end $$;
 
+-- Impresoras por la red, dichas desde la base (17/12): la impresora de cocina quedó con otra dirección y Windows le mandaba
+-- las comandas a la vieja (no salían). La laptop pregunta cada 30 s qué impresoras usar directo por su IP y el puerto 9100
+-- (pos_kv «impresoras_red», p. ej. {"cocina": {"ip": "192.168.1.15", "port": 9100}, "buscar": ["192.168.1.15"]}); si se le
+-- pidió buscar, cuenta en qué direcciones responde una impresora (pos_kv «impresoras_sondeo»).
+create or replace function public.pos_bridge_printers(p_report jsonb default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
+  if p_report is not null then
+    if jsonb_typeof(p_report) <> 'object' or length(p_report::text) > 4000 then raise exception 'Informe de impresoras no válido'; end if;
+    insert into public.pos_kv (key, value) values ('impresoras_sondeo', p_report || jsonb_build_object('recibido', now()))
+    on conflict (key) do update set value = excluded.value, updated_at = now();
+  end if;
+  return coalesce((select value from public.pos_kv where key = 'impresoras_red' and jsonb_typeof(value) = 'object'), '{}'::jsonb);
+end $$;
+revoke execute on function public.pos_bridge_printers(jsonb) from anon, public;
+grant execute on function public.pos_bridge_printers(jsonb) to authenticated;
+
 -- ---------------------------------------------------------------- Pantalla de cocina (comandas digitales con su tiempo)
 -- Cada plato enviado aparece en la pantalla de cocina; al tocarlo queda «listo» (ready_at) y la mesera lo ve en su tablet
 -- hasta que marca «servido» (served_at). Con sent_at → ready_at se mide el tiempo real de cada plato.

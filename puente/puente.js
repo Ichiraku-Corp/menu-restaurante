@@ -580,6 +580,63 @@ function colaBien() {
   if (colaDesde && colaAvisada) logLinea(`La cola de impresión volvió a conectarse tras ${Math.round((Date.now() - colaDesde) / 60e3)} min`);
   colaDesde = 0; colaAvisada = false;
 }
+// ---------------------------------------------------------------- Impresoras por la red, dichas desde la base (17/12)
+// La impresora de cocina (80-IV-WIFI) quedó con otra dirección y Windows le mandaba las comandas a la vieja: se trababan en
+// error y no salían, aunque el puente las daba por impresas. Desde la base (pos_kv «impresoras_red») se puede decir que una
+// impresora se use directo por la red, con su IP y el puerto 9100, sin pasar por Windows; lo de la base manda sobre
+// config.json. «buscar» es una lista de direcciones donde la laptop prueba si responde una impresora y lo cuenta a la base
+// (solo abre y cierra la conexión: no imprime nada). Se guarda en impresoras-red.json para que valga sin internet y al reiniciar.
+const RED_FILE = path.join(DIR, "impresoras-red.json");
+let redCfg = {};
+try { const x = JSON.parse(fs.readFileSync(RED_FILE, "utf8")); if (x && typeof x === "object" && !Array.isArray(x)) redCfg = x; } catch (e) { /* todavía no hay */ }
+function ipValida(ip) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(ip || ""));
+  return !!m && m.slice(1).every((x) => Number(x) <= 255);
+}
+function printerFor(name) {
+  const r = redCfg && typeof redCfg === "object" ? redCfg[name] : null;
+  if (r && typeof r === "object" && ipValida(r.ip)) {
+    const port = r.port == null ? 9100 : Number(r.port);
+    if (Number.isInteger(port) && port > 0 && port < 65536) return { ip: r.ip, port, red: true };
+  }
+  return (cfg.printers || {})[name];
+}
+function sondear(lista, ms) {
+  const una = (txt) => new Promise((res) => {
+    const m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$/.exec(String(txt).trim());
+    if (!m || !ipValida(m[1])) return res(null);
+    const port = Number(m[2]) || 9100, s = net.createConnection({ host: m[1], port });
+    let listo = false;
+    const fin = (si) => { if (listo) return; listo = true; clearTimeout(t); s.destroy(); res(si ? (m[2] ? m[1] + ":" + port : m[1]) : null); };
+    const t = setTimeout(() => fin(false), ms || 2000);
+    s.on("connect", () => fin(true)); s.on("error", () => fin(false));
+  });
+  return Promise.all(lista.map(una)).then((r) => ({ at: new Date().toISOString(), probadas: lista.length, responden: r.filter(Boolean) }));
+}
+let redOcupado = false, redClave = "", redAt = 0;
+async function redSync() {
+  if (redOcupado) return; redOcupado = true;
+  try {
+    const r = await rpc("pos_bridge_printers", {});
+    const nuevo = r && typeof r === "object" && !Array.isArray(r) ? r : {};
+    if (JSON.stringify(nuevo) !== JSON.stringify(redCfg)) {
+      redCfg = nuevo;
+      try { fs.writeFileSync(RED_FILE, JSON.stringify(redCfg)); } catch (e) { log("No se pudo guardar impresoras-red.json: " + e.message); }
+      const d = Object.keys(PRINTER_NAME).filter((n) => redCfg[n] && ipValida(redCfg[n].ip)).map((n) => `${PRINTER_NAME[n]} por la red (${redCfg[n].ip})`);
+      log("Impresoras según la base: " + (d.length ? d.join(" · ") : "las de config.json"));
+    }
+    const lista = (Array.isArray(redCfg.buscar) ? redCfg.buscar : []).filter((x) => typeof x === "string").slice(0, 64);
+    const clave = JSON.stringify(lista);
+    if (lista.length && (clave !== redClave || Date.now() - redAt > 5 * 60e3)) {
+      redClave = clave; redAt = Date.now();
+      const rep = await sondear(lista);
+      await rpc("pos_bridge_printers", { p_report: rep });
+      log(`Impresoras en la red: responden ${rep.responden.join(", ") || "ninguna"} (de ${rep.probadas} probadas)`);
+    }
+  } catch (e) {
+    // base sin la función (versión vieja) o sin internet: se sigue con lo último que se supo
+  } finally { redOcupado = false; }
+}
 async function tick() {
   if (busy) return; busy = true;
   try {
@@ -601,7 +658,7 @@ async function tick() {
         log(`Confirmado #${j.id} en ${j.printer} (ya estaba impreso)`);
         continue;
       }
-      const p = (cfg.printers || {})[j.printer];
+      const p = printerFor(j.printer);   // la de la base (por la red) o la de config.json
       let err = p ? "" : `No hay impresora «${j.printer}» en config.json`;
       if (p) { try { await queuePrint(p, j.body); } catch (e) { err = e.message || String(e); } } // con pausa entre tickets: que la impresora termine antes del siguiente
       if (err) {
@@ -845,7 +902,7 @@ if (require.main === module) {
     });
   } else if (process.argv.includes("--prueba")) {
     const which = process.argv[process.argv.indexOf("--prueba") + 1] || "cocina";
-    const p = cfg.printers[which];
+    const p = printerFor(which);
     sendTo(p, render(`@logo\n~^PRUEBA ${which.toUpperCase()}\n~Puente de impresion Ichiraku\n${new Date().toLocaleString("es-VE")}\n=\nSi lees esto, la impresora funciona.`))
       .then(() => { console.log("Enviado a " + which + " (" + (p.windows || p.ip) + ")"); process.exit(0); })
       .catch((e) => { console.error(e.message); process.exit(1); });
@@ -1225,7 +1282,7 @@ async function srApi(req, res, rel) {
     log(`Sin internet: ${e.order.label} · ${e.items.length} plato(s) de ${e.emp_name || "?"}`);
     const c = srComandas(e), errs = [];
     for (const [printer, body] of [["cocina", c.cocina], ["caja", c.caja]]) {
-      const p = (cfg.printers || {})[printer];
+      const p = printerFor(printer);
       if (!p) continue;
       try { await queuePrint(p, body); } catch (err) { errs.push(err.message); log("ERROR imprimiendo sin internet: " + err.message); }
     }
@@ -1252,7 +1309,7 @@ async function srApi(req, res, rel) {
     fs.appendFileSync(SR_FILE, JSON.stringify(e) + "\n"); // primero se guarda: el dinero ya se recibió
     log(`Sin internet: cobro de ${e.order.label} por Ref ${srMoney(e.total)} (${e.emp_name || "?"})`);
     let err = "";
-    const p = (cfg.printers || {}).caja;
+    const p = printerFor("caja");
     if (p) { try { await queuePrint(p, srRecibo(e)); } catch (x) { err = x.message; log("ERROR imprimiendo el recibo sin internet: " + x.message); } }
     return srJson(res, 200, { ok: true, impreso: !err, error: err });
   }
@@ -1406,7 +1463,8 @@ function startBridge() {
   serveApp();
   {
     const desc = (p) => (p ? (p.windows ? "USB «" + p.windows + "»" : p.ip) : "sin configurar");
-    log(`Puente iniciado. Cocina ${desc(cfg.printers.cocina)} · Caja ${desc(cfg.printers.caja)} · Edo ${desc(cfg.printers.edo)}`);
+    log(`Puente iniciado. Cocina ${desc(printerFor("cocina"))} · Caja ${desc(printerFor("caja"))} · Edo ${desc(printerFor("edo"))}`);
+    redSync(); setInterval(redSync, 30e3);   // impresoras por la red dichas desde la base (17/12)
     tick(); setInterval(() => { if (Date.now() >= colaEspera) tick(); }, POLL_MS);   // con la base fallando, espera colaPaso
     updateRate();
     log("Correo de cierres: " + (cfg.correo && cfg.correo.host && cfg.correo.password ? "configurado (" + cfg.correo.user + ")" : "SIN configurar"));
@@ -1426,4 +1484,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { printerFor, redSync, sondear, ipValida, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
