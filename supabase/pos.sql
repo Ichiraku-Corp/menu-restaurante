@@ -45,9 +45,10 @@ create table if not exists public.pos_tables (
   active   boolean not null default true,
   unique (area, number)
 );
+-- Feria: 30 mesas desde el evento del 19/12 (Edgar, 17/12: «10 mesas más de Feria»; eran 20). Las que ya existen no se tocan.
 insert into public.pos_tables (area, number, position)
 select a.area, n, a.pos * 100 + n
-from (values ('Feria', 20, 1), ('Tokio', 8, 2), ('Edo', 5, 3)) as a(area, cnt, pos),
+from (values ('Feria', 30, 1), ('Tokio', 8, 2), ('Edo', 5, 3)) as a(area, cnt, pos),
      generate_series(1, a.cnt) n
 on conflict (area, number) do nothing;
 
@@ -210,6 +211,9 @@ create table if not exists public.pos_incoming (
 );
 alter table public.pos_incoming enable row level security;
 alter table public.pos_payments add column if not exists incoming_id bigint references public.pos_incoming(id) on delete set null;
+-- Una transferencia recibida comprueba un solo cobro (auditoría del 17/12, para el evento): con dos cajas cobrando a la vez,
+-- la misma transferencia de Binance o PayPal podía quedar como prueba de dos cobros distintos
+create unique index if not exists pos_payments_incoming_unico on public.pos_payments (incoming_id) where incoming_id is not null;
 -- Pagos recibidos que no son del restaurante (llegan a la misma cuenta): no se muestran ni se usan.
 alter table public.pos_incoming add column if not exists ignored boolean not null default false;
 alter table public.pos_incoming add column if not exists ignored_by text not null default '';
@@ -272,15 +276,17 @@ $$;
 -- Comprueba dispositivo + PIN; devuelve el id del empleado o lanza un error.
 -- Freno a los PIN equivocados en las funciones de la caja (alguien probando PIN contra la base, sin pasar por la pantalla).
 -- La pantalla ya frena sola (pos_pin_login y pos_check_pin anotan cada error); aquí el error termina en una excepción
--- que deshace todo, así que se cuenta con secuencias, que no se deshacen: 10 PIN equivocados en un minuto → un minuto
--- de espera para todos. ichiraku.pin_freno cambia el tope (solo la base de pruebas lo sube).
+-- que deshace todo, así que se cuenta con secuencias, que no se deshacen: 30 PIN equivocados en un minuto → durante ese
+-- minuto, un PIN equivocado dice que esperen. El PIN correcto entra igual (evento del 19/12: antes eran 10 y frenaban
+-- también a quien escribía bien su PIN, con todas las cajas cobrando). Contra quien adivina PIN frena el tope por
+-- persona (pos_pin_probar). ichiraku.pin_freno cambia el tope (solo la base de pruebas lo cambia).
 create sequence if not exists public.pos_pin_fallos_seq;
 create sequence if not exists public.pos_pin_ventana_seq;
 revoke all on sequence public.pos_pin_fallos_seq, public.pos_pin_ventana_seq from anon, authenticated, public;
 create or replace function public.pos_pin_frenado() returns boolean
 language sql stable security definer set search_path = public as $$
   select (select case when is_called then last_value else 0 end from public.pos_pin_fallos_seq)
-           >= coalesce(nullif(current_setting('ichiraku.pin_freno', true), ''), '10')::int
+           >= coalesce(nullif(current_setting('ichiraku.pin_freno', true), ''), '30')::int
      and extract(epoch from clock_timestamp()) - (select last_value from public.pos_pin_ventana_seq) < 60
 $$;
 create or replace function public.pos_pin_fallo() returns void
@@ -375,23 +381,22 @@ end $$;
 -- podía anotar los intentos fallidos.
 -- Por GET (o por POST a una función «stable») PostgREST abre la transacción en solo lectura: ahí un PIN equivocado no se
 -- puede anotar y se podían probar los 10.000 sin freno. Sin poder anotar el intento, no se revisa el PIN.
+-- El PIN correcto siempre pasa (auditoría del 17/12, para el evento del 19/12): antes, 5 errores de la persona en la
+-- pantalla (aunque fueran de otra que tocó su nombre) o 10 de cualquiera en un minuto dejaban afuera también a la cajera
+-- que ya estaba cobrando con su PIN. Solo la frena el tope por persona: 10 PIN distintos equivocados SEGUIDOS (protege
+-- contra quien adivina; ahí ni el correcto entra hasta 15 minutos después o hasta que el dueño le ponga un PIN nuevo).
 create or replace function public.pos_auth(p_emp bigint, p_pin text) returns bigint
 language plpgsql volatile security definer set search_path = public, extensions as $$
+declare r text;
 begin
   if current_setting('transaction_read_only') = 'on' then raise exception 'El PIN no se revisa en una consulta de solo lectura'; end if;
   if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
+  r := public.pos_pin_probar(p_emp, p_pin);
+  if r = 'ok' then return p_emp; end if;
+  if r = 'bloqueada' then raise exception 'Demasiados PIN equivocados seguidos: espera 15 minutos o pide al dueño un PIN nuevo.'; end if;
   if public.pos_pin_frenado() then raise exception 'Demasiados PIN equivocados en las tablets: espera un minuto y vuelve a entrar.'; end if;
-  -- Mismo tope que la pantalla: 5 PIN equivocados de una persona en 10 minutos
-  if (select count(*) from public.pos_log where employee_id = p_emp and action = 'pin_fallido' and at > now() - interval '10 minutes') >= 5 then
-    raise exception 'Demasiados intentos. Espera 10 minutos.';
-  end if;
-  case public.pos_pin_probar(p_emp, p_pin)
-    when 'ok' then return p_emp;
-    when 'bloqueada' then raise exception 'Demasiados PIN equivocados seguidos: espera 15 minutos o pide al dueño un PIN nuevo.';
-    else
-      perform public.pos_pin_fallo();
-      raise exception 'PIN incorrecto. Vuelve a entrar.';
-  end case;
+  perform public.pos_pin_fallo();
+  raise exception 'PIN incorrecto. Vuelve a entrar.';
 end $$;
 
 -- Solo quien tenga «puede cobrar» (Gestión → Personal) cobra, descuenta, anula pedidos y abre/cierra caja.
@@ -714,13 +719,12 @@ $$;
 
 create or replace function public.pos_check_pin(p_emp bigint, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
-declare fails int; ok boolean; r text;
+declare ok boolean; r text;
 begin
   -- Como pos_auth: en una consulta de solo lectura (GET) no se revisa el PIN
   if current_setting('transaction_read_only') = 'on' then raise exception 'El PIN no se revisa en una consulta de solo lectura'; end if;
   if not public.pos_is_device() then return jsonb_build_object('ok', false, 'error', 'Este dispositivo no está autorizado'); end if;
-  select count(*) into fails from public.pos_log where employee_id = p_emp and action = 'pin_fallido' and at > now() - interval '10 minutes';
-  if fails >= 5 then return jsonb_build_object('ok', false, 'error', 'Demasiados intentos. Espera 10 minutos.'); end if;
+  -- (evento 19/12: ya no hay tope de 5 errores en 10 minutos antes de mirar el PIN; el correcto entra)
   r := public.pos_pin_probar(p_emp, p_pin);   -- el tope por persona (pos_auth) vale también aquí
   if r = 'bloqueada' then return jsonb_build_object('ok', false, 'error', 'Demasiados PIN equivocados seguidos: espera 15 minutos o pide al dueño un PIN nuevo.'); end if;
   ok := r = 'ok';
@@ -734,8 +738,8 @@ end $$;
 -- Entrar solo con el PIN, sin tocar antes el nombre: los PIN son únicos (pos_set_pin no deja repetir), así que el PIN
 -- dice quién es. Con p_entrar = false solo identifica (para marcar llegada o salida) y no cuenta como entrada.
 -- Si dos personas tuvieran el mismo PIN (puesto antes de esa regla) se pide tocar el nombre.
--- Contra adivinanzas: 10 PIN sin dueño en 10 minutos (entre todas las tablets) cierran la entrada directa 10 minutos;
--- tocando el nombre se sigue entrando, con el límite de siempre (5 intentos por persona).
+-- Contra adivinanzas: 30 PIN sin dueño en 10 minutos (entre todas las tablets; eran 10 hasta el evento del 19/12) cierran
+-- la entrada directa un rato; tocando el nombre se sigue entrando, con el tope por persona (10 PIN equivocados seguidos).
 create or replace function public.pos_pin_login(p_pin text, p_entrar boolean default true) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare fails int; ids bigint[];
@@ -745,7 +749,7 @@ begin
   if not public.pos_is_device() then return jsonb_build_object('ok', false, 'error', 'Este dispositivo no está autorizado'); end if;
   if coalesce(p_pin, '') !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'error', 'PIN incorrecto'); end if;
   select count(*) into fails from public.pos_log where employee_id is null and action = 'pin_fallido' and at > now() - interval '10 minutes';
-  if fails >= 10 then return jsonb_build_object('ok', false, 'elegir', true, 'error', 'Demasiados intentos: toca tu nombre y escribe tu PIN'); end if;
+  if fails >= 30 then return jsonb_build_object('ok', false, 'elegir', true, 'error', 'Demasiados intentos: toca tu nombre y escribe tu PIN'); end if;
   select array_agg(e.id order by e.id) into ids from public.employees e
    where e.active and e.pos_pin_hash is not null and e.pos_pin_hash = extensions.crypt(p_pin, e.pos_pin_hash);
   if ids is null then
@@ -753,9 +757,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'PIN incorrecto');
   end if;
   if array_length(ids, 1) > 1 then return jsonb_build_object('ok', false, 'elegir', true, 'error', 'Ese PIN lo tienen dos personas: toca tu nombre'); end if;
-  select count(*) into fails from public.pos_log where employee_id = ids[1] and action = 'pin_fallido' and at > now() - interval '10 minutes';
-  if fails >= 5 then return jsonb_build_object('ok', false, 'error', 'Demasiados intentos. Espera 10 minutos.'); end if;
-  -- El tope por persona también vale aquí (y acertar lo deja en cero)
+  -- El tope por persona también vale aquí (y acertar lo deja en cero); los errores anotados en la pantalla ya no la frenan
   if public.pos_pin_probar(ids[1], p_pin) = 'bloqueada' then
     return jsonb_build_object('ok', false, 'error', 'Demasiados PIN equivocados seguidos: espera 15 minutos o pide al dueño un PIN nuevo.');
   end if;
@@ -1754,6 +1756,9 @@ begin
       if p.tab_employee_id is null or not exists (select 1 from public.employees where id = p.tab_employee_id and active) then
         raise exception 'Elige a qué empleado se carga la cuenta';
       end if;
+      -- Dos cajas cargando a la misma persona a la vez (auditoría del 17/12): se la toma con candado antes de mirar su tope,
+      -- así la segunda espera a la primera y ya ve ese consumo (antes las dos pasaban y juntas superaban el tope)
+      perform 1 from public.employees where id = p.tab_employee_id for no key update;
       -- (el tope cuenta lo que debe sin los adelantos de sueldo pendientes: pos_tab_comidas)
       if public.pos_tab_comidas(p.tab_employee_id) + ref > (select tab_limit from public.employees where id = p.tab_employee_id) + 0.009 then
         raise exception '% llegaría a Ref % de deuda en comidas y su tope es Ref %: que abone primero', public.pos_emp_name(p.tab_employee_id),
@@ -3188,12 +3193,21 @@ begin
                 and (q.verified_at is null or q.verified_how like 'manual%') and q.created_at > now() - interval '4 days'
                 and public.pos_ref_coincide(q.reference, x.tx_id)))
       order by public.pos_ref_coincide(p.reference, x.tx_id) desc, abs(x.amount - p.amount) < 0.01 desc, abs(extract(epoch from x.received_at - p.created_at))
-      limit 1;
+      limit 1
+      -- Con varias cajas cobrando a la vez (evento del 19/12) esto corre al mismo tiempo en varias: la transferencia y el cobro
+      -- se toman con candado y se vuelve a mirar que sigan libres. Lo que otra caja tiene tomado se salta (sin esperar) y queda
+      -- para la próxima vuelta. Antes, dos cajas podían usar la misma transferencia para dos cobros.
+      for update of x skip locked;
       if i.id is not null then
-        update public.pos_incoming set payment_id = p.id where id = i.id;
-        update public.pos_payments set incoming_id = i.id, verified_at = now(), verified_how = 'auto',
-          reference = case when reference = '' then left(i.tx_id, 40) else reference end where id = p.id;
-        n := n + 1;
+        perform 1 from public.pos_payments where id = p.id and incoming_id is null for update skip locked;
+        if found then
+          update public.pos_incoming set payment_id = p.id where id = i.id and payment_id is null;
+          if found then
+            update public.pos_payments set incoming_id = i.id, verified_at = now(), verified_how = 'auto',
+              reference = case when reference = '' then left(i.tx_id, 40) else reference end where id = p.id;
+            n := n + 1;
+          end if;
+        end if;
       end if;
     end loop;
   end loop;

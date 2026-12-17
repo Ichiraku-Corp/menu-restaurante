@@ -264,13 +264,14 @@ var SRH = {
       return s;
     });
   },
-  // Sin internet, el mismo tope que con internet: 5 PIN equivocados de una persona en 10 minutos la frenan 10 minutos y
-  // 10 PIN sin dueño piden tocar el nombre
+  // Sin internet, el mismo tope que con internet (evento del 19/12): el PIN correcto entra; solo 10 PIN equivocados
+  // SEGUIDOS de una persona la frenan (10 minutos), y 30 PIN sin dueño piden tocar el nombre
   pos_pin_login: function (a) {
-    if (srFallos(null) >= 10) return { ok: false, elegir: true, error: "Demasiados intentos: toca tu nombre y escribe tu PIN" };
+    if (srFallos(null) >= 30) return { ok: false, elegir: true, error: "Demasiados intentos: toca tu nombre y escribe tu PIN" };
     var pins = srGet("pins") || {}, hits = Object.keys(pins).filter(function (k) { return pins[k].h === srPinKey(Number(k), a.p_pin); });
     if (hits.length === 1) {
-      if (srFallos(Number(hits[0])) >= 5) return { ok: false, error: "Demasiados intentos. Espera 10 minutos." };
+      if (srFallos(Number(hits[0])) >= 10) return { ok: false, error: "Demasiados intentos. Espera 10 minutos." };
+      srFallosLimpiar(Number(hits[0]));
       var x = pins[hits[0]]; return { ok: true, id: Number(hits[0]), name: x.name, can_charge: !!x.charge };
     }
     if (hits.length > 1) return { ok: false, elegir: true, error: "Ese PIN lo tienen dos personas: toca tu nombre" };
@@ -280,8 +281,8 @@ var SRH = {
   },
   pos_check_pin: function (a) {
     var known = (srGet("pins") || {})[a.p_emp];
-    if (known && srFallos(a.p_emp) >= 5) return { ok: false, error: "Demasiados intentos. Espera 10 minutos." };
-    if (known && known.h === srPinKey(a.p_emp, a.p_pin)) return { ok: true, name: known.name, can_charge: !!known.charge };
+    if (known && srFallos(a.p_emp) >= 10) return { ok: false, error: "Demasiados intentos. Espera 10 minutos." };
+    if (known && known.h === srPinKey(a.p_emp, a.p_pin)) { srFallosLimpiar(a.p_emp); return { ok: true, name: known.name, can_charge: !!known.charge }; }
     if (known) srFallo(a.p_emp);
     return { ok: false, error: known ? "PIN incorrecto" : "Sin internet: en esta tablet solo entra quien ya entró antes con internet" };
   },
@@ -547,6 +548,8 @@ function srStaffRefresh() {
 setInterval(function () { if (!SR.on && U && Date.now() - srStaffAt > 300000) srStaffRefresh(); }, 60000);
 function srFallos(emp) { var t = Date.now() - 600000; return (srGet("fallos") || []).filter(function (f) { return f.at > t && f.emp === (emp == null ? null : emp); }).length; }
 function srFallo(emp) { var t = Date.now() - 600000, l = (srGet("fallos") || []).filter(function (f) { return f.at > t; }); l.push({ emp: emp == null ? null : emp, at: Date.now() }); srSet("fallos", l.slice(-60)); }
+// Al acertar, sus errores dejan de contar: el tope es de PIN equivocados SEGUIDOS, como con internet
+function srFallosLimpiar(emp) { var l = srGet("fallos") || []; if (l.some(function (f) { return f.emp === emp; })) srSet("fallos", l.filter(function (f) { return f.emp !== emp; })); }
 
 // ---------------------------------------------------------------- Envoltura de sb.rpc
 var srRealRpc = sb.rpc.bind(sb);

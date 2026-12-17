@@ -19,3 +19,6 @@ for t in pruebas/[1-9]*.sql; do
   psql -d "$DB" -v ON_ERROR_STOP=1 -q -f "$t" 2>&1 | grep -E "ok:|FALLÓ|ERROR|PASARON" | sed 's/^.*NOTICE: *//'
   [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "ERROR en $t"; exit 1; }
 done
+# Dos cajas cobrando a la vez (necesita dos conexiones al mismo tiempo; va al final porque deja pedidos y un turno en la base)
+echo "== pruebas/concurrencia.sh"
+pruebas/concurrencia.sh "$DB" || { echo "ERROR en pruebas/concurrencia.sh"; exit 1; }

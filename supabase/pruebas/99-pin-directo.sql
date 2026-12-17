@@ -38,9 +38,15 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet
 select prueba.ok((public.pos_pin_login('4826') ->> 'elegir')::boolean, 'si dos personas comparten PIN, pide tocar el nombre');
 select prueba.ok((public.pos_check_pin(:caja, '4826') ->> 'ok')::boolean, 'y tocando el nombre entra como siempre');
 
--- Contra adivinanzas: 10 PIN sin dueño en 10 minutos cierran la entrada directa (con el nombre sigue)
+-- Contra adivinanzas: 30 PIN sin dueño en 10 minutos (eran 10 hasta el evento del 19/12) cierran la entrada directa (con el
+-- nombre sigue)
+reset role;
+delete from public.pos_log where employee_id is null and action = 'pin_fallido';
+set role authenticated;
 select count(*) from (select public.pos_pin_login(lpad(g::text, 4, '0')) from generate_series(9000, 9009) g) x \gset
-select prueba.ok(public.pos_pin_login('7351') ->> 'error' like 'Demasiados intentos%', 'tras 10 PIN sin dueño, la entrada directa se cierra un rato');
+select prueba.ok((public.pos_pin_login('7351') ->> 'ok')::boolean, 'con 10 PIN sin dueño la entrada directa sigue abierta (antes se cerraba)');
+select count(*) from (select public.pos_pin_login(lpad(g::text, 4, '0')) from generate_series(9010, 9029) g) x \gset
+select prueba.ok(public.pos_pin_login('7351') ->> 'error' like 'Demasiados intentos%', 'tras 30 PIN sin dueño, la entrada directa se cierra un rato');
 select prueba.ok((public.pos_check_pin(:mesera, '7351') ->> 'ok')::boolean, 'pero tocando el nombre se sigue entrando');
 
 -- Solo las tablets

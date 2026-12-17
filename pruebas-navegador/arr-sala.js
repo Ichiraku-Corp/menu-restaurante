@@ -213,11 +213,16 @@ async function cuentas() {
     await espera(20);
     ok(JSON.parse(t.store["sr-pins"])[1].v === "ffff6666", "al entrar con internet la copia queda con la versión del PIN");
     t.run("SR.on = true");
+    // Evento del 19/12: como con internet, el PIN correcto entra; solo 10 equivocados SEGUIDOS frenan, y 30 sin dueño
     for (let i = 0; i < 5; i++) t.run("SRH.pos_check_pin({ p_emp: 1, p_pin: '0000' })");
-    ok(/Demasiados intentos/.test(t.run("SRH.pos_check_pin({ p_emp: 1, p_pin: '4321' })").error || ""), "sin internet, tras 5 PIN equivocados de una persona se espera (aunque luego acierte)");
+    ok(t.run("SRH.pos_check_pin({ p_emp: 1, p_pin: '4321' })").ok === true, "sin internet, 5 PIN equivocados ya no frenan a quien después escribe el suyo");
     for (let i = 0; i < 10; i++) t.run("SRH.pos_pin_login({ p_pin: '9999' })");
-    const r10 = t.run("SRH.pos_pin_login({ p_pin: '4321' })");
-    ok(r10.ok === false && r10.elegir, "y tras 10 PIN sin dueño hay que tocar el nombre");
+    ok(t.run("SRH.pos_pin_login({ p_pin: '4321' })").ok === true, "con 10 PIN sin dueño todavía entra con solo el PIN");
+    for (let i = 0; i < 20; i++) t.run("SRH.pos_pin_login({ p_pin: '9999' })");
+    const r30 = t.run("SRH.pos_pin_login({ p_pin: '4321' })");
+    ok(r30.ok === false && r30.elegir, "tras 30 PIN sin dueño hay que tocar el nombre");
+    for (let i = 0; i < 10; i++) t.run("SRH.pos_check_pin({ p_emp: 1, p_pin: '0000' })");
+    ok(/Demasiados intentos/.test(t.run("SRH.pos_check_pin({ p_emp: 1, p_pin: '4321' })").error || ""), "y 10 PIN equivocados seguidos de una persona sí la frenan (aunque luego acierte)");
 
     // i22: si Supabase responde 503 (no disponible), la tablet sigue por la laptop
     t = tablet({ st: lista() }, { supa: () => ({ data: null, error: { message: "<html>503 Service Unavailable</html>" }, status: 503 }) });
