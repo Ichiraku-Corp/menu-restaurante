@@ -637,15 +637,17 @@ end $$;
 -- Tops de ventas (día, semana y mes en la tablet, el cierre y el resumen semanal): solo el personal activo. Días del turno (D6).
 -- Lo vendido por cada mesera con la misma regla de «Mis ventas» y las misiones (mis_items_rango; Edgar, 5/12): toda la mesa
 -- cuenta para quien la abrió, sin las comidas del personal («a cuenta»), Yummy, premios ni cortesías, y con el descuento
--- repartido; por día de turno. Quien ya no trabaja no sale en los Tops (dueño, 28/11). (plpgsql: mis_items_rango está en
+-- repartido; por día de turno. Quien ya no trabaja no sale en los Tops (dueño, 28/11). Todas en un solo recorrido
+-- (mis_items_rango_todos): antes era uno por persona, 14 por Top (colapso del 16/12). Con ventas y platos iguales, primero
+-- la de menor id, para que el orden no cambie entre una llamada y otra. (plpgsql: mis_items_rango_todos está en
 -- misiones.sql, que se instala después)
 create or replace function public.pos_ranking(p_from date, p_to date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   return (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'name', public.pos_emp_name(x.id), 'sales', x.sales, 'items', x.items, 'orders', x.orders)
-                          order by x.sales desc, x.items desc), '[]'::jsonb)
+                          order by x.sales desc, x.items desc, x.id), '[]'::jsonb)
           from (select e.id, round(sum(m.monto), 2) sales, sum(m.qty) items, count(distinct m.order_id) orders
-                from public.employees e cross join lateral public.mis_items_rango(e.id, p_from, p_to) m
+                from public.mis_items_rango_todos(p_from, p_to) m join public.employees e on e.id = m.emp
                 where e.active
                 group by e.id) x);
 end $$;

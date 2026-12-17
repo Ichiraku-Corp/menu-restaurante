@@ -407,12 +407,18 @@ language sql stable security definer set search_path = public as $$
 -- Los días son de turno (P5): lo cobrado a las 00:20 es del día anterior.
 -- Los productos de la tienda del menú (categoría «Tienda»: camisa, pulsera, llavero) cuentan para quien los anota, no para
 -- quien abrió la cuenta (Edgar, 6/12: la cajera los cobra aparte o en mesas ajenas).
-create or replace function public.mis_items_rango(p_emp bigint, p_desde date, p_hasta date)
-returns table (order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
+-- Todo lo vendido entre dos días, con la persona a la que cuenta cada plato (emp), en un solo recorrido. Es la regla de
+-- arriba para todas a la vez: los Tops (pos_ranking) la usan así, porque antes recorrían el mes una vez por persona
+-- (14 maids × día, semana y mes: 42 vueltas, unos 177.000 bloques y 80 ms cada Top; colapso del 16/12). mis_items_rango
+-- es esta misma lista filtrada por persona, así las dos cuentan siempre igual (y cuesta lo mismo que antes: la regla
+-- de la Tienda no deja buscar por persona con un índice).
+create or replace function public.mis_items_rango_todos(p_desde date, p_hasta date)
+returns table (emp bigint, order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
                es_extra boolean, cat text, kind text, abierta timestamptz, cerrada timestamptz, enviada timestamptz,
                fecha date, mesa text, numero int)
 language sql stable security definer set search_path = public as $$
-  select i.order_id, i.qty, case when dc.disc > 0 then round(i.qty * i.unit_price * (1 - dc.disc / dc.sub), 2) else i.qty * i.unit_price end,
+  select case when c.name = 'Tienda' then i.created_by else o.opened_by end,
+         i.order_id, i.qty, case when dc.disc > 0 then round(i.qty * i.unit_price * (1 - dc.disc / dc.sub), 2) else i.qty * i.unit_price end,
          i.dish_id, coalesce(d.name, i.name), coalesce(i.variant, ''), coalesce(i.promo, ''),
          coalesce(c.es_extra, false) or i.extra_de is not null, coalesce(c.name, ''), o.kind, o.opened_at, o.closed_at, i.sent_at,
          public.pos_dia_turno(o.closed_at),
@@ -431,10 +437,21 @@ language sql stable security definer set search_path = public as $$
   left join public.categories c on c.id = d.category_id
   where o.status = 'cobrada'
     and o.closed_at >= public.mis_turno_ini(p_desde) and o.closed_at < public.mis_turno_ini(p_hasta + 1)
-    and (case when c.name = 'Tienda' then i.created_by else o.opened_by end) = p_emp and i.status <> 'anulado' and i.unit_price > 0
+    and i.status <> 'anulado' and i.unit_price > 0
     and coalesce(o.channel, 'propio') <> 'yummy'
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
     and dc.sub > dc.disc   -- cortesía: el descuento cubre todo el pedido
+$$;
+
+create or replace function public.mis_items_rango(p_emp bigint, p_desde date, p_hasta date)
+returns table (order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
+               es_extra boolean, cat text, kind text, abierta timestamptz, cerrada timestamptz, enviada timestamptz,
+               fecha date, mesa text, numero int)
+language sql stable security definer set search_path = public as $$
+  select r.order_id, r.qty, r.monto, r.dish_id, r.nombre, r.variant, r.promo, r.es_extra, r.cat, r.kind, r.abierta, r.cerrada,
+         r.enviada, r.fecha, r.mesa, r.numero
+  from public.mis_items_rango_todos(p_desde, p_hasta) r
+  where r.emp = p_emp
 $$;
 
 -- Comandas de una persona en un día: lo que ella anotó en pedidos cobrados ese día (con la misma regla)
@@ -3178,7 +3195,7 @@ drop function if exists public.com_sorteo(bigint, date);
 
 -- ---------------------------------------------------------------- Permisos: las funciones internas no se llaman desde afuera
 revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), public.mis_saldo(bigint), public.mis_fichas_saldo(bigint),
-  public.jgo_ganado_hoy(bigint), public.mis_items(bigint, date), public.mis_items_rango(bigint, date, date), public.mis_comandas(bigint, date), public.mis_venta_dia(bigint, date),
+  public.jgo_ganado_hoy(bigint), public.mis_items(bigint, date), public.mis_items_rango(bigint, date, date), public.mis_items_rango_todos(date, date), public.mis_comandas(bigint, date), public.mis_venta_dia(bigint, date),
   public.mis_trabajo(bigint, date), public.mis_medir(bigint, date, text, jsonb), public.mis_medir_seguro(bigint, date, text, jsonb), public.mis_revisar(bigint, date, boolean),
   public.mis_asignar_persona(bigint, date), public.mis_libro_paginas(bigint, boolean), public.mis_libro_ok(bigint, text, jsonb),
   public.mis_diaria_slot(bigint, date), public.mis_semana_valor(bigint, date, date, text), public.mis_semana_trabajo(bigint, date),
