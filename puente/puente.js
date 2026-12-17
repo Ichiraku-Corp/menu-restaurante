@@ -1459,12 +1459,32 @@ async function camLimpiar() {
   } catch (e) { log("Cámaras: no se pudieron borrar las fotos viejas (se reintenta): " + e.message); }
 }
 
+// ---------------------------------------------------------------- Que la laptop no se duerma (17/12)
+// La noche del 16/12 la laptop se suspendió sola (23:40) y al despertar quedó sin su conexión a la red de la cocina: las comandas
+// no salieron hasta que se reconectó. Mientras el puente funciona, cada 2 minutos le dice a Windows que el sistema está en uso
+// (SetThreadExecutionState con ES_SYSTEM_REQUIRED): así no entra en suspensión por inactividad. La pantalla sí puede apagarse.
+// No cambia la configuración de Windows ni necesita administrador; cerrar la tapa sí la suspende. «mantener_despierta»: false
+// en config.json lo apaga.
+const DESPIERTA_PS = "Add-Type -Namespace Ichiraku -Name Energia -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; " +
+  "if ([Ichiraku.Energia]::SetThreadExecutionState(1) -eq 0) { throw 'Windows no aceptó el pedido' }";
+let despiertaUltimo = null;
+function mantenerDespierta() {
+  if (process.platform !== "win32" || cfg.mantener_despierta === false) return false;
+  // -EncodedCommand (UTF-16 en base64): así las comillas del script no dependen de cómo Windows arma la línea de comandos
+  execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(DESPIERTA_PS, "utf16le").toString("base64")],
+    { timeout: 30000, windowsHide: true }, (err, so, se) => {
+    const m = err ? String(se || err.message).trim().split("\n").pop().slice(0, 200) : "";
+    if (m !== despiertaUltimo) { log(m ? "No se pudo pedir a Windows que no se duerma: " + m : "Windows no entrará en suspensión mientras el puente funcione"); despiertaUltimo = m; }
+  });
+  return true;
+}
 function startBridge() {
   serveApp();
   {
     const desc = (p) => (p ? (p.windows ? "USB «" + p.windows + "»" : p.ip) : "sin configurar");
     log(`Puente iniciado. Cocina ${desc(printerFor("cocina"))} · Caja ${desc(printerFor("caja"))} · Edo ${desc(printerFor("edo"))}`);
     redSync(); setInterval(redSync, 30e3);   // impresoras por la red dichas desde la base (17/12)
+    mantenerDespierta(); setInterval(mantenerDespierta, 120e3);   // que la laptop no se suspenda (17/12)
     tick(); setInterval(() => { if (Date.now() >= colaEspera) tick(); }, POLL_MS);   // con la base fallando, espera colaPaso
     updateRate();
     log("Correo de cierres: " + (cfg.correo && cfg.correo.host && cfg.correo.password ? "configurado (" + cfg.correo.user + ")" : "SIN configurar"));
@@ -1484,4 +1504,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { printerFor, redSync, sondear, ipValida, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { printerFor, redSync, sondear, ipValida, mantenerDespierta, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };

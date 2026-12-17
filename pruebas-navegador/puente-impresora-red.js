@@ -44,6 +44,7 @@ function ok(c, m) { process.stdout.write((c ? "ok: " : "FALLÓ: ") + m + "\n"); 
   const P = require(path.join(dir, "puente.js"));
   const trabajo = (id, printer) => ({ id, printer, body: "^Tokio 1\n=\n^1 Luffy\n=", status: "pendiente", attempts: 0, items: null });
   try {
+    ok(P.mantenerDespierta() === (process.platform === "win32"), "lo de no dormirse solo corre en Windows (aquí no hace nada)");
     // 1) La base vieja no tiene la función: todo sigue como antes (config.json)
     tieneFuncion = false;
     await P.redSync();

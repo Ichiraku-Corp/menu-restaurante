@@ -169,3 +169,70 @@ begin
     perform cron.schedule('ichiraku-alertas', '*/5 * * * *', 'select public.pos_alertas_revisar()');
   end if;
 end $$;
+
+-- 6) La impresión, cada minuto, por WhatsApp a Edgar (17/12: la impresora de cocina estuvo sin imprimir de 12:18 a 1:47 y nadie
+--    se enteró; el correo de «laptop sin conexión» tarda 15 minutos y en pleno servicio nadie lo ve). Con la caja abierta avisa:
+--    · si la laptop no busca tickets hace más de 3 minutos (dormida, apagada o sin internet: no sale nada), o
+--    · si una comanda de cocina lleva más de 2 minutos sin salir (la impresora no contesta).
+--    Un aviso por problema y, cuando se arregla, otro que lo dice. WhatsApp solo deja escribirle dentro de las 24 h desde su
+--    último mensaje: si no se puede, va por correo (pos_alerta). Devuelve lo que hizo (para las pruebas y para revisar a mano).
+create or replace function public.pos_impresion_vigilar() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare st jsonb; visto timestamptz; n int := 0; prim record; clave text; texto text; envio text;
+begin
+  select value into st from public.pos_kv where key = 'aviso_impresion';
+  if not exists (select 1 from public.pos_sessions where status = 'abierta') then
+    delete from public.pos_kv where key = 'aviso_impresion';
+    return jsonb_build_object('accion', 'nada', 'motivo', 'caja cerrada');
+  end if;
+  select updated_at into visto from public.pos_kv where key = 'bridge_seen';
+  select count(*) into n from public.pos_print_jobs j
+  where j.printer = 'cocina' and j.status <> 'impreso' and j.created_at < now() - interval '2 minutes' and j.created_at > now() - interval '2 hours';
+  if visto is null or visto < now() - interval '3 minutes' then
+    clave := 'laptop';
+    texto := '⚠️ La laptop de caja no busca tickets desde las ' || coalesce(to_char(visto at time zone 'America/Caracas', 'HH24:MI'), '(nunca)') ||
+             '. Mientras tanto no salen comandas ni tickets.' || E'\n\n' ||
+             'Revisa que esté encendida, sin dormir (no cierres la tapa) y con internet, y conectada a la red de la cocina (ICHIRAKU).';
+  elsif n > 0 then
+    select j.created_at, regexp_replace(split_part(j.body, E'\n', 1), '^[~^]+', '') as mesa into prim
+    from public.pos_print_jobs j
+    where j.printer = 'cocina' and j.status <> 'impreso' and j.created_at < now() - interval '2 minutes' and j.created_at > now() - interval '2 hours'
+    order by j.id limit 1;
+    clave := 'cocina';
+    texto := '⚠️ La impresora de cocina no imprime: ' || n || case when n = 1 then ' comanda espera' else ' comandas esperan' end ||
+             ' desde las ' || to_char(prim.created_at at time zone 'America/Caracas', 'HH24:MI') || ' (' || left(coalesce(nullif(prim.mesa, ''), 'sin nombre'), 40) || ').' || E'\n\n' ||
+             'Lleven a cocina la copia que sale en caja. Revisa que la impresora esté encendida y con papel, y que la laptop siga conectada a la red ICHIRAKU.';
+  end if;
+  if clave is null then
+    if st is null then return jsonb_build_object('accion', 'nada'); end if;
+    clave := st ->> 'clave';
+    texto := '✅ ' || case clave when 'laptop' then 'La laptop de caja volvió a conectarse' else 'La impresora de cocina volvió a imprimir' end ||
+             ' (' || to_char(now() at time zone 'America/Caracas', 'HH24:MI') || ').';
+    delete from public.pos_kv where key = 'aviso_impresion';
+  elsif st is not null and st ->> 'clave' = clave then
+    return jsonb_build_object('accion', 'ya avisado', 'clave', clave);
+  else
+    insert into public.pos_kv (key, value) values ('aviso_impresion', jsonb_build_object('clave', clave, 'at', now()))
+    on conflict (key) do update set value = excluded.value, updated_at = now();
+  end if;
+  begin
+    perform public.wa_dueno_enviar(texto);
+    envio := 'whatsapp';
+  exception when others then
+    begin
+      envio := case when public.pos_alerta('impresion-' || clave || '-' || to_char(now(), 'YYYYMMDDHH24MI'), split_part(texto, E'\n', 1), array[texto]) then 'correo' else 'sin destino' end;
+    exception when others then envio := 'no se pudo: ' || left(sqlerrm, 200);
+    end;
+  end;
+  return jsonb_build_object('accion', case when texto like '✅%' then 'recuperado' else 'aviso' end,
+                            'clave', clave, 'envio', envio, 'texto', texto);
+end $$;
+revoke execute on function public.pos_impresion_vigilar() from anon, public, authenticated;
+grant execute on function public.pos_impresion_vigilar() to service_role;
+do $$
+begin
+  if to_regclass('cron.job') is not null then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'ichiraku-impresion';
+    perform cron.schedule('ichiraku-impresion', '* * * * *', 'select public.pos_impresion_vigilar()');
+  end if;
+end $$;
