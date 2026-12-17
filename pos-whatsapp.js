@@ -10,7 +10,7 @@ function waStart() {
   if (WA.on === false) return; waPoll(); clearInterval(WA.timer);
   WA.timer = setInterval(function () {
     var abierta = $("waDlg") && $("waDlg").open;
-    if (U && !document.hidden && !pideEnCamino(WA) && !basePausa() && (abierta || Date.now() - (WA.at || 0) >= 19000)) waPoll();   // no si ya va una
+    if (U && !document.hidden && !pideEnCamino(WA) && !basePausa() && (abierta || Date.now() - (WA.at || 0) >= 29000)) waPoll();   // no si ya va una
   }, 5000);
 }
 function waStop() { clearInterval(WA.timer); show("btnWa", false); }

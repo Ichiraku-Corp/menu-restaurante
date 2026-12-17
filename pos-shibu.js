@@ -22,7 +22,7 @@ var MIS_PLATA = ["ventas", "promedio", "primera", "vs_ayer", "vs_semana", "top_v
 // Cada 2 minutos (Edgar, 14/12: era cada minuto; mis_estado es la consulta más pesada de la tablet, 1,1 s de promedio en hora
 // pico). Después de vender se revisa a los 2,5 s igual; la vuelta se salta si hace menos de 1 minuto que llegó una (se reusa)
 // o si la pantalla está apagada (al prenderse se revisa si pasó más de 1 minuto).
-var SHIBU_REVISA_MS = 120000, SHIBU_FRESCO_MS = 60000;
+var SHIBU_REVISA_MS = 300000, SHIBU_FRESCO_MS = 180000;   // cada 5 min (antes 2): tras el colapso del 16/12, Mi perfil era el 22 % del trabajo de la base
 function shibuVuelta() {
   if (!U || (typeof document !== "undefined" && document.hidden)) return;
   if (typeof basePausa === "function" && basePausa()) return;   // la base está caída o saturada: espera (pos-base.js)

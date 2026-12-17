@@ -164,6 +164,7 @@ function openOrder(id) {
   });
 }
 function showOrder(id) {
+  if (typeof menuFresco === "function") menuFresco();
   cur.order = id; cur.cart = []; attLost = null; $("search").value = ""; moreOpen(false);
   if (MENU.top && MENU.top.length) cur.cat = "top";
   show("tablesView", false); show("orderView", true); syncBars(); $("orderGrid").classList.remove("show-menu");

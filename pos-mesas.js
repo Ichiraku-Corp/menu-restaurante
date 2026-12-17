@@ -5,9 +5,12 @@ function loadMenu() {
   return Promise.all([
     q(sb.from("categories").select("id,name,position,es_extra,con_extras").order("position")),
     q(sb.from("dishes").select("id,category_id,name,price,variants,options,options_out,available,position,photo_url,attributes").order("position"))
-  ]).then(function (r) { MENU.cats = r[0]; MENU.dishes = r[1]; if (!cur.cat && MENU.cats[0]) cur.cat = MENU.cats[0].id; if (cur.order) drawMenu(); }).catch(fail);
+  ]).then(function (r) { MENU.cats = r[0]; MENU.dishes = r[1]; MENU.at = Date.now(); if (!cur.cat && MENU.cats[0]) cur.cat = MENU.cats[0].id; if (cur.order) drawMenu(); }).catch(fail);
 }
-setInterval(function () { if (U && !basePausa()) loadMenu(); }, 60000);
+// La carta completa se vuelve a pedir cada 5 minutos (antes cada minuto, en cada tablet: tras el colapso del 16/12) y, además,
+// al entrar a una mesa si la que hay tiene más de un minuto: así un sabor que se agotó se ve igual de rápido al tomar el pedido
+function menuFresco() { if (U && !basePausa() && Date.now() - (MENU.at || 0) > 60000) loadMenu(); }
+setInterval(function () { if (U && !basePausa()) loadMenu(); }, 300000);
 function variantsOf(d) { return Array.isArray(d.variants) && d.variants.length ? d.variants : null; }
 // Promociones de hoy (se crean en Gestión). La caja muestra el precio con la promo antes de enviar; el que vale es
 // el que pone el servidor al anotar el plato (pos_add), con la misma regla.
@@ -146,8 +149,15 @@ function readyNoteOn(n) {
 }
 function readyNoteOff() { var n = $("readyNote"); if (n) n.classList.remove("show"); document.body.classList.remove("rn-on"); }
 function today() { return new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10); }
-// La vuelta de 5 s no pide si ya hay una consulta en camino (llega en un momento)
-setInterval(function () { if (U && !document.hidden && !pideEnCamino(ST_PIDE) && !basePausa()) refreshState().catch(function () {}); }, 5000);
+// La vuelta de 5 s no pide si ya hay una consulta en camino (llega en un momento). Una tablet que nadie toca hace 2 minutos
+// pide cada 10 s (tras el colapso del 16/12: casi la mitad del trabajo de la base era esta vuelta en tablets quietas); con el
+// primer toque vuelve a ser cada 5 s.
+var ST_VUELTA = 0;
+setInterval(function () {
+  if (!U || document.hidden || pideEnCamino(ST_PIDE) || basePausa()) return;
+  if (Date.now() - ACT.toque > 120000 && Date.now() - ST_VUELTA < 9500) return;
+  ST_VUELTA = Date.now(); refreshState().catch(function () {});
+}, 5000);
 function drawBanners() {
   var h = "";
   // Avisos cortos, en pastillas (d1). «Caja cerrada» solo a quien cobra: la mesera no puede resolverlo

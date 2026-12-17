@@ -551,6 +551,9 @@ function markPrinted(id) {
 }
 let lastOnline = 0; // última vez que Supabase respondió
 let busy = false, lastErr = "", srAntes = 0;   // srAntes: la última vez que se subió lo hecho sin internet antes de imprimir
+// Si la base falla, la cola se vuelve a pedir cada vez más espaciada (4 s, 8, 16 y hasta 30 s) en vez de cada 2 s: el 16/12
+// en la cena la base se saturó y todos seguían preguntando, lo que no la dejaba recuperarse (colapso; Edgar, 17/12).
+let colaEspera = 0, colaPaso = 0;
 const PRINTER_NAME = { cocina: "Cocina", caja: "Caja", edo: "Edo" };
 const printerDown = new Set();   // impresoras que fallaron en la vuelta anterior
 // Desde cuándo falla cada impresora: a los 2 minutos se avisa una vez cuántos tickets esperan (revisión de Sentry del 14/12:
@@ -616,9 +619,11 @@ async function tick() {
       log(`Impreso #${j.id} en ${j.printer}`);
     }
     if (lastErr) { log("Conexión recuperada"); lastErr = ""; sentryVaciar(); }
+    colaPaso = 0; colaEspera = 0;
   } catch (e) {
     if (e.message !== lastErr) log("ERROR (cola de impresión): " + e.message);
     lastErr = e.message; colaFalla(e.message);
+    colaPaso = Math.min(30e3, colaPaso ? colaPaso * 2 : 4e3); colaEspera = Date.now() + colaPaso;
   } finally { busy = false; }
 }
 
@@ -1402,7 +1407,7 @@ function startBridge() {
   {
     const desc = (p) => (p ? (p.windows ? "USB «" + p.windows + "»" : p.ip) : "sin configurar");
     log(`Puente iniciado. Cocina ${desc(cfg.printers.cocina)} · Caja ${desc(cfg.printers.caja)} · Edo ${desc(cfg.printers.edo)}`);
-    tick(); setInterval(tick, POLL_MS);
+    tick(); setInterval(() => { if (Date.now() >= colaEspera) tick(); }, POLL_MS);   // con la base fallando, espera colaPaso
     updateRate();
     log("Correo de cierres: " + (cfg.correo && cfg.correo.host && cfg.correo.password ? "configurado (" + cfg.correo.user + ")" : "SIN configurar"));
     setInterval(reloadConfig, 30e3);
@@ -1421,4 +1426,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { log, pasajero, alerta, colaFalla, colaBien, tick, camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };

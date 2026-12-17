@@ -211,20 +211,40 @@ function baseCaida(e) {
 function fail(e) { console.error(e); toast(errMsg(e), true); if (/PIN incorrecto/.test(errMsg(e))) lock(); }
 
 if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY) { show("noconfig", true); throw new Error("Falta configurar Supabase en config.js"); }
-var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-function q(p) { return p.then(function (r) { basePausaVer(r); if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
-// Si la base está caída o saturada (respondió 500 o más, o no contestó a tiempo), lo que se pregunta solo cada pocos segundos
-// (mesas, pedido abierto, atención, WhatsApp, Mi perfil, carta) espera antes de volver a preguntar: 5 s, 10, 20, 40 y hasta
-// 60 s. La primera respuesta buena lo deja como antes; lo que toca la gente (abrir, enviar, cobrar) sale siempre. Sin wifi no
-// cambia nada (eso lo maneja el modo sin internet). (Sentry, domingo 13/12 a las 19:11: la base se saturó 3 minutos en plena
-// cena y cada tablet seguía preguntando cada 5 s, lo que la llenaba más)
-var BASE_PAUSA = { hasta: 0, paso: 0 };
+// Las preguntas que se repiten solas (mesas, pedido abierto, WhatsApp, Mi perfil, carta…) se cortan si en 12 s no volvió nada:
+// la base corta a los 8 s, así que después ya no llega nada útil. El 16/12 en la cena quedaban colgadas hasta 2 minutos y
+// cada tablet mandaba otra encima; se juntaron decenas y la base no pudo salir de la saturación (el sistema colapsó de 9:20 a
+// 12:30 de la noche; Edgar, 17/12). Lo que hace la gente (abrir, enviar, cobrar) nunca se corta: pudo haberse guardado
+// aunque la respuesta tarde.
+var POLL_TOPE_MS = 12000;
+var POLL_RUTAS = /\/rest\/v1\/(rpc\/(pos_state|pos_order|wa_pending|mis_estado|pos_meta|pos_carnets|pos_notas|pos_top_dishes|menu_promos|pos_announcements)|categories|dishes)(\?|$)/;
+function fetchConTope(url, opts) {
+  var u = String((url && url.url) || url);
+  if (!POLL_RUTAS.test(u) || typeof AbortController === "undefined") return fetch(url, opts);
+  var ctl = new AbortController(), o = Object.assign({}, opts || {}), t = setTimeout(function () { ctl.abort(); }, POLL_TOPE_MS);
+  if (o.signal) { if (o.signal.aborted) ctl.abort(); else o.signal.addEventListener("abort", function () { ctl.abort(); }); }
+  o.signal = ctl.signal;
+  return fetch(url, o).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+}
+var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { global: { fetch: fetchConTope } });
+function q(p) { var t0 = Date.now(); return p.then(function (r) { basePausaVer(r, Date.now() - t0); if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+// Si la base está caída o saturada (respondió 500 o más, no contestó en 12 s o contestó pero tardó más de 3 s), lo que se
+// pregunta solo cada pocos segundos (mesas, pedido abierto, atención, WhatsApp, Mi perfil, carta) espera antes de volver a
+// preguntar: 5 s, 10, 20, 40 y hasta 60 s (si solo está lenta, hasta 20 s). Lo que toca la gente (abrir, enviar, cobrar) sale
+// siempre. Sin wifi no cambia nada (eso lo maneja el modo sin internet). (Sentry, domingo 13/12 a las 19:11: la base se saturó
+// 3 minutos en plena cena y cada tablet seguía preguntando cada 5 s, lo que la llenaba más.) Desde el colapso del 16/12: una
+// respuesta buena suelta la pausa, pero la espera baja de a poco (si la base vuelve a fallar enseguida, espera más y no menos).
+var BASE_PAUSA = { hasta: 0, paso: 0 }, BASE_LENTA_MS = 3000;
 function basePausa() { return Date.now() < BASE_PAUSA.hasta; }
-function basePausaVer(r) {
-  var st = Number(r && r.status) || 0, c = String((r && r.error && r.error.code) || "");
-  if (r && r.error && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c))) {
-    BASE_PAUSA.paso = Math.min(60000, BASE_PAUSA.paso ? BASE_PAUSA.paso * 2 : 5000); BASE_PAUSA.hasta = Date.now() + BASE_PAUSA.paso;
-  } else if (st > 0) { BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0; }
+function basePausaVer(r, ms) {
+  var st = Number(r && r.status) || 0, e = r && r.error, c = String((e && e.code) || ""), m = String((e && e.message) || ""), ahora = Date.now();
+  if (e && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c) || (st === 0 && /AbortError/i.test(m)))) {
+    BASE_PAUSA.paso = Math.min(60000, BASE_PAUSA.paso ? BASE_PAUSA.paso * 2 : 5000); BASE_PAUSA.hasta = ahora + BASE_PAUSA.paso;
+  } else if (st > 0 && ms > BASE_LENTA_MS) {
+    BASE_PAUSA.paso = Math.min(20000, Math.max(5000, BASE_PAUSA.paso)); BASE_PAUSA.hasta = Math.max(BASE_PAUSA.hasta, ahora + BASE_PAUSA.paso);
+  } else if (st > 0) {
+    var mitad = Math.round(BASE_PAUSA.paso / 2); BASE_PAUSA.hasta = 0; BASE_PAUSA.paso = mitad >= 5000 ? mitad : 0;
+  }
 }
 // Cuando la base responde con un error suyo (500 o más: se cayó, tardó demasiado o se está reiniciando) se avisa a Sentry
 // aunque la tablet no muestre nada; una vez cada 10 minutos por tipo de error. Solo va el número y el código, nunca el mensaje

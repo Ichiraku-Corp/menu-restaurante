@@ -129,6 +129,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
       const sinWifi = () => q(Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 })).catch(() => {});
       const bien = () => q(Promise.resolve({ data: 1, error: null, status: 200 }));
       const r = {};
+      BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0;   // lo que dejaron las secciones anteriores no cuenta
       return sinWifi().then(() => { r.sinWifi = basePausa(); return caida(); })
         .then(() => { r.p1 = BASE_PAUSA.paso; return lenta(); }).then(() => { r.p2 = BASE_PAUSA.paso; return caida(); })
         .then(() => caida()).then(() => caida()).then(() => caida()).then(() => { r.tope = BASE_PAUSA.paso; r.pausa = basePausa(); return bien(); })
@@ -136,7 +137,37 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     });
     ok(s7.sinWifi === false, "sin wifi no hay pausa (eso lo maneja el modo sin internet)");
     ok(s7.p1 === 5000 && s7.p2 === 10000 && s7.tope === 60000 && s7.pausa, "con la base caída espera 5 s, 10 s… hasta 60 s (" + [s7.p1, s7.p2, s7.tope].join(", ") + ")");
-    ok(s7.despues === false && s7.paso === 0, "la primera respuesta buena lo deja como antes");
+    ok(s7.despues === false && s7.paso === 30000, "la primera respuesta buena suelta la pausa, pero la espera baja de a poco (" + s7.paso + ")");
+    // Desde el colapso del 16/12: también espera si la base contesta pero lenta, o si una vuelta no volvió en 12 s; la espera
+    // baja a la mitad con cada respuesta buena y rápida
+    const s7b = await p.evaluate(() => {
+      const r = {};
+      BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0;
+      basePausaVer({ data: 1, error: null, status: 200 }, 4500); r.lenta = basePausa(); r.lentaPaso = BASE_PAUSA.paso;
+      basePausaVer({ data: 1, error: null, status: 200 }, 300); r.rapida = basePausa();
+      BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0;
+      basePausaVer({ data: null, error: { message: "AbortError: signal is aborted without reason" }, status: 0 }, 12000); r.corte = basePausa(); r.cortePaso = BASE_PAUSA.paso;
+      BASE_PAUSA.paso = 60000; const pasos = [];
+      for (let i = 0; i < 4; i++) { basePausaVer({ data: 1, error: null, status: 200 }, 200); pasos.push(BASE_PAUSA.paso); }
+      r.pasos = pasos; BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0;
+      return r;
+    });
+    ok(s7b.lenta && s7b.lentaPaso === 5000 && !s7b.rapida, "si contesta pero tarda más de 3 s, espera 5 s; una respuesta rápida la suelta");
+    ok(s7b.corte && s7b.cortePaso === 5000, "una vuelta cortada a los 12 s cuenta como base saturada");
+    ok(JSON.stringify(s7b.pasos) === "[30000,15000,7500,0]", "la espera baja a la mitad con cada respuesta buena (" + s7b.pasos.join(", ") + ")");
+    // Las vueltas automáticas se cortan a los 12 s (aquí 80 ms); lo que hace la gente (cobrar) nunca
+    const s7c = await p.evaluate(() => new Promise((listo) => {
+      const real = window.fetch, tope = POLL_TOPE_MS; POLL_TOPE_MS = 80;
+      window.fetch = (u, o) => new Promise((res, rej) => { o && o.signal && o.signal.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))); setTimeout(() => res(new Response("[]", { status: 200 })), 300); });
+      const t0 = Date.now(), r = {};
+      Promise.all([
+        fetchConTope("https://x.supabase.co/rest/v1/rpc/pos_state", { method: "POST" }).then(() => "llegó", (e) => e.name + " " + (Date.now() - t0)),
+        fetchConTope("https://x.supabase.co/rest/v1/rpc/pos_pay", { method: "POST" }).then(() => "llegó", (e) => e.name),
+        fetchConTope("https://x.supabase.co/rest/v1/dishes?select=id", {}).then(() => "llegó", (e) => e.name)
+      ]).then((v) => { window.fetch = real; POLL_TOPE_MS = tope; listo(v); });
+    }));
+    ok(/^AbortError \d+$/.test(s7c[0]) && Number(s7c[0].split(" ")[1]) < 250 && s7c[1] === "llegó" && s7c[2] === "AbortError",
+      "las vueltas (mesas, carta) se cortan a los 12 s; el cobro no se corta (" + s7c.join(" · ") + ")");
     // mientras dura la pausa, las mesas no se vuelven a pedir solas; al terminar, sí
     const cuenta = (ms) => p.evaluate((ms) => new Promise((listo) => {
       let n = 0; const real = sb.rpc.bind(sb);
@@ -145,9 +176,16 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     }), ms);
     await p.evaluate(() => { BASE_PAUSA.paso = 60000; BASE_PAUSA.hasta = Date.now() + 60000; ST_PIDE.vuela = false; });
     const enPausa = await cuenta(5600);
-    await p.evaluate(() => { BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0; ST_PIDE.vuela = false; });
+    await p.evaluate(() => { BASE_PAUSA.paso = 0; BASE_PAUSA.hasta = 0; ST_PIDE.vuela = false; ACT.toque = Date.now(); });
     const sinPausa = await cuenta(5600);
     ok(enPausa === 0 && sinPausa >= 1, "en pausa no se piden las mesas; sin pausa, cada 5 s (" + enPausa + " y " + sinPausa + ")");
+    // Una tablet que nadie toca hace más de 2 minutos pide las mesas cada 10 s, no cada 5 (colapso del 16/12)
+    await p.evaluate(() => { ACT.toque = Date.now() - 200000; ST_VUELTA = Date.now(); ST_PIDE.vuela = false; });
+    const quieta = await cuenta(5600);
+    await p.evaluate(() => { ST_VUELTA = 0; ST_PIDE.vuela = false; });
+    const quietaLuego = await cuenta(5600);
+    await p.evaluate(() => { ACT.toque = Date.now(); });
+    ok(quieta === 0 && quietaLuego >= 1, "una tablet quieta pide las mesas cada 10 s (" + quieta + " y " + quietaLuego + ")");
 
     ok(!errores.length, "sin errores en la página" + (errores.length ? ": " + errores.join(" | ") : ""));
   } finally { await browser.close(); server.close(); }

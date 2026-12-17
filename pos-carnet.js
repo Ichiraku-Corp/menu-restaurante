@@ -474,4 +474,4 @@ function carnetEspera(fn) {
   return true;
 }
 // Cada 5 minutos, lo del equipo (los cumpleaños cambian a medianoche, los títulos al ganarlos)
-setInterval(function () { if (U && document.visibilityState !== "hidden") carnetPide(false); }, 60000);
+setInterval(function () { if (U && document.visibilityState !== "hidden" && !(typeof basePausa === "function" && basePausa())) carnetPide(false); }, 180000);   // cada 3 min (antes 1; colapso del 16/12)

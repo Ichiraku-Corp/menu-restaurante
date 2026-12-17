@@ -1,0 +1,12 @@
+-- Estabilidad de la API (colapso del 16/12; Edgar, 17/12: «hay que averiguar exactamente el motivo a fondo y la solución
+-- para que nunca vuelva a suceder»).
+--
+-- Qué pasó: en la cena la base se saturó; a las 21:40 (Caracas) PostgREST se reinició y, al arrancar, carga el mapa de la
+-- base (tablas y ~600 funciones). Esa consulta corre con el rol «authenticator», que tenía un tope de 8 s: con la base
+-- saturada tardaba más, se cortaba y PostgREST la repetía sin parar (más de 500 veces cada 10 minutos), así que la API quedó
+-- caída de 21:20 a 00:30 aunque ya casi no había uso.
+--
+-- Arreglo: el tope de «authenticator» sube a 30 s, solo para lo que PostgREST hace por su cuenta (cargar el mapa, leer la
+-- configuración). Las llamadas de las tablets y de la carta siguen con el tope de su rol (PostgREST lo aplica en cada
+-- pedido): «authenticated» 8 s y «anon» 3 s. Se aplicó en producción el 17/12 a las 05:05 UTC.
+alter role authenticator set statement_timeout = '30s';
