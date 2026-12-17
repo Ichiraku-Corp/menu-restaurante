@@ -1090,7 +1090,8 @@ alter table public.pos_print_jobs add column if not exists items bigint[];
 -- para que la laptop no lo lea como una orden de impresión («@qr…», «^ANULAR…») (revisión del 25/11).
 create or replace function public.pos_send_core(p_emp bigint, p_order bigint)
 returns int language plpgsql security definer set search_path = public as $$
-declare body text; n int; num int; added boolean; lines text; st text; lbl text; ids bigint[]; knd text; fnum int;
+declare body text; n int; num int; added boolean; added_c boolean; lines text; lines_c text; st text; lbl text; ids bigint[]; ids_c bigint[];
+        knd text; fnum int;
 begin
   -- Bloqueado mientras se envía: dos «Enviar» a la vez del mismo pedido no imprimen dos comandas ni descuentan dos veces
   -- el inventario (el segundo espera y ya no encuentra nada pendiente); y un pedido ya cobrado no se envía.
@@ -1100,9 +1101,17 @@ begin
   if n = 0 then return 0; end if;
   lbl := regexp_replace(coalesce(public.pos_order_label(p_order), ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g');
   added := exists (select 1 from public.pos_items x where x.order_id = p_order and x.status in ('enviado', 'anulado'));
+  -- En la de cocina, «+ AGREGADO» solo si a cocina ya le había salido algo de este pedido
+  added_c := exists (select 1 from public.pos_items x where x.order_id = p_order and x.status in ('enviado', 'anulado') and public.pos_a_cocina(x.id));
   -- Los extras salen debajo de su plato («  + Extra huevo»; con número solo si no es uno por plato).
   -- Si el plato ya había salido, el extra sale solo y dice para cuál es.
-  select string_agg(
+  -- Orden (Edgar, 17/12: «es más fácil de leer»): por categoría según categories.comanda_pos (Entradas, Ramen, Especiales,
+  -- Sushi, Bebidas) y, dentro de cada una, como se anotó; cada extra va con su plato. A cocina no van los platos que «no
+  -- pasan por cocina» (pos_a_cocina); la copia de caja lleva todo.
+  with l as (
+    select i.id, public.pos_a_cocina(i.id) as a_cocina,
+           coalesce(ch.comanda_pos, 1000 + ch.position, 9999) as orden,
+           case when p.status = 'pendiente' then p.id else i.id end as grupo,
            case when p.status = 'pendiente' then
              '  + ' || case when i.qty <> p.qty then trim_scale(i.qty)::text || ' ' else '' end || i.name ||
              case when i.notes <> '' then E'\n    >> ' || regexp_replace(i.notes, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') else '' end
@@ -1112,12 +1121,18 @@ begin
              case when i.option <> '' then E'\n  ' || regexp_replace(i.option, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') else '' end ||
              case when i.notes <> '' then E'\n  >> ' || regexp_replace(i.notes, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') else '' end ||
              case when p.id is not null then E'\n  >> para ' || trim_scale(p.qty)::text || ' ' || p.name || case when p.variant <> '' then ' ' || p.variant else '' end else '' end
-           end, E'\n' order by case when p.status = 'pendiente' then p.id else i.id end, i.id)
-    into lines from public.pos_items i left join public.pos_items p on p.id = i.extra_de
-    where i.order_id = p_order and i.status = 'pendiente';
+           end as txt
+    from public.pos_items i left join public.pos_items p on p.id = i.extra_de
+    left join public.dishes dh on dh.id = coalesce(p.dish_id, i.dish_id)
+    left join public.categories ch on ch.id = dh.category_id
+    where i.order_id = p_order and i.status = 'pendiente')
+  select string_agg(l.txt, E'\n' order by l.orden, l.grupo, l.id),
+         string_agg(l.txt, E'\n' order by l.orden, l.grupo, l.id) filter (where l.a_cocina),
+         array_agg(l.id order by l.id) filter (where l.a_cocina)
+    into lines, lines_c, ids_c from l;
   body := '^' || lbl || E'\n' || case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end ||
-          case when added then E'^+ AGREGADO\n' else '' end ||
-          coalesce('Orden #' || num || '   ', '') || public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines || E'\n=' ||
+          case when added_c then E'^+ AGREGADO\n' else '' end ||
+          coalesce('Orden #' || num || '   ', '') || public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines_c || E'\n=' ||
           -- Para llevar y delivery: al final, en grande y centrado, «PARA LLEVAR» (Edgar, 9/12: así la cocina ve de un vistazo
           -- qué se empaca). Las mesas no cambian.
           case when knd in ('llevar', 'delivery') then E'\n~^PARA LLEVAR' else '' end;
@@ -1127,7 +1142,10 @@ begin
   -- Pidieron más después de la precuenta: la mesa deja de estar en «pidió la cuenta» y la precuenta queda vieja (la tablet
   -- avisa que hay que imprimir otra, con el total nuevo) (auditoría 30/11, S8)
   update public.pos_orders set precuenta_vieja = precuenta_at, precuenta_at = null where id = p_order and precuenta_at is not null;
-  insert into public.pos_print_jobs (printer, body, items) values ('cocina', body, ids);
+  -- Si el envío solo trae cosas de afuera (bebidas que se entregan afuera, postres, envases…), a cocina no le sale comanda
+  if lines_c is not null then
+    insert into public.pos_print_jobs (printer, body, items) values ('cocina', body, ids_c);
+  end if;
   -- Copia para la comandera de pedidos de afuera (impresora de caja)
   insert into public.pos_print_jobs (printer, body, items) values ('caja', '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n' ||
     '^' || lbl || E'\n' || case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end ||
@@ -1206,10 +1224,13 @@ begin
   end loop;
   -- En la comanda, el motivo y el nombre del pedido van en una sola línea (la laptop no los lee como órdenes de impresión)
   why := regexp_replace(trim(p_reason), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g');
-  perform public.pos_print('cocina', '^ANULAR - ' || regexp_replace(public.pos_order_label(it.order_id), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n' ||
-    public.pos_now_txt() || E'\n=\n^' ||
-    trim_scale(it.qty)::text || ' ' || it.name || case when it.variant <> '' then ' ' || it.variant else '' end || extras ||
-    E'\nMotivo: ' || why || E'\n=');
+  -- Solo si ese plato le salió a cocina (Edgar, 17/12: las bebidas de afuera y los postres no van en su comanda)
+  if public.pos_a_cocina(p_item) then
+    perform public.pos_print('cocina', '^ANULAR - ' || regexp_replace(public.pos_order_label(it.order_id), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n' ||
+      public.pos_now_txt() || E'\n=\n^' ||
+      trim_scale(it.qty)::text || ' ' || it.name || case when it.variant <> '' then ' ' || it.variant else '' end || extras ||
+      E'\nMotivo: ' || why || E'\n=');
+  end if;
   insert into public.pos_log (employee_id, action, order_id, detail)
   values (p_emp, 'anular_plato', it.order_id, jsonb_build_object('plato', it.name, 'variante', it.variant, 'cantidad', it.qty,
           'monto', it.qty * it.unit_price, 'motivo', trim(p_reason)));
@@ -1971,7 +1992,8 @@ begin
   -- anulaba como «pedido vacío», sin motivo)
   select count(*) into pend from public.pos_items where order_id = p_order and status = 'pendiente';
   if (sent > 0 or pend > 0) and length(why) < 3 then raise exception 'Escribe el motivo de la anulación'; end if;
-  if sent > 0 then
+  -- A cocina solo si le había salido algo de este pedido (Edgar, 17/12: las bebidas de afuera y los postres no van a cocina)
+  if sent > 0 and exists (select 1 from public.pos_items x where x.order_id = p_order and x.status = 'enviado' and public.pos_a_cocina(x.id)) then
     -- En la comanda, el nombre del pedido y el motivo van en una sola línea (la laptop no los lee como órdenes de impresión)
     perform public.pos_print('cocina', '^ANULAR PEDIDO' || E'\n' || regexp_replace(public.pos_order_label(p_order), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n' ||
       public.pos_now_txt() || E'\nMotivo: ' || regexp_replace(why, E'[[:cntrl:]\u2028\u2029]+', ' ', 'g') || E'\n=');
@@ -3479,6 +3501,40 @@ alter table public.dishes add column if not exists station_id bigint references 
 -- la tarjeta lo muestra como «Empacar». Por categoría o por plato (un plato con su propia estación sí pasa por cocina).
 alter table public.categories add column if not exists no_kitchen boolean not null default false;
 alter table public.dishes add column if not exists no_kitchen boolean not null default false;
+-- Lugar de cada categoría en la comanda impresa (Edgar, 17/12: «Entrada, luego ramen, luego especiales, luego sushi, luego
+-- bebidas: es más fácil de leer»). Sin número, va después, en el orden de la carta.
+alter table public.categories add column if not exists comanda_pos smallint;
+
+-- ¿Este plato sale en la comanda de cocina? (Edgar, 17/12) No salen los que «no pasan por cocina» (Gestión › Estaciones):
+-- las bebidas que se entregan desde afuera, los postres, los envases y lo de la tienda. Un extra sale si sale su plato
+-- (y él mismo no está marcado). La copia de caja y la cuenta no cambian: ahí sale todo.
+create or replace function public.pos_a_cocina(p_item bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select not (coalesce(dh.no_kitchen, false) or (dh.station_id is null and coalesce(ch.no_kitchen, false)))
+           and not (coalesce(di.no_kitchen, false) or (di.station_id is null and coalesce(ci.no_kitchen, false)))
+    from public.pos_items i
+    left join public.pos_items p on p.id = i.extra_de
+    left join public.dishes dh on dh.id = coalesce(p.dish_id, i.dish_id)
+    left join public.categories ch on ch.id = dh.category_id
+    left join public.dishes di on di.id = i.dish_id
+    left join public.categories ci on ci.id = di.category_id
+    where i.id = p_item), true)
+$$;
+revoke execute on function public.pos_a_cocina(bigint) from anon, public, authenticated;
+
+-- Para las comandas «SIN INTERNET» de la laptop (puente.js): el lugar de cada plato en la comanda y si va a cocina, como
+-- en pos_send_core. La laptop lo pide cada 5 minutos y lo guarda para cuando no haya internet.
+create or replace function public.pos_bridge_menu() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) then raise exception 'Sin permiso'; end if;
+  return coalesce((select jsonb_object_agg(d.id::text, jsonb_build_array(coalesce(c.comanda_pos, 1000 + c.position, 9999),
+                     not (coalesce(d.no_kitchen, false) or (d.station_id is null and coalesce(c.no_kitchen, false)))))
+                   from public.dishes d left join public.categories c on c.id = d.category_id), '{}'::jsonb);
+end $$;
+revoke execute on function public.pos_bridge_menu() from anon, public;
+grant execute on function public.pos_bridge_menu() to authenticated;
 
 drop function if exists public.pos_kitchen();
 create or replace function public.pos_kitchen(p_station bigint default null) returns jsonb

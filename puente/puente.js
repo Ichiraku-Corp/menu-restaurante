@@ -637,6 +637,19 @@ async function redSync() {
     // base sin la función (versión vieja) o sin internet: se sigue con lo último que se supo
   } finally { redOcupado = false; }
 }
+// Orden de la comanda y qué va a cocina (Edgar, 17/12), para las comandas «SIN INTERNET»: la base dice, por plato,
+// [lugar de su categoría, si va a cocina]. Se pide cada 5 minutos y se guarda en menu-cocina.json para cuando no haya internet.
+const MENU_FILE = path.join(DIR, "menu-cocina.json");
+let menuCocina = {};
+try { const x = JSON.parse(fs.readFileSync(MENU_FILE, "utf8")); if (x && typeof x === "object" && !Array.isArray(x)) menuCocina = x; } catch (e) { /* todavía no hay */ }
+async function menuSync() {
+  try {
+    const r = await rpc("pos_bridge_menu", {});
+    if (!r || typeof r !== "object" || Array.isArray(r) || JSON.stringify(r) === JSON.stringify(menuCocina)) return;
+    menuCocina = r;
+    try { fs.writeFileSync(MENU_FILE, JSON.stringify(menuCocina)); } catch (e) { log("No se pudo guardar menu-cocina.json: " + e.message); }
+  } catch (e) { /* base sin la función (versión vieja) o sin internet: se sigue con lo último que se supo */ }
+}
 async function tick() {
   if (busy) return; busy = true;
   try {
@@ -1234,21 +1247,34 @@ function srPlato(i, j) {
   return o;
 }
 // Comandas con el mismo formato que las del sistema (pos_send), marcadas «SIN INTERNET». Cada extra sale debajo de su plato
-// («  + Extra huevo»); si su plato salió antes, sale solo y dice para cuál es (auditoría 30/11, S6: antes salían como platos sueltos)
-function srComandas(e) {
+// («  + Extra huevo»); si su plato salió antes, sale solo y dice para cuál es (auditoría 30/11, S6: antes salían como platos sueltos).
+// Como pos_send (Edgar, 17/12): por el lugar de su categoría (Entradas, Ramen, Especiales, Sushi, Bebidas) y, dentro de cada
+// una, como se anotó; a cocina no van los platos que «no pasan por cocina» (si el envío solo trae eso, cocina = null).
+// Sin menu-cocina.json (la base nunca respondió), sale todo en el orden en que se anotó, como antes.
+function srComandas(e, menu) {
+  const m = menu || menuCocina;
+  const info = (i) => {
+    const x = m && typeof m === "object" ? m[String(i.dish_id)] : null;
+    return Array.isArray(x) ? { orden: Number.isFinite(Number(x[0])) ? Number(x[0]) : 9999, cocina: x[1] !== false } : { orden: 9999, cocina: true };
+  };
   const hijos = {};
   e.items.forEach((i, j) => { if (Number.isInteger(i.extra_de) && i.extra_de < j) (hijos[i.extra_de] = hijos[i.extra_de] || []).push(i); });
-  const lines = e.items.filter((i, j) => !(Number.isInteger(i.extra_de) && i.extra_de < j)).map((i) => {
-    const j = e.items.indexOf(i);
+  const grupos = e.items.map((i, j) => ({ i, j })).filter((g) => !(Number.isInteger(g.i.extra_de) && g.i.extra_de < g.j))
+    .map((g) => Object.assign(g, info(g.i))).sort((a, b) => a.orden - b.orden || a.j - b.j);
+  const linea = (g, soloCocina) => {
+    const i = g.i;
     return "^" + i.qty + " " + i.name + (i.variant ? " " + i.variant : "") + (i.option ? "\n  " + i.option : "") + (i.notes ? "\n  >> " + i.notes : "") +
       (i.para ? "\n  >> para " + i.para : "") +
-      (hijos[j] || []).map((k) => "\n  + " + (k.qty !== i.qty ? k.qty + " " : "") + k.name + (k.notes ? "\n    >> " + k.notes : "")).join("");
-  }).join("\n");
+      (hijos[g.j] || []).filter((k) => !soloCocina || info(k).cocina)
+        .map((k) => "\n  + " + (k.qty !== i.qty ? k.qty + " " : "") + k.name + (k.notes ? "\n    >> " + k.notes : "")).join("");
+  };
+  const lines = grupos.map((g) => linea(g, false)).join("\n");
+  const linesCocina = grupos.filter((g) => g.cocina).map((g) => linea(g, true)).join("\n");
   const hora = srHora(e.at), hhmm = hora.slice(-5);
   return {
     // Para llevar y delivery terminan con «PARA LLEVAR» en grande, como las del sistema (Edgar, 9/12)
-    cocina: "^" + e.order.label + "\n" + (e.added ? "^+ AGREGADO\n" : "") + "~SIN INTERNET\n" + hora + "  " + (e.emp_name || "") + "\n=\n" + lines + "\n=" +
-      (e.order.kind === "llevar" || e.order.kind === "delivery" ? "\n~^PARA LLEVAR" : ""),
+    cocina: linesCocina ? "^" + e.order.label + "\n" + (e.added ? "^+ AGREGADO\n" : "") + "~SIN INTERNET\n" + hora + "  " + (e.emp_name || "") + "\n=\n" + linesCocina + "\n=" +
+      (e.order.kind === "llevar" || e.order.kind === "delivery" ? "\n~^PARA LLEVAR" : "") : null,
     caja: "^ORDEN SIN INTERNET" + (e.added ? " (+ agregado)" : "") + "\n^" + e.order.label + "\nHora: " + hhmm + "   Maid: " + (e.emp_name || "") + "\n=\n" + lines + "\n=",
   };
 }
@@ -1283,7 +1309,7 @@ async function srApi(req, res, rel) {
     const c = srComandas(e), errs = [];
     for (const [printer, body] of [["cocina", c.cocina], ["caja", c.caja]]) {
       const p = printerFor(printer);
-      if (!p) continue;
+      if (!p || !body) continue;   // sin nada para cocina (solo bebidas de afuera, postres…), a cocina no le sale comanda
       try { await queuePrint(p, body); } catch (err) { errs.push(err.message); log("ERROR imprimiendo sin internet: " + err.message); }
     }
     return srJson(res, 200, { ok: true, impreso: !errs.length, error: errs.join(" · ") });
@@ -1484,6 +1510,7 @@ function startBridge() {
     const desc = (p) => (p ? (p.windows ? "USB «" + p.windows + "»" : p.ip) : "sin configurar");
     log(`Puente iniciado. Cocina ${desc(printerFor("cocina"))} · Caja ${desc(printerFor("caja"))} · Edo ${desc(printerFor("edo"))}`);
     redSync(); setInterval(redSync, 30e3);   // impresoras por la red dichas desde la base (17/12)
+    menuSync(); setInterval(menuSync, 300e3);   // orden de la comanda y qué va a cocina, para cuando no haya internet (17/12)
     mantenerDespierta(); setInterval(mantenerDespierta, 120e3);   // que la laptop no se suspenda (17/12)
     tick(); setInterval(() => { if (Date.now() >= colaEspera) tick(); }, POLL_MS);   // con la base fallando, espera colaPaso
     updateRate();
@@ -1504,4 +1531,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { printerFor, redSync, sondear, ipValida, mantenerDespierta, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
