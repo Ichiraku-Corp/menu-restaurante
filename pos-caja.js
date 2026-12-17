@@ -712,7 +712,9 @@ function ask(cfg) {
   askCfg = cfg; $("askTitle").textContent = cfg.title; $("askHelp").textContent = cfg.help || ""; $("askErr").textContent = "";
   // Un número que ya venía (la tasa, el descuento) se pone con coma decimal: así num() lo lee igual («254,123» y no 254.123 = miles)
   var i = $("askInput"); i.value = cfg.value == null ? "" : typeof cfg.value === "number" ? String(cfg.value).replace(".", ",") : cfg.value; i.setAttribute("inputmode", cfg.type === "number" ? "decimal" : "text");
-  if (cfg.max) i.setAttribute("maxlength", cfg.max); else i.removeAttribute("maxlength");
+  // El largo máximo se corta al aceptar, no con «maxlength»: con ese límite, en una Fire el teclado no escribía nada (las
+  // frases frecuentes sí, porque las pone el programa) (Edgar, 16/12)
+  i.removeAttribute("maxlength");
   // Con notas rápidas no se abre el teclado: se toca una nota (o el campo, para escribir otra)
   var chips = cfg.chips || []; noteChips($("askChips"), chips, i);
   var btns = cfg.botones || [];
@@ -731,6 +733,7 @@ function askDone(v) { var r = askResolve; askResolve = null; $("askDlg").close()
 $("askOk").addEventListener("click", function () {
   if ($("askOk").disabled || $("askOk").classList.contains("hidden")) return;
   var v = $("askInput").value.trim();
+  if (askCfg.max) v = v.slice(0, askCfg.max).trim();
   if (askCfg.required && v.length < askCfg.required) { $("askErr").textContent = "Escribe al menos " + askCfg.required + " letras."; return; }
   askDone(v);
 });

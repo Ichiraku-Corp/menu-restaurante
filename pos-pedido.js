@@ -458,12 +458,38 @@ $("dishAdd").addEventListener("click", function () {
   if (!pick) return;
   var f = faltaElegir(); if (f) return pedirEleccion(f);
   if ((pick.dish.options_out || []).indexOf(pick.option) >= 0) return toast(pick.option + " está agotado: elige otro", true);
-  pick.notes = $("dishNote").value.trim(); addToCart(pick); $("dishDlg").close();
+  pick.notes = $("dishNote").value.trim().slice(0, 120).trim(); addToCart(pick); $("dishDlg").close();   // 120 letras, como en la base
 });
 // «Enter» del teclado de la tablet: en la nota del plato es «Añadir»; en la de un plato sin enviar, «Guardar» (antes no hacía
 // nada y el teclado tapaba los botones)
 $("dishNote").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); $("dishAdd").click(); } });
 $("pendNote").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); $("pendOk").click(); } });
+// Si en una nota se tocan teclas y no entra ninguna letra, se avisa a Sentry con lo que llegó, para ver la causa en esa
+// tablet (Edgar, 16/12, en una Fire: «si deja escribir las frases frecuentes, pero no lo que yo pongo con el teclado»)
+function vigilarTeclas(input) {
+  var dlg = input.closest("dialog"), r = null;
+  if (!dlg) return;
+  var nuevo = function () { r = { teclas: 0, cods: [], antes: [], comp: 0, inp: 0, foco: "" }; };
+  nuevo();
+  document.addEventListener("keydown", function (e) {
+    if (!dlg.open) return;
+    r.teclas++; if (r.cods.length < 6) r.cods.push((e.key || "?") + ":" + (e.keyCode || 0) + (e.defaultPrevented ? "!" : ""));
+    var a = document.activeElement; r.foco = a ? (a.id || a.tagName) : "";
+  }, true);
+  input.addEventListener("beforeinput", function (e) { if (r.antes.length < 6) r.antes.push((e.inputType || "?") + (e.defaultPrevented ? "!" : "")); });
+  input.addEventListener("compositionstart", function () { r.comp++; });
+  input.addEventListener("input", function () { r.inp++; });
+  dlg.addEventListener("close", function () {
+    var x = r, vv = window.visualViewport; nuevo();
+    if (x.teclas < 3 || x.inp > 0 || dlg.querySelector("input:not(.hidden)") !== input) return;
+    try {
+      if (window.Sentry && window.Sentry.captureMessage) window.Sentry.captureMessage("Nota: el teclado no escribe · " + input.id + " · teclas " + x.teclas +
+        " [" + x.cods.join(" ") + "] · beforeinput [" + x.antes.join(" ") + "] · composición " + x.comp + " · foco " + x.foco +
+        " · maxlength " + (input.getAttribute("maxlength") || "no") + (vv ? " · " + Math.round(vv.height) + "/" + window.innerHeight : ""), "warning");
+    } catch (e) { /* sin registro */ }
+  });
+}
+["dishNote", "pendNote", "askInput"].forEach(function (id) { var i = $(id); if (i) vigilarTeclas(i); });
 function addToCart(p) {
   var same = cur.cart.find(function (c) { return !c.para && c.dish.id === p.dish.id && c.variant === p.variant && c.option === p.option && c.notes === p.notes && !p.notes && sameExtras(c.extras, p.extras); });
   if (same) same.qty += p.qty; else cur.cart.push({ dish: p.dish, variant: p.variant, option: p.option, qty: p.qty, notes: p.notes || "", extras: (p.extras || []).slice() });

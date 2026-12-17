@@ -206,6 +206,22 @@ async function escena(browser, nombre, vp, puerto) {
     ok(g3 === 0, "G · con el teclado abierto, tampoco (" + g3 + ")");
     ok(g4 === 1, "G · ya sin teclado, el primer toque fuera la vuelve a poner (" + g4 + ")");
     await S(() => localStorage.removeItem("pos-full"));
+
+    // H) Las notas no tienen «maxlength» (en una Fire el teclado no escribía con ese límite; las frases frecuentes sí, porque
+    // las pone el programa: Edgar, 16/12). Y si se tocan teclas y no entra ninguna letra, se avisa a Sentry; si entran, no
+    ok(await S(() => ["dishNote", "pendNote", "askInput"].every((id) => !document.getElementById(id).hasAttribute("maxlength"))), "H · las notas no tienen «maxlength»");
+    await S(() => { window.__sentry = []; window.Sentry = { captureMessage: (m) => window.__sentry.push(m) }; });
+    await S(() => { ask({ title: "Nota de prueba", value: "", chips: ["sin hielo"], max: 120 }); });
+    await page.waitForSelector("#askDlg[open]");
+    await S(() => { const i = document.getElementById("askInput"); i.focus(); for (let n = 0; n < 4; n++) i.dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", bubbles: true })); });
+    await page.click("#askCancel"); await page.waitForTimeout(150);
+    const h1 = await S(() => window.__sentry.slice());
+    ok(h1.length === 1 && /Nota: el teclado no escribe · askInput · teclas 4/.test(h1[0]), "H · teclas sin letras: se avisa a Sentry (" + (h1[0] || "nada") + ")");
+    await S(() => { ask({ title: "Nota de prueba", value: "", chips: ["sin hielo"], max: 120 }); });
+    await page.waitForSelector("#askDlg[open]");
+    await page.click("#askInput"); await page.keyboard.type("bien frío");
+    await page.click("#askCancel"); await page.waitForTimeout(150);
+    ok(await S(() => window.__sentry.length === 1), "H · si las letras entran, no se avisa");
     ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   } catch (e) { fallos++; console.log("FALLÓ (excepción): " + e.message); await cap("excepcion"); }
   await ctx.close();

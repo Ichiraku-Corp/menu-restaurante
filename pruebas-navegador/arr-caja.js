@@ -225,7 +225,7 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     await paso("m4", async () => {
       await mesa(5, 1, false);
       await p.locator("#lines .line.new .t").last().click(); await p.waitForSelector("#askDlg[open]");
-      ok((await p.getAttribute("#askInput", "maxlength")) === "120", "la nota para cocina admite 120 letras, como la base");
+      ok(!(await p.getAttribute("#askInput", "maxlength")), "la nota no limita el teclado: el largo se corta al aceptar (en una Fire, con «maxlength» el teclado no escribía; Edgar, 16/12)");
       await p.fill("#askInput", "x".repeat(140)); await p.click("#askOk"); await p.waitForTimeout(150);
       ok(await S(() => cur.cart[cur.cart.length - 1].notes.length === 120), "si llega más larga, se guarda con 120 (lo mismo que imprime cocina)");
     });
