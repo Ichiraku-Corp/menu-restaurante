@@ -409,10 +409,10 @@ language sql stable security definer set search_path = public as $$
 -- quien abrió la cuenta (Edgar, 6/12: la cajera los cobra aparte o en mesas ajenas).
 -- Todo lo vendido entre dos días, con la persona a la que cuenta cada plato (emp), en un solo recorrido. Es la regla de
 -- arriba para todas a la vez: los Tops (pos_ranking) la usan así, porque antes recorrían el mes una vez por persona
--- (14 maids × día, semana y mes: 42 vueltas, unos 177.000 bloques y 80 ms cada Top; colapso del 16/12). mis_items_rango
--- es esta misma lista filtrada por persona, así las dos cuentan siempre igual (y cuesta lo mismo que antes: la regla
--- de la Tienda no deja buscar por persona con un índice).
-create or replace function public.mis_items_rango_todos(p_desde date, p_hasta date)
+-- (14 maids × día, semana y mes: 42 vueltas, unos 177.000 bloques y 80 ms cada Top; colapso del 16/12). Con p_emp da solo
+-- lo de esa persona (es mis_items_rango), así las dos cuentan siempre igual y lo de una sola cuesta lo mismo que antes.
+drop function if exists public.mis_items_rango_todos(date, date);   -- (la primera versión del 17/12, sin p_emp)
+create or replace function public.mis_items_rango_todos(p_desde date, p_hasta date, p_emp bigint default null)
 returns table (emp bigint, order_id bigint, qty numeric, monto numeric, dish_id bigint, nombre text, variant text, promo text,
                es_extra boolean, cat text, kind text, abierta timestamptz, cerrada timestamptz, enviada timestamptz,
                fecha date, mesa text, numero int)
@@ -437,6 +437,7 @@ language sql stable security definer set search_path = public as $$
   left join public.categories c on c.id = d.category_id
   where o.status = 'cobrada'
     and o.closed_at >= public.mis_turno_ini(p_desde) and o.closed_at < public.mis_turno_ini(p_hasta + 1)
+    and (p_emp is null or (case when c.name = 'Tienda' then i.created_by else o.opened_by end) = p_emp)
     and i.status <> 'anulado' and i.unit_price > 0
     and coalesce(o.channel, 'propio') <> 'yummy'
     and not exists (select 1 from public.pos_payments p where p.order_id = o.id and p.method in ('cuenta', 'yummy'))
@@ -450,8 +451,8 @@ returns table (order_id bigint, qty numeric, monto numeric, dish_id bigint, nomb
 language sql stable security definer set search_path = public as $$
   select r.order_id, r.qty, r.monto, r.dish_id, r.nombre, r.variant, r.promo, r.es_extra, r.cat, r.kind, r.abierta, r.cerrada,
          r.enviada, r.fecha, r.mesa, r.numero
-  from public.mis_items_rango_todos(p_desde, p_hasta) r
-  where r.emp = p_emp
+  from public.mis_items_rango_todos(p_desde, p_hasta, p_emp) r
+  where r.emp = p_emp   -- (sin persona, nada: como siempre)
 $$;
 
 -- Comandas de una persona en un día: lo que ella anotó en pedidos cobrados ese día (con la misma regla)
@@ -3195,7 +3196,7 @@ drop function if exists public.com_sorteo(bigint, date);
 
 -- ---------------------------------------------------------------- Permisos: las funciones internas no se llaman desde afuera
 revoke execute on function public.mis_ajustes(), public.mis_juega(bigint), public.mis_saldo(bigint), public.mis_fichas_saldo(bigint),
-  public.jgo_ganado_hoy(bigint), public.mis_items(bigint, date), public.mis_items_rango(bigint, date, date), public.mis_items_rango_todos(date, date), public.mis_comandas(bigint, date), public.mis_venta_dia(bigint, date),
+  public.jgo_ganado_hoy(bigint), public.mis_items(bigint, date), public.mis_items_rango(bigint, date, date), public.mis_items_rango_todos(date, date, bigint), public.mis_comandas(bigint, date), public.mis_venta_dia(bigint, date),
   public.mis_trabajo(bigint, date), public.mis_medir(bigint, date, text, jsonb), public.mis_medir_seguro(bigint, date, text, jsonb), public.mis_revisar(bigint, date, boolean),
   public.mis_asignar_persona(bigint, date), public.mis_libro_paginas(bigint, boolean), public.mis_libro_ok(bigint, text, jsonb),
   public.mis_diaria_slot(bigint, date), public.mis_semana_valor(bigint, date, date, text), public.mis_semana_trabajo(bigint, date),

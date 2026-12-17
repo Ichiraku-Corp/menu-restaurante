@@ -152,9 +152,16 @@ select prueba.ok(pg_temp.fila(public.pos_ranking(:'hoy'::date - 1, :'hoy'::date 
 select prueba.ok((select emp from public.mis_items_rango_todos(:'hoy', :'hoy') where order_id = :o1 and nombre = 'Llavero Rango') = :sora
                  and (select emp from public.mis_items_rango_todos(:'hoy', :'hoy') where order_id = :o1 and nombre = 'Taiyaki') = :rin,
   'mis_items_rango_todos dice a quién cuenta cada plato: la Tienda a quien la anota, lo demás a quien abrió la mesa');
--- 5) Es interna: la tablet no la puede llamar
-select prueba.ok(not has_function_privilege('authenticated', 'public.mis_items_rango_todos(date, date)', 'execute')
-                 and not has_function_privilege('anon', 'public.mis_items_rango_todos(date, date)', 'execute'),
+-- 5) Con persona (p_emp) da lo mismo que la lista de todas filtrada por esa persona, en cada rango
+select prueba.ok((select count(*) from rangos r cross join public.employees e
+                  where (select coalesce(array_agg(x::text order by x::text), '{}') from public.mis_items_rango_todos(r.a, r.b, e.id) x)
+                        is distinct from
+                        (select coalesce(array_agg(x::text order by x::text), '{}') from public.mis_items_rango_todos(r.a, r.b) x where x.emp = e.id)) = 0
+                 and not exists (select 1 from public.mis_items_rango(null, :'hoy', :'hoy')),
+  'mis_items_rango_todos con p_emp = la de todas filtrada por persona; mis_items_rango sin persona no da nada (como antes)');
+-- 6) Es interna: la tablet no la puede llamar
+select prueba.ok(not has_function_privilege('authenticated', 'public.mis_items_rango_todos(date, date, bigint)', 'execute')
+                 and not has_function_privilege('anon', 'public.mis_items_rango_todos(date, date, bigint)', 'execute'),
   'mis_items_rango_todos no se puede llamar desde afuera (anon ni authenticated)');
 
 rollback;
