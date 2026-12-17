@@ -210,6 +210,8 @@ async function escena(browser, nombre, vp, puerto) {
     // H) Las notas no tienen «maxlength» (en una Fire el teclado no escribía con ese límite; las frases frecuentes sí, porque
     // las pone el programa: Edgar, 16/12). Y si se tocan teclas y no entra ninguna letra, se avisa a Sentry; si entran, no
     ok(await S(() => ["dishNote", "pendNote", "askInput"].every((id) => !document.getElementById(id).hasAttribute("maxlength"))), "H · las notas no tienen «maxlength»");
+    ok(await S(() => ["cPhone", "cName", "cEmail", "dPhone", "dName", "dAddr"].every((id) => { var e = document.getElementById(id); return e && !e.hasAttribute("maxlength"); })),
+      "H · los datos del cliente y del delivery tampoco (la base corta el largo al guardar)");
     await S(() => { window.__sentry = []; window.Sentry = { captureMessage: (m) => window.__sentry.push(m) }; });
     await S(() => { ask({ title: "Nota de prueba", value: "", chips: ["sin hielo"], max: 120 }); });
     await page.waitForSelector("#askDlg[open]");

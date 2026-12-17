@@ -152,6 +152,15 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
       ok(/«¡Okaerinasai! Prueba el Tonkotsu\.»/.test(await p.textContent("#perfilLado .cn-sobre")) && /Tonkotsu/.test(await p.textContent("#perfilLado .cn-plato")),
         "en la tablet grande, el carnet lleva su frase y su plato favorito");
       await foto(p, "2-personalizar-sobre.png");
+      // Sin «maxlength» (en una Fire el teclado no escribía con ese límite; Edgar, 16/12): el contador avisa en rojo y al guardar
+      // se queda con las primeras 40 letras
+      ok(!(await p.getAttribute("#cnFrase", "maxlength")) && (await p.getAttribute("#cnFrase", "data-max")) === "40", "la frase no limita el teclado (sin «maxlength»)");
+      const larga = "Bienvenidos a Ichiraku, prueben el ramen de hoy";
+      await p.fill("#cnFrase", larga); await p.waitForTimeout(150);
+      ok(await p.textContent("#cnFraseN") === larga.length + "/40" && await p.evaluate(() => document.getElementById("cnFraseN").classList.contains("pasa")),
+        "al pasarse de 40 letras, el contador lo muestra en rojo");
+      await p.click("#cnFraseOk"); await p.waitForTimeout(400);
+      ok((await p.evaluate(() => window.__CN.llamadas.slice(-1)[0].frase)) === larga.slice(0, 40).trim(), "al guardar, la frase se queda con las primeras 40 letras");
       // Títulos: con nivel 2 todavía no se ponen; con nivel 3, sí
       await personaliza(p, "titulos");
       ok(await p.locator("#perfilBody .cn-tit").count() === 8 && await p.locator("#perfilBody .cn-tit.ganado").count() === 3

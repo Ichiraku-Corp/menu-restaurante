@@ -278,7 +278,7 @@ function carnetSub(sub) {
     var mx = Number(d.frase_max) || 40, abFr = carnetAbierto("frase"), abPl = carnetAbierto("plato"), abCu = carnetAbierto("cumple");
     var dias = "", meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     for (var i = 1; i <= 31; i++) dias += '<option value="' + i + '"' + (Number(c.cumple_dia) === i ? " selected" : "") + ">" + i + "</option>";
-    return carnetSeccion("frase", "Tu frase", '<div class="cn-frase-caja"><input type="text" id="cnFrase" maxlength="' + mx + '" autocomplete="off" spellcheck="true" value="' + esc(c.frase || "") +
+    return carnetSeccion("frase", "Tu frase", '<div class="cn-frase-caja"><input type="text" id="cnFrase" data-max="' + mx + '" autocomplete="off" spellcheck="true" value="' + esc(c.frase || "") +
         '" placeholder="Por ejemplo: ¡Okaerinasai!"' + (abFr ? "" : " disabled") + '><span class="cn-cuenta" id="cnFraseN">' + String(c.frase || "").length + "/" + mx + "</span>" +
         '<button type="button" class="primary" id="cnFraseOk"' + (abFr ? "" : " disabled") + ">Guardar</button>" +
         (c.frase ? '<button type="button" id="cnFraseQuitar"' + (abFr ? "" : " disabled") + ">Quitar</button>" : "") + "</div>", "Hasta " + mx + " letras, sin enlaces ni teléfonos.") +
@@ -397,7 +397,7 @@ document.addEventListener("click", function (ev) {
     carnetGuarda({ vitrina: vit });
     return;
   }
-  if (t.closest("#cnFraseOk")) { var f = $("cnFrase"); carnetGuarda({ frase: f ? f.value.trim() || null : null }, "Frase guardada"); return; }
+  if (t.closest("#cnFraseOk")) { var f = $("cnFrase"), fm = f ? Number(f.dataset.max) || 40 : 40; carnetGuarda({ frase: f ? f.value.trim().slice(0, fm).trim() || null : null }, "Frase guardada"); return; }
   if (t.closest("#cnFraseQuitar")) { carnetGuarda({ frase: null }, "Frase quitada"); return; }
   if (t.closest("#cnCumpleOk")) {
     var dd = Number(($("cnDia") || {}).value), mm = Number(($("cnMes") || {}).value);
@@ -413,7 +413,9 @@ document.addEventListener("keydown", function (ev) {
   if (ev.key === "Enter" && ev.target && ev.target.id === "cnFrase") { ev.preventDefault(); var ok = $("cnFraseOk"); if (ok) ok.click(); }
 });
 document.addEventListener("input", function (ev) {
-  if (ev.target && ev.target.id === "cnFrase") { var n = $("cnFraseN"), mx = Number(ev.target.getAttribute("maxlength")) || 40; if (n) n.textContent = ev.target.value.length + "/" + mx; }
+  // Sin «maxlength»: en una Fire el teclado no escribía en los campos con ese límite (Edgar, 16/12, en la nota del plato).
+  // El contador se pone rojo al pasarse y al guardar se queda con las primeras letras.
+  if (ev.target && ev.target.id === "cnFrase") { var n = $("cnFraseN"), mx = Number(ev.target.dataset.max) || 40; if (n) { n.textContent = ev.target.value.length + "/" + mx; n.classList.toggle("pasa", ev.target.value.length > mx); } }
 });
 document.addEventListener("change", function (ev) {
   if (ev.target && ev.target.id === "cnPlato") { var v = Number(ev.target.value) || null; carnetGuarda({ plato: v }, v ? "Plato favorito guardado" : "Plato favorito quitado"); }
