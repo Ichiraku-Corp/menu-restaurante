@@ -296,7 +296,7 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
 .drp-bloqueo p { margin:6px 0 0; font:600 14.5px/1.4 Poppins, sans-serif; color:var(--d-muted); }
 
 /* ---- Ventanas: abrir un pack, lo que salió de la cocina, una página nueva */
-.drp-dlg { width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px); border:3px solid var(--ink); border-radius:22px; padding:22px; background:#FFF8FC;
+.drp-dlg { width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 24px - env(safe-area-inset-top, 0px)); border:3px solid var(--ink); border-radius:22px; padding:22px; background:#FFF8FC;
   box-shadow:5px 7px 0 var(--ink); color:var(--ink); overflow:auto; }
 .drp-dlg::backdrop { background:rgba(27,45,107,.55); }
 .drp-dlg h2 { margin:0; font:900 24px/1.15 Poppins, sans-serif; }
@@ -807,7 +807,7 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
   .drp-det:not(.vacio) .drp-acciones button { padding:8px 12px 7px; font-size:13.5px; }
 }
 /* El botín de la mesa: dos columnas (la mesa a la izquierda, lo que puede salir a la derecha) y «Cerrar» arriba */
-.drp-dlg.dd-botin { width:min(960px, calc(100vw - 20px)); max-height:calc(100vh - 20px); padding:16px 18px; overflow:hidden; }
+.drp-dlg.dd-botin { width:min(960px, calc(100vw - 20px)); max-height:calc(100vh - 20px - env(safe-area-inset-top, 0px)); padding:16px 18px; overflow:hidden; }
 .drp-dlg.dd-botin h2 { padding-right:130px; font-size:22px; }
 .drp-dlg.dd-botin > .dd-bot { position:absolute; top:12px; right:14px; margin:0; }
 .drp-dlg.dd-botin > .dd-bot button { padding:9px 16px; font-size:15px; }

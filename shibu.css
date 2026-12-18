@@ -31,7 +31,7 @@
 .shibu-cara.grande { width:96px; height:96px; }
 .shibu-cara.grande b { font-size:18px; }
 
-#shibuDlg { width:min(640px, calc(100vw - 20px)); max-height:calc(100dvh - 16px); position:relative; overflow:hidden; }
+#shibuDlg { width:min(640px, calc(100vw - 20px)); max-height:calc(100dvh - 16px - env(safe-area-inset-top, 0px)); position:relative; overflow:hidden; }
 /* Si las misiones no caben, se desplazan adentro y el botón queda siempre a la vista */
 #shibuDlg[open] { display:flex; flex-direction:column; }
 #shibuBody { min-height:0; overflow:auto; }
@@ -148,9 +148,9 @@
 #perfilDlg.hub[open] { height:100dvh !important; max-height:100dvh !important; }
 #perfilDlg.hub::backdrop { background:#1B2D6B; }
 .hub-marco { display:grid; grid-template-columns:300px minmax(0, 1fr); height:100%; }
-.hub-lado { display:flex; flex-direction:column; gap:16px; min-height:0; overflow:auto; padding:18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+.hub-lado { display:flex; flex-direction:column; gap:16px; min-height:0; overflow:auto; padding:calc(18px + env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px));
   background:radial-gradient(rgba(255,255,255,.07) 1.4px, transparent 1.8px) 0 0 / 16px 16px, #1B2D6B; color:#fff; }
-.hub-panel { position:relative; min-width:0; min-height:0; overflow:auto; padding:22px 28px calc(32px + env(safe-area-inset-bottom, 0px));
+.hub-panel { position:relative; min-width:0; min-height:0; overflow:auto; padding:calc(22px + env(safe-area-inset-top, 0px)) 28px calc(32px + env(safe-area-inset-bottom, 0px));
   background:radial-gradient(rgba(234,91,166,.10) 1.6px, transparent 2px) 0 0 / 22px 22px, var(--bg); }
 .hub-panel:focus { outline:none; }
 .hub-cerrar { position:absolute; top:14px; right:16px; z-index:6; font:800 16px/1 "Poppins", sans-serif; padding:11px 18px; border-radius:14px;
@@ -328,7 +328,7 @@
 }
 @media (max-width: 760px) {
   .hub-marco { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); }
-  .hub-lado { gap:10px; min-width:0; overflow:visible; padding:10px 10px 0; }
+  .hub-lado { gap:10px; min-width:0; overflow:visible; padding:calc(10px + env(safe-area-inset-top, 0px)) 10px 0; }
   .hub .carnet { border-radius:16px; box-shadow:0 0 0 2px var(--ink), 4px 5px 0 rgba(0,0,0,.35); }   /* (su margen para «Cerrar», más abajo) */
   .carnet-fila { padding:8px 10px 6px; gap:10px; }
   .carnet-nombre { font-size:17px; }
