@@ -255,6 +255,15 @@ Deno.test("cola: la encuesta sale con sus botones y el archivo con un enlace fir
   assert(/No se pudo preparar el archivo para enviarlo \(salida\/a\.png\)/.test(hechos[1].p_error), "con el motivo: " + hechos[1].p_error);
 });
 
+Deno.test("cola: el sticker sale como sticker y sin pie aunque traiga texto (Imo animado, 19/12)", async () => {
+  const filas = [{ id: 1, phone: "5841", in_window: true, kind: "media", body: "[sticker]", payload: { tipo: "sticker", ruta: "salida/imo.webp", texto: "no va" } }];
+  const enviados: unknown[] = [];
+  const db: Db = { rpc: (fn: string) => Promise.resolve(fn === "wa_outbox_next" ? { data: filas, error: null } : { data: null, error: null }) };
+  const wa: Wa = { send: (_to, p) => { enviados.push(p); return Promise.resolve({ id: "w1" }); }, markRead: () => Promise.resolve() };
+  eq(await flushOutbox(db, wa, { firmar: (r) => Promise.resolve("https://x.supabase.co/sign/" + r) }), { sent: 1, failed: 0 }, "sale");
+  eq(enviados, [{ type: "sticker", sticker: { link: "https://x.supabase.co/sign/salida/imo.webp" } }], "WhatsApp no acepta pie en un sticker");
+});
+
 Deno.test("un fallo interno de la base no se le muestra al cliente; una regla del negocio sí", async () => {
   for (const [dbError, expected] of [["permission denied for table wa_orders", "problema técnico"], ["El pedido mínimo para delivery es Ref 10", "mínimo"]]) {
     const sent: string[] = [];
