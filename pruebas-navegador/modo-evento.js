@@ -102,13 +102,18 @@ const CLIS = [
     ok((await page.$$(".sols .sol")).length === 3 && (await page.textContent('#areas [data-area="Feria"] .solcnt')).trim() === "3", "y aparece solo, al final de la fila");
 
     // ---------------------------------------------------------------- 3) Aceptar con el número del carnet
+    // otro pedido abierto de la Feria ya tiene el carnet 12 (la tablet lo sabe por su lista de pedidos)
+    await page.evaluate(() => { window.__S.orders.push({ id: 8888, kind: "mesa", table_id: 102, label: "", status: "abierta", service_pct: 10, opened_at: new Date().toISOString(), feria_num: 12 }); return refreshState(); });
     await page.click('.sol [data-sol-ok="1"]');
     await page.waitForSelector("#solDlg[open]");
     const dlg = await page.evaluate(() => ({ tit: document.querySelector("#solTit").textContent, sub: document.querySelector("#solSub").textContent,
-      items: document.querySelector("#solItems").innerText.replace(/\s+/g, " ").trim(), num: document.querySelector("#solNum").value, foco: document.activeElement && document.activeElement.id }));
+      items: document.querySelector("#solItems").innerText.replace(/\s+/g, " ").trim(), num: document.querySelector("#solNum").value, foco: document.activeElement && document.activeElement.id,
+      usados: document.querySelector("#solUsados").textContent, arriba: document.querySelector("#solNum").getBoundingClientRect().bottom < document.querySelector("#solItems").getBoundingClientRect().top }));
     ok(dlg.tit === "Pedido de Dani" && /Código K7MX/.test(dlg.sub), "la ventana dice de quién es y su código (" + dlg.sub + ")");
     ok(/1× Tonkotsu Gr Nota: sin cebollín 2× Bubble Tea Taro/.test(dlg.items), "y lo que pidió, con su tamaño, su sabor y su nota (" + dlg.items + ")");
     ok(dlg.num === "" && dlg.foco === "solNum", "el número del carnet empieza vacío y listo para escribir (el que tiene en la mano)");
+    ok(dlg.usados === "Ya tienen carnet: 12", "dice qué carnets ya están dados, para no repetirlos (" + dlg.usados + ")");
+    ok(dlg.arriba, "el número va arriba de lo que pidió: con el teclado abierto sigue a la vista");
     await foto(page, "evento-aceptar.png");
     await page.click("#solOk");
     ok(/del 1 al 30/.test(await page.textContent("#solErr")) && !(await page.evaluate(() => window.__acept)), "sin número no acepta (pide el del carnet)");
@@ -116,11 +121,18 @@ const CLIS = [
     ok(/del 1 al 30/.test(await page.textContent("#solErr")), "un número fuera del 1 al 30 tampoco");
     await page.fill("#solNum", "5");
     ok((await page.textContent("#solErr")) === "", "al escribir se borra el aviso");
-    // el 12 ya lo tiene otro pedido abierto de la Feria: lo dice la base y la ventana sigue abierta para elegir otro
-    await page.evaluate(() => window.__S.orders.push({ id: 8888, kind: "mesa", table_id: 102, label: "", status: "abierta", service_pct: 10, opened_at: new Date().toISOString(), feria_num: 12 }));
+    // el 12 ya lo tiene otro pedido abierto: lo avisa sin preguntarle a la base y la ventana sigue abierta para elegir otro
+    const aceptarN = () => page.evaluate(() => window.__ll.filter((n) => n === "pos_solicitud_aceptar").length), antes = await aceptarN();
     await page.fill("#solNum", "12"); await page.click("#solOk"); await page.waitForTimeout(300);
-    ok(/El número 12 ya lo tiene/.test(await page.textContent("#solErr")) && await page.evaluate(() => document.querySelector("#solDlg").open), "si el número ya lo tiene otro, lo avisa ahí mismo para elegir otro");
-    await page.fill("#solNum", "7"); await page.click("#solOk");
+    ok(/El número 12 ya lo tiene/.test(await page.textContent("#solErr")) && await page.evaluate(() => document.querySelector("#solDlg").open) && (await aceptarN()) === antes,
+      "si el número ya lo tiene otro, lo avisa ahí mismo para elegir otro");
+    // si otra tablet lo acaba de dar (esta todavía no lo sabe), lo dice la base: la ventana sigue abierta y el cursor en el número
+    await page.evaluate(() => window.__S.orders.push({ id: 8889, kind: "mesa", table_id: 103, label: "", status: "abierta", service_pct: 10, opened_at: new Date().toISOString(), feria_num: 15 }));
+    await page.fill("#solNum", "15"); await page.click("#solOk"); await page.waitForTimeout(300);
+    ok(/El número 15 ya lo tiene/.test(await page.textContent("#solErr")) && await page.evaluate(() => document.querySelector("#solDlg").open && document.activeElement.id === "solNum"),
+      "si la base dice que ya lo tiene otro, también lo avisa ahí y deja el cursor en el número");
+    // con ceros o espacios se lee igual: « 07 » es el carnet 7
+    await page.fill("#solNum", " 07 "); await page.click("#solOk");
     await page.waitForSelector("#orderView:not(.hidden)", { timeout: 6000 });
     const acept = await page.evaluate(() => window.__acept);
     ok(acept && acept.p_id === 1 && acept.p_num === 7 && acept.p_emp === 1 && acept.p_pin === "1111", "acepta con el carnet 7, a nombre de quien lo aceptó");
@@ -247,6 +259,7 @@ const CLIS = [
         envios.push(JSON.parse(r.request().postData() || "{}"));
         const resp = op.resp ? op.resp(envios.length) : { status: 200, body: { codigo: "K7MX", nombre: "Dani", subtotal: 23 } };
         if (resp === "red") return r.abort("internetdisconnected");
+        if (resp === "colgado") return;   // nunca contesta
         return r.fulfill({ status: resp.status, contentType: "application/json", body: JSON.stringify(resp.body) });
       }
       if (u.includes("/rpc/menu_tasa")) return r.fulfill({ contentType: "application/json", body: JSON.stringify({ rate: 100, date: new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }) }) });
@@ -309,6 +322,27 @@ const CLIS = [
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
     await q.fill("#evNombre", "Dani"); await q.click("#evEnviar"); await esperar(q, () => document.querySelector("#evErr").textContent !== "");
     ok(/se hace con la mesera/.test(await q.textContent("#evErr")) && await q.evaluate(() => document.querySelector("#osEvento").hidden), "si lo apagaron, lo dice y el carrito vuelve a ser como siempre");
+    await c.close();
+
+    // un nombre muy largo no da error: se manda hasta la palabra que cabe (como lo guarda la base, 40 letras)
+    ({ c, q, err, envios } = await carta({ evento: true }));
+    await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
+    await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
+    await q.fill("#evNombre", "María Alejandra de los Ángeles Rodríguez Pérez"); await q.click("#evEnviar");
+    await esperar(q, () => !document.querySelector("#evListo").hidden);
+    ok(envios.length === 1 && envios[0].p_nombre === "María Alejandra de los Ángeles Rodríguez", "un nombre muy largo no da error: se manda hasta la palabra que cabe (" + (envios[0] || {}).p_nombre + ")");
+    await c.close();
+    // si la red se cuelga, no se queda en «Enviando…»: avisa, el botón vuelve y el pedido sigue en el carrito
+    ({ c, q, err, envios } = await carta({ evento: true, resp: () => "colgado" }));
+    await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
+    await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
+    // (los 25 s de espera, en 0,4 s para la prueba)
+    await q.evaluate(() => { const st = window.setTimeout; window.setTimeout = function (f, ms) { return st.call(window, f, ms === 25000 ? 400 : ms); }; });
+    await q.fill("#evNombre", "Dani"); await q.click("#evEnviar");
+    await esperar(q, () => /conexión/.test(document.querySelector("#evErr").textContent), null, 6000);
+    ok(await q.evaluate(() => { const b = document.querySelector("#evEnviar"); return !b.disabled && b.textContent === "Enviar pedido" && document.body.classList.contains("has-order"); }),
+      "si la red se cuelga, avisa «revisa tu conexión», el botón vuelve y el pedido sigue en el carrito");
+    ok(err.length === 0, "sin errores en la carta (nombre largo y red colgada)" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
 
     // ---------------------------------------------------------------- 9) Apagado: el carrito como siempre

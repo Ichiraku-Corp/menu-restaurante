@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-2eTEMlr4cGkfdsEq/5Obx4hzHmfUKVteZ/cLMf2uBlE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A4h/fFSFkak2FeFMK9Hl1RvCJQVJRgvrI/hIK2mctj0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -976,16 +976,20 @@
   // Solo con el modo evento encendido en la caja (si no, el carrito queda como siempre).
   var EVENTO = false, eventoAt = 0, EV_NOMBRE = "menu-ev-nombre", EV_TEL = "menu-ev-tel";
   function rpcMenu(fn, body) {
+    // Si la red se cuelga, a los 25 s avisa en vez de quedarse en «Enviando…»
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, reloj = ctl ? setTimeout(function () { ctl.abort(); }, 25000) : 0;
     return fetch(C.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, {
       method: "POST",
       headers: { apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + C.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify(body || {})
+      body: JSON.stringify(body || {}),
+      signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
+      clearTimeout(reloj);
       return r.json().catch(function () { return null; }).then(function (j) {
         if (!r.ok) throw new Error((j && j.message) || "No se pudo enviar");
         return j;
       });
-    });
+    }, function (e) { clearTimeout(reloj); throw e; });
   }
   function eventoVer() {
     if (!C.SUPABASE_URL || Date.now() - eventoAt < 30000) return;
@@ -1002,6 +1006,14 @@
     $("evVolver").hidden = p === "listo";
   }
   function evError(m) { $("evErr").textContent = m || ""; }
+  // El nombre como lo guarda la base: sin saltos ni espacios de más y hasta 40 letras (si es más largo se corta en una
+  // palabra, en vez de dar error: Edgar, 19/12, «sin errores»)
+  function evNombreCorto(s) {
+    var a = Array.from(String(s || "").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim());
+    if (a.length <= 40) return a.join("");
+    var c = a.slice(0, 41).join(""), i = c.lastIndexOf(" ");
+    return (i >= 2 ? c.slice(0, i) : a.slice(0, 40).join("")).trim();
+  }
   $("osEvEnviar").addEventListener("click", function () {
     if (!order.length) return;
     closeSheet($("orderSheet"));
@@ -1021,9 +1033,8 @@
     var b = this;
     if (b.dataset.paso === "listo") { closeSheet($("evSheet")); return; }
     if (b.disabled) return;
-    var nom = $("evNombre").value.replace(/\s+/g, " ").trim(), tel = $("evTel").value.trim(), dig = tel.replace(/\D/g, "");
-    if (nom.length < 2) { evError("Escribe tu nombre para que la mesera te llame."); $("evNombre").focus(); return; }
-    if (nom.length > 40) { evError("Escribe un nombre más corto (con el primero basta)."); $("evNombre").focus(); return; }
+    var nom = evNombreCorto($("evNombre").value), tel = $("evTel").value.trim(), dig = tel.replace(/\D/g, "");
+    if (Array.from(nom).length < 2) { evError("Escribe tu nombre para que la mesera te llame."); $("evNombre").focus(); return; }
     if (dig && dig.length < 10) { evError("Ese teléfono está incompleto: escribe los 11 números (por ejemplo 0414 1234567)."); $("evTel").focus(); return; }
     if (dig.length > 15) { evError("Ese teléfono tiene demasiados números."); $("evTel").focus(); return; }
     if (!order.length) { closeSheet($("evSheet")); return; }
@@ -1045,7 +1056,7 @@
       evPaso("listo");
     }).catch(function (e) {
       var m = e && e.message ? e.message : "";
-      if (!m || e instanceof TypeError) m = "No se pudo enviar: revisa tu conexión e intenta de nuevo.";
+      if (!m || e instanceof TypeError || (e && e.name === "AbortError")) m = "No se pudo enviar: revisa tu conexión e intenta de nuevo.";
       evError(m);
       if (/se hace con la mesera/.test(m)) { EVENTO = false; eventoPintar(); }
     }).then(function () { b.disabled = false; if (b.dataset.paso !== "listo") b.textContent = "Enviar pedido"; });

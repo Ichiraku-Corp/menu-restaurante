@@ -252,11 +252,13 @@ function drawTables() {
   // «Clientes» (Edgar, 19/12): los teléfonos van completos, así que solo para quien cobra
   var clientes = !!(U && U.charge);
   if (cur.area === "Clientes" && !clientes) cur.area = AREAS[0];
-  $("areas").innerHTML = AREAS.concat(maids ? ["Maids"] : [], ["Para llevar", "Delivery"], clientes ? ["Clientes"] : [], ["Por cobrar", "Tops"]).map(function (a) {
+  // «Tops» ya no va en esta fila (Edgar, 19/12: «ahora solo sale en perfil»): el ranking queda en Mi perfil → «Top maid»
+  if (cur.area === "Tops") cur.area = AREAS[0];
+  $("areas").innerHTML = AREAS.concat(maids ? ["Maids"] : [], ["Para llevar", "Delivery"], clientes ? ["Clientes"] : [], ["Por cobrar"]).map(function (a) {
     var n = a === "Maids" ? shibuTabCount() : a === "Para llevar" ? ST.orders.filter(function (o) { return o.kind === "llevar"; }).length + entregarDe("llevar").length
       : a === "Delivery" ? ST.orders.filter(function (o) { return o.kind === "delivery"; }).length + entregarDe("delivery").length
       : a === "Por cobrar" ? ST.orders.length
-      : a === "Tops" || a === "Clientes" ? 0
+      : a === "Clientes" ? 0
       : ST.orders.filter(function (o) { var t = tableById(o.table_id); return t && t.area === a; }).length;
     var sol = a === "Feria" && SOL.lista.length ? ' <span class="solcnt" title="Pedidos desde el QR por aceptar">' + SOL.lista.length + "</span>" : "";
     return '<button type="button" data-area="' + esc(a) + '"' + (cur.area === a ? ' class="on"' : "") + ">" + esc(a) + (n ? ' <span class="cnt">' + n + "</span>" : "") + sol + "</button>";
@@ -278,7 +280,6 @@ function drawTables() {
       list.map(function (o) { return tableCard(o, esc(o.label.replace(/^(Para llevar|Delivery): /, "") || cur.area), 'data-order="' + o.id + '"'); }).join("") + "</div>";
     return;
   }
-  if (cur.area === "Tops") { drawTops(); return; }
   if (cur.area === "Clientes") { drawClientes(); return; }
   if (cur.area === "Maids") { shibuTabMaids($("areaBody")); return; }
   if (cur.area === "Por cobrar") {
@@ -618,16 +619,36 @@ function solAceptar(id) {
       (x.notes ? '<small class="nota">Nota: ' + esc(x.notes) + "</small>" : "") + "</span></li>";
   }).join("");
   $("solNum").value = ""; $("solErr").textContent = ""; $("solOk").disabled = false;
-  $("solDlg").showModal(); setTimeout(function () { $("solNum").focus(); }, 50);
+  var us = solUsados();
+  $("solUsados").textContent = us.length ? "Ya tienen carnet: " + us.map(function (u) { return u.n; }).join(" · ") : "";
+  // En el mismo toque, para que la Fire abra el teclado; y otra vez enseguida por si el navegador movió el foco
+  $("solDlg").showModal(); $("solNum").focus();
+  setTimeout(function () { if (document.activeElement !== $("solNum")) $("solNum").focus(); }, 60);
+}
+// Los carnets que ya tienen los pedidos abiertos (la base no deja repetirlos): se muestran para no darlos
+function solUsados() {
+  return ((ST && ST.orders) || []).filter(function (o) { return o.feria_num; })
+    .map(function (o) { return { n: Number(o.feria_num), label: o.label || "" }; }).sort(function (a, b) { return a.n - b.n; });
+}
+// Lo que escribió, solo los números («07», «#7» o «7 » son el 7; también los números anchos de algunos teclados).
+// NaN si no va del 1 al 30
+function solNumLeido() {
+  var v = String($("solNum").value || "").replace(/[\uFF10-\uFF19]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/\D+/g, "").replace(/^0+(?=\d)/, "");
+  var n = v.length >= 1 && v.length <= 2 ? Number(v) : NaN;
+  return n >= 1 && n <= 30 ? n : NaN;
 }
 if ($("solDlg")) {
 $("solCancel").addEventListener("click", function () { $("solDlg").close(); });
 $("solNum").addEventListener("input", function () { $("solErr").textContent = ""; });
 $("solNum").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("solOk").click(); } });
 $("solOk").addEventListener("click", function () {
-  var s = SOL.dlg, v = $("solNum").value.trim(), n = Number(v);
+  var s = SOL.dlg, n = solNumLeido();
   if (!s || $("solOk").disabled) return;
-  if (!/^\d{1,2}$/.test(v) || n < 1 || n > 30) { $("solErr").textContent = "Escribe el número del carnet que le das: del 1 al 30."; $("solNum").focus(); return; }
+  if (isNaN(n)) { $("solErr").textContent = "Escribe el número del carnet que le das: del 1 al 30."; $("solNum").focus(); return; }
+  var usado = solUsados().find(function (u) { return u.n === n; });
+  if (usado) { $("solErr").textContent = "El número " + n + " ya lo tiene " + (usado.label || "otro pedido abierto") + ": elige otro."; $("solNum").focus(); $("solNum").select(); return; }
+  $("solNum").value = String(n);
   $("solOk").disabled = true;
   rpc("pos_solicitud_aceptar", { p_id: s.id, p_num: n }).then(function (pid) {
     $("solDlg").close();
@@ -642,6 +663,7 @@ $("solOk").addEventListener("click", function () {
     $("solOk").disabled = false;
     if (/ya la atendió/.test(m)) { $("solDlg").close(); toast(m, true); SOL.firma = ""; SOL.at = 0; return; }
     $("solErr").textContent = m;
+    if (/número/.test(m)) { $("solNum").focus(); $("solNum").select(); }
   });
 });
 }

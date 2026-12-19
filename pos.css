@@ -367,7 +367,7 @@
   /* Barras inferiores (solo teléfono) */
   .bottombar { position:fixed; left:0; right:0; bottom:0; z-index:20; background:color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter:blur(10px);
     border-top:1px solid var(--line); padding:6px max(10px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
-  #bottomNav { display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; }
+  #bottomNav { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px; }
   #bottomNav button { flex-direction:column; gap:2px; min-height:54px; border:0; background:transparent; font-size:12px; font-weight:700; color:var(--muted); position:relative; }
   #bottomNav button.on { color:var(--accent); }
   #bottomNav .ic { width:24px; height:24px; }
@@ -1353,6 +1353,8 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .sol-lineas small { display:block; color:var(--muted); font-size:14px; }
 .sol-lineas small.nota { color:var(--warn); }
 #solNum { display:block; margin-top:6px; font-size:22px; font-weight:800; text-align:center; max-width:160px; }
+.sol-usados { margin:6px 0 0; font-size:14px; }
+.sol-usados:empty { display:none; }
 .sol-ayuda { margin:10px 0 0; }
 .cli-busca { width:100%; margin-top:12px; font-size:17px; min-height:48px; }
 /* «Ir a cobrar»: en pantallas anchas al final de la fila; más angostas, en su propia línea debajo (el número y WhatsApp quedan juntos) */
