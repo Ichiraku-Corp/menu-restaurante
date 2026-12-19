@@ -240,6 +240,32 @@ const CLIS = [
         if (w === 390) { await page.evaluate(() => window.scrollTo(0, 0)); await foto(page, "evento-" + zona.toLowerCase() + "-telefono.png"); }
       }
     }
+    // ---------------------------------------------------------------- 7b) Lo que escribe el cliente nunca se ejecuta en la tablet
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const malo = '<img src=x onerror="window.__xss=1">Eve';
+    await page.evaluate((m) => {
+      window.__SOL.on = true;
+      window.__SOL.lista = [{ id: 7, codigo: "XS55", nombre: m, tel: false, telefono: "", subtotal: 3, at: new Date().toISOString(),
+        items: [{ dish_id: 4, name: "Gyozas", variant: "", option: "", notes: '<script>window.__xss=2</script><img src=y onerror="window.__xss=3">', qty: 1 }] }];
+      window.__CLIS.push({ id: 204, kind: "mesa", n: 12, feria: 25, abierta: false, at: new Date().toISOString(), label: "Feria 9", name: m, tel: null, wa: null, maid: "Yiyi", sin_datos: false });
+    }, malo);
+    await page.click('#areas [data-area="Feria"]'); await pedirYa(); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => !window.__xss && /<img src=x/.test(document.querySelector(".sols .sol").textContent) && !document.querySelector(".sols .sol img")),
+      "un nombre con código se ve como texto en la lista y no se ejecuta");
+    await page.click('.sol [data-sol-ok="7"]'); await page.waitForSelector("#solDlg[open]");
+    ok(await page.evaluate(() => !window.__xss && /<img src=x/.test(document.querySelector("#solTit").textContent) && /<script>/.test(document.querySelector("#solItems").textContent) && !document.querySelector("#solDlg img, #solDlg script")),
+      "ni en la ventana de aceptar (nombre y nota)");
+    await page.fill("#solNum", "25"); await page.click("#solOk");
+    await page.waitForSelector("#orderView:not(.hidden)", { timeout: 6000 }); await page.waitForTimeout(600);
+    ok(await page.evaluate(() => !window.__xss && !document.querySelector("#orderView img[src='x'], #orderView img[src='y'], #cliDlg img[src='x']")),
+      "ni en su pedido abierto ni en la ventana de sus datos");
+    await page.evaluate(() => { document.querySelector("#cliDlg").close(); goTables(); });
+    await page.waitForSelector("#tablesView:not(.hidden)");
+    await page.click('#areas [data-area="Por cobrar"]'); await page.waitForTimeout(300);
+    await page.click('#areas [data-area="Clientes"]'); await page.waitForSelector(".clis .cli");
+    await page.evaluate(() => drawClientes(true)); await page.waitForTimeout(500);
+    ok(await page.evaluate(() => !window.__xss && /<img src=x/.test(document.querySelector("#clisLista").textContent) && !document.querySelector("#clisLista img[src='x']")),
+      "ni en «Por cobrar» ni en «Clientes»: se ve tal cual, como texto");
     ok(errores.length === 0, "sin errores en la tablet" + (errores.length ? ": " + errores.join(" | ") : ""));
   } catch (e) { fallos++; console.log("FALLÓ (error): " + (e && e.stack || e)); }
   await ctx.close();

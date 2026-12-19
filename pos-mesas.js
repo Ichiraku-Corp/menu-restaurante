@@ -582,9 +582,12 @@ function solPedir() {
     falta = !!e && (e.code === "PGRST202" || /could not find the function/i.test(String(e.message || "")));
   }).then(function () { SOL.vuela = false; SOL.at = Date.now() + (falta ? 3600000 : 0); });
 }
+// Cada 8 s mirando la Feria (ahí se aceptan); en otra pantalla, cada 20 s (la pestaña Feria igual avisa cuántos esperan);
+// apagado y sin nada esperando, cada minuto. Así las tablets no le preguntan de más a la base (Edgar, 19/12: «optimiza»)
 setInterval(function () {
   if (!U || document.hidden || basePausa() || (typeof SR !== "undefined" && SR.on)) return;
-  if (Date.now() - SOL.at >= (SOL.on || SOL.lista.length ? 8000 : 60000)) solPedir();
+  var cada = !(SOL.on || SOL.lista.length) ? 60000 : cur.area === "Feria" && $("orderView").classList.contains("hidden") ? 8000 : 20000;
+  if (Date.now() - SOL.at >= cada) solPedir();
 }, 2000);
 function solCard() {
   if (!U) return "";
