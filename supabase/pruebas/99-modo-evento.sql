@@ -112,7 +112,7 @@ select public.pos_clientes_hoy(:caja, '1111') as cli \gset
 reset role;
 select body as c1 from public.pos_print_jobs where printer = 'cocina' order by id desc limit 1 \gset
 select body as k1 from public.pos_print_jobs where printer = 'caja' order by id desc limit 1 \gset
-select prueba.ok(:'c1' like E'^Feria 7\n~^NÚMERO 7\n%' and :'k1' ~ E'\nCliente: Dani +Tel\\. 0424 000 0000\n',
+select prueba.ok(:'c1' like E'~^NÚMERO 7\n^Feria 7\n%' and :'k1' ~ E'\nCliente: Dani +Tel\\. 0424 000 0000\n',
   'al enviar sale la comanda con el número del carnet, y la copia de caja con el cliente y su teléfono');
 select prueba.ok(exists (select 1 from jsonb_array_elements(:'cli'::jsonb) x where (x ->> 'id')::bigint = :o1 and x ->> 'name' = 'Dani'
                          and (x ->> 'feria')::int = 7 and x ->> 'tel' = '0424 000 0000'),

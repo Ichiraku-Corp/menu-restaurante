@@ -1179,9 +1179,12 @@ begin
          string_agg(l.txt, E'\n' order by l.orden, l.grupo, l.id) filter (where l.a_cocina),
          array_agg(l.id order by l.id) filter (where l.a_cocina)
     into lines, lines_c, ids_c from l;
-  body := '^' || lbl || E'\n' || case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end ||
+  -- Feria (Edgar, 19/12: «hay una confusión de los identificadores con los números que entregamos»): arriba y en grande va
+  -- solo el NÚMERO que tiene el cliente, y la «Orden #» del sistema no sale, para que nadie llame por el número equivocado.
+  body := case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end || '^' || lbl || E'\n' ||
           case when added_c then E'^+ AGREGADO\n' else '' end ||
-          coalesce('Orden #' || num || '   ', '') || public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines_c || E'\n=' ||
+          case when fnum is null then coalesce('Orden #' || num || '   ', '') else '' end ||
+          public.pos_now_txt() || '  ' || coalesce(public.pos_emp_name(p_emp), '') || E'\n=\n' || lines_c || E'\n=' ||
           -- Para llevar y delivery: al final, en grande y centrado, «PARA LLEVAR» (Edgar, 9/12: así la cocina ve de un vistazo
           -- qué se empaca). Las mesas no cambian.
           case when knd in ('llevar', 'delivery') then E'\n~^PARA LLEVAR' else '' end;
@@ -1197,8 +1200,10 @@ begin
   end if;
   -- Copia para la comandera de pedidos de afuera (impresora de caja). Para llevar, delivery y Feria: debajo de la hora, el
   -- cliente y su teléfono (Edgar, 19/12; la de cocina no cambia)
-  insert into public.pos_print_jobs (printer, body, items) values ('caja', '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n' ||
-    '^' || lbl || E'\n' || case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end ||
+  -- (En la Feria, arriba el NÚMERO del cliente y sin «ORDEN #», como en la de cocina: Edgar, 19/12)
+  insert into public.pos_print_jobs (printer, body, items) values ('caja',
+    case when fnum is not null then '~^NÚMERO ' || fnum || E'\n^' || lbl || E'\n' || case when added then E'^+ AGREGADO\n' else '' end
+         else '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n^' || lbl || E'\n' end ||
     public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
     'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n' || coalesce(public.pos_cliente_linea(p_order), '') || E'=\n' || lines || E'\n=', ids);
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'enviar', p_order, jsonb_build_object('platos', n));

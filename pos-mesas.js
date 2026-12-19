@@ -392,8 +392,11 @@ function cliFila(c) {
   else tel = '<span class="cli-sin">' + (c.sin_datos ? "No dejó sus datos" : "Sin teléfono") + "</span>";
   // Modo evento (Edgar, 19/12): «fila 2, por pagar»: la caja lo busca por su carnet o su nombre y lo abre para cobrarle
   var cobrar = c.abierta ? '<button type="button" class="cli-cobrar" data-cli-cobrar="' + Number(c.id) + '">' + icon("cash") + "<span>Ir a cobrar</span></button>" : "";
-  return '<li class="cli' + (c.abierta ? "" : " cerrada") + '"><span class="cli-n">' + (c.n ? "#" + Number(c.n) : "—") + '</span><span class="cli-q"><b>' + esc(nom) + "</b><small>" +
-    esc(cliTipo(c)) + (c.feria ? " · N.º " + Number(c.feria) : "") + " · pidió a las " + hora12(c.at) + (c.maid ? " · " + esc(c.maid) : "") + (c.abierta ? "" : " · cobrado") +
+  // Feria (Edgar, 19/12: se confundían la «Orden #» y el número que se le entrega al cliente): en grande va solo el N.º del
+  // cliente y la orden no se muestra
+  var cn = c.feria ? '<small>N.º</small>' + Number(c.feria) : c.n ? "#" + Number(c.n) : "—";
+  return '<li class="cli' + (c.abierta ? "" : " cerrada") + '"><span class="cli-n' + (c.feria ? " cli-nf" : "") + '">' + cn + '</span><span class="cli-q"><b>' + esc(nom) + "</b><small>" +
+    esc(cliTipo(c)) + " · pidió a las " + hora12(c.at) + (c.maid ? " · " + esc(c.maid) : "") + (c.abierta ? "" : " · cobrado") +
     '</small></span><span class="cli-acc">' + tel + "</span>" + cobrar + "</li>";
 }
 function pintarClientes() {

@@ -102,7 +102,8 @@
         // (Feria, 14/12: el número que tiene el cliente, para llevarle el plato)
         (o.feria_num ? ' <span class="fnum">N.º ' + Number(o.feria_num) + "</span>" : "") +
         (o.added ? ' <span class="agr">+ AGREGADO</span>' : "") + '</b><span class="t" data-since="' + esc(t0) + '">' + mmss(s) + "</span></div>" +
-        '<div class="sub">#' + esc(o.day_number || "") + (o.waiter ? " · " + esc(o.waiter) : "") + "</div>" +
+        // (Feria: sin la «Orden #», que se confundía con el número del cliente: Edgar, 19/12)
+        '<div class="sub">' + [o.feria_num ? "" : "#" + esc(o.day_number || ""), o.waiter ? esc(o.waiter) : ""].filter(Boolean).join(" · ") + "</div>" +
         (function () {
           // Los extras (proteína, huevo…) van dentro de su plato; si el plato ya salió antes, el extra va solo y dice para cuál es
           var ids = {}, kids = {};

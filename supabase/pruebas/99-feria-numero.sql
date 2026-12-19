@@ -67,14 +67,31 @@ select public.pos_send(:maid, '7373', :o1) \g /dev/null
 reset role;
 select body as c1 from public.pos_print_jobs where printer = 'cocina' order by id desc limit 1 \gset
 select body as k1 from public.pos_print_jobs where printer = 'caja' order by id desc limit 1 \gset
-select prueba.ok(:'c1' like '^' || public.pos_order_label(:o1) || E'\n~^NÚMERO 3\n%', 'la comanda de cocina lleva el número en grande, debajo de la mesa');
-select prueba.ok(:'k1' like E'^ORDEN #%\n^' || public.pos_order_label(:o1) || E'\n~^NÚMERO 3\n%', 'la copia de la caja también lo lleva');
+-- (Edgar, 19/12: «hay una confusión de los identificadores con los números que entregamos»: arriba va el NÚMERO del cliente y
+-- la «Orden #» del sistema no sale en la Feria)
+select prueba.ok(:'c1' like E'~^NÚMERO 3\n^' || public.pos_order_label(:o1) || E'\n%' and :'c1' not like '%Orden #%',
+  'la comanda de cocina abre con el número del cliente en grande, después la mesa, y sin la «Orden #»');
+select prueba.ok(:'k1' like E'~^NÚMERO 3\n^' || public.pos_order_label(:o1) || E'\n%' and :'k1' not like '%ORDEN #%',
+  'la copia de la caja también abre con el número y no lleva la «ORDEN #»');
+set role authenticated;
+select public.pos_add(:maid, '7373', :o1, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
+select public.pos_send(:maid, '7373', :o1) \g /dev/null
+reset role;
+select body as c1b from public.pos_print_jobs where printer = 'cocina' order by id desc limit 1 \gset
+select body as k1b from public.pos_print_jobs where printer = 'caja' order by id desc limit 1 \gset
+select prueba.ok(:'c1b' like E'~^NÚMERO 3\n^' || public.pos_order_label(:o1) || E'\n^+ AGREGADO\n%' and
+                 :'k1b' like E'~^NÚMERO 3\n^' || public.pos_order_label(:o1) || E'\n^+ AGREGADO\n%' and :'k1b' not like '%ORDEN #%',
+  'lo que se agrega después sale con el número arriba y «+ AGREGADO», también en la de caja');
 set role authenticated;
 select public.pos_add(:mesera, '2222', :o3, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
 select public.pos_send(:mesera, '2222', :o3) \g /dev/null
 reset role;
 select body as c3 from public.pos_print_jobs where printer = 'cocina' order by id desc limit 1 \gset
-select prueba.ok(:'c3' not like '%NÚMERO%', 'la comanda de una mesa que no es de la Feria no cambia');
+select body as k3 from public.pos_print_jobs where printer = 'caja' order by id desc limit 1 \gset
+select prueba.ok(:'c3' not like '%NÚMERO%' and :'c3' like '^' || public.pos_order_label(:o3) || E'\nOrden #%',
+  'la comanda de una mesa que no es de la Feria no cambia (con su «Orden #»)');
+select prueba.ok(:'k3' like E'^ORDEN #%\n^' || public.pos_order_label(:o3) || E'\n%' and :'k3' not like '%NÚMERO%',
+  'y su copia de caja sigue abriendo con la «ORDEN #»');
 
 -- ---------------------------------------------------------------- 5) La precuenta: el número y la maid que atendió
 set role authenticated;

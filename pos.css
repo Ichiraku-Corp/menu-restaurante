@@ -1292,6 +1292,8 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .cli.cerrada { background:var(--raised); border-color:var(--line); }
 .cli-n { font-size:22px; font-weight:900; font-variant-numeric:tabular-nums; text-align:center; }
 .cli.cerrada .cli-n { color:var(--muted); }
+/* Feria: «N.º» chiquito arriba del número que tiene el cliente (Edgar, 19/12) */
+.cli-nf small { display:block; font-size:11px; font-weight:800; line-height:1.1; color:var(--muted); letter-spacing:.02em; }
 .cli-q { display:flex; flex-direction:column; min-width:0; }
 .cli-q b { font-size:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cli-q small { color:var(--muted); font-size:14px; }

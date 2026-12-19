@@ -71,7 +71,9 @@ const CLIS = [
     const filas = await page.$$eval(".clis .cli", (ls) => ls.map((l) => l.innerText.replace(/\s+/g, " ").trim()));
     ok(filas.length === 7 && /^#3 Dani Para llevar · pidió a las 2:45 pm · Euka 0424 000 0000 WhatsApp Ir a cobrar$/.test(filas[0]),
       "cada pedido sale como Edgar lo pidió: «#3 · Dani · pidió a las 2:45 pm · 0424 000 0000» (" + filas[0] + ")");
-    ok(/Rosa Pérez Feria 4 · N\.º 12 · pidió a las 2:30 pm · Yiyi 0416 555 0001/.test(filas[1]), "la Feria con el número que tiene el cliente (N.º 12) y la maid");
+    // (Edgar, 19/12: se confundían la «Orden #» y el número que se le entrega al cliente: en la Feria va en grande solo el N.º)
+    ok(/^N\.º 12 Rosa Pérez Feria 4 · pidió a las 2:30 pm · Yiyi 0416 555 0001/.test(filas[1]) && !/#\d/.test(filas[1]),
+      "la Feria con el número que tiene el cliente (N.º 12) en grande, sin la «Orden #», y la maid (" + filas[1] + ")");
     ok(/Yummy/.test(filas.join("|")) && /No dejó sus datos/.test(filas.join("|")) && /cobrado/.test(filas[6]), "Yummy, la Feria sin datos y lo ya cobrado también salen");
     const tel = await page.$eval(".cli .cli-tel", (el) => ({ href: el.getAttribute("href"), txt: el.textContent.trim() }));
     const wa = await page.$eval(".cli .cli-wa", (el) => ({ href: el.getAttribute("href"), target: el.getAttribute("target"), rel: el.getAttribute("rel") }));
