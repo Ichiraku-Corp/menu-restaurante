@@ -3889,7 +3889,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- El cliente manda su pedido desde la carta. Freno contra abusos como el del pedido por WhatsApp: muchos en un minuto desde
--- cualquier lado, o muchos seguidos desde la misma conexión (más alto que allá: en un evento muchos comparten la misma red).
+-- cualquier lado, o muchos seguidos desde la misma conexión (más alto que allá: en un evento muchos comparten la misma red o el
+-- mismo wifi: 30 cada 10 minutos alcanza para la hora pico de un evento de 250 pedidos).
 create or replace function public.feria_solicitud_crear(p_items jsonb, p_nombre text, p_telefono text default '')
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare nom text := left(trim(regexp_replace(coalesce(p_nombre, ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g')), 40);
@@ -3910,7 +3911,7 @@ begin
                     nullif(trim(split_part(h ->> 'x-forwarded-for', ',', 1)), ''), '');
   if quien <> '' then
     quien := md5('feria_solicitudes:' || quien);
-    if (select count(*) from public.feria_solicitudes where client_hash = quien and created_at > now() - interval '10 minutes') >= 15 then
+    if (select count(*) from public.feria_solicitudes where client_hash = quien and created_at > now() - interval '10 minutes') >= 30 then
       raise exception 'Mandaste muchos pedidos seguidos: pídeselo a la mesera';
     end if;
   end if;

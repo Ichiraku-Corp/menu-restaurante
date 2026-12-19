@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=3504675c57">
+<link rel="stylesheet" href="pos.css?v=eba38f6cb6">
 <link rel="stylesheet" href="shibu.css?v=2e982760e0">
 <link rel="stylesheet" href="tienda.css?v=0e6a6bbc72">
 <link rel="stylesheet" href="juegos.css?v=805c52adf7">
@@ -28,8 +28,8 @@
 <script src="pos-sonido.js?v=f46b7c3fc0" defer></script>
 <script src="pos-base.js?v=0b65cdfb4f" defer></script>
 <script src="pos-acceso.js?v=90166141f6" defer></script>
-<script src="pos-mesas.js?v=579983d6b1" defer></script>
-<script src="pos-pedido.js?v=5366e9334f" defer></script>
+<script src="pos-mesas.js?v=ad3dadc2cd" defer></script>
+<script src="pos-pedido.js?v=ac1f08230c" defer></script>
 <script src="pos-cobro.js?v=e9e52b2564" defer></script>
 <script src="pos-whatsapp.js?v=2f4b0e6f5f" defer></script>
 <script src="pos-sinred.js?v=5e2e4321d8" defer></script>
@@ -199,6 +199,17 @@
   <label class="muted tg-campo">Teléfono (opcional, para avisarle cuando esté listo)<input id="tgPhone" inputmode="tel" placeholder="0414 1234567" autocomplete="off"></label>
   <p id="tgErr" class="muted" style="color:var(--danger)"></p>
   <div class="row between"><button type="button" id="tgCancel">Cancelar</button><button type="button" class="primary" id="tgOk">Abrir pedido</button></div>
+</dialog>
+
+<!-- Modo evento (Edgar, 19/12): aceptar un pedido que el cliente mandó desde el QR de la carta -->
+<dialog id="solDlg">
+  <h2 id="solTit">Pedido</h2>
+  <p class="muted" id="solSub"></p>
+  <ul class="sol-lineas" id="solItems"></ul>
+  <label class="muted tg-campo">Número del carnet que le das (del 1 al 30)<input id="solNum" inputmode="numeric" placeholder="1 al 30" autocomplete="off"></label>
+  <p class="muted sol-ayuda">Al aceptar se abre su pedido sin enviar: ofrécele una entrada, una bebida o un postre, y toca «Enviar».</p>
+  <p id="solErr" class="muted" style="color:var(--danger)"></p>
+  <div class="row between"><button type="button" id="solCancel">Cancelar</button><button type="button" class="primary" id="solOk">Aceptar y abrir</button></div>
 </dialog>
 
 <!-- Foto de la factura (salida de caja o mercancía que llegó) -->

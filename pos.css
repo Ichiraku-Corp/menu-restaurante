@@ -1323,3 +1323,50 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
   .cli-wa span { display:none; }
   .cli-wa { padding:8px 14px; }
 }
+/* ---- Modo evento: pedidos desde el QR (Edgar, 19/12) ---- */
+.solcnt { display:inline-block; min-width:24px; padding:1px 8px; border-radius:999px; background:var(--info); color:#fff; font-weight:900; font-size:13px;
+  text-align:center; font-variant-numeric:tabular-nums; border:2px solid var(--ink); animation:solLate 1.6s ease-in-out infinite; }
+@keyframes solLate { 50% { transform:scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .solcnt { animation:none; } }
+.sol-card { border-color:var(--ink); background:linear-gradient(160deg, var(--info-soft), var(--surface) 55%); }
+.sol-card.apagado { background:var(--surface); }
+.sol-card h3 { margin:0 0 2px; font-size:20px; font-weight:900; display:flex; align-items:center; gap:8px; }
+.sol-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.sol-top > button { flex:none; min-height:44px; }
+.sols { list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.sol { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:12px; padding:10px 12px; border:2px solid var(--ink); border-radius:16px; background:var(--surface); }
+.sol-q { display:flex; flex-direction:column; min-width:0; }
+.sol-q b { font-size:20px; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sol-q small { color:var(--muted); font-size:14px; }
+.sol-it { font-size:15px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.sol-acc { display:flex; align-items:center; gap:8px; }
+.sol-amt { font-size:17px; font-weight:900; font-variant-numeric:tabular-nums; white-space:nowrap; margin-right:4px; }
+.sol-acc button { min-height:48px; padding:8px 16px; border-radius:14px; font-weight:800; }
+.sol-no { background:transparent; color:var(--muted); border-style:dashed; }
+.sol-vacio { margin:10px 0 0; }
+#solDlg { width:min(520px, calc(100vw - 24px)); }
+#solDlg h2 { margin-bottom:2px; }
+.sol-lineas { list-style:none; margin:10px 0 4px; padding:10px 12px; border:2px dashed var(--line); border-radius:14px; display:flex; flex-direction:column; gap:6px; max-height:38vh; overflow:auto; }
+.sol-lineas li { display:flex; gap:8px; align-items:baseline; font-size:17px; }
+.sol-lineas .q { min-width:30px; font-variant-numeric:tabular-nums; }
+.sol-lineas small { display:block; color:var(--muted); font-size:14px; }
+.sol-lineas small.nota { color:var(--warn); }
+#solNum { display:block; margin-top:6px; font-size:22px; font-weight:800; text-align:center; max-width:160px; }
+.sol-ayuda { margin:10px 0 0; }
+.cli-busca { width:100%; margin-top:12px; font-size:17px; min-height:48px; }
+/* «Ir a cobrar»: en pantallas anchas al final de la fila; más angostas, en su propia línea debajo (el número y WhatsApp quedan juntos) */
+.cli-cobrar { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:8px 16px; border-radius:14px; font-weight:800;
+  background:var(--accent); border:2px solid var(--ink); color:#fff; box-shadow:2px 3px 0 var(--ink); }
+.cli-cobrar:active { transform:scale(.97); }
+@media (min-width: 901px) { .cli { grid-template-columns:60px minmax(0, 1fr) auto auto; } }
+@media (max-width: 900px) { .cli-cobrar { grid-column:2 / -1; } }
+@media (max-width: 560px) { .cli-cobrar { grid-column:1 / -1; } }
+.cli-nada { margin:12px 0 0; }
+@media (max-width: 600px) {
+  .sol-top { flex-direction:column; }
+  .sol { grid-template-columns:minmax(0, 1fr); gap:8px; padding:10px; }
+  .sol-acc { justify-content:stretch; flex-wrap:wrap; }
+  .sol-amt { flex:1 1 100%; }
+  .sol-acc .sol-ok { flex:1 1 auto; }
+  .sol-acc .sol-no { flex:none; padding:8px 12px; }
+}

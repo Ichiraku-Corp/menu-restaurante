@@ -69,7 +69,7 @@ const CLIS = [
     await page.click('#areas [data-area="Clientes"]');
     await page.waitForSelector(".clis-card .cli", { timeout: 6000 }); await page.waitForTimeout(200);
     const filas = await page.$$eval(".clis .cli", (ls) => ls.map((l) => l.innerText.replace(/\s+/g, " ").trim()));
-    ok(filas.length === 7 && /^#3 Dani Para llevar · pidió a las 2:45 pm · Euka 0424 000 0000 WhatsApp$/.test(filas[0]),
+    ok(filas.length === 7 && /^#3 Dani Para llevar · pidió a las 2:45 pm · Euka 0424 000 0000 WhatsApp Ir a cobrar$/.test(filas[0]),
       "cada pedido sale como Edgar lo pidió: «#3 · Dani · pidió a las 2:45 pm · 0424 000 0000» (" + filas[0] + ")");
     ok(/Rosa Pérez Feria 4 · N\.º 12 · pidió a las 2:30 pm · Yiyi 0416 555 0001/.test(filas[1]), "la Feria con el número que tiene el cliente (N.º 12) y la maid");
     ok(/Yummy/.test(filas.join("|")) && /No dejó sus datos/.test(filas.join("|")) && /cobrado/.test(filas[6]), "Yummy, la Feria sin datos y lo ya cobrado también salen");

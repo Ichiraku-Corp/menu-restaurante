@@ -258,7 +258,8 @@ function drawTables() {
       : a === "Por cobrar" ? ST.orders.length
       : a === "Tops" || a === "Clientes" ? 0
       : ST.orders.filter(function (o) { var t = tableById(o.table_id); return t && t.area === a; }).length;
-    return '<button type="button" data-area="' + esc(a) + '"' + (cur.area === a ? ' class="on"' : "") + ">" + esc(a) + (n ? ' <span class="cnt">' + n + "</span>" : "") + "</button>";
+    var sol = a === "Feria" && SOL.lista.length ? ' <span class="solcnt" title="Pedidos desde el QR por aceptar">' + SOL.lista.length + "</span>" : "";
+    return '<button type="button" data-area="' + esc(a) + '"' + (cur.area === a ? ' class="on"' : "") + ">" + esc(a) + (n ? ' <span class="cnt">' + n + "</span>" : "") + sol + "</button>";
   }).join("");
   var due = ST.orders.reduce(function (s, o) { return s + num(o.total) - num(o.paid); }, 0), asked = ST.orders.filter(function (o) { return o.precuenta_at; }).length,
     busyT = ST.orders.filter(function (o) { return o.kind === "mesa"; }).length;
@@ -296,7 +297,7 @@ function drawTables() {
     return;
   }
   var tables = ST.tables.filter(function (t) { return t.area === cur.area; });
-  $("areaBody").innerHTML = '<div class="legend"><span><i></i>Libre</span><span><i class="busy"></i>Comiendo</span><span><i class="bill"></i>Pidió la cuenta</span><span><i class="ready"></i>Platos listos</span><span><i class="pend"></i>Platos sin enviar</span><span><i class="att"></i>Tomando pedido</span><span>Tiempo en naranja: más de 1 hora</span></div>' +
+  $("areaBody").innerHTML = (cur.area === "Feria" ? solCard() : "") + '<div class="legend"><span><i></i>Libre</span><span><i class="busy"></i>Comiendo</span><span><i class="bill"></i>Pidió la cuenta</span><span><i class="ready"></i>Platos listos</span><span><i class="pend"></i>Platos sin enviar</span><span><i class="att"></i>Tomando pedido</span><span>Tiempo en naranja: más de 1 hora</span></div>' +
     '<div class="tables">' + tables.map(function (t) {
     var o = ST.orders.find(function (x) { return x.table_id === t.id; });
     return o ? tableCard(o, String(t.number), 'data-table="' + t.id + '"')
@@ -388,26 +389,60 @@ function cliFila(c) {
     (c.wa ? waEnlace(c, nom) + icon("chat") + "<span>WhatsApp</span></a>" : "");
   else if (c.abierta && c.kind === "llevar") tel = '<button type="button" class="cli-add" data-cli-tel="' + Number(c.id) + '">' + icon("tel") + "<span>Anotar teléfono</span></button>";
   else tel = '<span class="cli-sin">' + (c.sin_datos ? "No dejó sus datos" : "Sin teléfono") + "</span>";
+  // Modo evento (Edgar, 19/12): «fila 2, por pagar»: la caja lo busca por su carnet o su nombre y lo abre para cobrarle
+  var cobrar = c.abierta ? '<button type="button" class="cli-cobrar" data-cli-cobrar="' + Number(c.id) + '">' + icon("cash") + "<span>Ir a cobrar</span></button>" : "";
   return '<li class="cli' + (c.abierta ? "" : " cerrada") + '"><span class="cli-n">' + (c.n ? "#" + Number(c.n) : "—") + '</span><span class="cli-q"><b>' + esc(nom) + "</b><small>" +
     esc(cliTipo(c)) + (c.feria ? " · N.º " + Number(c.feria) : "") + " · pidió a las " + hora12(c.at) + (c.maid ? " · " + esc(c.maid) : "") + (c.abierta ? "" : " · cobrado") +
-    '</small></span><span class="cli-acc">' + tel + "</span></li>";
+    '</small></span><span class="cli-acc">' + tel + "</span>" + cobrar + "</li>";
 }
 function pintarClientes() {
-  var l = cliCache, body = $("areaBody"), h;
-  if (!l) h = '<p class="muted" data-clis="1">' + (cliErr ? esc(cliErr) : "Cargando…") + "</p>";
-  else {
-    var con = l.filter(function (c) { return c.tel; }).length;
-    h = '<div class="card clis-card" data-clis="1"><div class="row between clis-top"><div><h3>Clientes de hoy</h3><span class="muted">Para llevar, delivery y Feria. Toca el número para llamar o «WhatsApp» para escribirle.</span></div>' +
-      '<span class="clis-cuenta">' + l.length + (l.length === 1 ? " pedido · " : " pedidos · ") + con + " con teléfono</span></div>" +
-      (esPC() ? '<div class="wa-pc"><span>WhatsApp en esta PC:</span><button type="button" data-wapc="web"' + (waModo() === "web" ? ' class="on"' : "") +
+  var l = cliCache, body = $("areaBody");
+  if (!l) {
+    var h0 = '<p class="muted" data-clis="1">' + (cliErr ? esc(cliErr) : "Cargando…") + "</p>";
+    if (h0 !== cliHtml || !cliPuesta()) { cliHtml = h0; body.innerHTML = h0; }
+    return;
+  }
+  // La tarjeta con el buscador se pone una sola vez: las vueltas solo cambian la lista (así no se pierde lo que se escribe)
+  if (!cliPuesta() || !$("cliBusca")) {
+    body.innerHTML = '<div class="card clis-card" data-clis="1"><div class="row between clis-top"><div><h3>Clientes de hoy</h3><span class="muted">Para llevar, delivery y Feria. Toca el número para llamar o «WhatsApp» para escribirle.</span></div>' +
+      '<span class="clis-cuenta" id="clisCuenta"></span></div>' +
+      '<input type="search" id="cliBusca" class="cli-busca" placeholder="Buscar por carnet, número de pedido o nombre" autocomplete="off" aria-label="Buscar por carnet, número de pedido o nombre">' +
+      '<div id="clisLista"></div></div>';
+    $("cliBusca").value = cliBusca; cliHtml = "";
+  }
+  var f = cliFiltra(l), con = l.filter(function (c) { return c.tel; }).length;
+  $("clisCuenta").textContent = l.length + (l.length === 1 ? " pedido · " : " pedidos · ") + con + " con teléfono";
+  var h = (esPC() ? '<div class="wa-pc"><span>WhatsApp en esta PC:</span><button type="button" data-wapc="web"' + (waModo() === "web" ? ' class="on"' : "") +
         '>WhatsApp Web</button><button type="button" data-wapc="app"' + (waModo() === "app" ? ' class="on"' : "") + ">App de escritorio</button></div>" : "") +
       (cliErr ? '<p class="muted" style="color:var(--danger)">' + esc(cliErr) + "</p>" : "") +
-      (l.length ? '<ul class="clis">' + l.map(cliFila).join("") + "</ul>" : '<p class="muted">Todavía no hay pedidos para llevar, delivery ni de la Feria hoy.</p>') + "</div>";
-  }
+      (f.length ? '<ul class="clis">' + f.map(cliFila).join("") + "</ul>"
+        : l.length ? '<p class="muted cli-nada">Nadie con «' + esc(cliBusca.trim()) + "» hoy. Prueba con el número del carnet o el nombre.</p>"
+        : '<p class="muted">Todavía no hay pedidos para llevar, delivery ni de la Feria hoy.</p>');
   // (otra zona dibuja encima: entonces la lista ya no está y se vuelve a poner)
-  if (h === cliHtml && body.firstElementChild && body.firstElementChild.hasAttribute("data-clis")) return;
-  cliHtml = h; body.innerHTML = h;
+  if (h === cliHtml) return;
+  cliHtml = h; $("clisLista").innerHTML = h;
 }
+function cliPuesta() { var b = $("areaBody").firstElementChild; return !!b && b.hasAttribute("data-clis"); }
+// Buscar (modo evento): un número solo es el del carnet de la Feria o el del pedido; si no, el nombre (sin acentos) o el teléfono
+var cliBusca = "";
+function cliNorm(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+function cliFiltra(l) {
+  var t = cliNorm(cliBusca).trim();
+  if (!t) return l;
+  if (/^#?\d{1,3}$/.test(t)) {
+    var n = Number(t.replace("#", ""));
+    return l.filter(function (c) { return Number(c.feria) === n || Number(c.n) === n; })
+      .sort(function (a, b) { return (Number(b.feria) === n ? 1 : 0) - (Number(a.feria) === n ? 1 : 0); });   // el carnet primero
+  }
+  var dig = t.replace(/\D/g, "");
+  return l.filter(function (c) {
+    return cliNorm(c.name || c.label).indexOf(t) >= 0 || (dig.length >= 4 && String(c.tel || "").replace(/\D/g, "").indexOf(dig) >= 0);
+  });
+}
+$("areaBody").addEventListener("input", function (e) {
+  if (e.target.id !== "cliBusca") return;
+  cliBusca = e.target.value; pintarClientes();
+});
 // Anotar el teléfono de un para llevar abierto desde «Clientes»
 function cliAnotarTel(id) {
   ask({ title: "Teléfono del cliente", help: "Para llamarlo o escribirle cuando su pedido esté listo (por ejemplo 0414 1234567).", value: "", type: "tel" }).then(function (t) {
@@ -496,6 +531,10 @@ $("areaBody").addEventListener("click", function (e) {
   if (b.id === "newDeliv") { delivForm(null); return; }
   if (b.id === "newTogo") { togoForm(); return; }
   if (b.dataset.cliTel) { cliAnotarTel(Number(b.dataset.cliTel)); return; }
+  if (b.dataset.cliCobrar) { cliBusca = ""; cliHtml = ""; if ($("cliBusca")) $("cliBusca").value = ""; openOrder(Number(b.dataset.cliCobrar)); return; }
+  if (b.dataset.solOk) { solAceptar(Number(b.dataset.solOk)); return; }
+  if (b.dataset.solNo) { solDescartar(Number(b.dataset.solNo)); return; }
+  if (b.dataset.solModo) { solModo(); return; }
   if (b.dataset.wapc) { try { localStorage.setItem("pos-wa-pc", b.dataset.wapc); } catch (e2) {} cliHtml = ""; pintarClientes(); return; }
   if (b.dataset.order) openOrder(Number(b.dataset.order));
   else if (b.dataset.table) {
@@ -510,3 +549,115 @@ $("areaBody").addEventListener("click", function (e) {
     }).catch(fail);
   }
 });
+
+// ---------------------------------------------------------------- Modo evento: pedidos desde el QR (Edgar, 19/12)
+// «Fila 1, por aceptar»: el cliente arma su pedido en la carta y lo manda con su nombre; sale arriba en la Feria, el primero que
+// llegó primero. La mesera lo llama por su nombre, le da el carnet (del 1 al 30) y lo acepta: se abre su pedido con lo que pidió,
+// sin enviar, para que le ofrezca algo más (entrada, bebida, postre) antes de mandarlo a cocina. Después paga en caja con su
+// carnet («Clientes» → buscar → «Ir a cobrar»). Se pregunta cada 8 s con el modo evento encendido y cada minuto apagado; nunca
+// con la pantalla apagada, sin internet ni con el servidor en pausa. Lo enciende o apaga quien cobra.
+var SOL = { on: false, lista: [], at: 0, vuela: false, firma: "", vistos: null, dlg: null };
+function solPedir() {
+  if (SOL.vuela || !U) return;
+  SOL.vuela = true;
+  var falta = false;
+  q(sb.rpc("pos_solicitudes")).then(function (r) {
+    var lista = (r && Array.isArray(r.lista)) ? r.lista : [], firma = JSON.stringify([!!(r && r.on), lista]);
+    // Las que llegan suenan en las tablets que están en la Feria (no las que ya estaban al abrir la tablet)
+    var nuevas = SOL.vistos ? lista.filter(function (x) { return !SOL.vistos[x.id]; }) : [];
+    SOL.vistos = {}; lista.forEach(function (x) { SOL.vistos[x.id] = 1; });
+    SOL.on = !!(r && r.on); SOL.lista = lista;
+    if (nuevas.length && cur.area === "Feria") {
+      if (typeof SON !== "undefined") SON.tocar("whatsapp");
+      if (navigator.vibrate) try { navigator.vibrate(150); } catch (e) {}
+      toast(nuevas.length === 1 ? "Pedido nuevo desde el QR: " + nuevas[0].nombre : nuevas.length + " pedidos nuevos desde el QR");
+    }
+    if (firma !== SOL.firma) { SOL.firma = firma; if (ST && !$("tablesView").classList.contains("hidden")) drawTables(); }
+  }).catch(function (e) {
+    // (sin la función en la base todavía: no se vuelve a preguntar en una hora)
+    falta = !!e && (e.code === "PGRST202" || /could not find the function/i.test(String(e.message || "")));
+  }).then(function () { SOL.vuela = false; SOL.at = Date.now() + (falta ? 3600000 : 0); });
+}
+setInterval(function () {
+  if (!U || document.hidden || basePausa() || (typeof SR !== "undefined" && SR.on)) return;
+  if (Date.now() - SOL.at >= (SOL.on || SOL.lista.length ? 8000 : 60000)) solPedir();
+}, 2000);
+function solCard() {
+  if (!U) return "";
+  var l = SOL.lista, caja = !!U.charge;
+  if (!SOL.on && !l.length) return !caja ? "" : '<div class="card sol-card apagado"><div class="sol-top"><div><h3>Pedidos desde el QR</h3>' +
+    '<span class="muted">Apagado. Al encenderlo, los clientes mandan su pedido desde la carta y llega aquí para que una mesera lo acepte.</span></div>' +
+    '<button type="button" class="primary" data-sol-modo="1">Encender</button></div></div>';
+  return '<div class="card sol-card"><div class="sol-top"><div><h3>Pedidos desde el QR' + (l.length ? ' <span class="solcnt">' + l.length + "</span>" : "") + "</h3>" +
+    '<span class="muted">' + (SOL.on ? "Fila 1 · por aceptar. Llama al cliente por su nombre, dale su carnet y acepta su pedido."
+                                     : "Apagado: ya no llegan pedidos nuevos. Atiende los que quedan.") + "</span></div>" +
+    (caja ? '<button type="button" class="sol-modo" data-sol-modo="1">' + (SOL.on ? "Apagar" : "Encender") + "</button>" : "") + "</div>" +
+    (l.length ? '<ul class="sols">' + l.map(solFila).join("") + "</ul>" : '<p class="muted sol-vacio">No hay pedidos esperando. Los nuevos aparecen aquí solos.</p>') + "</div>";
+}
+function solPlato(x) { return fmtQ(x.qty) + "× " + x.name + (x.variant ? " " + x.variant : "") + (x.option ? " (" + x.option + ")" : ""); }
+function solFila(s) {
+  var it = s.items || [], res = it.slice(0, 3).map(solPlato).join(" · ") + (it.length > 3 ? " y " + (it.length - 3) + " más" : "");
+  return '<li class="sol"><div class="sol-q"><b>' + esc(s.nombre) + "</b><small>Código " + esc(s.codigo) + " · hace " + mins(s.at) + (s.tel ? " · dejó su teléfono" : "") + "</small>" +
+    '<span class="sol-it">' + esc(res) + "</span></div>" +
+    '<div class="sol-acc"><b class="sol-amt">' + ref(s.subtotal) + '</b><button type="button" class="primary sol-ok" data-sol-ok="' + Number(s.id) + '">Aceptar</button>' +
+    '<button type="button" class="sol-no" data-sol-no="' + Number(s.id) + '">Descartar</button></div></li>';
+}
+// Aceptar: el número del carnet que la mesera le da (el que tiene en la mano: no se sugiere uno, porque los carnets de los que ya
+// pagaron siguen afuera hasta que reciben su comida). Se abre su pedido y, como en toda la Feria, se piden su teléfono y nombre.
+function solAceptar(id) {
+  var s = SOL.lista.find(function (x) { return x.id === id; });
+  if (!s || !$("solDlg")) return;
+  SOL.dlg = s;
+  $("solTit").textContent = "Pedido de " + s.nombre;
+  $("solSub").textContent = "Código " + s.codigo + " · llegó hace " + mins(s.at) + " · " + ref(s.subtotal) + " sin el servicio";
+  $("solItems").innerHTML = (s.items || []).map(function (x) {
+    var det = [x.variant, x.option].filter(Boolean).join(" · ");
+    return '<li><b class="q">' + esc(fmtQ(x.qty)) + "×</b><span>" + esc(x.name) + (det ? "<small>" + esc(det) + "</small>" : "") +
+      (x.notes ? '<small class="nota">Nota: ' + esc(x.notes) + "</small>" : "") + "</span></li>";
+  }).join("");
+  $("solNum").value = ""; $("solErr").textContent = ""; $("solOk").disabled = false;
+  $("solDlg").showModal(); setTimeout(function () { $("solNum").focus(); }, 50);
+}
+if ($("solDlg")) {
+$("solCancel").addEventListener("click", function () { $("solDlg").close(); });
+$("solNum").addEventListener("input", function () { $("solErr").textContent = ""; });
+$("solNum").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("solOk").click(); } });
+$("solOk").addEventListener("click", function () {
+  var s = SOL.dlg, v = $("solNum").value.trim(), n = Number(v);
+  if (!s || $("solOk").disabled) return;
+  if (!/^\d{1,2}$/.test(v) || n < 1 || n > 30) { $("solErr").textContent = "Escribe el número del carnet que le das: del 1 al 30."; $("solNum").focus(); return; }
+  $("solOk").disabled = true;
+  rpc("pos_solicitud_aceptar", { p_id: s.id, p_num: n }).then(function (pid) {
+    $("solDlg").close();
+    SOL.lista = SOL.lista.filter(function (x) { return x.id !== s.id; }); SOL.firma = ""; SOL.at = 0;
+    return openOrder(pid).then(function () {
+      if (cur.order !== pid) return;
+      toast("Carnet " + n + ": ofrécele algo más y toca «Enviar»");
+      if (cur.data && !cur.data.client && !(typeof SR !== "undefined" && SR.on)) clientForm("feria");
+    });
+  }).catch(function (e) {
+    var m = errMsg(e);
+    $("solOk").disabled = false;
+    if (/ya la atendió/.test(m)) { $("solDlg").close(); toast(m, true); SOL.firma = ""; SOL.at = 0; return; }
+    $("solErr").textContent = m;
+  });
+});
+}
+function solDescartar(id) {
+  var s = SOL.lista.find(function (x) { return x.id === id; });
+  if (!s) return;
+  if (!confirm("¿Descartar el pedido de " + s.nombre + " (código " + s.codigo + ")?\n\nÚsalo si está repetido o si el cliente ya no está.")) return;
+  rpc("pos_solicitud_descartar", { p_id: id }).then(function () {
+    toast("Descartado: " + s.nombre);
+    SOL.lista = SOL.lista.filter(function (x) { return x.id !== id; }); SOL.firma = ""; SOL.at = 0; drawTables();
+  }).catch(function (e) { SOL.firma = ""; SOL.at = 0; fail(e); });
+}
+function solModo() {
+  var on = !SOL.on;
+  if (!confirm(on ? "¿Encender los pedidos desde el QR?\n\nLos clientes van a poder mandar su pedido desde la carta; llega aquí, a la Feria, para que una mesera lo acepte."
+                  : "¿Apagar los pedidos desde el QR?\n\nLa carta deja de recibir pedidos. Los que ya llegaron siguen aquí hasta que se acepten o se descarten.")) return;
+  rpc("pos_modo_evento", { p_on: on }).then(function (r) {
+    SOL.on = !!r; SOL.firma = ""; SOL.at = 0;
+    toast(SOL.on ? "Pedidos desde el QR: encendidos" : "Pedidos desde el QR: apagados"); drawTables();
+  }).catch(fail);
+}
