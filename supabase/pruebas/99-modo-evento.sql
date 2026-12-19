@@ -86,13 +86,16 @@ select prueba.ok((select t.area = 'Feria' and t.number = 7 from public.pos_order
                  and (select feria_num = 7 and label = 'Dani' and phone = '04240000000' and opened_by = :mesera and status = 'abierta'
                       from public.pos_orders where id = :o1),
   'al aceptar, el pedido se abre en la Feria (en el lugar del mismo número), con el carnet 7, el nombre, el teléfono y la mesera');
-select prueba.ok((select count(*) from public.pos_items where order_id = :o1 and status = 'pendiente') = 2
+-- (Edgar, 19/12, en el evento: un pedido aceptado quedó 25 minutos sin enviar; ahora sale a cocina al aceptarlo)
+select prueba.ok((select count(*) from public.pos_items where order_id = :o1 and status = 'enviado') = 2
+                 and not exists (select 1 from public.pos_items where order_id = :o1 and status = 'pendiente')
                  and (select sum(qty * unit_price) from public.pos_items where order_id = :o1) = 2 * :precio_gr + :precio_plato
                  and exists (select 1 from public.pos_items where order_id = :o1 and notes = 'sin cebollín'),
-  'lo que pidió el cliente queda copiado en la comanda, sin enviar todavía (para agregar lo que venda de más), con sus notas');
+  'lo que pidió el cliente queda en la comanda y ya enviado a cocina, con sus notas');
 select prueba.ok((select status = 'aceptada' and order_id = :o1 and atendida_por = :mesera from public.feria_solicitudes where id = :s1)
-                 and not exists (select 1 from public.pos_print_jobs where body like '%Dani%' and created_at > now() - interval '1 minute'),
-  'la solicitud queda aceptada, y a cocina no le sale nada hasta que la mesera envíe');
+                 and exists (select 1 from public.pos_print_jobs where printer = 'cocina' and body like E'~^NÚMERO 7\n^Feria 7\n%' and created_at > now() - interval '1 minute')
+                 and exists (select 1 from public.pos_print_jobs where printer = 'caja' and body like '%Cliente: Dani%' and created_at > now() - interval '1 minute'),
+  'la solicitud queda aceptada y la comanda sale sola: en cocina con el número del carnet y en caja con el cliente');
 select count(*) as abiertos_antes from public.pos_orders where status = 'abierta' \gset
 set role authenticated;
 select prueba.falla(format('select public.pos_solicitud_aceptar(%s, %L, %s, 8)', :mesera, '2222', :s1), 'ya la atendió', 'la misma solicitud no se acepta dos veces');

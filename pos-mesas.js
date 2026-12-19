@@ -661,7 +661,8 @@ $("solOk").addEventListener("click", function () {
     SOL.lista = SOL.lista.filter(function (x) { return x.id !== s.id; }); SOL.firma = ""; SOL.at = 0;
     return openOrder(pid).then(function () {
       if (cur.order !== pid) return;
-      toast("Carnet " + n + ": ofrécele algo más y toca «Enviar»");
+      // (ya salió a cocina al aceptarlo: Edgar, 19/12; lo que pida de más sale como «+ AGREGADO»)
+      toast("Carnet " + n + ": ya salió a cocina. Si pide algo más, agrégalo y toca «Enviar»");
       if (cur.data && !cur.data.client && !(typeof SR !== "undefined" && SR.on)) clientForm("feria");
     });
   }).catch(function (e) {
