@@ -406,13 +406,16 @@ function pintarClientes() {
   if (!cliPuesta() || !$("cliBusca")) {
     body.innerHTML = '<div class="card clis-card" data-clis="1"><div class="row between clis-top"><div><h3>Clientes de hoy</h3><span class="muted">Para llevar, delivery y Feria. Toca el número para llamar o «WhatsApp» para escribirle.</span></div>' +
       '<span class="clis-cuenta" id="clisCuenta"></span></div>' +
-      '<input type="search" id="cliBusca" class="cli-busca" placeholder="Buscar por carnet, número de pedido o nombre" autocomplete="off" aria-label="Buscar por carnet, número de pedido o nombre">' +
+      '<input type="search" id="cliBusca" class="cli-busca" placeholder="Busca por carnet o nombre" autocomplete="off" aria-label="Buscar por carnet, número de pedido o nombre">' +
       '<div id="clisLista"></div></div>';
     $("cliBusca").value = cliBusca; cliHtml = "";
   }
   var f = cliFiltra(l), con = l.filter(function (c) { return c.tel; }).length;
   $("clisCuenta").textContent = l.length + (l.length === 1 ? " pedido · " : " pedidos · ") + con + " con teléfono";
-  var h = (esPC() ? '<div class="wa-pc"><span>WhatsApp en esta PC:</span><button type="button" data-wapc="web"' + (waModo() === "web" ? ' class="on"' : "") +
+  // Modo evento: quien cobra lo enciende o lo apaga aquí (encendido, también arriba en la Feria)
+  var h = '<div class="sol-cli"><span>Pedidos desde el QR (modo evento): <b>' + (SOL.on ? "encendidos" : "apagados") + "</b></span>" +
+        '<button type="button" data-sol-modo="1"' + (SOL.on ? "" : ' class="primary"') + ">" + (SOL.on ? "Apagar" : "Encender") + "</button></div>" +
+      (esPC() ? '<div class="wa-pc"><span>WhatsApp en esta PC:</span><button type="button" data-wapc="web"' + (waModo() === "web" ? ' class="on"' : "") +
         '>WhatsApp Web</button><button type="button" data-wapc="app"' + (waModo() === "app" ? ' class="on"' : "") + ">App de escritorio</button></div>" : "") +
       (cliErr ? '<p class="muted" style="color:var(--danger)">' + esc(cliErr) + "</p>" : "") +
       (f.length ? '<ul class="clis">' + f.map(cliFila).join("") + "</ul>"
@@ -585,9 +588,8 @@ setInterval(function () {
 function solCard() {
   if (!U) return "";
   var l = SOL.lista, caja = !!U.charge;
-  if (!SOL.on && !l.length) return !caja ? "" : '<div class="card sol-card apagado"><div class="sol-top"><div><h3>Pedidos desde el QR</h3>' +
-    '<span class="muted">Apagado. Al encenderlo, los clientes mandan su pedido desde la carta y llega aquí para que una mesera lo acepte.</span></div>' +
-    '<button type="button" class="primary" data-sol-modo="1">Encender</button></div></div>';
+  // Apagado y sin nada esperando, la Feria queda como siempre (las 20 mesas a la vista): se enciende en «Clientes», que es de quien cobra
+  if (!SOL.on && !l.length) return "";
   return '<div class="card sol-card"><div class="sol-top"><div><h3>Pedidos desde el QR' + (l.length ? ' <span class="solcnt">' + l.length + "</span>" : "") + "</h3>" +
     '<span class="muted">' + (SOL.on ? "Fila 1 · por aceptar. Llama al cliente por su nombre, dale su carnet y acepta su pedido."
                                      : "Apagado: ya no llegan pedidos nuevos. Atiende los que quedan.") + "</span></div>" +

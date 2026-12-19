@@ -1329,7 +1329,8 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 @keyframes solLate { 50% { transform:scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .solcnt { animation:none; } }
 .sol-card { border-color:var(--ink); background:linear-gradient(160deg, var(--info-soft), var(--surface) 55%); }
-.sol-card.apagado { background:var(--surface); }
+.sol-cli { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:12px; padding:8px 12px; border:2px dashed var(--line); border-radius:14px; font-size:15px; }
+.sol-cli button { min-height:44px; padding:6px 16px; border-radius:12px; font-weight:800; }
 .sol-card h3 { margin:0 0 2px; font-size:20px; font-weight:900; display:flex; align-items:center; gap:8px; }
 .sol-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
 .sol-top > button { flex:none; min-height:44px; }

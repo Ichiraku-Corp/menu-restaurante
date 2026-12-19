@@ -160,12 +160,17 @@ const CLIS = [
     await page.evaluate(() => lock()); await page.waitForSelector("#pad", { state: "visible", timeout: 6000 });
     await entrar("2222");
     await page.click('#areas [data-area="Feria"]'); await pedirYa();
-    ok(/Apagar/.test(await page.textContent(".sol-card [data-sol-modo]")), "quien cobra ve «Apagar» con el modo encendido");
+    ok(/Apagar/.test(await page.textContent(".sol-card [data-sol-modo]")), "quien cobra ve «Apagar» arriba en la Feria con el modo encendido");
     await page.click(".sol-card [data-sol-modo]"); await page.waitForTimeout(300);
     ok(/Apagar los pedidos desde el QR/.test(dialogos.join("|")) && (await page.evaluate(() => window.__modo && window.__modo.p_on)) === false, "pregunta y lo apaga");
-    ok(/Apagado/.test(await page.textContent(".sol-card")) && /Encender/.test(await page.textContent(".sol-card [data-sol-modo]")), "apagado, la tarjeta lo dice y ofrece «Encender»");
-    await page.click(".sol-card [data-sol-modo]"); await page.waitForTimeout(300);
-    ok((await page.evaluate(() => window.__modo.p_on)) === true && /Fila 1/.test(await page.textContent(".sol-card")), "y lo vuelve a encender");
+    ok(!(await page.$(".sol-card")), "apagado y sin pedidos esperando, la Feria queda como siempre (todas las mesas a la vista)");
+    await page.click('#areas [data-area="Clientes"]'); await page.waitForSelector(".sol-cli");
+    ok(/apagados/.test(await page.textContent(".sol-cli")) && (await page.textContent(".sol-cli [data-sol-modo]")) === "Encender", "en «Clientes» dice que está apagado y ofrece «Encender»");
+    await page.click(".sol-cli [data-sol-modo]"); await page.waitForTimeout(300);
+    ok((await page.evaluate(() => window.__modo.p_on)) === true && /encendidos/.test(await page.textContent(".sol-cli")) && (await page.textContent(".sol-cli [data-sol-modo]")) === "Apagar",
+      "y lo vuelve a encender desde ahí");
+    await page.click('#areas [data-area="Feria"]');
+    ok(/Fila 1/.test(await page.textContent(".sol-card")), "encendido, la tarjeta vuelve arriba en la Feria");
     await page.evaluate(() => lock()); await page.waitForSelector("#pad", { state: "visible", timeout: 6000 });
     await page.evaluate(() => { window.__SOL.on = false; });
     await entrar("1111"); await page.click('#areas [data-area="Feria"]'); await pedirYa();
@@ -189,6 +194,7 @@ const CLIS = [
     ok((await page.$$(".clis .cli")).length === 3 && (await page.$$(".clis .cli-cobrar")).length === 2, "sin buscar están todos; «Ir a cobrar» solo en los abiertos");
     await page.fill("#cliBusca", "rosa"); await page.dispatchEvent("#cliBusca", "input");
     await page.evaluate(() => { const n = document.querySelector("#notice"); if (n) n.classList.remove("show"); });   // (el aviso de la prueba anterior)
+    await page.waitForTimeout(600);
     await foto(page, "evento-clientes-buscar.png");
     await page.evaluate(() => { window.__S.orders.push({ id: 201, kind: "mesa", table_id: 107, label: "Rosa Pérez", status: "abierta", service_pct: 10, opened_at: new Date().toISOString(), feria_num: 7 }); });
     await page.click('.cli [data-cli-cobrar="201"]');
