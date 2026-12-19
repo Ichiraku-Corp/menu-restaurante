@@ -338,6 +338,34 @@ function drawTops() {
 IC.tel = '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>';
 IC.chat = '<path d="M3 20l1.3-3.9A9 8 0 1 1 7.7 19L3 20"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>';
 var cliCache = null, cliAt = 0, cliErr = "", cliHtml = "";
+// En una PC (Edgar, 19/12: «si está WhatsApp Web o escritorio… ¿podría la chica de caja ser redirigida a ese chat al presionar?»),
+// «WhatsApp» abre el chat directo en WhatsApp Web (siempre en la misma pestaña, para no abrir una por cliente) o en la app de
+// escritorio; cada PC recuerda cuál usa. En teléfonos y tablets, wa.me abre la app de WhatsApp.
+var WA_PC_DEFECTO = "web";
+function esPC() {
+  var ua = navigator.userAgent || "";
+  if (/Android|iPhone|iPad|iPod|Silk|Kindle|Mobile/i.test(ua)) return false;
+  return !(/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);   // (un iPad se presenta como Mac)
+}
+function waModo() { var m = null; try { m = localStorage.getItem("pos-wa-pc"); } catch (e) {} return m === "app" || m === "web" ? m : WA_PC_DEFECTO; }
+// Frase automática (Edgar, 19/12: «estaría genial una frase automática»): el chat abre con el mensaje ya escrito; la chica
+// solo le da a enviar (o lo cambia antes). El nombre (solo el primero) y el número de orden salen solos.
+var WA_FRASE = "calida";   // "calida" o "corta"
+function waTexto(c) {
+  var nom = String(c.name || "").replace(/^WA\s+/i, "").trim().split(/\s+/)[0] || "";
+  nom = nom ? nom.charAt(0).toUpperCase() + nom.slice(1) : "";
+  var ped = "Tu pedido" + (c.n ? " #" + Number(c.n) : "") + (c.feria ? " (número " + Number(c.feria) + ")" : "") + " de Ichiraku Ramen", camino = c.kind === "delivery";
+  if (WA_FRASE === "corta") return "Hola" + (nom ? " " + nom : "") + ", " + ped.charAt(0).toLowerCase() + ped.slice(1) + (camino ? " va en camino." : " está listo para retirar.");
+  return "¡Hola" + (nom ? ", " + nom : "") + "! " + (camino ? "🛵 " + ped + " ya va en camino. ¡Arigato por preferirnos!"
+    : "🍜 " + ped + " ya está listo. Puedes pasar a retirarlo cuando quieras. ¡Arigato!");
+}
+function waEnlace(c, nom) {
+  var n = String(c.wa).replace(/\D/g, ""), t = encodeURIComponent(waTexto(c)), lbl = ' aria-label="Escribirle a ' + esc(nom) + ' por WhatsApp"';
+  if (!esPC()) return '<a class="cli-wa" href="https://wa.me/' + n + "?text=" + t + '" target="_blank" rel="noopener"' + lbl + ">";
+  // (sin «noopener»: con él, el navegador no reusa la pestaña con nombre y abriría una nueva cada vez)
+  return waModo() === "app" ? '<a class="cli-wa" href="whatsapp://send?phone=' + n + "&amp;text=" + t + '"' + lbl + ">"
+    : '<a class="cli-wa" href="https://web.whatsapp.com/send?phone=' + n + "&amp;text=" + t + '" target="ichiraku-whatsapp"' + lbl + ">";
+}
 function hora12(ts) {   // la hora de Caracas (UTC−4, sin horario de verano), «2:45 pm»
   var d = new Date(new Date(ts).getTime() - 4 * 3600000), h = d.getUTCHours(), m = d.getUTCMinutes();
   return (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " am" : " pm");
@@ -357,7 +385,7 @@ function cliTipo(c) {
 function cliFila(c) {
   var nom = c.name || (c.kind === "delivery" ? String(c.label || "") : "") || "Sin nombre", tel = "";
   if (c.tel) tel = '<a class="cli-tel" href="tel:' + (c.wa ? "+" + esc(c.wa) : esc(String(c.tel).replace(/[^0-9+]/g, ""))) + '" aria-label="Llamar a ' + esc(nom) + '">' + icon("tel") + "<span>" + esc(c.tel) + "</span></a>" +
-    (c.wa ? '<a class="cli-wa" href="https://wa.me/' + esc(c.wa) + '" target="_blank" rel="noopener" aria-label="Escribirle a ' + esc(nom) + ' por WhatsApp">' + icon("chat") + "<span>WhatsApp</span></a>" : "");
+    (c.wa ? waEnlace(c, nom) + icon("chat") + "<span>WhatsApp</span></a>" : "");
   else if (c.abierta && c.kind === "llevar") tel = '<button type="button" class="cli-add" data-cli-tel="' + Number(c.id) + '">' + icon("tel") + "<span>Anotar teléfono</span></button>";
   else tel = '<span class="cli-sin">' + (c.sin_datos ? "No dejó sus datos" : "Sin teléfono") + "</span>";
   return '<li class="cli' + (c.abierta ? "" : " cerrada") + '"><span class="cli-n">' + (c.n ? "#" + Number(c.n) : "—") + '</span><span class="cli-q"><b>' + esc(nom) + "</b><small>" +
@@ -371,6 +399,8 @@ function pintarClientes() {
     var con = l.filter(function (c) { return c.tel; }).length;
     h = '<div class="card clis-card" data-clis="1"><div class="row between clis-top"><div><h3>Clientes de hoy</h3><span class="muted">Para llevar, delivery y Feria. Toca el número para llamar o «WhatsApp» para escribirle.</span></div>' +
       '<span class="clis-cuenta">' + l.length + (l.length === 1 ? " pedido · " : " pedidos · ") + con + " con teléfono</span></div>" +
+      (esPC() ? '<div class="wa-pc"><span>WhatsApp en esta PC:</span><button type="button" data-wapc="web"' + (waModo() === "web" ? ' class="on"' : "") +
+        '>WhatsApp Web</button><button type="button" data-wapc="app"' + (waModo() === "app" ? ' class="on"' : "") + ">App de escritorio</button></div>" : "") +
       (cliErr ? '<p class="muted" style="color:var(--danger)">' + esc(cliErr) + "</p>" : "") +
       (l.length ? '<ul class="clis">' + l.map(cliFila).join("") + "</ul>" : '<p class="muted">Todavía no hay pedidos para llevar, delivery ni de la Feria hoy.</p>') + "</div>";
   }
@@ -466,6 +496,7 @@ $("areaBody").addEventListener("click", function (e) {
   if (b.id === "newDeliv") { delivForm(null); return; }
   if (b.id === "newTogo") { togoForm(); return; }
   if (b.dataset.cliTel) { cliAnotarTel(Number(b.dataset.cliTel)); return; }
+  if (b.dataset.wapc) { try { localStorage.setItem("pos-wa-pc", b.dataset.wapc); } catch (e2) {} cliHtml = ""; pintarClientes(); return; }
   if (b.dataset.order) openOrder(Number(b.dataset.order));
   else if (b.dataset.table) {
     var t = tableById(Number(b.dataset.table)), o = ST.orders.find(function (x) { return x.table_id === t.id; });

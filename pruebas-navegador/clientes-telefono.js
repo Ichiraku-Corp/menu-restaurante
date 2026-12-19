@@ -42,6 +42,8 @@ const CLIS = [
   await ctx.route("**/vendor/supabase-js-*/supabase.js", (r) => r.fulfill({ contentType: "application/javascript",
     body: "window.__MENU=" + menu + ";" + fs.readFileSync(path.join(__dirname, "supabase-falso.js"), "utf8") + extra }));
   await ctx.route("**/vendor/sentry-*/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+  // WhatsApp Web de mentira (la prueba no sale a internet)
+  await ctx.route("https://web.whatsapp.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>WhatsApp</title><p>chat</p>" }));
   const page = await ctx.newPage(), errores = []; page.on("pageerror", (e) => errores.push(e.message));
   const foto = async (nombre) => { if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, nombre) }); };
   const entrar = async (pin) => {
@@ -74,10 +76,36 @@ const CLIS = [
     const tel = await page.$eval(".cli .cli-tel", (el) => ({ href: el.getAttribute("href"), txt: el.textContent.trim() }));
     const wa = await page.$eval(".cli .cli-wa", (el) => ({ href: el.getAttribute("href"), target: el.getAttribute("target"), rel: el.getAttribute("rel") }));
     ok(tel.href === "tel:+584240000000" && tel.txt === "0424 000 0000", "tocar el número llama (tel:+58 424…)");
-    ok(wa.href === "https://wa.me/584240000000" && wa.target === "_blank" && /noopener/.test(wa.rel), "«WhatsApp» abre el chat con ese número (wa.me/58424…)");
+    const frase = (h) => decodeURIComponent((h.split(/[?&]text=/)[1] || "").replace(/&.*$/, ""));
+    ok(wa.href.indexOf("https://web.whatsapp.com/send?phone=584240000000&text=") === 0 && wa.target === "ichiraku-whatsapp" && !wa.rel,
+      "en una PC, «WhatsApp» abre el chat directo en WhatsApp Web (" + wa.href.slice(0, 60) + "…)");
+    ok(frase(wa.href) === "¡Hola, Dani! 🍜 Tu pedido #3 de Ichiraku Ramen ya está listo. Puedes pasar a retirarlo cuando quieras. ¡Arigato!",
+      "el chat abre con la frase ya escrita, con el nombre y el número de orden: «" + frase(wa.href) + "»");
+    const otras = await page.$$eval(".cli .cli-wa", (as) => as.map((x) => decodeURIComponent((x.getAttribute("href").split(/[?&]text=/)[1] || "").replace(/&.*$/, ""))));
+    ok(otras.some((t) => t === "¡Hola, Rosa! 🍜 Tu pedido #5 (número 12) de Ichiraku Ramen ya está listo. Puedes pasar a retirarlo cuando quieras. ¡Arigato!")
+       && otras.some((t) => t === "¡Hola, Luis! 🛵 Tu pedido #2 de Ichiraku Ramen ya va en camino. ¡Arigato por preferirnos!")
+       && otras.some((t) => /^¡Hola, María! 🍜 Tu pedido #2 de/.test(t)),
+      "la Feria lleva su número, el delivery dice «va en camino» y de un nombre largo solo va el primero");
+    await page.evaluate(() => { WA_FRASE = "corta"; cliHtml = ""; pintarClientes(); });
+    ok(frase(await page.$eval(".cli .cli-wa", (el) => el.getAttribute("href"))) === "Hola Dani, tu pedido #3 de Ichiraku Ramen está listo para retirar.", "la frase corta también sale bien");
+    await page.evaluate(() => { WA_FRASE = "calida"; cliHtml = ""; pintarClientes(); });
+    // Dos clientes seguidos: la misma pestaña de WhatsApp Web, no una por cliente
+    const antesPag = ctx.pages().length;
+    await page.click(".cli:nth-child(1) .cli-wa"); await page.waitForTimeout(400);
+    await page.click(".cli:nth-child(2) .cli-wa"); await page.waitForTimeout(400);
+    const pags = ctx.pages(), waPag = pags[pags.length - 1];
+    ok(pags.length === antesPag + 1 && /phone=584165550001/.test(waPag.url()), "dos clientes seguidos usan la misma pestaña de WhatsApp Web (va al chat del segundo)");
+    await waPag.close(); await page.bringToFront();
     const tam = await page.$eval(".cli .cli-tel", (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height }; });
     ok(tam.h >= 44, "el botón del número es fácil de tocar (" + Math.round(tam.h) + " px de alto)");
-    await foto("clientes-tablet.png");
+    await foto("clientes-pc.png");
+    // La PC que usa la app de escritorio: se elige una vez y queda guardado en esa PC
+    await page.click('.wa-pc [data-wapc="app"]');
+    const app = await page.$eval(".cli .cli-wa", (el) => ({ href: el.getAttribute("href"), target: el.getAttribute("target") }));
+    await page.evaluate(() => { cliHtml = ""; pintarClientes(); });
+    const guardado = await page.evaluate(() => localStorage.getItem("pos-wa-pc") === "app" && document.querySelector('.wa-pc [data-wapc="app"]').classList.contains("on"));
+    ok(app.href.indexOf("whatsapp://send?phone=584240000000&text=%C2%A1Hola") === 0 && !app.target && guardado, "con «App de escritorio», WhatsApp abre la app de la PC directo en ese chat, y la PC lo recuerda");
+    await page.click('.wa-pc [data-wapc="web"]');
 
     // La lista no se vuelve a dibujar si no cambió (así no se pierde un toque mientras la tablet se actualiza)
     await page.evaluate(() => { document.querySelector(".cli-tel").__marca = 1; drawTables(); drawTables(); });
@@ -114,6 +142,11 @@ const CLIS = [
 
     // ---------------------------------------------------------------- 5) En el teléfono (iPhone de Edgar) y la tablet vertical
     await page.waitForFunction(() => !document.getElementById("toast").classList.contains("show"), null, { timeout: 6000 });
+    // (desde aquí, el navegador se presenta como un teléfono: así lo ve el iPhone de Edgar o una tablet)
+    await page.evaluate(() => { Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" }); cliHtml = ""; });
+    await page.click('#areas [data-area="Clientes"]'); await page.waitForSelector(".clis .cli");
+    const waTel = await page.$eval(".cli .cli-wa", (el) => ({ href: el.getAttribute("href"), target: el.getAttribute("target") }));
+    ok(waTel.href.indexOf("https://wa.me/584240000000?text=%C2%A1Hola%2C%20Dani") === 0 && waTel.target === "_blank" && !(await page.$(".wa-pc")), "en el teléfono, «WhatsApp» abre la app (wa.me) y no sale la opción de la PC");
     for (const [nombre, w, h] of [["teléfono chico", 320, 640], ["teléfono", 360, 740], ["iPhone", 390, 844], ["teléfono grande", 430, 932], ["tablet vertical", 601, 962]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.click('#areas [data-area="Clientes"]'); await page.waitForSelector(".clis .cli"); await page.waitForTimeout(250);

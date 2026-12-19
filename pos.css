@@ -1304,6 +1304,9 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .cli-wa { background:var(--ok); border-color:var(--ok); color:#fff; }
 .cli-add { border-style:dashed; font-weight:800; }
 .cli-sin { color:var(--muted); font-size:14px; }
+.wa-pc { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; font-size:14px; color:var(--muted); }
+.wa-pc button { min-height:38px; padding:4px 12px; border-radius:999px; font-size:14px; }
+.wa-pc button.on { background:var(--ok-soft); border-color:var(--ok); color:var(--ok); font-weight:800; }
 @media (max-width: 560px) {
   /* teléfono: el número y WhatsApp lado a lado, debajo del nombre (más clientes a la vista) */
   .clis-top { flex-direction:column; }
