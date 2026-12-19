@@ -139,7 +139,7 @@ const CLIS = [
     await page.waitForTimeout(400);
     const ord = await page.evaluate(() => ({ id: cur.order, n: cur.data && cur.data.feria_num, items: document.querySelector("#orderView").innerText }));
     ok(ord.id === 9001 && ord.n === 7 && /Tonkotsu/.test(ord.items) && /Bubble Tea/.test(ord.items), "se abre su pedido con lo que pidió y su carnet");
-    ok(/Carnet 7: ofrécele algo más/.test(await page.textContent("#toast")), "y le recuerda ofrecer algo más antes de «Enviar»");
+    ok(/Carnet 7: ya salió a cocina/.test(await page.textContent("#toast")), "y le avisa que ya salió a cocina (Edgar, 19/12: lo aceptado se envía solo)");
     const cli = await page.evaluate(() => ({ open: document.querySelector("#cliDlg").open, q: document.querySelector("#cQ").value, tit: document.querySelector("#cTitle").textContent }));
     ok(cli.open && cli.q === "04240000000" && /Feria/.test(cli.tit), "como en toda la Feria, se piden sus datos, con el teléfono que dejó ya escrito (" + cli.q + ")");
     await page.evaluate(() => document.querySelector("#cliDlg").close());
