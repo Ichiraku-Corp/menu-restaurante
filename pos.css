@@ -1279,3 +1279,44 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
   .summary .s.meta b { font-size:13px; white-space:nowrap; }
   .summary .s.meta .bar { flex:1 1 auto; margin:0; }
 }
+
+/* Clientes (Edgar, 19/12): los para llevar, delivery y Feria de hoy con su teléfono, para llamar o escribir por WhatsApp
+   tocando el número. Y el nombre y el teléfono al abrir un para llevar. */
+.tg-campo { display:block; margin-top:10px; }
+.tg-campo input { margin-top:4px; }
+.clis-card h3 { margin:0 0 2px; font-size:20px; font-weight:900; }
+.clis-top { align-items:flex-start; gap:10px; flex-wrap:nowrap; }
+.clis-cuenta { flex:none; font-weight:800; font-size:14px; background:var(--chip); border-radius:999px; padding:4px 12px; white-space:nowrap; }
+.clis { list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.cli { display:grid; grid-template-columns:60px minmax(0, 1fr) auto; align-items:center; gap:12px; padding:10px 12px; border:2px solid var(--ink); border-radius:16px; background:var(--surface); }
+.cli.cerrada { background:var(--raised); border-color:var(--line); }
+.cli-n { font-size:22px; font-weight:900; font-variant-numeric:tabular-nums; text-align:center; }
+.cli.cerrada .cli-n { color:var(--muted); }
+.cli-q { display:flex; flex-direction:column; min-width:0; }
+.cli-q b { font-size:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cli-q small { color:var(--muted); font-size:14px; }
+.cli-acc { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; align-items:center; }
+.cli-tel, .cli-wa { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:8px 14px; border-radius:14px; font-weight:800; text-decoration:none;
+  border:2px solid var(--ink); white-space:nowrap; transition:transform .08s; }
+.cli-tel:active, .cli-wa:active { transform:scale(.97); }
+.cli-tel:focus-visible, .cli-wa:focus-visible { outline:3px solid var(--accent-line); outline-offset:2px; }
+.cli-tel { background:var(--surface); color:var(--text); font-size:18px; font-variant-numeric:tabular-nums; box-shadow:2px 3px 0 var(--ink); }
+.cli-wa { background:var(--ok); border-color:var(--ok); color:#fff; }
+.cli-add { border-style:dashed; font-weight:800; }
+.cli-sin { color:var(--muted); font-size:14px; }
+@media (max-width: 560px) {
+  /* teléfono: el número y WhatsApp lado a lado, debajo del nombre (más clientes a la vista) */
+  .clis-top { flex-direction:column; }
+  .cli { grid-template-columns:40px minmax(0, 1fr); gap:8px; padding:10px; }
+  .cli-n { font-size:18px; }
+  .cli-acc { grid-column:1 / -1; flex-wrap:nowrap; justify-content:stretch; }
+  .cli-tel { flex:1 1 auto; min-width:0; font-size:16px; padding:8px 10px; gap:6px; }
+  .cli-wa { flex:none; padding:8px 11px; gap:6px; font-size:15px; }
+  .cli-tel .ic, .cli-wa .ic { width:18px; height:18px; }
+  .cli-add, .cli-sin { flex:1 1 auto; text-align:center; }
+}
+/* teléfonos angostos: WhatsApp solo con su ícono verde, para que el número quepa entero */
+@media (max-width: 380px) {
+  .cli-wa span { display:none; }
+  .cli-wa { padding:8px 14px; }
+}

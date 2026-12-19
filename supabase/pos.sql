@@ -1087,6 +1087,53 @@ end $$;
 -- no imprime las que cocina ya marcó listas y las demás salen con «ATRASADA» (pos_print_next).
 alter table public.pos_print_jobs add column if not exists items bigint[];
 
+-- Teléfono del cliente (Edgar, 19/12): los dígitos como se marcan en Venezuela (04241234567); los de afuera, tal cual.
+-- Con menos de 7 dígitos no es un teléfono (null).
+create or replace function public.pos_tel_norm(p text) returns text
+language sql immutable set search_path = public as $$
+  select case when length(d) < 7 then null
+              when d ~ '^(00)?58[0-9]{10}$' then '0' || right(d, 10)   -- 58424… o 0058424… → 0424…
+              when d ~ '^[24][0-9]{9}$' then '0' || d                 -- 424… (sin el 0) → 0424…
+              else d end
+  from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') d) x
+$$;
+-- Para leerlo: «0424 123 4567»; los de afuera con su «+».
+create or replace function public.pos_tel_txt(p text) returns text
+language sql immutable set search_path = public as $$
+  select case when t ~ '^0[0-9]{10}$' then substr(t, 1, 4) || ' ' || substr(t, 5, 3) || ' ' || substr(t, 8, 4)
+              when t is not null and coalesce(p, '') ~ '^\s*\+' then '+' || t else t end
+  from (select public.pos_tel_norm(p) t) x
+$$;
+-- Para llamarlo o escribirle por WhatsApp desde la tablet: con el código del país (584241234567)
+create or replace function public.pos_tel_wa(p text) returns text
+language sql immutable set search_path = public as $$
+  select case when t ~ '^0[0-9]{10}$' then '58' || substr(t, 2) when t ~ '^[1-9][0-9]{7,14}$' then t end
+  from (select public.pos_tel_norm(p) t) x
+$$;
+
+-- La línea del cliente en la copia de caja (Edgar, 19/12: «el número del cliente debe salir en la comanda», solo en la de
+-- caja): en los pedidos para llevar, delivery y de la Feria, el nombre y el teléfono, para llamarlo o escribirle cuando esté
+-- listo. Sin teléfono no hay línea (en la Feria sale el nombre solo). El nombre va en una sola línea, sin caracteres de control
+-- (como todo lo que escribe la tablet), y nunca frena el envío: si algo falla, la copia sale como antes.
+create or replace function public.pos_cliente_linea(p_order bigint) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare r record; nom text; tel text;
+begin
+  select o.kind, o.label, o.phone, t.area, c.name as cname, c.phone as cphone, c.wa_phone into r
+  from public.pos_orders o left join public.pos_tables t on t.id = o.table_id left join public.customers c on c.id = o.customer_id
+  where o.id = p_order;
+  if r.kind is null or not (r.kind in ('llevar', 'delivery') or r.area is not distinct from 'Feria') then return ''; end if;
+  tel := public.pos_tel_txt(coalesce(nullif(trim(r.phone), ''), nullif(trim(r.cphone), ''), r.wa_phone));
+  nom := nullif(trim(regexp_replace(coalesce(nullif(trim(r.cname), ''),
+           case when r.kind = 'delivery' and r.label ~ '^[0-9]+$' then '' else r.label end, ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g')), '');
+  if tel is null then
+    return case when r.area is not distinct from 'Feria' and nom is not null then 'Cliente: ' || left(nom, 38) || E'\n' else '' end;
+  end if;
+  return case when nom is null then 'Tel. ' || tel else public.pos_line('Cliente: ' || left(nom, 24), 'Tel. ' || tel) end || E'\n';
+exception when others then
+  return '';
+end $$;
+
 -- Envía a cocina lo pendiente e imprime la comanda.
 -- Lo que escribe la tablet (notas, opción, nombre del cliente) va en una sola línea: sin saltos ni caracteres de control,
 -- para que la laptop no lo lea como una orden de impresión («@qr…», «^ANULAR…») (revisión del 25/11).
@@ -1148,11 +1195,12 @@ begin
   if lines_c is not null then
     insert into public.pos_print_jobs (printer, body, items) values ('cocina', body, ids_c);
   end if;
-  -- Copia para la comandera de pedidos de afuera (impresora de caja)
+  -- Copia para la comandera de pedidos de afuera (impresora de caja). Para llevar, delivery y Feria: debajo de la hora, el
+  -- cliente y su teléfono (Edgar, 19/12; la de cocina no cambia)
   insert into public.pos_print_jobs (printer, body, items) values ('caja', '^ORDEN #' || coalesce(num::text, '-') || case when added then ' (+ agregado)' else '' end || E'\n' ||
     '^' || lbl || E'\n' || case when fnum is not null then '~^NÚMERO ' || fnum || E'\n' else '' end ||
     public.pos_line('Hora: ' || to_char(now() at time zone 'America/Caracas', 'HH24:MI'),
-    'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n=\n' || lines || E'\n=', ids);
+    'Maid: ' || coalesce(public.pos_emp_name(p_emp), '')) || E'\n' || coalesce(public.pos_cliente_linea(p_order), '') || E'=\n' || lines || E'\n=', ids);
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'enviar', p_order, jsonb_build_object('platos', n));
   -- Secreto 77 (Edgar, 15/12): si la cuenta quedó justo en $77,00, la dueña de la mesa gana una ficha de póker (drops.sql).
   -- Nunca frena el envío: si algo falla ahí, la comanda sale igual.
@@ -1476,6 +1524,57 @@ begin
     raise exception 'El número % se lo acaban de dar a otro pedido: elige otro', p_num;
   end;
   insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'feria_num', p_order, jsonb_build_object('num', p_num, 'antes', o.feria_num));
+end $$;
+
+-- Teléfono del cliente de un pedido para llevar (Edgar, 19/12): se pide al abrirlo, junto al nombre, para llamarlo o escribirle
+-- cuando esté listo. Sale en la copia de caja y en «Clientes»; al cobrar, la ventana del cliente ya lo busca por ese número.
+-- Vacío lo quita. Solo en un pedido para llevar abierto (el delivery tiene su ventana y la Feria, la del cliente). El registro
+-- no guarda el número.
+create or replace function public.pos_set_phone(p_emp bigint, p_pin text, p_order bigint, p_phone text)
+returns text language plpgsql security definer set search_path = public as $$
+declare o record; tel text := left(regexp_replace(coalesce(p_phone, ''), '[^0-9+]', '', 'g'), 20);
+        dig int := length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'));
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if dig = 0 then tel := ''; end if;
+  if dig > 0 and dig < 10 then raise exception 'Ese teléfono está incompleto: escribe los 11 números (por ejemplo 0414 1234567)'; end if;
+  if dig > 15 then raise exception 'Ese teléfono tiene demasiados números'; end if;
+  select id, kind, status, phone into o from public.pos_orders where id = p_order for update;
+  if o.id is null then raise exception 'Pedido no encontrado'; end if;
+  if o.status <> 'abierta' then raise exception 'Ese pedido ya no está abierto'; end if;
+  if o.kind <> 'llevar' then raise exception 'Aquí se anota el teléfono de los pedidos para llevar'; end if;
+  if o.phone is distinct from tel then
+    update public.pos_orders set phone = tel where id = p_order;
+    insert into public.pos_log (employee_id, action, order_id, detail)
+    values (p_emp, 'telefono', p_order, jsonb_build_object('tenia', coalesce(o.phone, '') <> '', 'tiene', tel <> ''));
+  end if;
+  return coalesce(public.pos_tel_txt(tel), '');
+end $$;
+
+-- «Clientes» en la tablet (Edgar, 19/12: «alojemos ese número en una sección de la tablet… así yo puedo llamar fácilmente
+-- desde el teléfono al solo presionar el número, ya sea normal o WhatsApp»): los pedidos para llevar, delivery y de la Feria
+-- del día de turno, los abiertos primero y los más nuevos arriba, con el nombre, el teléfono, la hora en que pidió y la maid.
+-- El teléfono va completo, así que solo lo ve quien cobra (la ficha del cliente se lo tapa a los demás: revisión del 14/12).
+create or replace function public.pos_clientes_hoy(p_emp bigint, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare desde timestamptz := public.pos_turno_desde(public.pos_dia_turno(now())); r jsonb;
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  select coalesce(jsonb_agg(x.j order by x.abierta desc, x.at desc, x.id desc), '[]'::jsonb) into r from (
+    select o.id, o.status = 'abierta' as abierta, o.opened_at as at, jsonb_build_object(
+      'id', o.id, 'kind', o.kind, 'n', o.day_number, 'feria', o.feria_num, 'abierta', o.status = 'abierta', 'at', o.opened_at,
+      'label', public.pos_order_label(o.id),
+      'name', nullif(trim(regexp_replace(coalesce(nullif(trim(c.name), ''),
+                case when o.kind = 'delivery' and o.label ~ '^[0-9]+$' then '' else o.label end, ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g')), ''),
+      'tel', public.pos_tel_txt(ph.p), 'wa', public.pos_tel_wa(ph.p),
+      'maid', public.pos_emp_name(o.opened_by), 'sin_datos', o.sin_datos <> '') as j
+    from public.pos_orders o
+    left join public.pos_tables t on t.id = o.table_id
+    left join public.customers c on c.id = o.customer_id
+    cross join lateral (select coalesce(nullif(trim(o.phone), ''), nullif(trim(c.phone), ''), c.wa_phone) as p) ph
+    where o.opened_at >= desde and o.status <> 'anulada' and (o.kind in ('llevar', 'delivery') or t.area = 'Feria')
+    order by o.opened_at desc limit 400) x;
+  return r;
 end $$;
 -- Para saber rápido qué mesas se pasaron (los logros de «mesas de compañeras» no cuentan las que fueron suyas)
 create index if not exists pos_log_pasar on public.pos_log (order_id) where action = 'pasar_mesa';
@@ -3768,6 +3867,7 @@ begin
     'pos_open(bigint, text, bigint, text)', 'pos_add(bigint, text, bigint, jsonb)', 'pos_send(bigint, text, bigint)',
     'pos_enviar(bigint, text, bigint, jsonb)', 'pos_item_edit(bigint, text, bigint, numeric, text)',
     'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)', 'pos_pasar_mesa(bigint, text, bigint, bigint)', 'pos_sin_datos(bigint, text, bigint, text)', 'pos_feria_num(bigint, text, bigint, integer)',
+    'pos_set_phone(bigint, text, bigint, text)', 'pos_clientes_hoy(bigint, text)',
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
@@ -3818,6 +3918,9 @@ revoke execute on function public.pos_rate() from anon, public, authenticated;
 -- siguen pudiendo. Abiertos al público, pos_line con un ancho gigante armaba cientos de megas.
 revoke execute on function public.pos_line(text, text, integer), public.pos_money(numeric), public.pos_doc(text),
   public.pos_person_name(integer), public.pos_now_txt() from anon, public, authenticated;
+-- (el teléfono del cliente y su línea en la copia de caja: solo las usan otras funciones)
+revoke execute on function public.pos_tel_norm(text), public.pos_tel_txt(text), public.pos_tel_wa(text), public.pos_cliente_linea(bigint)
+  from anon, public, authenticated;
 -- Tablas internas (sin políticas): nadie entra directo, solo a través de las funciones.
 do $$
 declare t text;

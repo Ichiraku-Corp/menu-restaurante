@@ -249,11 +249,14 @@ function drawTables() {
   setTimeout(syncBars, 0);
   var maids = typeof shibuTabVisible === "function" && shibuTabVisible();
   if (cur.area === "Maids" && !maids) cur.area = AREAS[0];
-  $("areas").innerHTML = AREAS.concat(maids ? ["Maids"] : [], ["Para llevar", "Delivery", "Por cobrar", "Tops"]).map(function (a) {
+  // «Clientes» (Edgar, 19/12): los teléfonos van completos, así que solo para quien cobra
+  var clientes = !!(U && U.charge);
+  if (cur.area === "Clientes" && !clientes) cur.area = AREAS[0];
+  $("areas").innerHTML = AREAS.concat(maids ? ["Maids"] : [], ["Para llevar", "Delivery"], clientes ? ["Clientes"] : [], ["Por cobrar", "Tops"]).map(function (a) {
     var n = a === "Maids" ? shibuTabCount() : a === "Para llevar" ? ST.orders.filter(function (o) { return o.kind === "llevar"; }).length + entregarDe("llevar").length
       : a === "Delivery" ? ST.orders.filter(function (o) { return o.kind === "delivery"; }).length + entregarDe("delivery").length
       : a === "Por cobrar" ? ST.orders.length
-      : a === "Tops" ? 0
+      : a === "Tops" || a === "Clientes" ? 0
       : ST.orders.filter(function (o) { var t = tableById(o.table_id); return t && t.area === a; }).length;
     return '<button type="button" data-area="' + esc(a) + '"' + (cur.area === a ? ' class="on"' : "") + ">" + esc(a) + (n ? ' <span class="cnt">' + n + "</span>" : "") + "</button>";
   }).join("");
@@ -275,6 +278,7 @@ function drawTables() {
     return;
   }
   if (cur.area === "Tops") { drawTops(); return; }
+  if (cur.area === "Clientes") { drawClientes(); return; }
   if (cur.area === "Maids") { shibuTabMaids($("areaBody")); return; }
   if (cur.area === "Por cobrar") {
     // Primero quien pidió la cuenta (el que más espera arriba), después el resto por orden de llegada
@@ -327,6 +331,90 @@ function drawTops() {
   $("areaBody").innerHTML = '<p class="muted" style="margin:6px 2px 0">Cada plato cuenta para quien lo pidió. Solo lo cobrado, sin anulaciones ni el 10 % de servicio.</p><div class="tops">' +
     block("Hoy", dm(t.day.from), t.day.rows) + block("Esta semana", dm(t.week.from) + " al " + dm(t.week.to), t.week.rows) + block("Este mes", dm(t.month.from) + " al " + dm(t.month.to), t.month.rows) + "</div>";
 }
+// ---------------------------------------------------------------- Clientes (Edgar, 19/12)
+// «Alojemos ese número en una sección de la tablet… así yo puedo llamar fácilmente desde el teléfono al solo presionar el
+// número, ya sea normal o WhatsApp»: los para llevar, delivery y Feria de hoy, los abiertos arriba. Se pide cada 20 s mientras
+// está abierta (pos_clientes_hoy) y la lista solo se vuelve a dibujar si cambió (así no se pierde un toque en el número).
+IC.tel = '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>';
+IC.chat = '<path d="M3 20l1.3-3.9A9 8 0 1 1 7.7 19L3 20"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>';
+var cliCache = null, cliAt = 0, cliErr = "", cliHtml = "";
+function hora12(ts) {   // la hora de Caracas (UTC−4, sin horario de verano), «2:45 pm»
+  var d = new Date(new Date(ts).getTime() - 4 * 3600000), h = d.getUTCHours(), m = d.getUTCMinutes();
+  return (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " am" : " pm");
+}
+function drawClientes(forzar) {
+  if (forzar || !cliCache || Date.now() - cliAt > 20000) {
+    cliAt = Date.now();
+    rpc("pos_clientes_hoy").then(function (l) { cliCache = l || []; cliErr = ""; if (cur.area === "Clientes") pintarClientes(); })
+      .catch(function (e) { cliErr = "No se pudo cargar la lista" + (e && e.message ? ": " + e.message : "") + ". Se vuelve a intentar sola."; if (cur.area === "Clientes") pintarClientes(); });
+  }
+  pintarClientes();
+}
+function cliTipo(c) {
+  var l = String(c.label || "");
+  return c.kind === "llevar" ? "Para llevar" : c.kind === "delivery" ? (l.indexOf("Yummy") === 0 ? "Yummy" : "Delivery") : l.replace(/^Feria\s*/, "Feria ");
+}
+function cliFila(c) {
+  var nom = c.name || (c.kind === "delivery" ? String(c.label || "") : "") || "Sin nombre", tel = "";
+  if (c.tel) tel = '<a class="cli-tel" href="tel:' + (c.wa ? "+" + esc(c.wa) : esc(String(c.tel).replace(/[^0-9+]/g, ""))) + '" aria-label="Llamar a ' + esc(nom) + '">' + icon("tel") + "<span>" + esc(c.tel) + "</span></a>" +
+    (c.wa ? '<a class="cli-wa" href="https://wa.me/' + esc(c.wa) + '" target="_blank" rel="noopener" aria-label="Escribirle a ' + esc(nom) + ' por WhatsApp">' + icon("chat") + "<span>WhatsApp</span></a>" : "");
+  else if (c.abierta && c.kind === "llevar") tel = '<button type="button" class="cli-add" data-cli-tel="' + Number(c.id) + '">' + icon("tel") + "<span>Anotar teléfono</span></button>";
+  else tel = '<span class="cli-sin">' + (c.sin_datos ? "No dejó sus datos" : "Sin teléfono") + "</span>";
+  return '<li class="cli' + (c.abierta ? "" : " cerrada") + '"><span class="cli-n">' + (c.n ? "#" + Number(c.n) : "—") + '</span><span class="cli-q"><b>' + esc(nom) + "</b><small>" +
+    esc(cliTipo(c)) + (c.feria ? " · N.º " + Number(c.feria) : "") + " · pidió a las " + hora12(c.at) + (c.maid ? " · " + esc(c.maid) : "") + (c.abierta ? "" : " · cobrado") +
+    '</small></span><span class="cli-acc">' + tel + "</span></li>";
+}
+function pintarClientes() {
+  var l = cliCache, body = $("areaBody"), h;
+  if (!l) h = '<p class="muted" data-clis="1">' + (cliErr ? esc(cliErr) : "Cargando…") + "</p>";
+  else {
+    var con = l.filter(function (c) { return c.tel; }).length;
+    h = '<div class="card clis-card" data-clis="1"><div class="row between clis-top"><div><h3>Clientes de hoy</h3><span class="muted">Para llevar, delivery y Feria. Toca el número para llamar o «WhatsApp» para escribirle.</span></div>' +
+      '<span class="clis-cuenta">' + l.length + (l.length === 1 ? " pedido · " : " pedidos · ") + con + " con teléfono</span></div>" +
+      (cliErr ? '<p class="muted" style="color:var(--danger)">' + esc(cliErr) + "</p>" : "") +
+      (l.length ? '<ul class="clis">' + l.map(cliFila).join("") + "</ul>" : '<p class="muted">Todavía no hay pedidos para llevar, delivery ni de la Feria hoy.</p>') + "</div>";
+  }
+  // (otra zona dibuja encima: entonces la lista ya no está y se vuelve a poner)
+  if (h === cliHtml && body.firstElementChild && body.firstElementChild.hasAttribute("data-clis")) return;
+  cliHtml = h; body.innerHTML = h;
+}
+// Anotar el teléfono de un para llevar abierto desde «Clientes»
+function cliAnotarTel(id) {
+  ask({ title: "Teléfono del cliente", help: "Para llamarlo o escribirle cuando su pedido esté listo (por ejemplo 0414 1234567).", value: "", type: "tel" }).then(function (t) {
+    if (t === null || !t.trim()) return;
+    return rpc("pos_set_phone", { p_order: id, p_phone: t }).then(function (r) { toast("Teléfono anotado: " + r); drawClientes(true); });
+  }).catch(fail);
+}
+// Nuevo pedido para llevar: el nombre y, si lo da, el teléfono (Edgar, 19/12). Sin internet el teléfono no se guarda: se anota al cobrar.
+function togoForm() {
+  if (!$("togoDlg")) {   // (una pos.html vieja, sin la ventana nueva: el nombre solo, como antes)
+    ask({ title: "Nuevo pedido para llevar", help: "Nombre del cliente (opcional)", value: "" }).then(function (name) {
+      if (name === null) return;
+      return rpc("pos_open", { p_table: null, p_label: name }).then(openOrder);
+    }).catch(fail);
+    return;
+  }
+  $("tgName").value = ""; $("tgPhone").value = ""; $("tgErr").textContent = ""; $("tgOk").disabled = false;
+  $("togoDlg").showModal(); setTimeout(function () { $("tgName").focus(); }, 50);
+}
+if ($("togoDlg")) {
+$("tgCancel").addEventListener("click", function () { $("togoDlg").close(); });
+["tgName", "tgPhone"].forEach(function (id) { $(id).addEventListener("input", function () { $("tgErr").textContent = ""; }); });
+$("tgName").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("tgPhone").focus(); } });
+$("tgPhone").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("tgOk").click(); } });
+$("tgOk").addEventListener("click", function () {
+  if ($("tgOk").disabled) return;
+  var name = $("tgName").value.trim(), tel = $("tgPhone").value.trim(), dig = tel.replace(/\D/g, "");
+  if (dig && dig.length < 10) { $("tgErr").textContent = "Ese teléfono está incompleto: escribe los 11 números (por ejemplo 0414 1234567)."; return; }
+  if (dig.length > 15) { $("tgErr").textContent = "Ese teléfono tiene demasiados números."; return; }
+  $("tgOk").disabled = true; $("togoDlg").close();
+  rpc("pos_open", { p_table: null, p_label: name }).then(function (id) {
+    var sinRed = typeof SR !== "undefined" && SR.on;
+    var p = dig && !sinRed ? rpc("pos_set_phone", { p_order: id, p_phone: tel }).catch(function (e) { toast("El pedido se abrió, pero el teléfono no se guardó" + (e && e.message ? ": " + e.message : "")); }) : Promise.resolve();
+    return p.then(function () { return openOrder(id); });
+  }).catch(fail);
+});
+}
 function tableCard(o, title, attr) {
   var at = o.atiende && !attMine(o.atiende) ? o.atiende : null;  // alguien está tomando el pedido ahora mismo
   var m = Math.round((Date.now() - new Date(o.opened_at).getTime()) / 60000), cls = (o.precuenta_at ? "bill" : "busy") + (o.pending ? " has-pend" : "") + (num(o.ready) + num(o.ready_x) ? " has-ready" : "") + (at ? " att" : "");
@@ -376,12 +464,9 @@ $("areas").addEventListener("click", function (e) {
 $("areaBody").addEventListener("click", function (e) {
   var b = e.target.closest("button, tr[data-order]"); if (!b) return;
   if (b.id === "newDeliv") { delivForm(null); return; }
-  if (b.id === "newTogo") {
-    ask({ title: "Nuevo pedido para llevar", help: "Nombre del cliente (opcional)", value: "" }).then(function (name) {
-      if (name === null) return;
-      return rpc("pos_open", { p_table: null, p_label: name }).then(openOrder);
-    }).catch(fail);
-  } else if (b.dataset.order) openOrder(Number(b.dataset.order));
+  if (b.id === "newTogo") { togoForm(); return; }
+  if (b.dataset.cliTel) { cliAnotarTel(Number(b.dataset.cliTel)); return; }
+  if (b.dataset.order) openOrder(Number(b.dataset.order));
   else if (b.dataset.table) {
     var t = tableById(Number(b.dataset.table)), o = ST.orders.find(function (x) { return x.table_id === t.id; });
     if (o) openOrder(o.id);
