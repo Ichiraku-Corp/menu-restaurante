@@ -530,13 +530,14 @@ export async function flushOutbox(db: Db, wa: Wa, opts: { firmar?: (ruta: string
       // Encuesta para el dueño: botones o lista, ya armados por la base (wa_dueno_encuesta)
       r = m.payload?.interactive ? await wa.send(m.phone, { type: "interactive", interactive: m.payload.interactive }) : { error: "La encuesta llegó sin opciones" };
     } else if (m.kind === "media") {
-      // Imagen, video o documento del depósito privado: Meta lo baja con un enlace firmado por una hora
+      // Imagen, video, documento o sticker del depósito privado: Meta lo baja con un enlace firmado por una hora.
+      // El sticker (WebP de 512 × 512; animado, hasta 500 KB) va sin texto: WhatsApp no le acepta pie (Edgar, 19/12: Imo animado).
       const p = m.payload ?? {}, link = opts.firmar ? await opts.firmar(String(p.ruta ?? "")).catch(() => null) : null;
       if (!link) r = { error: `No se pudo preparar el archivo para enviarlo (${p.ruta ?? "sin ruta"})` };
       else {
-        const tipo = p.tipo === "imagen" ? "image" : p.tipo === "video" ? "video" : "document";
+        const tipo = p.tipo === "imagen" ? "image" : p.tipo === "video" ? "video" : p.tipo === "sticker" ? "sticker" : "document";
         const obj: Json = { link };
-        if (p.texto) obj.caption = String(p.texto).slice(0, 1024);
+        if (p.texto && tipo !== "sticker") obj.caption = String(p.texto).slice(0, 1024);
         if (tipo === "document" && p.nombre) obj.filename = String(p.nombre);
         r = await wa.send(m.phone, { type: tipo, [tipo]: obj });
       }
