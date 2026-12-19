@@ -3857,6 +3857,146 @@ begin
   return true;
 end $$;
 
+-- ---------------------------------------------------------------- Modo evento: pedidos desde el QR de la carta (Edgar, 19/12)
+-- Para las akibas, donde las colas son muy grandes: el cliente arma su pedido en la carta (el QR) y lo manda con su nombre (y su
+-- teléfono, si quiere). En la tablet sale en «Solicitudes» (zona Feria), por orden de llegada. La mesera lo llama por su nombre,
+-- confirma, le da el carnet (el número del 1 al 30) y lo acepta: el pedido queda copiado en su comanda, sin enviar, para que
+-- agregue lo que venda de más (entradas, bebidas, postres) y lo mande a cocina. Después el cliente paga en caja con su número.
+-- Nada llega a cocina sin que una mesera lo acepte; los precios y los agotados los revisa la base (wa_check_items), al pedir y al
+-- aceptar. Solo recibe pedidos con el modo evento encendido (pos_kv 'modo_evento', lo enciende o apaga quien cobra).
+create table if not exists public.feria_solicitudes (
+  id           bigint generated always as identity primary key,
+  codigo       text not null,
+  nombre       text not null,
+  telefono     text not null default '',
+  items        jsonb not null,
+  subtotal     numeric(12,2) not null,
+  client_hash  text not null default '',
+  status       text not null default 'pendiente' check (status in ('pendiente', 'aceptada', 'descartada')),
+  order_id     bigint references public.pos_orders(id) on delete set null,
+  atendida_por bigint references public.employees(id) on delete set null,
+  atendida_at  timestamptz,
+  created_at   timestamptz not null default now()
+);
+create index if not exists feria_solicitudes_pendientes on public.feria_solicitudes (created_at) where status = 'pendiente';
+create index if not exists feria_solicitudes_quien on public.feria_solicitudes (client_hash, created_at) where client_hash <> '';
+alter table public.feria_solicitudes enable row level security;
+
+-- ¿Está encendido el modo evento? (la carta lo pregunta para mostrar «Enviar mi pedido a la mesera»)
+create or replace function public.menu_evento() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select value = 'true'::jsonb from public.pos_kv where key = 'modo_evento'), false)
+$$;
+
+-- El cliente manda su pedido desde la carta. Freno contra abusos como el del pedido por WhatsApp: muchos en un minuto desde
+-- cualquier lado, o muchos seguidos desde la misma conexión (más alto que allá: en un evento muchos comparten la misma red).
+create or replace function public.feria_solicitud_crear(p_items jsonb, p_nombre text, p_telefono text default '')
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare nom text := left(trim(regexp_replace(coalesce(p_nombre, ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g')), 40);
+        tel text := left(regexp_replace(coalesce(p_telefono, ''), '[^0-9+]', '', 'g'), 20);
+        dig int := length(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'));
+        items jsonb; h jsonb; quien text := ''; cod text; alfabeto text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; i int; intentos int := 0;
+begin
+  if not public.menu_evento() then raise exception 'Por ahora el pedido se hace con la mesera'; end if;
+  if length(nom) < 2 then raise exception 'Escribe tu nombre para que la mesera te llame'; end if;
+  if dig > 0 and dig < 10 then raise exception 'Ese teléfono está incompleto: escribe los 11 números (por ejemplo 0414 1234567)'; end if;
+  if dig > 15 then raise exception 'Ese teléfono tiene demasiados números'; end if;
+  if dig = 0 then tel := ''; end if;
+  if (select count(*) from public.feria_solicitudes where created_at > now() - interval '1 minute') >= 40 then
+    raise exception 'Hay muchos pedidos en este momento: intenta en un minuto o pídelo con la mesera';
+  end if;
+  begin h := nullif(current_setting('request.headers', true), '')::jsonb; exception when others then h := null; end;
+  quien := coalesce(nullif(trim(h ->> 'cf-connecting-ip'), ''), nullif(trim(h ->> 'x-real-ip'), ''),
+                    nullif(trim(split_part(h ->> 'x-forwarded-for', ',', 1)), ''), '');
+  if quien <> '' then
+    quien := md5('feria_solicitudes:' || quien);
+    if (select count(*) from public.feria_solicitudes where client_hash = quien and created_at > now() - interval '10 minutes') >= 15 then
+      raise exception 'Mandaste muchos pedidos seguidos: pídeselo a la mesera';
+    end if;
+  end if;
+  items := public.wa_check_items(p_items);
+  loop
+    cod := '';
+    for i in 1..4 loop cod := cod || substr(alfabeto, 1 + floor(random() * length(alfabeto))::int, 1); end loop;
+    exit when not exists (select 1 from public.feria_solicitudes s where s.codigo = cod and s.status = 'pendiente');
+    intentos := intentos + 1;
+    if intentos > 10 then raise exception 'No se pudo mandar el pedido: intenta de nuevo'; end if;
+  end loop;
+  insert into public.feria_solicitudes (codigo, nombre, telefono, items, subtotal, client_hash)
+  values (cod, nom, tel, items, public.wa_items_total(items), quien);
+  return jsonb_build_object('codigo', cod, 'nombre', nom, 'subtotal', public.wa_items_total(items));
+end $$;
+
+-- «Solicitudes» en la tablet: las que esperan (de las últimas 3 horas), la primera que llegó arriba, como la fila.
+-- El teléfono no se muestra (solo si lo dejó); pasa al pedido al aceptar.
+create or replace function public.pos_solicitudes() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
+  return jsonb_build_object('on', public.menu_evento(), 'lista', coalesce((
+    select jsonb_agg(jsonb_build_object('id', s.id, 'codigo', s.codigo, 'nombre', s.nombre, 'tel', s.telefono <> '',
+             'subtotal', s.subtotal, 'at', s.created_at,
+             'items', (select coalesce(jsonb_agg(jsonb_build_object('name', x ->> 'name', 'variant', x ->> 'variant', 'option', x ->> 'option',
+                                                                      'notes', x ->> 'notes', 'qty', (x ->> 'qty')::numeric)), '[]'::jsonb)
+                       from jsonb_array_elements(s.items) x)) order by s.created_at, s.id)
+    from public.feria_solicitudes s where s.status = 'pendiente' and s.created_at > now() - interval '3 hours'), '[]'::jsonb));
+end $$;
+
+-- Aceptar: abre el pedido en un lugar libre de la Feria (el del mismo número del carnet si está libre), con el nombre y el
+-- teléfono del cliente y el número del carnet, y copia lo que pidió sin enviarlo (se revisan otra vez precios y agotados).
+-- De dónde vino el pedido queda en la solicitud (order_id) y en el registro («solicitud_aceptar»).
+-- Todo o nada: si el número ya lo tiene otro pedido abierto o algo se agotó, no se abre nada.
+create or replace function public.pos_solicitud_aceptar(p_emp bigint, p_pin text, p_id bigint, p_num integer)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare s record; t record; items jsonb; pid bigint; svc numeric;
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  if p_num is null or p_num < 1 or p_num > 30 then raise exception 'El número del carnet va del 1 al 30'; end if;
+  select * into s from public.feria_solicitudes where id = p_id for update;
+  if s.id is null or s.status <> 'pendiente' then raise exception 'Esta solicitud ya la atendió otra persona'; end if;
+  items := public.wa_check_items(s.items);
+  select coalesce(service_pct, 10) into svc from public.gestion_settings limit 1;
+  for t in select x.id from public.pos_tables x
+           where x.active and x.area = 'Feria' and not exists (select 1 from public.pos_orders o where o.table_id = x.id and o.status = 'abierta')
+           order by (x.number = p_num) desc, x.position, x.id loop
+    begin
+      insert into public.pos_orders (kind, table_id, service_pct, opened_by, day_number, label, phone)
+      values ('mesa', t.id, coalesce(svc, 10), p_emp, public.pos_next_number(), s.nombre, s.telefono) returning id into pid;
+      exit;
+    exception when unique_violation then
+      null;   -- otra tablet abrió ese lugar en el mismo instante: el siguiente
+    end;
+  end loop;
+  if pid is null then raise exception 'No hay lugares libres en la Feria: cobra o cierra uno primero'; end if;
+  insert into public.pos_log (employee_id, action, order_id) values (p_emp, 'abrir', pid);
+  perform public.pos_feria_num(p_emp, p_pin, pid, p_num);
+  perform public.pos_add(p_emp, p_pin, pid, items);
+  update public.feria_solicitudes set status = 'aceptada', order_id = pid, atendida_por = p_emp, atendida_at = now() where id = s.id;
+  insert into public.pos_log (employee_id, action, order_id, detail) values (p_emp, 'solicitud_aceptar', pid, jsonb_build_object('solicitud', s.id));
+  return pid;
+end $$;
+
+-- Descartar (repetida, de broma, o el cliente se fue)
+create or replace function public.pos_solicitud_descartar(p_emp bigint, p_pin text, p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth(p_emp, p_pin);
+  update public.feria_solicitudes set status = 'descartada', atendida_por = p_emp, atendida_at = now() where id = p_id and status = 'pendiente';
+  if not found then raise exception 'Esta solicitud ya la atendió otra persona'; end if;
+  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'solicitud_descartar', jsonb_build_object('solicitud', p_id));
+end $$;
+
+-- Encender o apagar el modo evento (quien cobra)
+create or replace function public.pos_modo_evento(p_emp bigint, p_pin text, p_on boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  insert into public.pos_kv (key, value, updated_at) values ('modo_evento', to_jsonb(coalesce(p_on, false)), now())
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  insert into public.pos_log (employee_id, action, detail) values (p_emp, 'modo_evento', jsonb_build_object('on', coalesce(p_on, false)));
+  return coalesce(p_on, false);
+end $$;
+
 -- ---------------------------------------------------------------- Permisos de las funciones
 do $$
 declare f text;
@@ -3868,6 +4008,7 @@ begin
     'pos_enviar(bigint, text, bigint, jsonb)', 'pos_item_edit(bigint, text, bigint, numeric, text)',
     'pos_void(bigint, text, bigint, text)', 'pos_discount(bigint, text, bigint, numeric, text)', 'pos_move(bigint, text, bigint, bigint)', 'pos_pasar_mesa(bigint, text, bigint, bigint)', 'pos_sin_datos(bigint, text, bigint, text)', 'pos_feria_num(bigint, text, bigint, integer)',
     'pos_set_phone(bigint, text, bigint, text)', 'pos_clientes_hoy(bigint, text)',
+    'pos_solicitudes()', 'pos_solicitud_aceptar(bigint, text, bigint, integer)', 'pos_solicitud_descartar(bigint, text, bigint)', 'pos_modo_evento(bigint, text, boolean)',
     'pos_bill_text(bigint, text)', 'pos_precuenta(bigint, text, bigint)', 'pos_pay(bigint, text, bigint, jsonb, text, boolean, boolean, text, numeric, numeric, text)',
     'pos_canje(bigint, text, bigint, jsonb)', 'pos_canje_quitar(bigint, text, bigint)',
     'pos_open_delivery(bigint, text, text, text, text, numeric, text)', 'pos_set_delivery(bigint, text, bigint, text, text, text, numeric, text)',
@@ -3921,11 +4062,14 @@ revoke execute on function public.pos_line(text, text, integer), public.pos_mone
 -- (el teléfono del cliente y su línea en la copia de caja: solo las usan otras funciones)
 revoke execute on function public.pos_tel_norm(text), public.pos_tel_txt(text), public.pos_tel_wa(text), public.pos_cliente_linea(bigint)
   from anon, public, authenticated;
+-- (la carta, sin sesión: preguntar si está el modo evento y mandar el pedido; lo demás del modo evento, solo la tablet)
+revoke execute on function public.menu_evento(), public.feria_solicitud_crear(jsonb, text, text) from public;
+grant execute on function public.menu_evento(), public.feria_solicitud_crear(jsonb, text, text) to anon, authenticated;
 -- Tablas internas (sin políticas): nadie entra directo, solo a través de las funciones.
 do $$
 declare t text;
 begin
-  foreach t in array array['pos_bridge_releases', 'pos_devices', 'pos_incoming', 'pos_kv', 'inv_soldout_auto'] loop
+  foreach t in array array['pos_bridge_releases', 'pos_devices', 'pos_incoming', 'pos_kv', 'inv_soldout_auto', 'feria_solicitudes'] loop
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
   foreach t in array array['pos_tab_moves', 'svc_lines', 'svc_months'] loop

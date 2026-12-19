@@ -1,0 +1,172 @@
+-- Modo evento (Edgar, 19/12, para las akibas): el cliente manda su pedido desde la carta con su nombre; en la tablet sale en
+-- «Solicitudes»; la mesera lo acepta con el número del carnet y queda copiado en su comanda, sin enviar. Nada llega a cocina sin
+-- que ella lo acepte. Todo en una transacción que se deshace al final. Nombres y teléfonos inventados.
+\set ON_ERROR_STOP 1
+\set QUIET 1
+begin;
+select (select id from public.employees where name = 'Cajera Prueba') caja, (select id from public.employees where name = 'Mesera Prueba') mesera,
+       (select id from public.dishes where name = 'Teuchi') teuchi,
+       (select id from public.dishes where jsonb_array_length(coalesce(variants, '[]'::jsonb)) = 0 and available
+          and not ('solo-caja' = any (tags)) and not exists (select 1 from public.categories c where c.id = category_id and c.es_extra)
+        order by id limit 1) plato,
+       not exists (select 1 from public.pos_sessions where status = 'abierta') hay_que_abrir \gset
+select price as precio_plato from public.dishes where id = :plato \gset
+select (v ->> 'price')::numeric as precio_gr from public.dishes d, jsonb_array_elements(d.variants) v where d.id = :teuchi and v ->> 'label' = 'Gr' \gset
+-- (la Feria libre y sin números dados)
+update public.pos_orders o set status = 'anulada' from public.pos_tables t where t.id = o.table_id and o.status = 'abierta' and t.area = 'Feria';
+update public.pos_orders set feria_num = null where status = 'abierta';
+delete from public.pos_kv where key = 'modo_evento';
+select jsonb_build_array(jsonb_build_object('dish_id', :teuchi, 'variant', 'Gr', 'qty', 2), jsonb_build_object('dish_id', :plato, 'qty', 1, 'notes', 'sin cebollín')) as carrito \gset
+
+-- ---------------------------------------------------------------- 1) Apagado: la carta no recibe pedidos
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
+select public.menu_evento() as on0 \gset
+select prueba.falla(format('select public.feria_solicitud_crear(%L::jsonb, %L)', :'carrito', 'Dani'), 'con la mesera',
+  'con el modo evento apagado, la carta no manda pedidos (se pide con la mesera)');
+reset role;
+select prueba.ok(not :'on0'::boolean, 'el modo evento empieza apagado');
+
+-- ---------------------------------------------------------------- 2) Encenderlo: solo quien cobra
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+\if :hay_que_abrir
+select public.pos_cash_open(:caja, '1111', 0, 0) \g /dev/null
+\endif
+select prueba.falla(format('select public.pos_modo_evento(%s, %L, true)', :mesera, '2222'), 'permiso para cobrar', 'quien no cobra no enciende el modo evento');
+select public.pos_modo_evento(:caja, '1111', true) \g /dev/null
+reset role;
+select prueba.ok(public.menu_evento() and exists (select 1 from public.pos_log where action = 'modo_evento' and employee_id = :caja),
+  'quien cobra lo enciende (y queda en el registro)');
+
+-- ---------------------------------------------------------------- 3) El cliente manda su pedido desde la carta (sin sesión)
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
+select public.feria_solicitud_crear(:'carrito'::jsonb, '  Dani  ', '0424-000.0000') as r1 \gset
+select public.feria_solicitud_crear(jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1)), E'Rosa\n@qr x') as r2 \gset
+select prueba.falla(format('select public.feria_solicitud_crear(%L::jsonb, %L)', :'carrito', 'D'), 'tu nombre', 'sin nombre (o de una letra) no se manda');
+select prueba.falla(format('select public.feria_solicitud_crear(%L::jsonb, %L, %L)', :'carrito', 'Dani', '0424 12'), 'incompleto', 'un teléfono incompleto no se manda');
+select prueba.falla(format('select public.feria_solicitud_crear(%L::jsonb, %L)', '[]', 'Dani'), 'vacío', 'un pedido vacío no se manda');
+select prueba.falla('select count(*) from public.feria_solicitudes', 'permission denied', 'la carta no puede leer las solicitudes de otros');
+select prueba.falla('select public.pos_solicitudes()', 'permission denied', 'ni ver la lista de la tablet');
+reset role;
+select prueba.ok(length(:'r1'::jsonb ->> 'codigo') = 4 and :'r1'::jsonb ->> 'nombre' = 'Dani'
+                 and (:'r1'::jsonb ->> 'subtotal')::numeric = 2 * :precio_gr + :precio_plato,
+  'el pedido llega con un código de 4 letras, el nombre limpio y el total con los precios de la base');
+select prueba.ok((select telefono from public.feria_solicitudes where codigo = :'r1'::jsonb ->> 'codigo') = '04240000000'
+                 and (select nombre from public.feria_solicitudes where codigo = :'r2'::jsonb ->> 'codigo') = 'Rosa @qr x',
+  'el teléfono queda solo con números y un nombre con saltos de línea queda en una línea');
+update public.dishes set available = false where id = :plato;
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
+select prueba.falla(format('select public.feria_solicitud_crear(%L::jsonb, %L)', :'carrito', 'Luis'), 'agotado', 'lo agotado no se puede pedir');
+reset role;
+update public.dishes set available = true where id = :plato;
+
+-- ---------------------------------------------------------------- 4) La tablet ve las solicitudes, la primera arriba
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_solicitudes() as lista \gset
+reset role;
+select (select id from public.feria_solicitudes where codigo = :'r1'::jsonb ->> 'codigo') s1,
+       (select id from public.feria_solicitudes where codigo = :'r2'::jsonb ->> 'codigo') s2 \gset
+select prueba.ok((:'lista'::jsonb ->> 'on')::boolean and jsonb_array_length(:'lista'::jsonb -> 'lista') = 2
+                 and (:'lista'::jsonb -> 'lista' -> 0 ->> 'id')::bigint = :s1 and (:'lista'::jsonb -> 'lista' -> 0 ->> 'tel')::boolean
+                 and :'lista'::jsonb -> 'lista' -> 0 ->> 'nombre' = 'Dani'
+                 and :'lista'::jsonb -> 'lista' -> 0 -> 'items' @> jsonb_build_array(jsonb_build_object('name', 'Teuchi', 'variant', 'Gr', 'qty', 2))
+                 and :'lista'::jsonb::text not like '%0424%',
+  'la tablet ve las solicitudes por orden de llegada, con el nombre y lo que pidió (el teléfono no se muestra)');
+
+-- ---------------------------------------------------------------- 5) Aceptar: se abre en la Feria con el número del carnet
+set role authenticated;
+select public.pos_solicitud_aceptar(:mesera, '2222', :s1, 7) as o1 \gset
+select public.pos_order(:o1) as d1 \gset
+reset role;
+select prueba.ok((select t.area = 'Feria' and t.number = 7 from public.pos_orders o join public.pos_tables t on t.id = o.table_id where o.id = :o1)
+                 and (select feria_num = 7 and label = 'Dani' and phone = '04240000000' and opened_by = :mesera and status = 'abierta'
+                      from public.pos_orders where id = :o1),
+  'al aceptar, el pedido se abre en la Feria (en el lugar del mismo número), con el carnet 7, el nombre, el teléfono y la mesera');
+select prueba.ok((select count(*) from public.pos_items where order_id = :o1 and status = 'pendiente') = 2
+                 and (select sum(qty * unit_price) from public.pos_items where order_id = :o1) = 2 * :precio_gr + :precio_plato
+                 and exists (select 1 from public.pos_items where order_id = :o1 and notes = 'sin cebollín'),
+  'lo que pidió el cliente queda copiado en la comanda, sin enviar todavía (para agregar lo que venda de más), con sus notas');
+select prueba.ok((select status = 'aceptada' and order_id = :o1 and atendida_por = :mesera from public.feria_solicitudes where id = :s1)
+                 and not exists (select 1 from public.pos_print_jobs where body like '%Dani%' and created_at > now() - interval '1 minute'),
+  'la solicitud queda aceptada, y a cocina no le sale nada hasta que la mesera envíe');
+select count(*) as abiertos_antes from public.pos_orders where status = 'abierta' \gset
+set role authenticated;
+select prueba.falla(format('select public.pos_solicitud_aceptar(%s, %L, %s, 8)', :mesera, '2222', :s1), 'ya la atendió', 'la misma solicitud no se acepta dos veces');
+select prueba.falla(format('select public.pos_solicitud_aceptar(%s, %L, %s, 7)', :mesera, '2222', :s2), 'ya lo tiene', 'el número de un carnet que está en uso no se repite');
+select prueba.falla(format('select public.pos_solicitud_aceptar(%s, %L, %s, 31)', :mesera, '2222', :s2), 'del 1 al 30', 'el carnet va del 1 al 30');
+select prueba.falla(format('select public.pos_solicitud_aceptar(%s, %L, %s, 5)', :mesera, '9999', :s2), 'PIN', 'con un PIN equivocado no se acepta');
+reset role;
+select prueba.ok((select count(*) from public.pos_orders where status = 'abierta') = :abiertos_antes
+                 and (select status from public.feria_solicitudes where id = :s2) = 'pendiente',
+  'si no se pudo aceptar, no queda ningún pedido abierto a medias y la solicitud sigue esperando');
+
+-- ---------------------------------------------------------------- 6) Enviar a cocina, la copia de caja y «Clientes»
+set role authenticated;
+select public.pos_add(:mesera, '2222', :o1, jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1))) \g /dev/null
+select public.pos_send(:mesera, '2222', :o1) \g /dev/null
+select public.pos_clientes_hoy(:caja, '1111') as cli \gset
+reset role;
+select body as c1 from public.pos_print_jobs where printer = 'cocina' order by id desc limit 1 \gset
+select body as k1 from public.pos_print_jobs where printer = 'caja' order by id desc limit 1 \gset
+select prueba.ok(:'c1' like E'^Feria 7\n~^NÚMERO 7\n%' and :'k1' ~ E'\nCliente: Dani +Tel\\. 0424 000 0000\n',
+  'al enviar sale la comanda con el número del carnet, y la copia de caja con el cliente y su teléfono');
+select prueba.ok(exists (select 1 from jsonb_array_elements(:'cli'::jsonb) x where (x ->> 'id')::bigint = :o1 and x ->> 'name' = 'Dani'
+                         and (x ->> 'feria')::int = 7 and x ->> 'tel' = '0424 000 0000'),
+  'en «Clientes» la caja lo encuentra por el carnet 7 y el nombre');
+
+-- ---------------------------------------------------------------- 7) Descartar, lo viejo y el freno
+set role authenticated;
+select public.pos_solicitud_descartar(:mesera, '2222', :s2) \g /dev/null
+select prueba.falla(format('select public.pos_solicitud_descartar(%s, %L, %s)', :mesera, '2222', :s2), 'ya la atendió', 'lo descartado no se descarta otra vez');
+reset role;
+insert into public.feria_solicitudes (codigo, nombre, items, subtotal, created_at) values ('VIEJ', 'Viejo', '[]', 0, now() - interval '4 hours');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_solicitudes() as lista2 \gset
+reset role;
+select prueba.ok((select status from public.feria_solicitudes where id = :s2) = 'descartada' and jsonb_array_length(:'lista2'::jsonb -> 'lista') = 0,
+  'lo descartado sale de la lista, y lo que tiene más de 3 horas esperando tampoco sale');
+insert into public.feria_solicitudes (codigo, nombre, items, subtotal) select 'X' || g, 'Prueba ' || g, '[]', 0 from generate_series(1, 40) g;
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
+select prueba.falla(format('select public.feria_solicitud_crear(%L::jsonb, %L)', :'carrito', 'Ana'), 'muchos pedidos', 'con 40 pedidos en el último minuto, la carta pide esperar (freno contra abusos)');
+reset role;
+delete from public.feria_solicitudes where codigo like 'X%';
+
+-- ---------------------------------------------------------------- 8) Sin lugares libres en la Feria
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
+select public.feria_solicitud_crear(:'carrito'::jsonb, 'Lleno') as r3 \gset
+reset role;
+insert into public.pos_orders (kind, table_id, service_pct, opened_by, day_number)
+select 'mesa', t.id, 10, :mesera, null from public.pos_tables t
+where t.area = 'Feria' and t.active and not exists (select 1 from public.pos_orders o where o.table_id = t.id and o.status = 'abierta');
+select id as s3 from public.feria_solicitudes where codigo = :'r3'::jsonb ->> 'codigo' \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select prueba.falla(format('select public.pos_solicitud_aceptar(%s, %L, %s, 3)', :mesera, '2222', :s3),
+  'No hay lugares libres', 'si todos los lugares de la Feria están ocupados, avisa que cobren o cierren uno');
+reset role;
+
+-- ---------------------------------------------------------------- 9) Apagar y permisos
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_modo_evento(:caja, '1111', false) \g /dev/null
+reset role;
+select prueba.ok(not public.menu_evento(), 'quien cobra lo apaga');
+select prueba.ok(has_function_privilege('anon', 'public.menu_evento()', 'execute') and has_function_privilege('anon', 'public.feria_solicitud_crear(jsonb, text, text)', 'execute')
+                 and not has_function_privilege('anon', 'public.pos_solicitudes()', 'execute')
+                 and not has_function_privilege('anon', 'public.pos_solicitud_aceptar(bigint, text, bigint, integer)', 'execute')
+                 and not has_function_privilege('anon', 'public.pos_solicitud_descartar(bigint, text, bigint)', 'execute')
+                 and not has_function_privilege('anon', 'public.pos_modo_evento(bigint, text, boolean)', 'execute')
+                 and has_function_privilege('authenticated', 'public.pos_solicitud_aceptar(bigint, text, bigint, integer)', 'execute'),
+  'la carta (sin sesión) solo pregunta si está el modo evento y manda su pedido; aceptar, descartar y encender, solo la tablet');
+select prueba.ok(not has_table_privilege('anon', 'public.feria_solicitudes', 'select') and not has_table_privilege('anon', 'public.feria_solicitudes', 'insert')
+                 and not has_table_privilege('authenticated', 'public.feria_solicitudes', 'select'),
+  'nadie entra directo a la tabla de solicitudes (solo por las funciones)');
+rollback;
+\echo TODAS LAS PRUEBAS DEL MODO EVENTO (PEDIDOS DESDE EL QR) PASARON
