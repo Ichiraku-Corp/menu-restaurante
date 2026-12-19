@@ -3,7 +3,7 @@
 // Ejecutar:  PGHOST=localhost PGUSER=postgres PGPASSWORD=… deno test -A supabase/functions/tests/whatsapp_test.ts
 // Sin PGHOST solo corren las pruebas que no usan base de datos.
 import postgres from "npm:postgres@3.4.7";
-import { aplicarPerfil, Bot, type Db, esFactura, extension, facturaDelDueno, flushOutbox, guardarArchivoDueno, handler, hoursText, metaError, openDays, parseWebhook, resumenSalud, SITIO, slotsFor, verifySignature, type Wa } from "../whatsapp/index.ts";
+import { aplicarPerfil, Bot, type Db, esFactura, extension, facturaDelDueno, flushOutbox, guardarArchivoDueno, handler, hoursText, metaError, openDays, parseWebhook, resumenSalud, SITIO, slotsFor, STICKER_SALUDO, verifySignature, type Wa } from "../whatsapp/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -262,6 +262,55 @@ Deno.test("cola: el sticker sale como sticker y sin pie aunque traiga texto (Imo
   const wa: Wa = { send: (_to, p) => { enviados.push(p); return Promise.resolve({ id: "w1" }); }, markRead: () => Promise.resolve() };
   eq(await flushOutbox(db, wa, { firmar: (r) => Promise.resolve("https://x.supabase.co/sign/" + r) }), { sent: 1, failed: 0 }, "sale");
   eq(enviados, [{ type: "sticker", sticker: { link: "https://x.supabase.co/sign/salida/imo.webp" } }], "WhatsApp no acepta pie en un sticker");
+});
+
+Deno.test("saludo del bot: Imo animado sale antes del menú; si falla, el menú sale igual (Edgar, 19/12)", async () => {
+  const imo = { type: "sticker", sticker: { link: SITIO + STICKER_SALUDO } };
+  const db = (log: unknown[]): Db => ({ rpc: (fn, args) => {
+    if (fn === "wa_log_out") log.push([args?.p_type, args?.p_body, args?.p_ok]);
+    return Promise.resolve(fn === "wa_ingest" ? { data: { conversation_id: 1, duplicate: false, bot_paused: false }, error: null }
+      : fn === "wa_state" ? { data: { draft: null, step: "" }, error: null } : { data: null, error: null });
+  } });
+  const hola = (n: string) => ({ from: "584140000000", name: "Sakura Haruno", id: "saludo." + n, type: "text", text: "hola" });
+
+  // Normal: el sticker y después el menú, los dos guardados en la conversación
+  const sent: P[] = [], log: unknown[] = [];
+  const wa: Wa = { send: (_to, p) => { sent.push(p); return Promise.resolve({ id: "w" + sent.length }); }, markRead: () => Promise.resolve() };
+  await new Bot(db(log), wa, { bot_active: true, open_now: true }).handle(hola("1"));
+  eq(sent[0], imo, "primero Imo, con el enlace del sitio");
+  assert(sent.length === 2 && body(sent[1]).startsWith("¡Irasshaimase, Sakura! 🍜") && ids(sent[1]).includes("menu:pedir"), "después el saludo con el menú");
+  eq(log, [["sticker", "[sticker]", true], ["interactive", body(sent[1]), true]], "los dos quedan en la conversación");
+
+  // Meta rechaza el sticker: queda anotado con error y el menú sale igual
+  const sent2: P[] = [], log2: unknown[] = [];
+  const wa2: Wa = { send: (_to, p) => { sent2.push(p); return Promise.resolve(p.type === "sticker" ? { error: "(#131053) Media upload error" } : { id: "w" }); },
+    markRead: () => Promise.resolve() };
+  await new Bot(db(log2), wa2, { bot_active: true, open_now: true }).handle(hola("2"));
+  assert(sent2.length === 2 && ids(sent2[1]).includes("menu:pedir"), "el menú sale aunque Meta rechace el sticker");
+  eq((log2[0] as unknown[])[2], false, "el sticker rechazado queda anotado con error");
+
+  // La red se cae al mandar el sticker: el menú sale igual
+  const sent3: P[] = [];
+  const wa3: Wa = { send: (_to, p) => { if (p.type === "sticker") return Promise.reject(new Error("fetch failed")); sent3.push(p); return Promise.resolve({ id: "w" }); },
+    markRead: () => Promise.resolve() };
+  await new Bot(db([]), wa3, { bot_active: true, open_now: true }).handle(hola("3"));
+  assert(sent3.length === 1 && ids(sent3[0]).includes("menu:pedir"), "el menú sale aunque el sticker no se pueda mandar");
+
+  // Con el bot apagado, o si una persona atiende, no sale nada
+  const sent4: P[] = [];
+  const wa4: Wa = { send: (_to, p) => { sent4.push(p); return Promise.resolve({ id: "w" }); }, markRead: () => Promise.resolve() };
+  await new Bot(db([]), wa4, { bot_active: false, open_now: true }).handle(hola("4"));
+  eq(sent4.length, 0, "bot apagado: sin sticker ni menú");
+});
+
+Deno.test("sticker del saludo: el archivo del sitio es un WebP animado de 512 × 512 y hasta 500 KB (lo que pide WhatsApp)", async () => {
+  const b = await Deno.readFile(new URL("../../../" + STICKER_SALUDO, import.meta.url));
+  const txt = (i: number, n: number) => new TextDecoder().decode(b.slice(i, i + n));
+  eq([txt(0, 4), txt(8, 4), txt(12, 4)], ["RIFF", "WEBP", "VP8X"], "WebP extendido");
+  const ancho = 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), alto = 1 + (b[27] | (b[28] << 8) | (b[29] << 16));
+  eq([ancho, alto], [512, 512], "512 × 512");
+  assert((b[20] & 0x02) !== 0 && (b[20] & 0x10) !== 0, "animado y con transparencia");
+  assert(b.length <= 500 * 1024, `pesa ${b.length} bytes (máximo 500 KB)`);
 });
 
 Deno.test("un fallo interno de la base no se le muestra al cliente; una regla del negocio sí", async () => {

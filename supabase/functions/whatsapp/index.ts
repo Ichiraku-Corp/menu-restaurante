@@ -149,6 +149,7 @@ function payloadText(p: Payload): string {
   if (i) return i.body?.text ?? "";
   if (p.type === "location") return "📍 " + ((p.location as Json).address ?? "");
   if (p.type === "template") return "[plantilla] " + (p.template as Json).name;
+  if (p.type === "sticker") return "[sticker]";
   return "";
 }
 
@@ -252,6 +253,15 @@ export class Bot {
     const r = await this.wa.send(to, p);
     await this.db.rpc("wa_log_out", { p_conv: conv, p_wa_id: r.id ?? "", p_type: String(p.type), p_body: payloadText(p),
       p_payload: p, p_sent_by: "bot", p_ok: !r.error, p_error: r.error ?? "" });
+  }
+
+  /** Imo animado (WebP del sitio) antes del saludo. Si Meta no lo acepta o la red falla, el saludo sale igual. */
+  private async stickerSaludo(conv: number, to: string) {
+    try {
+      await this.say(conv, to, { type: "sticker", sticker: { link: SITIO + STICKER_SALUDO } });
+    } catch (e) {
+      console.error("sticker del saludo", e);
+    }
   }
 
   private menu(greet: string): Payload {
@@ -360,6 +370,8 @@ export class Bot {
     }
     const first = (msg.name || "").split(" ")[0];
     const closed = this.ctx.open_now ? "" : " Ahora estamos cerrados, pero igual tomamos pedidos y reservas para cuando abramos.";
+    // El saludo del bot va con Imo moviéndose (Edgar, 19/12: encuesta «imo-donde» → «Con el saludo»).
+    await this.stickerSaludo(conv, to);
     return this.say(conv, to, this.menu(`¡Irasshaimase${first ? `, ${first}` : ""}! 🍜${closed}`));
   }
 
@@ -569,6 +581,8 @@ export function resumenSalud(j: Json): string {
 
 // ---------------------------------------------------------------- Perfil del WhatsApp (foto e «Info»)
 export const SITIO = "https://ichiraku-corp.github.io/menu-restaurante/";
+// Sticker del saludo: WebP animado de 512 × 512 y hasta 500 KB (lo que pide WhatsApp), servido por el sitio; Meta lo baja del enlace.
+export const STICKER_SALUDO = "assets/whatsapp/imo-saludo.webp";
 const APP_META = "1677345090710756";   // la app «Ichiraku» de Meta (no es secreto; WHATSAPP_APP_ID la cambia)
 export async function aplicarPerfil(db: Db, env: Record<string, string>, f: typeof fetch = fetch): Promise<Json> {
   const { data: p, error } = await db.rpc("wa_perfil", {});
