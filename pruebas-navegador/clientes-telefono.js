@@ -69,7 +69,7 @@ const CLIS = [
     await page.click('#areas [data-area="Clientes"]');
     await page.waitForSelector(".clis-card .cli", { timeout: 6000 }); await page.waitForTimeout(200);
     const filas = await page.$$eval(".clis .cli", (ls) => ls.map((l) => l.innerText.replace(/\s+/g, " ").trim()));
-    ok(filas.length === 7 && /^#3 Dani Para llevar · pidió a las 2:45 pm · Euka 0424 000 0000 WhatsApp Ir a cobrar$/.test(filas[0]),
+    ok(filas.length === 7 && /^#3 Dani Para llevar · pidió a las 2:45 pm · Euka 0424 000 0000 WhatsApp SMS Ir a cobrar$/.test(filas[0]),
       "cada pedido sale como Edgar lo pidió: «#3 · Dani · pidió a las 2:45 pm · 0424 000 0000» (" + filas[0] + ")");
     // (Edgar, 19/12: se confundían la «Orden #» y el número que se le entrega al cliente: en la Feria va en grande solo el N.º)
     ok(/^N\.º 12 Rosa Pérez Feria 4 · pidió a las 2:30 pm · Yiyi 0416 555 0001/.test(filas[1]) && !/#\d/.test(filas[1]),
@@ -157,7 +157,7 @@ const CLIS = [
         if (doc.scrollWidth > doc.clientWidth + 1) malos.push("la página se sale a lo ancho");
         document.querySelectorAll(".cli").forEach((li) => {
           const rl = li.getBoundingClientRect();
-          li.querySelectorAll(".cli-tel, .cli-wa, .cli-add, .cli-q b").forEach((el) => {
+          li.querySelectorAll(".cli-tel, .cli-wa, .cli-sms, .cli-add, .cli-q b").forEach((el) => {
             const re = el.getBoundingClientRect();
             if (re.right > rl.right + 1 || re.left < rl.left - 1) malos.push("se sale «" + el.textContent.trim().slice(0, 20) + "»");
             if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== "ellipsis") malos.push("no cabe el texto «" + el.textContent.trim().slice(0, 20) + "»");
