@@ -222,10 +222,10 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
       ok(/¡Feliz cumpleaños, Rin! Shibu y el equipo te saludan\./.test(await p.textContent("#shibuTxt")), "en su cumpleaños Shibu la felicita");
       await foto(p, "7-cumple-shibu.png");
       await p.click("#shibuOk"); await p.waitForTimeout(300);
-      await p.click('#areas [data-area="Maids"]'); await p.waitForTimeout(400);
-      ok(/Hoy cumplen Hana y Rin|Hoy cumplen Rin y Hana/.test(await p.textContent("#areaBody .cn-cumple-hoy")), "la pestaña Maids dice quién cumple hoy");
-      await foto(p, "8-maids-cumple.png");
       await perfil(p);
+      // (19/12) la pestaña «Maids» ya no existe: quién cumple hoy sale en Mi perfil › Hoy
+      ok(/Hoy cumplen Hana y Rin|Hoy cumplen Rin y Hana/.test(await p.textContent("#perfilBody .cn-cumple-hoy")), "Mi perfil › Hoy dice quién cumple hoy");
+      await foto(p, "8-perfil-cumple.png");
       ok(await p.isVisible("#perfilLado .cn-torta"), "y su carnet lleva la torta");
       await p.click('#perfilLado [data-hub="top"]'); await p.waitForTimeout(500);
       const sak = await p.evaluate(() => { const f = [...document.querySelectorAll("#perfilBody .tp-fila")].find((x) => /SAKURA/.test(x.textContent)); return f ? { ava: !!f.querySelector(".cn-ava.mini.dorado svg"), tit: (f.querySelector(".tp-titulo") || {}).textContent } : null; });
