@@ -356,15 +356,14 @@ await p.waitForFunction(()=>[...document.querySelectorAll(".shibu-aviso.com")].s
 ok([...await p.$$eval(".shibu-aviso.com",l=>l.map(x=>x.textContent))].some(t=>/Luz te retó/.test(t))&&(await M()).vistosCom.indexOf(502)>=0,
   "al cerrar la celebración sale el aviso del duelo y queda visto");
 await p.waitForTimeout(2600);
-// La pestaña «Maids» va junto a Edo; la maid ve su día con Shibu
+// (19/12) La pestaña «Maids» ya no va en la fila de áreas (Edgar: «No debe de estar ahí»): su día con Shibu, sus ventas y la
+// expendedora se abren con la chapita de Shibu
 const tabs=await p.$$eval("#areas [data-area]",l=>l.map(x=>x.dataset.area));
-ok(tabs.indexOf("Maids")===tabs.indexOf("Edo")+1,"la pestaña «Maids» está junto a Edo ("+tabs.join(", ")+")");
-await p.click('#areas [data-area="Maids"]');await p.waitForTimeout(300);
-ok(/Tu día con Shibu/.test(await p.textContent("#areaBody"))&&await p.isVisible("#maidsPerfil")&&await p.isVisible("#maidsVentas")&&await p.isVisible("#maidsTienda")
-  &&!(await p.$("#maidsJugar"))&&!(await p.isVisible('#areas [data-area="Maids"] .cnt')),"en «Maids» la maid ve su día con Shibu y entra a su perfil, sus ventas o la expendedora (los juegos, con las fichas)");
+ok(tabs.indexOf("Maids")<0&&tabs.indexOf("Edo")>=0,"la fila de áreas ya no tiene «Maids» ("+tabs.join(", ")+")");
+await p.click("#btnShibu");await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(400);
+await p.click('#perfilLado [data-hub="ventas"]');await p.waitForTimeout(400);
+ok(await p.evaluate(()=>HUB.tab==="ventas"&&document.querySelector('#perfilLado [data-hub="ventas"]').classList.contains("on")),"la chapita de Shibu abre Mi perfil y de ahí sus ventas");
 await foto("maids-mesera.png");
-await p.click("#maidsVentas");await p.waitForSelector("#perfilDlg[open]");await p.waitForTimeout(400);
-ok(await p.evaluate(()=>HUB.tab==="ventas"&&document.querySelector('#perfilLado [data-hub="ventas"]').classList.contains("on")),"«Mis ventas» de la pestaña «Maids» abre Mi perfil en sus ventas");
 await p.click("#perfilClose");await p.waitForTimeout(200);
 await p.click('#areas [data-area="Tokio"]');
 // 4) Quien no juega (Gestión le apagó las misiones) no ve la pestaña ni la chapita

@@ -791,7 +791,8 @@ function shibuHubCab(titulo, sub) {
 // del día; los potenciadores están en la mochila y la Expendedora (con los premios de comida y en qué van) en el menú
 function shibuHubHoy(e) {
   var m = shibuConSemana(e, e.misiones || []), hechas = m.filter(function (x) { return x.hecha; }).length;
-  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") + shibuRegaloHtml(e) +
+  return shibuHubCab("Hoy", m.length ? "Llevas " + hechas + " de " + m.length + " misiones. Cada una da sus tokens." : "") +
+    (typeof carnetCumpleBanner === "function" ? carnetCumpleBanner() : "") + shibuRegaloHtml(e) +
     (typeof drpHoyHtml === "function" ? drpHoyHtml(e) : "") +
     shibuTarjetas(m) + shibuMapaHtml(e) + shibuRetosHtml(e);
 }
@@ -1154,7 +1155,9 @@ function shibuTopPremio() {
 function shibuTabRedibuja() {
   if (U && cur.area === "Maids" && !$("tablesView").classList.contains("hidden")) shibuTabMaids($("areaBody"));
 }
-function shibuTabVisible() { return !!(U && SHIBU.est && SHIBU.est.juega) && !enLaptopCaja(); }   // en la laptop de caja no va (6/12)
+// La pestaña «Maids» ya no va en la fila de áreas en ningún equipo (Edgar, 19/12: «Elimina este botón de acá. No debe de estar
+// ahí»): el día con Shibu, sus ventas y la expendedora se abren con la chapita de Shibu (Mi perfil); quién cumple años sale en «Hoy».
+function shibuTabVisible() { return false; }
 function shibuTabCount() { return 0; }
 // Cuando llega su estado, la pestaña aparece (si todavía no estaba)
 function shibuBadge() {

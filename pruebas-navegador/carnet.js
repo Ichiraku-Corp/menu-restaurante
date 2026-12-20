@@ -211,7 +211,7 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
       ok(!err.length, "sin errores de la página" + (err.length ? ": " + err.join(" | ") : ""));
       await ctx.close();
     }
-    // ---------------------------------------------------------------- 2) Su cumpleaños y el Top maid
+    // ---------------------------------------------------------------- 2) Su cumpleaños, el Top maid y los Tops
     {
       const antes = "window.__CUMPLE = true;";
       const { ctx, p, err } = await entra(b, 1280, 800, `(function(){ var o=window.__R.pos_carnets; window.__R.pos_carnets=function(a){ var r=o(a); r.yo.cumple_hoy=true; r.yo.cumple_dia=15; r.yo.cumple_mes=12;
@@ -222,18 +222,22 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
       ok(/¡Feliz cumpleaños, Rin! Shibu y el equipo te saludan\./.test(await p.textContent("#shibuTxt")), "en su cumpleaños Shibu la felicita");
       await foto(p, "7-cumple-shibu.png");
       await p.click("#shibuOk"); await p.waitForTimeout(300);
-      await p.click('#areas [data-area="Maids"]'); await p.waitForTimeout(400);
-      ok(/Hoy cumplen Hana y Rin|Hoy cumplen Rin y Hana/.test(await p.textContent("#areaBody .cn-cumple-hoy")), "la pestaña Maids dice quién cumple hoy");
-      await foto(p, "8-maids-cumple.png");
       await perfil(p);
+      // (19/12) la pestaña «Maids» ya no existe: quién cumple hoy sale en Mi perfil › Hoy
+      ok(/Hoy cumplen Hana y Rin|Hoy cumplen Rin y Hana/.test(await p.textContent("#perfilBody .cn-cumple-hoy")), "Mi perfil › Hoy dice quién cumple hoy");
+      await foto(p, "8-perfil-cumple.png");
       ok(await p.isVisible("#perfilLado .cn-torta"), "y su carnet lleva la torta");
       await p.click('#perfilLado [data-hub="top"]'); await p.waitForTimeout(500);
       const sak = await p.evaluate(() => { const f = [...document.querySelectorAll("#perfilBody .tp-fila")].find((x) => /SAKURA/.test(x.textContent)); return f ? { ava: !!f.querySelector(".cn-ava.mini.dorado svg"), tit: (f.querySelector(".tp-titulo") || {}).textContent } : null; });
       ok(sak && sak.ava && sak.tit === "Reina del ramen", "en el Top maid: el avatar y el título de cada una");
       await foto(p, "9-top-maid.png");
       await p.evaluate(() => document.getElementById("perfilDlg").close());
-      ok(!(await p.$('#areas [data-area="Tops"]')), "«Tops» ya no está en la fila de arriba (Edgar, 19/12: el ranking queda en Mi perfil)");
-      ok(!err.length, "sin errores de la página (cumpleaños y Top maid)" + (err.length ? ": " + err.join(" | ") : ""));
+      // (19/12 noche) «Tops» volvió a la fila de arriba (Edgar: «Devuelve el botón de tops para la interfaz»)
+      await p.click('#areas [data-area="Tops"]'); await p.waitForTimeout(600);
+      ok(await p.locator("#areaBody .winner .cn-ava.con-dibujo").count() === 3 && await p.locator('#areaBody .rank li .cn-ava[style*="#2FB2E8"]').count() === 3,
+        "en los Tops: el avatar que eligió cada una (o su inicial con su color)");
+      await foto(p, "10-tops.png");
+      ok(!err.length, "sin errores de la página (cumpleaños, Top maid y Tops)" + (err.length ? ": " + err.join(" | ") : ""));
       await ctx.close();
     }
     // ---------------------------------------------------------------- 3) La Fire acostada y el teléfono
