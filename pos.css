@@ -367,7 +367,7 @@
   /* Barras inferiores (solo teléfono) */
   .bottombar { position:fixed; left:0; right:0; bottom:0; z-index:20; background:color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter:blur(10px);
     border-top:1px solid var(--line); padding:6px max(10px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
-  #bottomNav { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px; }
+  #bottomNav { display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; }
   #bottomNav button { flex-direction:column; gap:2px; min-height:54px; border:0; background:transparent; font-size:12px; font-weight:700; color:var(--muted); position:relative; }
   #bottomNav button.on { color:var(--accent); }
   #bottomNav .ic { width:24px; height:24px; }

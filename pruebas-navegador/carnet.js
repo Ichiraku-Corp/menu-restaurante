@@ -211,7 +211,7 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
       ok(!err.length, "sin errores de la página" + (err.length ? ": " + err.join(" | ") : ""));
       await ctx.close();
     }
-    // ---------------------------------------------------------------- 2) Su cumpleaños y el Top maid
+    // ---------------------------------------------------------------- 2) Su cumpleaños, el Top maid y los Tops
     {
       const antes = "window.__CUMPLE = true;";
       const { ctx, p, err } = await entra(b, 1280, 800, `(function(){ var o=window.__R.pos_carnets; window.__R.pos_carnets=function(a){ var r=o(a); r.yo.cumple_hoy=true; r.yo.cumple_dia=15; r.yo.cumple_mes=12;
@@ -232,8 +232,12 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
       ok(sak && sak.ava && sak.tit === "Reina del ramen", "en el Top maid: el avatar y el título de cada una");
       await foto(p, "9-top-maid.png");
       await p.evaluate(() => document.getElementById("perfilDlg").close());
-      ok(!(await p.$('#areas [data-area="Tops"]')), "«Tops» ya no está en la fila de arriba (Edgar, 19/12: el ranking queda en Mi perfil)");
-      ok(!err.length, "sin errores de la página (cumpleaños y Top maid)" + (err.length ? ": " + err.join(" | ") : ""));
+      // (19/12 noche) «Tops» volvió a la fila de arriba (Edgar: «Devuelve el botón de tops para la interfaz»)
+      await p.click('#areas [data-area="Tops"]'); await p.waitForTimeout(600);
+      ok(await p.locator("#areaBody .winner .cn-ava.con-dibujo").count() === 3 && await p.locator('#areaBody .rank li .cn-ava[style*="#2FB2E8"]').count() === 3,
+        "en los Tops: el avatar que eligió cada una (o su inicial con su color)");
+      await foto(p, "10-tops.png");
+      ok(!err.length, "sin errores de la página (cumpleaños, Top maid y Tops)" + (err.length ? ": " + err.join(" | ") : ""));
       await ctx.close();
     }
     // ---------------------------------------------------------------- 3) La Fire acostada y el teléfono

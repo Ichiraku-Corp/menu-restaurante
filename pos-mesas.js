@@ -252,13 +252,12 @@ function drawTables() {
   // «Clientes» (Edgar, 19/12): los teléfonos van completos, así que solo para quien cobra
   var clientes = !!(U && U.charge);
   if (cur.area === "Clientes" && !clientes) cur.area = AREAS[0];
-  // «Tops» ya no va en esta fila (Edgar, 19/12: «ahora solo sale en perfil»): el ranking queda en Mi perfil → «Top maid»
-  if (cur.area === "Tops") cur.area = AREAS[0];
-  $("areas").innerHTML = AREAS.concat(maids ? ["Maids"] : [], ["Para llevar", "Delivery"], clientes ? ["Clientes"] : [], ["Por cobrar"]).map(function (a) {
+  // «Tops» volvió a esta fila y a la barra del teléfono (Edgar, 19/12 noche: «Devuelve el botón de tops para la interfaz»)
+  $("areas").innerHTML = AREAS.concat(maids ? ["Maids"] : [], ["Para llevar", "Delivery"], clientes ? ["Clientes"] : [], ["Por cobrar", "Tops"]).map(function (a) {
     var n = a === "Maids" ? shibuTabCount() : a === "Para llevar" ? ST.orders.filter(function (o) { return o.kind === "llevar"; }).length + entregarDe("llevar").length
       : a === "Delivery" ? ST.orders.filter(function (o) { return o.kind === "delivery"; }).length + entregarDe("delivery").length
       : a === "Por cobrar" ? ST.orders.length
-      : a === "Clientes" ? 0
+      : a === "Tops" || a === "Clientes" ? 0
       : ST.orders.filter(function (o) { var t = tableById(o.table_id); return t && t.area === a; }).length;
     var sol = a === "Feria" && SOL.lista.length ? ' <span class="solcnt" title="Pedidos desde el QR por aceptar">' + SOL.lista.length + "</span>" : "";
     return '<button type="button" data-area="' + esc(a) + '"' + (cur.area === a ? ' class="on"' : "") + ">" + esc(a) + (n ? ' <span class="cnt">' + n + "</span>" : "") + sol + "</button>";
@@ -280,6 +279,7 @@ function drawTables() {
       list.map(function (o) { return tableCard(o, esc(o.label.replace(/^(Para llevar|Delivery): /, "") || cur.area), 'data-order="' + o.id + '"'); }).join("") + "</div>";
     return;
   }
+  if (cur.area === "Tops") { drawTops(); return; }
   if (cur.area === "Clientes") { drawClientes(); return; }
   if (cur.area === "Maids") { shibuTabMaids($("areaBody")); return; }
   if (cur.area === "Por cobrar") {
