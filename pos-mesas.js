@@ -349,7 +349,18 @@ function esPC() {
   if (/Android|iPhone|iPad|iPod|Silk|Kindle|Mobile/i.test(ua)) return false;
   return !(/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);   // (un iPad se presenta como Mac)
 }
-function waModo() { var m = null; try { m = localStorage.getItem("pos-wa-pc"); } catch (e) {} return m === "app" || m === "web" ? m : WA_PC_DEFECTO; }
+// La caja principal (el equipo «Caja») abre la app de escritorio sin que nadie lo elija (Edgar, 20/12: «permite que la caja
+// principal de PC abra el WhatsApp de escritorio»). Lo que quedó guardado ahí de antes no manda (se borra una sola vez); lo que
+// se elija después con los botones, sí. Las demás PC siguen con WhatsApp Web hasta que elijan.
+function waDefecto() { return typeof devName === "function" && /^caja$/i.test(String(devName() || "").trim()) ? "app" : WA_PC_DEFECTO; }
+function waModo() {
+  var m = null;
+  try {
+    if (waDefecto() === "app" && !localStorage.getItem("pos-wa-pc-v2")) { localStorage.removeItem("pos-wa-pc"); localStorage.setItem("pos-wa-pc-v2", "1"); }
+    m = localStorage.getItem("pos-wa-pc");
+  } catch (e) {}
+  return m === "app" || m === "web" ? m : waDefecto();
+}
 // Frase automática (Edgar, 19/12: «estaría genial una frase automática»): el chat abre con el mensaje ya escrito; la chica
 // solo le da a enviar (o lo cambia antes). El nombre (solo el primero) y el número de orden salen solos.
 var WA_FRASE = "calida";   // "calida" o "corta"

@@ -108,6 +108,21 @@ const CLIS = [
     const guardado = await page.evaluate(() => localStorage.getItem("pos-wa-pc") === "app" && document.querySelector('.wa-pc [data-wapc="app"]').classList.contains("on"));
     ok(app.href.indexOf("whatsapp://send?phone=584240000000&text=%C2%A1Hola") === 0 && !app.target && guardado, "con «App de escritorio», WhatsApp abre la app de la PC directo en ese chat, y la PC lo recuerda");
     await page.click('.wa-pc [data-wapc="web"]');
+    // La caja principal (el equipo «Caja», Edgar 20/12): abre la app de escritorio sin que nadie la elija, aunque antes quedara
+    // guardado WhatsApp Web; si después eligen WhatsApp Web en esa PC, se queda así. Otra PC (Caja 2) sigue con WhatsApp Web.
+    const nombreAntes = await page.evaluate(() => localStorage.getItem("pos-equipo"));
+    await page.evaluate(() => { localStorage.setItem("pos-equipo", "Caja"); localStorage.setItem("pos-wa-pc", "web"); localStorage.removeItem("pos-wa-pc-v2"); cliHtml = ""; pintarClientes(); });
+    const caja = await page.evaluate(() => ({ href: document.querySelector(".cli .cli-wa").getAttribute("href"), on: document.querySelector('.wa-pc [data-wapc="app"]').classList.contains("on") }));
+    ok(caja.href.indexOf("whatsapp://send?phone=584240000000&text=%C2%A1Hola") === 0 && caja.on,
+      "en la caja principal, «WhatsApp» abre la app de escritorio sin tocar nada, aunque antes quedara WhatsApp Web");
+    await page.click('.wa-pc [data-wapc="web"]');
+    await page.evaluate(() => { cliHtml = ""; pintarClientes(); });
+    ok((await page.$eval(".cli .cli-wa", (el) => el.getAttribute("href"))).indexOf("https://web.whatsapp.com/send?phone=584240000000") === 0,
+      "si en la caja principal eligen «WhatsApp Web», se queda así");
+    await page.evaluate(() => { localStorage.setItem("pos-equipo", "Caja 2"); localStorage.removeItem("pos-wa-pc"); localStorage.removeItem("pos-wa-pc-v2"); cliHtml = ""; pintarClientes(); });
+    ok((await page.$eval(".cli .cli-wa", (el) => el.getAttribute("href"))).indexOf("https://web.whatsapp.com/send?phone=584240000000") === 0,
+      "otra PC (Caja 2) sigue con WhatsApp Web hasta que elija");
+    await page.evaluate((n) => { if (n == null) localStorage.removeItem("pos-equipo"); else localStorage.setItem("pos-equipo", n); localStorage.removeItem("pos-wa-pc"); cliHtml = ""; pintarClientes(); }, nombreAntes);
 
     // La lista no se vuelve a dibujar si no cambió (así no se pierde un toque mientras la tablet se actualiza)
     await page.evaluate(() => { document.querySelector(".cli-tel").__marca = 1; drawTables(); drawTables(); });
