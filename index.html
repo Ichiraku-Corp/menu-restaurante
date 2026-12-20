@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DB95D3z1rs0t9Y2uicn00IPos5ff3Zq7RRPq2OCyOVE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-35ZTIT1Hei0KcoGolN3+58tQMk/lFBGKvtiyOOVS7Xc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -489,6 +489,343 @@
   @media (prefers-reduced-motion: reduce) {
     .ev-fiesta img, .ev-fiesta i, #evCarga .ev-retrato, #evListo, .ev-estrellas span, .ev-fiesta .ev-sol, .ev-dialogo::after { animation: none !important; }
   }
+  /* ================================================================ Propuestas 2 de «Enviar a la mesera» (Edgar, 20/12, WhatsApp
+     #552, #553 y #560: «3 de la A y 3 de la C… con mucho más esfuerzo y planificación»). Solo con ?propuesta=a1|a2|a3|c1|c2|c3 en la
+     dirección: sin eso, la carta queda como está publicada. Solo el arte original de Imo (saludo, cara, bandeja y cuerpo entero). */
+  #evSheet [data-solo] { display: none; }
+  [data-prop="a1"] #evSheet [data-solo~="a1"], [data-prop="a2"] #evSheet [data-solo~="a2"], [data-prop="a3"] #evSheet [data-solo~="a3"],
+  [data-prop="c1"] #evSheet [data-solo~="c1"], [data-prop="c2"] #evSheet [data-solo~="c2"], [data-prop="c3"] #evSheet [data-solo~="c3"] { display: block; }
+  @keyframes pa-asomar { from { transform: translateY(100%); } to { transform: none; } }
+  @keyframes pa-globo { 0% { opacity: .3; transform: rotate(-2deg) scale(.8); } 100% { opacity: 1; transform: rotate(-2deg) scale(1); } }
+  @keyframes pa-saltito { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-11px) rotate(-3deg); } }
+  @keyframes pa-agacha { to { transform: translateY(105%); } }
+  @keyframes pa-tiembla { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @keyframes pa-puntos { 0%, 80%, 100% { transform: translateY(0); opacity: .35; } 40% { transform: translateY(-7px); opacity: 1; } }
+  @keyframes pa-mece { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+  @keyframes pa-flota { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes pa-onda { from { transform: translate(-50%, -50%) scale(.3); opacity: .9; } to { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+  /* ---------------------------------------------------------------- Familia A: hoja crema con puntitos rosados (E01 Pop dulce) */
+  [data-prop^="a"] #evSheet { overflow: visible; background-color: #FFFBF4; background-image: radial-gradient(rgba(234,91,166,.14) 1.7px, transparent 1.9px);
+    background-size: 18px 18px; }
+  [data-prop^="a"] #evSheet .foot { background: rgba(255,251,244,.94); border-top-color: #F0E4D8; }
+  [data-prop^="a"] .ev-barra-juego, [data-prop^="a"] .ev-jugador { display: none; }
+  [data-prop^="a"] #evTitle { color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; }
+  [data-prop^="a"] #evResumen { background: var(--imo-t); color: #1B2D6B; border: 2px solid var(--ink); }
+  [data-prop^="a"] #evSheet .ev-campo input { box-shadow: none; border-width: 2px; }
+  [data-prop^="a"] #evEnviar { text-transform: none; letter-spacing: 0; }
+  [data-prop^="a"] #evEnviar::before { content: none; }
+  [data-prop^="a"] #evCarga > :not([data-solo]) { display: none; }
+  [data-prop^="a"] #evListo { margin: 10px 0 6px; padding: 0; background: transparent; border: 0; box-shadow: none; overflow: visible; animation: none; }
+  [data-prop^="a"] #evListo .ev-cinta, [data-prop^="a"] #evListo .ev-estrellas, [data-prop^="a"] #evListo > .ev-fiesta { display: none; }
+  [data-prop^="a"] #evListo h2 { margin-top: 8px; }
+  [data-prop^="a"] #evListo .ev-cod b { display: inline-block; margin-top: 6px; padding: 2px 22px 4px; background: var(--imo); color: #1B2D6B; border: 2.5px solid var(--ink);
+    border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); transform: rotate(-2deg); font-size: 38px; letter-spacing: .14em; }
+  [data-prop^="a"] #evListo #evLineas { border-color: #F0E4D8; background: rgba(255,255,255,.7); }
+  /* Imo celebrando con su bandeja (A1 y A3 la usan): círculo amarillo detrás y destellos de 4 puntas */
+  .pa-fiesta { position: relative; width: 210px; height: 176px; margin: 8px auto 0; }
+  .pa-fiesta .ev-sol { position: absolute; left: 50%; top: 54%; width: 160px; height: 160px; margin: -80px 0 0 -80px; border-radius: 50%;
+    background: radial-gradient(circle, var(--imo-t) 0 56%, rgba(253,237,179,0) 71%); }
+  .pa-fiesta img { position: relative; display: block; height: 176px; width: auto; margin: 0 auto; animation: ev-pop .6s .05s cubic-bezier(.3, 1.4, .5, 1) both; }
+  .pa-fiesta i { position: absolute; font-style: normal; color: var(--gold); -webkit-text-stroke: 1.4px var(--ink); font-size: 22px; line-height: 1; animation: ev-brilla 1.8s infinite both; }
+  .pa-fiesta i:nth-of-type(1) { left: 6px; top: 30px; } .pa-fiesta i:nth-of-type(2) { right: 8px; top: 16px; font-size: 26px; animation-delay: .5s; }
+  .pa-fiesta i:nth-of-type(3) { left: 24px; bottom: 16px; font-size: 16px; animation-delay: .9s; color: var(--pink); }
+  .pa-fiesta i:nth-of-type(4) { right: 20px; bottom: 40px; font-size: 17px; animation-delay: 1.2s; color: var(--sky); }
+  /* Imo asomada por el borde de la hoja y su globo (A1 y A3) */
+  .pa-asoma { position: absolute; z-index: 3; right: 24px; top: 0; transform: translateY(-100%); width: 132px; height: 92px; overflow: hidden; pointer-events: none; }
+  [data-prop="a1"] #evSheet .pa-asoma, [data-prop="a3"] #evSheet .pa-asoma { display: block; }
+  .pa-asoma img { display: block; width: 132px; height: 132px; animation: pa-asomar .7s .1s cubic-bezier(.2, 1.25, .4, 1) both; }
+  .pa-asoma.salta img { animation: pa-saltito .42s ease-out; }
+  .pa-asoma.agacha img { animation: pa-agacha .38s cubic-bezier(.5, 0, .9, .5) forwards; }
+  .pa-globo { position: absolute; z-index: 3; right: 160px; top: -88px; max-width: 182px; margin: 0; padding: 8px 12px 9px; background: #fff; color: #1B2D6B;
+    border: 2.5px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); font-size: 14px; font-weight: 800; line-height: 1.22;
+    transform: rotate(-2deg); transform-origin: 100% 70%; pointer-events: none; }
+  .pa-globo::after { content: ""; position: absolute; right: -9px; top: 20px; width: 13px; height: 13px; background: #fff; border: solid var(--ink); border-width: 2.5px 2.5px 0 0;
+    transform: rotate(45deg); }
+  .pa-globo.cambia { animation: pa-globo .36s cubic-bezier(.3, 1.5, .5, 1); }
+  .pa-globo.fuera { opacity: 0; transition: opacity .25s; }
+  /* Mientras se envía (familia A): una tarjetita con Imo y tres puntos */
+  .pa-espera { padding: 22px 0 10px; text-align: center; }
+  .pa-espera .pa-mini { width: 108px; height: 108px; margin: 0 auto; border-radius: 50%; overflow: hidden; border: 2.5px solid var(--ink); background: var(--imo-t);
+    box-shadow: 3px 4px 0 var(--ink); animation: pa-flota 1s ease-in-out infinite; }
+  .pa-espera .pa-mini img { display: block; width: 100%; height: auto; }
+  .pa-espera b { display: block; margin: 14px 0 0; font-size: 20px; font-weight: 900; color: var(--text); }
+  .pa-espera .pa-pts { display: flex; justify-content: center; gap: 7px; margin: 10px 0 0; }
+  .pa-espera .pa-pts i { width: 11px; height: 11px; border-radius: 50%; background: var(--pink); border: 2px solid var(--ink); animation: pa-puntos 1s infinite; }
+  .pa-espera .pa-pts i:nth-child(2) { background: var(--imo); animation-delay: .15s; } .pa-espera .pa-pts i:nth-child(3) { background: var(--sky); animation-delay: .3s; }
+  /* ---- A1 · Imo conversa contigo: su globo de la confirmación va al lado de ella */
+  .pa1-dice { position: relative; max-width: 300px; margin: 4px auto 0; padding: 9px 14px 10px; background: #fff; color: #1B2D6B; border: 2.5px solid var(--ink);
+    border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); font-size: 15px; font-weight: 800; line-height: 1.25; }
+  .pa1-dice::before { content: ""; position: absolute; left: 50%; top: -9px; width: 14px; height: 14px; margin-left: -7px; background: #fff; border: solid var(--ink);
+    border-width: 2.5px 0 0 2.5px; transform: rotate(45deg); }
+  .pa1-dice.cambia { animation: ev-pop .4s cubic-bezier(.3, 1.4, .5, 1); }
+  /* ---- A2 · La ventanilla de Ichiraku: cortina (noren), farol, mostrador de madera y la campanita */
+  .pa2-escena { position: relative; height: 214px; margin: 0 -18px; overflow: hidden; border-bottom: 2.5px solid var(--ink); background: linear-gradient(#FFE8C4, #FFF7E8 70%); }
+  .pa2-escena::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(168,101,53,.08) 0 2px, transparent 2px 34px); }
+  .pa2-noren { position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: 54px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 0 10px;
+    border-top: 7px solid #6B3E1E; }
+  .pa2-noren i { display: block; background: var(--pink); border: 2.5px solid var(--ink); border-top: 0; border-radius: 0 0 10px 10px; box-shadow: inset 0 -7px 0 rgba(200,50,127,.6);
+    transform-origin: 50% 0; animation: pa-noren 3.6s ease-in-out infinite; display: grid; place-items: center; padding-bottom: 6px;
+    font: 900 26px/1 "Noto Sans JP", sans-serif; font-style: normal; color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+  .pa2-noren i:nth-child(2) { animation-delay: .3s; } .pa2-noren i:nth-child(3) { animation-delay: .6s; } .pa2-noren i:nth-child(4) { animation-delay: .9s; }
+  @keyframes pa-noren { 0%, 100% { transform: skewX(0); } 50% { transform: skewX(-3deg); } }
+  .pa2-kana { position: absolute; z-index: 3; left: 0; right: 0; top: 14px; margin: 0; text-align: center; font: 900 34px/1 "Noto Sans JP", sans-serif; letter-spacing: .5em;
+    padding-left: .5em; color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; pointer-events: none; }
+  .pa2-farol { position: absolute; z-index: 3; left: 16px; top: 66px; width: 50px; height: 70px; transform-origin: 50% -10px; animation: pa-mece 3s ease-in-out infinite; }
+  .pa2-farol::before { content: ""; position: absolute; left: 22px; top: -12px; width: 3px; height: 13px; background: #6B3E1E; }
+  .pa2-farol b { position: absolute; inset: 7px 0; border-radius: 22px / 18px; border: 2.5px solid var(--ink);
+    background: repeating-linear-gradient(#EA5BA6 0 7px, #D9488F 7px 9px); box-shadow: inset 0 0 14px rgba(255,201,40,.75); }
+  .pa2-farol b::after { content: "✦"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--gold); -webkit-text-stroke: 1.4px var(--ink); font-size: 24px; }
+  .pa2-farol::after { content: ""; position: absolute; left: 9px; right: 9px; top: 0; bottom: 0; border-top: 9px solid #1B2D6B; border-bottom: 9px solid #1B2D6B; border-radius: 4px; }
+  .pa2-imo { position: absolute; z-index: 3; right: 26px; bottom: 30px; height: 152px; width: auto; filter: drop-shadow(0 -2px 0 rgba(27,45,107,.25)); }
+  .pa2-mostrador { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 46px; border-top: 2.5px solid var(--ink);
+    background: linear-gradient(#D89A5B 0 6px, #C27C3F 6px), repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 3px, transparent 3px 22px); }
+  .pa2-comanda { position: absolute; z-index: 3; left: 74px; bottom: 24px; width: 118px; padding: 6px 8px 7px; background: #fff; color: #1B2D6B; border: 2px solid var(--ink);
+    border-radius: 6px; box-shadow: 2px 3px 0 var(--ink); font-size: 11px; font-weight: 700; line-height: 1.25; transform: rotate(-5deg); }
+  .pa2-comanda b { display: block; font-size: 10px; font-weight: 900; letter-spacing: .14em; color: var(--pink-deep); }
+  .pa2-comanda span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pa2-comanda em { display: block; margin-top: 3px; padding-top: 3px; border-top: 1.5px dashed #E8DCCF; font-style: normal; font-weight: 900; }
+  .pa2-campana { position: absolute; z-index: 3; left: 206px; bottom: 34px; width: 40px; height: 26px; }
+  .pa2-campana b { position: absolute; left: 4px; right: 4px; bottom: 6px; height: 20px; border-radius: 20px 20px 3px 3px; background: radial-gradient(circle at 35% 30%, #FFF3B0, var(--gold) 55%, #D9A400);
+    border: 2.5px solid var(--ink); }
+  .pa2-campana b::before { content: ""; position: absolute; left: 50%; top: -8px; width: 7px; height: 6px; margin-left: -3.5px; border-radius: 3px 3px 0 0; background: var(--ink); }
+  .pa2-campana::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; border-radius: 3px; background: #1B2D6B; }
+  .pa2-campana.suena b { animation: pa-campana .5s ease-in-out 2; }
+  @keyframes pa-campana { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+  .pa2-onda { position: absolute; z-index: 4; left: 0; top: 0; width: 70px; height: 70px; border: 3px solid var(--gold); border-radius: 50%; pointer-events: none;
+    animation: pa-onda .9s ease-out forwards; }
+  .pa2-ding { position: absolute; z-index: 5; left: 196px; bottom: 74px; margin: 0; padding: 3px 10px 4px; background: #fff; color: #1B2D6B; border: 2px solid var(--ink);
+    border-radius: 12px; font-size: 16px; font-weight: 900; transform: rotate(-8deg); box-shadow: 2px 2px 0 var(--ink); animation: ev-pop .4s cubic-bezier(.3, 1.4, .5, 1) both; }
+  .pa2-cortina { position: absolute; z-index: 6; top: 0; bottom: 0; width: 51%; background: var(--pink); border: 2.5px solid var(--ink);
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.12) 0 12px, transparent 12px 24px); transition: transform .5s cubic-bezier(.6, 0, .3, 1); }
+  .pa2-cortina.izq { left: 0; transform: translateX(-102%); } .pa2-cortina.der { right: 0; transform: translateX(102%); }
+  .pa2-escena.cerrada .pa2-cortina { transform: none; }
+  .pa2-cartel { position: absolute; z-index: 7; left: 0; right: 0; top: 50%; margin: -16px 0 0; text-align: center; font-size: 21px; font-weight: 900; color: #fff;
+    -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; opacity: 0; transition: opacity .2s .35s; }
+  .pa2-escena.cerrada .pa2-cartel { opacity: 1; }
+  .pa2-petalo { position: absolute; z-index: 5; top: -14px; width: 12px; height: 9px; border-radius: 12px 0; background: #FBD6E5; border: 1.5px solid #EA5BA6; pointer-events: none; }
+  .pa2-escena.fiesta .pa2-imo { animation: ev-pop .6s cubic-bezier(.3, 1.4, .5, 1) both; }
+  /* La ficha de madera con el código (como las de los locales de ramen) */
+  .pa2-ficha { position: relative; width: 196px; margin: 22px auto 0; padding: 12px 10px 14px; text-align: center; border: 2.5px solid var(--ink); border-radius: 14px;
+    background: linear-gradient(90deg, rgba(0,0,0,.05) 1px, transparent 1px) 0 0 / 9px 100%, linear-gradient(#E3B07A, #CF9257); box-shadow: 4px 5px 0 var(--ink);
+    transform-origin: 50% -22px; animation: pa-mece 2.6s ease-in-out infinite; }
+  .pa2-ficha::before { content: ""; position: absolute; left: 50%; top: -24px; width: 2px; height: 24px; margin-left: -1px; background: var(--ink); }
+  .pa2-ficha::after { content: ""; position: absolute; left: 50%; top: 6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #FFF7E8; border: 2px solid var(--ink); }
+  .pa2-ficha small { display: block; margin-top: 8px; font-size: 11px; font-weight: 800; letter-spacing: .16em; color: #5A3214; text-transform: uppercase; }
+  .pa2-ficha b { display: block; font-size: 42px; font-weight: 900; letter-spacing: .14em; color: #3B1F0A; text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+  [data-prop="a2"] #evListo .ev-cod { display: none; }
+  /* ---- A3 · Foto recuerdo con Imo (E03): la foto sin revelar en el formulario y la polaroid al enviar */
+  .pa3-previa { display: flex; gap: 12px; align-items: center; margin: 12px 0 0; padding: 10px 12px; background: #fff; border: 2px dashed #E8C9D8; border-radius: 16px; }
+  [data-prop="a3"] #evSheet .pa3-previa { display: flex; }
+  .pa3-mini { flex: none; width: 66px; padding: 5px 5px 14px; background: #fff; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 3px 0 var(--ink); transform: rotate(-5deg); }
+  .pa3-mini i { display: block; height: 56px; background: #3A3550; background-image: radial-gradient(rgba(255,255,255,.12) 1px, transparent 1.5px); background-size: 6px 6px; }
+  .pa3-previa p { margin: 0; color: var(--text); font-size: 14px; font-weight: 700; line-height: 1.3; }
+  .pa3-previa p b { display: block; font-size: 16px; font-weight: 900; color: var(--pink-deep); }
+  .pa3-flash { position: absolute; z-index: 9; inset: 0; background: #fff; opacity: 0; pointer-events: none; border-radius: inherit; }
+  .pa3-flash.ya { animation: pa-flash .6s ease-out; }
+  @keyframes pa-flash { 0% { opacity: 0; } 12% { opacity: .95; } 100% { opacity: 0; } }
+  .pa3-foto { position: relative; width: 286px; margin: 18px auto 0; padding: 12px 12px 0; background: #fff; border: 2.5px solid var(--ink); border-radius: 6px;
+    box-shadow: 5px 6px 0 var(--ink); transform: rotate(-3deg); }
+  .pa3-foto.sale { animation: pa-imprime .8s cubic-bezier(.2, 1.2, .4, 1) both; }
+  @keyframes pa-imprime { from { transform: translateY(-46px) rotate(-1deg); opacity: 0; } to { transform: rotate(-3deg); opacity: 1; } }
+  .pa3-img { position: relative; height: 250px; overflow: hidden; border: 2px solid var(--ink); background: #FBD6E5;
+    background-image: radial-gradient(rgba(234,91,166,.35) 2.2px, transparent 2.6px); background-size: 11px 11px; }
+  .pa3-img .pa3-sol { position: absolute; left: 50%; top: 56%; width: 210px; height: 210px; margin: -105px 0 0 -105px; border-radius: 50%; background: #FFF3C4; border: 2.5px solid #fff; }
+  .pa3-img img { position: absolute; left: 50%; bottom: -6px; height: 236px; width: auto; transform: translateX(-50%); }
+  .pa3-img .pa3-sticker { position: absolute; margin: 0; font-weight: 900; color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+  .pa3-img .s1 { left: 10px; top: 10px; font-size: 30px; color: var(--pink); } .pa3-img .s2 { right: 12px; top: 14px; font-size: 26px; color: var(--gold); }
+  .pa3-img .s3 { left: 14px; bottom: 16px; padding: 3px 9px 4px; font-size: 12px; letter-spacing: .1em; -webkit-text-stroke: 0; color: #fff; background: var(--ink);
+    border-radius: 999px; transform: rotate(-6deg); }
+  .pa3-img .s4 { right: 10px; bottom: 30px; font: 900 22px/1 "Noto Sans JP", sans-serif; writing-mode: vertical-rl; color: #fff; }
+  .pa3-revela { transition: filter 2.2s ease-out .25s; filter: brightness(.16) saturate(0) contrast(.85); }
+  .pa3-foto.lista .pa3-revela { filter: none; }
+  .pa3-pie { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 4px 14px; color: #1B2D6B; }
+  .pa3-pie b { font-size: 28px; font-weight: 900; font-style: italic; line-height: 1; transform: rotate(-2deg); }
+  .pa3-pie span { font-size: 12px; font-weight: 800; letter-spacing: .06em; color: #56628C; text-align: right; line-height: 1.3; }
+  .pa3-cinta { position: absolute; z-index: 2; top: -11px; width: 76px; height: 22px; background: rgba(245,190,20,.72); border: 1.5px solid rgba(27,45,107,.25); }
+  .pa3-cinta.c1 { left: -14px; transform: rotate(-24deg); } .pa3-cinta.c2 { right: -14px; transform: rotate(22deg); background: rgba(47,178,232,.55); }
+  .pa-guardar { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 300px; margin: 16px auto 0; padding: 11px 14px; font: inherit; font-weight: 800;
+    font-size: 16px; color: var(--ink); background: #fff; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 3px 4px 0 var(--ink); cursor: pointer; }
+  [data-prop="a3"] #evSheet .pa-guardar, [data-prop="c3"] #evSheet .pa-guardar { display: flex; }
+  .pa-guardar:active { transform: translate(2px, 2px); box-shadow: 1px 2px 0 var(--ink); }
+  [data-prop="a3"] #evListo .ev-cod { margin-top: 14px; }
+  /* ---------------------------------------------------------------- Familia C (sobre la ventana de juego publicada) */
+  [data-prop="c1"] #evListo > :not([data-solo]):not(.ev-txt):not(#evLineas), [data-prop="c3"] #evListo > :not([data-solo]):not(.ev-txt):not(#evLineas),
+  [data-prop="c2"] #evListo > :not([data-solo]):not(.ev-txt):not(#evLineas) { display: none; }
+  [data-prop="c1"] #evListo, [data-prop="c2"] #evListo, [data-prop="c3"] #evListo { animation: none; }
+  [data-prop="c1"] #evListo { margin: 0 0 6px; padding: 0 0 6px; background: transparent; border: 0; box-shadow: none; overflow: visible; }
+  /* ---- C1 · Misión: tu pedido (la misión con sus objetivos y, al enviar, el diario de la misión con el estado en vivo) */
+  [data-prop="c1"] #evTitle { display: none; }
+  [data-prop="c1"] .ev-jugador { margin-top: 14px; }
+  .pc1-mision { margin: 12px 0 0; background: #fff; color: #1B2D6B; border: 2.5px solid var(--ink); border-radius: 18px; box-shadow: 4px 5px 0 var(--ink); overflow: hidden; }
+  .pc1-cab { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px 8px; background: var(--pink); border-bottom: 2.5px solid var(--ink); }
+  .pc1-cab b { font-size: 14px; font-weight: 900; letter-spacing: .14em; color: #fff; -webkit-text-stroke: 3.5px var(--ink); paint-order: stroke fill; }
+  .pc1-cab span { font: 900 13px/1 "Noto Sans JP", sans-serif; color: #fff; letter-spacing: .1em; }
+  .pc1-cuerpo { padding: 10px 12px 12px; }
+  .pc1-cuerpo h3 { margin: 0; font-size: 18px; font-weight: 900; line-height: 1.15; }
+  .pc1-obj { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14.5px; font-weight: 700; }
+  .pc1-obj li { display: flex; align-items: center; gap: 8px; padding: 3px 0; transition: color .2s; }
+  .pc1-obj li i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 2.5px solid var(--ink); border-radius: 6px; background: #fff; font-style: normal;
+    font-size: 14px; font-weight: 900; color: #fff; transition: background .2s; }
+  .pc1-obj li.ok { color: #56628C; } .pc1-obj li.ok span { text-decoration: line-through; text-decoration-thickness: 2px; }
+  .pc1-obj li.ok i { background: var(--sky); } .pc1-obj li.ok i::before { content: "✓"; }
+  .pc1-obj li.ok.nuevo i { animation: ev-pop .35s cubic-bezier(.3, 1.6, .5, 1); }
+  .pc1-premio { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 9px 0 0; padding: 7px 9px; border-radius: 12px; background: #FFF6D6; border: 2px dashed #E9C04A;
+    font-size: 13px; font-weight: 800; }
+  .pc1-premio img { width: 30px; height: 30px; image-rendering: pixelated; }
+  /* El diario de la misión después de enviar */
+  .pc1-diario { margin: 14px 0 6px; background: #fff; color: #1B2D6B; border: 2.5px solid var(--ink); border-radius: 22px; box-shadow: 5px 6px 0 var(--ink); overflow: hidden;
+    animation: ev-pop .55s cubic-bezier(.3, 1.4, .5, 1) both; text-align: left; }
+  .pc1-sello { position: relative; margin: 0; padding: 10px 12px 11px; text-align: center; background: var(--sky); border-bottom: 2.5px solid var(--ink); font-size: 20px; font-weight: 900;
+    letter-spacing: .06em; color: #fff; -webkit-text-stroke: 4.5px var(--ink); paint-order: stroke fill; text-transform: uppercase; }
+  .pc1-sello.cumplida { background: var(--gold); }
+  .pc1-sello.cumplida::after { content: "★ ★ ★"; display: block; font-size: 18px; letter-spacing: .2em; color: #fff; animation: ev-pop .45s .1s both; }
+  .pc1-imo { display: flex; gap: 10px; align-items: center; padding: 12px 12px 4px; }
+  .pc1-imo .ev-retrato { width: 62px; height: 62px; border-radius: 14px; }
+  .pc1-imo p { flex: 1; margin: 0; padding: 8px 10px 9px; background: #EEF8FD; border: 2px solid var(--ink); border-radius: 12px; font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+  .pc1-imo p.cambia { animation: ev-pop .4s cubic-bezier(.3, 1.4, .5, 1); }
+  .pc1-pasos { list-style: none; margin: 8px 0 0; padding: 0 14px; }
+  .pc1-pasos li { position: relative; display: flex; gap: 11px; padding: 0 0 14px; }
+  .pc1-pasos li:not(:last-child)::before { content: ""; position: absolute; left: 14px; top: 30px; bottom: 2px; width: 3px; background: #D7E2F2; }
+  .pc1-pasos li.ok:not(:last-child)::before { background: var(--sky); }
+  .pc1-pasos li > i { position: relative; flex: none; display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; border: 2.5px solid var(--ink); background: #fff;
+    font-style: normal; font-weight: 900; font-size: 15px; color: #1B2D6B; }
+  .pc1-pasos li.ok > i { background: var(--sky); color: #fff; } .pc1-pasos li.ok > i::before { content: "✓"; }
+  .pc1-pasos li.ok > i b { display: none; }
+  .pc1-pasos li.espera > i { border-color: var(--ink); border-top-color: var(--pink); animation: ev-gira .9s linear infinite; }
+  .pc1-pasos li.espera > i b { animation: ev-gira .9s linear infinite reverse; }
+  .pc1-pasos li.ok.nuevo > i { animation: ev-pop .4s cubic-bezier(.3, 1.6, .5, 1); }
+  .pc1-pasos li div { min-width: 0; padding-top: 3px; }
+  .pc1-pasos li strong { display: block; font-size: 15.5px; font-weight: 900; line-height: 1.2; }
+  .pc1-pasos li small { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: #56628C; }
+  .pc1-pasos li:not(.ok):not(.espera) { opacity: .55; }
+  .pc1-num { display: none; margin: 6px 0 0; padding: 3px 12px 4px; border-radius: 12px; background: #1B2D6B; color: var(--gold); font-size: 24px; font-weight: 900; letter-spacing: .06em;
+    box-shadow: 2px 3px 0 var(--sky); }
+  .pc1-pasos li.ok .pc1-num { display: inline-block; animation: ev-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+  .pc1-xp { display: flex; align-items: center; gap: 8px; margin: 0 14px; padding: 0 0 4px; font-size: 12px; font-weight: 900; letter-spacing: .1em; color: #56628C; }
+  .pc1-xp span { flex: 1; height: 14px; border: 2.5px solid var(--ink); border-radius: 999px; background: #E2E7F4; overflow: hidden; }
+  .pc1-xp span i { display: block; height: 100%; width: 0; background: repeating-linear-gradient(-45deg, var(--pink) 0 8px, #F07DB9 8px 16px); transition: width .7s cubic-bezier(.3, 1.2, .5, 1); }
+  .pc1-cod { margin: 10px 14px 14px; padding: 8px 10px; border-radius: 12px; background: #EEF8FD; border: 2px dashed #9CD5EF; font-size: 13px; font-weight: 700; color: #56628C; text-align: center; }
+  .pc1-cod b { color: #1B2D6B; font-weight: 900; letter-spacing: .14em; font-size: 16px; }
+  /* ---- C2 · Arcade Ichiraku (pixel, como el juego de las maids) */
+  [data-prop="c2"] #evSheet { background-color: #0B1440; color: #EAF2FF;
+    background-image: repeating-linear-gradient(rgba(255,255,255,.04) 0 2px, transparent 2px 4px), radial-gradient(ellipse at 50% 0, rgba(47,178,232,.28), transparent 60%); background-size: auto; }
+  [data-prop="c2"] #evSheet .foot { background: #0B1440; border-top: 2px solid rgba(47,178,232,.4); }
+  [data-prop="c2"] .ev-barra-juego { background: #050A24; color: var(--gold); border-bottom: 2px solid var(--sky); }
+  [data-prop="c2"] .ev-barra-juego span { animation: pres-press 1.2s infinite; }
+  [data-prop="c2"] #evTitle, [data-prop="c2"] .ev-jugador { display: none; }
+  [data-prop="c2"] #evResumen { background: transparent; color: var(--sky); border: 2px solid var(--sky); border-radius: 0; box-shadow: 3px 3px 0 #050A24; }
+  [data-prop="c2"] #evSheet .ev-campo { color: #EAF2FF; letter-spacing: .06em; text-transform: uppercase; font-size: 14px; }
+  [data-prop="c2"] #evSheet .ev-campo span { color: #9FB0E0; }
+  [data-prop="c2"] #evSheet .ev-campo input { background: #050A24; color: #fff; border: 3px solid var(--sky); border-radius: 0; box-shadow: 4px 4px 0 var(--pink); }
+  [data-prop="c2"] #evSheet .fine { color: #9FB0E0; }
+  [data-prop="c2"] #evEnviar { border-radius: 0; box-shadow: 4px 4px 0 var(--sky); }
+  [data-prop="c2"] #evVolver { color: #9FB0E0; }
+  [data-prop="c2"] #evSheet .close { border-radius: 0; }
+  [data-prop="c2"] .ev-carga-tit { color: #fff; letter-spacing: .12em; text-transform: uppercase; }
+  [data-prop="c2"] .ev-barra { border-radius: 0; background: #050A24; border-color: var(--sky); box-shadow: 4px 4px 0 var(--pink); }
+  [data-prop="c2"] .ev-barra i { border-radius: 0; background: #1B2D6B; } [data-prop="c2"] .ev-pct { color: var(--gold); }
+  [data-prop="c2"] #evCarga .ev-retrato { border-radius: 0; }
+  .pc2-escena { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: end; margin: 14px 0 0; }
+  [data-prop="c2"] #evSheet .pc2-escena { display: grid; }
+  .pc2-imo { position: relative; height: 200px; }
+  .pc2-imo img { position: absolute; left: 50%; bottom: 10px; height: 190px; width: auto; transform: translateX(-50%); filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff); }
+  .pc2-imo::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 0; height: 14px; background: repeating-linear-gradient(90deg, var(--pink) 0 14px, #C8327F 14px 28px);
+    border: 3px solid #050A24; }
+  .pc2-dialogo { margin: 0 0 14px; padding: 10px 11px; background: #050A24; border: 3px solid #fff; box-shadow: 4px 4px 0 var(--pink); font-size: 13.5px; font-weight: 800; line-height: 1.35;
+    letter-spacing: .03em; text-transform: uppercase; color: #fff; }
+  .pc2-dialogo b { display: block; margin-top: 8px; font-size: 20px; color: var(--gold); letter-spacing: .08em; }
+  .pc2-dialogo b u { text-decoration: none; display: inline-block; width: 11px; height: 3px; margin-left: 3px; background: var(--gold); animation: pres-press .8s infinite; vertical-align: -1px; }
+  .pc2-tit { margin: 16px 0 0; font-size: 12px; font-weight: 900; letter-spacing: .16em; color: var(--sky); text-transform: uppercase; }
+  .pc2-inv { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+  [data-prop="c2"] #evSheet .pc2-inv { display: flex; }
+  .pc2-slot { position: relative; width: 58px; height: 58px; display: grid; place-items: center; background: #13205A; border: 3px solid #4C63B6; box-shadow: inset 0 0 0 2px #0B1440; }
+  .pc2-slot img { width: 46px; height: 46px; image-rendering: pixelated; }
+  .pc2-slot span { font-size: 22px; font-weight: 900; color: #9FB0E0; }
+  .pc2-slot em { position: absolute; right: -6px; bottom: -6px; padding: 0 4px; background: var(--gold); color: #1B2D6B; border: 2px solid #050A24; font: 900 12px/16px Poppins, sans-serif; font-style: normal; }
+  .pc2-clear { text-align: center; padding: 6px 0 0; }
+  .pc2-clear h3 { margin: 0; font-size: 40px; font-weight: 900; font-style: italic; line-height: 1; letter-spacing: .02em; color: var(--gold); text-shadow: 4px 4px 0 var(--pink), 7px 7px 0 #050A24;
+    animation: ev-pop .6s cubic-bezier(.3, 1.5, .5, 1) both; }
+  .pc2-pts, .pc2-codigo small, .pc2-tabla caption { text-transform: uppercase; }
+  .pc2-pts { margin: 14px 0 0; font-size: 13px; font-weight: 900; letter-spacing: .16em; color: var(--sky); }
+  .pc2-pts b { display: block; font-size: 38px; letter-spacing: .08em; color: #fff; font-variant-numeric: tabular-nums; }
+  .pc2-codigo { display: inline-block; margin: 14px 0 0; padding: 8px 16px 10px; background: #050A24; border: 3px solid var(--gold); box-shadow: 5px 5px 0 var(--pink); }
+  .pc2-codigo small { display: block; font-size: 11px; font-weight: 900; letter-spacing: .2em; color: var(--gold); }
+  .pc2-codigo b { display: block; font-size: 36px; font-weight: 900; letter-spacing: .24em; color: #fff; }
+  .pc2-tabla { width: 100%; max-width: 320px; margin: 16px auto 0; border-collapse: collapse; font-size: 15px; font-weight: 900; letter-spacing: .08em; text-align: left; }
+  .pc2-tabla caption { padding: 0 0 6px; font-size: 12px; letter-spacing: .2em; color: var(--sky); }
+  .pc2-tabla td { padding: 4px 6px; color: #9FB0E0; } .pc2-tabla td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .pc2-tabla tr.yo td { color: var(--gold); background: rgba(255,201,40,.12); } .pc2-tabla tr.yo td:first-child::after { content: " ▶"; }
+  [data-prop="c2"] #evListo { margin: 10px 0 6px; padding: 0 0 6px; background: transparent; border: 0; box-shadow: none; color: #EAF2FF; overflow: visible; }
+  [data-prop="c2"] #evListo .ev-txt { color: #EAF2FF; text-transform: uppercase; font-size: 14px; font-weight: 800; letter-spacing: .04em; }
+  [data-prop="c2"] #evListo #evLineas { display: none; }
+  .pc2-pixel { position: absolute; z-index: 8; top: 0; width: 9px; height: 9px; pointer-events: none; }
+  /* ---- C3 · Sobre sorpresa: la carta de jugador (dorso en el formulario; al enviar se abre el sobre y la carta se da vuelta) */
+  .pc3-vista { display: flex; gap: 14px; align-items: center; margin: 12px 0 0; }
+  [data-prop="c3"] #evSheet .pc3-vista { display: flex; }
+  .pc3-dorso { position: relative; flex: none; width: 118px; height: 166px; border-radius: 12px; border: 2.5px solid var(--ink); box-shadow: 4px 5px 0 var(--ink); overflow: hidden;
+    background: #1B2D6B; background-image: radial-gradient(circle at 50% 42%, rgba(255,201,40,.35), transparent 45%), repeating-linear-gradient(45deg, rgba(255,255,255,.07) 0 6px, transparent 6px 12px);
+    transform: rotate(-4deg); }
+  .pc3-dorso::before { content: "✦"; position: absolute; left: 0; right: 0; top: 40px; text-align: center; font-size: 46px; color: var(--gold); -webkit-text-stroke: 2px var(--ink); }
+  .pc3-dorso .pc3-kana { position: absolute; left: 6px; top: 8px; margin: 0; font: 900 12px/1.05 "Noto Sans JP", sans-serif; writing-mode: vertical-rl; color: rgba(255,255,255,.75); }
+  .pc3-dorso b { position: absolute; left: 7px; right: 7px; bottom: 9px; padding: 3px 4px; background: #fff; color: #1B2D6B; border: 2px solid var(--ink); border-radius: 7px; text-align: center;
+    font-size: 13px; font-weight: 900; letter-spacing: .08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc3-vista p { margin: 0; font-size: 14.5px; font-weight: 700; line-height: 1.35; color: var(--text); }
+  .pc3-vista p b { display: block; font-size: 17px; font-weight: 900; color: var(--pink-deep); }
+  .pc3-vista p span { display: block; margin-top: 6px; color: var(--gold); -webkit-text-stroke: 1.2px var(--ink); font-size: 20px; letter-spacing: .1em; }
+  .pc3-mesa { position: relative; height: 384px; margin: 6px -18px 0; perspective: 900px; overflow: hidden; }
+  .pc3-rayos { position: absolute; left: 50%; top: 46%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; opacity: 0;
+    background: repeating-conic-gradient(rgba(255,201,40,.55) 0 8deg, transparent 8deg 18deg); transition: opacity .4s; animation: ev-gira 12s linear infinite; pointer-events: none; }
+  .pc3-mesa.abierta .pc3-rayos { opacity: 1; }
+  .pc3-sobre { display: block; padding: 0; font: inherit; color: inherit; position: absolute; left: 50%; top: 22px; width: 196px; height: 270px; margin-left: -98px; border-radius: 16px; border: 3px solid var(--ink); box-shadow: 6px 7px 0 var(--ink);
+    background: linear-gradient(135deg, #EA5BA6, #FFC928 48%, #2FB2E8); overflow: hidden; cursor: pointer; transition: transform .45s cubic-bezier(.6, 0, .4, 1), opacity .45s; }
+  .pc3-sobre::before { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.65) 45%, transparent 60%); background-size: 250% 100%;
+    animation: pc3-brillo 2.2s linear infinite; }
+  .pc3-sobre.tiembla { animation: pc3-tiembla .5s ease-in-out infinite; }
+  @keyframes pc3-tiembla { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+  @keyframes pc3-brillo { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+  .pc3-sobre .pc3-tira { position: absolute; left: 0; right: 0; top: 0; height: 34px; background: repeating-linear-gradient(90deg, #1B2D6B 0 10px, #27408F 10px 20px); border-bottom: 3px dashed #fff;
+    transition: transform .5s cubic-bezier(.3, 0, .7, 1), opacity .5s; }
+  .pc3-sobre p { position: absolute; left: 0; right: 0; margin: 0; text-align: center; color: #fff; font-weight: 900; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+  .pc3-sobre .t1 { top: 70px; font-size: 44px; } .pc3-sobre .t2 { top: 132px; font-size: 22px; letter-spacing: .08em; line-height: 1.1; } .pc3-sobre .t3 { bottom: 16px; font: 900 16px/1 "Noto Sans JP", sans-serif; letter-spacing: .3em; }
+  .pc3-toca { position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; text-align: center; font-size: 15px; font-weight: 900; letter-spacing: .14em; color: var(--ink); animation: pres-press 1s infinite; }
+  .pc3-mesa.abierta .pc3-toca { display: none; }
+  .pc3-mesa.abierta .pc3-tira { transform: translate(60px, -90px) rotate(28deg); opacity: 0; }
+  .pc3-mesa.abierta .pc3-sobre { transform: translateY(150px) scale(.9); opacity: 0; pointer-events: none; }
+  .pc3-carta { position: absolute; left: 50%; top: 8px; width: 224px; height: 330px; margin-left: -112px; transform-style: preserve-3d; transform: translateY(80px) rotateY(180deg) scale(.6);
+    opacity: 0; transition: transform .9s cubic-bezier(.25, 1.2, .4, 1) .25s, opacity .2s .25s; }
+  .pc3-mesa.abierta .pc3-carta { transform: none; opacity: 1; }
+  .pc3-cara, .pc3-atras { position: absolute; inset: 0; border-radius: 16px; border: 3px solid var(--ink); box-shadow: 6px 7px 0 var(--ink); -webkit-backface-visibility: hidden; backface-visibility: hidden; overflow: hidden; }
+  .pc3-atras { transform: rotateY(180deg); background: #1B2D6B repeating-linear-gradient(45deg, rgba(255,255,255,.07) 0 6px, transparent 6px 12px); }
+  .pc3-atras::before { content: "✦"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 70px; color: var(--gold); -webkit-text-stroke: 2px var(--ink); }
+  .pc3-cara { padding: 8px; background: conic-gradient(from 0deg, #EA5BA6, #FFC928, #2FB2E8, #A8E6CF, #EA5BA6); }
+  .pc3-marco { position: relative; height: 100%; border-radius: 10px; border: 2.5px solid var(--ink); background: #fff; color: #1B2D6B; overflow: hidden; }
+  .pc3-top { margin: 0; display: flex; align-items: center; justify-content: space-between; padding: 6px 9px 5px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 900; letter-spacing: .1em; }
+  .pc3-top span { color: var(--gold); letter-spacing: .02em; font-size: 14px; }
+  .pc3-arte { position: relative; height: 158px; overflow: hidden; border-bottom: 2.5px solid var(--ink); background: #FFF6D6; }
+  .pc3-arte .ev-sol { position: absolute; left: 50%; top: 60%; width: 420px; height: 420px; margin: -210px 0 0 -210px; background: repeating-conic-gradient(var(--imo-t) 0 9deg, #fff 9deg 18deg);
+    animation: ev-gira 14s linear infinite; }
+  .pc3-arte img { position: relative; display: block; height: 152px; margin: 8px auto 0; }
+  .pc3-holo { position: absolute; inset: 0; z-index: 2; background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.42) 48%, rgba(168,230,207,.22) 52%, transparent 64%);
+    background-size: 260% 100%; mix-blend-mode: screen; animation: pc3-brillo 3s linear infinite; pointer-events: none; }
+  .pc3-nombre { margin: 7px 9px 0; padding: 3px 6px 4px; text-align: center; border: 2.5px solid var(--ink); border-radius: 9px; background: var(--imo); font-size: 18px; font-weight: 900;
+    letter-spacing: .1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc3-datos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 7px 10px 0; font-size: 11.5px; font-weight: 800; color: #56628C; }
+  .pc3-datos p { margin: 0; }
+  .pc3-datos b { display: block; font-size: 15px; font-weight: 900; color: #1B2D6B; letter-spacing: .06em; }
+  .pc3-frase { margin: 6px 10px 0; font-size: 11.5px; font-weight: 700; font-style: italic; color: #56628C; text-align: center; }
+  [data-prop="c3"] #evListo { margin: 10px 0 6px; padding: 0 0 6px; background: transparent; border: 0; box-shadow: none; overflow: visible; }
+  [data-prop="c3"] #evListo .ev-txt { margin-top: 18px; }
+  @media (prefers-color-scheme: dark) {
+    [data-prop^="a"] #evSheet { background-color: #121C45; background-image: radial-gradient(rgba(234,91,166,.18) 1.7px, transparent 1.9px); }
+    [data-prop^="a"] #evSheet .foot { background: rgba(18,28,69,.94); }
+    [data-prop^="a"] #evListo #evLineas { background: rgba(255,255,255,.06); }
+    .pa3-previa { background: var(--card2); border-color: rgba(234,91,166,.5); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pa-asoma img, .pa-globo.cambia, .pa-fiesta img, .pa-fiesta i, .pa-espera .pa-mini, .pa-espera .pa-pts i, .pa1-dice.cambia, .pa2-noren i, .pa2-farol, .pa2-ficha, .pa2-campana b,
+    .pa3-foto.sale, .pc1-diario, .pc1-pasos li > i, .pc2-clear h3, .pc3-sobre, .pc3-sobre::before, .pc3-rayos, .pc3-holo, .pc3-arte .ev-sol { animation: none !important; }
+    .pa3-revela, .pc3-carta, .pc3-sobre, .pa2-cortina { transition: none !important; }
+  }
 </style>
 <script src="config.js"></script>
 </head>
@@ -552,8 +889,21 @@
 
 <dialog class="sheet" id="evSheet" aria-labelledby="evTitle">
   <button class="close" type="button" data-close aria-label="Cerrar">×</button>
+  <div class="pa-asoma" data-solo="a1 a3" aria-hidden="true"><img alt="" data-imo="saludo" width="200" height="200"></div>
+  <p class="pa-globo" id="paGlobo" data-solo="a1 a3" aria-hidden="true"></p>
+  <div class="pa3-flash" data-solo="a3" aria-hidden="true"></div>
   <div class="body">
     <div class="ev-barra-juego" aria-hidden="true"><i></i><i></i><i></i><span>Modo evento · Tu pedido</span></div>
+    <div class="pa2-escena" id="pa2Escena" data-solo="a2" aria-hidden="true">
+      <div class="pa2-noren" lang="ja"><i>イ</i><i>チ</i><i>ラ</i><i>ク</i></div>
+      <div class="pa2-farol"><b></b></div>
+      <img class="pa2-imo" alt="" data-imo="bandeja" width="158" height="240">
+      <div class="pa2-mostrador"></div>
+      <div class="pa2-comanda" id="pa2Comanda"></div>
+      <div class="pa2-campana" id="pa2Campana"><b></b></div>
+      <div class="pa2-cortina izq"></div><div class="pa2-cortina der"></div>
+      <p class="pa2-cartel">¡Pasando tu pedido!</p>
+    </div>
     <div id="evForm">
       <h2 id="evTitle">Enviar a la mesera</h2>
       <div class="ev-jugador" aria-hidden="true">
@@ -562,6 +912,23 @@
           <p class="ev-dialogo">Escribe tu nombre y envía tu pedido. ¡Yo le aviso a la mesera!</p></div>
       </div>
       <p class="fine" id="evResumen"></p>
+      <div class="pa3-previa" data-solo="a3" aria-hidden="true"><span class="pa3-mini"><i></i></span><p><b>Tu foto con Imo</b>Al enviar tu pedido, Imo te regala una foto recuerdo de la Feria.</p></div>
+      <div class="pc1-mision" data-solo="c1">
+        <div class="pc1-cab"><b>Nueva misión</b><span lang="ja" aria-hidden="true">ミッション</span></div>
+        <div class="pc1-cuerpo"><h3>Entrega tu pedido a la mesera</h3>
+          <ul class="pc1-obj" id="pc1Obj"><li class="ok"><i aria-hidden="true"></i><span>Elige tus platos</span></li><li data-obj="nombre"><i aria-hidden="true"></i><span>Escribe tu nombre de jugador</span></li><li data-obj="enviar"><i aria-hidden="true"></i><span>Envía el pedido</span></li></ul>
+          <p class="pc1-premio" id="pc1Premio"></p></div>
+      </div>
+      <div class="pc2-escena" data-solo="c2">
+        <div class="pc2-imo" aria-hidden="true"><img alt="" data-imo="cuerpo" width="390" height="800"></div>
+        <p class="pc2-dialogo">¡Player 1! Escribe tu nombre y presiona enviar.<b>P1 ▸ <span id="pc2Nom"></span><u></u></b></p>
+      </div>
+      <p class="pc2-tit" data-solo="c2">Tu inventario</p>
+      <div class="pc2-inv" id="pc2Inv" data-solo="c2"></div>
+      <div class="pc3-vista" data-solo="c3">
+        <div class="pc3-dorso" aria-hidden="true"><p class="pc3-kana" lang="ja">イチラク</p><b id="pc3Dorso">TU NOMBRE</b></div>
+        <p><b>Tu carta de jugador</b>Envía tu pedido y abre tu sobre: sale tu carta con tu nombre y tu código.<span aria-hidden="true">★★★</span></p>
+      </div>
       <label class="ev-campo">Tu nombre<input id="evNombre" autocomplete="given-name" enterkeyhint="next" placeholder="Para llamarte cuando te toque"></label>
       <label class="ev-campo">Tu teléfono <span>(opcional)</span><input id="evTel" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="send" placeholder="0414 1234567"></label>
       <p class="fine" style="margin-top:6px">Con tu teléfono te avisamos por WhatsApp cuando tu pedido esté listo.</p>
@@ -572,8 +939,52 @@
       <p class="ev-carga-tit" role="status">Enviando a la mesera…</p>
       <div class="ev-barra" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <p class="ev-pct"><b id="evPct">0</b> %</p>
+      <div class="pa-espera" data-solo="a1 a2 a3"><div class="pa-mini" aria-hidden="true"><img alt="" data-imo="bandeja" width="158" height="240"></div><b id="paEsperaTxt" role="status"></b><div class="pa-pts" aria-hidden="true"><i></i><i></i><i></i></div></div>
     </div>
     <div id="evListo" hidden>
+      <div class="pa-fiesta" data-solo="a1" aria-hidden="true"><span class="ev-sol"></span><img alt="" data-imo="bandeja" width="158" height="240"><i>✦</i><i>✦</i><i>✦</i><i>✦</i></div>
+      <p class="pa1-dice" id="pa1Dice" data-solo="a1" role="status"></p>
+      <div class="pa2-ficha" data-solo="a2"><small>Tu código</small><b id="pa2Cod"></b></div>
+      <div class="pa3-foto" id="pa3Foto" data-solo="a3" aria-hidden="true">
+        <span class="pa3-cinta c1"></span><span class="pa3-cinta c2"></span>
+        <div class="pa3-img pa3-revela"><span class="pa3-sol"></span><img alt="" data-imo="bandeja" width="158" height="240"><p class="pa3-sticker s1">♥</p><p class="pa3-sticker s2">✦</p><p class="pa3-sticker s3">Ichiraku · Feria</p><p class="pa3-sticker s4" lang="ja">イモ</p></div>
+        <div class="pa3-pie"><b id="pa3Nom"></b><span id="pa3Fecha"></span></div>
+      </div>
+      <div class="pc1-diario" id="pc1Diario" data-solo="c1">
+        <p class="pc1-sello" id="pc1Sello">¡Misión aceptada!</p>
+        <div class="pc1-imo"><div class="ev-retrato" aria-hidden="true"><img alt="" data-imo="cara" width="240" height="172"></div><p id="pc1Dice" role="status"></p></div>
+        <ol class="pc1-pasos" id="pc1Pasos">
+          <li class="ok"><i><b>1</b></i><div><strong>Pedido enviado</strong><small id="pc1Hora"></small></div></li>
+          <li class="espera"><i><b>2</b></i><div><strong>La mesera lo acepta</strong><small>Te da tu número de la Feria</small><span class="pc1-num" id="pc1Num"></span></div></li>
+          <li><i><b>3</b></i><div><strong>Tu pedido entra a cocina</strong><small>Cuando esté listo, te llaman por tu número</small></div></li>
+        </ol>
+        <p class="pc1-xp" aria-hidden="true"><span><i id="pc1Xp"></i></span><b id="pc1Pct">0 %</b></p>
+        <p class="pc1-cod">Código de misión <b id="pc1Cod"></b></p>
+      </div>
+      <div class="pc2-clear" data-solo="c2">
+        <h3>¡Nivel superado!</h3>
+        <p class="pc2-pts">Puntos<b id="pc2Pts">00000</b></p>
+        <div class="pc2-codigo"><small>Código secreto</small><b id="pc2Cod"></b></div>
+        <table class="pc2-tabla"><caption>Mejores puntajes</caption><tbody id="pc2Tabla"></tbody></table>
+        <p class="pc2-tit">Objetos obtenidos</p>
+        <div class="pc2-inv" id="pc2Obt"></div>
+      </div>
+      <div class="pc3-mesa" id="pc3Mesa" data-solo="c3">
+        <span class="pc3-rayos" aria-hidden="true"></span>
+        <div class="pc3-carta" aria-hidden="true">
+          <div class="pc3-cara"><div class="pc3-marco">
+            <p class="pc3-top"><span>★★★</span><b>SSR</b></p>
+            <div class="pc3-arte"><span class="ev-sol"></span><img alt="" data-imo="bandeja" width="158" height="240"><span class="pc3-holo"></span></div>
+            <p class="pc3-nombre" id="pc3Nom"></p>
+            <div class="pc3-datos"><p>Código<b id="pc3Cod"></b></p><p>Productos<b id="pc3Ped"></b></p></div>
+            <p class="pc3-frase">Nivel de hambre: ¡máximo!</p>
+          </div></div>
+          <div class="pc3-atras"></div>
+        </div>
+        <button type="button" class="pc3-sobre" id="pc3Sobre" aria-label="Abrir el sobre"><span class="pc3-tira"></span><p class="t1">✦</p><p class="t2">Pack de<br>la Feria</p><p class="t3" lang="ja">イチラク</p></button>
+        <p class="pc3-toca" aria-hidden="true">¡Toca para abrir!</p>
+      </div>
+      <button class="pa-guardar" type="button" id="paGuardar" data-solo="a3 c3">Guardar mi foto</button>
       <p class="ev-cinta">¡Pedido entregado!</p>
       <div class="ev-fiesta" aria-hidden="true"><span class="ev-sol"></span><img alt="" data-imo="bandeja" width="158" height="240"><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i></div>
       <p class="ev-estrellas" aria-hidden="true"><span>★</span><span>★</span><span>★</span></p>
@@ -1071,8 +1482,253 @@
   var QUIETO = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   function imoCargar(raiz) {
     Array.prototype.forEach.call(raiz.querySelectorAll("img[data-imo]"), function (im) {
-      if (!im.getAttribute("src")) im.src = "assets/imo/imo-" + im.getAttribute("data-imo") + (QUIETO || im.hasAttribute("data-quieta") ? "-quieta" : "") + ".webp";
+      if (im.getAttribute("src")) return;
+      var solo = im.closest("[data-solo]");
+      if (solo && (" " + solo.getAttribute("data-solo") + " ").indexOf(" " + PROP + " ") < 0) return;   // de otra propuesta: no se pide
+      var k = im.getAttribute("data-imo");
+      im.src = k === "cuerpo" ? "assets/maids/imo.webp" : "assets/imo/imo-" + k + (QUIETO || im.hasAttribute("data-quieta") ? "-quieta" : "") + ".webp";
     });
+  }
+  // ================================================================ Propuestas 2 de «Enviar a la mesera» (Edgar, 20/12, WhatsApp #552,
+  // #553 y #560: «3 de la A y 3 de la C… con mucho más esfuerzo y planificación»). Solo con ?propuesta=a1|a2|a3|c1|c2|c3; sin eso,
+  // la carta queda como está publicada. A1 Imo conversa contigo · A2 La ventanilla de Ichiraku · A3 Foto recuerdo con Imo ·
+  // C1 Misión: tu pedido · C2 Arcade Ichiraku · C3 Sobre sorpresa.
+  var PROP = (function () { var m = /[?&]propuesta=([ac][123])(?:&|$)/i.exec(location.search); return m ? m[1].toLowerCase() : ""; })();
+  if (PROP) document.body.setAttribute("data-prop", PROP);
+  var PRO = { relojes: [], cada: 0, cod: "", pri: "", n: 0, total: 0 }, proEspera = 0;
+  function proReloj(f, ms) { var t = setTimeout(f, ms); PRO.relojes.push(t); return t; }
+  function proParar() { PRO.relojes.forEach(clearTimeout); PRO.relojes = []; if (PRO.cada) { clearInterval(PRO.cada); PRO.cada = 0; } }
+  function proReanimar(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function proPrimero(s) { return String(s || "").trim().split(/\s+/)[0] || ""; }
+  function proFecha() { var d = new Date(Date.now() - 4 * 3600e3); return String(d.getUTCDate()).padStart(2, "0") + "·" + String(d.getUTCMonth() + 1).padStart(2, "0") + "·" + d.getUTCFullYear(); }
+  function proHora(t) { var d = new Date(t.getTime() - 4 * 3600e3), h = d.getUTCHours(), m = d.getUTCMinutes(); return (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " am" : " pm"); }
+  // Los platos con su dibujo en pixel art (los mismos del juego de las maids, assets/drops): se buscan por el nombre del plato
+  var PX = ("all-blue-roll amaterasu asuka-corn-dog bubble-tea dango dorayaki ebi-tempura fruit-sandu gompachiroll gyozas imo-mochi japan-cake jugo-natural " +
+    "jugo-sakura karaage katsudon kyubi limonada-rosa maki-roll matcha-latte milk-tea mochi-fresa mochi okonomiyaki onigiri oyakodon pollo-kobayashi " +
+    "pollo-kyojuro pollo-saiyan purin ramen-chilly ramen-hokage ramen-kakashi ramen-kisame ramen-luffy ramen-miso ramen-rengoku ramen-sanji ramen-shoyu " +
+    "ramen-teuchi ramen-tonkotsu roll-agatsuma taiyaki te-verde tokyo-tiramisu tteokbokki yakisoba").split(" ");
+  function proSlug(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+  function proPixel(nombre) {
+    var s = proSlug(nombre); if (!s) return "";
+    if (PX.indexOf(s) >= 0) return s;
+    if (PX.indexOf("ramen-" + s) >= 0) return "ramen-" + s;
+    for (var i = 0; i < PX.length; i++) if (s.indexOf(PX[i] + "-") === 0) return PX[i];
+    return "";
+  }
+  // ---- A1 y A3: lo que dice Imo asomada
+  function proDecir(t, salta) {
+    var g = $("paGlobo"); if (!g) return;
+    if (g.textContent !== t) { g.textContent = t; proReanimar(g, "cambia"); }
+    if (salta) proReanimar(document.querySelector(".pa-asoma"), "salta");
+  }
+  function proAsomar(si) { var a = document.querySelector(".pa-asoma"), g = $("paGlobo"); a.classList.toggle("agacha", !si); a.classList.remove("salta"); g.classList.toggle("fuera", !si); }
+  function pa1Dice(t) { var d = $("pa1Dice"); d.textContent = t; proReanimar(d, "cambia"); }
+  // ---- A2: la comanda en el mostrador, la campanita y los pétalos
+  function pa2Comanda() {
+    var h = "<b>Tu pedido</b>", max = order.length > 3 ? 2 : 3;
+    order.slice(0, max).forEach(function (l) { var d = DISHES[l.id] || { name: "?" }; h += "<span>" + l.q + "× " + esc(d.name) + "</span>"; });
+    if (order.length > max) h += "<span>y " + (order.length - max) + " más</span>";
+    $("pa2Comanda").innerHTML = h + "<em>" + esc(fmt(orderTotal())) + "</em>";
+  }
+  function pa2Campana() {
+    var c = $("pa2Campana"), e = $("pa2Escena"); proReanimar(c, "suena");
+    if (QUIETO) return;
+    var r = c.getBoundingClientRect(), re = e.getBoundingClientRect(), x = r.left - re.left + r.width / 2, y = r.top - re.top + r.height / 2;
+    [0, 260].forEach(function (ms) {
+      var o = document.createElement("span"); o.className = "pa2-onda"; o.style.left = x + "px"; o.style.top = y + "px"; o.style.animationDelay = ms + "ms"; e.appendChild(o);
+      setTimeout(function () { o.remove(); }, 1400);
+    });
+    var d = document.createElement("p"); d.className = "pa2-ding"; d.textContent = "¡Ding!"; e.appendChild(d); setTimeout(function () { d.remove(); }, 1300);
+  }
+  function pa2Petalos() {
+    if (QUIETO || !Element.prototype.animate) return;
+    var e = $("pa2Escena"), w = e.clientWidth, h = e.clientHeight;
+    for (var k = 0; k < 16; k++) {
+      var p = document.createElement("i"); p.className = "pa2-petalo"; p.style.left = Math.round(Math.random() * w) + "px"; e.appendChild(p);
+      p.animate([{ transform: "translate(0,0) rotate(0)", opacity: 1 }, { transform: "translate(" + Math.round((Math.random() - .5) * 90) + "px," + (h + 24) + "px) rotate(" + Math.round(180 + Math.random() * 360) + "deg)", opacity: .85 }],
+        { duration: 1800 + Math.random() * 1400, delay: Math.random() * 700, easing: "ease-in", fill: "forwards" }).onfinish = (function (el) { return function () { el.remove(); }; })(p);
+    }
+  }
+  // ---- C1: la misión (objetivos y recompensa) y el diario con el estado
+  function pc1Preparar() {
+    document.querySelector("#evForm .ev-dialogo").textContent = "¡Tienes una misión nueva! Cumple los objetivos y yo le aviso a la mesera.";
+    document.querySelector('#pc1Obj [data-obj="enviar"]').classList.remove("ok", "nuevo");
+    var px = [];
+    order.forEach(function (l) { var d = DISHES[l.id], s = d && proPixel(d.name); if (s && px.indexOf(s) < 0 && px.length < 4) px.push(s); });
+    $("pc1Premio").innerHTML = "Recompensa:" + px.map(function (s) { return ' <img src="assets/drops/plato-' + s + '.png" alt="" width="30" height="30">'; }).join("") + " y tu número de la Feria";
+  }
+  function pc1Xp(p) { $("pc1Xp").style.width = Math.round(p * 100) + "%"; $("pc1Pct").textContent = Math.round(p * 100) + " %"; }
+  function pc1Dice(t) { var d = $("pc1Dice"); d.textContent = t; proReanimar(d, "cambia"); }
+  function pc1Arrancar() {
+    var pasos = document.querySelectorAll("#pc1Pasos li");
+    pasos[0].className = "ok"; pasos[1].className = "espera"; pasos[2].className = "";
+    $("pc1Sello").textContent = "¡Misión aceptada!"; $("pc1Sello").classList.remove("cumplida");
+    pc1Xp(1 / 3); pc1Dice("¡Ya se lo llevé! La mesera suele aceptarlo en menos de 1 minuto.");
+    // (en la propuesta el estado es simulado; en la versión real lo pregunta a la base cada 15 s mientras la página está abierta)
+    proReloj(function () { pasos[1].className = "ok nuevo"; $("pc1Num").textContent = "N.º 12"; pasos[2].className = "espera"; pc1Xp(2 / 3);
+      pc1Dice("¡Aceptado! Tu número es el 12. Guárdalo: con él te llaman."); }, 3600);
+    proReloj(function () { pasos[2].className = "ok nuevo"; pc1Xp(1); $("pc1Sello").textContent = "¡Misión cumplida!"; $("pc1Sello").classList.add("cumplida");
+      pc1Dice("Tu pedido ya está en cocina. Cuando esté listo, te llaman por tu número."); }, 7600);
+  }
+  // ---- C2: inventario en pixel art, puntos, tabla y confeti de cuadritos
+  function pc2Inventario(caja, lista) {
+    caja.innerHTML = lista.slice(0, 8).map(function (l) {
+      var d = DISHES[l.id] || { name: "?" }, s = proPixel(d.name);
+      return '<span class="pc2-slot" title="' + esc(d.name) + '">' + (s ? '<img src="assets/drops/plato-' + s + '.png" alt="' + esc(d.name) + '">' : "<span>" + esc(d.name.charAt(0)) + "</span>") +
+        (l.q > 1 ? "<em>×" + l.q + "</em>" : "") + "</span>";
+    }).join("");
+  }
+  function pc2Puntos(fin) {
+    var el = $("pc2Pts"), t0 = performance.now(), D = QUIETO ? 0 : 1300;
+    (function paso(t) { var p = D ? Math.min(1, (t - t0) / D) : 1; el.textContent = String(Math.round(fin * p)).padStart(5, "0"); if (p < 1) requestAnimationFrame(paso); })(t0);
+  }
+  function pc2Confeti() {
+    if (QUIETO || !Element.prototype.animate) return;
+    var dlg = $("evSheet"), w = dlg.clientWidth, h = dlg.clientHeight, cols = ["#EA5BA6", "#FFC928", "#2FB2E8", "#FFFFFF", "#A8E6CF"];
+    for (var k = 0; k < 36; k++) {
+      var p = document.createElement("i"); p.className = "pc2-pixel"; p.setAttribute("aria-hidden", "true");
+      p.style.left = Math.round(Math.random() * (w - 10)) + "px"; p.style.background = cols[k % cols.length]; dlg.appendChild(p);
+      p.animate([{ transform: "translateY(-20px)" }, { transform: "translateY(" + Math.round(h * (.55 + Math.random() * .45)) + "px)" }],
+        { duration: 1500 + Math.random() * 1200, delay: Math.random() * 500, easing: "steps(16, end)", fill: "forwards" }).onfinish = (function (el) { return function () { el.remove(); }; })(p);
+    }
+  }
+  // ---- C3: abrir el sobre
+  function pc3Abrir() { var m = $("pc3Mesa"); if (m.classList.contains("abierta")) return; $("pc3Sobre").classList.remove("tiembla"); m.classList.add("abierta"); }
+  // Al abrir «Enviar»: cada propuesta prepara lo suyo
+  function proAbrir() {
+    if (!PROP) return;
+    proParar();
+    var pri = proPrimero(evNombreCorto($("evNombre").value));
+    if (PROP === "a1") { proAsomar(true); proDecir(pri ? "¡Hola otra vez, " + pri + "! ¿Lo enviamos?" : "¡Hola! ¿Cómo te llamo?"); }
+    if (PROP === "a3") { proAsomar(true); proDecir("¡Al enviar, te regalo una foto conmigo!"); $("pa3Foto").classList.remove("sale", "lista"); }
+    if (PROP === "a2") { pa2Comanda(); $("pa2Escena").classList.remove("cerrada", "fiesta"); }
+    if (PROP === "c1") pc1Preparar();
+    if (PROP === "c2") pc2Inventario($("pc2Inv"), order);
+    if (PROP === "c3") { document.querySelector("#evForm .ev-dialogo").textContent = "¡Envía tu pedido y abre tu sobre! Sale tu carta de jugador."; $("pc3Mesa").classList.remove("abierta"); }
+    $("paGuardar").textContent = PROP === "c3" ? "Guardar mi carta" : "Guardar mi foto";
+    proCambio();
+  }
+  // Mientras escribe: Imo le contesta (A1), se marcan los objetivos (C1), su nombre sale en la pantalla (C2) y en la carta (C3)
+  function proCambio(e) {
+    if (!PROP) return;
+    var nom = evNombreCorto($("evNombre").value), pri = proPrimero(nom), dig = $("evTel").value.replace(/\D/g, ""), campo = e && e.target && e.target.id;
+    if (PROP === "a1" && campo) {
+      clearTimeout(proEspera);
+      proEspera = setTimeout(function () {
+        if (campo === "evTel") proDecir(dig.length >= 10 ? "¡Anotado! Te escribo por WhatsApp cuando esté listo." : "Si me dejas tu número, te aviso por WhatsApp.");
+        else if (Array.from(pri).length >= 2) proDecir("¡Mucho gusto, " + pri + "! ✦", true);
+      }, 450);
+    }
+    if (PROP === "c1") { var li = document.querySelector('#pc1Obj [data-obj="nombre"]'), ok = Array.from(nom).length >= 2; if (ok && !li.classList.contains("ok")) li.classList.add("ok", "nuevo"); else if (!ok) li.classList.remove("ok", "nuevo"); }
+    if (PROP === "c2") $("pc2Nom").textContent = pri.toUpperCase();
+    if (PROP === "c3") $("pc3Dorso").textContent = pri ? pri.toUpperCase() : "TU NOMBRE";
+  }
+  // Al enviar (familia A): Imo anuncia, se agacha (A1/A3) o suena la campanita y se cierra la cortina (A2); al menos 1,4 s para que se vea
+  function evAnimarA() {
+    var t0 = Date.now(), MIN = PROP === "a2" ? 1800 : 1500, ok = false, cb = null, reloj;
+    $("paEsperaTxt").textContent = PROP === "a1" ? "Imo va volando con la mesera…" : PROP === "a2" ? "La mesera ya escuchó la campanita…" : "Imo prepara la cámara…";
+    if (PROP === "a2") { pa2Campana(); proReloj(function () { $("pa2Escena").classList.add("cerrada"); }, 380); evPaso("carga"); }
+    else { proDecir(PROP === "a1" ? "¡Voy volando con la mesera!" : "¡Sonríe! Voy por la cámara…", true); proReloj(function () { proAsomar(false); evPaso("carga"); }, 700); }
+    reloj = setInterval(function () { if (ok && Date.now() - t0 >= MIN) { clearInterval(reloj); cb(); } }, 60);
+    return {
+      listo: function (f) { cb = f; ok = true; },
+      fallo: function () { clearInterval(reloj); proParar(); evPaso("form"); if (PROP === "a2") $("pa2Escena").classList.remove("cerrada"); else proAsomar(true); }
+    };
+  }
+  // Cuando la base contestó: se llena lo de cada propuesta (con el pedido todavía a mano)
+  function proListo(j, nom, enviado) {
+    if (!PROP) return;
+    PRO.cod = j.codigo; PRO.pri = proPrimero(j.nombre || nom); PRO.n = orderCount(); PRO.total = orderTotal();
+    if (PROP.charAt(0) === "a") { $("evListoTit").textContent = "¡Listo, " + PRO.pri + "!"; document.querySelector("#evListo .ev-cod-txt").textContent = "Tu código"; }
+    if (PROP === "a2") $("pa2Cod").textContent = PRO.cod;
+    if (PROP === "a3") { $("pa3Nom").textContent = PRO.pri; $("pa3Fecha").innerHTML = esc(proFecha()) + "<br>Código " + esc(PRO.cod); }
+    if (PROP === "c1") { $("pc1Cod").textContent = PRO.cod; $("pc1Hora").textContent = "A las " + proHora(new Date()); $("pc1Num").textContent = "";
+      document.querySelector("#evListo .ev-txt").textContent = "Quédate cerca: la mesera te llama por tu nombre. Aquí ves cuando acepte tu pedido."; }
+    if (PROP === "c2") {
+      var pts = Math.round(PRO.total * 100), filas = [[PRO.pri.toUpperCase() || "P1", pts, 1], ["IMO", Math.round(pts * .91), 0], ["MISO", Math.round(pts * .83), 0], ["DANGO", Math.round(pts * .7), 0]];
+      $("pc2Cod").textContent = PRO.cod; $("pc2Pts").textContent = "00000"; PRO.pts = pts;
+      $("pc2Tabla").innerHTML = filas.map(function (f, i) { return "<tr" + (f[2] ? ' class="yo"' : "") + "><td>" + (i + 1) + "." + "</td><td>" + esc(f[0]) + "</td><td>" + String(f[1]).padStart(5, "0") + "</td></tr>"; }).join("");
+      pc2Inventario($("pc2Obt"), enviado);
+      document.querySelector("#evListo .ev-txt").textContent = "La mesera te llama por tu nombre. ¡No te alejes, player 1!";
+    }
+    if (PROP === "c3") { $("pc3Nom").textContent = PRO.pri.toUpperCase(); $("pc3Cod").textContent = PRO.cod; $("pc3Ped").textContent = PRO.n; $("pc3Mesa").classList.remove("abierta"); }
+  }
+  // Cuando ya se ve la confirmación: arrancan las animaciones de cada propuesta
+  function proMostrar() {
+    if (!PROP) return;
+    if (PROP === "a1") {
+      var tips = ["¡Listo, " + PRO.pri + "! La mesera ya tiene tu pedido.", "Quédate cerca: te va a llamar por tu nombre.", "Tu código es " + PRO.cod + ". Enséñaselo si te lo pide.", "¡Itadakimasu! Ya falta poco."], i = 0;
+      pa1Dice(tips[0]); PRO.cada = setInterval(function () { i = (i + 1) % tips.length; pa1Dice(tips[i]); }, 3800);
+    }
+    if (PROP === "a2") { var e = $("pa2Escena"); e.classList.remove("cerrada"); proReloj(function () { e.classList.add("fiesta"); pa2Petalos(); }, 260); }
+    if (PROP === "a3") {
+      var f = $("pa3Foto"); proReanimar(document.querySelector(".pa3-flash"), "ya"); f.classList.remove("lista"); proReanimar(f, "sale");
+      proReloj(function () { f.classList.add("lista"); }, 140);
+    }
+    if (PROP === "c1") pc1Arrancar();
+    if (PROP === "c2") { pc2Confeti(); pc2Puntos(PRO.pts || 0); }
+    if (PROP === "c3") { $("pc3Sobre").classList.add("tiembla"); proReloj(pc3Abrir, 1800); }
+  }
+  // A3 y C3: guardar la foto o la carta en el teléfono (se dibuja aquí mismo, sin servidor)
+  function proGuardar() {
+    var c = document.createElement("canvas"), W = 1080, H = 1350, x = c.getContext && c.getContext("2d"), ink = "#1B2D6B";
+    if (!x || !PRO.cod) return;
+    var img = document.querySelector(PROP === "c3" ? ".pc3-arte img" : ".pa3-img img"), k, xx, yy;
+    c.width = W; c.height = H;
+    function rr(px, py, w, h, r) { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); }
+    function txt(t, px, py, size, color, peso, alin, borde, estilo) {
+      x.font = (estilo ? estilo + " " : "") + (peso || 900) + " " + size + "px Poppins, sans-serif"; x.textAlign = alin || "center"; x.lineJoin = "round";
+      if (borde) { x.lineWidth = borde; x.strokeStyle = ink; x.strokeText(t, px, py); }
+      x.fillStyle = color; x.fillText(t, px, py);
+    }
+    if (PROP === "a3") {
+      x.fillStyle = "#FAF6F0"; x.fillRect(0, 0, W, H);
+      x.fillStyle = "rgba(234,91,166,.18)"; for (yy = 18; yy < H; yy += 36) for (xx = 18; xx < W; xx += 36) { x.beginPath(); x.arc(xx, yy, 3.4, 0, 7); x.fill(); }
+      txt("Ichiraku Ramen", W / 2, 120, 66, "#EA5BA6", 900, "center", 16);
+      x.save(); x.translate(W / 2, 700); x.rotate(-3 * Math.PI / 180);
+      rr(-386, -454, 800, 960, 16); x.fillStyle = ink; x.fill();
+      rr(-400, -470, 800, 960, 16); x.fillStyle = "#fff"; x.fill(); x.lineWidth = 7; x.strokeStyle = ink; x.stroke();
+      x.save(); rr(-360, -430, 720, 680, 6); x.clip();
+      x.fillStyle = "#FBD6E5"; x.fillRect(-360, -430, 720, 680);
+      x.fillStyle = "rgba(234,91,166,.35)"; for (yy = -420; yy < 250; yy += 26) for (xx = -350; xx < 360; xx += 26) { x.beginPath(); x.arc(xx, yy, 5, 0, 7); x.fill(); }
+      x.fillStyle = "#FFF3C4"; x.beginPath(); x.arc(0, 10, 270, 0, 7); x.fill(); x.lineWidth = 8; x.strokeStyle = "#fff"; x.stroke();
+      if (img && img.naturalWidth) { var ih = 640, iw = ih * img.naturalWidth / img.naturalHeight; x.drawImage(img, -iw / 2, 250 - ih + 24, iw, ih); }
+      x.restore(); x.lineWidth = 5; x.strokeStyle = ink; rr(-360, -430, 720, 680, 6); x.stroke();
+      txt("♥", -290, -320, 90, "#EA5BA6", 900, "center", 14); txt("✦", 290, -310, 80, "#FFC928", 900, "center", 12);
+      x.save(); x.rotate(-2 * Math.PI / 180); txt(PRO.pri, -350, 390, 98, ink, 900, "left", 0, "italic"); x.restore();
+      txt(proFecha(), 360, 352, 36, "#56628C", 800, "right"); txt("Código " + PRO.cod, 360, 404, 38, ink, 900, "right");
+      x.fillStyle = "rgba(245,190,20,.75)"; x.save(); x.translate(-380, -470); x.rotate(-24 * Math.PI / 180); x.fillRect(-90, -24, 180, 48); x.restore();
+      x.fillStyle = "rgba(47,178,232,.6)"; x.save(); x.translate(380, -470); x.rotate(22 * Math.PI / 180); x.fillRect(-90, -24, 180, 48); x.restore();
+      x.restore();
+      txt("Feria · " + proFecha(), W / 2, H - 64, 40, ink, 800);
+    } else {
+      x.fillStyle = "#1B2D6B"; x.fillRect(0, 0, W, H);
+      x.strokeStyle = "rgba(255,255,255,.06)"; x.lineWidth = 14; for (k = -H; k < W; k += 44) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + H, H); x.stroke(); }
+      txt("Mi carta de jugador", W / 2, 112, 62, "#FFC928", 900, "center", 14);
+      var cx = W / 2 - 360, cy = 170, cw = 720, ch = 1060, g = x.createLinearGradient(cx, cy, cx + cw, cy + ch);
+      g.addColorStop(0, "#EA5BA6"); g.addColorStop(.35, "#FFC928"); g.addColorStop(.7, "#2FB2E8"); g.addColorStop(1, "#A8E6CF");
+      rr(cx + 18, cy + 20, cw, ch, 40); x.fillStyle = "#050A24"; x.fill();
+      rr(cx, cy, cw, ch, 40); x.fillStyle = g; x.fill(); x.lineWidth = 8; x.strokeStyle = ink; x.stroke();
+      rr(cx + 26, cy + 26, cw - 52, ch - 52, 26); x.fillStyle = "#fff"; x.fill(); x.lineWidth = 7; x.stroke();
+      x.save(); rr(cx + 26, cy + 26, cw - 52, ch - 52, 26); x.clip();
+      x.fillStyle = ink; x.fillRect(cx + 26, cy + 26, cw - 52, 86);
+      var ay = cy + 112, ah = 470; x.fillStyle = "#FFF6D6"; x.fillRect(cx + 26, ay, cw - 52, ah);
+      x.save(); x.translate(W / 2, ay + ah * .62); x.fillStyle = "#FDEDB3"; for (k = 0; k < 20; k++) { x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 900, k * Math.PI / 10, k * Math.PI / 10 + Math.PI / 20); x.closePath(); x.fill(); } x.restore();
+      if (img && img.naturalWidth) { var ih2 = 450, iw2 = ih2 * img.naturalWidth / img.naturalHeight; x.drawImage(img, W / 2 - iw2 / 2, ay + ah - ih2 + 6, iw2, ih2); }
+      x.fillStyle = ink; x.fillRect(cx + 26, ay + ah, cw - 52, 7);
+      x.restore();
+      txt("★★★", cx + 64, cy + 90, 48, "#FFC928", 900, "left"); txt("SSR", cx + cw - 64, cy + 88, 46, "#fff", 900, "right");
+      rr(cx + 60, ay + ah + 40, cw - 120, 110, 22); x.fillStyle = "#F5BE14"; x.fill(); x.lineWidth = 7; x.strokeStyle = ink; x.stroke();
+      txt(PRO.pri.toUpperCase(), W / 2, ay + ah + 120, 70, ink, 900);
+      txt("CÓDIGO", cx + 90, ay + ah + 232, 34, "#56628C", 800, "left"); txt(PRO.cod, cx + 90, ay + ah + 296, 62, ink, 900, "left");
+      txt("PRODUCTOS", cx + cw - 90, ay + ah + 232, 34, "#56628C", 800, "right"); txt(String(PRO.n), cx + cw - 90, ay + ah + 296, 62, ink, 900, "right");
+      txt("Nivel de hambre: ¡máximo!", W / 2, cy + ch - 62, 36, "#56628C", 700, "center", 0, "italic");
+      txt("Ichiraku Ramen · Feria " + proFecha(), W / 2, H - 46, 34, "#9FB0E0", 800);
+    }
+    try {
+      var a = document.createElement("a"); a.download = (PROP === "c3" ? "mi-carta-ichiraku-" : "mi-foto-ichiraku-") + PRO.cod + ".png"; a.href = c.toDataURL("image/png");
+      document.body.appendChild(a); a.click(); a.remove(); toast("¡Listo! Quedó guardada en tu teléfono.");
+    } catch (er) { toast("No se pudo guardar: haz una captura de pantalla."); }
   }
   function rpcMenu(fn, body) {
     // Si la red se cuelga, a los 25 s avisa en vez de quedarse en «Enviando…»
@@ -1109,6 +1765,7 @@
   // Mientras se envía: la barra «Enviando a la mesera…» (al menos 1,3 s, para que se vea) y después la carta «¡Pedido entregado!».
   // listo(cb) llama cb cuando ya se puede mostrar la carta; fallo() vuelve al formulario (el aviso lo pone quien llama)
   function evAnimar() {
+    if (PROP && PROP.charAt(0) === "a") return evAnimarA();
     var segs = $("evCarga").querySelectorAll(".ev-barra i"), pct = $("evPct"), t0 = Date.now(), MIN = 1300, ok = false, cb = null, fin = 0, reloj;
     function pintar(p) { var n = Math.round(p * segs.length); for (var i = 0; i < segs.length; i++) segs[i].className = i < n ? "on" : ""; pct.textContent = Math.round(p * 100); }
     evPaso("carga"); pintar(0);
@@ -1120,7 +1777,10 @@
     }, 40);
     return { listo: function (f) { cb = f; ok = true; }, fallo: function () { clearInterval(reloj); evPaso("form"); } };
   }
-  function evError(m) { $("evErr").textContent = m || ""; }
+  function evError(m) {
+    $("evErr").textContent = m || "";
+    if (m && (PROP === "a1" || PROP === "a3")) proDecir(/nombre/.test(m) ? "Psst… me falta tu nombre." : /teléfono/.test(m) ? "Revisa tu número, porfa." : "Uy, no salió. ¿Probamos otra vez?", true);
+  }
   // El nombre como lo guarda la base: sin saltos ni espacios de más y hasta 40 letras (si es más largo se corta en una
   // palabra, en vez de dar error: Edgar, 19/12, «sin errores»)
   function evNombreCorto(s) {
@@ -1136,11 +1796,19 @@
     var n = orderCount();
     $("evResumen").textContent = n + (n === 1 ? " producto · " : " productos · ") + fmt(orderTotal());
     try { $("evNombre").value = localStorage.getItem(EV_NOMBRE) || ""; $("evTel").value = localStorage.getItem(EV_TEL) || ""; } catch (e) {}
+    proAbrir();
     openSheet($("evSheet"));
     // (en el mismo toque: así el teléfono abre el teclado)
     if (!$("evNombre").value) $("evNombre").focus();
   });
   ["evNombre", "evTel"].forEach(function (id) { $(id).addEventListener("input", function () { evError(""); }); });
+  if (PROP) {
+    ["evNombre", "evTel"].forEach(function (id) { $(id).addEventListener("input", proCambio); });
+    $("evTel").addEventListener("focus", function () { if (PROP === "a1" && $("evTel").value.replace(/\D/g, "").length < 10) proDecir("Si me dejas tu número, te aviso por WhatsApp cuando esté listo."); });
+    $("evSheet").addEventListener("close", proParar);
+    $("pc3Sobre").addEventListener("click", pc3Abrir);
+    $("paGuardar").addEventListener("click", proGuardar);
+  }
   $("evNombre").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("evTel").focus(); } });
   $("evTel").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("evEnviar").click(); } });
   $("evVolver").addEventListener("click", function () { closeSheet($("evSheet")); if (order.length) { renderOrderSheet(); openSheet($("orderSheet")); } });
@@ -1167,8 +1835,9 @@
         var d = DISHES[l.id] || { name: "?" };
         return "<li>" + l.q + " × " + esc(d.name) + (lineDesc(l) ? " <small>(" + esc(lineDesc(l)) + ")</small>" : "") + "</li>";
       }).join("");
+      proListo(j, nom, enviado);
       order = []; saveOrder();
-      return new Promise(function (listo) { anim.listo(function () { evPaso("listo"); listo(); }); });
+      return new Promise(function (listo) { anim.listo(function () { evPaso("listo"); proMostrar(); listo(); }); });
     }).catch(function (e) {
       anim.fallo();
       var m = e && e.message ? e.message : "";
