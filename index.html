@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-35ZTIT1Hei0KcoGolN3+58tQMk/lFBGKvtiyOOVS7Xc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VOQG3NN4YoL9SpdJmdHQZsbOSPo26Z94OSb9sUUQ/fw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -1711,11 +1711,13 @@
       rr(cx, cy, cw, ch, 40); x.fillStyle = g; x.fill(); x.lineWidth = 8; x.strokeStyle = ink; x.stroke();
       rr(cx + 26, cy + 26, cw - 52, ch - 52, 26); x.fillStyle = "#fff"; x.fill(); x.lineWidth = 7; x.stroke();
       x.save(); rr(cx + 26, cy + 26, cw - 52, ch - 52, 26); x.clip();
-      x.fillStyle = ink; x.fillRect(cx + 26, cy + 26, cw - 52, 86);
-      var ay = cy + 112, ah = 470; x.fillStyle = "#FFF6D6"; x.fillRect(cx + 26, ay, cw - 52, ah);
+      var ay = cy + 112, ah = 470;
+      x.save(); x.beginPath(); x.rect(cx + 26, ay, cw - 52, ah); x.clip();   // los rayos y Imo, solo dentro del recuadro
+      x.fillStyle = "#FFF6D6"; x.fillRect(cx + 26, ay, cw - 52, ah);
       x.save(); x.translate(W / 2, ay + ah * .62); x.fillStyle = "#FDEDB3"; for (k = 0; k < 20; k++) { x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 900, k * Math.PI / 10, k * Math.PI / 10 + Math.PI / 20); x.closePath(); x.fill(); } x.restore();
       if (img && img.naturalWidth) { var ih2 = 450, iw2 = ih2 * img.naturalWidth / img.naturalHeight; x.drawImage(img, W / 2 - iw2 / 2, ay + ah - ih2 + 6, iw2, ih2); }
-      x.fillStyle = ink; x.fillRect(cx + 26, ay + ah, cw - 52, 7);
+      x.restore();
+      x.fillStyle = ink; x.fillRect(cx + 26, cy + 26, cw - 52, 86); x.fillRect(cx + 26, ay + ah, cw - 52, 7);
       x.restore();
       txt("★★★", cx + 64, cy + 90, 48, "#FFC928", 900, "left"); txt("SSR", cx + cw - 64, cy + 88, 46, "#fff", 900, "right");
       rr(cx + 60, ay + ah + 40, cw - 120, 110, 22); x.fillStyle = "#F5BE14"; x.fill(); x.lineWidth = 7; x.strokeStyle = ink; x.stroke();
