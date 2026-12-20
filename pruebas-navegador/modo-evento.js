@@ -307,6 +307,12 @@ const CLIS = [
     await q.waitForTimeout(450); await foto(q, "evento-carta-carrito.png");
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
     ok(/^4 productos · Ref /.test(await q.textContent("#evResumen")), "la ventana dice cuántos productos y el total (" + await q.textContent("#evResumen") + ")");
+    // (19/12) modo juego con Imo: su carita en el botón del carrito (quieta) y su retrato en la ventana (se piden al abrir)
+    const imos = await q.evaluate(() => ({ boton: document.querySelector("#osEvEnviar img").getAttribute("src"), retrato: document.querySelector("#evForm .ev-retrato img").getAttribute("src"),
+      carta: document.querySelector("#evListo .ev-fiesta img").getAttribute("src") }));
+    ok(imos.boton === "assets/imo/imo-cara-quieta.webp" && imos.retrato === "assets/imo/imo-cara.webp" && imos.carta === "assets/imo/imo-bandeja.webp",
+      "Imo: su carita quieta en el botón, y en la ventana su retrato y la carta animados (" + JSON.stringify(imos) + ")");
+    ok(/La gamer profesional/i.test(await q.textContent("#evForm .ev-jugador")) && /tu nombre/.test(await q.textContent("#evForm .ev-dialogo")), "Imo, la gamer, le dice que escriba su nombre");
     ok(await q.evaluate(() => document.activeElement && document.activeElement.id === "evNombre"), "el cursor queda en «Tu nombre»");
     await q.waitForTimeout(450); await foto(q, "evento-carta-nombre.png");
     await q.click("#evEnviar");
@@ -315,12 +321,17 @@ const CLIS = [
     ok(/incompleto/.test(await q.textContent("#evErr")) && envios.length === 0, "un teléfono incompleto tampoco");
     await q.fill("#evTel", "0414 1234567");
     ok((await q.textContent("#evErr")) === "", "al corregir se borra el aviso");
-    await q.click("#evEnviar"); await esperar(q, () => !document.querySelector("#evListo").hidden);
+    await q.click("#evEnviar");
+    ok(await q.evaluate(() => !document.querySelector("#evCarga").hidden && document.querySelector("#evForm").hidden && /Enviando a la mesera/.test(document.querySelector("#evCarga").textContent)),
+      "al enviar sale la barra «Enviando a la mesera…»");
+    await esperar(q, () => !document.querySelector("#evListo").hidden);
+    ok(await q.evaluate(() => { const i = document.querySelector("#evListo .ev-fiesta img"); return i.complete && i.naturalWidth > 0 && document.querySelector("#evCarga").hidden; }),
+      "y después la carta «¡Pedido entregado!» con Imo y su bandeja");
     const e0 = envios[0] || {};
     ok(envios.length === 1 && e0.p_nombre === "Dani" && e0.p_telefono === "0414 1234567" &&
       JSON.stringify(e0.p_items) === JSON.stringify([{ dish_id: 11, variant: "Gr", option: "", notes: "sin cebollín", qty: 1 }, { dish_id: 31, variant: "", option: "Taro", notes: "", qty: 2 }, { dish_id: 4, variant: "", option: "", notes: "", qty: 1 }]),
       "manda el pedido con el plato, el tamaño, el sabor, la nota y la cantidad, el nombre y el teléfono");
-    ok((await q.textContent("#evListoTit")) === "¡Listo, Dani!" && (await q.textContent("#evCodigo")) === "K7MX", "confirma con su nombre y su código");
+    ok((await q.textContent("#evListoTit")) === "¡Bien jugado, Dani!" && (await q.textContent("#evCodigo")) === "K7MX", "confirma con su nombre y su código («¡Bien jugado, Dani!»)");
     ok(/Tonkotsu/.test(await q.textContent("#evLineas")) && /Taro/.test(await q.textContent("#evLineas")), "y le muestra lo que mandó");
     ok(await q.evaluate(() => !document.body.classList.contains("has-order") && !localStorage.getItem("menu-order-v2")), "el carrito queda vacío (no se manda dos veces)");
     await q.waitForTimeout(450); await foto(q, "evento-carta-listo.png");
@@ -377,6 +388,16 @@ const CLIS = [
     ok(await q.evaluate(() => document.querySelector("#osEvento").hidden && /díselo al mesonero/.test(document.querySelector("#osFine").textContent)), "con el modo evento apagado, el carrito queda como siempre");
     await c.close();
 
+    // si el teléfono pide menos movimiento, Imo sale quieta (y el pedido llega igual)
+    ({ c, q, err, envios } = await carta({ evento: true, ctx: { reducedMotion: "reduce" } }));
+    await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
+    await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
+    await q.fill("#evNombre", "Dani"); await q.click("#evEnviar"); await esperar(q, () => !document.querySelector("#evListo").hidden);
+    const quietas = await q.evaluate(() => Array.from(document.querySelectorAll("#evSheet img[data-imo]")).map((i) => i.getAttribute("src")));
+    ok(quietas.length === 3 && quietas.every((s) => /-quieta\.webp$/.test(s)) && envios.length === 1, "con «menos movimiento» Imo sale quieta y el pedido llega (" + quietas.join(", ") + ")");
+    ok(err.length === 0, "sin errores en la carta (menos movimiento)" + (err.length ? ": " + err.join(" | ") : ""));
+    await c.close();
+
     // ---------------------------------------------------------------- 10) De noche (modo oscuro) se lee bien
     ({ c, q, err, envios } = await carta({ evento: true, ctx: { colorScheme: "dark" } }));
     await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
@@ -384,6 +405,10 @@ const CLIS = [
     const oscuro = await q.evaluate(() => { const i = document.querySelector("#evNombre"), s = getComputedStyle(i); return [s.backgroundColor, s.color]; });
     ok(oscuro[0] !== "rgb(255, 255, 255)" && /^rgb\(2[0-9]{2}/.test(oscuro[1]), "en modo oscuro la casilla del nombre es oscura con letra clara (" + oscuro.join(" / ") + ")");
     await q.waitForTimeout(450); await foto(q, "evento-carta-oscuro.png");
+    await q.fill("#evNombre", "Dani"); await q.click("#evEnviar"); await esperar(q, () => !document.querySelector("#evListo").hidden);
+    const tit = await q.evaluate(() => [getComputedStyle(document.querySelector("#evListoTit")).color, getComputedStyle(document.querySelector("#evListo")).backgroundColor]);
+    ok(tit[0] === "rgb(27, 45, 107)" && tit[1] === "rgb(255, 255, 255)", "de noche la carta «¡Pedido entregado!» sigue blanca con letra azul (" + tit.join(" / ") + ")");
+    await q.waitForTimeout(1200); await foto(q, "evento-carta-oscuro-listo.png");
     await c.close();
   } catch (e) { fallos++; console.log("FALLÓ (error): " + (e && e.stack || e)); }
 

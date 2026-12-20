@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A4h/fFSFkak2FeFMK9Hl1RvCJQVJRgvrI/hIK2mctj0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DB95D3z1rs0t9Y2uicn00IPos5ff3Zq7RRPq2OCyOVE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -401,9 +401,6 @@
     border: 2px solid var(--ink); background: var(--card); color: var(--text); }
   .ev-campo input:focus { border-color: var(--pink); outline: none; }
   .ev-err { color: #B3261E; font-weight: 700; font-size: 15px; min-height: 1em; margin: 10px 0 0; }
-  .ev-ok { width: 64px; height: 64px; margin: 22px auto 6px; border-radius: 50%; background: #25a35a; border: 2.5px solid var(--ink); box-shadow: 3px 4px 0 var(--ink);
-    display: grid; place-items: center; }
-  .ev-ok svg { width: 34px; height: 34px; }
   #evListo { text-align: center; }
   #evListo h2 { padding: 0; }
   .ev-cod { margin: 10px 0 0; font-size: 16px; color: var(--muted); }
@@ -412,6 +409,86 @@
   #evLineas { text-align: left; margin: 14px 0 4px; padding: 10px 14px; list-style: none; border: 2px dashed var(--line); border-radius: 14px; font-size: 15px; color: var(--text); }
   #evLineas li + li { margin-top: 4px; }
   @media (prefers-color-scheme: dark) { .ev-campo input { background: var(--card2); } .ev-err { color: #FF8A80; } }
+  /* ---------------------------------------------------------------- «Enviar a la mesera» en modo juego con Imo (Edgar, 19/12: eligió la
+     propuesta C, WhatsApp #545). Ventana de juego (E02: celeste, azul noche y rosa), barra «Enviando a la mesera…» mientras se envía
+     y la carta «¡Pedido entregado!». Imo se pide recién al abrir «Enviar» (la carta no pesa más) y, si el teléfono pide menos
+     movimiento, quieta. */
+  @keyframes ev-brilla { 0%, 100% { transform: scale(.35) rotate(0); opacity: 0; } 45% { transform: scale(1.15) rotate(45deg); opacity: 1; } 70% { transform: scale(1) rotate(60deg); opacity: 1; } }
+  @keyframes ev-pop { 0% { opacity: 0; transform: scale(.5) translateY(18px); } 60% { opacity: 1; transform: scale(1.07) translateY(-5px); } 100% { opacity: 1; transform: none; } }
+  @keyframes ev-salta { from { transform: translateY(0); } to { transform: translateY(-9px); } }
+  @keyframes ev-gira { to { transform: rotate(360deg); } }
+  /* El botón del carrito lleva la carita de Imo */
+  #osEvEnviar { align-items: center; gap: 9px; font-size: 17.5px; }
+  .ev-boton-imo { display: block; flex: none; width: 36px; height: 36px; margin: -6px 0; border-radius: 50%; object-fit: cover; object-position: 50% 8%;
+    background: var(--imo-t); border: 2px solid var(--ink); box-shadow: 0 0 0 2px #fff; }
+  /* La ventana: cuadrícula celeste y la barra de arriba con las tres luces */
+  #evSheet { background-color: #EEF8FD; background-image: linear-gradient(rgba(47,178,232,.18) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(47,178,232,.18) 1.5px, transparent 1.5px);
+    background-size: 22px 22px; }
+  #evSheet .foot { background: transparent; border-top-color: rgba(47,178,232,.35); }
+  .ev-barra-juego { display: flex; align-items: center; gap: 6px; margin: 0 -18px; padding: 12px 64px 12px 16px; background: var(--ink); color: #fff;
+    font-size: 11.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+  .ev-barra-juego i { flex: none; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; background: var(--pink); }
+  .ev-barra-juego i:nth-child(2) { background: var(--gold); } .ev-barra-juego i:nth-child(3) { background: var(--sky); margin-right: 6px; }
+  #evTitle { color: var(--pink); -webkit-text-stroke: 6px #fff; paint-order: stroke fill; text-shadow: 2px 3px 0 var(--ink); }
+  /* Imo, la gamer: su retrato, su rol y lo que dice */
+  .ev-jugador { display: flex; gap: 12px; align-items: center; margin: 10px 0 2px; }
+  .ev-retrato { flex: none; width: 84px; height: 84px; border-radius: 16px; overflow: hidden; border: 2.5px solid var(--ink); box-shadow: 3px 4px 0 var(--ink);
+    background-color: var(--sky); background-image: linear-gradient(rgba(255,255,255,.28) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(255,255,255,.28) 1.5px, transparent 1.5px);
+    background-size: 12px 12px; }
+  .ev-retrato img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+  .ev-jugador > div { min-width: 0; }
+  .ev-nom { font-size: 22px; font-weight: 900; line-height: 1; color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; letter-spacing: .04em; }
+  .ev-rol { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--imo); color: #1B2D6B; border: 2px solid var(--ink); font-size: 10px;
+    font-weight: 800; letter-spacing: .08em; text-transform: uppercase; vertical-align: 3px; }
+  .ev-dialogo { position: relative; margin: 7px 0 0; padding: 7px 22px 8px 10px; background: #fff; color: #1B2D6B; border: 2px solid var(--ink); border-radius: 12px;
+    font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+  .ev-dialogo::after { content: "▼"; position: absolute; right: 7px; bottom: 4px; font-size: 9px; color: var(--pink); animation: pres-press 1s infinite; }
+  #evResumen { display: inline-block; margin: 10px 0 0; padding: 3px 10px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 700; }
+  #evSheet .ev-campo input { border-width: 2.5px; box-shadow: inset 0 3px 0 rgba(27,45,107,.1), 2px 3px 0 var(--ink); }
+  #evEnviar { text-transform: uppercase; letter-spacing: .06em; align-items: center; gap: 10px; }
+  #evEnviar::before { content: "▶" / ""; font-size: 14px; }
+  /* Mientras se envía: Imo salta y la barra se llena (al menos 1,3 s, para que se vea) */
+  #evCarga { text-align: center; padding: 10px 0 4px; }
+  #evCarga .ev-retrato { width: 108px; height: 108px; margin: 4px auto 0; animation: ev-salta .45s infinite alternate ease-in-out; }
+  .ev-carga-tit { margin: 14px 0 0; font-size: 21px; font-weight: 900; color: var(--text); }
+  .ev-barra { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; max-width: 300px; margin: 14px auto 0; padding: 5px; background: #fff; border: 2.5px solid var(--ink);
+    border-radius: 12px; box-shadow: 3px 4px 0 var(--ink); }
+  .ev-barra i { height: 22px; border-radius: 5px; background: #E2E7F4; transition: background .12s; }
+  .ev-barra i.on { background: var(--sky); box-shadow: inset 0 -5px 0 rgba(27,45,107,.22); }
+  .ev-barra i.on:nth-child(even) { background: var(--pink); }
+  .ev-pct { margin: 8px 0 0; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* La carta «¡Pedido entregado!»: Imo con su bandeja sobre rayos amarillos, tres estrellas y el código */
+  #evListo { position: relative; margin: 14px 0 6px; padding: 0 0 12px; background: #fff; color: #1B2D6B; border: 2.5px solid var(--ink); border-radius: 22px;
+    box-shadow: 5px 6px 0 var(--ink); overflow: hidden; animation: ev-pop .55s cubic-bezier(.3, 1.4, .5, 1) both; }
+  .ev-cinta { margin: 0; padding: 9px 12px 10px; background: var(--pink); color: #fff; font-size: 19px; font-weight: 900; letter-spacing: .05em;
+    text-transform: uppercase; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; border-bottom: 2.5px solid var(--ink); }
+  .ev-fiesta { position: relative; height: 168px; margin: 0; overflow: hidden; border-bottom: 2.5px solid var(--ink); background: #FFF6D6; }
+  .ev-fiesta .ev-sol { position: absolute; left: 50%; top: 58%; width: 520px; height: 520px; margin: -260px 0 0 -260px;
+    background: repeating-conic-gradient(var(--imo-t) 0 9deg, #fff 9deg 18deg); animation: ev-gira 14s linear infinite; }
+  .ev-fiesta img { position: relative; display: block; height: 160px; width: auto; margin: 8px auto 0; animation: ev-pop .6s .05s cubic-bezier(.3, 1.4, .5, 1) both; }
+  .ev-fiesta i { position: absolute; font-style: normal; color: var(--gold); -webkit-text-stroke: 1.4px var(--ink); font-size: 22px; line-height: 1; animation: ev-brilla 1.8s infinite both; }
+  .ev-fiesta i:nth-of-type(1) { left: 8px; top: 30px; } .ev-fiesta i:nth-of-type(2) { right: 10px; top: 18px; font-size: 26px; animation-delay: .5s; }
+  .ev-fiesta i:nth-of-type(3) { left: 26px; bottom: 18px; font-size: 16px; animation-delay: .9s; color: var(--pink); }
+  .ev-fiesta i:nth-of-type(4) { right: 22px; bottom: 40px; font-size: 17px; animation-delay: 1.2s; color: var(--sky); }
+  .ev-fiesta i:nth-of-type(5) { left: 44px; top: 0; font-size: 14px; animation-delay: .25s; } .ev-fiesta i:nth-of-type(6) { right: 52px; top: -4px; font-size: 13px; animation-delay: 1.4s; color: var(--pink); }
+  .ev-estrellas { display: flex; justify-content: center; gap: 4px; margin: 8px 0 0; font-size: 30px; line-height: 1; color: var(--gold); -webkit-text-stroke: 2px var(--ink); }
+  .ev-estrellas span { animation: ev-pop .4s .55s both; } .ev-estrellas span:nth-child(2) { animation-delay: .7s; } .ev-estrellas span:nth-child(3) { animation-delay: .85s; }
+  #evListo h2 { margin-top: 6px; color: #1B2D6B; }
+  #evListo .ev-cod { color: #56628C; } #evListo .ev-txt { color: #1B2D6B; padding: 0 14px; }
+  .ev-cod-txt { display: block; }
+  #evListo .ev-cod b { display: inline-block; margin-top: 4px; padding: 2px 14px 3px 20px; background: #1B2D6B; color: var(--gold); border-radius: 12px; font-size: 34px;
+    letter-spacing: .2em; box-shadow: 3px 4px 0 var(--sky); }
+  #evListo #evLineas { margin: 12px 14px 0; color: #1B2D6B; border-color: #D7EEF9; }
+  /* En teléfonos bajitos la carta entra mejor */
+  @media (max-height: 700px) { .ev-fiesta { height: 128px; } .ev-fiesta img { height: 120px; margin-top: 6px; } .ev-estrellas { font-size: 24px; } }
+  @media (prefers-color-scheme: dark) {
+    #evSheet { background-color: #121C45; background-image: linear-gradient(rgba(47,178,232,.14) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(47,178,232,.14) 1.5px, transparent 1.5px); }
+    .ev-barra-juego { background: #070C26; border-bottom: 2px solid rgba(47,178,232,.35); }
+    .ev-barra { background: #E8ECF7; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ev-fiesta img, .ev-fiesta i, #evCarga .ev-retrato, #evListo, .ev-estrellas span, .ev-fiesta .ev-sol, .ev-dialogo::after { animation: none !important; }
+  }
 </style>
 <script src="config.js"></script>
 </head>
@@ -466,7 +543,7 @@
     <button class="cta wa" type="button" id="osWaOrder" hidden style="width:100%;justify-content:center;margin-top:8px">Pedir por WhatsApp · retiro o delivery</button>
     <p class="fine" id="osWaNote" hidden style="text-align:center;margin:6px 0 0">Para retirar o delivery no se cobra el servicio; el envío depende de tu zona.</p>
     <div id="osEvento" hidden>
-      <button class="cta" type="button" id="osEvEnviar" style="width:100%;justify-content:center">Enviar mi pedido a la mesera</button>
+      <button class="cta" type="button" id="osEvEnviar" style="width:100%;justify-content:center"><img class="ev-boton-imo" alt="" data-imo="cara" data-quieta width="240" height="172">Enviar mi pedido a la mesera</button>
       <p class="fine" style="text-align:center;margin:6px 0 0">Solo te pedimos tu nombre. La mesera te llama para confirmarlo.</p>
     </div>
     <button class="link" type="button" id="osClear">Vaciar pedido</button>
@@ -476,18 +553,32 @@
 <dialog class="sheet" id="evSheet" aria-labelledby="evTitle">
   <button class="close" type="button" data-close aria-label="Cerrar">×</button>
   <div class="body">
+    <div class="ev-barra-juego" aria-hidden="true"><i></i><i></i><i></i><span>Modo evento · Tu pedido</span></div>
     <div id="evForm">
       <h2 id="evTitle">Enviar a la mesera</h2>
+      <div class="ev-jugador" aria-hidden="true">
+        <div class="ev-retrato"><img alt="" data-imo="cara" width="240" height="172"></div>
+        <div><b class="ev-nom">IMO</b><span class="ev-rol">La gamer profesional</span>
+          <p class="ev-dialogo">Escribe tu nombre y envía tu pedido. ¡Yo le aviso a la mesera!</p></div>
+      </div>
       <p class="fine" id="evResumen"></p>
       <label class="ev-campo">Tu nombre<input id="evNombre" autocomplete="given-name" enterkeyhint="next" placeholder="Para llamarte cuando te toque"></label>
       <label class="ev-campo">Tu teléfono <span>(opcional)</span><input id="evTel" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="send" placeholder="0414 1234567"></label>
       <p class="fine" style="margin-top:6px">Con tu teléfono te avisamos por WhatsApp cuando tu pedido esté listo.</p>
       <p class="ev-err" id="evErr" role="alert"></p>
     </div>
+    <div id="evCarga" hidden>
+      <div class="ev-retrato" aria-hidden="true"><img alt="" data-imo="cara" width="240" height="172"></div>
+      <p class="ev-carga-tit" role="status">Enviando a la mesera…</p>
+      <div class="ev-barra" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="ev-pct"><b id="evPct">0</b> %</p>
+    </div>
     <div id="evListo" hidden>
-      <div class="ev-ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <p class="ev-cinta">¡Pedido entregado!</p>
+      <div class="ev-fiesta" aria-hidden="true"><span class="ev-sol"></span><img alt="" data-imo="bandeja" width="158" height="240"><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i></div>
+      <p class="ev-estrellas" aria-hidden="true"><span>★</span><span>★</span><span>★</span></p>
       <h2 id="evListoTit">¡Listo!</h2>
-      <p class="ev-cod">Tu código<b id="evCodigo"></b></p>
+      <p class="ev-cod"><span class="ev-cod-txt">Tu código de jugador</span><b id="evCodigo"></b></p>
       <p class="ev-txt">Tu pedido le llegó a la mesera. Quédate cerca: te va a llamar por tu nombre para confirmarlo y darte tu número.</p>
       <ul id="evLineas"></ul>
     </div>
@@ -975,6 +1066,14 @@
   // Feria; la mesera lo llama por su nombre, le da su número y lo acepta. Los precios y los agotados los revisa el servidor.
   // Solo con el modo evento encendido en la caja (si no, el carrito queda como siempre).
   var EVENTO = false, eventoAt = 0, EV_NOMBRE = "menu-ev-nombre", EV_TEL = "menu-ev-tel";
+  // Imo en «Enviar a la mesera» (Edgar, 19/12: el modo juego). Se pide recién al abrir «Enviar» (la carta no pesa más) y, si el
+  // teléfono pide menos movimiento, quieta.
+  var QUIETO = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function imoCargar(raiz) {
+    Array.prototype.forEach.call(raiz.querySelectorAll("img[data-imo]"), function (im) {
+      if (!im.getAttribute("src")) im.src = "assets/imo/imo-" + im.getAttribute("data-imo") + (QUIETO || im.hasAttribute("data-quieta") ? "-quieta" : "") + ".webp";
+    });
+  }
   function rpcMenu(fn, body) {
     // Si la red se cuelga, a los 25 s avisa en vez de quedarse en «Enviando…»
     var ctl = typeof AbortController === "function" ? new AbortController() : null, reloj = ctl ? setTimeout(function () { ctl.abort(); }, 25000) : 0;
@@ -998,12 +1097,28 @@
   }
   function eventoPintar() {
     $("osEvento").hidden = !EVENTO;
+    if (EVENTO) imoCargar($("osEvento"));
     $("osFine").textContent = EVENTO ? "Revisa tu pedido y envíaselo a la mesera desde aquí." : "Revisa tu pedido y díselo al mesonero o pídelo en caja.";
   }
   function evPaso(p) {
-    $("evForm").hidden = p !== "form"; $("evListo").hidden = p !== "listo";
-    $("evEnviar").dataset.paso = p; $("evEnviar").textContent = p === "listo" ? "Volver a la carta" : "Enviar pedido";
-    $("evVolver").hidden = p === "listo";
+    $("evForm").hidden = p !== "form"; $("evListo").hidden = p !== "listo"; $("evCarga").hidden = p !== "carga";
+    $("evSheet").setAttribute("data-paso", p);
+    $("evEnviar").dataset.paso = p; $("evEnviar").textContent = p === "listo" ? "Volver a la carta" : p === "carga" ? "Enviando…" : "Enviar pedido";
+    $("evVolver").hidden = p !== "form";
+  }
+  // Mientras se envía: la barra «Enviando a la mesera…» (al menos 1,3 s, para que se vea) y después la carta «¡Pedido entregado!».
+  // listo(cb) llama cb cuando ya se puede mostrar la carta; fallo() vuelve al formulario (el aviso lo pone quien llama)
+  function evAnimar() {
+    var segs = $("evCarga").querySelectorAll(".ev-barra i"), pct = $("evPct"), t0 = Date.now(), MIN = 1300, ok = false, cb = null, fin = 0, reloj;
+    function pintar(p) { var n = Math.round(p * segs.length); for (var i = 0; i < segs.length; i++) segs[i].className = i < n ? "on" : ""; pct.textContent = Math.round(p * 100); }
+    evPaso("carga"); pintar(0);
+    reloj = setInterval(function () {
+      var e = Date.now() - t0, p;
+      if (fin) { p = Math.min(1, .9 + (Date.now() - fin) / 260 * .1); pintar(p); if (p >= 1) { clearInterval(reloj); setTimeout(cb, 420); } return; }
+      pintar(Math.min(.9, e / MIN * .9));
+      if (ok && e >= MIN) fin = Date.now();
+    }, 40);
+    return { listo: function (f) { cb = f; ok = true; }, fallo: function () { clearInterval(reloj); evPaso("form"); } };
   }
   function evError(m) { $("evErr").textContent = m || ""; }
   // El nombre como lo guarda la base: sin saltos ni espacios de más y hasta 40 letras (si es más largo se corta en una
@@ -1017,7 +1132,7 @@
   $("osEvEnviar").addEventListener("click", function () {
     if (!order.length) return;
     closeSheet($("orderSheet"));
-    evPaso("form"); evError("");
+    evPaso("form"); evError(""); imoCargar($("evSheet"));
     var n = orderCount();
     $("evResumen").textContent = n + (n === 1 ? " producto · " : " productos · ") + fmt(orderTotal());
     try { $("evNombre").value = localStorage.getItem(EV_NOMBRE) || ""; $("evTel").value = localStorage.getItem(EV_TEL) || ""; } catch (e) {}
@@ -1039,22 +1154,23 @@
     if (dig.length > 15) { evError("Ese teléfono tiene demasiados números."); $("evTel").focus(); return; }
     if (!order.length) { closeSheet($("evSheet")); return; }
     evError(""); b.disabled = true; b.textContent = "Enviando…";
-    var enviado = order.slice();
+    var enviado = order.slice(), anim = evAnimar();
     rpcMenu("feria_solicitud_crear", {
       p_items: enviado.map(function (l) { return { dish_id: l.id, variant: l.v || "", option: l.o || "", notes: l.n || "", qty: l.q }; }),
       p_nombre: nom, p_telefono: dig ? tel : ""
     }).then(function (j) {
       if (!j || !j.codigo) throw new Error("No se pudo enviar");
       try { localStorage.setItem(EV_NOMBRE, nom); localStorage.setItem(EV_TEL, dig ? tel : ""); } catch (e) {}
-      $("evListoTit").textContent = "¡Listo, " + String(j.nombre || nom).split(" ")[0] + "!";
+      $("evListoTit").textContent = "¡Bien jugado, " + String(j.nombre || nom).split(" ")[0] + "!";
       $("evCodigo").textContent = j.codigo;
       $("evLineas").innerHTML = enviado.map(function (l) {
         var d = DISHES[l.id] || { name: "?" };
         return "<li>" + l.q + " × " + esc(d.name) + (lineDesc(l) ? " <small>(" + esc(lineDesc(l)) + ")</small>" : "") + "</li>";
       }).join("");
       order = []; saveOrder();
-      evPaso("listo");
+      return new Promise(function (listo) { anim.listo(function () { evPaso("listo"); listo(); }); });
     }).catch(function (e) {
+      anim.fallo();
       var m = e && e.message ? e.message : "";
       if (!m || e instanceof TypeError || (e && e.name === "AbortError")) m = "No se pudo enviar: revisa tu conexión e intenta de nuevo.";
       evError(m);
