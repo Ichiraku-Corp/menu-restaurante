@@ -1470,10 +1470,11 @@ begin
 exception when undefined_table then return null;
 end $$;
 -- Para la tablet: «yo» marca a quien pregunta. Con las 5 partes (Edgar, 14/12): las mesas y el ticket del mes, el nivel, los
--- tokens ganados en el mes, lo que suma cada parte («partes») y el puntaje; «mezcla»: el puesto va por el puntaje (desde diciembre)
+-- tokens ganados en el mes, lo que suma cada parte («partes») y el puntaje; «mezcla»: el puesto va por el puntaje (desde diciembre).
+-- «id»: para abrir su portada al tocar su nombre (21/12)
 create or replace function public.mis_ranking(p_fecha date, p_emp bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('puesto', r.puesto, 'nombre', r.nombre, 'puntos', r.puntos, 'yo', r.employee_id = p_emp,
+  select coalesce(jsonb_agg(jsonb_build_object('puesto', r.puesto, 'id', r.employee_id, 'nombre', r.nombre, 'puntos', r.puntos, 'yo', r.employee_id = p_emp,
                                                'estrellas', r.estrellas, 'logros', r.logros,
                                                'corona', public.mis_mejora_ok(r.employee_id, p_fecha, 'corona', r.nivel),
                                                'insignias', coalesce((select jsonb_agg(distinct c.datos ->> 'insignia') from public.com_compras c

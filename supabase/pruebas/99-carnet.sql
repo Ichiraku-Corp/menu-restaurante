@@ -44,19 +44,19 @@ create or replace function prueba.ca_titulo(p jsonb, p_clave text) returns jsonb
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
 
--- ---------------------------------------------------------------- 1) Desde el primer día: color y cumpleaños; lo demás, con su nivel
+-- ---------------------------------------------------------------- 1) Desde el primer día: color, frase y cumpleaños; lo demás, con su nivel
+-- (21/12, la portada de idol: la frase y el plato son desde el primer día y el avatar se abre en el nivel 1; antes, 1 y 2)
 select public.pos_carnet(:mei, '7201') as c0 \gset
-select prueba.ok((:'c0'::jsonb ->> 'nivel')::int = 0 and (:'c0'::jsonb -> 'pide' ->> 'avatar')::int = 2 and (:'c0'::jsonb -> 'pide' ->> 'frase')::int = 1
+select prueba.ok((:'c0'::jsonb ->> 'nivel')::int = 0 and (:'c0'::jsonb -> 'pide' ->> 'avatar')::int = 1 and (:'c0'::jsonb -> 'pide' ->> 'frase')::int = 0
                  and (:'c0'::jsonb -> 'pide' ->> 'dorado')::int = 5 and (:'c0'::jsonb ->> 'frase_max')::int = 40
                  and :'c0'::jsonb -> 'carnet' ->> 'avatar' is null and :'c0'::jsonb -> 'carnet' -> 'vitrina' = '[]'::jsonb,
-  'su carnet: el nivel, qué pide cada cosa (avatar en el 2, frase en el 1, dorado en el 5) y nada elegido todavía');
+  'su carnet: el nivel, qué pide cada cosa (avatar en el 1, frase desde el primer día, dorado en el 5) y nada elegido todavía');
 select public.pos_carnet_guardar(:mei, '7201', '{"color": "miso", "cumple": {"dia": 29, "mes": 2}}') as g1 \gset
 select prueba.ok(:'g1'::jsonb ->> 'color' = 'miso' and (:'g1'::jsonb ->> 'cumple_dia')::int = 29 and (:'g1'::jsonb ->> 'cumple_mes')::int = 2,
   'en el nivel 0 ya elige el color de su inicial y su cumpleaños (el 29 de febrero también)');
-select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei, '7201', '{"frase": "Hola"}'), 'Se abre en el nivel 1 (Debut)',
-  'la frase se abre en el nivel 1');
-select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei, '7201', '{"avatar": "ramen"}'), 'Se abre en el nivel 2 (Idol del local)',
-  'el avatar se abre en el nivel 2');
+select prueba.ok(public.pos_carnet_guardar(:mei, '7201', '{"frase": "Hola"}') ->> 'frase' = 'Hola', 'la frase, desde el primer día');
+select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei, '7201', '{"avatar": "ramen"}'), 'Se abre en el nivel 1 (Debut)',
+  'el avatar se abre en el nivel 1');
 select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :rin, '7205', '{"fondo": "sakura"}'), 'Se abre en el nivel 3 (Estrella)',
   'con nivel 2 el fondo todavía no (nivel 3)');
 select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :rin, '7205', '{"celebracion": "sakura"}'), 'Se abre en el nivel 4 (Superestrella)',

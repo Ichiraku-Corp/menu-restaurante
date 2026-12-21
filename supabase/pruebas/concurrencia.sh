@@ -108,5 +108,29 @@ ok "$([ "$RB2" != 0 ] && grep -q 'su tope es' "$T/b2.out" && echo t || echo f)" 
 ok "$(sql -c "select abs(public.pos_tab_comidas($MESERA) - ($C0 + $TOT)) < 0.01")" "2) la deuda subió una sola vez y no pasó el tope"
 ok "$(sql -c "select status = 'abierta' from public.pos_orders where id = $O2")" "2) la segunda cuenta sigue abierta para cobrarla de otra forma"
 
+# ---------------------------------------------------------------- 3) La portada de idol: dos toques a la vez al comprar (21/12)
+# Una maid toca «Comprar» dos veces (o en dos tablets): la primera compra queda a medio hacer 4 segundos y la segunda, en ese
+# rato, espera su turno, ve que ya la tiene y no cobra otra vez.
+MEI=$(sql -c "insert into public.employees (name, job_title, pos_can_charge, pos_pin_hash, rol_juego) values ('Mei Doble Toque', 'Maid', false, extensions.crypt('7401', extensions.gen_salt('bf')), 'maid') returning id" | head -1)
+sql -c "insert into public.mis_puntos (employee_id, delta, motivo) values ($MEI, 10, 'prueba')" > /dev/null
+tablet "$T/a3.sql" <<EOF
+begin;
+select public.pos_portada_comprar($MEI, '7401', 'accesorio:lazo', 3) ->> 'ya';
+select pg_sleep(4);
+commit;
+EOF
+tablet "$T/b3.sql" <<EOF
+select public.pos_portada_comprar($MEI, '7401', 'accesorio:lazo', 3) ->> 'ya';
+EOF
+sql -f "$T/a3.sql" > "$T/a3.out" 2>&1 &
+A3=$!
+sleep 1
+sql -f "$T/b3.sql" > "$T/b3.out" 2>&1; RB3=$?
+wait "$A3"; RA3=$?
+ok "$([ "$RA3" = 0 ] && grep -q '^false' "$T/a3.out" && echo t || echo f)" "3) el primer toque compra el lazo ($(tr '\n' ' ' < "$T/a3.out"))"
+ok "$([ "$RB3" = 0 ] && grep -q '^true' "$T/b3.out" && echo t || echo f)" "3) el segundo, al mismo tiempo, espera y ve que ya lo tiene ($(tr '\n' ' ' < "$T/b3.out" | cut -c1-160))"
+ok "$(sql -c "select public.mis_saldo($MEI) = 7 and (select count(*) from public.carnet_compras where employee_id = $MEI) = 1 and (select count(*) from public.mis_puntos where employee_id = $MEI and motivo = 'perfil_compra') = 1")" \
+   "3) se cobró una sola vez (le quedan 7 de 10)"
+
 if [ "$fallas" -gt 0 ]; then echo "PRUEBAS DE DOS CAJAS CON $fallas FALLAS"; exit 1; fi
 echo "TODAS LAS PRUEBAS DE DOS CAJAS A LA VEZ PASARON"
