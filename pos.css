@@ -1378,7 +1378,9 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .sol-acc button { min-height:48px; padding:8px 16px; border-radius:14px; font-weight:800; }
 .sol-no { background:transparent; color:var(--muted); border-style:dashed; }
 .sol-vacio { margin:10px 0 0; }
-#solDlg { width:min(520px, calc(100vw - 24px)); }
+#solDlg { width:min(600px, calc(100vw - 24px)); }
+/* (en la tablet de pie, 601 px, el navegador la dejaba en 563 y Tokio quedaba en dos filas) */
+@media (min-width: 561px) { #solDlg { max-width:calc(100vw - 24px); } }
 #solDlg h2 { margin-bottom:2px; }
 .sol-lineas { list-style:none; margin:10px 0 4px; padding:10px 12px; border:2px dashed var(--line); border-radius:14px; display:flex; flex-direction:column; gap:6px; max-height:38vh; overflow:auto; }
 .sol-lineas li { display:flex; gap:8px; align-items:baseline; font-size:17px; }
@@ -1390,14 +1392,15 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .sol-usados:empty { display:none; }
 .sol-ayuda { margin:10px 0 0; }
 /* ¿Dónde está el cliente? (Edgar, 21/12): «Feria (carnet)» o «Mesa adentro», dos botones grandes arriba de la ventana; adentro,
-   las mesas por zona, grandes para el dedo. Las ocupadas, rayadas y sin poder tocarse; la elegida, amarilla como la zona del mapa */
+   las mesas por zona, grandes para el dedo (la ventana pasó de 520 a 600 px para que las 8 de Tokio quepan en una fila con
+   «ocupada» entero). Las ocupadas, rayadas y sin poder tocarse; la elegida, amarilla como la zona del mapa */
 .sol-donde { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0 2px; }
 .sol-donde button { min-height:56px; padding:8px 10px; border:2px solid var(--ink); border-radius:16px; background:#fff; color:var(--ink); font-size:17px; font-weight:800; }
 .sol-donde button.on { background:var(--imo); box-shadow:3px 3px 0 var(--ink); }
 .sol-mesa-txt { margin:10px 0 0; }
 .sol-zona { margin-top:8px; }
 .sol-zona > b { display:block; margin:0 0 5px; font-size:15px; font-weight:900; }
-.sol-mesas { display:grid; grid-template-columns:repeat(auto-fill, minmax(52px, 1fr)); gap:8px 6px; }
+.sol-mesas { display:grid; grid-template-columns:repeat(auto-fill, minmax(60px, 1fr)); gap:8px 6px; }
 .sol-mesas button { min-height:56px; padding:4px 1px; flex-direction:column; gap:0; line-height:1.15; border:2px solid var(--ink); border-radius:14px; background:#fff; color:var(--ink); }
 .sol-mesas button b { font-size:22px; font-weight:900; }
 .sol-mesas button small { font-size:10px; font-weight:700; letter-spacing:-.01em; color:var(--muted); white-space:nowrap; }

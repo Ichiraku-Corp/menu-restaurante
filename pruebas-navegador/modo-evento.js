@@ -215,7 +215,7 @@ const CLIS = [
         alto: Math.min.apply(null, bs.map((x) => x.getBoundingClientRect().height)), ancho: Math.min.apply(null, bs.map((x) => x.getBoundingClientRect().width)),
         cabe: dl.scrollHeight <= dl.clientHeight + 1 && dl.scrollWidth <= dl.clientWidth + 1,
         corta: bs.filter((x) => { const t = x.querySelector("small").getBoundingClientRect(), r = x.getBoundingClientRect(); return t.left < r.left + 2 || t.right > r.right - 2; })
-          .map((x) => x.getAttribute("aria-label")) };
+          .map((x) => x.getAttribute("aria-label") + " (" + Math.round(x.querySelector("small").getBoundingClientRect().width) + "/" + Math.round(x.getBoundingClientRect().width) + " px)") };
     });
     ok(d2.on && /elegida/.test(d2.txt) && d2.err === "", "al tocar Tokio 2 queda marcada («elegida») y se borra el aviso");
     ok(d2.alto >= 52 && d2.ancho >= 48, "las mesas se tocan fácil con el dedo (" + Math.round(d2.ancho) + "×" + Math.round(d2.alto) + " px)");
@@ -371,7 +371,7 @@ const CLIS = [
         if (e.right > r.right + 1 || e.left < r.left - 1) malos.push("se sale «" + b.textContent.trim().slice(0, 14) + "»");
         if (e.height < 44) malos.push("«" + b.textContent.trim().slice(0, 14) + "» muy chico para tocarlo");
         const t = b.matches("#solMesas button") && b.querySelector("small").getBoundingClientRect();
-        if (t && (t.left < e.left + 2 || t.right > e.right - 2)) malos.push("se corta «" + b.textContent.trim() + "»");
+        if (t && (t.left < e.left + 2 || t.right > e.right - 2)) malos.push("se corta «" + b.textContent.trim() + "» (" + Math.round(t.width) + "/" + Math.round(e.width) + " px)");
       });
       return malos;
     });
