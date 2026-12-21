@@ -2349,7 +2349,7 @@ end $$;
 create or replace function public.mis_estado(p_emp bigint, p_pin text) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare f date := public.mis_hoy(); aj jsonb := public.mis_ajustes(); juega boolean; est jsonb; lim jsonb; niv int; cupon boolean; lg jsonb;
-  dr jsonb; res jsonb;
+  dr jsonb; tq jsonb; res jsonb;
 begin
   perform public.pos_auth(p_emp, p_pin);
   juega := public.mis_juega(p_emp);
@@ -2394,6 +2394,9 @@ begin
   -- Los drops (drops.sql): las cartas nuevas que su tablet todavía no anunció y los legendarios de hoy. Si drops.sql no
   -- está instalado o algo falla, la tablet sigue igual
   begin dr := public.drp_tablet(p_emp); exception when others then dr := null; end;
+  -- Los cambios de ingredientes (trueques.sql, Edgar 21/12): las propuestas de hoy que le llegaron (el aviso de Mi perfil). Es
+  -- una cuenta chica por índice. Sin trueques.sql (o si algo falla) no va y la tablet sigue sin el botón «Cambiar»
+  begin tq := public.drp_trueques_aviso(p_emp); exception when others then tq := null; end;
   est := public.mis_estrellas(p_emp, f); niv := coalesce((est ->> 'nivel')::int, 0);
   -- Los días que lleva trabajados y los que piden los regalos de los niveles altos (el carnet le avisa cuántos faltan; E3)
   est := est || jsonb_build_object('dias', public.mis_dias_trabajados(p_emp, f), 'dias_mejoras', public.mis_mejoras_dias());
@@ -2453,7 +2456,8 @@ begin
     -- Comandas propias abiertas: con «sin_mesas», los juegos, la mochila y el libro esperan a que las termine
     'mesas_abiertas', public.mis_mesas_abiertas(p_emp), 'sin_mesas', public.mis_sin_mesas(),
     'logros', lg,
-    'drops', dr);
+    'drops', dr,
+    'trueques', tq);
   perform set_config('ichiraku.mis_cache', '', true); perform set_config('ichiraku.mis_medidas', '', true);
   perform set_config('ichiraku.mis_memo', '', true);
   perform set_config('ichiraku.mis_aj', '', true); perform set_config('ichiraku.com_reg', '', true);
