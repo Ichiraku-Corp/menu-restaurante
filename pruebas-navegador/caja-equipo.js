@@ -53,8 +53,12 @@ async function foto(loc, nombre) { if (CAPTURAS) await loc.screenshot({ path: pa
     ok(await page.isVisible("#cFeriaRow") && (await page.inputValue("#cFeriaNum")) === "", "en la Feria, la ventana del cliente trae el campo del número para ubicarlo (vacío)");
     await page.fill("#cFeriaNum", "31"); await page.click("#cSkipNoDatos"); await page.waitForTimeout(200);
     ok(await page.isVisible("#cliDlg") && /del 1 al 30/.test(await page.textContent("#cErr")), "un número fuera del 1 al 30 no se acepta y lo dice");
-    await page.fill("#cFeriaNum", "12");
-    ok((await page.textContent("#cErr")) === "", "al corregir el número, el aviso se borra");
+    // Campo de texto con teclado de números, sin límite de largo (Edgar, 21/12: «aunque escribía, no salía nada»); se leen solo
+    // los números: «#12» es el 12
+    ok(await page.evaluate(() => { const i = document.getElementById("cFeriaNum"); return i.type === "text" && i.inputMode === "numeric" && !i.hasAttribute("maxlength"); }),
+      "el número para ubicarlo es un campo de texto con teclado de números, sin «maxlength»");
+    await page.fill("#cFeriaNum", ""); await page.click("#cFeriaNum"); await page.keyboard.type("#12");
+    ok((await page.inputValue("#cFeriaNum")) === "#12" && (await page.textContent("#cErr")) === "", "lo que se escribe con el teclado se ve y el aviso se borra");
     await foto(page.locator("#cliDlg"), "1-feria.png");
     await page.click("#cSkipNoDatos"); await page.waitForSelector("#askDlg[open]");
     await page.fill("#askInput", "No quiso dar sus datos"); await page.click("#askOk"); await page.waitForTimeout(500);

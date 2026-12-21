@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DB95D3z1rs0t9Y2uicn00IPos5ff3Zq7RRPq2OCyOVE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-AepkG4LwerQYVbxyWiwWtvgFLArIzpgNdTlJrGK/M34='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -534,7 +534,7 @@
   </div>
   <div class="foot">
     <div id="osActions">
-    <label class="mesa">Mesa nº <input id="mesa" inputmode="numeric" maxlength="4" placeholder="—" autocomplete="off"></label>
+    <label class="mesa">Mesa nº <input id="mesa" inputmode="numeric" placeholder="—" autocomplete="off"></label>
     <div class="actions">
       <button class="cta" type="button" id="osShow" style="justify-content:center">Mostrar al mesonero</button>
       <button class="cta wa" type="button" id="osWa" hidden>Enviar por WhatsApp</button>
@@ -1019,7 +1019,9 @@
   var mesaParam = new URLSearchParams(location.search).get("mesa");
   if (mesaParam) { mesaParam = mesaParam.replace(/[^\w-]/g, "").slice(0, 4); try { sessionStorage.setItem(MESA_KEY, mesaParam); } catch (e) {} }
   try { $("mesa").value = mesaParam || sessionStorage.getItem(MESA_KEY) || ""; } catch (e) {}
-  $("mesa").addEventListener("input", function () { try { sessionStorage.setItem(MESA_KEY, this.value.trim()); } catch (e) {} });
+  // Sin «maxlength» en los campos: con ese límite hay teclados de tablet que no escriben nada (Edgar, 16/12 y 21/12); el largo
+  // se corta al leerlo (mesa: 4; nota: 80)
+  $("mesa").addEventListener("input", function () { try { sessionStorage.setItem(MESA_KEY, this.value.trim().slice(0, 4)); } catch (e) {} });
 
   var WA = String(C.WHATSAPP_NUMBER || "").replace(/\D/g, "");
   // ORDER_ACTIONS (config.js): mesa, «Mostrar al mesonero» y WhatsApp en el carrito. Desactivado por ahora.
@@ -1027,7 +1029,7 @@
   $("osActions").hidden = !ACTIONS;
   $("osWa").hidden = !WA;
   function orderText() {
-    var m = $("mesa").value.trim();
+    var m = $("mesa").value.trim().slice(0, 4);
     return "Pedido" + (m ? " · Mesa " + m : "") + "\n\n" + order.map(function (l) {
       var d = DISHES[l.id] || { name: "?" };
       return l.q + " × " + d.name + (lineDesc(l) ? " (" + lineDesc(l) + ")" : "") + " — " + fmt(lineTotal(l));
@@ -1180,7 +1182,7 @@
 
   // Vista grande para enseñar al mesonero
   $("osShow").addEventListener("click", function () {
-    var m = $("mesa").value.trim();
+    var m = $("mesa").value.trim().slice(0, 4);
     $("wMesa").textContent = m ? "Mesa " + m : "Pedido";
     $("wTime").textContent = new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + " · " + orderCount() + " productos";
     $("wLines").innerHTML = order.map(function (l) {
@@ -1239,7 +1241,7 @@
         return '<label><input type="radio" name="o" value="' + esc(o) + '"' + (no ? " disabled" : quedan.length === 1 ? " checked" : "") + "><span>" + esc(o) +
           (no ? "<small>agotado</small>" : "") + "</span></label>";
       }).join("") + "</div>" : "") +
-      (d.available ? '<h4>Nota (opcional)</h4><input class="note" id="dsNote" maxlength="80" placeholder="Ej.: sin cebolla, poco hielo…">' : "") +
+      (d.available ? '<h4>Nota (opcional)</h4><input class="note" id="dsNote" placeholder="Ej.: sin cebolla, poco hielo…">' : "") +
       '<div style="height:8px"></div>';
     $("dsAdd").disabled = !d.available;
     $("dsAdd").firstChild.textContent = d.available ? "Añadir" : "Agotado";
@@ -1256,7 +1258,7 @@
     var o = chosen("o");
     if ((d.options || []).length && !o) { $("dsWarn").textContent = "Elige una opción para continuar."; return; }
     if (sinOpc(d, o)) { $("dsWarn").textContent = o + " está agotado hoy: elige otra opción."; return; }
-    var note = ($("dsNote") && $("dsNote").value.trim()) || "";
+    var note = ($("dsNote") && $("dsNote").value.trim().slice(0, 80).trim()) || "";
     addLine({ id: d.id, v: chosen("v"), o: o, n: note, q: qty });
     closeSheet($("dishSheet"));
     toast("Añadido: " + qty + " × " + d.name);

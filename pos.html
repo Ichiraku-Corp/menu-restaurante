@@ -29,7 +29,7 @@
 <script src="pos-base.js?v=0b65cdfb4f" defer></script>
 <script src="pos-acceso.js?v=90166141f6" defer></script>
 <script src="pos-mesas.js?v=96f96f8a81" defer></script>
-<script src="pos-pedido.js?v=a2da7ff91b" defer></script>
+<script src="pos-pedido.js?v=239c0ff86a" defer></script>
 <script src="pos-cobro.js?v=e9e52b2564" defer></script>
 <script src="pos-whatsapp.js?v=2f4b0e6f5f" defer></script>
 <script src="pos-sinred.js?v=5e2e4321d8" defer></script>
@@ -267,9 +267,10 @@
 <!-- Cliente del pedido -->
 <dialog id="cliDlg">
   <h2 id="cTitle">Datos del cliente</h2>
-  <!-- Feria (Edgar, 14/12): el número del 1 al 30 que se le da al cliente para ubicarlo -->
+  <!-- Feria (Edgar, 14/12): el número del 1 al 30 que se le da al cliente para ubicarlo. Campo de texto con teclado de números,
+       como el carnet de «Aceptar»: con type="number" hay teclados de tablet que no muestran lo que se escribe (Edgar, 21/12) -->
   <div id="cFeriaRow" class="cferia hidden"><label for="cFeriaNum">Número para ubicarlo <span class="muted">(del 1 al 30)</span></label>
-    <input id="cFeriaNum" type="number" inputmode="numeric" min="1" max="30" step="1" placeholder="—" autocomplete="off"></div>
+    <input id="cFeriaNum" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="—" autocomplete="off"></div>
   <p class="muted" id="cHelp" style="margin-top:0"></p>
   <div id="cBuscar">
     <input id="cQ" type="search" placeholder="Teléfono, cédula o nombre" autocomplete="off" aria-label="Buscar cliente por teléfono, cédula o nombre" enterkeyhint="search">

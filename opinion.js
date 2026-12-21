@@ -47,7 +47,12 @@
     var d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (!d) return;
     e.preventDefault(); var n = Math.min(5, Math.max(1, (S.rating || 0) + d)); calificar(n); stars.querySelector('[data-n="' + n + '"]').focus();
   });
-  $("comentario").addEventListener("input", function () { $("cuenta").textContent = this.value.length + " / 500"; });
+  // Sin «maxlength» (hay teclados que con ese límite no escriben nada): el contador avisa en rojo y se envían las primeras 500
+  function contar() {
+    var n = $("comentario").value.length;
+    $("cuenta").textContent = n + " / 500" + (n > 500 ? " · se guardan las primeras 500" : ""); $("cuenta").classList.toggle("pasa", n > 500);
+  }
+  $("comentario").addEventListener("input", contar);
   $("form").addEventListener("input", function () { $("error").hidden = true; });  // al corregir, se quita el aviso
   $("quiero").addEventListener("change", function () { $("datos").hidden = !this.checked; if (this.checked) $("nombre").focus(); });
 
@@ -63,7 +68,7 @@
     $("titulo").textContent = pregunta(info.atendio);
     $("fecha").textContent = info.fecha ? "Tu visita del " + info.fecha + " · tarda 1 minuto" : "";
     calificar(info.rating || 0);
-    $("comentario").value = info.comment || ""; $("cuenta").textContent = $("comentario").value.length + " / 500";
+    $("comentario").value = info.comment || ""; contar();
     $("quiero").checked = false; $("datos").hidden = true; $("nombre").value = ""; $("tel").value = "";
     $("quieroL").textContent = info.contacto ? "Cambiar mis datos de contacto" : "Quiero que me contacten";
     $("notaDatos").firstChild.textContent = info.contacto ? "Si no los cambias, se quedan los que ya nos dejaste. " : "Solo lo ve el equipo de Ichiraku para responderte. ";
@@ -96,12 +101,12 @@
     e.preventDefault();
     var err = function (m) { $("error").textContent = m; $("error").hidden = false; };
     if (!S.rating) return err("Toca de 1 a 5 estrellas para calificar tu visita.");
-    var quiere = $("quiero").checked, nom = quiere ? $("nombre").value.trim() : "", tel = quiere ? $("tel").value.trim() : "";
+    var quiere = $("quiero").checked, nom = quiere ? $("nombre").value.trim().slice(0, 60).trim() : "", tel = quiere ? $("tel").value.trim() : "";
     if (quiere && !nom && !tel) return err("Escribe tu nombre y tu WhatsApp, o apaga «" + $("quieroL").textContent + "».");
     var dig = tel.replace(/\D/g, "").length;
     if (tel && (dig < 7 || dig > 15)) return err("Revisa el número de WhatsApp (por ejemplo 0414 123 4567).");
     $("enviar").disabled = true; $("enviar").textContent = "Enviando…"; $("error").hidden = true;
-    var com = $("comentario").value.trim();
+    var com = $("comentario").value.trim().slice(0, 500).trim();
     rpc("opinion_enviar", { p_token: token, p_rating: S.rating, p_comment: com, p_name: nom, p_phone: tel })
       .then(function (res) {
         S.info = Object.assign({}, S.info, { estado: "respondida", rating: S.rating, comment: com, contacto: !!(S.info && S.info.contacto) || !!(nom || tel),

@@ -58,6 +58,7 @@
   textarea { resize: vertical; min-height: 96px; }
   textarea:focus, input:focus { outline: none; border-color: var(--celeste); box-shadow: 0 0 0 3px rgba(47, 178, 232, .25); }
   .cuenta { text-align: right; font-size: 12px; color: var(--suave); margin-top: 2px; }
+  .cuenta.pasa { color: var(--error); font-weight: 600; }
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 4px; font-weight: 700; font-size: 15px; cursor: pointer; }
   .switch input { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 50px; height: 28px; border-radius: 99px; background: var(--linea);
     border: 2px solid var(--noche); position: relative; cursor: pointer; transition: background .2s; margin: 0; }
@@ -123,12 +124,14 @@
         <div class="stars" id="stars" role="radiogroup" aria-label="Calificación de 1 a 5 estrellas"></div>
         <div class="nivel"><span class="meter" aria-hidden="true"><b id="meter"></b></span><span id="nivel" aria-live="polite">Toca una estrella</span></div>
         <label class="t" for="comentario" id="comentarioL">Cuéntanos (si quieres)</label>
-        <textarea id="comentario" maxlength="500" rows="4"></textarea>
+        <!-- Sin «maxlength» en los campos: con ese límite hay teclados de teléfono y tablet que no escriben nada (Edgar, 16/12 y
+             21/12). La base guarda hasta 500 letras del comentario y 60 del nombre; el contador avisa en rojo si se pasa -->
+        <textarea id="comentario" rows="4"></textarea>
         <div class="cuenta" id="cuenta">0 / 500</div>
         <label class="switch" for="quiero"><span id="quieroL">Quiero que me contacten</span><input type="checkbox" id="quiero" role="switch"></label>
         <div class="datos" id="datos" hidden>
-          <div><label class="t" for="nombre">Nombre</label><input type="text" id="nombre" maxlength="60" autocomplete="name"></div>
-          <div><label class="t" for="tel">WhatsApp</label><input type="tel" id="tel" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="0414 123 4567"></div>
+          <div><label class="t" for="nombre">Nombre</label><input type="text" id="nombre" autocomplete="name"></div>
+          <div><label class="t" for="tel">WhatsApp</label><input type="tel" id="tel" inputmode="tel" autocomplete="tel" placeholder="0414 123 4567"></div>
           <p class="nota" id="notaDatos">Solo lo ve el equipo de Ichiraku para responderte. <a href="privacidad.html">Privacidad</a></p>
         </div>
         <button type="submit" class="btn" id="enviar">Enviar</button>
@@ -153,6 +156,6 @@
   <footer>Ichiraku Ramen · <a href="./">Ver la carta</a> · <a href="privacidad.html">Privacidad</a></footer>
 </main>
 <script src="config.js"></script>
-<script src="opinion.js?v=3ba7f47130"></script>
+<script src="opinion.js?v=4634f6c5f4"></script>
 </body>
 </html>
