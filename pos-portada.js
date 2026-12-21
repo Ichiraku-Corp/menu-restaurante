@@ -126,7 +126,7 @@ var PT_MARCO_NIVEL = ["base", "noche", "plata", "oro", "arcoiris", "dorado"];
 var PT_EFECTO = { contorno: "Contorno", arcoiris: "Arcoíris", dorado: "Dorado" };
 var PT_FONDO = { puntos: "Puntos", rayas: "Rayas", cuadros: "Cuadros", estrellas: "Estrellas", sakura: "Sakura", olas: "Olas", tokio: "Noche de Tokio",
                  atardecer: "Atardecer", jardin: "Jardín japonés", neon: "Neón", navidad: "Navidad" };
-var PT_SUBS = [["portada", "Fondo y marco"], ["avatar", "Avatar"], ["nombre", "Nombre"], ["sobre", "Sobre ti"], ["datos", "Datos y vitrina"], ["mascota", "Mascota"]];
+var PT_SUBS = [["portada", "Fondo"], ["avatar", "Avatar"], ["nombre", "Nombre"], ["sobre", "Sobre ti"], ["datos", "Datos"], ["mascota", "Mascota"]];
 var PT_MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
 
 // ---------------------------------------------------------------- Lo que manda la base
@@ -194,7 +194,7 @@ function portadaMascotaHtml(p, salta) {
 }
 function portadaNombreHtml(p) {
   var c = p.c || {}, ef = c.efecto && PT_EFECTO[c.efecto] ? " pt-ef-" + c.efecto : "", col = portadaColor(c);
-  return '<b class="pt-nombre' + ef + (c.color === "imo" ? " claro" : "") + '" style="--pt-col:' + col + '" data-txt="' + esc(p.nombre) + '">' + esc(p.nombre) + "</b>";
+  return '<b class="pt-nombre' + ef + (c.color === "imo" ? " claro" : "") + (c.color === "noche" ? " oscuro" : "") + '" style="--pt-col:' + col + '" data-txt="' + esc(p.nombre) + '">' + esc(p.nombre) + "</b>";
 }
 function portadaEstadoHtml(p) {
   var k = (p.c || {}).estado; if (!k || !PT_ESTADO[k]) return "";

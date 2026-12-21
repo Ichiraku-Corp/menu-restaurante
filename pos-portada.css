@@ -96,8 +96,11 @@
   text-shadow:-2px -2px 0 #1B2D6B, 2px -2px 0 #1B2D6B, -2px 2px 0 #1B2D6B, 2px 2px 0 #1B2D6B, 0 2px 0 #1B2D6B, 0 -2px 0 #1B2D6B, 2px 0 0 #1B2D6B, -2px 0 0 #1B2D6B, 4px 4px 0 var(--pt-col, #EA5BA6); }
 .pt-ef-arcoiris { background:linear-gradient(90deg, #EA5BA6, #F38C32, #F5BE14, #2FB2E8, #EC6EA0); -webkit-background-clip:text; background-clip:text; color:transparent !important; -webkit-text-stroke:.6px rgba(27,45,107,.45); }
 .pt-ef-dorado { background:linear-gradient(180deg, #FFF1A6 10%, #FFC928 50%, #C98A00 90%); -webkit-background-clip:text; background-clip:text; color:transparent !important;
-  -webkit-text-stroke:.7px rgba(120,80,0,.55); filter:drop-shadow(0 0 4px rgba(255,201,40,.85)); }
+  -webkit-text-stroke:1.1px #1B2D6B; filter:drop-shadow(0 0 4px rgba(255,201,40,.9)); }
 .pt-tema-noche .pt-nombre.claro { color:#FFC928; }
+/* (el nombre azul noche sobre la portada azul noche va en blanco; el amarillo sobre lo dorado, más oscuro) */
+.pt-tema-noche:not(.pt-dorado) .pt-nombre.oscuro { color:#fff; }
+.pt-dorado .pt-nombre.claro { color:#8A5A00; }
 
 /* ---- Su estado del día, el nivel con la barra de experiencia y sus tokens */
 .pt-nomfila { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0; }
@@ -125,7 +128,7 @@
 .pt-dato { display:grid; place-items:center; align-content:center; min-width:0; padding:4px 4px 3px; border:2px solid #1B2D6B; border-radius:12px; background:#fff; color:#1B2D6B; text-align:center; }
 .pt-dato b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:900 16px/1.15 "Poppins", sans-serif; font-variant-numeric:tabular-nums; }
 .pt-dato.txt b { font-size:12.5px; line-height:1.3; }
-.pt-dato small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 10px/1.2 "Poppins", sans-serif; color:#56608A; }
+.pt-dato small { max-width:100%; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font:700 10px/1.1 "Poppins", sans-serif; color:#56608A; }
 .pt-vitrina { display:flex; align-items:flex-start; justify-content:center; gap:6px; flex:none; }
 .pt-med { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:50%; background:#fff; border:2.5px solid #1B2D6B;
   box-shadow:0 0 0 3px var(--aro, #C9CED8); color:#1B2D6B; }
@@ -237,7 +240,7 @@ button.pt-social:active { transform:translate(1px, 1px); }
 @media (min-width: 1101px) and (min-height: 701px) {
   .hub-lado .pt-lado { --pt-ava:96px; --pt-banner-h:92px; }
   .pt-lado .pt-cuerpo { display:flex; flex-direction:column; align-items:center; gap:7px; padding:0 12px 12px; }
-  .pt-lado .pt-ava { position:relative; margin-top:-50px; }
+  .pt-lado .pt-ava { position:relative; margin-top:-42px; }
   .pt-lado .pt-mascota { right:-46px; bottom:-2px; }
   .pt-lado .pt-id { width:100%; text-align:center; }
   .pt-lado .pt-nomfila { justify-content:center; }
