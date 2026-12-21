@@ -1305,6 +1305,23 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .cli-tel { background:var(--surface); color:var(--text); font-size:18px; font-variant-numeric:tabular-nums; box-shadow:2px 3px 0 var(--ink); }
 .cli-wa { background:var(--ok); border-color:var(--ok); color:#fff; }
 .cli-add { border-style:dashed; font-weight:800; }
+/* SMS (Edgar, 20/12): al lado de WhatsApp, en azul */
+.cli-sms { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:8px 14px; border-radius:14px; font:inherit; font-weight:800;
+  text-decoration:none; border:2px solid var(--info); background:var(--info); color:#fff; white-space:nowrap; box-shadow:none; transition:transform .08s; cursor:pointer; }
+.cli-sms:active, .cli-sms:active:not(:disabled) { transform:scale(.97); box-shadow:none; }
+.cli-sms:focus-visible { outline:3px solid var(--accent-line); outline-offset:2px; }
+#smsDlg { width:min(660px, calc(100vw - 20px)); }
+.sms-cuerpo { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:18px; align-items:start; margin-top:6px; }
+.sms-qr { width:250px; height:250px; display:grid; place-items:center; padding:6px; background:#fff; border:2px solid var(--ink); border-radius:16px;
+  color:var(--muted); font-size:14px; text-align:center; box-sizing:border-box; }
+.sms-qr svg { width:100%; height:100%; display:block; }
+.sms-qr.sms-qr-err { color:var(--danger); }
+.sms-pasos { margin:0 0 10px; padding-left:22px; font-size:15px; }
+.sms-pasos li { margin:3px 0; }
+.sms-num { margin:6px 0 6px; font-size:22px; font-weight:900; font-variant-numeric:tabular-nums; }
+.sms-texto { margin:0 0 12px; padding:10px 12px; border-radius:12px; background:var(--chip); font-size:15px; overflow-wrap:anywhere; }
+.sms-copiar { gap:8px; flex-wrap:wrap; }
+@media (max-width: 600px) { .sms-cuerpo { grid-template-columns:1fr; justify-items:center; } .sms-datos { width:100%; } }
 .cli-sin { color:var(--muted); font-size:14px; }
 .wa-pc { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; font-size:14px; color:var(--muted); }
 .wa-pc button { min-height:38px; padding:4px 12px; border-radius:999px; font-size:14px; }
@@ -1316,14 +1333,28 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
   .cli-n { font-size:18px; }
   .cli-acc { grid-column:1 / -1; flex-wrap:nowrap; justify-content:stretch; }
   .cli-tel { flex:1 1 auto; min-width:0; font-size:16px; padding:8px 10px; gap:6px; }
-  .cli-wa { flex:none; padding:8px 11px; gap:6px; font-size:15px; }
-  .cli-tel .ic, .cli-wa .ic { width:18px; height:18px; }
+  .cli-wa, .cli-sms { flex:none; padding:8px 11px; gap:6px; font-size:15px; }
+  .cli-tel .ic, .cli-wa .ic, .cli-sms .ic { width:18px; height:18px; }
   .cli-add, .cli-sin { flex:1 1 auto; text-align:center; }
 }
-/* teléfonos angostos: WhatsApp solo con su ícono verde, para que el número quepa entero */
-@media (max-width: 380px) {
+/* hasta la tablet vertical: WhatsApp solo con su ícono verde (con «SMS» al lado, así el número cabe entero) */
+@media (max-width: 900px) {
   .cli-wa span { display:none; }
   .cli-wa { padding:8px 14px; }
+}
+/* teléfono: «SMS» solo con su texto */
+@media (max-width: 560px) {
+  .cli-sms .ic { display:none; }
+  .cli-sms { padding:8px 12px; }
+}
+/* teléfonos angostos (320 px): todo un poco más justo, para que el número quepa entero al lado de WhatsApp y SMS */
+@media (max-width: 380px) {
+  .cli { padding:10px 8px; }
+  .cli-acc { gap:5px; }
+  .cli-tel { padding:8px 6px; font-size:15px; }
+  .cli-tel .ic { display:none; }
+  .cli-wa { padding:8px 12px; }
+  .cli-sms { padding:8px 9px; }
 }
 /* ---- Modo evento: pedidos desde el QR (Edgar, 19/12) ---- */
 .solcnt { display:inline-block; min-width:24px; padding:1px 8px; border-radius:999px; background:var(--info); color:#fff; font-weight:900; font-size:13px;

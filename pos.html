@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=f3a4039680">
+<link rel="stylesheet" href="pos.css?v=9560696a95">
 <link rel="stylesheet" href="shibu.css?v=2e982760e0">
 <link rel="stylesheet" href="tienda.css?v=0e6a6bbc72">
 <link rel="stylesheet" href="juegos.css?v=805c52adf7">
@@ -28,7 +28,7 @@
 <script src="pos-sonido.js?v=f46b7c3fc0" defer></script>
 <script src="pos-base.js?v=0b65cdfb4f" defer></script>
 <script src="pos-acceso.js?v=90166141f6" defer></script>
-<script src="pos-mesas.js?v=5f9512f42e" defer></script>
+<script src="pos-mesas.js?v=1f3e32ec8d" defer></script>
 <script src="pos-pedido.js?v=62f2456452" defer></script>
 <script src="pos-cobro.js?v=e9e52b2564" defer></script>
 <script src="pos-whatsapp.js?v=2f4b0e6f5f" defer></script>
@@ -199,6 +199,24 @@
   <label class="muted tg-campo">Teléfono (opcional, para avisarle cuando esté listo)<input id="tgPhone" inputmode="tel" placeholder="0414 1234567" autocomplete="off"></label>
   <p id="tgErr" class="muted" style="color:var(--danger)"></p>
   <div class="row between"><button type="button" id="tgCancel">Cancelar</button><button type="button" class="primary" id="tgOk">Abrir pedido</button></div>
+</dialog>
+
+<!-- SMS desde una PC o una tablet (Edgar, 20/12: WhatsApp le restringió las cuentas): el QR abre el mensaje listo en el teléfono -->
+<dialog id="smsDlg" aria-labelledby="smsTit">
+  <div class="row between"><h2 id="smsTit">SMS al cliente</h2><button type="button" class="xcerrar" id="smsCerrar">Cerrar</button></div>
+  <div class="sms-cuerpo">
+    <div class="sms-qr" id="smsQr" role="img" aria-label="Código QR del mensaje"></div>
+    <div class="sms-datos">
+      <ol class="sms-pasos">
+        <li>Abre la cámara del teléfono y apunta al código.</li>
+        <li>Toca el aviso que sale: se abre Mensajes con el número y el texto listos.</li>
+        <li>Toca enviar.</li>
+      </ol>
+      <p class="sms-num" id="smsNum"></p>
+      <p class="sms-texto" id="smsTexto"></p>
+      <div class="row sms-copiar"><button type="button" id="smsCopiaNum">Copiar número</button><button type="button" id="smsCopiaTexto">Copiar texto</button></div>
+    </div>
+  </div>
 </dialog>
 
 <!-- Modo evento (Edgar, 19/12): aceptar un pedido que el cliente mandó desde el QR de la carta -->

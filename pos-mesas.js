@@ -339,6 +339,7 @@ function drawTops() {
 // está abierta (pos_clientes_hoy) y la lista solo se vuelve a dibujar si cambió (así no se pierde un toque en el número).
 IC.tel = '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>';
 IC.chat = '<path d="M3 20l1.3-3.9A9 8 0 1 1 7.7 19L3 20"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>';
+IC.sms = '<path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M7.5 9h9M7.5 12.5h6"/>';
 var cliCache = null, cliAt = 0, cliErr = "", cliHtml = "";
 // En una PC (Edgar, 19/12: «si está WhatsApp Web o escritorio… ¿podría la chica de caja ser redirigida a ese chat al presionar?»),
 // «WhatsApp» abre el chat directo en WhatsApp Web (siempre en la misma pestaña, para no abrir una por cliente) o en la app de
@@ -368,6 +369,72 @@ function waEnlace(c, nom) {
   return waModo() === "app" ? '<a class="cli-wa" href="whatsapp://send?phone=' + n + "&amp;text=" + t + '"' + lbl + ">"
     : '<a class="cli-wa" href="https://web.whatsapp.com/send?phone=' + n + "&amp;text=" + t + '" target="ichiraku-whatsapp"' + lbl + ">";
 }
+// SMS (Edgar, 20/12: «habilita que también pueda avisar por mensajes de texto a los clientes, WhatsApp me restringió las
+// cuentas por 24 horas»): va al lado de «WhatsApp». En un teléfono abre Mensajes con el número y el texto ya escritos; en una PC
+// o una tablet (que no mandan SMS) muestra un código QR: con la cámara del teléfono se abre lo mismo. El texto va sin acentos
+// ni emojis y es corto: así cabe en un solo SMS y el QR lo leen todos los teléfonos.
+function smsDirecto() { var ua = navigator.userAgent || ""; return /iPhone|iPod/.test(ua) || (/Android/.test(ua) && /Mobile/.test(ua) && !/Silk|Kindle/.test(ua)); }
+function smsTexto(c) {
+  var nom = String(c.name || "").replace(/^WA\s+/i, "").trim().split(/\s+/)[0] || "";
+  nom = nom ? nom.charAt(0).toUpperCase() + nom.slice(1) : "";
+  var ped = "tu pedido" + (c.n ? " #" + Number(c.n) : "") + (c.feria ? " (numero " + Number(c.feria) + ")" : "") + " de Ichiraku Ramen";
+  var t = "Hola" + (nom ? " " + nom : "") + "! " + (c.kind === "delivery" ? ped.charAt(0).toUpperCase() + ped.slice(1) + " ya va en camino. Arigato por preferirnos!"
+    : "Ya puedes retirar " + ped + ". Arigato!");
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "");   // («María» → «Maria»)
+}
+function smsBoton(c, nom) {
+  var lbl = ' aria-label="Mandarle un SMS a ' + esc(nom) + '"', cuerpo = icon("sms") + "<span>SMS</span>";
+  if (!smsDirecto()) return '<button type="button" class="cli-sms" data-cli-sms="' + Number(c.id) + '"' + lbl + ">" + cuerpo + "</button>";
+  return '<a class="cli-sms" href="sms:+' + String(c.wa).replace(/\D/g, "") + "?&amp;body=" + encodeURIComponent(smsTexto(c)) + '"' + lbl + ">" + cuerpo + "</a>";
+}
+// PC o tablet: el QR (formato SMSTO, el que entienden las cámaras del iPhone y de Android) más el número y el texto para copiar
+var smsActual = null, smsLib = null;
+function smsCargarQr() {
+  if (window.qrcode) return Promise.resolve();
+  if (!smsLib) smsLib = new Promise(function (ok, no) {
+    var s = document.createElement("script"); s.src = "vendor/qrcode-generator-1.4.4/qrcode.js";
+    s.onload = function () { if (window.qrcode) ok(); else { smsLib = null; no(new Error("qr")); } };
+    s.onerror = function () { s.remove(); smsLib = null; no(new Error("qr")); };   // (se reintenta al volver a tocar «SMS»)
+    document.head.appendChild(s);
+  });
+  return smsLib;
+}
+function smsSvg(dato) {
+  var qr = window.qrcode(0, "M"); qr.addData(dato); qr.make();
+  var n = qr.getModuleCount(), q = 4, t = n + q * 2, d = "";
+  for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (qr.isDark(r, k)) d += "M" + (k + q) + " " + (r + q) + "h1v1h-1z";
+  return '<svg viewBox="0 0 ' + t + " " + t + '" aria-hidden="true"><rect width="' + t + '" height="' + t + '" fill="#fff"/><path d="' + d + '" fill="#000" shape-rendering="crispEdges"/></svg>';
+}
+function smsAbrir(id) {
+  var c = (cliCache || []).find(function (x) { return Number(x.id) === id; });
+  if (!c || !c.wa) return;
+  if (!$("smsDlg")) { toast("Recarga la página para usar el SMS."); return; }
+  var num = "+" + String(c.wa).replace(/\D/g, ""), txt = smsTexto(c), quien = String(c.name || "").trim();
+  smsActual = { num: num, txt: txt };
+  $("smsTit").textContent = quien ? "SMS para " + quien : "SMS al cliente";
+  $("smsNum").textContent = c.tel || num;
+  $("smsTexto").textContent = txt;
+  var box = $("smsQr"); box.textContent = "Preparando el código…"; box.classList.remove("sms-qr-err");
+  if (!$("smsDlg").open) $("smsDlg").showModal();
+  smsCargarQr().then(function () {
+    if (!smsActual || smsActual.txt !== txt) return;
+    box.innerHTML = smsSvg("SMSTO:" + num + ":" + txt);
+  }).catch(function () { box.textContent = "No se pudo mostrar el código. Copia el número y el texto."; box.classList.add("sms-qr-err"); });
+}
+function smsCopiar(t, que) {
+  var listo = function () { toast(que + " copiado"); }, viejo = function () {
+    var a = document.createElement("textarea"); a.value = t; a.setAttribute("readonly", ""); a.style.position = "fixed"; a.style.opacity = "0";
+    ($("smsDlg") || document.body).appendChild(a); a.select(); var bien = false; try { bien = document.execCommand("copy"); } catch (e) { /* nada */ }
+    a.remove(); if (bien) listo(); else toast("No se pudo copiar: escríbelo a mano.", true);
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(listo, viejo); else viejo();
+}
+if ($("smsDlg")) {
+  $("smsCerrar").addEventListener("click", function () { $("smsDlg").close(); });
+  $("smsDlg").addEventListener("close", function () { smsActual = null; });
+  $("smsCopiaNum").addEventListener("click", function () { if (smsActual) smsCopiar(smsActual.num, "Número"); });
+  $("smsCopiaTexto").addEventListener("click", function () { if (smsActual) smsCopiar(smsActual.txt, "Texto"); });
+}
 function hora12(ts) {   // la hora de Caracas (UTC−4, sin horario de verano), «2:45 pm»
   var d = new Date(new Date(ts).getTime() - 4 * 3600000), h = d.getUTCHours(), m = d.getUTCMinutes();
   return (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " am" : " pm");
@@ -387,7 +454,7 @@ function cliTipo(c) {
 function cliFila(c) {
   var nom = c.name || (c.kind === "delivery" ? String(c.label || "") : "") || "Sin nombre", tel = "";
   if (c.tel) tel = '<a class="cli-tel" href="tel:' + (c.wa ? "+" + esc(c.wa) : esc(String(c.tel).replace(/[^0-9+]/g, ""))) + '" aria-label="Llamar a ' + esc(nom) + '">' + icon("tel") + "<span>" + esc(c.tel) + "</span></a>" +
-    (c.wa ? waEnlace(c, nom) + icon("chat") + "<span>WhatsApp</span></a>" : "");
+    (c.wa ? waEnlace(c, nom) + icon("chat") + "<span>WhatsApp</span></a>" + smsBoton(c, nom) : "");
   else if (c.abierta && c.kind === "llevar") tel = '<button type="button" class="cli-add" data-cli-tel="' + Number(c.id) + '">' + icon("tel") + "<span>Anotar teléfono</span></button>";
   else tel = '<span class="cli-sin">' + (c.sin_datos ? "No dejó sus datos" : "Sin teléfono") + "</span>";
   // Modo evento (Edgar, 19/12): «fila 2, por pagar»: la caja lo busca por su carnet o su nombre y lo abre para cobrarle
@@ -408,7 +475,7 @@ function pintarClientes() {
   }
   // La tarjeta con el buscador se pone una sola vez: las vueltas solo cambian la lista (así no se pierde lo que se escribe)
   if (!cliPuesta() || !$("cliBusca")) {
-    body.innerHTML = '<div class="card clis-card" data-clis="1"><div class="row between clis-top"><div><h3>Clientes de hoy</h3><span class="muted">Para llevar, delivery y Feria. Toca el número para llamar o «WhatsApp» para escribirle.</span></div>' +
+    body.innerHTML = '<div class="card clis-card" data-clis="1"><div class="row between clis-top"><div><h3>Clientes de hoy</h3><span class="muted">Para llevar, delivery y Feria. Toca el número para llamar, o «WhatsApp» o «SMS» para escribirle.</span></div>' +
       '<span class="clis-cuenta" id="clisCuenta"></span></div>' +
       '<input type="search" id="cliBusca" class="cli-busca" placeholder="Busca por carnet o nombre" autocomplete="off" aria-label="Buscar por carnet, número de pedido o nombre">' +
       '<div id="clisLista"></div></div>';
@@ -538,6 +605,7 @@ $("areaBody").addEventListener("click", function (e) {
   if (b.id === "newDeliv") { delivForm(null); return; }
   if (b.id === "newTogo") { togoForm(); return; }
   if (b.dataset.cliTel) { cliAnotarTel(Number(b.dataset.cliTel)); return; }
+  if (b.dataset.cliSms) { smsAbrir(Number(b.dataset.cliSms)); return; }
   if (b.dataset.cliCobrar) { cliBusca = ""; cliHtml = ""; if ($("cliBusca")) $("cliBusca").value = ""; openOrder(Number(b.dataset.cliCobrar)); return; }
   if (b.dataset.solOk) { solAceptar(Number(b.dataset.solOk)); return; }
   if (b.dataset.solNo) { solDescartar(Number(b.dataset.solNo)); return; }
