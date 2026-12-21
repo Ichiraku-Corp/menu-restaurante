@@ -1059,7 +1059,8 @@ function shibuOlimpo(e) {
     var cn = typeof carnetTopMaid === "function" ? carnetTopMaid(x.nombre) : null;
     return '<div class="tp-fila' + (p >= 1 && p <= 3 ? " f" + p : "") + (x.yo ? " yo" : "") + (emp ? " empate" : "") + '">' +
       '<span class="tp-rank">' + shibuOrd(p) + (emp ? "<small>EMPATE</small>" : "") + "</span>" +
-      '<span class="tp-nom">' + (cn && cn.ava ? cn.ava : "") + (x.corona ? '<i class="tp-corona">👑</i>' : "") +
+      // (21/12) tocar su nombre abre su portada (pos-portada.js)
+      '<span class="tp-nom"' + (typeof portadaVerAttr === "function" ? portadaVerAttr(x) : "") + ">" + (cn && cn.ava ? cn.ava : "") + (x.corona ? '<i class="tp-corona">👑</i>' : "") +
         (cn && cn.titulo ? '<span class="tp-nomtit"><b>' + esc(String(x.nombre || "").toUpperCase()) + '</b><small class="tp-titulo">' + esc(cn.titulo) + "</small></span>"
                          : "<b>" + esc(String(x.nombre || "").toUpperCase()) + "</b>") +
         (x.yo ? '<em class="tp-tu">◀ TÚ</em>' : "") + "</span>" +
@@ -1083,6 +1084,7 @@ function shibuOlimpo(e) {
       (tk ? "<span>TICKET</span>" : "") + "<span>LOGROS</span><span>⭐</span></div>" +
     '<div class="tp-filas">' + filas + "</div>" +
     '<div class="tp-arc-pie"><span class="tp-parpadeo">★ ' + (premios[0] ? "+" + premios[0] + " TOKENS" + (cosas ? ", 1 POTENCIADOR Y 1 PACK" : "") + " PARA LA 1.ª AL CERRAR EL MES" : "TOP MAID") + " ★</span></div></div>";
+  if (typeof portadaPista === "function") h += portadaPista();
   if (e.campeona && e.campeona.nombre) h += '<p class="olimpo-campeona"><i aria-hidden="true">👑</i> Top maid de ' + esc(shibuMes(e.campeona.mes)) + ": <b>" + esc(e.campeona.nombre) + "</b></p>";
   if (!r.length) h += '<p class="olimpo-nota">' + (mz ? "Todavía nadie suma puntos este mes: la primera que sume sale arriba de la tabla."
                                                       : "Todavía nadie suma tokens de misiones este mes: la primera que sume sale arriba de la tabla.") + "</p>";

@@ -7,9 +7,11 @@
 // títulos»): solo salen si la base los prende (pos_carnet → con_titulos).
 // Funciona con supabase/carnet.sql. Si la base todavía no lo tiene (o el puente de la laptop es de antes), todo sigue como
 // antes: sin avatar ni «Personalizar».
+// Desde el 21/12 (Edgar eligió la «A · Portada de idol»), si la base manda la portada (pos_carnets → yo.portada), Mi perfil
+// muestra la portada (pos-portada.js) en vez de este carnet, y «Personalizar» es el de la portada. Sin ella, este carnet.
 "use strict";
 var CARNET = { hay: false, todas: {}, yo: null, at: 0, pide: null, quien: null, ver: 0,
-               det: null, detPide: null, detErr: "", sub: "carnet", guardando: 0, nuevosVistos: {} };
+               det: null, detPide: null, detErr: "", sub: "carnet", guardando: 0, nuevosVistos: {}, portada: null };
 var CARNET_MS = 5 * 60000;   // lo del equipo se vuelve a pedir cada 5 minutos (o al guardar)
 
 // ---------------------------------------------------------------- Lo que se puede elegir
@@ -82,7 +84,8 @@ function cnInsNombre(k, titulos) {
 function carnetEntrar() { carnetSalir(); carnetPide(true); }
 function carnetSalir() {
   CARNET.hay = false; CARNET.todas = {}; CARNET.yo = null; CARNET.at = 0; CARNET.pide = null; CARNET.quien = null;
-  CARNET.det = null; CARNET.detPide = null; CARNET.detErr = ""; CARNET.sub = "carnet"; CARNET.ver++;
+  CARNET.det = null; CARNET.detPide = null; CARNET.detErr = ""; CARNET.sub = "carnet"; CARNET.ver++; CARNET.portada = null;
+  if (typeof portadaSalir === "function") portadaSalir();
 }
 // Lo del equipo y lo suyo (pos_carnets). Sin la función en la base (o sin red) queda apagado, sin avisos.
 function carnetPide(siempre) {
@@ -105,6 +108,8 @@ function carnetRecibe(r) {
   (r.todas || []).forEach(function (x) { if (x && x.id != null) m[x.id] = x; });
   if (r.yo && r.yo.id != null) m[r.yo.id] = Object.assign({}, m[r.yo.id] || {}, r.yo);
   CARNET.todas = m; CARNET.yo = r.yo || null; CARNET.hay = true; CARNET.at = Date.now(); CARNET.ver++;
+  // (la portada de idol: sus corazones, sus regalos y sus datos; una base de antes no la manda)
+  CARNET.portada = r.yo && r.yo.portada && typeof r.yo.portada === "object" ? r.yo.portada : null;
   carnetRedibuja();
 }
 // Lo que se ve con el carnet: Mi perfil, la pestaña Maids, los Tops
@@ -163,6 +168,9 @@ function carnetVitrina(c, e) {
 }
 // El carnet completo de Mi perfil (pos-shibu.js lo pide si la base manda el carnet). «vista»: el grande de «Personalizar».
 function carnetHtml(e, nombre, pts, estrellasHtml, insigniasHtml, vista) {
+  // (21/12) con la portada de idol en la base, va la portada (pos-portada.js)
+  if (!vista && typeof portadaHay === "function" && portadaHay()) return portadaPropiaHtml();
+  if ($("perfilDlg")) $("perfilDlg").classList.remove("con-portada");
   var c = carnetMio(), marco = typeof shibuMarco === "function" ? shibuMarco(((e && e.estrellas) || {}).nivel || 0) : "base";
   var tit = c && c.titulo_txt ? '<small class="cn-titulo">' + esc(c.titulo_txt) + "</small>" : "";
   var torta = c && c.cumple_hoy ? '<span class="cn-torta" title="¡Hoy es tu cumpleaños!">' + cnSvg(CN_IC.torta, "0 0 24 24") + "</span>" : "";
@@ -204,6 +212,7 @@ function carnetDetalle(siempre) {
     if (!U || U.id !== quien) return;
     d.quien = quien; d.at = Date.now(); CARNET.det = d;
     if (d.carnet) { CARNET.yo = d.carnet; CARNET.todas[quien] = Object.assign({}, CARNET.todas[quien] || {}, d.carnet); CARNET.ver++; }
+    if (d.portada && typeof d.portada === "object" && CARNET.portada) CARNET.portada = d.portada;
   }, function (err) { if (U && U.id === quien) CARNET.detErr = errMsg(err) || "Sin conexión"; }).then(function () {
     if (CARNET.detPide === p) CARNET.detPide = null;
     if (U && U.id === quien && HUB.tab === "personalizar" && $("perfilDlg").open) { HUB.firmaLado = ""; shibuHubLado(); shibuHubPanel(false); }
@@ -211,11 +220,15 @@ function carnetDetalle(siempre) {
   CARNET.detPide = p;
   return p;
 }
-function carnetFirma() { return [CARNET.ver, CARNET.sub, !!CARNET.det, CARNET.detErr, CARNET.guardando].join("|"); }
+function carnetFirma() {
+  if (typeof portadaHay === "function" && portadaHay()) return portadaFirma();
+  return [CARNET.ver, CARNET.sub, !!CARNET.det, CARNET.detErr, CARNET.guardando].join("|");
+}
 var CN_SUBS = [["carnet", "Carnet"], ["sobre", "Sobre ti"], ["titulos", "Títulos"], ["vitrina", "Vitrina y fiesta"]];
 // Las partes de «Personalizar»: «Títulos» solo con los títulos prendidos en la base
 function carnetSubs() { var d = CARNET.det || {}; return CN_SUBS.filter(function (s) { return s[0] !== "titulos" || !!d.con_titulos; }); }
 function carnetPanel() {
+  if (typeof portadaHay === "function" && portadaHay()) return portadaEditor();   // (21/12) el de la portada de idol
   var cab = typeof shibuHubCab === "function" ? shibuHubCab("Tu carnet", "Elige cómo se ve. Lo que tiene candado se abre al subir de nivel.") : "";
   var d = CARNET.det;
   if (!d) {
@@ -338,6 +351,9 @@ function carnetGuarda(cambios, aviso) {
     if (k === "cumple") { local.cumple_dia = v ? v.dia : null; local.cumple_mes = v ? v.mes : null; }
     else if (k === "plato") { local.plato_id = v; local.plato = v ? carnetPlatoNombre(v) : null; }
     else if (k === "titulo") { local.titulo = v; local.titulo_txt = v ? ((CARNET.det && CARNET.det.titulos) || []).reduce(function (s, t) { return t.clave === v ? t.nombre : s; }, null) : null; }
+    // (la portada: el estado vale hoy y en su cumpleaños sale «De cumple»; lo elegido se ve al momento)
+    else if (k === "estado") { local.estado_elegido = v; if (!local.cumple_hoy) local.estado = v; }
+    else if (k === "fondo" || k === "accesorio") { local[k + "_elegido"] = v; local[k] = v; }
     else local[k] = v;
   });
   CARNET.yo = local; CARNET.todas[quien] = Object.assign({}, CARNET.todas[quien] || {}, local); CARNET.ver++; CARNET.guardando++;
@@ -362,9 +378,10 @@ function carnetPinta() {
   HUB.firmaLado = ""; shibuHubLado();
   if (HUB.tab === "personalizar") {
     var fr = $("cnFrase"), escribiendo = fr && document.activeElement === fr ? { v: fr.value, s: fr.selectionStart } : null;
-    var g = document.querySelector("#perfilBody .cn-grupo"), y = g ? g.scrollTop : 0;
+    var g = document.querySelector("#perfilBody .cn-grupo, #perfilBody .pt-grupo"), y = g ? g.scrollTop : 0, yp = $("perfilBody").scrollTop;
     shibuHubPanel(false);
-    var g2 = document.querySelector("#perfilBody .cn-grupo"); if (g2) g2.scrollTop = y;
+    var g2 = document.querySelector("#perfilBody .cn-grupo, #perfilBody .pt-grupo"); if (g2) g2.scrollTop = y;
+    $("perfilBody").scrollTop = yp;
     if (escribiendo && $("cnFrase")) { var f2 = $("cnFrase"); f2.value = escribiendo.v; f2.focus(); try { f2.setSelectionRange(escribiendo.s, escribiendo.s); } catch (e) { /* */ } }
   }
 }
@@ -424,8 +441,10 @@ document.addEventListener("change", function (ev) {
 // ---------------------------------------------------------------- Su celebración (al cumplir una misión)
 // Confeti (el de siempre), pétalos de sakura, estrellas doradas, corazones o fuegos artificiales. Pocas piezas, solo
 // transform y opacity (ligero en las Fire), y nada con «reducir movimiento».
-function carnetFiestaHtml(quieto, tipo) {
+function carnetFiestaHtml(quieto, tipo, sinMascota) {
   var c = carnetMio(), k = tipo || (c && c.celebracion) || "confeti", h = "", i;
+  // (21/12) su mascota de la portada salta en la celebración (y después, en su portada)
+  var mascota = !sinMascota && typeof portadaFiestaMascota === "function" ? portadaFiestaMascota(quieto) : "";
   if (!CN_FIESTA[k]) k = "confeti";
   if (!quieto) {
     if (k === "fuegos") {
@@ -438,14 +457,15 @@ function carnetFiestaHtml(quieto, tipo) {
       for (i = 0; i < 18; i++) h += '<i style="left:' + (5 + i * 5.2).toFixed(1) + "%;animation-delay:" + (i % 6 * 0.12).toFixed(2) + 's">' + (k === "corazones" ? "♥" : "") + "</i>";
     }
   }
-  return '<div class="shibu-confeti' + (k === "confeti" ? "" : " cel-" + k) + '" aria-hidden="true">' + h + "</div>";
+  return '<div class="shibu-confeti' + (k === "confeti" ? "" : " cel-" + k) + '" aria-hidden="true">' + h + mascota + "</div>";
 }
 function carnetFiestaVer() {
-  var caja = document.querySelector("#perfilBody .cn-vista"); if (!caja) return;
+  // (con la portada, la celebración sale sobre su portada)
+  var caja = document.querySelector("#perfilBody .cn-vista") || document.querySelector("#perfilLado .pt-portada"); if (!caja) return;
   var quieto = typeof shibuQuieto === "function" && shibuQuieto();
   if (quieto) { toast("Con «reducir movimiento» la tablet no muestra animaciones"); return; }
   var old = caja.querySelector(".shibu-confeti"); if (old) old.remove();
-  caja.insertAdjacentHTML("beforeend", carnetFiestaHtml(false));
+  caja.insertAdjacentHTML("beforeend", carnetFiestaHtml(false, null, true));
   var n = caja.lastElementChild;
   setTimeout(function () { if (n && n.parentNode) n.remove(); }, 2600);
 }
