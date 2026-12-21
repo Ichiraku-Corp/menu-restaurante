@@ -362,7 +362,7 @@ const PORT = 8987, URL = "http://localhost:" + PORT;
       const g = await p.evaluate(() => ({ filas: [...document.querySelectorAll("#trqLista tbody tr")].map((r) => [...r.cells].slice(1).map((c) => c.textContent.trim()).join(" / ")),
         topes: document.getElementById("trqTopes").textContent, botones: document.querySelectorAll("#trqCard button, #trqCard input").length }));
       ok(g.filas.length === 6 && /^Mei → Nami \/ Maíz por Nori \/ Hecho · /.test(g.filas[1]) && /^Luz → Rin \/ Matcha ceremonial por Chashu flameado \/ Esperando respuesta$/.test(g.filas[0])
-         && /Sol → Mei \/ Pollo por Huevo \/ No lo aceptó/.test(g.filas[2]) && /Té · neón por Leche · neón \/ Lo canceló/.test(g.filas[3])
+         && /Sol → Mei \/ Pollo por Huevo \/ Mei no lo aceptó/.test(g.filas[2]) && /Té · neón por Leche · neón \/ Zoe lo canceló/.test(g.filas[3])
          && /Se canceló: se anuló la comanda de la carta/.test(g.filas[4]) && /Venció \(nadie respondió\)$/.test(g.filas[5]) && g.botones === 0,
          "i7 (" + cual + "): «Intercambios»: cuándo, quién con quién, qué por qué y cómo quedó, sin botones (" + g.filas.join(" | ") + ")");
       ok(/hasta 3 por día/.test(g.topes) && /1 cambio hecho de 6 propuestas/.test(g.topes), "i7 (" + cual + "): dice los topes y cuántos se hicieron (" + g.topes + ")");

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DgLe/bAW+kJNFNPcvaEEpq+4nga+Te9DC22t15pJT9s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HwUUuQqY+bP+kotfAnOObzs+4JPEtYR92FNrErRs9Iw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -1994,7 +1994,7 @@
   }
   // Los cambios de ingredientes entre maids (trueques.sql, Edgar 21/12): cuándo, quién con quién, qué por qué y cómo quedó.
   // Solo para ver. Sin trueques.sql en la base, la tarjeta no sale.
-  var TRQ_ESTADO = { aceptado: "Hecho", pendiente: "Esperando respuesta", rechazado: "No lo aceptó", cancelado: "Lo canceló", vencido: "Venció (nadie respondió)" };
+  var TRQ_ESTADO = { aceptado: "Hecho", pendiente: "Esperando respuesta", vencido: "Venció (nadie respondió)" };
   function loadTrueques() {
     return sb.rpc("gestion_trueques", { p_desde: drpDesdeFecha() }).then(function (r) {
       var falta = !!r.error && /Could not find the function|does not exist/i.test(r.error.message || "");
@@ -2017,9 +2017,11 @@
       (rg.activo === false ? " Los cambios están apagados." : "");
     $("trqLista").innerHTML = l.length ? '<table class="tbl"><thead><tr><th>Cuándo</th><th>Quién</th><th>Cambio</th><th>Cómo quedó</th></tr></thead><tbody>' +
       l.map(function (x) {
-        var est = x.estado === "cancelado" && x.motivo === "sin_carta" ? "Se canceló: se anuló la comanda de la carta" : (TRQ_ESTADO[x.estado] || x.estado);
+        var de = (x.de || {}).nombre || "", para = (x.para || {}).nombre || "";
+        var est = x.estado === "cancelado" && x.motivo === "sin_carta" ? "Se canceló: se anuló la comanda de la carta"
+          : x.estado === "rechazado" ? para + " no lo aceptó" : x.estado === "cancelado" ? de + " lo canceló" : (TRQ_ESTADO[x.estado] || x.estado);
         if (x.cerrado_at && x.estado !== "pendiente" && x.estado !== "vencido") est += " · " + trqHora(x.cerrado_at);
-        return '<tr><td class="trq-n">' + esc(trqHora(x.at)) + '</td><td class="trq-n">' + esc(((x.de || {}).nombre || "") + " → " + ((x.para || {}).nombre || "")) + "</td><td>" + trqChip(x.da) + " por " + trqChip(x.pide) +
+        return '<tr><td class="trq-n">' + esc(trqHora(x.at)) + '</td><td class="trq-n">' + esc(de + " → " + para) + "</td><td>" + trqChip(x.da) + " por " + trqChip(x.pide) +
           '</td><td class="trq-e e-' + esc(x.estado) + '">' + esc(est) + "</td></tr>";
       }).join("") + "</tbody></table>" : '<div class="empty">Todavía no hubo cambios en estos días.</div>';
   }
