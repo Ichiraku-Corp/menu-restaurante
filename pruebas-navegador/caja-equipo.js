@@ -54,11 +54,14 @@ async function foto(loc, nombre) { if (CAPTURAS) await loc.screenshot({ path: pa
     await page.fill("#cFeriaNum", "31"); await page.click("#cSkipNoDatos"); await page.waitForTimeout(200);
     ok(await page.isVisible("#cliDlg") && /del 1 al 30/.test(await page.textContent("#cErr")), "un número fuera del 1 al 30 no se acepta y lo dice");
     // Campo de texto con teclado de números, sin límite de largo (Edgar, 21/12: «aunque escribía, no salía nada»); se leen solo
-    // los números: «#12» es el 12
+    // los números («#7» o «07» son el 7)
     ok(await page.evaluate(() => { const i = document.getElementById("cFeriaNum"); return i.type === "text" && i.inputMode === "numeric" && !i.hasAttribute("maxlength"); }),
       "el número para ubicarlo es un campo de texto con teclado de números, sin «maxlength»");
-    await page.fill("#cFeriaNum", ""); await page.click("#cFeriaNum"); await page.keyboard.type("#12");
-    ok((await page.inputValue("#cFeriaNum")) === "#12" && (await page.textContent("#cErr")) === "", "lo que se escribe con el teclado se ve y el aviso se borra");
+    ok(await page.evaluate(() => { const i = document.getElementById("cFeriaNum"), v = i.value;
+      const r = ["#7", "07", " 7 ", "\uFF17", "7a", "31", "0", "123"].map((t) => { i.value = t; return String(feriaNumLeido()); }); i.value = v; return r.join(","); }) === "7,7,7,7,7,NaN,NaN,NaN",
+      "se leen solo los números: «#7», «07», « 7 », el 7 ancho y «7a» son el 7; 31, 0 y 123 no van");
+    await page.fill("#cFeriaNum", ""); await page.click("#cFeriaNum"); await page.keyboard.type("12");
+    ok((await page.inputValue("#cFeriaNum")) === "12" && (await page.textContent("#cErr")) === "", "lo que se escribe con el teclado se ve y el aviso se borra");
     await foto(page.locator("#cliDlg"), "1-feria.png");
     await page.click("#cSkipNoDatos"); await page.waitForSelector("#askDlg[open]");
     await page.fill("#askInput", "No quiso dar sus datos"); await page.click("#askOk"); await page.waitForTimeout(500);
