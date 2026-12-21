@@ -42,7 +42,8 @@ create table if not exists public.drp_trueques (
   at          timestamptz not null default now(),
   cerrado_at  timestamptz,
   check (de <> para));
--- (las que esperan son pocas: así el aviso de mis_estado es una cuenta chica)
+-- (las que esperan son pocas: así el aviso de mis_estado y lo que vence son una cuenta chica, aunque la tabla crezca)
+create index if not exists drp_trueques_pend on public.drp_trueques (fecha) where estado = 'pendiente';
 create index if not exists drp_trueques_para_pend on public.drp_trueques (para) where estado = 'pendiente';
 create index if not exists drp_trueques_de_pend on public.drp_trueques (de) where estado = 'pendiente';
 create unique index if not exists drp_trueques_carta_pend on public.drp_trueques (carta_de) where estado = 'pendiente';
@@ -89,6 +90,7 @@ create or replace function public.drp_trueques_vencer() returns int
 language plpgsql volatile security definer set search_path = public as $$
 declare f date := public.mis_hoy(); t record; n int := 0;
 begin
+  if not exists (select 1 from public.drp_trueques x where x.estado = 'pendiente') then return 0; end if;   -- (casi siempre: por índice)
   for t in select x.id, x.carta_de, x.fecha < f as viejo from public.drp_trueques x left join public.drp_cartas c on c.id = x.carta_de
            where x.estado = 'pendiente' and (x.fecha < f or c.estado is distinct from 'reservada' or c.employee_id is distinct from x.de)
            order by x.id for update of x skip locked loop

@@ -170,6 +170,7 @@ function drpPide(siempre) {
   if (!siempre && DRP.est && Date.now() - DRP.at < DRP_MS) return Promise.resolve();
   var quien = U.id;
   DRP.err = "";
+  if (typeof trqPide === "function") trqPide();   // (los cambios con las compañeras, pos-trueque.js: llegan aparte)
   DRP.pidiendo = rpc("drp_estado").then(function (v) {
     if (U && U.id === quien) { DRP.est = v; DRP.at = Date.now(); }
   }, function (err) { if (U && U.id === quien) DRP.err = errMsg(err) || "Sin conexión"; }).then(function () {
@@ -193,6 +194,7 @@ function drpSalir() {
   var el = $("drpAviso");
   if (el) { if (el.matches && el.matches(":popover-open")) { try { el.hidePopover(); } catch (err) { /* ya cerrado */ } } el.remove(); }
   var d = $("drpDlg"); if (d && d.open) d.close();
+  if (typeof trqSalir === "function") trqSalir();   // (y sus cambios con las compañeras)
 }
 
 // ---- El aviso del drop: lo que soltó la mesa, 3 segundos, arriba, sin tapar la comanda y sin tocarlo
@@ -286,9 +288,9 @@ function drpSigue() {
 }
 // Los legendarios del día de todo el equipo, en «Hoy»
 function drpHoyHtml(e) {
-  var l = (e && e.drops && e.drops.activo && e.drops.legendarios) || [];
-  if (!l.length) return "";
-  return l.slice(-3).reverse().map(function (x) {
+  var l = (e && e.drops && e.drops.activo && e.drops.legendarios) || [], tq = typeof trqHoyHtml === "function" ? trqHoyHtml(e) : "";   // (21/12: los cambios)
+  if (!l.length) return tq;
+  return tq + l.slice(-3).reverse().map(function (x) {
     return '<div class="drp-hoy-leg"><span class="dh-ico" aria-hidden="true">✦</span><span><b>' + esc(x.quien || "Una compañera") + " sacó " + esc(x.nombre) +
       "</b><small>Un legendario del botín de las mesas: sale en 1 de cada " + drpUnoDe("leg", 200) + ".</small></span></div>";
   }).join("");
@@ -297,6 +299,8 @@ function drpHoyHtml(e) {
 // ---- Mi perfil: las secciones Mochila y Libro
 function drpInfo(e, tab) {
   var d = e && e.drops; if (!d || !d.activo) return "";
+  var tq = tab === "mochila" && typeof trqLlegan === "function" ? trqLlegan(e).length : 0;   // (21/12: un cambio que le proponen)
+  if (tq) return tq === 1 ? "Te proponen un cambio" : "Te proponen " + tq + " cambios";
   if (tab === "mochila") return d.sin_ver > 0 ? "Nuevo" : shibuS(Number(d.mochila) || 0, "carta", "cartas");
   var l = DRP.est && DRP.est.libro;
   return l ? l.paginas + " de " + l.total : "";
@@ -304,7 +308,8 @@ function drpInfo(e, tab) {
 function drpFirma(tab) {
   // (14/12) también los de un solo uso (sin usar o activos) y lo que se eligió para usar uno
   return [tab, DRP.at, DRP.local || 0, DRP.err, DRP.filtro, DRP.sel, !!DRP.est, drpMesasAbiertas(), DRP.ocupada,
-          drpEsperan().map(function (x) { return x.id + (x.espera ? "e" : "a"); }).join(","), JSON.stringify(DRP.usoDatos || null)].join("|");
+          drpEsperan().map(function (x) { return x.id + (x.espera ? "e" : "a"); }).join(","), JSON.stringify(DRP.usoDatos || null),
+          typeof trqFirma === "function" ? trqFirma() : ""].join("|");
 }
 function drpPanel(tab) {
   var cab = tab === "libro" ? shibuHubCab("Libro de recetas", DRP.est && DRP.est.libro ? DRP.est.libro.paginas + " de " + DRP.est.libro.total +
@@ -420,7 +425,8 @@ function drpGuardadoRanura(g) {
     (g.ids.length > 1 ? '<span class="dr-cant">×' + g.ids.length + "</span>" : "") + "</button>";
 }
 function drpMochilaInfo() {
-  var m = (DRP.est && DRP.est.mochila) || null, usados = drpGrupos((DRP.est && DRP.est.cartas) || []).length + drpGuardados().length + drpEsperanEspacios();
+  var m = (DRP.est && DRP.est.mochila) || null, usados = drpGrupos((DRP.est && DRP.est.cartas) || []).length + drpGuardados().length + drpEsperanEspacios() +
+      (typeof trqEspacios === "function" ? trqEspacios() : 0);   // (21/12: la reservada para un cambio sigue en su espacio)
   var esp = m && m.espacios != null ? Number(m.espacios) : null;
   return { m: m || {}, usados: usados, espacios: esp, llena: esp != null && usados >= esp, sobran: esp != null ? Math.max(0, usados - esp) : 0 };
 }
@@ -543,6 +549,7 @@ function drpAccionesHtml(g) {
   } else {
     if (c.acabado === "especial") b.push('<button type="button" class="b2" data-daccion="activar"' + ocup + "><b>Activar</b> <small>especial</small></button>");
     if (c.tercios > 0) b.push(vender(c.acabado === "especial" ? "b3" : ""));
+    if (c.tipo === "ingrediente" && typeof trqBoton === "function") b.push(trqBoton(g));   // (21/12: cambiarlo con una compañera)
   }
   if (cerrada && c.tipo !== "pack" && c.tipo !== "ficha" && !(c.tipo === "receta" && !c.en_libro)) b.push('<span class="da-nota">Semana cerrada: se vende otra vez el lunes</span>');
   return b.length ? '<span class="drp-acciones">' + b.join("") + "</span>" : "";
@@ -614,6 +621,9 @@ function drpDetalleHtml(g) {
             "><b>Vender</b> <small>por " + esc(tokTxt(Number(o.venta))) + "</small></button>" : "") + "</span>" : "") + "</div>";
     }
   }
+  if (DRP.sel && /^trq:/.test(DRP.sel) && typeof trqDetalleHtml === "function") {   // (21/12) la reservada para un cambio
+    var td = trqDetalleHtml(DRP.sel.slice(4)); if (td) return td;
+  }
   if (!g) return '<div class="drp-det vacio"><p><b>Toca un espacio</b> para ver qué es la carta y venderla, abrirla, pegarla en tu libro o activarla.</p></div>';
   var c = g.carta, n = g.ids.length, r = DRP_RAREZA[c.rareza] ? c.rareza : "comun", a = DRP_ACABADO[c.acabado] ? c.acabado : "";
   var nom = c.tipo === "receta" ? "Página: " + String(c.nombre || "").replace(/^Receta:\s*/, "") : c.nombre;
@@ -634,15 +644,17 @@ function drpMochilaHtml() {
   cuenta.todo += guard.reduce(function (n, g) { return n + g.ids.length; }, 0) + esperan.length;
   var grupos = drpGrupos(cartas.filter(function (c) { return drpDeFiltro(c, f); }));
   if (f === "todo") grupos.sort(function (a, b) { return DRP_TIPOS.indexOf(a.carta.tipo) - DRP_TIPOS.indexOf(b.carta.tipo); });
-  var esObj = !!DRP.sel && /^(obj|esp):/.test(DRP.sel);
+  var esObj = !!DRP.sel && /^(obj|esp|trq):/.test(DRP.sel);
   if (DRP.sel && !esObj && !grupos.some(function (g) { return g.clave === DRP.sel; })) DRP.sel = null;
   var gsel = DRP.sel && !esObj ? grupos.find(function (g) { return g.clave === DRP.sel; }) : null;
   var vacio = { ingredientes: "Todavía no tienes ingredientes: tus mesas cobradas los sueltan.", recetas: "Las páginas salen en el botín de las mesas (1 de cada " + drpUnoDe("pagina", 14) + ") y en el Chef pack.",
                 platos: "Cocina una receta de tu libro y el plato aparece aquí.", packs: "Los packs salen en 1 de cada " + drpUnoDe("pack", 20) + " botines y en la expendedora." }[f];
   var grilla = f === "todo" || grupos.length
-    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (f === "todo" ? guard.map(drpGuardadoRanura).join("") + esperan.map(drpEsperaRanura).join("") + drpRanurasMas(inf) : "") + "</div>"
+    ? '<div class="drp-ranuras">' + grupos.map(drpRanura).join("") + (typeof trqRanuras === "function" ? trqRanuras(f) : "") +
+      (f === "todo" ? guard.map(drpGuardadoRanura).join("") + esperan.map(drpEsperaRanura).join("") + drpRanurasMas(inf) : "") + "</div>"
     : '<p class="drp-vacio">' + esc(vacio) + "</p>";
-  return '<div class="drp-mo-cab">' + drpCapacidadHtml(inf) + drpBolsoHtml() + "</div>" +
+  return (typeof trqMochilaHtml === "function" ? trqMochilaHtml() : "") +   // (21/12: los cambios con las compañeras)
+    '<div class="drp-mo-cab">' + drpCapacidadHtml(inf) + drpBolsoHtml() + "</div>" +
     '<div class="drp-filtros" role="group" aria-label="Qué cartas ver">' + DRP_FILTROS.map(function (x) {
       return '<button type="button" data-dfiltro="' + x.id + '" aria-pressed="' + (f === x.id) + '">' + x.txt + " <span>" + cuenta[x.id] + "</span></button>";
     }).join("") + "</div>" +
@@ -1553,6 +1565,7 @@ document.addEventListener("click", function (ev) {
     else if (ac.dataset.daccion === "pegar" || ac.dataset.daccion === "activar" || ac.dataset.daccion === "subir") drpActivar(id);
     else if (ac.dataset.daccion === "jugar") { var fc = drpFichaDe(g); drpJugarFicha(fc, fc.id); }
     else if (ac.dataset.daccion === "canjear") drpCanjear(id);
+    else if (ac.dataset.daccion === "cambiar" && typeof trqAbre === "function") trqAbre(g);
     return;
   }
   if (t.closest("[data-dcerrar]")) { DRP.sel = null; shibuHubPanel(true); return; }
