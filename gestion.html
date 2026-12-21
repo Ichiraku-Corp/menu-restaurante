@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-60qtLRg6cmkgKPdz9vumguEUWH9zSBKw2NVGnEuq07Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HwUUuQqY+bP+kotfAnOObzs+4JPEtYR92FNrErRs9Iw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -381,6 +381,9 @@
   .drp-r.r-raro { background:#E03A3A; border-color:#E03A3A; color:#fff; }
   .drp-r.r-leg { background:#7B3FD0; border-color:#7B3FD0; color:#fff; }
   .drp-r.a-neon { box-shadow:0 0 0 2px #2FB2E8, 0 0 7px #EA5BA6; }
+  /* Intercambios entre maids: cómo quedó cada uno (hecho en verde; lo que no se hizo, apagado) */
+  .trq-n { white-space:nowrap; } .trq-e { font-weight:700; } .trq-e.e-aceptado { color:#2E9E5B; } .trq-e.e-pendiente { color:var(--text); }
+  .trq-e.e-rechazado, .trq-e.e-cancelado, .trq-e.e-vencido { color:var(--muted); }
   .drp-r.a-dorado { background:linear-gradient(140deg,#FFF6CF,#FFD95A 50%,#F5B800); border-color:#B07D00; color:#4A3600; }
   .drp-r.a-especial { background:linear-gradient(90deg,#FF4D6D,#FFC928,#2FB2E8,#7B3FD0); border-color:#7B3FD0; color:#fff; }
   .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:0 12px; }
@@ -650,6 +653,12 @@
           <h2>Lo más raro</h2>
           <p class="muted">Raros, legendarios, packs, páginas del libro y cartas neón, doradas o especiales, con la comanda que los dio.</p>
           <div class="scroll" id="drpUltimos"></div>
+        </div>
+        <!-- Los cambios de ingredientes entre maids (supabase/trueques.sql, Edgar 21/12): solo para ver -->
+        <div class="card hidden" id="trqCard">
+          <h2>Intercambios</h2>
+          <p class="muted">Los cambios de ingredientes entre maids: 1 por 1, de la misma rareza, y las dos aceptan con su PIN. <span id="trqTopes"></span></p>
+          <div class="scroll" id="trqLista"></div>
         </div>
         <div class="card" id="drpAjustes">
           <h2>Probabilidades y topes</h2>
@@ -1956,7 +1965,8 @@
   var DRP = { d: null, lleno: false };
   var DRP_RAREZA = { comun: "Común", poco: "Poco común", raro: "Raro", leg: "Legendario" }, DRP_DIST = ["comun", "poco", "pack", "pagina", "tokens", "raro", "leg"];
   var DRP_ACABADO = { neon: "neón", dorado: "dorado", especial: "especial" }, DRP_PACKS = ["zona", "chef", "brillante", "legendario"];
-  var DRP_ORIGEN = { mesa: "Mesa", cinco: "5 estrellas", cofre: "Cofre de misión" }, DRP_ESTADO = { mochila: "En la mochila", vendida: "Vendida", usada: "Usada", anulada: "Anulada" };
+  var DRP_ORIGEN = { mesa: "Mesa", cinco: "5 estrellas", cofre: "Cofre de misión" }, DRP_ESTADO = { mochila: "En la mochila", vendida: "Vendida", usada: "Usada", anulada: "Anulada",
+    perdida: "Se perdió", reservada: "En un cambio", trocada: "La cambió" };
   // Puntos en tercios: 7 → «2 1/3»; y al revés, lo que se escribe («1/3», «2 1/3», «5» o «0,33») → tercios
   function drpPts(t) { t = Math.round(num(t)); var e = Math.floor(t / 3), r = t % 3; return (e || !r ? String(e) : "") + (r ? (e ? " " : "") + r + "/3" : ""); }
   function drpLeePts(s) {
@@ -1979,7 +1989,41 @@
       if (falta) return;
       if (r.error) throw r.error;
       DRP.d = r.data || {}; drawDrops();
+      return loadTrueques();
     }).catch(fail);
+  }
+  // Los cambios de ingredientes entre maids (trueques.sql, Edgar 21/12): cuándo, quién con quién, qué por qué y cómo quedó.
+  // Solo para ver. Sin trueques.sql en la base, la tarjeta no sale.
+  var TRQ_ESTADO = { aceptado: "Hecho", pendiente: "Esperando respuesta", vencido: "Venció (nadie respondió)" };
+  function loadTrueques() {
+    return sb.rpc("gestion_trueques", { p_desde: drpDesdeFecha() }).then(function (r) {
+      var falta = !!r.error && /Could not find the function|does not exist/i.test(r.error.message || "");
+      show("trqCard", !falta);
+      if (falta) return;
+      if (r.error) throw r.error;
+      drawTrueques(r.data || {});
+    });
+  }
+  function trqChip(c) {
+    c = c || {};
+    return '<span class="drp-r r-' + esc(DRP_RAREZA[c.rareza] ? c.rareza : "comun") + (DRP_ACABADO[c.acabado] ? " a-" + c.acabado : "") + '">' +
+      esc((c.nombre || "") + (DRP_ACABADO[c.acabado] ? " · " + DRP_ACABADO[c.acabado] : "")) + "</span>";
+  }
+  function trqHora(t) { return new Date(t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); }
+  function drawTrueques(d) {
+    var l = d.lista || [], rg = d.reglas || {}, hechos = l.filter(function (x) { return x.estado === "aceptado"; }).length;
+    $("trqTopes").textContent = "Cada maid hace hasta " + num(rg.por_dia || 3) + " por día y tiene hasta " + num(rg.esperando || 3) + " propuestas esperando." +
+      (l.length ? " En estos días: " + hechos + (hechos === 1 ? " cambio hecho" : " cambios hechos") + " de " + l.length + (l.length === 1 ? " propuesta." : " propuestas.") : "") +
+      (rg.activo === false ? " Los cambios están apagados." : "");
+    $("trqLista").innerHTML = l.length ? '<table class="tbl"><thead><tr><th>Cuándo</th><th>Quién</th><th>Cambio</th><th>Cómo quedó</th></tr></thead><tbody>' +
+      l.map(function (x) {
+        var de = (x.de || {}).nombre || "", para = (x.para || {}).nombre || "";
+        var est = x.estado === "cancelado" && x.motivo === "sin_carta" ? "Se canceló: se anuló la comanda de la carta"
+          : x.estado === "rechazado" ? para + " no lo aceptó" : x.estado === "cancelado" ? de + " lo canceló" : (TRQ_ESTADO[x.estado] || x.estado);
+        if (x.cerrado_at && x.estado !== "pendiente" && x.estado !== "vencido") est += " · " + trqHora(x.cerrado_at);
+        return '<tr><td class="trq-n">' + esc(trqHora(x.at)) + '</td><td class="trq-n">' + esc(de + " → " + para) + "</td><td>" + trqChip(x.da) + " por " + trqChip(x.pide) +
+          '</td><td class="trq-e e-' + esc(x.estado) + '">' + esc(est) + "</td></tr>";
+      }).join("") + "</tbody></table>" : '<div class="empty">Todavía no hubo cambios en estos días.</div>';
   }
   function drawDrops() {
     var d = DRP.d || {}, a = d.ajustes || {}, ms = d.maids || [], tope = num(a.tope_semana) * 3;

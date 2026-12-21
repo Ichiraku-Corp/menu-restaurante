@@ -907,3 +907,101 @@ button.drp-ranura.cerrada.mejora b { color:#B83A7E; font-size:15px; }
   .bb-pot { width:28px; height:28px; } .bb-pot img, .bb-pot .obj-px { width:23px; height:23px; }
 }
 @media (prefers-reduced-motion: reduce) { .bb-med i { transition:none; } }
+
+/* ---------------------------------------------------------------- Cambios de ingredientes entre maids (pos-trueque.js, Edgar 21/12) */
+/* el puntito rosa: le proponen un cambio (en «Mi perfil» y en la sección Mochila) */
+#btnShibu { position:relative; }
+#btnShibu .pf-punto, .ht-punto { position:absolute; width:13px; height:13px; border-radius:50%; background:#EA5BA6; border:2.5px solid #fff; box-shadow:0 0 0 1.5px var(--ink); }
+#btnShibu .pf-punto { top:-3px; left:31px; }
+.ht-punto { top:-6px; right:-8px; animation:tqLate 1.6s ease-in-out infinite; }
+@keyframes tqLate { 0%, 100% { transform:scale(1); } 50% { transform:scale(1.2); } }
+/* arriba de la mochila: las propuestas que llegaron, las suyas esperando, lo de hoy y los topes */
+.tq-caja { display:grid; gap:8px; margin:12px 0 4px; padding:10px 12px; border:2.5px solid var(--ink); border-radius:16px; background:#FFF0F7; box-shadow:2px 3px 0 var(--ink); }
+.tq-cab { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:2px 12px; }
+.tq-cab b { font:900 16px/1.1 Poppins, sans-serif; }
+.tq-cab span { font:700 12px/1.25 Poppins, sans-serif; color:var(--d-muted); }
+.tq-fila { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:10px; align-items:center; padding:6px 8px; border-radius:12px; background:#fff;
+  border:2px solid rgba(27,45,107,.16); }
+.tq-fila.llega { border-color:#EA5BA6; }
+.tq-fila.cerrado { grid-template-columns:auto minmax(0, 1fr); gap:8px; padding:0 8px; background:none; border:0; }
+.tq-txt { display:grid; gap:1px; min-width:0; }
+.tq-txt b { font:800 14px/1.2 Poppins, sans-serif; }
+.tq-txt small { font:600 12.5px/1.3 Poppins, sans-serif; color:var(--d-muted); }
+.tq-fila button, .tq-hoy button { font:900 14px/1 Poppins, sans-serif; padding:10px 14px; border-radius:12px; border:2.5px solid var(--ink); background:#fff; color:var(--ink);
+  box-shadow:2px 3px 0 var(--ink); cursor:pointer; touch-action:manipulation; }
+.tq-fila button.si, .tq-hoy button.si { background:#EA5BA6; color:#fff; }
+.tq-fila button:disabled { opacity:.55; cursor:default; }
+.tq-fila button:active:not(:disabled), .tq-hoy button:active { transform:translate(1px, 2px); box-shadow:1px 1px 0 var(--ink); }
+.tq-punto { width:9px; height:9px; border-radius:50%; background:#B9BED0; border:1.5px solid var(--ink); }
+.tq-fila.e-aceptado .tq-punto { background:#2E9E5B; }
+.tq-fila.e-rechazado .tq-punto, .tq-fila.e-vencido .tq-punto { background:#EA5BA6; }
+/* los dos ingredientes, chiquitos, con las flechas del cambio */
+.tq-par { display:inline-flex; align-items:center; gap:4px; }
+.drp-ranura.tq-mini { width:42px; height:42px; flex:none; border-width:2px; border-radius:9px; box-shadow:1px 2px 0 var(--ink); cursor:default; }
+.tq-flechas { width:20px; height:20px; flex:none; fill:none; stroke:var(--ink); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+/* la carta reservada: en su espacio, apagada, con la cinta «EN CAMBIO» */
+.drp-ranura.tq-reservada img.dc-px { opacity:.5; filter:grayscale(.55); }
+.drp-ranura .dr-trq { position:absolute; left:50%; bottom:7px; transform:translateX(-50%) rotate(-7deg); z-index:2; font:900 9px/1 Poppins, sans-serif; letter-spacing:.04em;
+  padding:3px 6px; border-radius:6px; background:#EA5BA6; color:#fff; border:1.5px solid var(--ink); white-space:nowrap; }
+.drp-det .dd-cuenta.tq-chip { background:#EA5BA6; color:#fff; }
+.drp-det .tq-vuelve { margin:4px 0 0; font:600 12.5px/1.35 Poppins, sans-serif; color:var(--d-muted); }
+.drp-acciones .da-nota.tq-lim { background:#EA5BA6; }
+/* «Hoy»: la propuesta que le llegó, con «Ver» */
+.tq-hoy { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:12px; align-items:center; margin:12px 0; padding:12px 14px; border:2.5px solid var(--ink);
+  border-radius:16px; background:linear-gradient(100deg, #FFF0F7, #EAF7FD); box-shadow:2px 3px 0 var(--ink); }
+.tq-hoy .tq-txt b { font-size:15px; }
+/* la ventana del cambio */
+.tq-dlg { width:min(720px, calc(100vw - 24px)); position:relative; }
+.tq-dlg > .dd-cerrar { position:absolute; top:12px; right:12px; display:grid; place-items:center; width:34px; height:34px; padding:0; border-radius:50%;
+  border:2px solid var(--ink); background:#fff; color:var(--ink); font:900 19px/1 Poppins, sans-serif; cursor:pointer; }
+.tq-dlg h2 { padding-right:40px; }
+.tq-comps { display:grid; grid-template-columns:repeat(auto-fill, minmax(196px, 1fr)); gap:10px; margin-top:16px; }
+.tq-comp { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:10px; align-items:center; padding:10px 12px; border-radius:14px; border:2.5px solid var(--ink);
+  background:#fff; box-shadow:2px 3px 0 var(--ink); color:var(--ink); font:inherit; text-align:left; cursor:pointer; touch-action:manipulation; }
+.tq-comp b { display:block; font:900 15.5px/1.15 Poppins, sans-serif; }
+.tq-comp small { display:block; font:600 12px/1.25 Poppins, sans-serif; color:var(--d-muted); }
+.tq-comp:disabled { opacity:.5; box-shadow:none; cursor:default; background:#F3F4F8; }
+.tq-comp:active:not(:disabled) { transform:translate(1px, 2px); box-shadow:1px 1px 0 var(--ink); }
+.tq-ava { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; border:2.5px solid var(--ink); font:900 18px/1 Poppins, sans-serif; color:#fff; }
+.tq-ava.c0 { background:#EA5BA6; } .tq-ava.c1 { background:#2FB2E8; } .tq-ava.c2 { background:#FFC928; color:var(--ink); } .tq-ava.c3 { background:#1B2D6B; }
+.tq-nota { margin:14px 0 0; font:600 13px/1.4 Poppins, sans-serif; color:var(--d-muted); }
+.tq-nota.no { color:#B0186A; font-weight:800; }
+.tq-aviso { margin:16px 0 0; padding:12px 14px; border-radius:14px; border:2px solid #EA5BA6; background:#FFF0F7; font:700 14.5px/1.4 Poppins, sans-serif; }
+.tq-dlg .drp-cartas.tq-ings, .tq-dlg .drp-cartas.tq-listo { margin-top:14px; }
+.tq-dlg .tq-lados.tq-listo { max-width:420px; margin:16px auto 0; }
+.tq-conf { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:18px; align-items:center; margin-top:14px; }
+.tq-lados { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); gap:8px; align-items:center; justify-items:center; }
+.tq-lados > .tq-flechas { width:30px; height:30px; }
+.tq-lado { display:grid; justify-items:center; width:100%; min-width:0; }
+.tq-lado .drp-carta { width:128px; max-width:100%; cursor:default; }
+.tq-lados .tq-nota { grid-column:1 / -1; margin:4px 0 0; text-align:center; }
+.tq-pin { display:grid; justify-items:center; gap:8px; padding:12px 14px; border-radius:16px; background:#F1F3FA; border:2px solid rgba(27,45,107,.16); }
+.tq-pin > b { font:800 14px/1.2 Poppins, sans-serif; text-align:center; }
+.tq-puntos { display:flex; gap:10px; }
+.tq-puntos i { width:15px; height:15px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; }
+.tq-puntos i.on { background:#EA5BA6; }
+.tq-err { margin:0; min-height:1.3em; max-width:220px; font:700 12.5px/1.3 Poppins, sans-serif; color:#B0186A; text-align:center; }
+.tq-teclas { display:grid; grid-template-columns:repeat(3, 62px); gap:8px; }
+.tq-teclas button { height:44px; border-radius:12px; border:2.5px solid var(--ink); background:#fff; box-shadow:2px 3px 0 var(--ink); color:var(--ink);
+  font:900 20px/1 Poppins, sans-serif; cursor:pointer; touch-action:manipulation; }
+.tq-teclas button:active { transform:translate(1px, 2px); box-shadow:1px 1px 0 var(--ink); }
+.tq-dlg .dd-bot button:disabled { opacity:.5; cursor:default; }
+/* (en la tira de secciones del teléfono y de la Fire parada, el puntito va a la izquierda del ícono: no tapa el nombre) */
+@media (max-width: 760px) { .ht-punto { top:-7px; right:auto; left:-9px; width:11px; height:11px; } }
+@media (max-width: 640px) {
+  .tq-conf { grid-template-columns:minmax(0, 1fr); }
+  .tq-comps { grid-template-columns:minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  /* cada propuesta: los dibujos a la izquierda y, al lado, el texto con su botón debajo */
+  .tq-fila:not(.cerrado) { grid-template-columns:auto minmax(0, 1fr); grid-template-areas:"arte txt" "arte boton"; row-gap:6px; }
+  .tq-fila:not(.cerrado) > .tq-par { grid-area:arte; align-self:start; }
+  .tq-fila:not(.cerrado) > .tq-txt { grid-area:txt; }
+  .tq-fila:not(.cerrado) > button { grid-area:boton; justify-self:start; padding:8px 16px; }
+  .tq-fila .drp-ranura.tq-mini { width:36px; height:36px; }
+  .tq-hoy { grid-template-columns:auto minmax(0, 1fr); grid-template-areas:"arte txt" "arte boton"; row-gap:6px; }
+  .tq-hoy > .tq-par { grid-area:arte; align-self:start; }
+  .tq-hoy > .tq-txt { grid-area:txt; }
+  .tq-hoy > button { grid-area:boton; justify-self:start; padding:8px 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .ht-punto { animation:none; } }

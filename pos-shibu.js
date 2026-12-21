@@ -202,9 +202,10 @@ function shibuChip() {
   var pts = SHIBU.retener && SHIBU.chipPts != null ? SHIBU.chipPts : (e.puntos || 0);
   if (!SHIBU.retener) SHIBU.chipPts = pts;
   // En pantallas angostas se esconde primero «★ 1/4 ·» y en el teléfono también «Mi perfil» (queda el ícono con los puntos)
-  $("btnShibu").innerHTML = shibuIc(HUB_IC.perfil) + '<span class="pf-txt"><b>Mi perfil</b><small><span class="pf-mis">★ ' + hechas + "/" + m.length +
+  var tq = typeof trqLlegan === "function" ? trqLlegan(e).length : 0;   // (21/12: un cambio que le proponen, el puntito rosa)
+  $("btnShibu").innerHTML = shibuIc(HUB_IC.perfil) + (tq ? '<i class="pf-punto" aria-hidden="true"></i>' : "") + '<span class="pf-txt"><b>Mi perfil</b><small><span class="pf-mis">★ ' + hechas + "/" + m.length +
     ' · </span>' + tokIco() + '<span class="chip-pts">' + pts + "</span></small></span>";
-  $("btnShibu").setAttribute("aria-label", "Mi perfil: " + hechas + " de " + m.length + " misiones, " + tokTxt(pts));
+  $("btnShibu").setAttribute("aria-label", "Mi perfil: " + hechas + " de " + m.length + " misiones, " + tokTxt(pts) + (tq ? ", te proponen " + (tq === 1 ? "un cambio" : tq + " cambios") : ""));
 }
 $("btnShibu").addEventListener("click", function () { shibuPerfil("hoy"); });
 // Un número que sube (o baja) contando hasta su valor nuevo
@@ -684,6 +685,8 @@ function shibuHubLado() {
       // Logros con tokens por reclamar: una estrellita dorada sobre el ícono (Edgar, 13/12)
       var premio = t.id === "logros" && e.logros && Number(e.logros.por_cobrar) > 0, ic = shibuIc(HUB_IC[t.id]);
       if (premio) ic = '<span class="ht-ic">' + ic + '<svg class="ht-estrella" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .8 9.9 6.1 15.2 8 9.9 9.9 8 15.2 6.1 9.9.8 8 6.1 6.1Z"/></svg></span>';
+      // Un cambio que le proponen (pos-trueque.js, Edgar 21/12): un puntito rosa sobre la mochila
+      else if (t.id === "mochila" && typeof trqLlegan === "function" && trqLlegan(e).length) ic = '<span class="ht-ic">' + ic + '<i class="ht-punto" aria-hidden="true"></i></span>';
       return '<button type="button" class="hub-tab' + (on ? " on" : "") + (premio ? " premio" : "") + '" data-hub="' + t.id + '"' + (on ? ' aria-current="page"' : "") + ">" +
         ic + '<span class="ht-txt"><b>' + t.txt + "</b><small>" + esc(info[t.id]) + "</small></span></button>";
     }).join("") +
@@ -757,7 +760,7 @@ function shibuEstrellasCarnet(es) {
 function shibuHubPanel(soloSiCambio) {
   var e = SHIBU.est, p = $("perfilBody"); if (!e || !p) return;
   var tab = HUB.tab;
-  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.semana, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios, e.mejoras, e.estrellas])
+  var firma = tab + "|" + (tab === "hoy" ? JSON.stringify([e.misiones, e.semana, e.canjes, e.puntos, (e.juegos || {}).activo, e.comodines, (e.drops || {}).legendarios, e.mejoras, e.estrellas, e.trueques])
     : tab === "top" ? JSON.stringify([e.ranking, e.campeona, e.premios_top, e.top_regla])
     : tab === "ventas" ? HUB.ventasAt + "|" + HUB.ventasErr + "|" + !!HUB.ventas
     : tab === "logros" && typeof logrosFirma === "function" ? logrosFirma()

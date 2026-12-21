@@ -686,8 +686,9 @@ begin
       with c as materialized (select p.id, p.tipo, p.params, coalesce((p.params ->> 'n')::numeric, 1) as n,
                                      array(select jsonb_array_elements_text(coalesce(p.params -> 'rarezas', '[]'::jsonb))) as rarezas
                               from public.log_pendientes(p_emp) p),
+           -- (21/12: lo que llega por un cambio con una compañera no cuenta para los logros: ya lo contó la que lo sacó)
            k as materialized (select x.item_id, x.origen, x.estado, i.tipo, i.rareza from public.drp_cartas x join public.drp_items i on i.id = x.item_id
-                              where x.employee_id = p_emp and x.at >= v_desde and x.estado <> 'anulada' and i.tipo <> 'tokens')
+                              where x.employee_id = p_emp and x.at >= v_desde and x.estado <> 'anulada' and i.tipo <> 'tokens' and x.origen <> 'trueque')
       select coalesce(jsonb_object_agg(z.id, z.par), '{}'::jsonb) into v_parte from (
         -- (un plato quemado no cuenta: no salió nada)
         select c.id, jsonb_build_array((select count(*) from k where k.origen = 'cocina' and k.estado <> 'quemada'), c.n) as par from c where c.tipo = 'drp_cocinadas'

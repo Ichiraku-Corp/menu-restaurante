@@ -466,20 +466,21 @@ language sql stable security definer set search_path = public as $$
        + public.drp_dimension() * (select count(*)::int from public.com_activas(p_emp, public.mis_hoy()) x where x.efecto = 'bt_bolso_dim')
   from (select public.drp_ajustes() as a) z $$;
 -- Los espacios que usa: cada pila de cartas iguales y cada potenciador guardado (Edgar, 13/12: lo comprado cae en la mochila;
--- los potenciadores iguales van juntos, como las cartas)
+-- los potenciadores iguales van juntos, como las cartas). La carta reservada para un cambio (trueques.sql, 21/12) sigue ocupando
+-- su espacio: si la compañera no acepta, vuelve a él
 create or replace function public.drp_pilas(p_emp bigint) returns int
 language sql stable security definer set search_path = public as $$
   select (select count(distinct (c.item_id, c.acabado, c.tercios, coalesce(c.datos ->> 'rareza', '')))::int
-          from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila')
+          from public.drp_cartas c where c.employee_id = p_emp and c.estado in ('mochila', 'reservada'))
        + (select count(distinct x.comodin_id)::int from public.com_compras x
           where x.employee_id = p_emp and not x.usado and x.hasta >= public.mis_hoy()
             -- (Edgar, 14/12) también los de un solo uso: esperan a «Usar» y, activos, hasta que hacen efecto; (16/12) y la Foto de
             -- equipo y el Control de consola guardados
             and ((x.fuera and public.com_ocupa(x.efecto)) or public.com_se_usa(x.efecto))) $$;
--- ¿Cabe una carta más? Sí, si ya tiene una igual (va a esa pila) o si le queda un espacio libre
+-- ¿Cabe una carta más? Sí, si ya tiene una igual (va a esa pila; también la reservada para un cambio) o si le queda un espacio libre
 create or replace function public.drp_cabe(p_emp bigint, p_item text, p_acabado text, p_tercios int, p_rareza text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila' and c.item_id = p_item
+  select exists (select 1 from public.drp_cartas c where c.employee_id = p_emp and c.estado in ('mochila', 'reservada') and c.item_id = p_item
                    and c.acabado = coalesce(p_acabado, '') and c.tercios = coalesce(p_tercios, 0)
                    and coalesce(c.datos ->> 'rareza', '') = coalesce(p_rareza, ''))
       or public.drp_pilas(p_emp) < public.drp_espacios(p_emp, public.mis_nivel(p_emp, public.mis_hoy())) $$;
@@ -1087,13 +1088,14 @@ drop trigger if exists drp_tras_logro on public.mis_logros;
 drop function if exists public.drp_tras_opinion();
 drop function if exists public.drp_tras_logro();
 
--- Si una comanda cobrada se anula: sus cartas salen de la mochila; las que ya se vendieron descuentan esos puntos
+-- Si una comanda cobrada se anula: sus cartas salen de la mochila; las que ya se vendieron descuentan esos puntos. (21/12) La
+-- reservada para un cambio también se anula: el cambio ya no se puede hacer y trueques.sql lo cancela
 create or replace function public.drp_tras_anular() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare v record;
 begin
   begin
-    update public.drp_cartas set estado = 'anulada', usado_at = now() where order_id = new.id and estado = 'mochila' and origen in ('mesa', 'cinco');
+    update public.drp_cartas set estado = 'anulada', usado_at = now() where order_id = new.id and estado in ('mochila', 'reservada') and origen in ('mesa', 'cinco');
     for v in select x.employee_id, sum(x.puntos)::int pts from public.drp_ventas x join public.drp_cartas c on c.id = x.carta_id
              where c.order_id = new.id and c.origen in ('mesa', 'cinco') and c.estado = 'vendida' group by x.employee_id loop
       if v.pts > 0 then
@@ -1124,8 +1126,11 @@ create trigger drp_tras_anular after update of status on public.pos_orders
 alter table public.drp_cartas add column if not exists avisado boolean not null default false;
 -- Si la mochila está llena, lo que suelta una mesa se pierde (Edgar, 9/12): la carta queda «perdida» y el aviso lo dice.
 -- Un plato que se quemó al cocinar queda «quemada» (no está en la mochila ni vale nada; ver drp_cocinar).
+-- Cambios entre maids (trueques.sql, Edgar 21/12): el ingrediente que una ofrece queda «reservada» mientras la compañera no
+-- responde (sigue ocupando su espacio, pero no se vende, no se cocina ni se usa) y, hecho el cambio, «trocada».
 alter table public.drp_cartas drop constraint if exists drp_cartas_estado_check;
-alter table public.drp_cartas add constraint drp_cartas_estado_check check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida', 'quemada'));
+alter table public.drp_cartas add constraint drp_cartas_estado_check
+  check (estado in ('mochila', 'vendida', 'usada', 'anulada', 'perdida', 'quemada', 'reservada', 'trocada'));
 create index if not exists drp_cartas_at on public.drp_cartas (at);
 
 -- Las 4 cosas nuevas del bolso, en la fila de objetos de la expendedora (documento aprobado): 3 días cada una
@@ -2316,10 +2321,11 @@ begin
          -- (15/12) los tokens directos del botín, aparte de las cartas
          'tokens_botin', (select coalesce(sum((c.datos ->> 'tokens')::int), 0) from public.drp_cartas c
                           where c.employee_id = e.id and c.item_id = 'tokens' and c.estado <> 'anulada' and c.at >= t0),
+         -- (21/12: lo que llegó por un cambio con una compañera no cuenta: ya lo contó la que lo sacó)
          'raros', (select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
-                   where c.employee_id = e.id and c.at >= t0 and i.rareza = 'raro' and i.tipo = 'ingrediente'),
+                   where c.employee_id = e.id and c.at >= t0 and i.rareza = 'raro' and i.tipo = 'ingrediente' and c.origen <> 'trueque'),
          'legendarios', (select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
-                         where c.employee_id = e.id and c.at >= t0 and i.rareza = 'leg' and i.tipo = 'ingrediente'),
+                         where c.employee_id = e.id and c.at >= t0 and i.rareza = 'leg' and i.tipo = 'ingrediente' and c.origen <> 'trueque'),
          'packs', (select count(*) from public.drp_cartas c join public.drp_items i on i.id = c.item_id
                    where c.employee_id = e.id and c.at >= t0 and i.tipo = 'pack'),
          'cocinadas', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.origen = 'cocina' and c.estado <> 'quemada' and c.at >= t0),
@@ -2329,7 +2335,7 @@ begin
                     + (select coalesce(sum(x.puntos), 0) from public.drp_cambios x where x.employee_id = e.id and x.fecha >= d0),
          'cambios', (select count(*) from public.drp_cambios x where x.employee_id = e.id and x.fecha >= d0),
          'semana', public.drp_semana(e.id, f),
-         'mochila', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.estado = 'mochila'),
+         'mochila', (select count(*) from public.drp_cartas c where c.employee_id = e.id and c.estado in ('mochila', 'reservada')),
          'libro', (select count(*) from public.drp_libro l join public.drp_recetas r on r.id = l.receta_id and r.activa where l.employee_id = e.id)) as j
        from public.employees e where public.mis_juega(e.id)) z), '[]'::jsonb),
     -- raros, legendarios, packs y páginas de los últimos días (con la mesa que los dio)
@@ -2456,10 +2462,10 @@ end $$;
 alter table public.drp_items drop constraint if exists drp_items_tipo_check;
 alter table public.drp_items add constraint drp_items_tipo_check check (tipo in ('ingrediente', 'receta', 'plato', 'pack', 'ficha', 'vale', 'tokens'));
 -- (Parte 9, tanda C: «objeto», las cartas que dan la Máquina de jugo y la Moneda antimateria; 14/12: «premio», el pack del
--- Top maid del mes, que entra aunque la mochila esté llena)
+-- Top maid del mes, que entra aunque la mochila esté llena; 21/12: «trueque», la carta que llega por un cambio con una compañera)
 alter table public.drp_cartas drop constraint if exists drp_cartas_origen_check;
 alter table public.drp_cartas add constraint drp_cartas_origen_check
-  check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha', 'objeto', 'premio'));
+  check (origen in ('mesa', 'cinco', 'cofre', 'pack', 'tienda', 'cocina', 'especial', 'prueba', 'ficha', 'objeto', 'premio', 'trueque'));
 insert into public.drp_items (id, tipo, nombre, rareza, tercios, icono, orden) values
   ('ficha-roja', 'ficha', 'Ficha roja', 'poco', 3, 'ficha-roja', 410),
   ('ficha-negra', 'ficha', 'Ficha negra', 'poco', 3, 'ficha-negra', 411),
