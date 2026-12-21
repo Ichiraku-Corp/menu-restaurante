@@ -907,8 +907,9 @@ function clientForm(paraCobrar) {
   $("cOk").textContent = CLI.cobro ? "Guardar y cobrar" : CLI.feria ? "Guardar y seguir" : "Guardar en el pedido";
   show("cSkipBox", CLI.cobro || CLI.feria); show("cSkip", CLI.cobro); show("cSkipYummy", CLI.cobro);
   // Lo que ya trae el pedido: el teléfono del delivery o de WhatsApp, el nombre de «para llevar»
-  // (y el nombre que el cliente escribió en la carta, en los pedidos de la Feria que llegaron desde el QR: modo evento, 19/12)
-  CLI.sugerido = { phone: d.phone || "", name: d.kind && (d.kind !== "mesa" || esPedidoFeria(d)) && d.customer ? String(d.customer) : "" };
+  // (y el nombre que el cliente escribió en la carta, en los pedidos que llegaron desde el QR: modo evento, en la Feria desde el
+  // 19/12 y en las mesas de adentro desde el 21/12; las demás mesas no traen nombre)
+  CLI.sugerido = { phone: d.phone || "", name: d.kind && d.customer ? String(d.customer) : "" };
   $("cliDlg").showModal();
   if (c.id) {   // el pedido ya tiene cliente: se abre su ficha
     cliModo("elegido"); $("cFicha").innerHTML = '<p class="muted" style="margin:0">Cargando su ficha…</p>';

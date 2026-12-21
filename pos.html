@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ichiraku Sala">
-<link rel="stylesheet" href="pos.css?v=9560696a95">
+<link rel="stylesheet" href="pos.css?v=d12a947be6">
 <link rel="stylesheet" href="shibu.css?v=2e982760e0">
 <link rel="stylesheet" href="tienda.css?v=0e6a6bbc72">
 <link rel="stylesheet" href="juegos.css?v=805c52adf7">
@@ -28,8 +28,8 @@
 <script src="pos-sonido.js?v=f46b7c3fc0" defer></script>
 <script src="pos-base.js?v=0b65cdfb4f" defer></script>
 <script src="pos-acceso.js?v=90166141f6" defer></script>
-<script src="pos-mesas.js?v=1f3e32ec8d" defer></script>
-<script src="pos-pedido.js?v=62f2456452" defer></script>
+<script src="pos-mesas.js?v=96f96f8a81" defer></script>
+<script src="pos-pedido.js?v=a2da7ff91b" defer></script>
 <script src="pos-cobro.js?v=e9e52b2564" defer></script>
 <script src="pos-whatsapp.js?v=2f4b0e6f5f" defer></script>
 <script src="pos-sinred.js?v=5e2e4321d8" defer></script>
@@ -223,13 +223,27 @@
 <dialog id="solDlg">
   <h2 id="solTit">Pedido</h2>
   <p class="muted" id="solSub"></p>
+  <!-- ¿Dónde está el cliente? (Edgar, 21/12): en la Feria se le da su carnet; si ya se sentó adentro, se toca su mesa. Siempre
+       empieza en la Feria, como antes. Lo elige la mesera, no el cliente -->
+  <div class="sol-donde" role="radiogroup" aria-label="¿Dónde está el cliente?">
+    <button type="button" role="radio" id="solDondeFeria" data-sol-donde="feria" aria-checked="true" class="on">Feria (carnet)</button>
+    <button type="button" role="radio" id="solDondeMesa" data-sol-donde="mesa" aria-checked="false">Mesa adentro</button>
+  </div>
   <!-- El número va arriba: con el teclado abierto en la Fire sigue a la vista (Edgar, 19/12: «que se pueda escribir siempre») -->
-  <label class="muted tg-campo">Número del carnet que le das (del 1 al 30)<input id="solNum" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" placeholder="1 al 30" autocomplete="off"></label>
-  <p class="muted sol-usados" id="solUsados"></p>
+  <div id="solFeria">
+    <label class="muted tg-campo">Número del carnet que le das (del 1 al 30)<input id="solNum" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" placeholder="1 al 30" autocomplete="off"></label>
+    <p class="muted sol-usados" id="solUsados"></p>
+  </div>
+  <!-- Mesa adentro: las mesas que no son de la Feria, por zona; las que tienen un pedido abierto salen «ocupada» -->
+  <div id="solMesa" hidden>
+    <p class="muted sol-mesa-txt">Toca la mesa donde se sentó. No lleva carnet: paga en su mesa.</p>
+    <div id="solMesas"></div>
+  </div>
   <p id="solErr" class="muted" style="color:var(--danger)"></p>
   <ul class="sol-lineas" id="solItems"></ul>
-  <p class="muted sol-ayuda">Al aceptar se abre su pedido sin enviar: ofrécele una entrada, una bebida o un postre, y toca «Enviar».</p>
-  <div class="row between"><button type="button" id="solCancel">Cancelar</button><button type="button" class="primary" id="solOk">Aceptar y abrir</button></div>
+  <p class="muted sol-ayuda">Al aceptar, su pedido sale a cocina. Si pide algo más, agrégalo y toca «Enviar».</p>
+  <!-- (en el teléfono los botones quedan siempre a la vista, abajo de la hoja: dfoot) -->
+  <div class="row between dfoot"><button type="button" id="solCancel">Cancelar</button><button type="button" class="primary" id="solOk">Aceptar y abrir</button></div>
 </dialog>
 
 <!-- Foto de la factura (salida de caja o mercancía que llegó) -->

@@ -84,6 +84,7 @@ function refreshStateAhora() {
     $("rate").textContent = s.rate ? "€ BCV " + nf2.format(s.rate) + (s.rate_date && s.rate_vieja ? " (de " + s.rate_date.slice(8, 10) + "/" + s.rate_date.slice(5, 7) + ")" : "") : "Sin tasa del día";
     if (!$("tablesView").classList.contains("hidden")) drawTables();
     drawBanners();
+    solMesasPintar();   // (aceptando en «Mesa adentro»: una mesa que se acaba de ocupar sale «ocupada»)
   }, function (e) { healthDraw(false); throw e; });
 }
 // Plato listo: cuando cocina marca listo un plato de una mesa que abrí yo (o, si cobro, de un pedido para llevar
@@ -559,7 +560,7 @@ function tableCard(o, title, attr) {
   var m = Math.round((Date.now() - new Date(o.opened_at).getTime()) / 60000), cls = (o.precuenta_at ? "bill" : "busy") + (o.pending ? " has-pend" : "") + (num(o.ready) + num(o.ready_x) ? " has-ready" : "") + (at ? " att" : "");
   // Pidió la cuenta: los minutos que lleva esperando van grandes (d6)
   return '<button type="button" class="' + cls + '" ' + attr + '><span class="st">' + (at ? "Tomando pedido" : o.precuenta_at ? "Pidió la cuenta" : o.items ? "Comiendo" : "Abierta") + '</span><span class="num">' + title + feriaNumHtml(o) + "</span>" +
-    (at ? '<span class="pill att">' + esc(at.name || "Alguien") + "</span>" : "") +
+    clienteMesaHtml(o) + (at ? '<span class="pill att">' + esc(at.name || "Alguien") + "</span>" : "") +
     '<span class="amt">' + ref(num(o.total) - num(o.paid)) + "</span>" +
     (o.precuenta_at ? "<small>" + esc(o.opened_by || "") + '</small><span class="cuenta' + (minsSince(o.precuenta_at) >= CUENTA_AVISO_MIN ? " late" : "") + '"><span class="vh">cuenta hace </span>' + mins(o.precuenta_at) + "</span>"
                     : "<small>" + esc(o.opened_by || "") + " · " + '<span class="' + (m >= 60 ? "late" : "") + '">' + mins(o.opened_at) + "</span></small>") + badges(o) + "</button>";
@@ -589,6 +590,12 @@ function listosTxt(o) {
 // Feria (Edgar, 14/12): el número que tiene el cliente para ubicarlo
 function feriaNumHtml(o) { return o && o.feria_num ? '<span class="fnum" title="Número que tiene el cliente">N.º ' + Number(o.feria_num) + "</span>" : ""; }
 function feriaNumTxt(o) { return o && o.feria_num ? " · N.º " + Number(o.feria_num) : ""; }
+// Mesa de adentro aceptada desde el QR (Edgar, 21/12): el nombre que el cliente escribió en la carta, debajo del número de la
+// mesa (en la Feria lo ubica su carnet)
+function clienteMesaHtml(o) {
+  var t = o && o.kind === "mesa" && o.customer ? tableById(o.table_id) : null;
+  return t && t.area !== "Feria" ? '<span class="tnom" title="Cliente del pedido desde el QR">' + esc(o.customer) + "</span>" : "";
+}
 function badges(o) {
   return (listosTxt(o) ? '<span class="pill ready">🍜 ' + listosTxt(o) + "</span>" : "") + (waitInfo(o) ? '<span class="pill wait">esperando</span>' : "") + (o.pending ? '<span class="pend">sin enviar</span>' : "") + (num(o.paid) > 0 ? '<span class="pill paid">abonó ' + ref(num(o.paid)) + "</span>" : "");
 }
@@ -627,11 +634,15 @@ $("areaBody").addEventListener("click", function (e) {
 
 // ---------------------------------------------------------------- Modo evento: pedidos desde el QR (Edgar, 19/12)
 // «Fila 1, por aceptar»: el cliente arma su pedido en la carta y lo manda con su nombre; sale arriba en la Feria, el primero que
-// llegó primero. La mesera lo llama por su nombre, le da el carnet (del 1 al 30) y lo acepta: se abre su pedido con lo que pidió,
-// sin enviar, para que le ofrezca algo más (entrada, bebida, postre) antes de mandarlo a cocina. Después paga en caja con su
-// carnet («Clientes» → buscar → «Ir a cobrar»). Se pregunta cada 8 s con el modo evento encendido y cada minuto apagado; nunca
-// con la pantalla apagada, sin internet ni con el servidor en pausa. Lo enciende o apaga quien cobra.
-var SOL = { on: false, lista: [], at: 0, vuela: false, firma: "", vistos: null, dlg: null };
+// llegó primero. La mesera lo llama por su nombre, le da el carnet (del 1 al 30) y lo acepta: se abre su pedido con lo que pidió y
+// sale a cocina en el mismo paso (Edgar, 19/12); lo que le venda de más (entrada, bebida, postre) lo agrega y toca «Enviar».
+// Después paga en caja con su carnet («Clientes» → buscar → «Ir a cobrar»). Si ya se sentó adentro (Tokio o Edo), la mesera
+// elige «Mesa adentro» y toca su mesa: sin carnet, y paga en su mesa como cualquier mesa (Edgar, 21/12). Se pregunta cada 8 s
+// con el modo evento encendido y cada minuto apagado; nunca con la pantalla apagada, sin internet ni con el servidor en pausa.
+// Lo enciende o apaga quien cobra.
+// donde: «feria» o «mesa» (lo que eligió en la ventana de aceptar); mesa: la mesa de adentro que tocó; mesasHtml: lo último
+// que se dibujó (solo se vuelve a dibujar si cambió: así no se pierde un toque)
+var SOL = { on: false, lista: [], at: 0, vuela: false, firma: "", vistos: null, dlg: null, donde: "feria", mesa: null, mesasHtml: "" };
 function solPedir() {
   if (SOL.vuela || !U) return;
   SOL.vuela = true;
@@ -666,7 +677,7 @@ function solCard() {
   // Apagado y sin nada esperando, la Feria queda como siempre (las 20 mesas a la vista): se enciende en «Clientes», que es de quien cobra
   if (!SOL.on && !l.length) return "";
   return '<div class="card sol-card"><div class="sol-top"><div><h3>Pedidos desde el QR' + (l.length ? ' <span class="solcnt">' + l.length + "</span>" : "") + "</h3>" +
-    '<span class="muted">' + (SOL.on ? "Fila 1 · por aceptar. Llama al cliente por su nombre, dale su carnet y acepta su pedido."
+    '<span class="muted">' + (SOL.on ? "Fila 1 · por aceptar. Llama al cliente por su nombre y acepta su pedido: dale su carnet o, si ya se sentó adentro, elige su mesa."
                                      : "Apagado: ya no llegan pedidos nuevos. Atiende los que quedan.") + "</span></div>" +
     (caja ? '<button type="button" class="sol-modo" data-sol-modo="1">' + (SOL.on ? "Apagar" : "Encender") + "</button>" : "") + "</div>" +
     (l.length ? '<ul class="sols">' + l.map(solFila).join("") + "</ul>" : '<p class="muted sol-vacio">No hay pedidos esperando. Los nuevos aparecen aquí solos.</p>') + "</div>";
@@ -681,10 +692,11 @@ function solFila(s) {
 }
 // Aceptar: el número del carnet que la mesera le da (el que tiene en la mano: no se sugiere uno, porque los carnets de los que ya
 // pagaron siguen afuera hasta que reciben su comida). Se abre su pedido y, como en toda la Feria, se piden su teléfono y nombre.
+// Arriba elige dónde está el cliente: «Feria (carnet)», como siempre (así empieza), o «Mesa adentro» (Edgar, 21/12).
 function solAceptar(id) {
   var s = SOL.lista.find(function (x) { return x.id === id; });
   if (!s || !$("solDlg")) return;
-  SOL.dlg = s;
+  SOL.dlg = s; SOL.mesa = null; solDonde("feria", false);
   $("solTit").textContent = "Pedido de " + s.nombre;
   $("solSub").textContent = "Código " + s.codigo + " · llegó hace " + mins(s.at) + " · " + ref(s.subtotal) + " sin el servicio";
   $("solItems").innerHTML = (s.items || []).map(function (x) {
@@ -712,13 +724,79 @@ function solNumLeido() {
   var n = v.length >= 1 && v.length <= 2 ? Number(v) : NaN;
   return n >= 1 && n <= 30 ? n : NaN;
 }
+// «Feria (carnet)» o «Mesa adentro». En la Feria, el cursor vuelve al número en el mismo toque (así la Fire abre el teclado);
+// adentro el teclado se cierra y salen las mesas
+function solDonde(d, enfocar) {
+  if (!$("solMesa")) return;   // (una pos.html vieja, sin «Mesa adentro»: solo la Feria, como antes)
+  var m = d === "mesa";
+  SOL.donde = m ? "mesa" : "feria";
+  [["solDondeFeria", !m], ["solDondeMesa", m]].forEach(function (x) { $(x[0]).classList.toggle("on", x[1]); $(x[0]).setAttribute("aria-checked", String(x[1])); });
+  $("solFeria").hidden = m; $("solMesa").hidden = !m; $("solErr").textContent = "";
+  if (m) { if (document.activeElement === $("solNum")) $("solNum").blur(); SOL.mesasHtml = ""; solMesasPintar(); }
+  else if (enfocar) $("solNum").focus();
+}
+function solMesaNombre(t) { return t.area + " " + t.number; }
+// Las mesas de adentro (las que no son de la Feria), por zona y en el orden del mapa. Las que tienen un pedido abierto salen
+// «ocupada» y no se pueden tocar; si la que había tocado se ocupa mientras tanto (otra tablet), se suelta y lo dice.
+function solMesasPintar() {
+  if (!SOL || SOL.donde !== "mesa" || !$("solMesas") || !$("solDlg").open) return;
+  var ts = ((ST && ST.tables) || []).filter(function (t) { return t.area !== "Feria"; }), zonas = [];
+  var ocupada = function (t) { return ((ST && ST.orders) || []).some(function (o) { return o.table_id === t.id; }); };
+  ts.forEach(function (t) { if (zonas.indexOf(t.area) < 0) zonas.push(t.area); });
+  var elegida = SOL.mesa && tableById(SOL.mesa);
+  if (SOL.mesa && (!elegida || elegida.area === "Feria" || ocupada(elegida))) {
+    SOL.mesa = null;
+    if (elegida) $("solErr").textContent = "La mesa " + solMesaNombre(elegida) + " se acaba de ocupar: elige otra.";
+  }
+  var h = zonas.length ? zonas.map(function (z) {
+    return '<div class="sol-zona"><b>' + esc(z) + '</b><div class="sol-mesas">' + ts.filter(function (t) { return t.area === z; }).map(function (t) {
+      var oc = ocupada(t), on = SOL.mesa === t.id;
+      return '<button type="button" data-sol-mesa="' + Number(t.id) + '"' + (oc ? " disabled" : "") + (on ? ' class="on"' : "") + ' aria-pressed="' + on + '"' +
+        ' aria-label="' + esc(solMesaNombre(t)) + (oc ? ", ocupada" : "") + '"><b>' + Number(t.number) + "</b><small>" + (oc ? "ocupada" : on ? "elegida" : "libre") + "</small></button>";
+    }).join("") + "</div></div>";
+  }).join("") : '<p class="muted">No hay mesas de adentro en el mapa.</p>';
+  if (h !== SOL.mesasHtml) { SOL.mesasHtml = h; $("solMesas").innerHTML = h; }
+}
+// «Mesa adentro»: se abre en la mesa que tocó, con su nombre y su teléfono, y sale a cocina en el mismo paso (como en la Feria).
+// Paga en su mesa como cualquier mesa: sus datos no se piden ahora (al abrir una mesa de adentro tampoco), sino al cobrar.
+function solAceptarMesa(s) {
+  var t = SOL.mesa && tableById(SOL.mesa);
+  if (!t) { $("solErr").textContent = "Toca la mesa donde se sentó el cliente."; return; }
+  var mesa = solMesaNombre(t);
+  $("solOk").disabled = true;
+  rpc("pos_solicitud_aceptar_mesa", { p_id: s.id, p_table: t.id }).then(function (pid) {
+    $("solDlg").close();
+    SOL.lista = SOL.lista.filter(function (x) { return x.id !== s.id; }); SOL.firma = ""; SOL.at = 0;
+    return openOrder(pid).then(function () {
+      if (cur.order !== pid) return;
+      toast(mesa + ": ya salió a cocina. Si pide algo más, agrégalo y toca «Enviar»");
+    });
+  }).catch(function (e) {
+    var m = errMsg(e);
+    $("solOk").disabled = false;
+    if (/ya la atendió/.test(m)) { $("solDlg").close(); toast(m, true); SOL.firma = ""; SOL.at = 0; return; }
+    $("solErr").textContent = m;
+    // (otra tablet la acaba de abrir: el mapa se pone al día y esa mesa queda «ocupada» para elegir otra)
+    if (/ocupada|no existe/.test(m)) { SOL.mesa = null; SOL.mesasHtml = ""; solMesasPintar(); refreshState().catch(function () {}); }
+  });
+}
 if ($("solDlg")) {
 $("solCancel").addEventListener("click", function () { $("solDlg").close(); });
 $("solNum").addEventListener("input", function () { $("solErr").textContent = ""; });
 $("solNum").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("solOk").click(); } });
+if ($("solMesa")) {
+  ["solDondeFeria", "solDondeMesa"].forEach(function (id) {
+    $(id).addEventListener("click", function () { if (SOL.donde !== this.dataset.solDonde) solDonde(this.dataset.solDonde, true); });
+  });
+  $("solMesas").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-sol-mesa]"); if (!b || b.disabled) return;
+    SOL.mesa = Number(b.dataset.solMesa); $("solErr").textContent = ""; solMesasPintar();
+  });
+}
 $("solOk").addEventListener("click", function () {
   var s = SOL.dlg, n = solNumLeido();
   if (!s || $("solOk").disabled) return;
+  if (SOL.donde === "mesa") { solAceptarMesa(s); return; }
   if (isNaN(n)) { $("solErr").textContent = "Escribe el número del carnet que le das: del 1 al 30."; $("solNum").focus(); return; }
   var usado = solUsados().find(function (u) { return u.n === n; });
   if (usado) { $("solErr").textContent = "El número " + n + " ya lo tiene " + (usado.label || "otro pedido abierto") + ": elige otro."; $("solNum").focus(); $("solNum").select(); return; }

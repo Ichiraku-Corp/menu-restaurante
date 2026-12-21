@@ -1389,6 +1389,44 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .sol-usados { margin:6px 0 0; font-size:14px; }
 .sol-usados:empty { display:none; }
 .sol-ayuda { margin:10px 0 0; }
+/* ¿Dónde está el cliente? (Edgar, 21/12): «Feria (carnet)» o «Mesa adentro», dos botones grandes arriba de la ventana; adentro,
+   las mesas por zona, grandes para el dedo. Las ocupadas, rayadas y sin poder tocarse; la elegida, amarilla como la zona del mapa */
+.sol-donde { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0 2px; }
+.sol-donde button { min-height:56px; padding:8px 10px; border:2px solid var(--ink); border-radius:16px; background:#fff; color:var(--ink); font-size:17px; font-weight:800; }
+.sol-donde button.on { background:var(--imo); box-shadow:3px 3px 0 var(--ink); }
+.sol-mesa-txt { margin:10px 0 0; }
+.sol-zona { margin-top:8px; }
+.sol-zona > b { display:block; margin:0 0 5px; font-size:15px; font-weight:900; }
+.sol-mesas { display:grid; grid-template-columns:repeat(auto-fill, minmax(52px, 1fr)); gap:8px 6px; }
+.sol-mesas button { min-height:56px; padding:4px 1px; flex-direction:column; gap:0; line-height:1.15; border:2px solid var(--ink); border-radius:14px; background:#fff; color:var(--ink); }
+.sol-mesas button b { font-size:22px; font-weight:900; }
+.sol-mesas button small { font-size:10px; font-weight:700; letter-spacing:-.01em; color:var(--muted); white-space:nowrap; }
+.sol-mesas button.on { background:var(--imo); box-shadow:3px 3px 0 var(--ink); }
+.sol-mesas button.on small { color:var(--ink); }
+.sol-mesas button:disabled { opacity:1; border-style:dashed; border-color:var(--muted); color:var(--muted);
+  background:repeating-linear-gradient(135deg, var(--dango-t) 0 6px, #fff 6px 12px); }
+#solDlg > .row:last-child { margin-top:12px; }
+/* Pantallas bajas (las Fire HD 8 apaisadas, ~960×600): la ventana entera a la vista, también con las mesas de adentro */
+@media (max-height: 760px) {
+  #solDlg { padding-top:14px; padding-bottom:calc(14px + env(safe-area-inset-bottom, 0px)); }
+  #solSub { margin:4px 0 0; }
+  .sol-donde { margin-top:8px; }
+  .sol-donde button, .sol-mesas button { min-height:48px; }
+  .sol-mesa-txt { margin-top:6px; }
+  .sol-zona { margin-top:4px; }
+  .sol-zona > b { margin-bottom:3px; }
+  .sol-lineas { margin:8px 0 2px; padding:8px 12px; gap:4px; }
+  .sol-ayuda { margin-top:6px; }
+  #solDlg > .row:last-child { margin-top:8px; }
+}
+/* teléfonos angostos (320 px): «Feria (carnet)» y «Mesa adentro» en una sola línea */
+@media (max-width: 380px) {
+  .sol-donde { gap:8px; }
+  .sol-donde button { font-size:15px; padding:6px; }
+}
+/* Mesa de adentro aceptada desde el QR: el nombre del cliente debajo del número */
+.tables button .tnom { align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 9px; border-radius:999px;
+  background:#fff; border:1.5px solid var(--ink); color:var(--ink); font-size:13px; font-weight:800; line-height:1.35; }
 .cli-busca { width:100%; margin-top:12px; font-size:17px; min-height:48px; }
 /* «Ir a cobrar»: en pantallas anchas al final de la fila; más angostas, en su propia línea debajo (el número y WhatsApp quedan juntos) */
 .cli-cobrar { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:8px 16px; border-radius:14px; font-weight:800;
