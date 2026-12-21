@@ -79,6 +79,10 @@ select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei,
   'los datos son 3');
 select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei, '7301', '{"datos": ["mesas", "mesas"]}'), 'ya está elegido', 'sin repetir datos');
 select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei, '7301', '{"datos": ["sueldo"]}'), 'Ese dato no existe', 'solo los datos de la lista');
+select prueba.ok(public.pos_carnet_guardar(:mei, '7301', '{"datos": []}') -> 'datos' = '[]'::jsonb
+                 and public.pos_portada(:luz, '7307', :mei) -> 'portada' -> 'datos_val' = '{}'::jsonb
+                 and public.pos_carnet_guardar(:mei, '7301', '{"datos": ["racha", "dias", "favorito"]}') -> 'datos' = '["racha", "dias", "favorito"]'::jsonb,
+  'puede no mostrar ningún dato (y volver a elegirlos)');
 select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei, '7301', '{"estado": "furiosa"}'), 'Ese estado no existe', 'solo los 8 estados');
 select prueba.falla(format('select public.pos_carnet_guardar(%s, %L, %L)', :mei, '7301', '{"estado": "cumple"}'), 'Ese estado no existe',
   '«De cumple» no se elige: sale solo en su cumpleaños');

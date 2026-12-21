@@ -213,7 +213,8 @@ function portadaDatoValor(k, v) {
   return esc(new Intl.NumberFormat("es-VE", { maximumFractionDigits: 0 }).format(Number(v) || 0));
 }
 function portadaDatosHtml(p) {
-  var c = p.c || {}, ks = (c.datos && c.datos.length ? c.datos : ["mesas", "estrellas", "logros"]).filter(function (k) { return PT_DATOS[k]; }).slice(0, 3);
+  // (sin elegir: mesas, estrellas y logros; si quitó los 3, ninguno)
+  var c = p.c || {}, ks = (Array.isArray(c.datos) ? c.datos : ["mesas", "estrellas", "logros"]).filter(function (k) { return PT_DATOS[k]; }).slice(0, 3);
   if (!ks.length) return "";
   return '<div class="pt-datos">' + ks.map(function (k) {
     var v = p.datos[k], txt = k === "dias" && Number(v) === 1 ? "día aquí" : k === "racha" && Number(v) === 1 ? "día de racha" : PT_DATOS[k][1];
@@ -367,7 +368,7 @@ function portadaVisitaHtml() {
   return h + '<div class="pt-acciones pt-visita-acc">' +
     '<button type="button" class="pt-dar-corazon' + (vi.corazon_hoy ? " dado" : "") + '" data-pt-corazon' + (vi.corazon_hoy || PORTADA.ocupado ? " disabled" : "") + ">" +
       (vi.corazon_hoy ? ptCorazonLleno() + "Hoy ya le diste tu corazón" : ptIc("corazon") + "Dejarle un corazón") + "</button>" +
-    '<button type="button" class="pt-dar-regalo" data-pt-regalar' + (sinHoy || PORTADA.ocupado ? " disabled" : "") + ">" + ptIc("regalo") +
+    '<button type="button" class="pt-dar-regalo" data-pt-regalar' + (sinHoy || sinTok || PORTADA.ocupado ? " disabled" : "") + ">" + ptIc("regalo") +
       (sinHoy ? "Hoy ya diste tus " + (Number(vi.tope) || 3) + " regalos" : "Regalarle un sticker · " + tokTxt(precio)) + "</button></div>" +
     '<p class="pt-dlg-nota">' + (sinHoy ? "Mañana puedes regalar otra vez." : sinTok ? "Tienes " + tokTxt(saldo) + ": un regalo cuesta " + tokTxt(precio) + "." :
       "Un corazón al día por compañera (gratis). Los regalos son de adorno: hasta " + (Number(vi.tope) || 3) + " al día.") + "</p>";
@@ -548,7 +549,7 @@ function portadaEdSub(sub) {
         "Solo el día y el mes, si quieres. Ese día Shibu te saluda y tu estado dice «De cumple».");
   }
   if (sub === "datos") {
-    var ds = c.datos && c.datos.length ? c.datos : ["mesas", "estrellas", "logros"];
+    var ds = Array.isArray(c.datos) ? c.datos : ["mesas", "estrellas", "logros"];
     var tienes = (d.logros || []).concat((d.pines || []).map(function (p) { return { k: "pin_" + p, nombre: CN_PIN_TXT[p] || "Pin", rareza: "legendario" }; }));
     var vit = c.vitrina || [], abV = carnetAbierto("vitrina"), abC = carnetAbierto("celebracion");
     return portadaSec("Tus 3 datos", '<div class="pt-estados">' + PT_DATOS_ORDEN.map(function (k) {
@@ -644,7 +645,7 @@ document.addEventListener("click", function (ev) {
   if (!t.closest("#perfilBody") || !portadaHay()) return;
   if ((b = t.closest("[data-pt-sub]"))) { PORTADA.sub = b.dataset.ptSub; shibuHubPanel(false); var g = document.querySelector("#perfilBody .pt-grupo"); if (g) g.scrollTop = 0; return; }
   if ((b = t.closest("[data-pt-dato]"))) {
-    var c0 = carnetMio() || {}, ds = (c0.datos && c0.datos.length ? c0.datos : ["mesas", "estrellas", "logros"]).slice(), k0 = b.dataset.ptDato, i0 = ds.indexOf(k0);
+    var c0 = carnetMio() || {}, ds = (Array.isArray(c0.datos) ? c0.datos : ["mesas", "estrellas", "logros"]).slice(), k0 = b.dataset.ptDato, i0 = ds.indexOf(k0);
     if (i0 >= 0) ds.splice(i0, 1);
     else { if (ds.length >= 3) { toast("Son 3 datos: quita uno primero"); return; } ds.push(k0); }
     carnetGuarda({ datos: ds });

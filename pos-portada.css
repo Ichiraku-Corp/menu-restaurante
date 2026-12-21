@@ -156,9 +156,6 @@ button.pt-social:active { transform:translate(1px, 1px); }
 .pt-tema-noche .pt-sin-regalos { color:#C9D3F0; }
 .pt-ic { width:18px; height:18px; flex:none; }
 
-/* ---- En Mi perfil: Cerrar va sobre el banner (la portada usa todo el ancho) */
-#perfilDlg.con-portada .hub .carnet { display:none; }
-
 /* Teléfono y tablet de pie: la portada a lo ancho, en horizontal (el avatar a la izquierda), para que las secciones se vean sin bajar */
 @media (max-width: 760px) {
   #perfilDlg.con-portada .hub-lado { padding-top:calc(8px + env(safe-area-inset-top, 0px)); }
