@@ -14,7 +14,6 @@ var PORTADA = { visitas: {}, viendo: null, modo: "", desde: "", saltar: false, s
 var PT_VISITA_MS = 60000;   // la portada de una compañera se vuelve a pedir si pasó más de un minuto
 
 // ---------------------------------------------------------------- Los dibujos (como los 8 avatares: colores planos y borde azul noche)
-var PT_T = '#1B2D6B';
 var PT_CUERPO = '<path d="M12.5 45c-1.6-7.5 1.6-13.6 6.5-16h10c4.9 2.4 8.1 8.5 6.5 16z" fill="%C" stroke="#1B2D6B" stroke-width="2.4" stroke-linejoin="round"/>';
 var PT_CACHETES = '<circle cx="15.6" cy="21.6" r="1.7" fill="#EA5BA6" opacity=".55"/><circle cx="32.4" cy="21.6" r="1.7" fill="#EA5BA6" opacity=".55"/>';
 var PT_OJOS = '<circle cx="19.4" cy="17.6" r="1.9" fill="#1B2D6B"/><circle cx="28.6" cy="17.6" r="1.9" fill="#1B2D6B"/><circle cx="20" cy="17" r=".6" fill="#fff"/><circle cx="29.2" cy="17" r=".6" fill="#fff"/>';
@@ -222,11 +221,11 @@ function portadaDatosHtml(p) {
   }).join("") + "</div>";
 }
 function portadaMedalla(x) {
-  var k = String(x.k || ""), r = x.rareza && LOGRO_RAREZA_OK(x.rareza) ? x.rareza : (k.indexOf("pin_") === 0 ? "legendario" : "comun");
+  var k = String(x.k || ""), r = x.rareza && portadaRarezaOk(x.rareza) ? x.rareza : (k.indexOf("pin_") === 0 ? "legendario" : "comun");
   var dib = k.indexOf("log_") === 0 ? (typeof LOGRO_COPA !== "undefined" ? LOGRO_COPA : "") : (CN_INS[cnInsKey(k)] ? cnSvg(CN_INS[cnInsKey(k)], "0 0 24 24") : "");
   return '<span class="pt-med r-' + r + '" title="' + esc(x.nombre || "") + '" aria-label="' + esc(x.nombre || "Logro") + '">' + dib + "</span>";
 }
-function LOGRO_RAREZA_OK(r) { return r === "comun" || r === "poco" || r === "raro" || r === "legendario"; }
+function portadaRarezaOk(r) { return r === "comun" || r === "poco" || r === "raro" || r === "legendario"; }
 function portadaVitrinaHtml(p, conNombres) {
   var v = (p.vitrina || []).slice(0, 3); if (!v.length) return "";
   return '<div class="pt-vitrina" aria-label="' + (p.propia ? "Tu vitrina" : "Su vitrina") + '">' + v.map(function (x) {
