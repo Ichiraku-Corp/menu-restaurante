@@ -1,3 +1,7 @@
 node_modules/
 .DS_Store
 __pycache__/
+
+# Juego de dados 3D: caché de Godot y exportaciones (no se guardan en el repositorio)
+juego-dados/godot/.godot/
+juego-dados/export/
