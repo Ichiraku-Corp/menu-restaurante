@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de la mesa 3D</title>
+<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Cuenta lo que ya hace la mesa, compara hacerla en Godot con hacerla directo para el navegador, muestra tres aspectos para la mesa (barra de ramen, café dulce y sala de juegos) y el primer minuto de juego con capturas. Es un informe corto con imágenes y una tabla de medidas.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Informe de una columna: portada azul noche, luego bandas con capturas grandes. Colores de la marca Ichiraku. */
+  color-scheme: light;
+  --fondo: #FAF6F0; --tarjeta: #ffffff; --tinta: #18244f; --suave: #4a5578; --linea: #e6dfd2; --banda: #eef7fc;
+  --noche: #1B2D6B; --rosa: #EA5BA6; --rosa-texto: #c2337f; --celeste: #2FB2E8; --oro: #FFC928; --bien: #0f7a4a;
+  --titulo: Poppins, "Segoe UI", system-ui, sans-serif; --cuerpo: Poppins, "Segoe UI", system-ui, sans-serif; --jp: "Noto Sans JP", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; --fondo: #0E1531; --tarjeta: #172150; --tinta: #F3EFE7; --suave: #b9c0dc; --linea: #2a3670; --banda: #121b44; --rosa-texto: #ff8cc6; --bien: #6fe0a8; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --fondo: #0E1531; --tarjeta: #172150; --tinta: #F3EFE7; --suave: #b9c0dc; --linea: #2a3670; --banda: #121b44; --rosa-texto: #ff8cc6; --bien: #6fe0a8; }
+
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 16px/1.6 var(--cuerpo); overflow-x: clip; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--rosa-texto); font-weight: 700; }
+a:focus-visible { outline: 3px solid var(--oro); outline-offset: 3px; border-radius: 6px; }
+.banda { padding: clamp(28px, 5vw, 60px) max(5vw, 16px); }
+.dentro { max-width: 1080px; margin: 0 auto; display: grid; gap: 18px; }
+h1, h2, h3 { margin: 0; line-height: 1.1; text-wrap: balance; font-family: var(--titulo); }
+h2 { font-size: clamp(26px, 4vw, 38px); font-weight: 900; }
+h3 { font-size: 20px; font-weight: 800; }
+p { margin: 0; max-width: 68ch; }
+.grande { font-size: clamp(16px, 1.7vw, 19px); }
+.nota { font-size: 14px; color: var(--suave); }
+
+.portada { background: var(--noche); color: #fff; background-image: radial-gradient(rgba(255, 255, 255, .09) 1.5px, transparent 1.6px); background-size: 18px 18px; }
+.portada .dentro { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(20px, 4vw, 48px); align-items: center; }
+.portada h1 { font-size: clamp(38px, 6vw, 62px); font-weight: 900; text-shadow: 0 3px 0 var(--rosa); }
+.portada .kana { display: block; margin: .35em 0 .6em; font-family: var(--jp); font-weight: 900; font-size: clamp(17px, 2.2vw, 23px); color: var(--celeste); }
+.portada p { color: #e9ecf8; }
+.fichas { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+.fichas li { padding: 5px 12px; border: 1.5px solid rgba(255, 255, 255, .28); border-radius: 999px; font-size: 14px; background: rgba(255, 255, 255, .1); }
+.captura { margin: 0; display: grid; gap: 8px; }
+.captura img { width: 100%; border-radius: 16px; border: 3px solid var(--noche); background: var(--noche); }
+.portada .captura img { border-color: #0b1233; box-shadow: 0 16px 36px rgba(5, 10, 35, .5); }
+.captura figcaption { font-size: 14px; color: var(--suave); }
+.portada .captura figcaption { color: #c9d1f2; }
+
+.probar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.enlace { display: grid; gap: 6px; padding: 18px; border-radius: 18px; border: 2px solid var(--linea); background: var(--tarjeta); text-decoration: none; color: var(--tinta); font-weight: 400; }
+.enlace b { font-size: 21px; font-weight: 900; color: var(--rosa-texto); }
+.enlace span { font-size: 15px; }
+.enlace em { font-style: normal; font-weight: 800; color: var(--noche); background: var(--oro); border-radius: 999px; padding: 2px 12px; justify-self: start; font-size: 14px; }
+.dos { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, .8fr); gap: clamp(18px, 4vw, 40px); align-items: start; }
+ol, ul { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; max-width: 68ch; }
+li b { color: var(--rosa-texto); }
+.telefono { max-width: 230px; justify-self: center; }
+
+.tabla { overflow-x: auto; border: 2px solid var(--linea); border-radius: 18px; background: var(--tarjeta); }
+table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+th, td { padding: 11px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--linea); }
+tr:last-child td { border-bottom: 0; }
+thead th { font-size: 13px; color: var(--suave); font-weight: 700; }
+td.n { font-weight: 800; font-size: 17px; white-space: nowrap; }
+td.gana { color: var(--bien); }
+.consejo { padding: 18px 20px; border-radius: 18px; border: 2px solid var(--rosa); background: color-mix(in srgb, var(--rosa) 9%, var(--tarjeta)); display: grid; gap: 8px; }
+.consejo h3 { color: var(--rosa-texto); }
+
+.aspectos { display: grid; gap: 22px; }
+.aspecto { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 18px; align-items: center; }
+.letra { display: inline-grid; place-items: center; width: 38px; height: 38px; margin-right: 8px; border-radius: 12px; font-weight: 900; font-size: 20px; color: var(--noche); background: var(--oro); }
+.pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; counter-reset: paso; padding: 0; list-style: none; max-width: none; }
+.pasos li { display: grid; gap: 8px; counter-increment: paso; }
+.pasos p::before { content: counter(paso); display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 50%; font-weight: 900; font-size: 15px; color: #fff; background: var(--rosa); }
+.fondo-banda { background: var(--banda); }
+.cierre { background: var(--rosa); color: #fff; }
+.cierre p, .cierre li { color: #fff; } .cierre li b { color: #fff; }
+@media (max-width: 760px) { .portada .dentro, .dos, .aspecto { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { table { table-layout: fixed; font-size: 13.5px; } th, td { padding: 9px 8px; } th:first-child { width: 38%; } td.n { white-space: normal; font-size: 15px; } }
+</style>
+</head>
+<body>
+
+<header class="banda portada"><div class="dentro">
+  <div>
+    <h1>Prueba de la mesa 3D</h1>
+    <span class="kana">サイコロ・バトル</span>
+    <p class="grande">La mesa cara a cara ya se puede jugar en horizontal. Imo hace caras y habla, y cada dado cae en el número que se decidió antes de lanzar. La armé de dos formas para comparar y te traigo tres aspectos para elegir.</p>
+    <ul class="fichas"><li>Para Edgar · 22/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Reglas: las del prototipo</li></ul>
+  </div>
+  <figure class="captura"><img src="img/aspecto-ramen.webp" width="1688" height="780" alt="La mesa en su aspecto de barra de ramen: Imo detrás de la barra, dados sobre el tapete y los botones en las esquinas"><figcaption>Así se ve en el teléfono acostado. Esta es la mesa «Barra de ramen».</figcaption></figure>
+</div></header>
+
+<section class="banda"><div class="dentro">
+  <h2>Pruébala en tu iPhone</h2>
+  <div class="probar">
+    <a class="enlace" href="https://claude.ai/artifact/TaRAEDdNXet57KZuCNnuJf"><em>Recomendada</em><b>Versión liviana</b><span>Hecha directo para el navegador. Trae las tres mesas y la guía del primer minuto.</span></a>
+    <a class="enlace" href="https://claude.ai/artifact/4MCAjxFoEn7Vr3bch72XF1"><b>Versión Godot</b><span>La misma mesa de prueba hecha con Godot, para comparar. Tarda más en abrir.</span></a>
+  </div>
+  <div class="dos">
+    <ol>
+      <li><b>Voltea el teléfono.</b> El juego se dibuja acostado aunque tengas el giro de pantalla bloqueado.</li>
+      <li><b>Toca «Lanzar».</b> Arriba a la izquierda dice qué números ya estaban decididos y, cuando caen, si cayeron igual.</li>
+      <li><b>Cambia de mesa.</b> En la versión liviana, el botón amarillo «Aspecto» pasa por las tres mesas.</li>
+      <li><b>Mira los cuadros por segundo.</b> Salen arriba a la derecha. Anota el número que ves en cada versión: es la medida que yo no puedo tomar desde aquí.</li>
+    </ol>
+    <figure class="captura telefono"><img src="img/vertical.webp" width="780" height="1520" alt="El juego dibujado de lado en un teléfono en vertical"><figcaption>Con el teléfono en vertical el juego ya sale girado.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="banda fondo-banda"><div class="dentro">
+  <h2>Lo que ya hace</h2>
+  <ul>
+    <li><b>Mesa 3D nueva.</b> Barra, tapete y dados hechos desde cero. No usa nada de Maid Dice.</li>
+    <li><b>Imo con su animación original.</b> Parpadea y se mueve con el sticker animado que ya tienen. Cambia de cara con gestos del cuerpo, una etiqueta («GG», «Lag»), los ojos cerrados y una gota de sudor, y dice sus frases en un globo.</li>
+    <li><b>El dado cae donde se decidió.</b> El número se decide antes de lanzar y el tiro se arma para terminar ahí. Probé 3.000 tiros seguidos y los 3.000 cayeron en el número decidido.</li>
+    <li><b>Se cuida sola.</b> Si el teléfono va justo, baja la calidad por su cuenta para no trabarse.</li>
+  </ul>
+  <figure class="captura"><img src="img/prueba-web.webp" width="1688" height="780" alt="La mesa de prueba con los datos de la prueba a la vista: números decididos, cuadros por segundo y botón de aspecto" loading="lazy"><figcaption>La mesa de prueba, igual en las dos versiones. A la izquierda, «Ya decidido: 5 y 2 · cayó igual».</figcaption></figure>
+</div></section>
+
+<section class="banda"><div class="dentro">
+  <h2>Godot o versión liviana</h2>
+  <p>Armé la misma mesa de las dos formas y las medí igual.</p>
+  <div class="tabla"><table>
+    <thead><tr><th>Lo que medí</th><th>Versión liviana</th><th>Versión Godot</th></tr></thead>
+    <tbody>
+      <tr><td>Lo que descarga el cliente la primera vez</td><td class="n gana">0,8 MB</td><td class="n">10,8 MB</td></tr>
+      <tr><td>Esa descarga con datos lentos (2 megas)</td><td class="n gana">3 segundos</td><td class="n">43 segundos</td></tr>
+      <tr><td>Abrir el juego, ya descargado, en un teléfono sencillo</td><td class="n gana">medio segundo</td><td class="n">5 segundos</td></tr>
+      <tr><td>Cuadros por segundo en mi máquina de prueba</td><td class="n gana">58</td><td class="n">20</td></tr>
+      <tr><td>Live2D en el navegador</td><td class="gana">Sí, con el kit oficial de Live2D para navegadores</td><td>No. La extensión de Live2D para Godot no funciona en la web</td></tr>
+      <tr><td>Horizontal con el giro bloqueado</td><td>Sí</td><td>Sí</td></tr>
+    </tbody>
+  </table></div>
+  <p class="nota">El teléfono sencillo lo simulé con un procesador 4 veces más lento. Los cuadros por segundo los medí en una computadora sin tarjeta gráfica: sirven para comparar una versión con la otra, y en un teléfono real las dos van más rápido. Por eso necesito el número que veas en tu iPhone.</p>
+  <div class="consejo">
+    <h3>Mi recomendación: la versión liviana</h3>
+    <p>Se ve igual en 3D, abre casi al instante con datos móviles y deja usar Live2D en el navegador. Con Godot el cliente descarga 14 veces más antes de poder jugar y Live2D no entra. Godot seguiría siendo buena opción si algún día quieres una aplicación para instalar desde la tienda.</p>
+  </div>
+</div></section>
+
+<section class="banda fondo-banda"><div class="dentro">
+  <h2>Live2D</h2>
+  <ul>
+    <li><b>Por ahora.</b> Imo usa la animación que ya tienen. Va en una capa propia detrás de la mesa, y en ese mismo lugar entra después un modelo Live2D sin tocar la mesa ni los dados.</li>
+    <li><b>La licencia.</b> Live2D cobra una licencia de publicación a los negocios que venden más de cierto monto al año. El límite que recuerdo es de 10 millones de yenes (unos 65.000 dólares). Con las ventas del local, Ichiraku estaría por encima.</li>
+    <li><b>Hay que confirmarlo.</b> Desde aquí no puedo abrir la página de Live2D. Antes de publicar un juego con un modelo Live2D, revisa el monto y el precio en live2d.com, en la parte de licencia del SDK. La animación de hoy no necesita esa licencia.</li>
+  </ul>
+</div></section>
+
+<section class="banda"><div class="dentro">
+  <h2>Tres aspectos para la mesa</h2>
+  <p>Son capturas reales de la versión liviana. Todo está dibujado por código, así que cambiar un color o un adorno es rápido.</p>
+  <div class="aspectos">
+    <div class="aspecto">
+      <figure class="captura"><img src="img/aspecto-ramen.webp" width="1688" height="780" alt="Mesa con barra de madera, farolitos, cortinas azules, un tazón de ramen y un vaso de té" loading="lazy"></figure>
+      <div><h3><span class="letra">A</span>Barra de ramen</h3><p>De noche, con madera, farolitos y cortinas. Dados color hueso. Es la más cercana al local.</p></div>
+    </div>
+    <div class="aspecto">
+      <figure class="captura"><img src="img/aspecto-cafe.webp" width="1688" height="780" alt="Mesa con mantel de cuadritos rosa, banderines, toldo, un plato de dango y una taza con un corazón" loading="lazy"></figure>
+      <div><h3><span class="letra">B</span>Café dulce</h3><p>Mantel de cuadritos, banderines y toldo en rosa y celeste. Dados blancos con números rosa.</p></div>
+    </div>
+    <div class="aspecto">
+      <figure class="captura"><img src="img/aspecto-arcade.webp" width="1688" height="780" alt="Mesa oscura con luces de neón, rejilla, fichas doradas y un vaso de refresco" loading="lazy"></figure>
+      <div><h3><span class="letra">C</span>Sala de juegos</h3><p>Luces de neón, rejilla y fichas. Dados celestes. Es el mundo de Imo, la gamer.</p></div>
+    </div>
+  </div>
+  <div class="consejo">
+    <h3>Mi recomendación: cada rival con su mesa</h3>
+    <p>Miso en la barra de ramen, Dango en el café dulce e Imo en la sala de juegos. Así cada nivel se siente distinto y ganar a una rival abre un lugar nuevo. La mesa de Shibu la diseño después, cuando elijas.</p>
+  </div>
+</div></section>
+
+<section class="banda fondo-banda"><div class="dentro">
+  <h2>El primer minuto</h2>
+  <p>La rival enseña el juego con su propia voz, una idea por choque. Siempre hay una sola cosa para tocar y una flecha la señala. Ya está puesto en la versión liviana.</p>
+  <ol class="pasos">
+    <li><figure class="captura"><img src="img/guia-1.webp" width="1688" height="780" alt="Imo dice: gana quien saque el número más alto. Una flecha señala el botón Lanzar 2 dados" loading="lazy"></figure><p>Imo explica la única regla que hace falta y la flecha señala «Lanzar».</p></li>
+    <li><figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="Dos dados del jugador sobre el tapete con el total 10, e Imo con los ojos cerrados diciendo: sacaste 10" loading="lazy"></figure><p>Tus dados caen y aparece tu total en grande. Imo lo dice en voz alta.</p></li>
+    <li><figure class="captura"><img src="img/guia-3.webp" width="1688" height="780" alt="Imo lanzó sus dados y sacó menos. Sale un menos 5 y su placa de vida se ilumina" loading="lazy"></figure><p>Imo lanza. Se ve quién sacó más, cuánta vida baja y a quién: la placa se ilumina.</p></li>
+    <li><figure class="captura"><img src="img/guia-4.webp" width="1688" height="780" alt="El cartel dice Ganaste el choque 10 a 5 y la flecha señala Siguiente choque" loading="lazy"></figure><p>Un cartel resume el choque y la flecha señala el siguiente paso.</p></li>
+  </ol>
+  <h3>Después de ese primer choque</h3>
+  <ul>
+    <li><b>Choque 2.</b> Lanzas 3 dados: «se suman todos».</li>
+    <li><b>Choque 3.</b> Empieza Imo y tú respondes. Ahí eliges cuántos dados usar, de 1 a 3.</li>
+    <li><b>Segunda partida.</b> Aparece el remate. Los dados con poder llegan de uno en uno, cada uno con su frase.</li>
+  </ul>
+</div></section>
+
+<section class="banda cierre"><div class="dentro">
+  <h2>Lo que sigue</h2>
+  <ol>
+    <li><b>Tu respuesta.</b> Con cuál versión sigo, qué mesa va y si el primer minuto se entiende.</li>
+    <li><b>El juego completo en la mesa.</b> Elegir de 1 a 3 dados de la bolsa, el remate, los dados con poder y las cuatro rivales.</li>
+    <li><b>Mejoras y tienda.</b> Vida, dados, saco de dados, potenciadores, premios y rivales nuevos, con su propia pantalla.</li>
+    <li><b>Lo de verdad, con tu permiso.</b> Puntos al cobrar, tiros decididos por el servidor y vales en la caja. Antes de tocar algo real te lo pido aquí.</li>
+  </ol>
+  <p>Anotado para después: iniciar sesión con Google para el cliente que ya pidió y un QR aparte para jugar sin haber pedido.</p>
+</div></section>
+
+</body>
+</html>

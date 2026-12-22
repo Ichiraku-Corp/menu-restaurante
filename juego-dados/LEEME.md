@@ -52,13 +52,16 @@ herramientas/exportar-godot.sh <godot> <salida>  # exporta para la web
 
 | | Versión web | Versión Godot |
 | --- | --- | --- |
-| Descarga la primera vez | 0,8 MB | 10,5 MB |
+| Descarga la primera vez | 0,8 MB | 10,8 MB (10,5 si el hosting comprime) |
 | Lista para jugar | 0,2 s | 1,6 s |
 | Lista para jugar con un procesador 4 veces más lento | 0,5 s | 5,3 s |
 | Cuadros por segundo en esta máquina de prueba | 58 | 20 |
 
 Los cuadros por segundo de esta tabla sirven para comparar una versión con la otra; en un teléfono real
 (con su tarjeta gráfica) las dos van más rápido.
+
+Además, `node herramientas/comprobar-tiros.js <url>` revisa 3.000 tiros: todos cayeron en el número decidido,
+en su sitio y sin hundirse en la mesa.
 
 ## Live2D
 

@@ -1,5 +1,6 @@
 // Mesa de dados 3D · prueba técnica.
 // Un choque de prueba: tú lanzas, Imo responde, gana el total más alto.
+import { puedeDibujar3D } from './compat.js';
 import { crearPantalla } from './pantalla.js';
 import { crearEscena, MESA, CALIDADES } from './escena.js';
 import { D6, geometriaDado, texturaDado, planearTiro, caraArriba } from './dados.js';
@@ -15,6 +16,7 @@ const VIDA_MIA = 20, POR_RONDA = [[2, 2], [3, 2], [1, 3]];
 
 async function arrancar() {
   const pantalla = crearPantalla($('juego'));
+  if (!puedeDibujar3D()) { $('sin3d').hidden = false; return; }
   await Promise.race([document.fonts.load('900 80px Poppins'), espera(1500)]).catch(() => {});
 
   const mundo = crearEscena($('lienzo'), $('fondo'), { nombreRival: IMO.nombre });

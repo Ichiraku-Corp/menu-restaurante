@@ -131,6 +131,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .fin h2 { margin: 0; font-size: calc(var(--u) * 10); font-weight: 900; line-height: 1; color: var(--rosa); }
 .fin p { margin: 0; font-size: calc(var(--u) * 4.2); }
 .fin .boton { position: static; }
+.sin3d { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8%; text-align: center; font-weight: 800; font-size: calc(var(--u) * 6); background: var(--noche); }
 .gira { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 8); background: rgba(16, 27, 71, .84); animation: fuera .5s 2.2s forwards; }
 @keyframes fuera { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .dedo, .placa.late { animation: none !important; } }
@@ -170,6 +171,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
     <div class="caja"><h2 id="finTitulo"></h2><p id="finTexto"></p><button class="boton" id="otraVez" type="button">Jugar otra vez</button></div>
   </div>
   <div class="gira" id="gira" hidden>Gira tu teléfono ↻</div>
+  <div class="sin3d" id="sin3d" hidden>Este teléfono necesita actualizar su navegador para abrir la mesa 3D.</div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

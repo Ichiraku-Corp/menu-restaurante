@@ -20,15 +20,18 @@ $GODOT_HEAD_INCLUDE
 <canvas id="canvas"></canvas>
 <div id="carga"><div>Preparando la mesa…</div><div id="barra"><i id="avance"></i></div><div id="aviso"></div></div>
 <script>
-// El motor de Godot pesa 38 MB. Si junto a la página hay una copia comprimida (window.MOTOR_COMPRIMIDO),
-// se descarga esa (9 MB) y se descomprime en el teléfono. Así da igual si el hosting comprime o no.
+// El motor de Godot pesa 38 MB. Si la página define window.ARCHIVOS_DEL_JUEGO, cada archivo pesado se pide
+// con otro nombre (por ejemplo el motor comprimido, de 9 MB) y, si viene comprimido, se descomprime en el
+// teléfono. Así da igual si el hosting comprime o no, y qué tipos de archivo acepta.
 (function () {
   const original = window.fetch.bind(window);
   window.fetch = async function (recurso, opciones) {
     const url = typeof recurso === 'string' ? recurso : recurso.url;
-    if (!window.MOTOR_COMPRIMIDO || !/index\.wasm(\?|$)/.test(url)) return original(recurso, opciones);
-    const r = await original(window.MOTOR_COMPRIMIDO, opciones);
-    if (!r.ok) return original(recurso, opciones);
+    const nombre = url.split('?')[0].split('/').pop();
+    const otro = (window.ARCHIVOS_DEL_JUEGO || {})[nombre];
+    if (!otro) return original(recurso, opciones);
+    const r = await original(otro, opciones);
+    if (!r.ok) return r;
     const lector = r.body.getReader();
     const primero = await lector.read();
     let cuerpo = new ReadableStream({
@@ -37,7 +40,7 @@ $GODOT_HEAD_INCLUDE
     });
     const gz = !primero.done && primero.value[0] === 0x1f && primero.value[1] === 0x8b;
     if (gz) cuerpo = cuerpo.pipeThrough(new DecompressionStream('gzip'));
-    return new Response(cuerpo, { status: 200, headers: { 'Content-Type': 'application/wasm' } });
+    return new Response(cuerpo, { status: 200, headers: { 'Content-Type': nombre.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } });
   };
 })();
 </script>
@@ -47,6 +50,7 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 const engine = new Engine(GODOT_CONFIG);
 (function () {
   const carga = document.getElementById('carga'), avance = document.getElementById('avance'), aviso = document.getElementById('aviso');
+  if (window.ARCHIVOS_DEL_JUEGO && !window.DecompressionStream) { aviso.textContent = 'Esta vista previa de Godot necesita un navegador más nuevo (en iPhone, iOS 16.4 o posterior).'; return; }
   const falta = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
   if (falta.length) { aviso.textContent = 'Este navegador no puede abrir el juego: ' + falta.join(', '); return; }
   engine.startGame({ onProgress: (hecho, total) => { if (total > 0) avance.style.width = Math.round(100 * hecho / total) + '%'; } })
