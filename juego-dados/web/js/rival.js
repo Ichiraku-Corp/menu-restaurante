@@ -70,10 +70,10 @@ export function crearRival(quien, { capa, img, globo, emote, gota }) {
   return {
     quien, listo, decir, gesto,
     // Un momento del juego: cambia la cara, el gesto y la frase a la vez.
-    reaccion(momento, ms) {
+    reaccion(momento, ms, fraseFija) {
       const c = quien.caras[momento] || {};
-      let frase = elegir(quien.frases[momento] || quien.frases.espera);
-      if (frase === ultima && (quien.frases[momento] || []).length > 1) frase = quien.frases[momento].find(f => f !== ultima);
+      let frase = fraseFija || elegir(quien.frases[momento] || quien.frases.espera);
+      if (!fraseFija && frase === ultima && (quien.frases[momento] || []).length > 1) frase = quien.frases[momento].find(f => f !== ultima);
       ultima = frase;
       gesto(c.gesto); etiqueta(c.emote); decir(frase, ms);
       if (c.ojos) ojosCerrados(c.ojos);

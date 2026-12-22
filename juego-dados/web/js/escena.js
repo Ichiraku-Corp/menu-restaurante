@@ -9,8 +9,6 @@ export const MESA = {
   filaMia: -0.21, filaRival: -0.58,             // dónde quedan los dados de cada quien
 };
 
-const COLOR = { noche: '#1B2D6B', rosa: '#EA5BA6', celeste: '#2FB2E8', oro: '#FFC928', crema: '#FAF6F0' };
-
 // Tres niveles de calidad. El juego baja solo de nivel si el teléfono no llega a moverlo con soltura.
 export const CALIDADES = [
   { nombre: 'calidad alta', dpr: 2, sombras: 1024 },
@@ -18,29 +16,21 @@ export const CALIDADES = [
   { nombre: 'modo liviano', dpr: 1, sombras: 0 },
 ];
 
-export function texturaTapete(nombreRival) {
-  const W = 1024, H = 512, c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d'), r = 46;
-  g.beginPath(); g.roundRect(6, 6, W - 12, H - 12, r); g.fillStyle = COLOR.noche; g.fill();
-  g.save(); g.clip();
-  g.fillStyle = 'rgba(255,255,255,.07)';                         // los puntitos de la marca
-  for (let y = 22; y < H; y += 30) for (let x = 22 + ((y / 30) % 2) * 15; x < W; x += 30) { g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); }
-  g.restore();
-  g.lineWidth = 7; g.strokeStyle = COLOR.oro;
-  g.beginPath(); g.roundRect(22, 22, W - 44, H - 44, r - 14); g.stroke();
-  g.setLineDash([18, 16]); g.lineWidth = 4; g.strokeStyle = 'rgba(47,178,232,.75)';   // la raya que separa los dos lados
-  g.beginPath(); g.moveTo(60, H * 0.47); g.lineTo(W - 60, H * 0.47); g.stroke(); g.setLineDash([]);
-  g.fillStyle = 'rgba(255,255,255,.2)'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '900 54px Poppins, sans-serif';
-  g.fillText(nombreRival.toUpperCase(), W / 2, H * 0.17);
-  g.fillText('TÚ', W / 2, H * 0.84);
+function textura(ancho, alto, pintar) {
+  const c = document.createElement('canvas');
+  c.width = ancho; c.height = alto;
+  pintar(c.getContext('2d'), ancho, alto);
   const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter;
+  t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 
-export function crearEscena(lienzo, { nombreRival = 'Imo' } = {}) {
+// La textura del tapete de un aspecto (la usa también la exportación para Godot).
+export function texturaTapete(aspecto, nombreRival) {
+  return textura(1024, 512, (g, W, H) => aspecto.tapete(g, W, H, nombreRival));
+}
+
+export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
   const render = new T.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true, powerPreference: 'high-performance' });
   render.setClearColor(0x000000, 0);
   render.outputColorSpace = T.SRGBColorSpace;
@@ -55,37 +45,82 @@ export function crearEscena(lienzo, { nombreRival = 'Imo' } = {}) {
   camara.updateMatrixWorld(true);
 
   // Luz casi desde arriba y un poco desde atrás: la cara de arriba del dado queda clara y los lados, apagados.
-  escena.add(new T.HemisphereLight(0xffffff, 0x6f7cba, 1.05));
+  const cielo = new T.HemisphereLight(0xffffff, 0x6f7cba, 1.05);
   const sol = new T.DirectionalLight(0xfff4e0, 2.5);
   sol.position.set(-0.55, 4.0, -1.0);
   sol.target.position.set(0, 0, -0.3);
-  sol.shadow.camera.left = -1.8; sol.shadow.camera.right = 1.8;
+  sol.shadow.camera.left = -1.9; sol.shadow.camera.right = 1.9;
   sol.shadow.camera.top = 1.4; sol.shadow.camera.bottom = -1.4;
   sol.shadow.camera.near = 0.5; sol.shadow.camera.far = 8;
   sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.01; sol.shadow.radius = 3;
-  escena.add(sol, sol.target);
+  escena.add(cielo, sol, sol.target);
 
-  // La barra: una tabla larga color crema que llega hasta debajo del jugador.
-  const barra = new T.Mesh(new T.BoxGeometry(7, 0.12, 2.2), new T.MeshLambertMaterial({ color: COLOR.crema }));
-  barra.position.set(0, -0.06, MESA.borde + 1.1);
-  barra.receiveShadow = true;
-  // Un filo rosa en el borde lejano, para separar la mesa de la rival.
-  const filo = new T.Mesh(new T.BoxGeometry(7, 0.035, 0.07), new T.MeshLambertMaterial({ color: COLOR.rosa }));
+  // La barra: el cuerpo, la tabla de arriba (que lleva el dibujo de cada aspecto) y el filo del borde lejano.
+  const cuerpo = new T.Mesh(new T.BoxGeometry(7, 0.12, 2.2), new T.MeshLambertMaterial());
+  cuerpo.position.set(0, -0.062, MESA.borde + 1.1);
+  const sobre = new T.Mesh(new T.PlaneGeometry(7, 2.2), new T.MeshLambertMaterial());
+  sobre.rotation.x = -Math.PI / 2; sobre.position.set(0, 0, MESA.borde + 1.1); sobre.receiveShadow = true;
+  const filo = new T.Mesh(new T.BoxGeometry(7, 0.035, 0.07), new T.MeshLambertMaterial());
   filo.position.set(0, 0.0175, MESA.borde + 0.035);
-  // El tapete azul donde caen los dados.
+  // El tapete donde caen los dados.
   const tp = MESA.tapete;
-  const tapete = new T.Mesh(
-    new T.PlaneGeometry(tp.x * 2, tp.z1 - tp.z0),
-    new T.MeshLambertMaterial({ map: texturaTapete(nombreRival), transparent: true, depthWrite: false })
-  );
+  const tapete = new T.Mesh(new T.PlaneGeometry(tp.x * 2, tp.z1 - tp.z0), new T.MeshLambertMaterial({ transparent: true, depthWrite: false }));
   tapete.rotation.x = -Math.PI / 2;
   tapete.position.set(0, 0.002, (tp.z0 + tp.z1) / 2);
-  tapete.receiveShadow = true;
-  tapete.renderOrder = -1;
-  escena.add(barra, filo, tapete);
+  tapete.receiveShadow = true; tapete.renderOrder = 1;
+  const adornos = new T.Group();
+  escena.add(cuerpo, sobre, filo, tapete, adornos);
 
-  let calidad = CALIDADES[0];
+  let calidad = CALIDADES[0], aspecto = null;
   const tam = { w: 1, h: 1 };
+  const v = new T.Vector3();
+  // De un punto de la mesa a un punto de la pantalla del juego (en píxeles).
+  function aPantalla(x, y, z) {
+    v.set(x, y, z).project(camara);
+    return { x: (v.x * 0.5 + 0.5) * tam.w, y: (-v.y * 0.5 + 0.5) * tam.h };
+  }
+
+  function pintarFondo() {
+    if (!aspecto) return;
+    const escala = Math.min(window.devicePixelRatio || 1, 2);
+    lienzoFondo.width = Math.round(tam.w * escala); lienzoFondo.height = Math.round(tam.h * escala);
+    const g = lienzoFondo.getContext('2d');
+    g.setTransform(escala, 0, 0, escala, 0, 0);
+    aspecto.fondo(g, tam.w, tam.h, tam.h / 100, aPantalla(0, 0.035, MESA.borde).y);
+  }
+  function colocarAdornos() {
+    // Los adornos van a los lados del tapete, hasta donde alcanza la pantalla.
+    const mitadVisible = 2.6 * Math.tan(T.MathUtils.degToRad(camara.fov / 2)) * camara.aspect;
+    const x = Math.min(1.5, Math.max(1.3, mitadVisible - 0.42));
+    for (const o of adornos.children) o.position.set(o.userData.lado * x, 0, -0.5);
+  }
+
+  function ponerAspecto(a) {
+    aspecto = a;
+    cuerpo.material.color.set(a.canto);
+    for (const [malla, dibujo] of [[sobre, a.sobre], [tapete, null]]) if (malla.material.map) { malla.material.map.dispose(); malla.material.map = null; }
+    sobre.material.color.set(a.sobre ? '#ffffff' : a.barra);
+    if (a.sobre) {
+      const t = textura(1024, 512, a.sobre);
+      t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...(a.repetir || [1, 1]));
+      sobre.material.map = t;
+    }
+    filo.material.color.set(a.filo);
+    filo.material.emissive.set(a.filoBrilla ? a.filo : '#000000');
+    tapete.material.map = texturaTapete(a, nombreRival);
+    tapete.material.emissive.set(a.tapeteBrilla ? '#ffffff' : '#000000');
+    tapete.material.emissiveMap = a.tapeteBrilla ? tapete.material.map : null;
+    tapete.material.emissiveIntensity = a.tapeteBrilla || 0;
+    cielo.color.set(a.luz.cielo); cielo.groundColor.set(a.luz.suelo); cielo.intensity = a.luz.ambiente;
+    sol.color.set(a.luz.sol); sol.intensity = a.luz.fuerza;
+    for (const o of [...adornos.children]) {
+      adornos.remove(o);
+      o.traverse(m => { if (m.geometry) m.geometry.dispose(); for (const mt of [].concat(m.material || [])) { if (mt.map) mt.map.dispose(); mt.dispose(); } });
+    }
+    if (a.objetos) for (const [objeto, lado] of a.objetos(T)) { objeto.userData.lado = lado; adornos.add(objeto); }
+    escena.traverse(o => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; });
+    colocarAdornos(); pintarFondo();
+  }
 
   function ponerCalidad(c) {
     calidad = c;
@@ -99,7 +134,7 @@ export function crearEscena(lienzo, { nombreRival = 'Imo' } = {}) {
     sol.castShadow = conSombra;
     render.shadowMap.enabled = conSombra;
     render.shadowMap.needsUpdate = true;
-    escena.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    escena.traverse(o => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; });
   }
 
   function ajustar(w, h) {
@@ -113,18 +148,13 @@ export function crearEscena(lienzo, { nombreRival = 'Imo' } = {}) {
     camara.updateMatrixWorld(true);
     render.setPixelRatio(Math.min(window.devicePixelRatio || 1, calidad.dpr));
     render.setSize(w, h, false);
-  }
-
-  const v = new T.Vector3();
-  // De un punto de la mesa a un punto de la pantalla del juego (en píxeles).
-  function aPantalla(x, y, z) {
-    v.set(x, y, z).project(camara);
-    return { x: (v.x * 0.5 + 0.5) * tam.w, y: (-v.y * 0.5 + 0.5) * tam.h };
+    colocarAdornos(); pintarFondo();
   }
 
   return {
-    T, render, escena, camara, ajustar, ponerCalidad, aPantalla,
+    T, render, escena, camara, ajustar, ponerCalidad, ponerAspecto, aPantalla,
     get calidad() { return calidad; },
+    get aspecto() { return aspecto; },
     dibujar() { render.render(escena, camara); },
   };
 }

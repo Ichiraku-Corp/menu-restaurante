@@ -25,10 +25,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--noche-
 body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 .juego { --u: 4px; position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: var(--noche); font: 600 calc(var(--u) * 4.1) / 1.25 var(--texto); }
-.fondo { position: absolute; inset: 0; background:
-  radial-gradient(ellipse 44% 62% at 50% 28%, rgba(245, 190, 20, .36), transparent 70%),
-  radial-gradient(rgba(255, 255, 255, .08) 1.5px, transparent 1.7px) 0 0 / calc(var(--u) * 4.6) calc(var(--u) * 4.6),
-  linear-gradient(#24388a, var(--noche) 55%, var(--noche-2)); }
+.fondo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* la rival: capa propia, detrás de la mesa 3D */
 .rival { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
@@ -85,7 +82,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
   font: 600 calc(var(--u) * 2.9) / 1 var(--texto); color: #dbe3ff; background: rgba(16, 27, 71, .82); border: 1px solid rgba(255, 255, 255, .3); border-radius: 99px; }
 
 /* lo que dice la rival */
-.globo { position: absolute; left: calc(50% + var(--u) * 27); top: calc(var(--u) * 14); max-width: min(calc(var(--u) * 58), calc(50% - var(--u) * 31));
+.globo { position: absolute; left: calc(50% + var(--u) * 27); top: calc(var(--u) * 25); max-width: min(calc(var(--u) * 58), calc(50% - var(--u) * 31));
   padding: calc(var(--u) * 1.8) calc(var(--u) * 2.8); font-weight: 800; font-size: calc(var(--u) * 4); color: var(--tinta); background: #fff;
   border: calc(var(--u) * .6) solid var(--tinta); border-radius: calc(var(--u) * 3.6); box-shadow: calc(var(--u) * .9) calc(var(--u) * .9) 0 var(--rosa); }
 .globo::before { content: ""; position: absolute; left: calc(var(--u) * -2.2); top: calc(var(--u) * 3.6); border: calc(var(--u) * 1.6) solid transparent; border-left: 0; border-right-color: var(--tinta); }
@@ -115,8 +112,19 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
   font: 900 calc(var(--u) * 5) / 1 var(--texto); color: #fff; background: var(--rosa); border: calc(var(--u) * .7) solid var(--tinta); border-radius: calc(var(--u) * 4.2); box-shadow: 0 calc(var(--u) * 1.2) 0 var(--tinta); }
 .boton:active:not(:disabled) { transform: translateY(calc(var(--u) * .8)); box-shadow: 0 calc(var(--u) * .4) 0 var(--tinta); }
 .boton:disabled { opacity: .5; filter: grayscale(.5); }
+.limpio .fps, .limpio #decidido { display: none; }
+.fps.aspecto { top: calc(var(--u) * 13.4); color: var(--tinta); background: var(--oro); border-color: var(--tinta); font-weight: 800; }
 .boton:focus-visible, .fps:focus-visible { outline: calc(var(--u) * .8) solid var(--oro); outline-offset: calc(var(--u) * .6); }
 
+.estrecho .choque { bottom: calc(var(--u) * 21); }
+/* la guía del primer minuto: una flecha que señala el único botón que hay que tocar, y la placa de vida que late al cambiar */
+.accion { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3.6); display: flex; align-items: center; gap: calc(var(--u) * 2.4); }
+.accion .boton { position: static; }
+.dedo { width: calc(var(--u) * 11); height: calc(var(--u) * 11); animation: dedo .7s ease-in-out infinite alternate; }
+.dedo svg { display: block; width: 100%; height: 100%; }
+@keyframes dedo { to { transform: translateX(calc(var(--u) * 2.4)); } }
+.placa.late { animation: late .9s ease; }
+@keyframes late { 20%, 60% { transform: scale(1.07); box-shadow: 0 0 0 calc(var(--u) * 1) var(--oro); } 40%, 80% { transform: scale(1); } }
 .fin { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(16, 27, 71, .74); }
 .fin .caja { display: grid; gap: calc(var(--u) * 3); justify-items: center; padding: calc(var(--u) * 5) calc(var(--u) * 8); text-align: center; color: var(--tinta); background: #fff;
   border: calc(var(--u) * .8) solid var(--tinta); border-radius: calc(var(--u) * 5); box-shadow: 0 calc(var(--u) * 1.4) 0 var(--tinta); }
@@ -125,12 +133,12 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .fin .boton { position: static; }
 .gira { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 8); background: rgba(16, 27, 71, .84); animation: fuera .5s 2.2s forwards; }
 @keyframes fuera { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .dedo, .placa.late { animation: none !important; } }
 </style>
 </head>
 <body>
 <div class="juego" id="juego">
-  <div class="fondo"></div>
+  <canvas class="fondo" id="fondo"></canvas>
   <div class="rival" id="capaRival">
     <div class="cuerpo"><img id="rivalImg" src="arte/imo-quieta.webp" alt="Imo" draggable="false"></div>
     <span class="emote" id="emote" hidden></span>
@@ -138,21 +146,25 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
   </div>
   <canvas id="lienzo"></canvas>
   <div class="ui" id="ui">
-    <div class="placa de-rival">
+    <div class="placa de-rival" id="placaRival">
       <div class="quien"><b>IMO</b><span class="kana">イモ</span><span class="nivel">Nivel 1</span></div>
       <div class="barra-vida"><i id="vidaRival"></i></div><span class="num" id="vidaRivalNum">18 / 18</span>
     </div>
     <div class="notas"><span class="nota" id="ronda">Choque 1</span><span class="nota" id="decidido">Decidiendo el tiro…</span></div>
     <button class="fps" id="fps" type="button" title="Toca para cambiar la calidad">midiendo…</button>
+    <button class="fps aspecto" id="aspecto" type="button" title="Toca para cambiar el aspecto de la mesa">Aspecto</button>
     <div class="globo" id="globo" hidden></div>
     <div class="total" id="totalYo" hidden></div>
     <div class="total de-rival" id="totalRival" hidden></div>
     <div class="choque" id="choque" hidden></div>
-    <div class="placa mia">
+    <div class="placa mia" id="placaYo">
       <div class="quien"><b>TÚ</b></div>
       <div class="barra-vida"><i id="vidaYo"></i></div><span class="num" id="vidaYoNum">20 / 20</span>
     </div>
-    <button class="boton" id="lanzar" type="button" disabled>Lanzar</button>
+    <div class="accion">
+      <div class="dedo" id="dedo" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M6 18h20V8l18 16-18 16V30H6z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
+      <button class="boton" id="lanzar" type="button" disabled>Lanzar</button>
+    </div>
   </div>
   <div class="fin" id="fin" hidden>
     <div class="caja"><h2 id="finTitulo"></h2><p id="finTexto"></p><button class="boton" id="otraVez" type="button">Jugar otra vez</button></div>

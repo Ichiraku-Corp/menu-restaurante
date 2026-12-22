@@ -4,6 +4,7 @@ import { crearPantalla } from './pantalla.js';
 import { crearEscena, MESA, CALIDADES } from './escena.js';
 import { D6, geometriaDado, texturaDado, planearTiro, caraArriba } from './dados.js';
 import { IMO, crearRival } from './rival.js';
+import { ASPECTOS, ORDEN_ASPECTOS } from './aspectos.js';
 import { decidirChoque } from './servidor-de-prueba.js';
 
 const $ = id => document.getElementById(id);
@@ -16,17 +17,29 @@ async function arrancar() {
   const pantalla = crearPantalla($('juego'));
   await Promise.race([document.fonts.load('900 80px Poppins'), espera(1500)]).catch(() => {});
 
-  const mundo = crearEscena($('lienzo'), { nombreRival: IMO.nombre });
+  const mundo = crearEscena($('lienzo'), $('fondo'), { nombreRival: IMO.nombre });
   const T = mundo.T;
   const rival = crearRival(IMO, { capa: $('capaRival'), img: $('rivalImg'), globo: $('globo'), emote: $('emote'), gota: $('gota') });
 
   // --- los dados: 3 míos (blancos) y 3 de Imo (amarillos) ---
   const geo = geometriaDado(D6);
-  const hacerDados = (cuerpo, tinta) => {
-    const mat = new T.MeshStandardMaterial({ map: texturaDado(D6, cuerpo, tinta), roughness: 0.36, metalness: 0 });
-    return [0, 1, 2].map(() => { const m = new T.Mesh(geo, mat); m.castShadow = true; m.visible = false; mundo.escena.add(m); return m; });
-  };
-  const dados = { yo: hacerDados('#ffffff', '#1B2D6B'), rival: hacerDados(IMO.color, '#1B2D6B') };
+  const materiales = { yo: new T.MeshStandardMaterial({ roughness: 0.36, metalness: 0 }), rival: new T.MeshStandardMaterial({ roughness: 0.36, metalness: 0 }) };
+  const hacerDados = mat => [0, 1, 2].map(() => { const m = new T.Mesh(geo, mat); m.castShadow = true; m.visible = false; mundo.escena.add(m); return m; });
+  const dados = { yo: hacerDados(materiales.yo), rival: hacerDados(materiales.rival) };
+
+  // --- el aspecto de la mesa: se elige con el botón o con #ramen, #cafe o #arcade al final de la dirección ---
+  let iAspecto = Math.max(0, ORDEN_ASPECTOS.indexOf(location.hash.slice(1)));
+  function ponerAspecto() {
+    const a = ASPECTOS[ORDEN_ASPECTOS[iAspecto]];
+    mundo.ponerAspecto(a);
+    for (const [lado, d] of [['yo', a.dado], ['rival', a.dadoRival]]) {
+      if (materiales[lado].map) materiales[lado].map.dispose();
+      materiales[lado].map = texturaDado(D6, d.cuerpo, d.tinta); materiales[lado].needsUpdate = true;
+    }
+    $('aspecto').textContent = `Aspecto: ${a.nombre}`;
+    $('juego').dataset.aspecto = ORDEN_ASPECTOS[iAspecto];
+  }
+  $('aspecto').addEventListener('click', () => { iAspecto = (iAspecto + 1) % ORDEN_ASPECTOS.length; ponerAspecto(); });
   const tiros = [];            // dados que se están moviendo ahora
 
   // --- calidad: empieza alta y baja sola si el teléfono va justo ---
@@ -45,6 +58,7 @@ async function arrancar() {
     for (const [id, p] of Object.entries(marcas)) if (p) { const s = mundo.aPantalla(p.x, p.y, p.z); $(id).style.left = s.x + 'px'; $(id).style.top = s.y + 'px'; }
   }
   pantalla.alCambiar(colocar);
+  ponerAspecto();
   if (pantalla.est.girado) { $('gira').hidden = false; setTimeout(() => { $('gira').hidden = true; }, 2800); }
 
   // --- el tiro: los números llegan decididos y aquí solo se animan ---
@@ -113,6 +127,20 @@ async function arrancar() {
     try { localStorage.setItem('mesa3d-calidad', String(nivel)); } catch (e) {}
   });
 
+  // --- el primer minuto: en la primera partida Imo explica el juego, una idea por choque ---
+  const GUIA = {
+    1: 'Tutorial activado: gana quien saque el número más alto. Toca «Lanzar».',
+    2: 'Ahora lanzas 3 dados: se suman todos.',
+    3: 'Con 1 solo dado es más difícil. Quien llegue a 0 de vida, pierde.',
+  };
+  let conGuia = true;
+  const senalar = si => { $('dedo').hidden = !(si && conGuia && st.ronda <= 2); };
+
+  // Solo para sacar capturas: ?tiro=64-31 fija el primer choque (yo 6 y 4, Imo 3 y 1) y ?limpio=1 esconde los datos de la prueba.
+  const consulta = new URLSearchParams(location.search);
+  const tiroFijo = /^[1-6]{2}-[1-6]{2}$/.test(consulta.get('tiro') || '') ? (([a, b]) => ({ mios: [...a].map(Number), rival: [...b].map(Number) }))(consulta.get('tiro').split('-')) : null;
+  $('juego').classList.toggle('limpio', consulta.has('limpio'));
+
   // --- el choque de prueba ---
   const st = { ronda: 0, vidaYo: VIDA_MIA, vidaRival: IMO.vida, decision: null, fase: 'espera' };
   function pintarVidas() {
@@ -141,6 +169,7 @@ async function arrancar() {
     st.ronda++; st.fase = 'espera';
     const [nMios, nRival] = POR_RONDA[(st.ronda - 1) % POR_RONDA.length];
     st.decision = decidirChoque(nMios, nRival);                    // ← decidido ANTES de lanzar
+    if (tiroFijo && st.ronda === 1) st.decision = tiroFijo;
     recogerDados();
     for (const id of ['totalYo', 'totalRival', 'choque']) $(id).hidden = true;
     $('ronda').textContent = `Choque ${st.ronda}`;
@@ -148,13 +177,15 @@ async function arrancar() {
     $('decidido').classList.remove('ok');
     $('lanzar').textContent = `Lanzar ${plural(nMios, 'dado', 'dados')}`;
     $('lanzar').disabled = false;
-    rival.reaccion(st.ronda === 1 ? 'inicio' : 'espera', 3200);
+    const consejo = conGuia && GUIA[st.ronda];
+    rival.reaccion(st.ronda === 1 ? 'inicio' : 'espera', consejo ? 0 : 3200, consejo);
+    senalar(true);
   }
 
   async function jugar() {
     if (st.fase !== 'espera') return;
-    st.fase = 'jugando'; $('lanzar').disabled = true;
-    const d = st.decision;
+    st.fase = 'jugando'; $('lanzar').disabled = true; senalar(false);
+    const d = st.decision, enGuia = conGuia && st.ronda <= 3;
     const mio = await lanzar('yo', d.mios);
     const totalYo = d.mios.reduce((a, b) => a + b, 0);
     mostrarTotal('totalYo', totalYo, mio.marca);
@@ -162,7 +193,7 @@ async function arrancar() {
     $('decidido').innerHTML = `Ya decidido: <b>${lista(d.mios)}</b> · ${igual ? 'cayó igual ✓' : 'no coincidió ✗'}`;
     $('decidido').classList.toggle('ok', igual);
     await espera(350);
-    rival.reaccion('piensa', 1500); await espera(1000);
+    rival.reaccion('piensa', 1500, enGuia ? `Sacaste ${totalYo}. A ver si lo supero…` : ''); await espera(enGuia ? 1500 : 1000);
     rival.reaccion('tira', 1400);
     const suyo = await lanzar('rival', d.rival);
     const totalRival = d.rival.reduce((a, b) => a + b, 0);
@@ -170,15 +201,20 @@ async function arrancar() {
     await espera(450);
 
     const dif = totalYo - totalRival;
-    if (dif === 0) { cartel(`Empate: ${totalYo} a ${totalRival}`, 'empate'); rival.reaccion('empate_choque'); }
+    const latir = id => { const el = $(id); el.classList.remove('late'); void el.offsetWidth; el.classList.add('late'); };
+    if (dif === 0) { cartel(`Empate: ${totalYo} a ${totalRival}`, 'empate'); rival.reaccion('empate_choque', 3200, enGuia ? 'Empate: nadie pierde vida.' : ''); }
     else if (dif > 0) {
       st.vidaRival -= dif; cartel(`¡Ganaste el choque! ${totalYo} a ${totalRival}`, 'gano');
       flotar('−' + dif, 'en-rival');
-      rival.reaccion(st.vidaRival <= 0 ? 'pierde' : st.vidaRival <= IMO.vida * 0.35 ? 'vida_baja' : 'pierde_choque', 3200);
+      latir('placaRival');
+      rival.reaccion(st.vidaRival <= 0 ? 'pierde' : st.vidaRival <= IMO.vida * 0.35 ? 'vida_baja' : 'pierde_choque', enGuia ? 4200 : 3200,
+        enGuia && st.vidaRival > 0 ? `Tu ${totalYo} le gana a mi ${totalRival}: me bajas ${dif} de vida.` : '');
     } else {
       st.vidaYo += dif; cartel(`Gana ${IMO.nombre}: ${totalRival} a ${totalYo}`, 'pierdo');
       flotar('−' + (-dif), 'en-mi');
-      rival.reaccion(st.vidaYo <= 0 ? 'gana' : 'gana_choque', 3200);
+      latir('placaYo');
+      rival.reaccion(st.vidaYo <= 0 ? 'gana' : 'gana_choque', enGuia ? 4200 : 3200,
+        enGuia && st.vidaYo > 0 ? `Mi ${totalRival} le gana a tu ${totalYo}: te bajo ${-dif} de vida.` : '');
     }
     pintarVidas();
     await espera(900);
@@ -188,12 +224,12 @@ async function arrancar() {
       $('finTexto').textContent = st.vidaRival <= 0 ? `Dejaste a ${IMO.nombre} sin vida en ${plural(st.ronda, 'choque', 'choques')}.` : `${IMO.nombre} te dejó sin vida en ${plural(st.ronda, 'choque', 'choques')}.`;
       $('fin').hidden = false;
     } else {
-      st.fase = 'siguiente'; $('lanzar').textContent = 'Siguiente choque'; $('lanzar').disabled = false;
+      st.fase = 'siguiente'; $('lanzar').textContent = 'Siguiente choque'; $('lanzar').disabled = false; senalar(true);
     }
   }
   $('lanzar').addEventListener('click', () => { if (st.fase === 'siguiente') nuevaRonda(); else jugar(); });
   $('otraVez').addEventListener('click', () => {
-    $('fin').hidden = true; st.ronda = 0; st.vidaYo = VIDA_MIA; st.vidaRival = IMO.vida; pintarVidas(); nuevaRonda();
+    $('fin').hidden = true; conGuia = false; st.ronda = 0; st.vidaYo = VIDA_MIA; st.vidaRival = IMO.vida; pintarVidas(); nuevaRonda();
   });
 
   pintarVidas();

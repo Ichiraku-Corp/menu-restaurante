@@ -20,6 +20,7 @@ export function crearPantalla(caja) {
     caja.style.transform = girado ? `translateX(${vw}px) rotate(90deg)` : `translate(${x0}px, ${y0}px)`;
     caja.style.setProperty('--u', (h / 100) + 'px');
     caja.classList.toggle('girado', girado);
+    caja.classList.toggle('estrecho', w / h < 1.65);
     for (const f of oyentes) f(est);
   }
 
