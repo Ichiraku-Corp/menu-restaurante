@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>Mesa de dados en Godot</title>
+<meta name="claude:search" content="Prueba técnica del juego de dados de Ichiraku Ramen hecha con el motor Godot. En una mesa 3D vista en horizontal, el jugador lanza dados contra Imo, que hace gestos y dice frases; cada dado cae en un número decidido antes de lanzar. Sirve para comparar su peso y su fluidez con la versión liviana. Es un duelo de dados de mesa, cara a cara.">
+<style>
+html, body { height: 100%; margin: 0; overflow: hidden; background: #101b47; touch-action: none; }
+#canvas { display: block; margin: 0; border: 0; outline: none; }
+#carga { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  color: #FAF6F0; background: #1B2D6B; font: 800 18px Poppins, "Segoe UI", system-ui, sans-serif; }
+#barra { width: min(60%, 320px); height: 12px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, .2); }
+#avance { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #EA5BA6, #F38C32); }
+#aviso { max-width: 80%; text-align: center; font-weight: 600; font-size: 14px; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="carga"><div>Preparando la mesa…</div><div id="barra"><i id="avance"></i></div><div id="aviso"></div></div>
+<script>
+// El motor de Godot pesa 38 MB. Si junto a la página hay una copia comprimida (window.MOTOR_COMPRIMIDO),
+// se descarga esa (9 MB) y se descomprime en el teléfono. Así da igual si el hosting comprime o no.
+(function () {
+  const original = window.fetch.bind(window);
+  window.fetch = async function (recurso, opciones) {
+    const url = typeof recurso === 'string' ? recurso : recurso.url;
+    if (!window.MOTOR_COMPRIMIDO || !/index\.wasm(\?|$)/.test(url)) return original(recurso, opciones);
+    const r = await original(window.MOTOR_COMPRIMIDO, opciones);
+    if (!r.ok) return original(recurso, opciones);
+    const lector = r.body.getReader();
+    const primero = await lector.read();
+    let cuerpo = new ReadableStream({
+      start(c) { if (!primero.done) c.enqueue(primero.value); },
+      async pull(c) { const { done, value } = await lector.read(); if (done) c.close(); else c.enqueue(value); },
+    });
+    const gz = !primero.done && primero.value[0] === 0x1f && primero.value[1] === 0x8b;
+    if (gz) cuerpo = cuerpo.pipeThrough(new DecompressionStream('gzip'));
+    return new Response(cuerpo, { status: 200, headers: { 'Content-Type': 'application/wasm' } });
+  };
+})();
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const engine = new Engine(GODOT_CONFIG);
+(function () {
+  const carga = document.getElementById('carga'), avance = document.getElementById('avance'), aviso = document.getElementById('aviso');
+  const falta = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+  if (falta.length) { aviso.textContent = 'Este navegador no puede abrir el juego: ' + falta.join(', '); return; }
+  engine.startGame({ onProgress: (hecho, total) => { if (total > 0) avance.style.width = Math.round(100 * hecho / total) + '%'; } })
+    .then(() => carga.remove(), err => { aviso.textContent = 'No se pudo abrir el juego: ' + (err && err.message || err); });
+})();
+</script>
+</body>
+</html>

@@ -18,7 +18,7 @@ export const CALIDADES = [
   { nombre: 'modo liviano', dpr: 1, sombras: 0 },
 ];
 
-function texturaTapete(nombreRival) {
+export function texturaTapete(nombreRival) {
   const W = 1024, H = 512, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d'), r = 46;
