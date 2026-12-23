@@ -9,7 +9,7 @@ select prueba.ok(
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and p.prorettype <> 'trigger'::regtype
       and has_function_privilege('anon', p.oid, 'execute'))
-  = array['feria_solicitud_crear(p_items jsonb, p_nombre text, p_telefono text)', 'menu_evento()',
+  = array['feria_solicitud_crear(p_items jsonb, p_nombre text, p_telefono text, p_mesa text)', 'menu_evento()',
           'menu_promos()', 'menu_tasa()', 'opinion_enviar(p_token text, p_rating integer, p_comment text, p_name text, p_phone text)',
           'opinion_ver(p_token text)', 'wa_cart_create(p_items jsonb)'],
   'el público solo puede llamar a la carta (menu_promos, menu_tasa, y en el modo evento menu_evento y mandar el pedido), a la página de opinión del recibo y al carrito de WhatsApp');

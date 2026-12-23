@@ -3882,6 +3882,10 @@ create table if not exists public.feria_solicitudes (
 );
 create index if not exists feria_solicitudes_pendientes on public.feria_solicitudes (created_at) where status = 'pendiente';
 create index if not exists feria_solicitudes_quien on public.feria_solicitudes (client_hash, created_at) where client_hash <> '';
+-- Mesa del QR (Edgar, 22/12 y 23/12): las mesas de Tokio y Edo tienen su propio QR (la carta con ?mesa=T4 o ?mesa=E2; la Feria no).
+-- Con el modo evento encendido, el pedido que el cliente manda desde ese QR llega con su mesa, para que la mesera lo acepte ahí con
+-- un toque (y, si esa mesa ya tiene su cuenta abierta, se suma a esa cuenta).
+alter table public.feria_solicitudes add column if not exists mesa_id bigint references public.pos_tables(id) on delete set null;
 alter table public.feria_solicitudes enable row level security;
 
 -- ¿Está encendido el modo evento? (la carta lo pregunta para mostrar «Enviar mi pedido a la mesera»)
@@ -3893,11 +3897,15 @@ $$;
 -- El cliente manda su pedido desde la carta. Freno contra abusos como el del pedido por WhatsApp: muchos en un minuto desde
 -- cualquier lado, o muchos seguidos desde la misma conexión (más alto que allá: en un evento muchos comparten la misma red o el
 -- mismo wifi: 30 cada 10 minutos alcanza para la hora pico de un evento de 250 pedidos).
-create or replace function public.feria_solicitud_crear(p_items jsonb, p_nombre text, p_telefono text default '')
+-- p_mesa: el código del QR de la mesa (T1–T8 Tokio, E1–E5 Edo). Uno que no es de una mesa de adentro se ignora: el pedido llega
+-- igual, sin mesa, y la mesera elige dónde (como antes). La carta vieja, sin p_mesa, sigue funcionando.
+drop function if exists public.feria_solicitud_crear(jsonb, text, text);
+create or replace function public.feria_solicitud_crear(p_items jsonb, p_nombre text, p_telefono text default '', p_mesa text default '')
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare nom text := left(trim(regexp_replace(coalesce(p_nombre, ''), E'[[:cntrl:]\u2028\u2029]+', ' ', 'g')), 40);
         tel text := left(regexp_replace(coalesce(p_telefono, ''), '[^0-9+]', '', 'g'), 20);
         dig int := length(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'));
+        mcod text := upper(left(regexp_replace(coalesce(p_mesa, ''), '[^A-Za-z0-9]', '', 'g'), 4)); mid bigint; mnom text;
         items jsonb; h jsonb; quien text := ''; cod text; alfabeto text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; i int; intentos int := 0;
 begin
   if not public.menu_evento() then raise exception 'Por ahora el pedido se hace con la mesera'; end if;
@@ -3918,6 +3926,10 @@ begin
     end if;
   end if;
   items := public.wa_check_items(p_items);
+  if mcod ~ '^[TE][0-9]{1,2}$' then
+    select t.id, t.area || ' ' || t.number into mid, mnom from public.pos_tables t
+    where t.active and t.area = case left(mcod, 1) when 'T' then 'Tokio' else 'Edo' end and t.number = substr(mcod, 2)::int;
+  end if;
   loop
     cod := '';
     for i in 1..4 loop cod := cod || substr(alfabeto, 1 + floor(random() * length(alfabeto))::int, 1); end loop;
@@ -3925,9 +3937,9 @@ begin
     intentos := intentos + 1;
     if intentos > 10 then raise exception 'No se pudo mandar el pedido: intenta de nuevo'; end if;
   end loop;
-  insert into public.feria_solicitudes (codigo, nombre, telefono, items, subtotal, client_hash)
-  values (cod, nom, tel, items, public.wa_items_total(items), quien);
-  return jsonb_build_object('codigo', cod, 'nombre', nom, 'subtotal', public.wa_items_total(items));
+  insert into public.feria_solicitudes (codigo, nombre, telefono, items, subtotal, client_hash, mesa_id)
+  values (cod, nom, tel, items, public.wa_items_total(items), quien, mid);
+  return jsonb_build_object('codigo', cod, 'nombre', nom, 'subtotal', public.wa_items_total(items), 'mesa', mnom);
 end $$;
 
 -- «Solicitudes» en la tablet: las que esperan (de las últimas 3 horas), la primera que llegó arriba, como la fila.
@@ -3939,10 +3951,12 @@ begin
   return jsonb_build_object('on', public.menu_evento(), 'lista', coalesce((
     select jsonb_agg(jsonb_build_object('id', s.id, 'codigo', s.codigo, 'nombre', s.nombre, 'tel', s.telefono <> '',
              'subtotal', s.subtotal, 'at', s.created_at,
+             'mesa', case when t.id is not null then jsonb_build_object('id', t.id, 'area', t.area, 'nombre', t.area || ' ' || t.number) end,
              'items', (select coalesce(jsonb_agg(jsonb_build_object('name', x ->> 'name', 'variant', x ->> 'variant', 'option', x ->> 'option',
                                                                       'notes', x ->> 'notes', 'qty', (x ->> 'qty')::numeric)), '[]'::jsonb)
                        from jsonb_array_elements(s.items) x)) order by s.created_at, s.id)
-    from public.feria_solicitudes s where s.status = 'pendiente' and s.created_at > now() - interval '3 hours'), '[]'::jsonb));
+    from public.feria_solicitudes s left join public.pos_tables t on t.id = s.mesa_id and t.active
+    where s.status = 'pendiente' and s.created_at > now() - interval '3 hours'), '[]'::jsonb));
 end $$;
 
 -- Aceptar: abre el pedido en un lugar libre de la Feria (el del mismo número del carnet si está libre), con el nombre y el
@@ -3988,11 +4002,13 @@ end $$;
 -- mesa como cualquier mesa, con el servicio de siempre. Es otra función y no otra forma de pos_solicitud_aceptar: con dos del
 -- mismo nombre la tablet (PostgREST) no sabría cuál llamar. De dónde vino queda en la solicitud (order_id) y en el registro
 -- («solicitud_aceptar», con la solicitud y la mesa).
--- Todo o nada: si la mesa ya tiene un pedido abierto (o se lo abren en el mismo instante desde otra tablet) o algo se agotó, no
--- se abre nada y la solicitud sigue esperando.
+-- Si el pedido vino del QR de esa misma mesa y la mesa ya tiene su cuenta abierta (otra ronda del mismo grupo; Edgar, 23/12), se
+-- suma a esa cuenta en vez de abrir otra.
+-- Todo o nada: si la mesa ya tiene un pedido abierto (y el pedido no es del QR de esa mesa), si se la abren en el mismo instante
+-- desde otra tablet o si algo se agotó, no se abre ni se suma nada y la solicitud sigue esperando.
 create or replace function public.pos_solicitud_aceptar_mesa(p_emp bigint, p_pin text, p_id bigint, p_table bigint)
 returns bigint language plpgsql security definer set search_path = public as $$
-declare s record; t record; items jsonb; pid bigint; svc numeric; mesa text;
+declare s record; t record; items jsonb; pid bigint; svc numeric; mesa text; suma boolean := false;
 begin
   perform public.pos_auth(p_emp, p_pin);
   select * into s from public.feria_solicitudes where id = p_id for update;
@@ -4001,25 +4017,31 @@ begin
   if t.id is null or not t.active then raise exception 'Esa mesa no existe o ya no se usa: elige otra'; end if;
   if t.area = 'Feria' then raise exception 'Ese lugar es de la Feria: en la Feria se acepta con el número del carnet'; end if;
   mesa := t.area || ' ' || t.number;
-  if exists (select 1 from public.pos_orders where table_id = t.id and status = 'abierta') then
-    raise exception 'La mesa % ya está ocupada: elige otra', mesa;
+  select o.id into pid from public.pos_orders o where o.table_id = t.id and o.status = 'abierta' for update;
+  if pid is not null then
+    -- ocupada: solo se suma si el pedido vino del QR de esta misma mesa
+    if s.mesa_id is distinct from t.id then raise exception 'La mesa % ya está ocupada: elige otra', mesa; end if;
+    suma := true;
   end if;
   items := public.wa_check_items(s.items);
-  select coalesce(service_pct, 10) into svc from public.gestion_settings limit 1;
-  begin
-    insert into public.pos_orders (kind, table_id, service_pct, opened_by, day_number, label, phone)
-    values ('mesa', t.id, coalesce(svc, 10), p_emp, public.pos_next_number(), s.nombre, s.telefono) returning id into pid;
-  exception when unique_violation then
-    -- otra tablet abrió esa mesa en el mismo instante
-    raise exception 'La mesa % ya está ocupada: elige otra', mesa;
-  end;
-  insert into public.pos_log (employee_id, action, order_id) values (p_emp, 'abrir', pid);
+  if not suma then
+    select coalesce(service_pct, 10) into svc from public.gestion_settings limit 1;
+    begin
+      insert into public.pos_orders (kind, table_id, service_pct, opened_by, day_number, label, phone)
+      values ('mesa', t.id, coalesce(svc, 10), p_emp, public.pos_next_number(), s.nombre, s.telefono) returning id into pid;
+    exception when unique_violation then
+      -- otra tablet abrió esa mesa en el mismo instante
+      raise exception 'La mesa % ya está ocupada: elige otra', mesa;
+    end;
+    insert into public.pos_log (employee_id, action, order_id) values (p_emp, 'abrir', pid);
+  end if;
   perform public.pos_add(p_emp, p_pin, pid, items);
-  -- Sale a cocina en el mismo paso, como en la Feria; lo que la mesera agregue después sale aparte, como «+ AGREGADO»
+  -- Sale a cocina en el mismo paso, como en la Feria (si se sumó a una cuenta, sale como «+ AGREGADO», junto con lo que esa mesa
+  -- tuviera sin enviar); lo que la mesera agregue después sale aparte
   perform public.pos_send_core(p_emp, pid);
   update public.feria_solicitudes set status = 'aceptada', order_id = pid, atendida_por = p_emp, atendida_at = now() where id = s.id;
   insert into public.pos_log (employee_id, action, order_id, detail)
-  values (p_emp, 'solicitud_aceptar', pid, jsonb_build_object('solicitud', s.id, 'mesa', t.id));
+  values (p_emp, 'solicitud_aceptar', pid, jsonb_build_object('solicitud', s.id, 'mesa', t.id) || case when suma then '{"suma": true}'::jsonb else '{}'::jsonb end);
   return pid;
 end $$;
 
@@ -4111,8 +4133,8 @@ revoke execute on function public.pos_line(text, text, integer), public.pos_mone
 revoke execute on function public.pos_tel_norm(text), public.pos_tel_txt(text), public.pos_tel_wa(text), public.pos_cliente_linea(bigint)
   from anon, public, authenticated;
 -- (la carta, sin sesión: preguntar si está el modo evento y mandar el pedido; lo demás del modo evento, solo la tablet)
-revoke execute on function public.menu_evento(), public.feria_solicitud_crear(jsonb, text, text) from public;
-grant execute on function public.menu_evento(), public.feria_solicitud_crear(jsonb, text, text) to anon, authenticated;
+revoke execute on function public.menu_evento(), public.feria_solicitud_crear(jsonb, text, text, text) from public;
+grant execute on function public.menu_evento(), public.feria_solicitud_crear(jsonb, text, text, text) to anon, authenticated;
 -- Tablas internas (sin políticas): nadie entra directo, solo a través de las funciones.
 do $$
 declare t text;

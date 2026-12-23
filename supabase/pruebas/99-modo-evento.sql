@@ -287,13 +287,79 @@ select :"dbl".dblink_disconnect('ev_b') \g /dev/null
 \echo 'saltada: dos tablets abriendo la misma mesa a la vez (falta dblink)'
 \endif
 
+-- ---------------------------------------------------------------- 9b) Mesa del QR (Edgar, 22/12 y 23/12)
+-- Cada mesa de Tokio y Edo tiene su QR (la carta con ?mesa=T4 o ?mesa=E2; la Feria no). Con el modo evento, el pedido llega con su
+-- mesa; si esa mesa ya tiene su cuenta abierta (otra ronda del mismo grupo), al aceptarlo se suma a esa cuenta.
+select (select id from public.pos_tables where area = 'Tokio' and number = 5) tokio5 \gset
+update public.pos_orders set status = 'anulada' where status = 'abierta' and table_id = :tokio5;
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false) \g /dev/null
+select public.feria_solicitud_crear(jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 2)), 'Luz', '', 'T3') as q1 \gset
+select public.feria_solicitud_crear(jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1)), 'Sol', '', ' t5 ') as q2 \gset
+select public.feria_solicitud_crear(jsonb_build_array(jsonb_build_object('dish_id', :plato, 'qty', 1)), 'Rin', '', 'T2') as q3 \gset
+select public.feria_solicitud_crear(:'carrito'::jsonb, 'Kai', '', 'F4') as q4 \gset
+select public.feria_solicitud_crear(:'carrito'::jsonb, 'Zoe', '', 'E5') as q5 \gset
+select public.feria_solicitud_crear(:'carrito'::jsonb, 'Mei', '', 'T99') as q6 \gset
+select public.feria_solicitud_crear(:'carrito'::jsonb, 'Nami', '', 'X1;drop') as q7 \gset
+reset role;
+select (select id from public.feria_solicitudes where codigo = :'q1'::jsonb ->> 'codigo') sq1,
+       (select id from public.feria_solicitudes where codigo = :'q2'::jsonb ->> 'codigo') sq2,
+       (select id from public.feria_solicitudes where codigo = :'q3'::jsonb ->> 'codigo') sq3,
+       (select id from public.feria_solicitudes where codigo = :'q4'::jsonb ->> 'codigo') sq4 \gset
+select prueba.ok(:'q1'::jsonb ->> 'mesa' = 'Tokio 3' and :'q2'::jsonb ->> 'mesa' = 'Tokio 5' and :'q3'::jsonb ->> 'mesa' = 'Tokio 2'
+                 and (select mesa_id from public.feria_solicitudes where id = :sq1) = :tokio3
+                 and (select mesa_id from public.feria_solicitudes where id = :sq2) = :tokio5,
+  'el pedido del QR de una mesa llega con su mesa («T3» es Tokio 3, y « t5 » también se entiende: Tokio 5)');
+select prueba.ok(jsonb_typeof(:'q4'::jsonb -> 'mesa') = 'null' and jsonb_typeof(:'q5'::jsonb -> 'mesa') = 'null'
+                 and jsonb_typeof(:'q6'::jsonb -> 'mesa') = 'null' and jsonb_typeof(:'q7'::jsonb -> 'mesa') = 'null'
+                 and (select count(*) from public.feria_solicitudes
+                      where codigo in (:'q4'::jsonb ->> 'codigo', :'q5'::jsonb ->> 'codigo', :'q6'::jsonb ->> 'codigo', :'q7'::jsonb ->> 'codigo')
+                        and mesa_id is null and status = 'pendiente') = 4,
+  'un código que no es de una mesa de adentro (la Feria, una mesa fuera de uso, una que no existe o basura) se ignora: el pedido llega igual, sin mesa');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_solicitudes() as lista3 \gset
+reset role;
+select prueba.ok((select x -> 'mesa' from jsonb_array_elements(:'lista3'::jsonb -> 'lista') x where (x ->> 'id')::bigint = :sq1)
+                   = jsonb_build_object('id', :tokio3, 'area', 'Tokio', 'nombre', 'Tokio 3')
+                 and (select jsonb_typeof(x -> 'mesa') from jsonb_array_elements(:'lista3'::jsonb -> 'lista') x where (x ->> 'id')::bigint = :sq4) = 'null',
+  'la tablet ve la mesa del QR en cada pedido (y nada en los que no traen mesa)');
+-- Aceptar en su mesa, que ya tiene su cuenta (Tokio 3, abierta en la parte 9): se suma a esa cuenta
+select count(*) as abiertos_antes3, (select count(*) from public.pos_items where order_id = :o_t3) as items_t3_antes,
+       (select count(*) from public.pos_log where action = 'abrir' and order_id = :o_t3) as abrir_t3_antes
+from public.pos_orders where status = 'abierta' \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select public.pos_solicitud_aceptar_mesa(:mesera, '2222', :sq1, :tokio3) as oq1 \gset
+reset role;
+select prueba.ok(:oq1 = :o_t3 and (select count(*) from public.pos_orders where status = 'abierta') = :abiertos_antes3
+                 and (select count(*) from public.pos_items where order_id = :o_t3) = :items_t3_antes + 1
+                 and exists (select 1 from public.pos_items where order_id = :o_t3 and dish_id = :plato and qty = 2 and status = 'enviado'),
+  'el pedido del QR de Tokio 3 se suma a la cuenta abierta de Tokio 3 (no abre otra) y ya salió a cocina');
+select prueba.ok((select status = 'aceptada' and order_id = :o_t3 and atendida_por = :mesera from public.feria_solicitudes where id = :sq1)
+                 and exists (select 1 from public.pos_log where action = 'solicitud_aceptar' and order_id = :o_t3
+                             and (detail ->> 'solicitud')::bigint = :sq1 and (detail ->> 'suma')::boolean)
+                 and (select count(*) from public.pos_log where action = 'abrir' and order_id = :o_t3) = :abrir_t3_antes,
+  'la solicitud queda aceptada en esa cuenta, el registro dice que se sumó y no se «abrió» otra vez la mesa');
+-- En otra mesa ocupada no se suma; en su mesa libre se abre como siempre
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
+select prueba.falla(format('select public.pos_solicitud_aceptar_mesa(%s, %L, %s, %s)', :mesera, '2222', :sq3, :tokio3), 'La mesa Tokio 3 ya está ocupada: elige otra',
+  'el pedido del QR de Tokio 2 no se suma a la cuenta de otra mesa (Tokio 3)');
+select public.pos_solicitud_aceptar_mesa(:mesera, '2222', :sq2, :tokio5) as oq2 \gset
+reset role;
+select prueba.ok((select table_id = :tokio5 and label = 'Sol' and status = 'abierta' and opened_by = :mesera from public.pos_orders where id = :oq2)
+                 and exists (select 1 from public.pos_log where action = 'abrir' and order_id = :oq2)
+                 and not exists (select 1 from public.pos_log where action = 'solicitud_aceptar' and order_id = :oq2 and detail ? 'suma'),
+  'si su mesa está libre, el pedido se abre ahí como cualquier pedido del QR');
+
 -- ---------------------------------------------------------------- 10) Apagar y permisos
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false) \g /dev/null
 select public.pos_modo_evento(:caja, '1111', false) \g /dev/null
 reset role;
 select prueba.ok(not public.menu_evento(), 'quien cobra lo apaga');
-select prueba.ok(has_function_privilege('anon', 'public.menu_evento()', 'execute') and has_function_privilege('anon', 'public.feria_solicitud_crear(jsonb, text, text)', 'execute')
+select prueba.ok(has_function_privilege('anon', 'public.menu_evento()', 'execute') and has_function_privilege('anon', 'public.feria_solicitud_crear(jsonb, text, text, text)', 'execute')
                  and not has_function_privilege('anon', 'public.pos_solicitudes()', 'execute')
                  and not has_function_privilege('anon', 'public.pos_solicitud_aceptar(bigint, text, bigint, integer)', 'execute')
                  and not has_function_privilege('anon', 'public.pos_solicitud_descartar(bigint, text, bigint)', 'execute')

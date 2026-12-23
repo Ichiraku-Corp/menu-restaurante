@@ -1372,6 +1372,9 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .sol-q { display:flex; flex-direction:column; min-width:0; }
 .sol-q b { font-size:20px; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sol-q small { color:var(--muted); font-size:14px; }
+/* Mesa del QR (Edgar, 23/12): el pedido que vino del QR de una mesa de adentro lleva su mesa delante del nombre */
+.sol-qr { display:inline-block; margin-right:8px; padding:1px 9px; border-radius:999px; background:var(--imo); color:var(--ink); border:2px solid var(--ink);
+  font-size:15px; font-weight:900; vertical-align:2px; }
 .sol-it { font-size:15px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 .sol-acc { display:flex; align-items:center; gap:8px; }
 .sol-amt { font-size:17px; font-weight:900; font-variant-numeric:tabular-nums; white-space:nowrap; margin-right:4px; }
@@ -1406,6 +1409,7 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
 .sol-mesas button small { font-size:10px; font-weight:700; letter-spacing:-.01em; color:var(--muted); white-space:nowrap; }
 .sol-mesas button.on { background:var(--imo); box-shadow:3px 3px 0 var(--ink); }
 .sol-mesas button.on small { color:var(--ink); }
+.sol-mesas button.qr { box-shadow:inset 0 0 0 3px var(--imo); }
 .sol-mesas button:disabled { opacity:1; border-style:dashed; border-color:var(--muted); color:var(--muted);
   background:repeating-linear-gradient(135deg, var(--dango-t) 0 6px, #fff 6px 12px); }
 #solDlg > .row:last-child { margin-top:12px; }

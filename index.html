@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-AepkG4LwerQYVbxyWiwWtvgFLArIzpgNdTlJrGK/M34='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-eyEPsgO1R5MR8B2tr5tbV1OoGOvcYwhS36wiv2kZNxA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -444,6 +444,7 @@
     font-size: 13.5px; font-weight: 700; line-height: 1.3; }
   .ev-dialogo::after { content: "▼"; position: absolute; right: 7px; bottom: 4px; font-size: 9px; color: var(--pink); animation: pres-press 1s infinite; }
   #evResumen { display: inline-block; margin: 10px 0 0; padding: 3px 10px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 700; }
+  #evMesa { display: inline-block; margin: 10px 0 0 6px; padding: 3px 10px; border-radius: 999px; background: var(--pink); color: #fff; font-weight: 800; }
   #evSheet .ev-campo input { border-width: 2.5px; box-shadow: inset 0 3px 0 rgba(27,45,107,.1), 2px 3px 0 var(--ink); }
   #evEnviar { text-transform: uppercase; letter-spacing: .06em; align-items: center; gap: 10px; }
   #evEnviar::before { content: "▶" / ""; font-size: 14px; }
@@ -561,7 +562,7 @@
         <div><b class="ev-nom">IMO</b><span class="ev-rol">La gamer profesional</span>
           <p class="ev-dialogo">Escribe tu nombre y envía tu pedido. ¡Yo le aviso a la mesera!</p></div>
       </div>
-      <p class="fine" id="evResumen"></p>
+      <p class="fine" id="evResumen"></p><p class="fine" id="evMesa" hidden></p>
       <label class="ev-campo">Tu nombre<input id="evNombre" autocomplete="given-name" enterkeyhint="next" placeholder="Para llamarte cuando te toque"></label>
       <label class="ev-campo">Tu teléfono <span>(opcional)</span><input id="evTel" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="send" placeholder="0414 1234567"></label>
       <p class="fine" style="margin-top:6px">Con tu teléfono te avisamos por WhatsApp cuando tu pedido esté listo.</p>
@@ -579,7 +580,7 @@
       <p class="ev-estrellas" aria-hidden="true"><span>★</span><span>★</span><span>★</span></p>
       <h2 id="evListoTit">¡Listo!</h2>
       <p class="ev-cod"><span class="ev-cod-txt">Tu código de jugador</span><b id="evCodigo"></b></p>
-      <p class="ev-txt">Tu pedido le llegó a la mesera. Quédate cerca: te va a llamar por tu nombre para confirmarlo y darte tu número.</p>
+      <p class="ev-txt" id="evTxt">Tu pedido le llegó a la mesera. Quédate cerca: te va a llamar por tu nombre para confirmarlo y darte tu número.</p>
       <ul id="evLineas"></ul>
     </div>
   </div>
@@ -1022,6 +1023,13 @@
   // Sin «maxlength» en los campos: con ese límite hay teclados de tablet que no escriben nada (Edgar, 16/12 y 21/12); el largo
   // se corta al leerlo (mesa: 4; nota: 80)
   $("mesa").addEventListener("input", function () { try { sessionStorage.setItem(MESA_KEY, this.value.trim().slice(0, 4)); } catch (e) {} });
+  // Mesa del QR (Edgar, 22/12 y 23/12): cada mesa de Tokio y Edo tiene su propio QR (?mesa=T4 es Tokio 4; ?mesa=E2, Edo 2). Con el
+  // modo evento, el pedido que se manda desde ahí llega a la tablet con su mesa. La Feria no tiene QR por mesa.
+  var ZONAS_QR = { T: "Tokio", E: "Edo" };
+  function mesaQR() {
+    var m = /^([TE])(\d{1,2})$/.exec(String($("mesa").value || "").toUpperCase().replace(/[^A-Z0-9]/g, ""));
+    return m && Number(m[2]) > 0 ? { codigo: m[1] + Number(m[2]), nombre: ZONAS_QR[m[1]] + " " + Number(m[2]) } : null;
+  }
 
   var WA = String(C.WHATSAPP_NUMBER || "").replace(/\D/g, "");
   // ORDER_ACTIONS (config.js): mesa, «Mostrar al mesonero» y WhatsApp en el carrito. Desactivado por ahora.
@@ -1137,6 +1145,8 @@
     evPaso("form"); evError(""); imoCargar($("evSheet"));
     var n = orderCount();
     $("evResumen").textContent = n + (n === 1 ? " producto · " : " productos · ") + fmt(orderTotal());
+    var mq = mesaQR();
+    $("evMesa").hidden = !mq; $("evMesa").textContent = mq ? "Tu mesa: " + mq.nombre : "";
     try { $("evNombre").value = localStorage.getItem(EV_NOMBRE) || ""; $("evTel").value = localStorage.getItem(EV_TEL) || ""; } catch (e) {}
     openSheet($("evSheet"));
     // (en el mismo toque: así el teléfono abre el teclado)
@@ -1156,15 +1166,23 @@
     if (dig.length > 15) { evError("Ese teléfono tiene demasiados números."); $("evTel").focus(); return; }
     if (!order.length) { closeSheet($("evSheet")); return; }
     evError(""); b.disabled = true; b.textContent = "Enviando…";
-    var enviado = order.slice(), anim = evAnimar();
-    rpcMenu("feria_solicitud_crear", {
+    var enviado = order.slice(), anim = evAnimar(), mq = mesaQR();
+    var cuerpo = {
       p_items: enviado.map(function (l) { return { dish_id: l.id, variant: l.v || "", option: l.o || "", notes: l.n || "", qty: l.q }; }),
       p_nombre: nom, p_telefono: dig ? tel : ""
+    };
+    if (mq) cuerpo.p_mesa = mq.codigo;
+    rpcMenu("feria_solicitud_crear", cuerpo).catch(function (e) {
+      // (la base todavía sin la mesa del QR: el pedido se manda igual, sin mesa, como antes)
+      if (mq && /could not find the function/i.test(String((e && e.message) || ""))) { delete cuerpo.p_mesa; return rpcMenu("feria_solicitud_crear", cuerpo); }
+      throw e;
     }).then(function (j) {
       if (!j || !j.codigo) throw new Error("No se pudo enviar");
       try { localStorage.setItem(EV_NOMBRE, nom); localStorage.setItem(EV_TEL, dig ? tel : ""); } catch (e) {}
       $("evListoTit").textContent = "¡Bien jugado, " + String(j.nombre || nom).split(" ")[0] + "!";
       $("evCodigo").textContent = j.codigo;
+      $("evTxt").textContent = j.mesa ? "Tu pedido le llegó a la mesera con tu mesa: " + j.mesa + ". Ella lo confirma y te lo lleva a la mesa."
+        : "Tu pedido le llegó a la mesera. Quédate cerca: te va a llamar por tu nombre para confirmarlo y darte tu número.";
       $("evLineas").innerHTML = enviado.map(function (l) {
         var d = DISHES[l.id] || { name: "?" };
         return "<li>" + l.q + " × " + esc(d.name) + (lineDesc(l) ? " <small>(" + esc(lineDesc(l)) + ")</small>" : "") + "</li>";
@@ -1182,8 +1200,8 @@
 
   // Vista grande para enseñar al mesonero
   $("osShow").addEventListener("click", function () {
-    var m = $("mesa").value.trim().slice(0, 4);
-    $("wMesa").textContent = m ? "Mesa " + m : "Pedido";
+    var m = $("mesa").value.trim().slice(0, 4), mq = mesaQR();
+    $("wMesa").textContent = mq ? "Mesa " + mq.nombre : m ? "Mesa " + m : "Pedido";
     $("wTime").textContent = new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + " · " + orderCount() + " productos";
     $("wLines").innerHTML = order.map(function (l) {
       var d = DISHES[l.id] || { name: "?" };
