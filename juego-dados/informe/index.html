@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prueba de la mesa 3D</title>
-<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Avisa al principio de que el juego cambió a las reglas «Choque a la vez» y de que el resto de la página todavía muestra las anteriores. Cuenta lo que ya hace la mesa, las reglas anteriores del 23/12 (5 de vida, mano de 5 dados que ya muestran lo que valen, 4 descartes por partida, sacar del saco, dados calavera, moneda, verde y escudo, jugadas de póker y la habilidad de Imo, que resta 1 a un dado), la comparación entre la versión liviana y Godot, Live2D, las tres mesas, la guía del primer minuto y la plantilla de pantalla completa para dibujar a una rival a la medida de la mesa.">
+<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Cuenta lo que ya hace la mesa, las reglas «Choque a la vez» (5 de vida, mano de 5 dados que ya muestran lo que valen, la rival empuja sus dados tapados, se lanzan hasta 3 dados a la vez, golpe fuerte, 4 descartes por partida, dados calavera, moneda, verde y escudo, par y trío, y la habilidad de Imo, que resta 1 a un dado), la comparación entre la versión liviana y Godot, Live2D, las tres mesas, la guía del primer minuto y la plantilla de pantalla completa para dibujar a una rival a la medida de la mesa.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -78,6 +78,7 @@ td.gana { color: var(--bien); }
 .fondo-banda { background: var(--banda); }
 .aviso { background: var(--oro); color: #18244f; }
 .aviso p { color: #18244f; }
+.aviso a { color: #18244f; }
 .cierre { background: var(--rosa); color: #fff; }
 .cierre p, .cierre li { color: #fff; } .cierre li b { color: #fff; }
 @media (max-width: 760px) { .portada .dentro, .dos, .aspecto { grid-template-columns: 1fr; } }
@@ -90,30 +91,31 @@ td.gana { color: var(--bien); }
   <div>
     <h1>Prueba de la mesa 3D</h1>
     <span class="kana">サイコロ・バトル</span>
-    <p class="grande">La mesa cara a cara ya se juega en horizontal con tus reglas: tus dados muestran lo que valen desde la mano, tienes 4 descartes, Imo trae su habilidad y cada efecto estalla con lo suyo. Imo hace caras y habla, y cada dado cae justo en lo que mostraba.</p>
-    <ul class="fichas"><li>Para Edgar · 23/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Reglas: las tuyas del 23/12</li></ul>
+    <p class="grande">La mesa cara a cara ya se juega en horizontal con las reglas que elegiste, «Choque a la vez»: Imo empuja sus dados tapados, tú eliges hasta 3 de los tuyos y los dos lanzan al mismo tiempo. Tus dados muestran lo que valen desde la mano, tienes 4 descartes, Imo trae su habilidad y cada efecto estalla con lo suyo.</p>
+    <ul class="fichas"><li>Para Edgar · 23/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Reglas: Choque a la vez</li></ul>
   </div>
-  <figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="La mesa de Imo, la sala de juegos: Imo detrás de la mesa, sus cinco dados delante de ella y abajo la mano del jugador con tres dados elegidos"><figcaption>Así se ve en el teléfono acostado. Esta es la mesa de Imo, la sala de juegos.</figcaption></figure>
+  <figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="La mesa de Imo, la sala de juegos: Imo detrás de la mesa, dos de sus dados tapados adelantados hacia el centro y abajo la mano del jugador con tres dados elegidos"><figcaption>Así se ve en el teléfono acostado. Esta es la mesa de Imo, la sala de juegos.</figcaption></figure>
 </div></header>
 
 <section class="banda aviso"><div class="dentro">
-  <h2>Actualización del 23 de diciembre</h2>
-  <p class="grande">El juego cambió de reglas: ahora se prueba <b>«Choque a la vez»</b>, la propuesta que elegiste. Imo empuja sus dados tapados, tú eliges hasta 3 y los dos lanzan al mismo tiempo. Si ganas por 5 o más, tu golpe quita 1 más.</p>
-  <p>Las capturas y las reglas que siguen son de la versión anterior: las cambio cuando apruebes el choque nuevo. La comparación de las tres propuestas está en la página «Propuestas del juego de dados».</p>
+  <h2>Lo nuevo: Choque a la vez</h2>
+  <p class="grande">Me dijiste que el juego tenía el mínimo sentido y pediste propuestas. Medí con robots las reglas anteriores y tres ideas nuevas, elegiste la C, «Choque a la vez», y ya aprobaste su pantalla.</p>
+  <p>También pediste partidas de 1 o 2 minutos y quitar la escalera de 3: las dos cosas están hechas. La comparación de las tres propuestas quedó en <a href="https://claude.ai/artifact/Y62VTfwUeQ2d9RfC18gXsv">«Propuestas del juego de dados»</a>.</p>
 </div></section>
 
 <section class="banda"><div class="dentro">
   <h2>Pruébala en tu iPhone</h2>
   <div class="probar">
-    <a class="enlace" href="https://claude.ai/artifact/TaRAEDdNXet57KZuCNnuJf"><em>Recomendada</em><b>Versión liviana</b><span>Hecha directo para el navegador. Trae las reglas de hoy, las tres mesas y la guía del primer minuto.</span></a>
+    <a class="enlace" href="https://claude.ai/artifact/TaRAEDdNXet57KZuCNnuJf"><em>Recomendada</em><b>Versión liviana</b><span>Hecha directo para el navegador. Trae «Choque a la vez», las tres mesas y la guía del primer minuto.</span></a>
     <a class="enlace" href="https://claude.ai/artifact/4MCAjxFoEn7Vr3bch72XF1"><b>Versión Godot</b><span>La primera mesa de prueba hecha con Godot, para comparar peso y fluidez. Tarda más en abrir y no tiene las reglas nuevas.</span></a>
   </div>
   <div class="dos">
     <ol>
       <li><b>Voltea el teléfono.</b> El juego se dibuja acostado aunque tengas el giro de pantalla bloqueado.</li>
-      <li><b>Toca tus dados y luego «Lanzar».</b> Ya muestran lo que valen. Arriba a la izquierda dice qué lanzaste y, cuando caen, si cayeron igual.</li>
+      <li><b>Mira los dados que empujó Imo.</b> Son los que va a lanzar, tapados. Su cara te da una pista de si va fuerte o floja.</li>
+      <li><b>Toca hasta 3 de tus dados y luego «Lanzar».</b> Ya muestran lo que valen. Los dos lanzan a la vez y gana la suma más alta.</li>
       <li><b>Prueba «Descartar».</b> Toca los dados que no te gusten y pulsa «Descartar», junto a tu vida: se lanzan otra vez en tu mano.</li>
-      <li><b>Toca «Reglas».</b> Junta en una hoja tu turno, los dados y las jugadas de póker.</li>
+      <li><b>Toca «Reglas».</b> Junta en una hoja el choque, los dados y las jugadas.</li>
       <li><b>Cambia de mesa.</b> El juego abre en la mesa de Imo; el botón amarillo «Aspecto» pasa por las demás.</li>
       <li><b>Toca «Rival».</b> Cambia a Imo por un maniquí de medidas, en once posturas. La segunda es tu ejemplo: apoyada en la mesa y señalándote.</li>
       <li><b>Mira los cuadros por segundo.</b> Salen arriba a la derecha. Anota el número que ves en cada versión: es la medida que yo no puedo tomar desde aquí.</li>
@@ -126,33 +128,34 @@ td.gana { color: var(--bien); }
   <h2>Lo que ya hace</h2>
   <ul>
     <li><b>Mesa 3D nueva.</b> Barra, tapete y dados hechos desde cero. No usa nada de Maid Dice.</li>
-    <li><b>Imo de la cintura para arriba, con su animación original.</b> Parpadea y se mueve con el sticker animado que ya tienen. Cambia de cara con gestos del cuerpo, una etiqueta («GG», «¡Ay!»), los ojos cerrados y una gota de sudor, y dice sus frases en un globo. Cuando gana un choque saca su consola.</li>
-    <li><b>Tus reglas del 23/12.</b> 5 de vida, mano de 5 dados que ya muestran lo que valen, 4 descartes, atacar o sacar del saco, dados con efecto, jugadas de póker y la habilidad de Imo. Están más abajo, con capturas.</li>
-    <li><b>El dado cae en lo que mostraba.</b> Lo que muestra cada dado se decide cuando llega a tu mano, y el tiro se arma para terminar ahí. Probé 8.320 tiros de todos los dados y los 8.320 cayeron en lo decidido.</li>
-    <li><b>Las cuentas cuadran.</b> Un robot jugó 24 partidas completas (187 choques y 55 descartes) revisando cada suma, cada descarte, cada «−1», cada golpe y cada escudo con otra calculadora: 0 fallos.</li>
+    <li><b>Imo de la cintura para arriba, con su animación original.</b> Parpadea y se mueve con el sticker animado que ya tienen. Cambia de cara con gestos del cuerpo, una etiqueta («GG», «¡Ay!»), los ojos cerrados y una gota de sudor, y dice sus frases en un globo. Al elegir sus dados se pone confiada o preocupada: es tu pista, y casi siempre es verdad. Cuando gana un choque saca su consola.</li>
+    <li><b>Choque a la vez.</b> 5 de vida, mano de 5 dados que ya muestran lo que valen, 4 descartes, la rival elige primero y empuja sus dados tapados, se lanzan hasta 3 dados al mismo tiempo, golpe fuerte, dados con efecto y la habilidad de Imo. Está más abajo, con capturas.</li>
+    <li><b>El dado cae en lo que mostraba.</b> Lo que muestra cada dado se decide cuando llega a tu mano, y el tiro se arma para terminar ahí. Probé 7.800 tiros de todos los dados y los 7.800 cayeron en lo decidido.</li>
+    <li><b>Las cuentas cuadran.</b> Un robot jugó 20 partidas completas (120 choques y 49 descartes) revisando cada suma, cada descarte, cada «−1», cada golpe y cada escudo con otra calculadora: 0 fallos. También revisa que Imo lance justo los dados que empujó antes de que tú eligieras.</li>
+    <li><b>Dura lo que pediste.</b> A velocidad normal, con un robot que «piensa» 3 segundos por jugada, las partidas duraron entre 43 segundos y 1 minuto 41 segundos.</li>
     <li><b>Se cuida sola.</b> Si el teléfono va justo, baja la calidad por su cuenta para no trabarse.</li>
   </ul>
   <figure class="captura"><img src="img/prueba-web.webp" width="1688" height="780" alt="La mesa de prueba con los datos de la prueba a la vista: números decididos, cuadros por segundo y botón de aspecto" loading="lazy"><figcaption>La mesa de prueba, con los datos de la prueba a la vista. A la izquierda, «Lanzaste: 5 y 2 · cayó igual».</figcaption></figure>
 </div></section>
 
 <section class="banda"><div class="dentro">
-  <h2>Tus reglas</h2>
-  <p>Son las que me escribiste el 23/12, ya puestas en la versión liviana.</p>
+  <h2>Las reglas: Choque a la vez</h2>
+  <p>Son las de la propuesta que elegiste el 23/12, ya puestas en la versión liviana.</p>
   <ul>
-    <li><b>Para empezar.</b> Cada jugador tiene 5 de vida, una mano de 5 dados y el resto en su saco. Cada dado se usa una sola vez.</li>
-    <li><b>Los dados ya muestran lo que valen.</b> Lo que muestra cada dado sale al azar cuando llega a tu mano, y se lanza con ese mismo resultado.</li>
+    <li><b>Para empezar.</b> Cada jugador tiene 5 de vida, una mano de 5 dados y el resto en su saco.</li>
+    <li><b>Los dados ya muestran lo que valen.</b> Lo que muestra cada dado sale al azar cuando llega a tu mano, y se lanza con ese mismo resultado. Los de Imo se ven tapados, con «?».</li>
     <li><b>Descartar.</b> Eliges dados de tu mano y pulsas «Descartar»: se lanzan otra vez ahí mismo. Tienes 4 por partida; cada uso gasta 1, sean 1 o 5 dados. Lo que te queda se ve junto a tu vida, al lado de los dados de tu saco.</li>
-    <li><b>Tu turno.</b> Atacas (tocas de 1 a 5 dados y los lanzas; el otro ve tu total y responde) o sacas del saco (rellenas tu mano, ese turno no atacas y el rival ve esos dados con «?»).</li>
-    <li><b>Primero las sumas.</b> Tus números, más la jugada de póker: par +1, doble par +2, trío +3, escalera +4, full +5, póker +6 y repóker +7. Con estrella, todo vale el doble.</li>
-    <li><b>Luego los ataques.</b> Quien saca menos baja 1 de vida, pierda por cuanto pierda. Con calavera, el golpe quita 2. El escudo para el golpe.</li>
-    <li><b>Dado extra.</b> Si ganas atacando, puedes lanzar 1 dado más que muestre calavera o escudo, por su efecto.</li>
-    <li><b>La habilidad de Imo: «Lag».</b> En cada turno, un dado de tu mano queda marcado con «−1» y vale 1 menos si lo lanzas en ese turno. Puede romperte un par… o armártelo.</li>
+    <li><b>El choque.</b> Imo elige primero y empuja sus dados tapados: ves cuántos son, no cuáles, y ya no los cambia. Tú eliges de 1 a 3 dados y los dos lanzan a la vez.</li>
+    <li><b>Primero las sumas.</b> Tus números, más la jugada: par +1 y trío +3. Con estrella, todo vale el doble.</li>
+    <li><b>Luego el golpe.</b> Quien saca menos baja 1 de vida. El golpe quita 1 más si quien gana tiene una calavera en la mesa, y 1 más si gana por 5 o más: ese es el golpe fuerte. El escudo para el golpe entero.</li>
+    <li><b>Después del choque.</b> Cada uno recibe 2 dados, sin pasar de 5 en la mano: si lanzas 3, tu mano queda corta. Cuando el saco se vacía, vuelven a él los dados usados, así que la partida solo termina cuando alguien se queda sin vida.</li>
+    <li><b>La habilidad de Imo: «Lag».</b> En cada choque, un dado de tu mano queda marcado con «−1» y vale 1 menos si lo lanzas en ese choque. Puede romperte un par… o armártelo.</li>
   </ul>
   <div class="tabla"><table>
     <thead><tr><th>Dado</th><th>Sus caras</th><th>Qué hace</th></tr></thead>
     <tbody>
       <tr><td class="n">Normal</td><td>Del 1 al 6</td><td>Suma el número que muestra.</td></tr>
-      <tr><td class="n">Calavera</td><td>1, 2, 3 y calavera (1 de cada 4 veces)</td><td>Si ganas el choque con la calavera en la mesa, quitas 2 de vida.</td></tr>
+      <tr><td class="n">Calavera</td><td>1, 2, 3 y calavera (1 de cada 4 veces)</td><td>Si ganas el choque con la calavera en la mesa, tu golpe quita 1 de vida más.</td></tr>
       <tr><td class="n">Moneda</td><td>3 caras con estrella y 3 vacías</td><td>Con estrella, la suma de tus otros dados vale el doble.</td></tr>
       <tr><td class="n">Verde</td><td>3, 4, 5, 6 y 2 tréboles</td><td>Si lo lanzas con trébol, tus dados con 1 o 2 se lanzan otra vez.</td></tr>
       <tr><td class="n">Escudo</td><td>3 caras con escudo y 3 vacías</td><td>Con escudo, te salvas del próximo golpe.</td></tr>
@@ -161,19 +164,19 @@ td.gana { color: var(--bien); }
   <h3>Cada efecto se nota con lo suyo</h3>
   <p>La suma corre dado por dado y el total crece con cada número. Cada efecto tiene su color, su letrero y su movimiento.</p>
   <ul class="galeria">
+    <li><figure class="captura"><img src="img/choque-vuelo.webp" width="1688" height="780" alt="Los dados del jugador y los de Imo en el aire al mismo tiempo, sobre la mesa" loading="lazy"></figure><p><b>Los dos a la vez.</b> Tus dados y los de Imo salen al mismo tiempo. Los de ella se destapan en el aire.</p></li>
+    <li><figure class="captura"><img src="img/golpe-fuerte.webp" width="1688" height="780" alt="El jugador gana 22 a 5 y un letrero rosa grande dice Golpe fuerte más 1" loading="lazy"></figure><p><b>Golpe fuerte.</b> Ganaste por 5 o más: letrero rosa, rayos y el golpe quita 1 más.</p></li>
     <li><figure class="captura"><img src="img/descarte-2.webp" width="1688" height="780" alt="Después de descartar, la mano muestra dos seises nuevos y el contador dice Descartar 3" loading="lazy"></figure><p><b>Descartar.</b> Descarté un 1 y un 2: salieron dos seises y el contador bajó a 3.</p></li>
     <li><figure class="captura"><img src="img/efecto-lag.webp" width="1688" height="780" alt="Tres dados lanzados; el del medio lleva una etiqueta morada con un 2 porque la marca de Imo le quitó 1" loading="lazy"></figure><p><b>El «−1» de Imo.</b> El dado marcado mostraba 3 y cuenta 2: lo pierde delante de todos.</p></li>
     <li><figure class="captura"><img src="img/efecto-doble.webp" width="1688" height="780" alt="El total del jugador se vuelve dorado y enorme, con rayos, mientras un letrero dorado dice por 2" loading="lazy"></figure><p><b>Estrella.</b> El total se vuelve dorado, estalla con rayos y corre hasta el doble.</p></li>
-    <li><figure class="captura"><img src="img/efecto-calavera.webp" width="1688" height="780" alt="El jugador gana 22 a 5 y su dado calavera muestra la calavera: Imo pierde 2 corazones de vida" loading="lazy"></figure><p><b>Calavera.</b> Letrero morado, la pantalla se oscurece un instante y el golpe quita 2 de vida.</p></li>
+    <li><figure class="captura"><img src="img/efecto-calavera.webp" width="1688" height="780" alt="El dado calavera del jugador muestra la calavera y un letrero morado dice Golpe más 1" loading="lazy"></figure><p><b>Calavera.</b> Letrero morado, la pantalla se oscurece un instante y el golpe quita 1 más.</p></li>
     <li><figure class="captura"><img src="img/efecto-trebol.webp" width="1688" height="780" alt="Salió un trébol y los dos dados que sacaron 1 y 2 vuelven a lanzarse" loading="lazy"></figure><p><b>Trébol.</b> Letrero verde «¡Otra vez!»: los dados con 1 y 2 se levantan y se lanzan de nuevo.</p></li>
-    <li><figure class="captura"><img src="img/efecto-escudo.webp" width="1688" height="780" alt="Imo gana el choque 9 a 1, pero el escudo del jugador para el golpe y conserva sus 5 corazones" loading="lazy"></figure><p><b>Escudo.</b> Vuela del dado a tu placa y se queda ahí. Aquí perdiste el choque, pero paró el golpe.</p></li>
-    <li><figure class="captura"><img src="img/saca-imo.webp" width="1688" height="780" alt="Imo saca dados de su saco: dos de los dados de su mano son cubos rosados con un signo de interrogación" loading="lazy"></figure><p><b>Imo saca del saco.</b> Ese turno no ataca y sus dados nuevos se ven con «?».</p></li>
-    <li><figure class="captura"><img src="img/saca-yo.webp" width="1688" height="780" alt="El jugador sacó cuatro dados de su saco; llevan un signo de interrogación rosado porque Imo no los conoce" loading="lazy"></figure><p><b>Sacas tú.</b> Tú sí ves tus dados; el «?» recuerda que Imo no los conoce.</p></li>
-    <li><figure class="captura"><img src="img/reglas.webp" width="1688" height="780" alt="La hoja Cómo se juega, con tres columnas: tu turno, los dados y las jugadas" loading="lazy"></figure><p><b>Botón «Reglas».</b> Todo junto, para consultarlo en cualquier momento.</p></li>
+    <li><figure class="captura"><img src="img/efecto-escudo.webp" width="1688" height="780" alt="Imo gana el choque 9 a 1, pero el escudo del jugador para el golpe y conserva sus 5 corazones" loading="lazy"></figure><p><b>Escudo.</b> Vuela del dado a tu placa. Aquí perdiste por 8, que era golpe fuerte, pero el escudo lo paró entero.</p></li>
+    <li><figure class="captura"><img src="img/reglas.webp" width="1688" height="780" alt="La hoja Cómo se juega, con tres columnas: el choque, los dados y las jugadas" loading="lazy"></figure><p><b>Botón «Reglas».</b> Todo junto, para consultarlo en cualquier momento.</p></li>
   </ul>
   <div class="consejo">
     <h3>Lo que decidí yo donde no lo dijiste</h3>
-    <p>La calavera, la estrella, el trébol y el escudo no suman números. El dado verde lleva 3, 4, 5 y 6 en sus otras caras. El escudo se guarda hasta que llega un golpe y lo para entero, aunque sea de calavera. La escalera pide 5 números seguidos. Como dado extra solo sirven la calavera y el escudo. Los sacos de prueba traen 12 dados para ti y 10 para Imo. Solo descartas tú: Imo no, como decidiste. La marca «−1» cae en un dado que muestre un número, cambia de dado en cada turno y no deja un dado por debajo de 0. Dime cuál cambio.</p>
+    <p>La calavera, la estrella, el trébol y el escudo no suman números. El dado verde lleva 3, 4, 5 y 6 en sus otras caras. El escudo se guarda hasta que llega un golpe y lo para entero, aunque sea fuerte o de calavera. La calavera y el golpe fuerte se suman: un golpe puede quitar hasta 3. Ves cuántos dados empuja Imo antes de elegir. Para descartar puedes elegir hasta los 5 dados; al choque van 3. Imo dice la verdad con la cara 4 de cada 5 veces. Los sacos de prueba traen 12 dados para ti y 10 para Imo. Solo descartas tú: Imo no, como decidiste. La marca «−1» cae en un dado que muestre un número, cambia de dado en cada choque y no deja un dado por debajo de 0. Dime cuál cambio.</p>
   </div>
 </div></section>
 
@@ -232,17 +235,17 @@ td.gana { color: var(--bien); }
 
 <section class="banda fondo-banda"><div class="dentro">
   <h2>El primer minuto</h2>
-  <p>La rival enseña el juego con su propia voz, una idea por turno. Una flecha señala lo que hay que tocar. Ya está puesto en la versión liviana.</p>
+  <p>La rival enseña el juego con su propia voz, una idea por choque. Una flecha señala lo que hay que tocar. Ya está puesto en la versión liviana.</p>
   <ol class="pasos">
-    <li><figure class="captura"><img src="img/guia-1.webp" width="1688" height="780" alt="Imo dice: toca los dados que quieras lanzar y luego Lanzar. Una flecha señala el primer dado de la mano" loading="lazy"></figure><p>Imo explica la única regla que hace falta y la flecha señala tus dados. Uno ya lleva el «−1» de su habilidad, y una nota lo explica.</p></li>
-    <li><figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="Tres dados elegidos, levantados y con un aro dorado. La flecha señala el botón Lanzar 3 dados" loading="lazy"></figure><p>Tocas los dados que quieres y la flecha pasa a «Lanzar». «Descartar» se enciende junto a tu vida, por si prefieres cambiarlos.</p></li>
-    <li><figure class="captura"><img src="img/guia-3.webp" width="1688" height="780" alt="Dos cincos y una estrella sobre el tapete. El total dice 22 y debajo 10 más 1 por 2" loading="lazy"></figure><p>Tus dados caen y la cuenta se arma sola: 10, más 1 por el par, por 2 por la estrella.</p></li>
-    <li><figure class="captura"><img src="img/guia-4.webp" width="1688" height="780" alt="El cartel dice Ganas. Imo ofrece lanzar un dado más y la flecha señala el dado calavera" loading="lazy"></figure><p>Ganaste atacando: Imo te ofrece lanzar un dado más y la flecha señala cuál sirve.</p></li>
+    <li><figure class="captura"><img src="img/guia-1.webp" width="1688" height="780" alt="Imo dice: yo ya elegí, son los dados que empujé, tapados. Dos cubos con signo de interrogación están adelantados y una flecha señala el primer dado de la mano" loading="lazy"></figure><p>Imo ya eligió: sus dos dados tapados están adelantados. Explica la única regla que hace falta y la flecha señala tus dados. Uno ya lleva el «−1» de su habilidad.</p></li>
+    <li><figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="Tres dados elegidos, levantados y con un aro dorado. La flecha señala el botón Lanzar 3 dados" loading="lazy"></figure><p>Tocas hasta 3 dados y la flecha pasa a «Lanzar». «Descartar» se enciende junto a tu vida, por si prefieres cambiarlos.</p></li>
+    <li><figure class="captura"><img src="img/guia-3.webp" width="1688" height="780" alt="Dos cincos y una estrella a la izquierda y los dos dados de Imo a la derecha. Los totales dicen 22 y 5" loading="lazy"></figure><p>Los dos lanzan a la vez y las cuentas se arman solas. La tuya: 10, más 1 por el par, por 2 por la estrella. La de Imo: 5.</p></li>
+    <li><figure class="captura"><img src="img/guia-4.webp" width="1688" height="780" alt="Segundo choque: Imo perdió 2 corazones, empujó un dado tapado y dice que mires cuántos dados empuja y qué cara pone. La mano del jugador tiene 4 dados" loading="lazy"></figure><p>Ganaste por más de 5: golpe fuerte, Imo perdió 2 de vida. Llegan 2 dados y empieza el segundo choque, donde Imo te enseña a leer sus pistas.</p></li>
   </ol>
-  <h3>Después de ese primer turno</h3>
+  <h3>Después de esos dos choques</h3>
   <ul>
-    <li><b>Turno 2.</b> Ataca Imo y tú respondes viendo su total.</li>
-    <li><b>Turno 3.</b> Imo te enseña «Descartar». Y cuando te quedan pocos dados, «Sacar del saco».</li>
+    <li><b>Choque 3.</b> Imo te enseña «Descartar».</li>
+    <li><b>Choque 4.</b> Te recuerda que llegan 2 dados por choque: si lanzas 3, tu mano queda corta.</li>
     <li><b>Los efectos.</b> Cada uno se explica solo, con una nota, la primera vez que sale.</li>
   </ul>
 </div></section>
@@ -261,12 +264,12 @@ td.gana { color: var(--bien); }
 <section class="banda cierre"><div class="dentro">
   <h2>Lo que sigue</h2>
   <ol>
-    <li><b>Ya decidiste (23/12).</b> Versión liviana, cada rival con su mesa, 4 descartes por partida, el «−1» de Imo marcado en tu mano y la rival en un lienzo de toda la pantalla. Aprobaste la pantalla nueva y la fuerza de los efectos, e Imo no descarta por ahora. La duración de la partida se queda así hasta que la pruebes.</li>
-    <li><b>Afinar las reglas contigo.</b> Cuánto dura una partida, cuántos dados lleva cada saco y los demás dados con poder. Después, las cuatro rivales.</li>
+    <li><b>Ya decidiste (23/12).</b> Versión liviana, cada rival con su mesa, 4 descartes por partida, el «−1» de Imo marcado en tu mano y la rival en un lienzo de toda la pantalla. Aprobaste la fuerza de los efectos, e Imo no descarta por ahora. Elegiste «Choque a la vez», aprobaste su pantalla, pediste partidas de 1 o 2 minutos, quitaste la escalera de 3 y dejaste a Imo con la dificultad que tiene.</li>
+    <li><b>Afinar contigo.</b> Cuántos dados lleva cada saco, los demás dados con poder y cómo juega cada rival. Después, las otras tres rivales.</li>
     <li><b>Mejoras y tienda.</b> Vida, dados, saco de dados, potenciadores, premios y rivales nuevos, con su propia pantalla.</li>
     <li><b>Lo de verdad, con tu permiso.</b> Puntos al cobrar, tiros decididos por el servidor y vales en la caja. Antes de tocar algo real te lo pido aquí.</li>
   </ol>
-  <p>Anotado para después: iniciar sesión con Google para el cliente que ya pidió y un QR aparte para jugar sin haber pedido.</p>
+  <p>Anotado para después: iniciar sesión con Google para el cliente que ya pidió, un QR aparte para jugar sin haber pedido y que los movimientos de la rival parezcan técnicas de anime cuando se anime al personaje.</p>
 </div></section>
 
 </body>

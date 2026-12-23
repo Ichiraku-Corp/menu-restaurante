@@ -77,7 +77,7 @@ const { chromium } = require('playwright');
   if (quiero('trebol')) {
     const page = await abrir('limpio=1&vel=0.6&mano=d6,d6,trebol,escudo,d6,d6,d6,moneda,calavera,d6,d6,escudo&caras=1.2.t.s.4-4.4.6.c.s&re=6.6&lag=4&imo=2', 'arcade');
     await tocar(page, 0, 1, 2); await page.click('#lanzar');
-    await page.waitForFunction(() => /Trébol/.test(document.getElementById('ayudaDado').textContent), null, { timeout: 30000 }); await page.waitForTimeout(1300);
+    await page.waitForFunction(() => /Trébol/.test(document.getElementById('ayudaDado').textContent), null, { timeout: 30000 }); await page.waitForTimeout(650);
     await foto(page, 'efecto-trebol');
     await cartel(page); await page.waitForTimeout(1500);
     await foto(page, 'efecto-trebol-fin');

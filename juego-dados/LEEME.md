@@ -34,6 +34,13 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **Reglas nuevas: «Choque a la vez»** (tercera encuesta del 23/12). Edgar dijo que con las reglas anteriores «el
   juego tiene el mínimo sentido», pidió propuestas y eligió la C para probarla jugable.
 - **Una partida debe durar 1 o 2 minutos** (tercera encuesta del 23/12).
+- **Pantalla del «Choque a la vez» aprobada** (cuarta encuesta del 23/12): Imo empuja sus dados tapados, el jugador
+  elige hasta 3 y los dos lanzan a la vez.
+- **Sin escalera de 3** (cuarta encuesta): con 3 dados por choque las jugadas son solo par (+1) y trío (+3). Lo demás
+  que se añadió al armar el choque se queda: se ve cuántos dados empuja Imo y un golpe puede quitar hasta 3.
+- **La dificultad de Imo se queda como está** (cuarta encuesta).
+- **La animación de la rival debe parecer técnica de anime.** Es para cuando se anime al personaje; no cambia la mesa
+  ni las tablas de la guía.
 
 ## Las reglas que se están probando: «Choque a la vez» (23/12/2026)
 
@@ -50,7 +57,7 @@ Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda 
      si va floja. Imo dice la verdad 4 de cada 5 veces (`sincera: 0.8` en `web/js/rival.js`).
   2. El jugador elige **de 1 a 3 dados**.
   3. **Los dos lanzan a la vez.**
-- **Primero las sumas:** los números + la jugada (par +1, escalera de 3 seguidos +2, trío +3) y, si hay estrella,
+- **Primero las sumas:** los números + la jugada (par +1, trío +3) y, si hay estrella,
   todo por 2. La suma se anima dado por dado, la de los dos al mismo tiempo, y cada efecto tiene el suyo.
 - **Luego el golpe:** quien saca menos baja **1 de vida**. El golpe quita 1 más si quien gana tiene una calavera en
   la mesa, y 1 más si gana **por 5 o más («golpe fuerte»)**. Un escudo guardado para el golpe entero.
@@ -72,19 +79,20 @@ Decisiones mías que Edgar puede cambiar: la calavera, la estrella, el trébol y
 el dado verde lleva 3, 4, 5 y 6 en sus otras caras; el escudo se guarda hasta que llega un golpe; los sacos
 de prueba tienen 12 dados (jugador) y 10 (Imo); por ahora solo descarta el jugador (Imo no); la marca «−1» cae en
 un dado que muestre un número y cambia de dado en cada choque; un dado marcado no baja de 0. **Nuevas con el
-choque:** como al choque van 3 dados como mucho, las jugadas posibles son par, trío y una **escalera de 3 seguidos
-(+2)** que antes no existía; la calavera y el golpe fuerte se suman (un golpe puede quitar hasta 3); se ve cuántos
-dados empuja la rival antes de elegir; para descartar se pueden elegir hasta los 5 dados, pero al choque van 3.
+choque, aceptadas por Edgar el 23/12:** la calavera y el golpe fuerte se suman (un golpe puede quitar hasta 3); se ve
+cuántos dados empuja la rival antes de elegir; para descartar se pueden elegir hasta los 5 dados, pero al choque van 3.
+También se probó una escalera de 3 seguidos (+2) y Edgar pidió quitarla.
 
 **Cómo juega Imo (nivel 1):** la mitad de las veces lanza sus dos mejores dados (y un tercero solo si de verdad
 suma); 1 de cada 5 veces va con todo; a veces suelta su peor dado o un escudo y guarda los buenos; y a veces juega
-sin pensar. En el laboratorio, quien juega con sentido común le gana 79 de cada 100 partidas (el laboratorio no
-cuenta su habilidad «Lag», así que en el juego le gana algo menos). El robot, que juega al azar, le ganó 5 de 19.
+sin pensar. En el laboratorio, quien juega con sentido común le gana 81 de cada 100 partidas (el laboratorio no
+cuenta su habilidad «Lag», así que en el juego le gana algo menos). El robot, que juega al azar, le ganó 5 de 20.
 
-**Lo medido con estas reglas** (23/12/2026): 19 partidas y 115 choques del robot, 0 fallos (unos 6 choques por
-partida, entre 3 y 11); 7.800 tiros caen en lo decidido; 37.342 cuentas cuadran. A velocidad normal, con
-un robot que «piensa» 3 segundos por jugada, las partidas duraron 43 s, 1 min 2 s y 1 min 41 s (4, 6 y 9 choques).
-Cada choque son unos 7,5 segundos de animación.
+**Lo medido con estas reglas** (23/12/2026): 20 partidas y 120 choques del robot, 0 fallos (unos 6 choques
+por partida, entre 3 y 11); 7.800 tiros caen en lo decidido; 37.342 cuentas cuadran. Antes de quitar la escalera de 3
+el robot había jugado otras 19 partidas (115 choques), también sin fallos. A velocidad normal, con un robot que
+«piensa» 3 segundos por jugada, las partidas duraron 43 s, 1 min 2 s y 1 min 41 s (4, 6 y 9 choques). Cada choque
+son unos 7,5 segundos de animación.
 
 ## Propuestas para que fuera un juego de estrategia (23/12/2026: Edgar eligió la C)
 
@@ -110,7 +118,7 @@ Se probaron y se descartaron: el duelo con iniciativa (si la mano se rellena sol
 tres líneas llenando siempre las tres (30 a 40 dados por jugador: demasiado larga) y el choque robando 1 solo dado.
 La página para Edgar está en `propuestas/index.html`. **Edgar eligió la C, «Choque a la vez»**, y es lo que ahora
 está en `web/` (las reglas anteriores quedaron en el historial de git, hasta el commit `b0a6182`). Al armarla se
-añadieron dos cosas que no estaban en la propuesta: la escalera de 3 y que se vea cuántos dados empuja la rival.
+añadió algo que no estaba en la propuesta: que se vea cuántos dados empuja la rival.
 
 ## Cómo funciona el tiro (para que nadie haga trampa)
 
