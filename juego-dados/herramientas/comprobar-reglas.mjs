@@ -13,7 +13,7 @@ function aparte(nums) {                         // la jugada, mirando los númer
   if (forma === '5') return ['Repóker', 7];
   if (forma.startsWith('4')) return ['Póker', 6];
   if (forma === '32') return ['Full', 5];
-  if (o.length >= 3 && grupos[0] === 1 && o[o.length - 1] - o[0] === o.length - 1) return ['Escalera', o.length - 1];      // 3 o más, todos seguidos
+  if (forma === '11111' && o[4] - o[0] === 4) return ['Escalera', 4];      // solo con 5 dados: con 3 por choque no sale
   if (forma.startsWith('3')) return ['Trío', 3];
   if (forma.startsWith('22')) return ['Doble par', 2];
   if (forma.startsWith('2')) return ['Par', 1];

@@ -4,7 +4,7 @@
 //   · que cada dado se lance con lo mismo que mostraba en la mano y caiga en eso; que al choque vayan de 1 a 3 dados;
 //   · que descartar gaste 1 descarte (y no haya más de 4), cambie solo los dados elegidos y deje la marca en su sitio;
 //   · que la marca «−1» de la rival reste 1 justo a ese dado; que el trébol relance justo los dados con 1 o 2;
-//   · que la suma, la jugada (par, escalera, trío) y la estrella den el total correcto;
+//   · que la suma, la jugada (par o trío; no hay escalera de 3) y la estrella den el total correcto;
 //   · que el golpe sea 1, más 1 con calavera y más 1 si se gana por 5 o más; que el escudo lo pare;
 //   · que después de cada choque cada uno robe 2 dados (sin pasar de 5 en la mano), que no se pierda ni aparezca ningún dado
 //     cuando el saco se vacía y vuelven los usados, y que la partida solo termine cuando alguien se queda sin vida.
@@ -22,7 +22,6 @@ function calcular(caras) {
   const g = Object.values(veces).sort((a, b) => b - a);
   let bono = 0, nombre = '';
   if (g[0] === 3) { bono = 3; nombre = 'Trío'; }
-  else if (nums.length === 3 && g[0] === 1 && nums[2] - nums[0] === 2) { bono = 2; nombre = 'Escalera'; }
   else if (g[0] === 2) { bono = 1; nombre = 'Par'; }
   return { total: (suma + bono) * (caras.includes('estrella') ? 2 : 1), bono, nombre, calavera: caras.includes('calavera'), escudos: caras.filter(c => c === 'escudo').length };
 }

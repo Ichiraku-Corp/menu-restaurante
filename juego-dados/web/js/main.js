@@ -5,7 +5,7 @@
 // Cada choque:
 //   1. La rival elige primero, a escondidas: empuja sus dados tapados (se ve cuántos son, no cuáles) y ya no los cambia.
 //   2. Tú eliges de 1 a 3 dados de tu mano.
-//   3. Los dos lanzan a la vez. Primero las sumas: números + jugada (par +1, escalera +2, trío +3) y, con estrella, ×2.
+//   3. Los dos lanzan a la vez. Primero las sumas: números + jugada (par +1, trío +3) y, con estrella, ×2.
 //   4. Luego el golpe: quien saca menos baja 1 de vida; 1 más si quien gana tiene una calavera y 1 más si gana por 5 o más
 //      («golpe fuerte»). Un escudo guardado para el golpe entero.
 //   5. Cada uno roba 2 dados. Cuando un saco se vacía, vuelven a él los dados usados: solo se termina por vida.
@@ -668,7 +668,7 @@ async function arrancar() {
     if (r < 0.2) return todos.filter(g => g.length === Math.min(MAX_TIRO, mano.length)).sort((a, b) => cuantoSuma(b) - cuantoSuma(a))[0];      // va con todo
     if (r < 0.36) return [mano.find(d => d.cara === 'escudo' && Math.random() < 0.5) || [...mano].sort((a, b) => loQueVale(a) - loQueVale(b))[0]];   // suelta poco y guarda lo bueno
     if (r < 0.5) return barajar([...mano]).slice(0, 1 + Math.floor(Math.random() * Math.min(2, mano.length)));       // sin pensar
-    // lo sensato: sus dos mejores dados, y un tercero solo si de verdad suma (un 5, un 6 o hace jugada)
+    // lo sensato: sus dos mejores dados, y un tercero solo si de verdad suma (un 5, un 6 o hace trío)
     return todos.map(g => ({ g, v: cuantoSuma(g) - (g.length < 2 && mano.length >= 2 ? 99 : 4.5 * Math.max(0, g.length - 2)) })).sort((a, b) => b.v - a.v)[0].g;
   }
   // La cara que pone al elegir es una pista: confiada si va fuerte, preocupada si va floja. Casi siempre es verdad; a veces finge.

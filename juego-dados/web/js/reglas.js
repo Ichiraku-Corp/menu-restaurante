@@ -4,7 +4,7 @@
 //  0. Los dados de la mano ya muestran lo que valen (sale al azar cuando llegan a la mano) y se lanzan con ese resultado.
 //     Si no te gustan, los descartas: se lanzan otra vez en la mano. Hay 4 descartes por partida.
 //  1. El choque («Choque a la vez»): los dos eligen a escondidas de 1 a 3 dados de su mano y los lanzan al mismo tiempo.
-//  2. Primero las sumas: los números de tus dados + la jugada (par +1, escalera +2, trío +3) y, si salió estrella, todo ×2.
+//  2. Primero las sumas: los números de tus dados + la jugada (par +1, trío +3) y, si salió estrella, todo ×2.
 //  3. Luego el golpe: quien saca menos baja 1 de vida. Quita 1 más si quien gana tiene una calavera a la vista, y 1 más
 //     si gana por 5 o más («golpe fuerte»). Un escudo guardado para el golpe entero.
 //  4. Después de cada choque cada uno roba 2 dados (la mano no pasa de 5). Cuando el saco se vacía, vuelven a él los
@@ -67,30 +67,28 @@ export const DADOS = {
 export const NOMBRES = { calavera: 'calavera', estrella: 'estrella', trebol: 'trébol', escudo: 'escudo', nada: 'nada' };
 export const decir = cara => (typeof cara === 'number' ? String(cara) : NOMBRES[cara] || String(cara));
 
-// Las jugadas de póker que se pueden armar con dados, y lo que suma cada una. «dados» dice cuántos dados hacen falta:
-// con 3 dados por choque solo salen el par, la escalera y el trío (las demás quedan por si un día se lanzan más).
+// Las jugadas de póker que se pueden armar con dados, de la más difícil a la más fácil, y lo que suma cada una.
+// «dados» dice cuántos dados hacen falta: con 3 dados por choque solo salen el par y el trío (las demás quedan por si
+// un día se lanzan más dados; Edgar pidió que NO haya escalera de 3).
 export const JUGADAS = [
   { id: 'repoker', nombre: 'Repóker', bono: 7, como: '5 iguales', dados: 5 },
   { id: 'poker', nombre: 'Póker', bono: 6, como: '4 iguales', dados: 4 },
   { id: 'full', nombre: 'Full', bono: 5, como: 'un trío y un par', dados: 5 },
+  { id: 'escalera', nombre: 'Escalera', bono: 4, como: '5 seguidos', dados: 5 },
   { id: 'trio', nombre: 'Trío', bono: 3, como: '3 iguales', dados: 3 },
-  { id: 'escalera', nombre: 'Escalera', bono: 2, como: '3 seguidos', dados: 3 },
   { id: 'doblepar', nombre: 'Doble par', bono: 2, como: '2 pares', dados: 4 },
   { id: 'par', nombre: 'Par', bono: 1, como: '2 iguales', dados: 2 },
 ];
 
 // La mejor jugada que hay en una lista de números (o null si no hay ninguna).
-// La escalera: 3 o más números, todos seguidos; suma 1 menos que los dados que la forman (3 dados: +2).
 export function jugada(numeros) {
   const veces = new Map();
   for (const n of numeros) veces.set(n, (veces.get(n) || 0) + 1);
   const grupos = [...veces.values()].sort((a, b) => b - a), distintos = [...veces.keys()].sort((a, b) => a - b);
-  const seguidos = numeros.length >= 3 && distintos.length === numeros.length && distintos[distintos.length - 1] - distintos[0] === numeros.length - 1;
+  const seguidos = numeros.length >= 5 && distintos.length === numeros.length && distintos[distintos.length - 1] - distintos[0] === numeros.length - 1;
   const id = grupos[0] >= 5 ? 'repoker' : grupos[0] === 4 ? 'poker' : grupos[0] === 3 && grupos[1] >= 2 ? 'full' : seguidos ? 'escalera'
     : grupos[0] === 3 ? 'trio' : grupos[0] === 2 && grupos[1] === 2 ? 'doblepar' : grupos[0] === 2 ? 'par' : null;
-  if (!id) return null;
-  const j = JUGADAS.find(x => x.id === id);
-  return id === 'escalera' ? { ...j, bono: numeros.length - 1, como: `${numeros.length} seguidos` } : j;
+  return id ? JUGADAS.find(j => j.id === id) : null;
 }
 
 // Con un trébol a la vista se lanzan otra vez (una sola vez) los dados que sacaron 1 o 2. Devuelve cuáles.
