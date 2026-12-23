@@ -31,32 +31,39 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **Imo no descarta por ahora:** los descartes de la rival quedan para niveles más difíciles.
 - **Más posturas del maniquí** para la guía del personaje: Edgar eligió ocho más (golpea la mesa, se deja caer,
   codos en la mesa, recoge sus dados, celebra, brazos cruzados, en guardia y pensando). Ya están medidas.
+- **Reglas nuevas: «Choque a la vez»** (tercera encuesta del 23/12). Edgar dijo que con las reglas anteriores «el
+  juego tiene el mínimo sentido», pidió propuestas y eligió la C para probarla jugable.
+- **Una partida debe durar 1 o 2 minutos** (tercera encuesta del 23/12).
 
-## Las reglas que se están probando (Edgar, 23/12/2026)
+## Las reglas que se están probando: «Choque a la vez» (23/12/2026)
 
 Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda usar el mismo archivo.
 
-- Cada jugador tiene **5 de vida**, una **mano de 5 dados** y el resto en su **saco**. Cada dado se usa una vez.
+- Cada jugador tiene **5 de vida**, una **mano de 5 dados** y el resto en su **saco**.
 - **Los dados de la mano ya muestran lo que valen.** Lo que muestra cada dado sale al azar cuando llega a la mano,
-  y se lanza con ese mismo resultado.
+  y se lanza con ese mismo resultado. Los de la rival se ven **tapados** (un cubo con «?»).
 - **Descartar:** el jugador elige dados de su mano y pulsa «Descartar»: se lanzan otra vez ahí mismo. Tiene
-  **4 descartes por partida**; cada uso gasta 1, sean 1 o 5 dados. Los descartes que quedan y los dados del saco
-  se ven junto a la vida.
-- En tu turno eliges: **atacar** (tocas de 1 a 5 dados de tu mano y los lanzas; el otro ve tu total y responde
-  con los suyos) o **sacar del saco** (rellenas tu mano, ese turno no atacas y el rival ve esos dados con «?»).
-- **Primero las sumas:** los números + la jugada de póker (par +1, doble par +2, trío +3, escalera +4, full +5,
-  póker +6, repóker +7) y, si hay estrella, todo por 2. La suma se anima dado por dado y cada efecto tiene el suyo.
-- **Luego los ataques:** quien saca menos baja **1 de vida**, sin importar por cuánto pierda. Con una calavera
-  en la mesa, quien gana quita 2. El escudo para un golpe entero.
-- Si gana quien atacaba, puede lanzar **1 dado más** que muestre calavera o escudo, por su efecto, y termina su turno.
-- Si a los dos se les acaban los dados, gana quien tenga más vida.
-- **Cada rival tiene una habilidad.** La de Imo se llama «Lag»: en cada turno, un dado de la mano del jugador queda
-  marcado con «−1» y vale 1 menos si se lanza en ese turno (puede romper un par… o formarlo).
+  **4 descartes por partida**; cada uso gasta 1, sean 1 o 5 dados.
+- **El choque.** Ya no hay atacar y responder:
+  1. La rival elige primero, a escondidas, y **empuja sus dados tapados**: se ve cuántos son, no cuáles. Ya no los
+     cambia (no sabe lo que va a lanzar el jugador). La cara que pone es una pista: confiada si va fuerte, preocupada
+     si va floja. Imo dice la verdad 4 de cada 5 veces (`sincera: 0.8` en `web/js/rival.js`).
+  2. El jugador elige **de 1 a 3 dados**.
+  3. **Los dos lanzan a la vez.**
+- **Primero las sumas:** los números + la jugada (par +1, escalera de 3 seguidos +2, trío +3) y, si hay estrella,
+  todo por 2. La suma se anima dado por dado, la de los dos al mismo tiempo, y cada efecto tiene el suyo.
+- **Luego el golpe:** quien saca menos baja **1 de vida**. El golpe quita 1 más si quien gana tiene una calavera en
+  la mesa, y 1 más si gana **por 5 o más («golpe fuerte»)**. Un escudo guardado para el golpe entero.
+- **Después de cada choque cada uno roba 2 dados** (la mano no pasa de 5): lanzar 3 gana hoy, pero deja la mano
+  corta. Cuando un saco se vacía, vuelven a él los dados usados, barajados: **la partida solo termina por vida.**
+- **Cada rival tiene una habilidad.** La de Imo se llama «Lag»: en cada choque, un dado de la mano del jugador queda
+  marcado con «−1» y vale 1 menos si se lanza en ese choque (puede romper un par… o formarlo).
+- Ya no existen «sacar del saco», el dado extra ni el botón «Siguiente turno» (el juego sigue solo).
 
 | Dado | Caras | Efecto |
 | --- | --- | --- |
 | Normal | 1 al 6 | Suma el número que muestra. |
-| Calavera | 1, 2, 3 y calavera (1 de cada 4) | Si ganas el choque con calavera, quitas 2 de vida. |
+| Calavera | 1, 2, 3 y calavera (1 de cada 4) | Si ganas el choque con calavera, tu golpe quita 1 de vida más. |
 | Moneda | 3 estrellas y 3 vacías | Con estrella, la suma de tus otros dados vale el doble. |
 | Verde | 3, 4, 5, 6 y 2 tréboles | Si lo lanzas con trébol, tus dados con 1 o 2 se lanzan otra vez. |
 | Escudo | 3 escudos y 3 vacías | Con escudo, te salvas del próximo golpe. |
@@ -64,9 +71,22 @@ Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda 
 Decisiones mías que Edgar puede cambiar: la calavera, la estrella, el trébol y el escudo valen 0 en la suma;
 el dado verde lleva 3, 4, 5 y 6 en sus otras caras; el escudo se guarda hasta que llega un golpe; los sacos
 de prueba tienen 12 dados (jugador) y 10 (Imo); por ahora solo descarta el jugador (Imo no); la marca «−1» cae en
-un dado que muestre un número y cambia de dado en cada turno; un dado marcado no baja de 0.
+un dado que muestre un número y cambia de dado en cada choque; un dado marcado no baja de 0. **Nuevas con el
+choque:** como al choque van 3 dados como mucho, las jugadas posibles son par, trío y una **escalera de 3 seguidos
+(+2)** que antes no existía; la calavera y el golpe fuerte se suman (un golpe puede quitar hasta 3); se ve cuántos
+dados empuja la rival antes de elegir; para descartar se pueden elegir hasta los 5 dados, pero al choque van 3.
 
-## Propuestas para que sea un juego de estrategia (23/12/2026, sin decidir)
+**Cómo juega Imo (nivel 1):** la mitad de las veces lanza sus dos mejores dados (y un tercero solo si de verdad
+suma); 1 de cada 5 veces va con todo; a veces suelta su peor dado o un escudo y guarda los buenos; y a veces juega
+sin pensar. En el laboratorio, quien juega con sentido común le gana 79 de cada 100 partidas (el laboratorio no
+cuenta su habilidad «Lag», así que en el juego le gana algo menos). El robot, que juega al azar, le ganó 5 de 19.
+
+**Lo medido con estas reglas** (23/12/2026): 19 partidas y 115 choques del robot, 0 fallos (unos 6 choques por
+partida, entre 3 y 11); 7.800 tiros caen en lo decidido; 37.342 cuentas cuadran. A velocidad normal, con
+un robot que «piensa» 3 segundos por jugada, las partidas duraron 43 s, 1 min 2 s y 1 min 41 s (4, 6 y 9 choques).
+Cada choque son unos 7,5 segundos de animación.
+
+## Propuestas para que fuera un juego de estrategia (23/12/2026: Edgar eligió la C)
 
 Edgar pidió propuestas porque con las reglas de arriba «el juego tiene el mínimo sentido». Antes de proponer se
 midieron con robots (`herramientas/laboratorio-de-reglas.mjs`, 400 partidas por juego de reglas):
@@ -88,7 +108,9 @@ midieron con robots (`herramientas/laboratorio-de-reglas.mjs`, 400 partidas por 
 
 Se probaron y se descartaron: el duelo con iniciativa (si la mano se rellena sola no queda nada que decidir), las
 tres líneas llenando siempre las tres (30 a 40 dados por jugador: demasiado larga) y el choque robando 1 solo dado.
-La página para Edgar está en `propuestas/index.html`. **Falta que Edgar elija cuál se arma jugable.**
+La página para Edgar está en `propuestas/index.html`. **Edgar eligió la C, «Choque a la vez»**, y es lo que ahora
+está en `web/` (las reglas anteriores quedaron en el historial de git, hasta el commit `b0a6182`). Al armarla se
+añadieron dos cosas que no estaban en la propuesta: la escalera de 3 y que se vea cuántos dados empuja la rival.
 
 ## Cómo funciona el tiro (para que nadie haga trampa)
 
@@ -127,7 +149,7 @@ node herramientas/servidor.js web 8082          # y abrir http://localhost:8082
 Direcciones útiles: el juego abre en la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`, `#arcade` o
 `#prueba` al final eligen otra; `?calidad=0`, `1` o `2` fija
 la calidad (2 es el modo liviano). Para sacar capturas de una jugada concreta están `?mano=`, `?rival=`,
-`?caras=`, `?re=`, `?descarte=`, `?lag=`, `?imo=` e `?ia=saca` (explicados al principio de `web/js/main.js`).
+`?caras=`, `?re=`, `?descarte=`, `?lag=` e `?imo=` (explicados al principio de `web/js/main.js`).
 
 Comprobaciones:
 
@@ -135,6 +157,7 @@ Comprobaciones:
 node herramientas/comprobar-reglas.mjs                 # todas las combinaciones de dados contra otra calculadora
 node herramientas/comprobar-tiros.js <url>             # miles de tiros de todos los dados: caen en lo decidido y no se hunden
 node herramientas/jugar-solo.js "<url>?vel=4" 10       # un robot juega 10 partidas y revisa cada jugada
+node herramientas/jugar-solo.js "<url>" 3 3000         # a velocidad normal y «pensando» 3 s: lo que dura una partida
 node herramientas/capturas-informe.js <url> <carpeta>  # las capturas del informe
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
 node herramientas/laboratorio-de-reglas.mjs 400 10 hoy,repartoBono,choque,farol   # robots que comparan juegos de reglas, sin dibujar nada

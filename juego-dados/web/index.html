@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mesa de dados 3D</title>
-<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal. El jugador elige dados de su mano de 5, que ya muestran lo que valen, y los lanza contra Imo, una rival que parpadea, hace gestos y habla; cada uno tiene 5 de vida y pierde 1 por choque. Hay 4 descartes por partida, dados con efecto (calavera, moneda con estrella, verde con trébol y escudo), jugadas de póker que suman, sacar dados del saco y una habilidad de la rival que resta 1 a un dado. Es un duelo de dados por turnos, parecido a un póker de dados contra un personaje.">
+<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal. En cada choque Imo, una rival que hace gestos y habla, empuja sus dados tapados; el jugador elige hasta 3 dados de su mano de 5, que ya muestran lo que valen, y los dos lanzan a la vez. Gana la suma más alta: quien pierde baja 1 de vida, o más si pierde por 5 o más. Hay 4 descartes por partida, dados con efecto (calavera, estrella, trébol y escudo), jugadas que suman y una habilidad de la rival que resta 1 a un dado. Es un duelo rápido de dados, parecido a un póker de dados contra un personaje.">
 <style>
 @font-face { font-family: Poppins; font-weight: 600; font-display: swap; src: url(fuentes/poppins-600.woff2) format("woff2"); }
 @font-face { font-family: Poppins; font-weight: 800; font-display: swap; src: url(fuentes/poppins-800.woff2) format("woff2"); }
@@ -138,9 +138,11 @@ button.dato.listo b { color: var(--rosa); }
 .cartelon.verde { color: #fff; background: #2FA866; }
 .cartelon.morado { color: #fff; background: #2b1d4e; }
 .cartelon.celeste { color: #fff; background: var(--celeste); }
+.cartelon.rosa { color: #fff; background: var(--rosa); }
 .rayos { position: absolute; z-index: 1; width: calc(var(--u) * 64); height: calc(var(--u) * 64); border-radius: 50%; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(255, 201, 40, .95) 0 9deg, rgba(255, 201, 40, 0) 9deg 22.5deg);
   -webkit-mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); }
+.rayos.rosa { background: repeating-conic-gradient(from 0deg, rgba(234, 91, 166, .95) 0 9deg, rgba(234, 91, 166, 0) 9deg 22.5deg); }
 .rayos.celeste { width: calc(var(--u) * 46); height: calc(var(--u) * 46); background: repeating-conic-gradient(from 0deg, rgba(47, 178, 232, .95) 0 9deg, rgba(47, 178, 232, 0) 9deg 22.5deg); }
 .velo { position: absolute; inset: 0; left: 0 !important; top: 0 !important; z-index: 2; pointer-events: none; }
 .velo.morado { background: radial-gradient(circle at 50% 60%, rgba(43, 29, 78, 0) 30%, rgba(43, 29, 78, .82) 100%); }
@@ -238,7 +240,7 @@ button.dato.listo b { color: var(--rosa); }
       <div class="datos"><span class="dato">Saco <b id="suSaco">0</b></span><button class="dato habilidad" id="suHabilidad" type="button" hidden></button></div>
     </div>
     <div class="notas">
-      <div class="fila"><span class="nota" id="ronda">Turno 1</span><button class="nota toca" id="como" type="button">Reglas</button></div>
+      <div class="fila"><span class="nota" id="ronda">Choque 1</span><button class="nota toca" id="como" type="button">Reglas</button></div>
       <span class="nota" id="decidido">Lo que sale se decide al lanzar</span>
       <span class="nota ayuda" id="ayudaDado" hidden></span>
     </div>
@@ -259,8 +261,6 @@ button.dato.listo b { color: var(--rosa); }
     </div>
     <div class="accion">
       <div class="dedo" id="dedo" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M6 18h20V8l18 16-18 16V30H6z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
-      <button class="boton claro" id="sacar" type="button" hidden>Sacar del saco</button>
-      <button class="boton claro" id="guardar" type="button" hidden>No, gracias</button>
       <button class="boton" id="lanzar" type="button" disabled>Lanzar</button>
     </div>
     <div class="dedo abajo" id="dedoMano" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M18 6h12v20h10L24 44 8 26h10z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
@@ -272,13 +272,13 @@ button.dato.listo b { color: var(--rosa); }
     <div class="caja">
       <h2>Cómo se juega</h2>
       <div class="columnas">
-        <div><h3>Tu turno</h3><ul>
+        <div><h3>El choque</h3><ul>
           <li>Tus dados ya muestran lo que valen y se lanzan así.</li>
-          <li><b>Descartar:</b> vuelve a lanzar en tu mano los dados que elijas. 4 veces por partida.</li>
-          <li><b>Atacar:</b> lanza de 1 a 5 dados. Tu rival ve tu total y responde.</li>
-          <li><b>Sacar del saco:</b> rellenas tu mano sin atacar. Tu rival ve esos dados con «?».</li>
+          <li>Tu rival elige primero y empuja sus dados <b>tapados</b>. Tú eliges <b>hasta 3</b> y lanzan a la vez.</li>
           <li>Gana la suma más alta. Quien pierde baja <b>1 de vida</b>.</li>
-          <li>Si ganas atacando, puedes lanzar <b>1 dado más</b> que muestre calavera o escudo.</li>
+          <li><b>Golpe fuerte:</b> si ganas por 5 o más, quitas 1 más.</li>
+          <li><b>Descartar:</b> vuelve a lanzar en tu mano los dados que elijas. 4 veces por partida.</li>
+          <li>Después de cada choque llegan <b>2 dados</b>. Los usados vuelven al saco.</li>
           <li id="reglaHabilidad" hidden></li>
         </ul></div>
         <div><h3>Dados</h3><ul id="listaDados"></ul></div>

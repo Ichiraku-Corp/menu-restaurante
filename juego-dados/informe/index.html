@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prueba de la mesa 3D</title>
-<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Cuenta lo que ya hace la mesa, las reglas del 23/12 (5 de vida, mano de 5 dados que ya muestran lo que valen, 4 descartes por partida, sacar del saco, dados calavera, moneda, verde y escudo, jugadas de póker y la habilidad de Imo, que resta 1 a un dado), la comparación entre la versión liviana y Godot, Live2D, las tres mesas, la guía del primer minuto y la plantilla de pantalla completa para dibujar a una rival a la medida de la mesa.">
+<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Avisa al principio de que el juego cambió a las reglas «Choque a la vez» y de que el resto de la página todavía muestra las anteriores. Cuenta lo que ya hace la mesa, las reglas anteriores del 23/12 (5 de vida, mano de 5 dados que ya muestran lo que valen, 4 descartes por partida, sacar del saco, dados calavera, moneda, verde y escudo, jugadas de póker y la habilidad de Imo, que resta 1 a un dado), la comparación entre la versión liviana y Godot, Live2D, las tres mesas, la guía del primer minuto y la plantilla de pantalla completa para dibujar a una rival a la medida de la mesa.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -76,6 +76,8 @@ td.gana { color: var(--bien); }
 .galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; padding: 0; list-style: none; max-width: none; }
 .galeria li { display: grid; gap: 8px; align-content: start; }
 .fondo-banda { background: var(--banda); }
+.aviso { background: var(--oro); color: #18244f; }
+.aviso p { color: #18244f; }
 .cierre { background: var(--rosa); color: #fff; }
 .cierre p, .cierre li { color: #fff; } .cierre li b { color: #fff; }
 @media (max-width: 760px) { .portada .dentro, .dos, .aspecto { grid-template-columns: 1fr; } }
@@ -93,6 +95,12 @@ td.gana { color: var(--bien); }
   </div>
   <figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="La mesa de Imo, la sala de juegos: Imo detrás de la mesa, sus cinco dados delante de ella y abajo la mano del jugador con tres dados elegidos"><figcaption>Así se ve en el teléfono acostado. Esta es la mesa de Imo, la sala de juegos.</figcaption></figure>
 </div></header>
+
+<section class="banda aviso"><div class="dentro">
+  <h2>Actualización del 23 de diciembre</h2>
+  <p class="grande">El juego cambió de reglas: ahora se prueba <b>«Choque a la vez»</b>, la propuesta que elegiste. Imo empuja sus dados tapados, tú eliges hasta 3 y los dos lanzan al mismo tiempo. Si ganas por 5 o más, tu golpe quita 1 más.</p>
+  <p>Las capturas y las reglas que siguen son de la versión anterior: las cambio cuando apruebes el choque nuevo. La comparación de las tres propuestas está en la página «Propuestas del juego de dados».</p>
+</div></section>
 
 <section class="banda"><div class="dentro">
   <h2>Pruébala en tu iPhone</h2>

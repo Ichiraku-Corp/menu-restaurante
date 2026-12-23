@@ -196,6 +196,18 @@ function choque(o = {}) {
       const g = elegir(p, r);
       return movs.find(m => m.k === 'tira' && m.d.length === g.length && m.d.every((x, i) => x === g[i])) || movs[0];
     },
+    // Imo, la rival de nivel 1, tal como elige en el juego (web/js/main.js, «iaElige»): no descarta; 1 de cada 5 veces va con
+    // todo, a veces suelta su peor dado o un escudo, a veces juega sin pensar y la mitad de las veces hace lo sensato.
+    imo(e, movs, r) {
+      const p = e.j[e.fase], tiros = movs.filter(m => m.k === 'tira');
+      if (!p.mano.length) return movs[0];
+      const x = r(), vale = i => { const c = p.mano[i].c; return num(c) ? c : c === 'escudo' ? 2.5 : c === 'calavera' ? 1 : c === 'nada' ? 0 : 0.5; };
+      const es = g => tiros.find(m => m.d.length === g.length && m.d.every((v, i) => v === g[i]));
+      if (x < 0.2) { const n = Math.min(o.max, p.mano.length); return tiros.filter(m => m.d.length === n).sort((a, b) => total(p.mano, b.d) - total(p.mano, a.d))[0]; }
+      if (x < 0.36) { const i = p.mano.findIndex(d => d.c === 'escudo'); return es([i >= 0 && r() < 0.5 ? i : p.mano.map((_, k) => k).sort((a, b) => vale(a) - vale(b))[0]]); }
+      if (x < 0.5) return tiros.filter(m => m.d.length <= 2)[Math.floor(r() * tiros.filter(m => m.d.length <= 2).length)];
+      return es(elegir(p, r));
+    },
   };
 }
 
@@ -402,6 +414,7 @@ function farol(o = {}) {
 const robots = {
   azar: (juego, e, movs, r) => movs[Math.floor(r() * movs.length)],
   sencillo: (juego, e, movs, r) => juego.simple(e, movs, r),
+  imo: (juego, e, movs, r) => juego.imo(e, movs, r),
   pensador: veces => (juego, e, movs, r) => {
     if (juego.listo) return juego.listo(e, movs, r);
     const yo = juego.quien(e), tope = juego.horizonte ? juego.marca(e) + juego.horizonte : Infinity;
@@ -474,6 +487,10 @@ for (const [id, juego] of Object.entries(REGLAS)) {
   console.log(`  pensador contra azar:      gana ${pa.pct} de cada 100`);
   console.log(`  pensador contra sencillo:  gana ${ps.pct} de cada 100   ← cuánto premia pensar más`);
   console.log(`  entre dos sencillos: ${base.empates} de cada 100 acaban en empate · ${base.decisiones} decisiones por jugador · ${base.rondas} ${id.startsWith('lineasSeguido') ? 'cuentas' : id.startsWith('lineas') || id.startsWith('reparto') || id === 'farol' ? 'rondas' : 'turnos'}${base.puestos ? ` · ${base.puestos} dados puestos por jugador` : ''} · terminan por ${JSON.stringify(base.como)}`);
+  if (juego.imo) {
+    const si = torneo(juego, robots.sencillo, robots.imo, n, 55), pi = torneo(juego, pensador, robots.imo, lento, 66), ai = torneo(juego, robots.azar, robots.imo, n, 77);
+    console.log(`  contra Imo (nivel 1): quien juega al azar le gana ${ai.pct} de cada 100 · con sentido común, ${si.pct} · pensando, ${pi.pct} · dura ${si.rondas} choques`);
+  }
   if (Object.keys(ps.formas).length) console.log(`  cómo se reparten los dados (pensador contra sencillo): ${JSON.stringify(ps.formas)}`);
   if (ps.estiloA) console.log(`  cómo juega el pensador: ${JSON.stringify(ps.estiloA)}\n  cómo juega el sencillo: ${JSON.stringify(ps.estiloB)}`);
   console.log(`  (${((Date.now() - t0) / 1000).toFixed(0)} s)\n`);

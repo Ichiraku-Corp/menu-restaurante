@@ -22,6 +22,12 @@ export function sortear(tipos, forzar) {
 // Un índice al azar entre 0 y n − 1 (para la habilidad de la rival, que marca un dado de la mano).
 export const elegir = n => azar(n);
 
+// Baraja una lista (para devolver al saco los dados usados cuando se vacía).
+export function mezclar(lista) {
+  for (let i = lista.length - 1; i > 0; i--) { const j = azar(i + 1); [lista[i], lista[j]] = [lista[j], lista[i]]; }
+  return lista;
+}
+
 // Lanzar: los dados salen con lo que ya mostraban en la mano. dados: [{ tipo, cara, menos }], donde «menos» es lo que
 // le quita la habilidad de la rival. Devuelve:
 //   primeras   lo que mostraban al salir de la mano
