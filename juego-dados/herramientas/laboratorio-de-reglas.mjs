@@ -435,9 +435,13 @@ const CARAS_PODER = {
 };
 const SACO_JUGADOR = ['d6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'd6', 'd6', 'calavera', 'd6', 'escudo'];
 const SACO_IMO = ['d6', 'd6', 'd6', 'calavera', 'escudo', 'd6', 'moneda', 'd6', 'trebol', 'd6'];
+// Los sacos que quedaron en el juego (23/12/2026), con los nombres de las versiones que se eligieron: el espejo siempre es
+// espejo, el ladrón se queda con el dado, y el dulce y el fuego traen su número. Imo lleva doble, espejo y crítico, como en el plan.
+const SACO_JUGADOR_FINAL = ['d6', 'espejoT', 'ladronQ', 'd6', 'dulceN', 'fuegoN', 'critico', 'picante', 'doble', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'd6', 'd6'];
+const SACO_IMO_FINAL = ['d6', 'd6', 'doble', 'calavera', 'espejoT', 'd6', 'moneda', 'critico', 'trebol', 'escudo'];
 function partidaConPoder(sacoJugador, r, o = {}) {
   const cara = t => CARAS_PODER[t][Math.floor(r() * CARAS_PODER[t].length)];
-  const J = [sacoJugador, SACO_IMO].map(saco => ({ vida: VIDA, mano: [], saco: barajar([...saco], r), usados: [], desc: 4, esc: 0 }));
+  const J = [sacoJugador, o.sacoImo || SACO_IMO].map(saco => ({ vida: VIDA, mano: [], saco: barajar([...saco], r), usados: [], desc: 4, esc: 0 }));
   const robar = (p, n) => { for (let k = 0; k < n && p.mano.length < MANO; k++) { if (!p.saco.length) { if (!p.usados.length) break; p.saco = barajar(p.usados, r); p.usados = []; } const t = p.saco.pop(); p.mano.push({ t, c: cara(t), m: 0 }); } };
   const total = caras => contar(caras).total;
   const pasa = { fuego: 0, dulce: 0, ladron: 0, espejo: 0, valorEspejo: 0, rayo: 0 };
@@ -464,8 +468,8 @@ function partidaConPoder(sacoJugador, r, o = {}) {
   };
   // Imo, nivel 1, como elige en el juego
   const imo = p => {
-    const x = r(), todos = grupos(p.mano.length, 3), suma = g => total(g.map(i => p.mano[i].c));
-    const vale = i => { const c = p.mano[i].c; return num(c) ? c : c === 'escudo' ? 2.5 : c === 'calavera' ? 1 : c === 'nada' ? 0 : 0.5; };
+    const x = r(), todos = grupos(p.mano.length, 3), suma = g => total(g.map(i => { const c = p.mano[i].c; return c === 'espejo' ? 4 : c === 'rayo' ? 10 : c; }));      // a ojo: su espejo copiará un 4
+    const vale = i => { const c = p.mano[i].c; return num(c) ? c : c === 'rayo' ? 10 : c === 'espejo' ? 4 : c === 'escudo' ? 2.5 : c === 'calavera' ? 1 : c === 'nada' ? 0 : 0.5; };
     if (x < 0.2) { const n = Math.min(3, p.mano.length); return todos.filter(g => g.length === n).sort((a, b) => suma(b) - suma(a))[0]; }
     if (x < 0.36) { const i = p.mano.findIndex(d => d.c === 'escudo'); return [i >= 0 && r() < 0.5 ? i : p.mano.map((_, k) => k).sort((a, b) => vale(a) - vale(b))[0]]; }
     if (x < 0.5) { const dos = todos.filter(g => g.length <= 2); return dos[Math.floor(r() * dos.length)]; }
@@ -480,7 +484,7 @@ function partidaConPoder(sacoJugador, r, o = {}) {
     if (o.lag !== false && entre.length) entre[Math.floor(r() * entre.length)].m = 1;
     const selImo = imo(J[1]);
     // su cara al elegir es una pista (como en el juego): confiada si suma 10 o más, preocupada si suma 4 o menos; 1 de cada 5 veces finge
-    const tImo = total(selImo.map(i => J[1].mano[i].c)), deVerdad = tImo >= 10 ? 1 : tImo <= 4 ? -1 : 0, pista = deVerdad && r() >= 0.8 ? -deVerdad : deVerdad;
+    const tImo = total(selImo.map(i => { const c = J[1].mano[i].c; return c === 'espejo' ? 4 : c === 'rayo' ? 10 : c; })), deVerdad = tImo >= 10 ? 1 : tImo <= 4 ? -1 : 0, pista = deVerdad && r() >= 0.8 ? -deVerdad : deVerdad;
     const flojos = J[0].mano.filter(d => d.c === 'nada' || (num(d.c) && d.c <= 2));
     if (J[0].desc > 0 && flojos.length >= 2) { for (const d of flojos) d.c = cara(d.t); J[0].desc--; }
     const sel = [atento(J[0], J[1], selImo.length, o.leePista ? pista : 0), selImo], dados = sel.map((g, q) => g.map(i => J[q].mano[i]));
@@ -525,7 +529,22 @@ function medirPoder(n) {
     console.log(`  ${(k + ' ' + dado + ' por ' + k + ' normal' + (k > 1 ? 'es' : '')).padEnd(26)} gana ${f.pct.toFixed(1)} (${f.pct >= base.pct ? '+' : ''}${(f.pct - base.pct).toFixed(1)}) · ${f.choques.toFixed(1)} choques${nota ? ' · ' + nota : ''}`);
   }
 }
+// uso: node laboratorio-de-reglas.mjs sacos [partidas=8000]      qué tan difícil es Imo con los sacos que quedaron en el juego
+function medirSacos(n) {
+  const fila = (nombre, jugador, sacoImo, leePista, semilla) => {
+    const r = azarDe(semilla); let gana = 0, choques = 0;
+    for (let i = 0; i < n; i++) { const x = partidaConPoder(jugador, r, { sacoImo, leePista }); gana += x.gano ? 1 : 0; choques += x.choques; }
+    console.log(`  ${nombre.padEnd(62)} gana ${(100 * gana / n).toFixed(1)} de cada 100 · ${(choques / n).toFixed(1)} choques`);
+  };
+  console.log(`Jugador atento contra Imo, ${n} partidas por fila (±${(100 * Math.sqrt(0.21 / n) * 2).toFixed(1)}).\n`);
+  fila('antes: saco de 12 contra la Imo de antes', SACO_JUGADOR, SACO_IMO, false, 301);
+  fila('saco de 12 contra la Imo del plan (doble, espejo y crítico)', SACO_JUGADOR, SACO_IMO_FINAL, false, 302);
+  fila('saco nuevo de 16 contra la Imo de antes', SACO_JUGADOR_FINAL, SACO_IMO, false, 303);
+  fila('HOY: saco nuevo de 16 contra la Imo del plan', SACO_JUGADOR_FINAL, SACO_IMO_FINAL, false, 304);
+  fila('HOY, y además leyendo su cara para usar el espejo', SACO_JUGADOR_FINAL, SACO_IMO_FINAL, true, 305);
+}
 if (process.argv[2] === 'poder') { medirPoder(+process.argv[3] || 6000); process.exit(0); }
+if (process.argv[2] === 'sacos') { medirSacos(+process.argv[3] || 8000); process.exit(0); }
 
 // ------------------------------------------------------------------ los robots y el torneo
 const robots = {

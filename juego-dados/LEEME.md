@@ -41,6 +41,9 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **La dificultad de Imo se queda como está** (cuarta encuesta).
 - **La animación de la rival debe parecer técnica de anime.** Es para cuando se anime al personaje; no cambia la mesa
   ni las tablas de la guía.
+- **Más dados con poder** (quinta encuesta del 23/12): los 7 del plan, armados en el saco de prueba; **el ladrón se
+  queda con el dado que roba** (lo lanza una vez y vuelve al saco de su dueño); e **Imo también lleva dados nuevos,
+  como en el plan** (doble, espejo y crítico).
 
 ## Las reglas que se están probando: «Choque a la vez» (23/12/2026)
 
@@ -74,11 +77,50 @@ Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda 
 | Moneda | 3 estrellas y 3 vacías | Con estrella, la suma de tus otros dados vale el doble. |
 | Verde | 3, 4, 5, 6 y 2 tréboles | Si lo lanzas con trébol, tus dados con 1 o 2 se lanzan otra vez. |
 | Escudo | 3 escudos y 3 vacías | Con escudo, te salvas del próximo golpe. |
+| **Espejo** | 6 espejos | Vale lo mismo que el dado más alto que lanzó tu rival en ese choque (el rayo cuenta como 10). Si no lanzó números, no vale nada. |
+| **Ladrón** | 1 al 6 | Suma su número. Si ganas el choque con él en la mesa, robas un dado al azar de la mano de tu rival: pasa a tu mano, lo lanzas una vez y vuelve al saco de su dueño. |
+| **Dulce** | 1 al 6 | Suma su número. Si ganas el choque con él en la mesa, recuperas 1 de vida (sin pasar de 5). |
+| **Fuego** | 1 al 6 | Suma su número. Si ganas el choque con él en la mesa, quemas el escudo de tu rival: el golpe pega igual. |
+| **Crítico** | 20 caras: tres veces del 1 al 6, y 2 rayos | El rayo vale 10. |
+| **Picante** | 3, 4, 4, 5, 5 y 6 | Nunca saca menos de 3. |
+| **Doble** | 4 caras: 2, 4, 6 y 8 | Sus números ya vienen dobles. |
+
+**Los siete dados con poder** (en negrita) son los del plan original, adaptados al choque. Antes de armarlos se
+probaron en el laboratorio (`node herramientas/laboratorio-de-reglas.mjs poder`: jugador atento contra Imo, 6.000
+partidas por dado, cambiando un dado normal por el nuevo):
+
+| Dado | Cuánto ayuda (partidas más de cada 100) | Nota |
+| --- | --- | --- |
+| Doble | +4 | El más fuerte de los sencillos. |
+| Ladrón | +3 (quedándose el dado) · +2 (quitándolo) | Edgar eligió que se lo quede. |
+| Crítico | +2 | El rayo sale 1 de cada 10 tiros. |
+| Picante | +2 | |
+| Dulce | +2 | Cura unas 0,5 veces por partida. |
+| Fuego | +2 | Solo importa cuando el rival tiene un escudo guardado (se ve en su placa). |
+| Espejo | 0 lanzado sin mirar · +1 a +3 leyendo la cara de la rival | El dado que premia leer a la rival. |
+
+- **Lo que cambió del plan, y por qué.** En el plan el poder iba «si gana»; probado con el poder en una cara aparte
+  (sin número), fuego, dulce y ladrón **empeoraban** el saco (−5 de cada 100): la cara del símbolo no suma y casi nunca
+  llegaba a usarse. Por eso el poder va con el dado entero, que además trae su número del 1 al 6. El crítico pasó de
+  «un 20 gana solo» a «el rayo vale 10», para que todo siga siendo una suma. El doble trae los números ya doblados
+  en vez de multiplicar.
+- **Detalles.** La marca «−1» de Imo solo resta a caras con número (no al espejo ni al rayo). El espejo copia la cara
+  que se ve en el dado del rival, aunque ese dado lleve el «−1». Un espejo que copia un 6 hace par con otro 6. El fuego
+  quema un escudo y el golpe entra entero. El dulce y el ladrón no actúan si el choque ya terminó la partida. Un dado
+  robado conserva su color: se ve de quién es. Si Imo te roba un dado, queda a la vista en su mano.
+- **Los sacos de prueba.** El jugador: 16 dados (5 normales, calavera, moneda, verde, escudo y los 7 con poder; en la
+  primera partida la primera mano es normal, espejo, ladrón, normal y dulce). Imo: 10 dados (4 normales, calavera,
+  moneda, verde, escudo y doble, espejo y crítico).
+- **Qué tan difícil queda** (`node herramientas/laboratorio-de-reglas.mjs sacos`, 8.000 partidas por fila, jugador
+  atento): antes, 79 de cada 100; con el saco de antes contra la Imo del plan, 67; **hoy, saco nuevo contra la Imo del
+  plan, 87** (89 leyendo su cara para el espejo). El saco de prueba es muy fuerte porque lleva los siete dados: un
+  saco de tienda tendría menos.
 
 Decisiones mías que Edgar puede cambiar: la calavera, la estrella, el trébol y el escudo valen 0 en la suma;
 el dado verde lleva 3, 4, 5 y 6 en sus otras caras; el escudo se guarda hasta que llega un golpe; los sacos
 de prueba tienen 12 dados (jugador) y 10 (Imo); por ahora solo descarta el jugador (Imo no); la marca «−1» cae en
-un dado que muestre un número y cambia de dado en cada choque; un dado marcado no baja de 0. **Nuevas con el
+un dado que muestre un número y cambia de dado en cada choque; un dado marcado no baja de 0; el espejo de Imo lo
+estima en 4 al elegir (no sabe lo que vas a lanzar). **Nuevas con el
 choque, aceptadas por Edgar el 23/12:** la calavera y el golpe fuerte se suman (un golpe puede quitar hasta 3); se ve
 cuántos dados empuja la rival antes de elegir; para descartar se pueden elegir hasta los 5 dados, pero al choque van 3.
 También se probó una escalera de 3 seguidos (+2) y Edgar pidió quitarla.
@@ -88,11 +130,13 @@ suma); 1 de cada 5 veces va con todo; a veces suelta su peor dado o un escudo y 
 sin pensar. En el laboratorio, quien juega con sentido común le gana 81 de cada 100 partidas (el laboratorio no
 cuenta su habilidad «Lag», así que en el juego le gana algo menos). El robot, que juega al azar, le ganó 5 de 20.
 
-**Lo medido con estas reglas** (23/12/2026): 20 partidas y 120 choques del robot, 0 fallos (unos 6 choques
-por partida, entre 3 y 11); 7.800 tiros caen en lo decidido; 37.342 cuentas cuadran. Antes de quitar la escalera de 3
-el robot había jugado otras 19 partidas (115 choques), también sin fallos. A velocidad normal, con un robot que
-«piensa» 3 segundos por jugada, las partidas duraron 43 s, 1 min 2 s y 1 min 41 s (4, 6 y 9 choques). Cada choque
-son unos 7,5 segundos de animación.
+**Lo medido con estas reglas** (23/12/2026), ya con los dados con poder: 34 partidas y 225 choques del
+robot, 0 fallos (unos 6 choques por partida); en 18 de esas partidas Imo llevaba también ladrón, dulce y fuego, para
+probar que ella robe, se cure y queme escudos. (En otra pasada el robot marcó 4 avisos que eran de su propia regla,
+demasiado estricta: un dado de Imo que el jugador le robó y ella recupera queda a la vista, porque ya se conoce.) 12.900 tiros de todos los dados caen en lo decidido; 37.362 cuentas
+cuadran. Antes de los dados nuevos el robot había jugado otras 39 partidas (235 choques), también sin fallos. A
+velocidad normal, con un robot que «piensa» 3 segundos por jugada, las partidas duraron 43 s, 1 min 2 s y 1 min 41 s
+(4, 6 y 9 choques). Cada choque son unos 7,5 segundos de animación (algo más cuando actúa un poder).
 
 ## Propuestas para que fuera un juego de estrategia (23/12/2026: Edgar eligió la C)
 
@@ -204,7 +248,8 @@ a la versión web; su peso apenas cambia.
 ## Anotado para después
 
 - Iniciar sesión con Google para el cliente que ya pidió, y un QR aparte para jugar sin haber pedido.
-- Los demás dados con poder del plan (fuego, dulce, doble, espejo, ladrón, crítico, picante), la tienda y los premios.
+- La tienda (comprar dados con puntos, con un precio según lo que ayuda cada dado) y los premios.
+- Dar a cada rival su saco y su forma de jugar. Imo figura como «Nivel 1» pero ya lleva los dados del plan, donde era el nivel 3.
 - Pasar las reglas nuevas a la versión de Godot, si se decide seguir con Godot.
 - Que el servidor del local decida los tiros y guarde las partidas.
 - La animación de la rival: Edgar quiere que sus movimientos parezcan técnicas de anime (23/12/2026). Es para cuando se anime al personaje; no cambia la mesa ni las tablas de la guía. Con nombres y efectos propios, sin copiar los de ninguna serie.

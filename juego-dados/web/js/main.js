@@ -10,15 +10,17 @@
 //      («golpe fuerte»). Un escudo guardado para el golpe entero.
 //   5. Cada uno roba 2 dados. Cuando un saco se vacía, vuelven a él los dados usados: solo se termina por vida.
 // Habilidad de Imo (Lag): en cada choque, un dado de tu mano queda marcado con «−1» y vale 1 menos si lo lanzas.
+// Dados con poder: el espejo copia el dado más alto del rival; el rayo del crítico vale 10; y, si ganas el choque con ellos
+// en la mesa, el fuego quema el escudo del rival, el dulce te cura 1 y el ladrón le roba un dado de la mano (lo lanzas una vez).
 import { puedeDibujar3D } from './compat.js';
 import { crearPantalla } from './pantalla.js';
 import { crearEscena, MESA, CALIDADES } from './escena.js';
 import { TIPOS, texturaDado, planearTiro, caraArriba, orientacionFinal, apoyo } from './dados.js';
 import { IMO, crearRival } from './rival.js';
 import { ASPECTOS, ORDEN_ASPECTOS } from './aspectos.js';
-import { DADOS, JUGADAS, HABILIDADES, VIDA, MANO, MAX_TIRO, DESCARTES, ROBA, GOLPE_FUERTE, contar, decir, golpe as cuantoGolpea } from './reglas.js';
+import { DADOS, JUGADAS, HABILIDADES, VIDA, MANO, MAX_TIRO, DESCARTES, ROBA, GOLPE_FUERTE, RAYO, contar, valores, decir, golpe as cuantoGolpea } from './reglas.js';
 import { svgIcono } from './iconos.js';
-import { sortear, lanzar as resolverTiro, elegir as alAzar, mezclar } from './servidor-de-prueba.js';
+import { sortear, chocar, elegir as alAzar, mezclar } from './servidor-de-prueba.js';
 import { MANIQUI } from './maniqui.js';
 
 const $ = id => document.getElementById(id);
@@ -31,9 +33,9 @@ const lista = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.lengt
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const barajar = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const marcaHtml = cara => (typeof cara === 'number' ? String(cara) : cara === 'nada' ? '–' : svgIcono(cara));
-// Mi saco de prueba: 12 dados (6 normales y 6 con efecto). En la primera partida sale en este orden:
+// Mi saco de prueba: 16 dados (5 normales, los 4 con símbolo y los 7 con poder). En la primera partida sale en este orden:
 // los 5 primeros forman la primera mano.
-const SACO_MIO = ['d6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'd6', 'd6', 'calavera', 'd6', 'escudo'];
+const SACO_MIO = ['d6', 'espejo', 'ladron', 'd6', 'dulce', 'fuego', 'critico', 'picante', 'doble', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'd6', 'd6'];
 
 async function arrancar() {
   const pantalla = crearPantalla($('juego'));
@@ -44,17 +46,18 @@ async function arrancar() {
   //   ?limpio=1               esconde los datos de la prueba
   //   ?mano=d6,moneda,…       el orden de mi saco (los 5 primeros son mi mano); ?rival=… el de Imo
   //   ?caras=5.5.2.c.e-2.3.4.c.s   lo que muestran las dos primeras manos: la mía y, tras el guion, la de Imo
-  //                           (un número, o c = calavera, e = estrella, t = trébol, s = escudo, n = nada)
+  //                           (un número, o c = calavera, e = estrella, t = trébol, s = escudo, n = nada, m = espejo, r = rayo)
   //   ?re=6.6-4               lo que sale al relanzar por el trébol (mis dados y los de Imo)
   //   ?descarte=6.6           lo que sale en mi primer descarte
   //   ?lag=2                  qué hueco de mi mano marca Imo en el primer choque (de 0 a 4)
   //   ?imo=2                  cuántos dados lanza Imo en el primer choque (los primeros de su mano)
+  //   ?vida=3-5  ?escudos=0-1 con cuánta vida y cuántos escudos empieza cada uno la primera partida (yo-rival)
   const consulta = new URLSearchParams(location.search);
   $('juego').classList.toggle('limpio', consulta.has('limpio'));
-  const LETRA = { c: 'calavera', e: 'estrella', t: 'trebol', s: 'escudo', n: 'nada' };
+  const LETRA = { c: 'calavera', e: 'estrella', t: 'trebol', s: 'escudo', n: 'nada', m: 'espejo', r: 'rayo' };
   const leer = s => (s || '').split('.').filter(Boolean).map(p => LETRA[p] || +p);
   const porLado = clave => { const [a, b] = (consulta.get(clave) || '').split('-'); return { yo: leer(a), rival: leer(b) }; };
-  const guion = { caras: porLado('caras'), re: porLado('re'), descarte: leer(consulta.get('descarte')), lag: consulta.get('lag'), imo: +consulta.get('imo') || 0, usado: {} };
+  const guion = { caras: porLado('caras'), re: porLado('re'), descarte: leer(consulta.get('descarte')), lag: consulta.get('lag'), imo: +consulta.get('imo') || 0, vida: porLado('vida'), escudos: porLado('escudos'), usado: {} };
   const pedido = clave => (consulta.get(clave) || '').split(',').filter(t => DADOS[t]);
   const unaVez = clave => (guion.usado[clave] ? false : (guion.usado[clave] = true));
 
@@ -129,12 +132,13 @@ async function arrancar() {
   $('suHabilidad').hidden = !habilidad;
   if (habilidad) { $('suHabilidad').textContent = `${habilidad.nombre}: ${habilidad.corto}`; $('reglaHabilidad').innerHTML = `<b>Habilidad de ${IMO.nombre}.</b> ${habilidad.regla || habilidad.texto}`; }
   $('reglaHabilidad').hidden = !habilidad;
-  $('listaDados').innerHTML = ['d6', 'calavera', 'moneda', 'trebol', 'escudo'].map(id => {
-    const d = DADOS[id], c = d.color || { cuerpo: '#ffffff', tinta: '#18244f' }, que = d.ayuda.slice(d.ayuda.indexOf(': ') + 2);
-    return `<li class="dado"><span class="ficha" style="background:${c.cuerpo};color:${c.tinta}">${marcaHtml(d.muestra)}</span><span><b>${d.nombre}.</b> ${que[0].toUpperCase() + que.slice(1)}</span></li>`;
-  }).join('');
-  $('listaJugadas').innerHTML = JUGADAS.filter(j => j.dados <= MAX_TIRO).map(j => `<li class="jugada"><b>${j.nombre} +${j.bono}</b><span>${j.como}</span></li>`).join('')
-    + '<li>La jugada se suma a tus números. Con estrella, todo vale el doble.</li>';
+  const fichaDe = id => {
+    const d = DADOS[id], c = d.color || { cuerpo: '#ffffff', tinta: '#18244f' }, nombre = d.nombre.replace('Dado ', ''), que = d.corto || d.ayuda.slice(d.ayuda.indexOf(': ') + 2);
+    return `<li class="dado"><span class="ficha" style="background:${c.cuerpo};color:${c.tinta}">${marcaHtml(d.icono || d.muestra)}</span><span><b>${nombre[0].toUpperCase() + nombre.slice(1)}.</b> ${que[0].toUpperCase() + que.slice(1)}</span></li>`;
+  };
+  $('listaDados').innerHTML = ['d6', 'calavera', 'moneda', 'trebol', 'escudo'].map(fichaDe).join('');
+  $('listaPoder').innerHTML = ['espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'].map(fichaDe).join('');
+  $('reglaJugadas').innerHTML = `<b>Jugadas:</b> ${lista(JUGADAS.filter(j => j.dados <= MAX_TIRO).reverse().map(j => `${j.nombre.toLowerCase()} +${j.bono}`))} se suman a tus números.`;
   $('como').addEventListener('click', () => { $('reglas').hidden = false; });
   $('cerrarReglas').addEventListener('click', () => { $('reglas').hidden = true; });
 
@@ -224,6 +228,8 @@ async function arrancar() {
   const accion = () => new Promise(r => { resolverAccion = r; });       // espera a que toque un botón
   const responder = que => { if (resolverAccion) { const r = resolverAccion; resolverAccion = null; r(que); } };
   // lo que le pasa a un dado marcado por la habilidad de la rival, dicho con su número
+  // lo que se dice de un dado de mi mano al tocarlo: qué hace, si lleva la marca de la rival y si es un dado robado
+  const textoDe = d => (d.dueno ? `Dado de ${IMO.nombre}, robado: lánzalo una vez y vuelve a su saco. ` : '') + d.regla.ayuda + (d.menos ? ' ' + conMarca(d) : '');
   const conMarca = d => (typeof d.cara === 'number' ? `Lleva el «−1» de ${IMO.nombre}: si lo lanzas ahora, vale ${Math.max(0, d.cara - d.menos)}.` : `Lleva el «−1» de ${IMO.nombre}, pero no muestra un número: no le afecta.`);
   // Dónde descansa cada dado de la mano: la mía, grande y cerca; la de la rival, pequeña y frente a ella.
   const hueco = (lado, i) => (lado === 'yo'
@@ -236,7 +242,8 @@ async function arrancar() {
       const j = J[lado];
       [...$(v).children].forEach((c, i) => {
         const perdida = i >= j.vida;
-        if (perdida && !c.classList.contains('perdida') && st.turno > 0) { c.classList.remove('rompe'); void c.getBoundingClientRect(); c.classList.add('rompe'); }
+        if (perdida && !c.classList.contains('perdida') && st.turno > 0) { c.classList.remove('rompe', 'cura'); void c.getBoundingClientRect(); c.classList.add('rompe'); }
+        if (!perdida && c.classList.contains('perdida') && st.turno > 0) { c.classList.remove('rompe', 'cura'); void c.getBoundingClientRect(); c.classList.add('cura'); }      // el dulce la devolvió
         c.classList.toggle('perdida', perdida);
       });
       $(v).setAttribute('aria-label', `${j.vida} de vida`);
@@ -270,6 +277,10 @@ async function arrancar() {
   const EXPLICA = {
     estrella: 'Estrella: esa suma vale el doble.', calavera: 'Calavera: si ese jugador gana el choque, su golpe quita 1 de vida más.',
     escudo: 'Escudo: salva del próximo golpe.', trebol: 'Trébol: los dados con 1 o 2 se lanzan otra vez.',
+    espejo: 'Espejo: vale lo mismo que el dado más alto que lanzó el rival.', rayo: `Rayo: el dado crítico vale ${RAYO}.`,
+    fuego: 'Fuego: quien gana el choque con él quema el escudo del otro, y el golpe pega igual.',
+    dulce: 'Dulce: quien gana el choque con él recupera 1 de vida.',
+    ladron: 'Ladrón: quien gana el choque con él roba un dado de la otra mano. Lo lanza una vez y vuelve al saco de su dueño.',
   };
   function explicar(que, texto) { if (!explicado.has(que)) { explicado.add(que); ayuda(texto || EXPLICA[que]); } }
 
@@ -368,9 +379,9 @@ async function arrancar() {
     d.etiqueta = { el, p: { x: d.malla.position.x, y: d.malla.position.y + d.def.radio + 0.04, z: d.malla.position.z } };
     etiquetas.push(d.etiqueta);
   }
-  function insignia(d, que) {                  // sobre un dado de mi mano: «?» = la rival no lo conoce; «−1» = su habilidad lo marcó
+  function insignia(d, que) {                  // sobre un dado de mi mano: «−1» = la habilidad de la rival lo marcó; «robado» = se lo quité con el ladrón
     const h = hueco('yo', d.ranura), el = document.createElement('div');
-    el.className = 'valor ' + (que === 'lag' ? 'lag' : 'secreto'); el.textContent = que === 'lag' ? '−1' : '?';
+    el.className = 'valor ' + (que === 'lag' ? 'lag' : que === 'robado' ? 'robado' : 'secreto'); el.textContent = que === 'lag' ? '−1' : que === 'robado' ? `de ${IMO.nombre}` : '?';
     $('ui').appendChild(el);
     // van pegados a la cara de delante del dado, como una pegatina: así no tapan los totales del choque
     const t = { el, p: { x: h.x + (que === 'lag' ? -0.055 : 0.055), y: 0.085, z: h.z + 0.11 } };
@@ -378,7 +389,7 @@ async function arrancar() {
     return t;
   }
   function limpiarMesa() {
-    for (const d of enMesa) { tiros.push({ malla: d.malla, encoge: true, t0: performance.now() }); quitarEtiqueta(d.etiqueta); d.etiqueta = null; J[d.lado].usados.push(d); }
+    for (const d of enMesa) { tiros.push({ malla: d.malla, encoge: true, t0: performance.now() }); quitarEtiqueta(d.etiqueta); d.etiqueta = null; d.lado = d.dueno || d.lado; d.dueno = null; J[d.lado].usados.push(d); }
     enMesa = [];
     for (const id of ['totalYo', 'totalRival', 'choque']) { $(id).hidden = true; $(id).classList.remove('doble'); marcas[id] = null; }
     for (const lado of ['yo', 'rival']) { cuentaVista[lado] = { formula: '', calavera: false }; pintarDetalle(lado); }
@@ -442,7 +453,7 @@ async function arrancar() {
   }
   function alternar(d) {
     if (!d || st.fase !== 'elige') return;
-    ayuda(d.menos ? `${d.regla.ayuda} ${conMarca(d)}` : d.regla.ayuda);
+    ayuda(textoDe(d));
     if (sel.has(d)) sel.delete(d); else sel.add(d);
     // se pueden elegir los 5 para descartar, pero al choque van 3 como mucho
     if (sel.size > MAX_TIRO) ayuda(`Al choque van ${MAX_TIRO} dados como mucho. Con más elegidos solo puedes descartar.`);
@@ -462,8 +473,9 @@ async function arrancar() {
       return mejor;
     };
     const mio = masCerca('yo', pantalla.est.h * 0.09);
-    if (mio) { if (st.fase === 'elige') alternar(mio); else ayuda(mio.menos ? `${mio.regla.ayuda} ${conMarca(mio)}` : mio.regla.ayuda); return; }
-    if (masCerca('rival', pantalla.est.h * 0.07)) ayuda(`Dado tapado de ${IMO.nombre}: no sabrás cuál es hasta que lo lance.`);
+    if (mio) { if (st.fase === 'elige') alternar(mio); else ayuda(textoDe(mio)); return; }
+    const suyo = masCerca('rival', pantalla.est.h * 0.07);
+    if (suyo) ayuda(suyo.oculto ? `Dado tapado de ${IMO.nombre}: no sabrás cuál es hasta que lo lance.` : `${IMO.nombre} te robó este dado · ${suyo.regla.ayuda}`);
   });
   $('lanzar').addEventListener('click', () => { if (st.fase === 'elige' && sel.size && sel.size <= MAX_TIRO) responder('lanzar'); });
   $('descartar').addEventListener('click', () => { if (st.fase === 'elige' && sel.size && J.yo.descartes > 0) responder('descartar'); });
@@ -471,7 +483,7 @@ async function arrancar() {
 
   // --- la habilidad de la rival: en cada choque marca un dado de mi mano, que vale 1 menos si lo lanzo ---
   function marcarDado() {
-    for (const d of J.yo.todos) if (d.menos) { d.menos = 0; quitarEtiqueta(d.marca); d.marca = null; }
+    for (const d of [...J.yo.todos, ...J.rival.todos]) if (d.menos) { d.menos = 0; quitarEtiqueta(d.marca); d.marca = null; }
     if (!habilidad) return;
     const mano = enMano('yo'), numeros = mano.filter(d => typeof d.cara === 'number'), entre = numeros.length ? numeros : mano;
     if (!entre.length) return;
@@ -560,8 +572,26 @@ async function arrancar() {
     await espera(180);
     const orden = [...grupo].sort((a, b) => Math.abs(b.sitio.x) - Math.abs(a.sitio.x));      // de afuera hacia el centro, hacia el total
     for (const d of orden) {
+      if (d.cara === 'espejo') {                                      // el espejo copia el dado más alto del rival, delante de todos
+        const alto = x => (x.cara === 'rayo' ? RAYO : typeof x.cara === 'number' ? x.cara : 0);
+        const origen = enMesa.filter(x => x.lado !== lado).sort((a, b) => alto(b) - alto(a))[0];
+        latirDado(d, 1.4, 460, 0.1);
+        if (t.copia > 0 && origen) {
+          latirDado(origen, 1.25, 360);
+          volar(`${svgIcono('espejo')} ${t.copia}`, 'plata', puntoDado(origen), puntoDado(d), 460);
+          await espera(400);
+          etiquetar(d, d.vale, 'espejo'); cartelon(lado, `${svgIcono('espejo')} COPIA <b>${t.copia}</b>`, 'plata', 1000); explicar('espejo');
+          await espera(430);
+        } else { etiquetar(d, 'nada', 'espejo'); explicar('espejo0', 'Espejo: el rival no lanzó ningún número, así que no copia nada.'); await espera(380); }
+      }
+      if (d.cara === 'rayo') {                                        // el rayo del dado crítico: vale 10, y se nota
+        latirDado(d, 1.7, 560, 0.2);
+        cartelon(lado, `${svgIcono('rayo')} ¡CRÍTICO! <b>+${RAYO}</b>`, 'oro grande', 1250); velo('amarillo', 420); temblar(1.5); rayos(puntoDado(d), 'oro', 800);
+        etiquetar(d, RAYO, 'suerte'); explicar('rayo');
+        await espera(520);
+      }
       if (typeof d.vale !== 'number') { latirDado(d, 1.16, 220); await espera(110); continue; }
-      if (d.menos && d.vale !== d.cara) {                             // la marca de la rival: el dado pierde 1 delante de todos
+      if (d.menos && typeof d.cara === 'number' && d.vale !== d.cara) {      // la marca de la rival: el dado pierde 1 delante de todos
         etiquetar(d, d.vale, 'menos'); latirDado(d, 0.82, 260);
         const menos = nuevo('vuela rosa', '−1', puntoDado(d));
         menos.animate([{ transform: 'translate(-50%, -190%) scale(1.7)', opacity: 0 }, { transform: 'translate(-50%, -70%) scale(1.1)', opacity: 1, offset: 0.45 }, { transform: 'translate(-50%, -50%) scale(.6)', opacity: 0 }], { duration: dura(520) }).onfinish = () => menos.remove();
@@ -621,11 +651,10 @@ async function arrancar() {
     explicar('escudo');
     await espera(300);
   }
-  // Lanza un grupo de dados de un jugador y devuelve todo lo que pasó (lo que mostraban, lo que vale cada uno y dónde cayó).
-  async function tirarGrupo(lado, grupo) {
-    const forzar = st.partidas === 1 && unaVez('re-' + lado) ? guion.re[lado] : null;
+  // Lanza un grupo de dados de un jugador con lo que ya resolvió el servidor («t») y espera a que caigan (y a que el trébol
+  // relance). Devuelve todo lo que pasó: lo que mostraban, lo que vale cada uno y dónde cayó. Las sumas van después.
+  async function lanzarGrupo(lado, grupo, t) {
     const menos = grupo.map(d => d.menos || 0);
-    const t = resolverTiro(grupo.map(d => ({ tipo: d.tipo, cara: d.cara, menos: d.menos || 0 })), forzar);     // ← la cuenta la hace el servidor
     if (lado === 'yo') { $('decidido').textContent = `Lanzas: ${lista(t.primeras.map(decir))}`; $('decidido').classList.remove('ok'); }
     await lanzarDados(lado, grupo);
     if (t.relanzados.length) {
@@ -640,8 +669,27 @@ async function arrancar() {
       $('decidido').textContent = `Lanzaste: ${lista(t.finales.map(decir))} · ${igual ? 'cayó igual ✓' : 'no coincidió ✗'}`;
       $('decidido').classList.toggle('ok', igual);
     }
-    await sumar(lado, grupo, t);
     return { tipos: grupo.map(d => d.tipo), ids: grupo.map(d => d.id), ...t, menos, cayo, igual };
+  }
+  // El ladrón: un dado de la mano de quien perdió vuela a la mano de quien ganó. Lo lanza una vez y vuelve al saco de su dueño.
+  async function robar(gana, pierde, d, ladron) {
+    const libre = J[gana].mano.findIndex(x => !x), de = hueco(pierde, d.ranura), a = hueco(gana, libre), dueno = d.dueno || pierde;
+    if (ladron) latirDado(ladron, 1.5, 460, 0.12);
+    cartelon(gana, `${svgIcono('ladron')} ¡ROBADO!`, 'noche', 1150);
+    // sale de la mano de quien perdió (si estaba tapado se destapa: ahora los dos saben cuál es)
+    J[pierde].mano[d.ranura] = null;
+    if (pierde === 'yo') { sel.delete(d); mundo.marcarRanura(d.ranura, false); quitarEtiqueta(d.marca); quitarEtiqueta(d.insignia); d.marca = d.insignia = null; d.menos = 0; }
+    else if (d.oculto) { const tapa = tapas[d.ranura].position; d.malla.position.set(tapa.x, d.y0 * de.e, tapa.z); d.malla.scale.setScalar(de.e); d.malla.quaternion.copy(d.q); tapar(d.ranura, false); }
+    d.malla.visible = true; d.oculto = false; d.elegido = false; d.lado = gana; d.dueno = dueno === gana ? null : dueno;
+    soltar(d.malla);
+    mover(d.malla, { x: (de.x + a.x) / 2, y: 0.5, z: (de.z + a.z) / 2 }, 0.3, (de.e + a.e) / 2 * 1.2);      // se levanta y cruza la mesa
+    await espera(330);
+    J[gana].mano[libre] = d; d.ranura = libre;
+    mover(d.malla, { x: a.x, y: d.y0 * a.e, z: a.z }, 0.3, a.e);                                        // cae en la mano de quien lo robó
+    await espera(340);
+    if (gana === 'yo' && d.dueno) d.insignia = insignia(d, 'robado');                                   // en mi mano lleva la etiqueta de su dueña
+    explicar('ladron');
+    rival.reaccion(gana === 'yo' ? 'robada' : 'roba', 2600);
   }
 
   // --- el choque: la rival elige primero, a escondidas; después elijo yo; y lanzamos a la vez ---
@@ -652,8 +700,8 @@ async function arrancar() {
     4: 'Después de cada choque llegan 2 dados. Si lanzas 3, tu mano se queda corta para el siguiente.',
   };
   // Lo que elige la rival. Ella sí ve lo que valen sus dados, pero no lo que voy a lanzar yo. Nivel 1: muchas veces juega sin pensar.
-  const cuantoSuma = grupo => contar(grupo.map(d => d.cara)).total;
-  const loQueVale = d => (typeof d.cara === 'number' ? d.cara : d.cara === 'escudo' ? 2.5 : d.cara === 'calavera' ? 1 : d.cara === 'nada' ? 0 : 0.5);
+  const cuantoSuma = grupo => contar(valores(grupo.map(d => d.cara), [], 4)).total;      // a ojo: su espejo copiará un 4; el rayo vale 10
+  const loQueVale = d => (typeof d.cara === 'number' ? d.cara : d.cara === 'rayo' ? RAYO : d.cara === 'espejo' ? 4 : d.cara === 'escudo' ? 2.5 : d.cara === 'calavera' ? 1 : d.cara === 'nada' ? 0 : 0.5);
   function grupos(mano, tope) {                // todos los grupos posibles de 1 a «tope» dados de su mano
     const todos = [];
     for (let m = 1; m < (1 << mano.length); m++) {
@@ -681,8 +729,9 @@ async function arrancar() {
   const EMPUJE = 0.15;
   function empujar(grupo) {
     grupo.forEach((d, k) => {
-      const m = tapas[d.ranura], h = hueco('rival', d.ranura), e = h.e * 1.25;
-      setTimeout(() => { if (J.rival.mano[d.ranura] === d) mover(m, { x: h.x, y: apoyo(TIPOS.misterio, m.quaternion) * e, z: h.z + EMPUJE }, 0.3, e); }, dura(120 + k * 80));
+      // casi todos van tapados (se mueve su cubo con «?»); un dado que me robó va a la vista
+      const m = d.oculto ? tapas[d.ranura] : d.malla, h = hueco('rival', d.ranura), e = h.e * 1.25, y = (d.oculto ? apoyo(TIPOS.misterio, m.quaternion) : d.y0) * e;
+      setTimeout(() => { if (J.rival.mano[d.ranura] === d) mover(m, { x: h.x, y, z: h.z + EMPUJE }, 0.3, e); }, dura(120 + k * 80));
     });
   }
 
@@ -702,14 +751,18 @@ async function arrancar() {
     senalar(null);
     const mios = [...sel].sort((a, b) => a.ranura - b.ranura);
     sel.clear(); st.fase = 'lanzando'; pintarBoton();
-    // 3. los dos lanzan a la vez; primero las sumas
+    // 3. los dos lanzan a la vez. El servidor resuelve el choque entero (el espejo de uno copia el dado más alto del otro)
     rival.reaccion('tira', 1400);
-    const [mio, suyo] = await Promise.all([tirarGrupo('yo', mios), tirarGrupo('rival', suyos)]);
+    const datos = grupo => grupo.map(d => ({ tipo: d.tipo, cara: d.cara, menos: d.menos || 0 }));
+    const res = chocar({ yo: datos(mios), rival: datos(suyos) }, st.partidas === 1 && unaVez('re') ? guion.re : {});      // ← la cuenta la hace el servidor
+    const [mio, suyo] = await Promise.all([lanzarGrupo('yo', mios, res.yo), lanzarGrupo('rival', suyos, res.rival)]);
+    //    primero las sumas, las dos al mismo tiempo
+    await Promise.all([sumar('yo', mios, res.yo), sumar('rival', suyos, res.rival)]);
 
     // 4. el choque: ya están las sumas; ahora, el golpe
     st.fase = 'choque'; pintarBoton();
     const tY = mio.cuenta.total, tR = suyo.cuenta.total, dif = Math.abs(tY - tR), enGuia = guiando();
-    const reg = { turno: st.turno, que: 'choque', yo: mio, rival: suyo, elegidosRival: st.elegidosRival, gana: null, golpe: 0, fuerte: false, bloqueado: false };
+    const reg = { turno: st.turno, que: 'choque', yo: mio, rival: suyo, elegidosRival: st.elegidosRival, gana: null, golpe: 0, fuerte: false, bloqueado: false, quemado: false, cura: false, robado: null };
     await espera(380);
     if (tY === tR) { cartel('Empate', 'empate'); rival.reaccion('empate_choque', 3000, enGuia ? 'Empate: nadie pierde vida.' : ''); }
     else {
@@ -724,11 +777,18 @@ async function arrancar() {
         await espera(520);
       }
       reg.gana = gana; reg.golpe = cuanto; reg.fuerte = fuerte;
-      const placa = ganoYo ? 'placaRival' : 'placaYo';
-      if (J[pierde].escudos > 0) {                                    // el escudo para el golpe entero
+      const placa = ganoYo ? 'placaRival' : 'placaYo', miPlaca = ganoYo ? 'placaYo' : 'placaRival', pod = (ganoYo ? mio : suyo).poderes, dadosGana = ganoYo ? mios : suyos;
+      const centroDe = id => { const r = $(id).getBoundingClientRect(); return pantalla.aLocal(r.left + r.width / 2, r.top + r.height / 2); };
+      if (J[pierde].escudos > 0 && pod.includes('fuego')) {           // el fuego quema el escudo: el golpe pega igual
+        J[pierde].escudos--; reg.quemado = true;
+        for (const d of dadosGana) if (d.regla.poder === 'fuego') latirDado(d, 1.5, 460, 0.12);
+        cartelon(gana, `${svgIcono('fuego')} ¡ESCUDO QUEMADO!`, 'fuego', 1150); rayos(centroDe(placa), 'rojo', 800); temblar(1.1);
+        explicar('fuego'); pintarEstado();
+        await espera(680);
+      }
+      if (J[pierde].escudos > 0 && !reg.quemado) {                    // el escudo para el golpe entero
         J[pierde].escudos--; reg.bloqueado = true;
-        const r = $(placa).getBoundingClientRect();
-        rayos(pantalla.aLocal(r.left + r.width / 2, r.top + r.height / 2), 'celeste', 800);
+        rayos(centroDe(placa), 'celeste', 800);
         flotar('¡Escudo!', ganoYo ? 'en-rival' : 'en-mi', true);
       } else {
         J[pierde].vida = Math.max(0, J[pierde].vida - cuanto);
@@ -741,6 +801,24 @@ async function arrancar() {
         enGuia && J.rival.vida > 0 ? `Tu ${tY} le gana a mi ${tR}: pierdo ${cuanto} de vida.` : '');
       else rival.reaccion(J.yo.vida <= 0 ? 'gana' : 'gana_choque', enGuia ? 3600 : 2800,
         enGuia && J.yo.vida > 0 ? `Mi ${tR} le gana a tu ${tY}: pierdes ${cuanto} de vida.` : '');
+      // los otros poderes de quien ganó, si la partida sigue: el dulce cura y el ladrón roba
+      if (J[pierde].vida > 0 && pod.includes('dulce') && J[gana].vida < VIDA) {
+        await espera(560);
+        const d = dadosGana.find(x => x.regla.poder === 'dulce');
+        latirDado(d, 1.5, 460, 0.12); cartelon(gana, `${svgIcono('corazon')} <b>+1</b> DE VIDA`, 'dulce', 1150);
+        volar(svgIcono('corazon'), 'rosa grande', puntoDado(d), centroDe(miPlaca), 560);
+        await espera(520);
+        J[gana].vida++; reg.cura = true; pintarEstado(); latir(miPlaca); rayos(centroDe(miPlaca), 'rosa', 700); explicar('dulce');
+      }
+      if (J[pierde].vida > 0 && pod.includes('ladron')) {
+        await espera(560);
+        const mano = enMano(pierde);
+        if (mano.length) {
+          const d = mano[alAzar(mano.length)];                         // ← lo elige el servidor
+          reg.robado = { id: d.id, tipo: d.tipo, cara: d.cara, de: pierde };
+          await robar(gana, pierde, d, dadosGana.find(x => x.regla.poder === 'ladron'));
+        } else explicar('ladron0', 'Ladrón: no quedaban dados en esa mano. No hay nada que robar.');
+      }
     }
     reg.vida = { yo: J.yo.vida, rival: J.rival.vida }; reg.escudos = { yo: J.yo.escudos, rival: J.rival.escudos };
     pintarEstado();
@@ -762,7 +840,7 @@ async function arrancar() {
 
   function fin() {                             // solo se termina cuando alguien se queda sin vida
     st.fase = 'fin'; pintarBoton(); senalar(null);
-    for (const d of J.yo.todos) if (d.menos) { d.menos = 0; quitarEtiqueta(d.marca); d.marca = null; }
+    for (const d of [...J.yo.todos, ...J.rival.todos]) if (d.menos) { d.menos = 0; quitarEtiqueta(d.marca); d.marca = null; }
     const gano = J.yo.vida > J.rival.vida, choques = plural(st.turno, 'choque', 'choques');
     const seg = Math.round((performance.now() - st.inicio) / 1000), duro = seg >= 60 ? `${Math.floor(seg / 60)} min ${seg % 60} s` : `${seg} s`;
     st.duro = seg;
@@ -785,6 +863,7 @@ async function arrancar() {
     limpiarMesa(); $('decidido').textContent = 'Lo que muestra tu mano ya está decidido'; $('decidido').classList.remove('ok');
     // al empezar, los 5 primeros dados de cada saco: los míos a la vista, los de la rival tapados
     llegar('yo', false, primera ? guion.caras.yo : null); llegar('rival', true, primera ? guion.caras.rival : null);
+    if (primera) for (const [lado, j] of Object.entries(J)) { if (guion.vida[lado].length) j.vida = Math.max(1, Math.min(VIDA, guion.vida[lado][0])); if (guion.escudos[lado].length) j.escudos = guion.escudos[lado][0]; }
     st.inicio = performance.now();
     turno();
   }
@@ -802,7 +881,8 @@ async function arrancar() {
     ids: () => J.yo.mano.map(d => (d ? d.id : null)),
     idsRival: () => J.rival.mano.map(d => (d ? d.id : null)),
     marcado: () => J.yo.mano.findIndex(d => d && d.menos),
-    manoRival: () => J.rival.mano.map(d => (d ? '?' : null)),          // lo que ve el jugador: dados tapados
+    manoRival: () => J.rival.mano.map(d => (d ? (d.oculto ? '?' : d.tipo) : null)),      // lo que ve el jugador: dados tapados, salvo los que la rival le robó
+    prestados: () => [...J.yo.todos, ...J.rival.todos].filter(d => d.dueno).map(d => ({ id: d.id, dueno: d.dueno, loTiene: d.lado })),
     // Solo para las pruebas: lo que la rival tiene de verdad. El servidor del local no le mandaría esto al teléfono.
     secretoRival: () => J.rival.mano.map(d => (d ? { id: d.id, tipo: d.tipo, cara: d.cara } : null)),
     usados: () => ({ yo: J.yo.usados.length, rival: J.rival.usados.length }),

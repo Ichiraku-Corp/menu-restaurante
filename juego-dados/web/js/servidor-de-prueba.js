@@ -2,7 +2,7 @@
 // En el juego real este paso lo hace el servidor del local: decide lo que muestra cada dado cuando llega a la mano
 // (o cuando se descarta), lo guarda, y al lanzar hace la cuenta; el teléfono solo lo enseña y lo anima.
 // Así nadie puede hacer trampa.
-import { DADOS, aRelanzar, contar, valores } from './reglas.js';
+import { DADOS, aRelanzar, contar, valores, masAlto, poderes } from './reglas.js';
 
 // Un número entero al azar entre 0 y n − 1, sin favorecer a ninguno.
 function azar(n) {
@@ -40,4 +40,26 @@ export function lanzar(dados, forzar) {
   relanzados.forEach((i, k) => { finales[i] = forzar && vale(dados[i].tipo, forzar[k]) ? forzar[k] : caraDe(dados[i].tipo); });
   const cuentan = valores(finales, dados.map(d => d.menos || 0));
   return { primeras, relanzados, finales, valores: cuentan, cuenta: contar(cuentan) };
+}
+
+// El choque entero: los dos lanzan a la vez. lados = { yo: [{ tipo, cara, menos }], rival: [...] }.
+// Hace falta resolver los dos lados juntos porque el espejo de uno copia el dado más alto del otro.
+// Para cada lado devuelve lo mismo que «lanzar» y, además:
+//   copia     el número más alto que lanzó el otro (lo que valen sus espejos)
+//   poderes   los poderes de sus dados (fuego, dulce, ladrón), que actúan si gana el choque
+export function chocar(lados, forzar = {}) {
+  const r = {};
+  for (const lado of Object.keys(lados)) {
+    const dados = lados[lado], primeras = dados.map(d => d.cara), relanzados = aRelanzar(primeras), finales = [...primeras], f = forzar[lado];
+    relanzados.forEach((i, k) => { finales[i] = f && vale(dados[i].tipo, f[k]) ? f[k] : caraDe(dados[i].tipo); });
+    r[lado] = { primeras, relanzados, finales };
+  }
+  for (const [lado, otro] of [['yo', 'rival'], ['rival', 'yo']]) {
+    const x = r[lado], dados = lados[lado];
+    x.copia = masAlto(r[otro].finales);
+    x.valores = valores(x.finales, dados.map(d => d.menos || 0), x.copia);
+    x.cuenta = contar(x.valores);
+    x.poderes = poderes(dados.map(d => d.tipo));
+  }
+  return r;
 }

@@ -7,8 +7,9 @@ export const IMO = {
   nombre: 'Imo', kana: 'イモ', nivel: 'Nivel 1', color: '#F5BE14',
   mesa: 'arcade',                                    // cada rival juega en su mesa: la de Imo es la sala de juegos
   habilidad: 'lag',                                  // cada rival tiene una habilidad (ver HABILIDADES en reglas.js)
-  // Su saco para la partida: 10 dados. En la primera partida sale en este orden: los 5 primeros son su primera mano.
-  saco: ['d6', 'd6', 'd6', 'calavera', 'escudo', 'd6', 'moneda', 'd6', 'trebol', 'd6'],
+  // Su saco para la partida: 10 dados, con los tres del plan (doble, espejo y crítico). En la primera partida sale en este
+  // orden: los 5 primeros son su primera mano.
+  saco: ['d6', 'd6', 'doble', 'calavera', 'espejo', 'd6', 'moneda', 'critico', 'trebol', 'escudo'],
   estilo: 'casual',                                  // nivel 1: juega sin pensar mucho
   // Cada dibujo dice cuánto mide (parte del alto de la pantalla) y cuánto queda tapado por la mesa.
   arte: {
@@ -28,6 +29,8 @@ export const IMO = {
     duda: ['Ehh… tú tranquilo, lanza.', 'No mires mucho estos dados…', 'Mmm. Podría ser peor… creo.'],
     tira: ['¡Combo!', 'Ejecutando jugada.'],
     escudo: ['¡Escudo activado!', 'Bloqueado. Sin daño.'],
+    roba: ['Ese dado me lo llevo. Gracias.', 'Inventario +1. No lo vas a extrañar… mucho.'],
+    robada: ['¡Oye, ese dado es mío!', '¡Ladrón! Reportado.'],
     gana_choque: ['¡Eso es habilidad, no suerte!', 'Resistencia a los dados +1.'],
     pierde_choque: ['Eso no cuenta… ¿o sí?', 'Ok, eso fue un buen golpe.'],
     empate_choque: ['Empate. Reintentando…'],
@@ -44,6 +47,8 @@ export const IMO = {
     duda: { gesto: 'tiembla', emote: 'Ehh…', arte: 'ojos', ms: 1100, gota: true },
     tira: { gesto: 'empuja', emote: '¡Combo!' },
     escudo: { gesto: 'salta', emote: '¡Escudo!' },
+    roba: { gesto: 'salta', emote: '¡Mío!' },
+    robada: { gesto: 'tiembla', emote: '¡Oye!', arte: 'ojos', ms: 900, gota: true },
     gana_choque: { gesto: 'salta', emote: 'GG', arte: 'gana', ms: 2400 },
     pierde_choque: { gesto: 'tiembla', emote: '¡Ay!', arte: 'ojos', ms: 700, gota: true },
     empate_choque: { gesto: 'ladea', emote: 'Igual' },

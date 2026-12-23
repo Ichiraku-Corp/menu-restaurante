@@ -32,7 +32,7 @@ function numero(g, texto, x, y, alto) {
   g.fillText(texto, x, base);
   if (sube) g.fillRect(x - m.width * 0.42, base + alto * 0.1, m.width * 0.84, alto * 0.1);
 }
-// Lo que lleva una cara: un número, un símbolo (calavera, estrella, trébol, escudo), un «?» o nada.
+// Lo que lleva una cara: un número, un símbolo (calavera, estrella, trébol, escudo, espejo, rayo…), un «?» o nada.
 function marca(g, cara, x, y, alto, tinta) {
   g.fillStyle = tinta;
   if (typeof cara === 'number' || cara === '?') numero(g, String(cara), x, y, alto);
@@ -44,7 +44,8 @@ function marca(g, cara, x, y, alto, tinta) {
 // caras: lo que lleva cada cara, en este orden: arriba, abajo, frente, atrás, derecha, izquierda.
 const CARAS_CUBO = [[[0, 1, 0], [0, 0, -1]], [[0, -1, 0], [0, 0, 1]], [[0, 0, 1], [0, 1, 0]], [[0, 0, -1], [0, 1, 0]], [[1, 0, 0], [0, 1, 0]], [[-1, 0, 0], [0, 1, 0]]];
 let formaCubo = null;                                    // todos los cubos comparten la misma forma; solo cambia el dibujo
-function cubo(id, caras) {
+// icono: la marca del dado (su símbolo, pequeño), en la esquina de cada cara que lleva un número.
+function cubo(id, caras, icono = null) {
   const lado = 0.22;
   const resultados = CARAS_CUBO.map(([n, u], i) => ({ v: caras[i], n, u }));
   if (!formaCubo) formaCubo = armarCubo(lado, resultados);
@@ -56,7 +57,13 @@ function cubo(id, caras) {
       const g = c.getContext('2d');
       g.fillStyle = cuerpo; g.fillRect(0, 0, c.width, c.height);
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      resultados.forEach((r, i) => marca(g, r.v, (i % 4) * C + C / 2, Math.floor(i / 4) * C + C / 2, C * 0.74, tinta));
+      resultados.forEach((r, i) => {
+        const x = (i % 4) * C + C / 2, y = Math.floor(i / 4) * C + C / 2;
+        if (icono && typeof r.v === 'number') {                // el número, un poco más pequeño y corrido, deja sitio a la marca
+          marca(g, r.v, x - C * 0.07, y + C * 0.07, C * 0.64, tinta);
+          g.fillStyle = tinta; pintarIcono(g, icono, x + C * 0.25, y - C * 0.25, C * 0.36);
+        } else marca(g, r.v, x, y, C * 0.74, tinta);
+      });
       return c;
     },
   };
@@ -93,7 +100,9 @@ function armarCubo(lado, resultados) {
 // Cada cara ocupa una casilla de la hoja de números; la esquina 0 de la cara es la parte de arriba del número.
 const ESQUINAS = [[0.5, 0.92], [0.06, 0.16], [0.94, 0.16]], CENTRO = [0.5, 0.413];
 
-function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, pasos, radio, altoNumero, enEsquinas }) {
+// puntas: en el dado de 4, lo que vale cada punta (si no se dice: 1, 2, 3 y 4).
+function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, pasos, radio, altoNumero, enEsquinas, puntas }) {
+  const enPunta = k => (puntas ? puntas[k] : k + 1);
   const pos = [], nor = [], uv = [], lista = [];
   caras.forEach((indices, i) => {
     let [a, b, c] = indices.map(k => vertices[k]), ids = [...indices];
@@ -105,7 +114,7 @@ function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, p
   });
   // Qué queda "arriba" con cada resultado: una cara (8 y 20) o una punta (el de 4 se lee en la punta).
   const resultados = enEsquinas
-    ? vertices.map((p, k) => ({ v: k + 1, n: unidad(p), u: unidad(vertices[(k + 1) % vertices.length]) }))
+    ? vertices.map((p, k) => ({ v: enPunta(k), n: unidad(p), u: unidad(vertices[(k + 1) % vertices.length]) }))
     : lista.map((c, i) => ({ v: valores[i], n: c.n, u: c.u }));
   return {
     id, resultados, apoyos: new Float32Array(vertices.flat()), geometria: geometria(pos, nor, uv), giro, avance, pasos: () => pasos, radio,
@@ -124,7 +133,7 @@ function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, p
           ESQUINAS.forEach((e, j) => {
             const [x, y] = px(e), dx = x - cx, dy = y - cy;
             g.save(); g.translate(cx + dx * 0.5, cy + dy * 0.5); g.rotate(Math.atan2(dx, -dy));
-            numero(g, String(cara.ids[j] + 1), 0, 0, C * altoNumero); g.restore();
+            numero(g, String(enPunta(cara.ids[j])), 0, 0, C * altoNumero); g.restore();
           });
         } else {
           const largo = String(valores[i]).length;
@@ -145,7 +154,8 @@ function diamante(id, a, valores) {
   return triangular({ id, vertices, caras, valores, cols: 4, filas: 2, giro: 1.231, avance: a / Math.sqrt(3), pasos: 3, radio: 0.68 * a, altoNumero: 0.4 });
 }
 
-function dadoDe20() {
+// lleva: lo que lleva cada una de las 20 caras (si no se dice, del 1 al 20, con las caras opuestas sumando 21).
+function dadoDe20(id = 'd20', lleva = null) {
   const t = (1 + Math.sqrt(5)) / 2, k = 0.165 / 2;
   const vertices = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(p => por(p, k));
   const ind = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
@@ -158,26 +168,27 @@ function dadoDe20() {
     const o = caras.findIndex(d => punto(unidad(centro(d)), unidad(centro(c))) < -0.99);
     valores[i] = v; valores[o] = 21 - v; v++;
   });
-  return triangular({ id: 'd20', vertices, caras, valores, cols: 5, filas: 4, giro: 0.7297, avance: 0.165 / Math.sqrt(3), pasos: 5, radio: 0.16, altoNumero: 0.36 });
+  if (lleva) valores.forEach((x, i) => { valores[i] = lleva[x - 1]; });          // con caras propias (el dado crítico): la cara que llevaría el 1 lleva lo primero de la lista, y así
+  return triangular({ id, vertices, caras, valores, cols: 5, filas: 4, giro: 0.7297, avance: 0.165 / Math.sqrt(3), pasos: 5, radio: 0.16, altoNumero: 0.36 });
 }
 
-function dadoDe4() {
+function dadoDe4(id = 'd4', puntas = null) {
   const a = 0.31, k = a / (2 * Math.SQRT2);
   const vertices = [[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]].map(p => por(p, k));
   const caras = [0, 1, 2, 3].map(i => [0, 1, 2, 3].filter(j => j !== i));          // cada cara es la de enfrente de una punta
-  return triangular({ id: 'd4', vertices, caras, cols: 2, filas: 2, giro: 1.9106, avance: a / Math.sqrt(3), pasos: 2, radio: 0.17, altoNumero: 0.27, enEsquinas: true });
+  return triangular({ id, vertices, caras, cols: 2, filas: 2, giro: 1.9106, avance: a / Math.sqrt(3), pasos: 2, radio: 0.17, altoNumero: 0.27, enEsquinas: true, puntas });
 }
 
 // Una forma por cada dado de las reglas, más el cubo con «?» que tapa los dados que la rival sacó de su saco.
 const FORMAS = {
-  cubo: (id, caras) => cubo(id, caras),
+  cubo: (id, caras, d) => cubo(id, caras, d.icono),
   diamante: (id, caras) => diamante(id, 0.235, caras),
-  d4: () => dadoDe4(),
+  d4: (id, caras) => dadoDe4(id, id === 'd4' ? null : caras),
   d8: id => diamante(id, 0.25, [1, 4, 6, 7, 2, 3, 5, 8]),        // las caras opuestas suman 9
-  d20: () => dadoDe20(),
+  d20: (id, caras) => dadoDe20(id, id === 'd20' ? null : caras),
 };
 export const TIPOS = { misterio: cubo('misterio', ['?', '?', '?', '?', '?', '?']) };
-for (const [id, d] of Object.entries(DADOS)) TIPOS[id] = FORMAS[d.forma](id, d.caras);
+for (const [id, d] of Object.entries(DADOS)) TIPOS[id] = FORMAS[d.forma](id, d.caras, d);
 
 // Dibuja las caras de un dado. cuerpo = color del dado, tinta = color de los números y símbolos.
 export function texturaDado(def, cuerpo, tinta) {

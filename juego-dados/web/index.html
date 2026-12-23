@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mesa de dados 3D</title>
-<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal. En cada choque Imo, una rival que hace gestos y habla, empuja sus dados tapados; el jugador elige hasta 3 dados de su mano de 5, que ya muestran lo que valen, y los dos lanzan a la vez. Gana la suma más alta: quien pierde baja 1 de vida, o más si pierde por 5 o más. Hay 4 descartes por partida, dados con efecto (calavera, estrella, trébol y escudo), jugadas que suman y una habilidad de la rival que resta 1 a un dado. Es un duelo rápido de dados, parecido a un póker de dados contra un personaje.">
+<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal. En cada choque Imo, una rival que hace gestos y habla, empuja sus dados tapados; el jugador elige hasta 3 dados de su mano de 5, que ya muestran lo que valen, y los dos lanzan a la vez. Gana la suma más alta: quien pierde baja 1 de vida, o más si pierde por 5 o más. Hay 4 descartes por partida, dados con símbolo (calavera, estrella, trébol y escudo), siete dados con poder (espejo, ladrón, dulce, fuego, crítico, picante y doble) y una habilidad de la rival que resta 1 a un dado. Es un duelo rápido de dados, parecido a un póker de dados contra un personaje.">
 <style>
 @font-face { font-family: Poppins; font-weight: 600; font-display: swap; src: url(fuentes/poppins-600.woff2) format("woff2"); }
 @font-face { font-family: Poppins; font-weight: 800; font-display: swap; src: url(fuentes/poppins-800.woff2) format("woff2"); }
@@ -78,6 +78,8 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .vidas .icono { vertical-align: top; transition: transform .35s cubic-bezier(.3, 1.7, .5, 1), color .35s; }
 .vidas .perdida { color: rgba(255, 255, 255, .2); transform: scale(.78); }
 .vidas .rompe { animation: rompe .7s ease-out; }
+.vidas .cura { animation: cura .7s cubic-bezier(.3, 1.7, .5, 1); }
+@keyframes cura { 0% { color: #fff; transform: scale(.5); } 45% { color: #fff; transform: scale(1.9); } 100% { transform: scale(1); } }
 @keyframes rompe { 0% { color: var(--rosa); transform: scale(1); } 25% { color: #fff; transform: scale(1.9) rotate(-14deg); } 50% { transform: scale(1.5) rotate(12deg); } 75% { transform: scale(1.1) rotate(-8deg); } }
 .escudos { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); padding: calc(var(--u) * .3) calc(var(--u) * 1.3); border-radius: 99px;
   font-weight: 900; font-size: calc(var(--u) * 3.2); line-height: 1.2; color: #fff; background: var(--celeste); animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
@@ -130,6 +132,7 @@ button.dato.listo b { color: var(--rosa); }
 .vuela.rosa { color: #ff7ac0; font-size: calc(var(--u) * 7.5); }
 .vuela.celeste { color: var(--celeste); -webkit-text-stroke-width: 0; }
 .vuela.grande { font-size: calc(var(--u) * 9); }
+.vuela.plata { color: #E3ECF7; }
 .cartelon { position: absolute; z-index: 3; white-space: nowrap; padding: calc(var(--u) * .6) calc(var(--u) * 3); font-weight: 900; font-size: calc(var(--u) * 7.2); line-height: 1.3; color: var(--tinta); background: #fff;
   border: calc(var(--u) * .8) solid var(--tinta); border-radius: calc(var(--u) * 3.4); box-shadow: 0 calc(var(--u) * 1.1) 0 var(--tinta); pointer-events: none; }
 .cartelon b { font-size: 1.25em; }
@@ -139,13 +142,19 @@ button.dato.listo b { color: var(--rosa); }
 .cartelon.morado { color: #fff; background: #2b1d4e; }
 .cartelon.celeste { color: #fff; background: var(--celeste); }
 .cartelon.rosa { color: #fff; background: var(--rosa); }
+.cartelon.plata { color: #1f5f8b; background: #E3ECF7; }
+.cartelon.noche { color: #fff; background: #1B2D6B; }
+.cartelon.dulce { color: #8E2C5C; background: #F7A8C8; }
+.cartelon.fuego { color: #FFE082; background: #E5392B; }
 .rayos { position: absolute; z-index: 1; width: calc(var(--u) * 64); height: calc(var(--u) * 64); border-radius: 50%; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(255, 201, 40, .95) 0 9deg, rgba(255, 201, 40, 0) 9deg 22.5deg);
   -webkit-mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); }
+.rayos.rojo { background: repeating-conic-gradient(from 0deg, rgba(229, 57, 43, .95) 0 9deg, rgba(229, 57, 43, 0) 9deg 22.5deg); }
 .rayos.rosa { background: repeating-conic-gradient(from 0deg, rgba(234, 91, 166, .95) 0 9deg, rgba(234, 91, 166, 0) 9deg 22.5deg); }
 .rayos.celeste { width: calc(var(--u) * 46); height: calc(var(--u) * 46); background: repeating-conic-gradient(from 0deg, rgba(47, 178, 232, .95) 0 9deg, rgba(47, 178, 232, 0) 9deg 22.5deg); }
 .velo { position: absolute; inset: 0; left: 0 !important; top: 0 !important; z-index: 2; pointer-events: none; }
 .velo.morado { background: radial-gradient(circle at 50% 60%, rgba(43, 29, 78, 0) 30%, rgba(43, 29, 78, .82) 100%); }
+.velo.amarillo { background: radial-gradient(circle at 50% 60%, rgba(255, 201, 40, 0) 25%, rgba(255, 201, 40, .7) 100%); }
 .velo.rosa { background: radial-gradient(circle at 50% 60%, rgba(234, 91, 166, 0) 40%, rgba(234, 91, 166, .6) 100%); }
 .detalle { position: absolute; z-index: 2; transform: translateX(-50%); margin-top: calc(var(--u) * 6.5); display: flex; align-items: center; gap: calc(var(--u) * .6); }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); padding: 0 calc(var(--u) * 1.4); white-space: nowrap; font-weight: 900; font-size: calc(var(--u) * 2.9); line-height: 1.5;
@@ -163,9 +172,11 @@ button.dato.listo b { color: var(--rosa); }
   border: calc(var(--u) * .5) solid var(--tinta); border-radius: calc(var(--u) * 2); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1), valor-fuera .4s 2.6s forwards; }
 .valor.de-rival { background: var(--imo); }
 .valor.suerte { color: #fff; background: #2FA866; }
+.valor.espejo { color: #1f5f8b; background: #E3ECF7; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.menos { color: #fff; background: #7a2f9e; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.lag { min-width: 0; padding: 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * 4.3); line-height: 1.25; color: #fff; background: #7a2f9e; border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1), glitch 1.6s steps(2, end) infinite; }
 @keyframes glitch { 0%, 100% { text-shadow: calc(var(--u) * .5) 0 0 var(--celeste), calc(var(--u) * -.5) 0 0 var(--rosa); } 50% { text-shadow: calc(var(--u) * -.5) 0 0 var(--celeste), calc(var(--u) * .5) 0 0 var(--rosa); } }
+.valor.robado { min-width: 0; padding: 0 calc(var(--u) * 1.2); font-size: calc(var(--u) * 2.9); line-height: 1.35; color: var(--tinta); background: var(--imo); border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.secreto { min-width: 0; padding: 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * 3.2); color: #fff; background: var(--rosa); border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 @keyframes valor { from { transform: translate(-50%, -60%) scale(.4); opacity: 0; } }
 @keyframes valor-fuera { to { opacity: 0; visibility: hidden; } }
@@ -208,7 +219,7 @@ button.dato.listo b { color: var(--rosa); }
 .fin .boton { position: static; }
 .fin.reglas .caja { gap: calc(var(--u) * 1.8); padding: calc(var(--u) * 3) calc(var(--u) * 4.6); max-width: 94%; max-height: 95%; overflow-y: auto; box-sizing: border-box; text-align: left; justify-items: stretch; }
 .reglas h2 { font-size: calc(var(--u) * 6 * var(--a, 1)); text-align: center; }
-.reglas .columnas { display: grid; grid-template-columns: 1.15fr 1.5fr .9fr; gap: calc(var(--u) * 4); }
+.reglas .columnas { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: calc(var(--u) * 3.2); }
 .reglas h3 { margin: 0 0 calc(var(--u) * 1); font-size: calc(var(--u) * 3.5 * var(--a, 1)); font-weight: 900; color: var(--rosa); text-transform: uppercase; letter-spacing: .04em; }
 .reglas ul { margin: 0; padding: 0; list-style: none; display: grid; gap: calc(var(--u) * .9 * var(--a, 1)); font-size: calc(var(--u) * 2.8 * var(--a, 1)); line-height: 1.28; }
 .reglas li b { font-weight: 900; }
@@ -220,7 +231,7 @@ button.dato.listo b { color: var(--rosa); }
 .sin3d { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8%; text-align: center; font-weight: 800; font-size: calc(var(--u) * 6); background: var(--noche); }
 .gira { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 8); background: rgba(16, 27, 71, .84); animation: fuera .5s 2.2s forwards; }
 @keyframes fuera { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .chip, .escudos, .dedo, .placa.late, .vidas .rompe, button.dato.listo { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .chip, .escudos, .dedo, .placa.late, .vidas .rompe, .vidas .cura, button.dato.listo { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -279,10 +290,11 @@ button.dato.listo b { color: var(--rosa); }
           <li><b>Golpe fuerte:</b> si ganas por 5 o más, quitas 1 más.</li>
           <li><b>Descartar:</b> vuelve a lanzar en tu mano los dados que elijas. 4 veces por partida.</li>
           <li>Después de cada choque llegan <b>2 dados</b>. Los usados vuelven al saco.</li>
+          <li id="reglaJugadas"></li>
           <li id="reglaHabilidad" hidden></li>
         </ul></div>
         <div><h3>Dados</h3><ul id="listaDados"></ul></div>
-        <div><h3>Jugadas</h3><ul id="listaJugadas"></ul></div>
+        <div><h3>Dados con poder</h3><ul id="listaPoder"></ul></div>
       </div>
       <button class="boton" id="cerrarReglas" type="button">Entendido</button>
     </div>

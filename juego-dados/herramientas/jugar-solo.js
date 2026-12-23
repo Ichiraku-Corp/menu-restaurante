@@ -5,6 +5,8 @@
 //   · que descartar gaste 1 descarte (y no haya más de 4), cambie solo los dados elegidos y deje la marca en su sitio;
 //   · que la marca «−1» de la rival reste 1 justo a ese dado; que el trébol relance justo los dados con 1 o 2;
 //   · que la suma, la jugada (par o trío; no hay escalera de 3) y la estrella den el total correcto;
+//   · los dados con poder: que el espejo valga lo mismo que el dado más alto del rival y el rayo 10; y que, si gana quien los
+//     lanzó, el fuego queme el escudo (y el golpe pegue), el dulce cure 1 y el ladrón se lleve un dado de la otra mano;
 //   · que el golpe sea 1, más 1 con calavera y más 1 si se gana por 5 o más; que el escudo lo pare;
 //   · que después de cada choque cada uno robe 2 dados (sin pasar de 5 en la mano), que no se pierda ni aparezca ningún dado
 //     cuando el saco se vacía y vuelven los usados, y que la partida solo termine cuando alguien se queda sin vida.
@@ -14,8 +16,10 @@
 const { chromium } = require('playwright');
 
 // --- la calculadora del robot: las mismas reglas, escritas aparte, para compararlas con lo que dice el juego ---
-const CARAS = { d6: [1, 2, 3, 4, 5, 6], calavera: [1, 2, 3, 'calavera'], moneda: ['estrella', 'nada'], trebol: [3, 4, 5, 6, 'trebol'], escudo: ['escudo', 'nada'] };
-const TOTAL_DADOS = { yo: 12, rival: 10 }, MAX_TIRO = 3, ROBA = 2, FUERTE = 5;
+const CARAS = { d6: [1, 2, 3, 4, 5, 6], calavera: [1, 2, 3, 'calavera'], moneda: ['estrella', 'nada'], trebol: [3, 4, 5, 6, 'trebol'], escudo: ['escudo', 'nada'],
+  espejo: ['espejo'], ladron: [1, 2, 3, 4, 5, 6], dulce: [1, 2, 3, 4, 5, 6], fuego: [1, 2, 3, 4, 5, 6], critico: [1, 2, 3, 4, 5, 6, 'rayo'], picante: [3, 4, 5, 6], doble: [2, 4, 6, 8] };
+const MAX_TIRO = 3, ROBA = 2, FUERTE = 5, RAYO = 10, PODER = { ladron: 'ladron', dulce: 'dulce', fuego: 'fuego' };
+const masAlto = caras => Math.max(0, ...caras.map(c => (c === 'rayo' ? RAYO : c)).filter(c => typeof c === 'number'));
 function calcular(caras) {
   const nums = caras.filter(c => typeof c === 'number').sort((a, b) => a - b), suma = nums.reduce((a, b) => a + b, 0);
   const veces = {}; for (const n of nums) veces[n] = (veces[n] || 0) + 1;
@@ -42,6 +46,10 @@ function calcular(caras) {
       descartes: j.J.yo.descartes, secreto: j.secretoRival(), loQueVeo: j.manoRival(), elegidosRival: [...s.elegidosRival],
       puedeDescartar: !document.getElementById('descartar').disabled, puedeLanzar: !document.getElementById('lanzar').disabled,
       saco: { yo: j.J.yo.saco.length, rival: j.J.rival.saco.length }, usados: j.usados(), vida: { yo: j.J.yo.vida, rival: j.J.rival.vida }, escudos: { yo: j.J.yo.escudos, rival: j.J.rival.escudos },
+      // cuántos dados tiene cada dueño en total, y dónde están (un dado robado sigue siendo de su dueño)
+      total: { yo: j.J.yo.todos.length, rival: j.J.rival.todos.length },
+      enManos: Object.fromEntries(['yo', 'rival'].map(lado => [lado, [...j.J.yo.mano, ...j.J.rival.mano].filter(d => d && (d.dueno || d.lado) === lado).length])),
+      prestados: j.prestados(), idsRivalALaVista: j.J.rival.mano.filter(d => d && !d.oculto).map(d => d.id),
       duro: s.duro, fin: document.getElementById('finTitulo').textContent + ' · ' + document.getElementById('finTexto').textContent };
   });
   const firmaDe = e => [e.fase, e.turno, e.historia.length].join('|');
@@ -50,17 +58,23 @@ function calcular(caras) {
   let jugadas = 0, firma = '', vistos = 0;
   let vida = { yo: 5, rival: 5 }, escudos = { yo: 0, rival: 0 }, antes = null;
   // lo que el robot recuerda: qué mostraba cada dado en la mano, de qué tipo es, cuál lleva la marca «−1», qué empujó la rival y cuántos descartes quedan
-  let vistas = new Map(), tipoDe = new Map(), marcas = {}, empujados = {}, descartes = 4, pendiente = null, choqueConDescarte = 0;
+  let vistas = new Map(), tipoDe = new Map(), marcas = {}, empujados = {}, descartes = 4, pendiente = null, choqueConDescarte = 0, estuvoEnMiMano = new Set();
   const resumen = { choques: 0, empates: 0, descartes: 0, dadosDescartados: 0, conMenos1: 0, relanzados: 0, bloqueos: 0, fuertes: 0, golpes: { 1: 0, 2: 0, 3: 0 }, jugadas: {}, dadosPorChoque: { yo: 0, rival: 0 },
+    espejos: 0, rayos: 0, quemados: 0, curas: 0, robos: { yo: 0, rival: 0 },
     vueltasDelSaco: 0, duraciones: [], choquesPorPartida: [], gano: 0, perdi: 0 };
 
   function mirar(e) {                            // al empezar a elegir: apunta lo que hay y revisa que todo esté en su sitio
     e.ids.forEach((id, i) => { if (id !== null) { vistas.set(id, e.caras[i]); tipoDe.set(id, e.mano[i]); } });
     e.secreto.forEach(d => { if (d) { vistas.set(d.id, d.cara); tipoDe.set(d.id, d.tipo); } });
-    if (e.loQueVeo.some(x => x !== null && x !== '?')) falla('se ve un dado de la rival que debía estar tapado', e.loQueVeo);
+    // De la mano de la rival solo se ven los dados que ya pasaron por mi mano (yo ya sé cuáles son): los que me robó y los
+    // suyos que yo le había robado y ella recuperó. Los demás van tapados.
+    e.ids.forEach(id => { if (id !== null) estuvoEnMiMano.add(id); });
+    const meRobo = e.prestados.filter(p => p.dueno === 'yo' && p.loTiene === 'rival').map(p => p.id);
+    if (e.idsRivalALaVista.some(id => !estuvoEnMiMano.has(id))) falla('en la mano de la rival se ve un dado que debía ir tapado', { aLaVista: e.idsRivalALaVista });
+    if (meRobo.some(id => !e.idsRivalALaVista.includes(id))) falla('va tapado un dado que la rival me robó', { aLaVista: e.idsRivalALaVista, meRobo });
     for (const [lado, mano] of [['yo', cuantos(e.mano)], ['rival', cuantos(e.secreto)]]) {
       if (mano > 5 || mano < 1) falla(`la mano de «${lado}» tiene ${mano} dados`, e);
-      if (mano + e.saco[lado] + e.usados[lado] !== TOTAL_DADOS[lado]) falla(`a «${lado}» le faltan o le sobran dados: ${mano} en la mano + ${e.saco[lado]} en el saco + ${e.usados[lado]} usados`, e);
+      if (e.enManos[lado] + e.saco[lado] + e.usados[lado] !== e.total[lado]) falla(`a «${lado}» le faltan o le sobran dados: ${e.enManos[lado]} en las manos + ${e.saco[lado]} en el saco + ${e.usados[lado]} usados, de ${e.total[lado]}`, e);
     }
     // la rival ya eligió: de 1 a 3 dados de su mano, y los deja empujados
     const suyos = e.secreto.filter(Boolean).map(d => d.id);
@@ -95,8 +109,14 @@ function calcular(caras) {
       if (debeMenos && typeof t.finales[i] === 'number') resumen.conMenos1++;
     });
     if (new Set(t.ids).size !== t.ids.length) falla('lanzó el mismo dado dos veces', t);
-    const valen = t.finales.map((c, i) => (typeof c === 'number' ? Math.max(0, c - t.menos[i]) : c));
+    // el espejo vale lo mismo que el dado más alto del otro (si no lanzó números, nada); el rayo vale 10; la marca solo resta a los números
+    const copia = masAlto(x[lado === 'yo' ? 'rival' : 'yo'].finales);
+    if (t.copia !== copia) falla(`el espejo debía copiar ${copia} y el juego dice ${t.copia}`, t);
+    const valen = t.finales.map((c, i) => (typeof c === 'number' ? Math.max(0, c - t.menos[i]) : c === 'rayo' ? RAYO : c === 'espejo' ? (copia > 0 ? copia : 'nada') : c));
     if (JSON.stringify(valen) !== JSON.stringify(t.valores)) falla('lo que vale cada dado no cuadra', { juego: t.valores, robot: valen });
+    resumen.espejos += t.finales.filter(c => c === 'espejo').length; resumen.rayos += t.finales.filter(c => c === 'rayo').length;
+    const deben2 = [...new Set(t.tipos.map(tp => PODER[tp]).filter(Boolean))];
+    if (JSON.stringify([...t.poderes].sort()) !== JSON.stringify(deben2.sort())) falla('los poderes de los dados lanzados no cuadran', { juego: t.poderes, robot: deben2 });
     const deben = t.primeras.includes('trebol') ? t.primeras.map((c, i) => (c === 1 || c === 2 ? i : -1)).filter(i => i >= 0) : [];
     if (JSON.stringify(deben) !== JSON.stringify(t.relanzados)) falla('el trébol no relanzó los dados correctos', t);
     t.primeras.forEach((c, i) => { if (!deben.includes(i) && c !== t.finales[i]) falla('cambió un dado que no debía relanzarse', t); });
@@ -130,21 +150,40 @@ function calcular(caras) {
     escudos.yo += cY.escudos; escudos.rival += cR.escudos;
     const debeGanar = cY.total > cR.total ? 'yo' : cR.total > cY.total ? 'rival' : null, dif = Math.abs(cY.total - cR.total);
     if (x.gana !== debeGanar) falla('ganó quien no debía', x);
-    if (!debeGanar) { resumen.empates++; if (x.golpe || x.fuerte || x.bloqueado) falla('hubo golpe en un empate', x); }
+    let robado = null;                           // el dado que cambió de mano en este choque, si lo hubo
+    if (!debeGanar) { resumen.empates++; if (x.golpe || x.fuerte || x.bloqueado || x.quemado || x.cura || x.robado) falla('hubo golpe o poderes en un empate', x); }
     else {
       const pierde = debeGanar === 'yo' ? 'rival' : 'yo', golpe = 1 + ((debeGanar === 'yo' ? cY : cR).calavera ? 1 : 0) + (dif >= FUERTE ? 1 : 0);
+      const pod = x[debeGanar].poderes;
       if (x.golpe !== golpe) falla(`el golpe debía ser de ${golpe}`, x);
       if (x.fuerte !== (dif >= FUERTE)) falla('el golpe fuerte no cuadra', x);
       if (dif >= FUERTE) resumen.fuertes++;
-      if (escudos[pierde] > 0) { escudos[pierde]--; resumen.bloqueos++; if (!x.bloqueado) falla('el escudo no paró el golpe', x); }
-      else { vida[pierde] = Math.max(0, vida[pierde] - golpe); resumen.golpes[golpe]++; if (x.bloqueado) falla('paró un golpe sin tener escudo', x); }
+      // el fuego quema el escudo y el golpe pega igual; sin fuego, el escudo lo para entero
+      const quema = escudos[pierde] > 0 && pod.includes('fuego');
+      if (x.quemado !== quema) falla(`el fuego ${quema ? 'debía quemar el escudo' : 'no debía quemar nada'}`, x);
+      if (quema) { escudos[pierde]--; resumen.quemados++; }
+      if (escudos[pierde] > 0 && !quema) { escudos[pierde]--; resumen.bloqueos++; if (!x.bloqueado) falla('el escudo no paró el golpe', x); }
+      else { vida[pierde] = Math.max(0, vida[pierde] - golpe); resumen.golpes[golpe]++; if (x.bloqueado) falla('paró un golpe sin tener escudo (o con el escudo quemado)', x); }
+      // si la partida sigue: el dulce cura 1 (sin pasar de 5) y el ladrón se lleva un dado de la otra mano
+      const cura = vida[pierde] > 0 && pod.includes('dulce') && vida[debeGanar] < 5;
+      if (!!x.cura !== cura) falla(`el dulce ${cura ? 'debía curar 1' : 'no debía curar'}`, x);
+      if (cura) { vida[debeGanar]++; resumen.curas++; }
+      const manoQuePierde = (pierde === 'yo' ? antes.ids : antes.secreto.map(d => d && d.id)).filter(id => id !== null && id !== undefined && !x[pierde].ids.includes(id));
+      const roba = vida[pierde] > 0 && pod.includes('ladron') && manoQuePierde.length > 0;
+      if (!!x.robado !== roba) falla(`el ladrón ${roba ? 'debía robar un dado' : 'no debía robar'}`, x);
+      if (roba && x.robado) {
+        if (!manoQuePierde.includes(x.robado.id) || x.robado.de !== pierde) falla('el ladrón se llevó un dado que no estaba en la otra mano', x);
+        if (vistas.get(x.robado.id) !== x.robado.cara) falla('el dado robado cambió de cara al cambiar de mano', x);
+        robado = { gana: debeGanar, pierde }; resumen.robos[debeGanar]++;
+      }
     }
     if (x.vida.yo !== vida.yo || x.vida.rival !== vida.rival) falla('la vida no cuadra', { juego: x.vida, robot: vida });
     if (x.escudos.yo !== escudos.yo || x.escudos.rival !== escudos.rival) falla('los escudos no cuadran', { juego: x.escudos, robot: escudos });
     // después del choque cada uno roba 2 dados, sin pasar de 5 en la mano (salvo que la partida haya terminado)
     if (vida.yo > 0 && vida.rival > 0) {
       for (const [lado, mano, saco] of [['yo', cuantos(antes.mano), antes.saco.yo], ['rival', cuantos(antes.secreto), antes.saco.rival]]) {
-        const debe = Math.min(ROBA, 5 - (mano - x[lado].tipos.length));
+        const trasElChoque = mano - x[lado].tipos.length + (robado ? (robado.gana === lado ? 1 : -1) : 0);       // el dado robado cambia de mano antes de robar del saco
+        const debe = Math.min(ROBA, 5 - trasElChoque);
         if (!x.roban || x.roban[lado] !== debe) falla(`«${lado}» debía robar ${debe} dados`, { roban: x.roban, mano, lanzo: x[lado].tipos.length });
         if (debe > saco) resumen.vueltasDelSaco++;
       }
@@ -201,7 +240,7 @@ function calcular(caras) {
       jugadas++;
       console.log(`partida ${jugadas}: ${f.fin}`);
       if (jugadas >= +partidas) break;
-      vida = { yo: 5, rival: 5 }; escudos = { yo: 0, rival: 0 }; vistas = new Map(); tipoDe = new Map(); marcas = {}; empujados = {}; descartes = 4; pendiente = null; choqueConDescarte = 0; vistos = 0;
+      vida = { yo: 5, rival: 5 }; escudos = { yo: 0, rival: 0 }; vistas = new Map(); tipoDe = new Map(); marcas = {}; empujados = {}; descartes = 4; pendiente = null; choqueConDescarte = 0; vistos = 0; estuvoEnMiMano = new Set();
       await page.click('#otraVez');
       firma = '';
       await page.waitForFunction(() => window.__juego.st.fase === 'elige' && window.__juego.st.turno === 1 && !window.__juego.historia.length, null, { timeout: 60000 });
