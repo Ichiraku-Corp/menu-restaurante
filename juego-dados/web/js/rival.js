@@ -3,8 +3,13 @@
 // Hoy muestra los dibujos originales de Imo (su sticker animado con la bandeja y su dibujo con la consola).
 // Mañana, en este mismo lugar, puede ir un modelo Live2D sin tocar la mesa ni los dados.
 
-// El saco de Imo: su baraja (los mismos 9 dados que el jugador) y los 7 dados con poder (ningún dado de símbolo).
-const SACO_IMO = ['par1', 'picante', 'impar1', 'doble', 'impar2', 'reyes', 'espejo', 'par2', 'critico', 'impar3', 'ladron', 'par3', 'fuego', 'impar4', 'dulce', 'par4'];
+import { BARAJA, DADOS } from './reglas.js';
+
+// El saco de Imo: su baraja (los mismos 9 dados que el jugador, con el reparto que esté puesto) y los 7 dados con poder
+// (ningún dado de símbolo). En la primera partida sale en este orden: carta par, picante, carta impar, doble, carta impar,
+// reyes, espejo, carta par, crítico… (los 5 primeros son su primera mano).
+const deCartas = mitad => BARAJA.filter(id => DADOS[id].mitad === mitad), [P, I] = [deCartas('par'), deCartas('impar')];
+const SACO_IMO = [P[0], 'picante', I[0], 'doble', I[1], 'reyes', 'espejo', P[1], 'critico', I[2], 'ladron', P[2], 'fuego', I[3], 'dulce', P[3]];
 
 export const IMO = {
   nombre: 'Imo', kana: 'イモ', nivel: 'Nivel 3', color: '#F5BE14',

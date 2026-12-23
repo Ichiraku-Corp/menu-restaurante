@@ -8,7 +8,7 @@
 //     el saco con 3 dados especiales elegidos;
 //   · y dice cada cuánto sale cada jugada al lanzar 3 dados de cartas al azar.
 // uso: node comprobar-reglas.mjs
-import { contar, cartas, valores, paloDe, aRelanzar, masAlto, poderes, golpe, emblema, DADOS, BARAJA, PALOS, REYES, REY, JUGADAS, PREMIOS, VE_CINTA, SACO_BASE, DADOS_CON_PODER, OFRECE, ELIGE, DESCARTES, MAX_TIRO, ROBA, RAYO, SE_RELANZA } from '../web/js/reglas.js';
+import { contar, cartas, valores, paloDe, aRelanzar, masAlto, poderes, golpe, emblema, DADOS, BARAJA, REPARTO, PALOS, REYES, REY, JUGADAS, PREMIOS, VE_CINTA, SACO_BASE, DADOS_CON_PODER, OFRECE, ELIGE, DESCARTES, MAX_TIRO, ROBA, RAYO, SE_RELANZA } from '../web/js/reglas.js';
 import { premio, ofrecer } from '../web/js/servidor-de-prueba.js';
 
 let revisadas = 0, fallos = 0;
@@ -17,10 +17,18 @@ const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ------------------------------------------------------------------ la baraja, escrita aparte carta por carta
 // (número y palo: p picas, c corazones, d diamantes, t tréboles)
-const BARAJA_APARTE = {
-  impar1: '1p 3c 5d 7t 9p 11c', impar2: '1c 3d 5t 7p 9c 11d', impar3: '1d 3t 5p 7c 9d 11t', impar4: '1t 3p 5c 7d 9t 11p',
-  par1: '2p 4c 6d 8t 10p 12c', par2: '2c 4d 6t 8p 10c 12d', par3: '2d 4t 6p 8c 10d 12t', par4: '2t 4p 6c 8d 10t 12p',
+// Hay dos repartos para probar: «A», palos mezclados; «B», un dado por palo. Se revisa el que esté puesto (BARAJA=B para el B).
+const BARAJAS_APARTE = {
+  A: {
+    impar1: '1p 3c 5d 7t 9p 11c', impar2: '1c 3d 5t 7p 9c 11d', impar3: '1d 3t 5p 7c 9d 11t', impar4: '1t 3p 5c 7d 9t 11p',
+    par1: '2p 4c 6d 8t 10p 12c', par2: '2c 4d 6t 8p 10c 12d', par3: '2d 4t 6p 8c 10d 12t', par4: '2t 4p 6c 8d 10t 12p',
+  },
+  B: {
+    picasImpar: '1p 3p 5p 7p 9p 11p', picasPar: '2p 4p 6p 8p 10p 12p', corazonesImpar: '1c 3c 5c 7c 9c 11c', corazonesPar: '2c 4c 6c 8c 10c 12c',
+    diamantesImpar: '1d 3d 5d 7d 9d 11d', diamantesPar: '2d 4d 6d 8d 10d 12d', trebolesImpar: '1t 3t 5t 7t 9t 11t', trebolesPar: '2t 4t 6t 8t 10t 12t',
+  },
 };
+const BARAJA_APARTE = BARAJAS_APARTE[REPARTO];
 const LETRA = { p: 'picas', c: 'corazones', d: 'diamantes', t: 'treboles' }, NOMBRES_DE_PALOS = Object.values(LETRA);
 revisadas++;
 if (!igual(Object.keys(PALOS), NOMBRES_DE_PALOS)) mal('LOS PALOS NO SON PICAS, CORAZONES, DIAMANTES Y TRÉBOLES', Object.keys(PALOS));
@@ -46,7 +54,7 @@ revisadas++;
 const todasLasCaras = BARAJA.reduce((t, id) => t + DADOS[id].caras.length, 0);
 if (vistas.size !== 52 || todasLasCaras !== 54) mal(`LA BARAJA NO TIENE 52 CARTAS DISTINTAS Y 2 COMODINES: ${vistas.size} cartas en ${todasLasCaras} caras`);
 revisadas++;
-if (paloDe('picante', 8) !== null || paloDe('espejo', 'espejo') !== null || paloDe('reyes', 'comodin') !== null || paloDe('impar1', 2) !== null) mal('UN DADO SIN PALO DICE QUE TIENE PALO');
+if (paloDe('picante', 8) !== null || paloDe('espejo', 'espejo') !== null || paloDe('reyes', 'comodin') !== null || paloDe(BARAJA[0], 2) !== null) mal('UN DADO SIN PALO DICE QUE TIENE PALO');
 
 // ------------------------------------------------------------------ las jugadas, con otra calculadora
 const BONO = { 'Escalera de color': 20, 'Trío': 10, 'Escalera': 8, 'Color': 6, 'Par': 2, 'Nada': 0 };
@@ -132,7 +140,12 @@ const CASOS = [
   [['picante', 'par1', 'ladron'], [6, 8, 10], [0, 1, 0], 0, [6, 7, 10], [null, T, null], 23, null],
   [['picante', 'impar1', 'ladron'], [6, 7, 8], [], 0, [6, 7, 8], [null, T, null], 29, 'Escalera'],   // una escalera con especiales: cuenta (el color, no)
 ];
-for (const [tipos, caras, menos, copia, valen, palos, total, jugada] of CASOS) {
+// Los casos están escritos con los dados del reparto A. En otro reparto, cada dado de cartas se cambia por el dado que
+// lleve esa misma carta (el palo que debe salir es el mismo: el de la carta).
+const INICIAL = { picas: 'p', corazones: 'c', diamantes: 'd', treboles: 't' };
+const dadoCon = (n, palo) => Object.keys(BARAJA_APARTE).find(id => BARAJA_APARTE[id].split(' ').includes(n + INICIAL[palo]));
+for (const [tiposA, caras, menos, copia, valen, palos, total, jugada] of CASOS) {
+  const tipos = tiposA.map((t, i) => (BARAJAS_APARTE.A[t] && typeof caras[i] === 'number' ? dadoCon(caras[i], LETRA[BARAJAS_APARTE.A[t].split(' ').find(c => parseInt(c, 10) === caras[i]).slice(-1)]) : t));
   const k = cartas(tipos, caras, menos, copia), c = contar(k.valores, k.palos); revisadas++;
   if (!igual(k.valores, valen) || !igual(k.palos, palos) || c.total !== total || (c.jugada ? c.jugada.nombre : null) !== jugada) mal('LO QUE VALE UN TIRO NO CUADRA', tipos, caras, menos, copia, k, c.total, c.jugada && c.jugada.nombre);
   revisadas++;
@@ -149,7 +162,7 @@ if (DESCARTES !== 4) mal('LOS DESCARTES POR PARTIDA NO SON 4');
 for (const [caras, debe] of [[[2, 'rayo', 'nada'], 20], [['espejo', 'nada', 'calavera'], 0], [[3, 8, 5], 8], [[], 0], [['reyDiamantes', 12], 13], [['comodin'], 13], [['comodin', 5], 5], [['comodin', 'estrella'], 13]]) {
   revisadas++; if (masAlto(caras) !== debe) mal('EL MÁS ALTO NO CUADRA', caras, masAlto(caras));
 }
-for (const [tipos, debe] of [[['impar1', 'fuego', 'fuego', 'ladron', 'espejo'], ['fuego', 'ladron']], [['dulce'], ['dulce']], [['par2', 'critico', 'doble', 'picante', 'espejo', 'reyes'], []]]) {
+for (const [tipos, debe] of [[[BARAJA[0], 'fuego', 'fuego', 'ladron', 'espejo'], ['fuego', 'ladron']], [['dulce'], ['dulce']], [[BARAJA[5], 'critico', 'doble', 'picante', 'espejo', 'reyes'], []]]) {
   revisadas++; if (!igual(poderes(tipos), debe)) mal('LOS PODERES NO CUADRAN', tipos, poderes(tipos));
 }
 // las caras de los once dados especiales (sus números valen el doble que antes de la baraja)
@@ -183,10 +196,11 @@ if (VE_CINTA !== 3 || !igual(Object.entries(PREMIOS).map(([id, p]) => [id, p.pes
 revisadas++;
 if (SACO_BASE.length !== 9 || DADOS_CON_PODER.length !== 11 || OFRECE !== 5 || ELIGE !== 3 || SACO_BASE.some(t => !DADOS[t] || DADOS_CON_PODER.includes(t)) || !igual(orden(DADOS_CON_PODER), orden(Object.keys(debenTener)))) mal('EL SACO NO ES DE 9 DADOS DE LA BARAJA Y 3 ELEGIDOS ENTRE 5 DE LOS 11 ESPECIALES');
 for (let i = 0; i < 2000; i++) { const o = ofrecer(); revisadas++; if (o.length !== 5 || new Set(o).size !== 5 || o.some(t => !DADOS_CON_PODER.includes(t))) { mal('LA OFERTA NO SON 5 DADOS ESPECIALES DISTINTOS', o); break; } }
-// la marca por la que se reconoce cada dado tapado: los 8 de cartas llevan la misma, el de reyes la suya y cada especial la suya
+// la marca por la que se reconoce cada dado tapado: cada especial la suya y el de reyes la suya; los 8 de cartas llevan
+// todos la misma (un naipe) en el reparto A, y la de su palo (cuatro marcas, dos dados cada una) en el B
 revisadas++;
-const marcas = new Set(DADOS_CON_PODER.map(emblema));
-if (marcas.size !== 11 || marcas.has(null) || marcas.has(undefined) || new Set(BARAJA.slice(0, 8).map(emblema)).size !== 1 || marcas.has(emblema('impar1')) || marcas.has(emblema('reyes')) || emblema('reyes') === emblema('impar1') || !emblema('reyes')) mal('LAS MARCAS DE LOS DADOS TAPADOS NO CUADRAN');
+const marcas = new Set(DADOS_CON_PODER.map(emblema)), deCartas = BARAJA.slice(0, 8).map(emblema);
+if (marcas.size !== 11 || marcas.has(null) || marcas.has(undefined) || new Set(deCartas).size !== (REPARTO === 'A' ? 1 : 4) || deCartas.some(m => !m || marcas.has(m) || m === emblema('reyes')) || marcas.has(emblema('reyes')) || !emblema('reyes')) mal('LAS MARCAS DE LOS DADOS TAPADOS NO CUADRAN');
 if (MAX_TIRO !== 3 || ROBA !== 2) mal('NO SON LAS REGLAS DE «CHOQUE A LA VEZ»: 3 dados por choque y robar 2');
 
 // ------------------------------------------------------------------ cada cuánto sale cada jugada
@@ -200,7 +214,7 @@ for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) for (let c = b + 1; 
     cada[nombre] = (cada[nombre] || 0) + 1; tiros++;
   }
 }
-console.log(`Cuentas revisadas: ${revisadas} · no cuadran: ${fallos}`);
+console.log(`Baraja ${REPARTO}. Cuentas revisadas: ${revisadas} · no cuadran: ${fallos}`);
 console.log(`Con ${MAX_TIRO} dados de cartas lanzados al azar, de cada 100 tiros sale:`);
 for (const nombre of [...JUGADAS.filter(j => j.dados <= MAX_TIRO).map(j => j.nombre), 'Nada']) console.log(`  ${nombre.padEnd(18)} ${(100 * (cada[nombre] || 0) / tiros).toFixed(2).padStart(6)}`);
 process.exit(fallos ? 1 : 0);

@@ -275,6 +275,8 @@ button.dato.listo b { color: var(--rosa); }
 .reglas .boton.claro { min-height: calc(var(--u) * 9.4); padding: 0 calc(var(--u) * 3.4); }
 /* antes de la partida: elegir 3 dados con poder entre los 5 que se ofrecen */
 .fin.elegir .caja { gap: calc(var(--u) * 2); padding: calc(var(--u) * 3) calc(var(--u) * 4); max-width: 96%; max-height: 96%; box-sizing: border-box; }
+.fin.elegir .caja { position: relative; }
+.elegir .opcion { position: absolute; left: calc(var(--u) * 3); top: calc(var(--u) * 2.6); padding: calc(var(--u) * .6) calc(var(--u) * 2); border-radius: calc(var(--u) * 3); font-size: calc(var(--u) * 2.6); font-weight: 800; color: var(--tinta); background: var(--oro); border: calc(var(--u) * .4) solid var(--tinta); }
 .elegir h2 { font-size: calc(var(--u) * 6.4); }
 .elegir p { font-size: calc(var(--u) * 3.2); max-width: calc(var(--u) * 150); }
 .elegir p b { font-weight: 900; }
@@ -343,6 +345,7 @@ button.dato.listo b { color: var(--rosa); }
   </div>
   <div class="fin elegir" id="elegir" hidden>
     <div class="caja">
+      <span class="opcion" id="queBaraja"></span>
       <h2>Elige 3 dados especiales</h2>
       <p id="elegirTexto"></p>
       <div class="oferta" id="oferta"></div>
@@ -364,7 +367,7 @@ button.dato.listo b { color: var(--rosa); }
             <li><b>Tus dados:</b> los 9 de tu baraja y 3 especiales que eliges antes de jugar.</li>
             <li id="reglaHabilidad" hidden></li>
           </ul></div>
-          <div><h3>La baraja</h3><ul id="listaDados"></ul><h3 class="otro">Jugadas</h3><ul id="listaJugadas"></ul></div>
+          <div><h3 id="tituloBaraja">La baraja</h3><ul id="listaDados"></ul><h3 class="otro">Jugadas</h3><ul id="listaJugadas"></ul></div>
         </div>
       </div>
       <div class="pagina" id="reglas2" hidden>
@@ -381,6 +384,8 @@ button.dato.listo b { color: var(--rosa); }
   <div class="gira" id="gira" hidden>Gira tu teléfono ↻</div>
   <div class="sin3d" id="sin3d" hidden>Este teléfono necesita actualizar su navegador para abrir la mesa 3D.</div>
 </div>
+<!-- El reparto de la baraja de esta página («A» palos mezclados o «B» un dado por palo) lo dice js/baraja.js.
+     Edgar va a jugar las dos para elegir. En la computadora también vale ?baraja=b -->
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

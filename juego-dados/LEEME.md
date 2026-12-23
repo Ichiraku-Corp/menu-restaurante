@@ -59,9 +59,14 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **La mano se queda en 5 dados por ahora.** Edgar propuso que la mano permitiera hasta 7 y enseguida lo retiró:
   «primero entrégame para jugar y luego decido si se amplía o no la mano».
 - **El diseño de los jefes** (23/12, por la noche): Edgar pidió la plantilla para mandar a hacer el diseño de los jefes
-  (las rivales: Miso, Dango e Imo) y dio la referencia de movimiento: **como en «Drunken Goddess Reflux»**. De esa
-  referencia se toma solo la manera de moverse (una rival viva al otro lado de la mesa, que actúa todo el tiempo);
-  ni su personaje, ni su diseño, ni su tono. El paquete está en `guia-personaje/`.
+  y dio la referencia de movimiento: **como en «Drunken Goddess Reflux»**. De esa referencia se toma solo la manera de
+  moverse (una rival viva al otro lado de la mesa, que actúa todo el tiempo); ni su personaje, ni su diseño, ni su tono.
+  El paquete está en `guia-personaje/`.
+- **Novena encuesta del 23/12:**
+  - Las pantallas de los dados de póker: **«la pruebo y te digo»**. No están aprobadas todavía.
+  - El reparto de la baraja: **«probaremos primero opción A y luego la opción B; me lo envías en 2 opciones distintas a
+    ver cuál es más divertida»**. Hay dos versiones para jugar: A (palos mezclados) y B (un dado por palo).
+  - Los jefes: **«los cuatro, con Shibu»** (Miso, Dango, Imo y Shibu, la mascota). La mesa de Shibu está por definir.
 
 ## Las reglas que se están probando: «Choque a la vez» con la cinta de premios y los dados de póker (23/12/2026)
 
@@ -69,8 +74,17 @@ Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda 
 
 - **Los dados son cartas** (idea de Edgar). Cada cara de un dado de la baraja lleva **un número y un palo**. La baraja
   son **9 dados**: entre todos tienen las **52 cartas y 2 comodines** (54 caras).
-  - **4 dados de cartas impares** (1, 3, 5, 7, 9 y 11) y **4 de cartas pares** (2, 4, 6, 8, 10 y 12). Cada dado mezcla
-    los cuatro palos y cada carta está en un solo dado. Al lanzarlo sale una de sus seis cartas.
+  - **4 dados de cartas impares** (1, 3, 5, 7, 9 y 11) y **4 de cartas pares** (2, 4, 6, 8, 10 y 12). Cada carta está
+    en un solo dado. Al lanzarlo sale una de sus seis cartas.
+  - **Hay dos repartos en prueba**, para que Edgar juegue los dos y elija (`REPARTO`, en `reglas.js`):
+    **A, palos mezclados** (cada dado trae cartas de los cuatro palos) y **B, un dado por palo** (dos dados de picas,
+    dos de corazones, dos de diamantes y dos de tréboles). Todo lo demás es igual. Lo que cambia: con 3 dados de cartas
+    al azar, en el A sale color 5,6 de cada 100 veces; en el B, nunca: el color solo sale con el dado de reyes (un rey
+    de ese palo o el comodín). En el B se sabe de qué palo es cada dado, también los que empuja Imo (su tapa lleva el
+    palo). La dificultad medida es la misma en los dos (en automático 25 y 24 de cada 100; con consejos 42 y 41).
+    Cada reparto tiene su página de vista previa (privadas, de Edgar): «Mesa de dados 3D · Opción A (palos mezclados)»
+    y «Mesa de dados 3D · Opción B (un dado por palo)». La B lleva los mismos archivos de `web/`, con `js/baraja.js`
+    en 'B'.
   - El **dado de reyes**: los cuatro reyes (valen 13, cada uno con su palo) y dos **comodines**. El comodín copia tu
     dado más alto de ese choque, con su número y su palo; si va solo, vale 13.
   - Los palos van en cuatro colores, para verlos de un vistazo: picas (azul noche), corazones (rosa), diamantes (azul)
@@ -160,10 +174,10 @@ llegan a 13). Los cuatro primeros son los de símbolo; los otros siete, los dado
 
 Decisiones mías al armar los dados de póker, que Edgar puede cambiar:
 
-- **El reparto de la baraja:** cuatro dados de impares, cuatro de pares y el de reyes, y cada dado mezcla los cuatro
-  palos. Probé antes «un dado por palo» (dos dados de picas, dos de corazones…): se veía más ordenado, pero el color
-  casi no salía (solo con el dado de reyes) y dejaba de ser una decisión. Con los palos mezclados, tres dados del mismo
-  palo aparecen seguido y descartar sirve para buscarlos.
+- **El reparto de la baraja:** cuatro dados de impares, cuatro de pares y el de reyes. Mi recomendación es el A (cada
+  dado mezcla los cuatro palos): tres dados del mismo palo aparecen seguido y descartar sirve para buscarlos. En el B
+  (un dado por palo) se ve más ordenado, pero el color casi no sale. **Edgar va a jugar los dos antes de decidir.**
+  Mientras tanto, la pantalla de elegir dados y la hoja de reglas dicen qué opción es («Baraja A · palos mezclados»).
 - **Los puntos de las jugadas** (par +2, color +6, escalera +8, trío +10, escalera de color +20), ordenados de la más
   común a la más rara con 3 cartas.
 - **Los reyes valen 13 y van juntos en un dado con los dos comodines**; el comodín copia mi dado más alto.
@@ -209,12 +223,15 @@ azar y perdió las 42: contra esta Imo, sin pensar no se gana. Vio 72 pares, 16 
 escalera de color, 25 comodines y 51 reyes. A velocidad normal, «pensando» 3 segundos por jugada, dos partidas duraron
 1 min 3 s y 1 min 35 s. Lo que el robot casi no llegó a ver, porque casi nunca gana un choque con esos dados: el
 fuego quemando un escudo (0 veces), el dulce curando (1) y el trébol relanzando (1); esas reglas no cambiaron con la
-baraja, salvo que el trébol ahora relanza los dados con 4 o menos (revisado en `comprobar-reglas.mjs`). Revisa, con su propia calculadora y su propia
+baraja, salvo que el trébol ahora relanza los dados con 4 o menos (revisado en `comprobar-reglas.mjs`). Después, con
+los dos repartos de la baraja en el código, jugó 8 partidas más con el A (35 choques) y 22 con el B (112 choques, 3 de
+ellas en la página armada para la vista previa del B), también sin fallos. Revisa, con su propia calculadora y su propia
 copia de la baraja escrita carta por carta: la oferta de 5 dados especiales, que el saco sean los 9 de la baraja y los
 3 elegidos, el palo de cada dado lanzado, los reyes, el comodín, la jugada y el total, el premio de la cinta, el golpe,
 el robo, el escudo y los descartes de Imo, y que de sus dados empujados se vea el tipo correcto. Las reglas:
-322.648 cuentas cuadran (`comprobar-reglas.mjs`: la baraja completa, todas las combinaciones de 1, 2 y 3 cartas, los
-dados sin palo, los reyes, el comodín, el espejo, el trébol y la marca «−1»). Los tiros: 8.340 tiros de todos los
+322.648 cuentas cuadran en cada reparto (`comprobar-reglas.mjs`, y con `BARAJA=B` delante para el B: la baraja completa,
+todas las combinaciones de 1, 2 y 3 cartas, los dados sin palo, los reyes, el comodín, el espejo, el trébol y la marca
+«−1»). Los tiros: 8.340 tiros de todos los
 dados, incluidos los 9 de la baraja, cayeron en lo decidido, sin ningún cuadro hundido en la mesa
 (`comprobar-tiros.js`). En un teléfono en vertical (girado) y en una pantalla menos ancha (667 × 375) la mano, la cinta
 y el botón se ven completos. **No medido:** los cuadros por segundo en un teléfono de verdad, y la dificultad con una
@@ -328,6 +345,12 @@ jugador…). El juego ya las coloca (`web/js/rival.js`). La plantilla, las medid
 node herramientas/servidor.js web 8082          # y abrir http://localhost:8082
 ```
 
+Los dos repartos de la baraja: la página abre con el que diga `web/js/baraja.js` (aquí, el A; la página de vista previa
+de la opción B lleva ese archivo con una 'B'); `?baraja=b` abre el B. En las herramientas sin pantalla, `BARAJA=B` delante:
+`BARAJA=B node herramientas/comprobar-reglas.mjs`. El robot le pregunta al juego qué reparto está puesto. Los dados de
+cartas se llaman distinto en cada uno: `impar1`…`impar4` y `par1`…`par4` en el A; `picasImpar`, `picasPar`,
+`corazonesImpar`… en el B.
+
 Direcciones útiles: el juego abre en la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`, `#arcade` o
 `#prueba` al final eligen otra; `?calidad=0`, `1` o `2` fija
 la calidad (2 es el modo liviano). Para sacar capturas de una jugada concreta están `?mano=`, `?rival=`,
@@ -385,8 +408,9 @@ a la versión web; su peso apenas cambia.
 ## Anotado para después
 
 - Iniciar sesión con Google para el cliente que ya pidió, y un QR aparte para jugar sin haber pedido.
-- **Que Edgar pruebe los dados de póker** y decida: si la mano se amplía (propuso hasta 7 dados), si el reparto de la
-  baraja y los puntos de las jugadas le gustan, y la dificultad.
+- **Que Edgar pruebe los dados de póker** y decida: cuál de los dos repartos de la baraja es más divertido (A o B; al
+  elegir, quitar el otro de `reglas.js`, la etiqueta de la pantalla de elegir y la segunda página de vista previa), si
+  la mano se amplía (propuso hasta 7 dados), si los puntos de las jugadas le gustan, y la dificultad.
 - Que el laboratorio sepa descartar para buscar un color o una escalera, y volver a medir qué dados conviene elegir.
 - «Dónde se te fue» (al terminar, los choques que más costaron): Edgar no la eligió por ahora. «La olla»: para otra rival.
 - Rehacer entero el informe (`informe/`) con capturas de las reglas nuevas: hoy trae un apartado con los dados de póker y otro con la cinta; las demás capturas son de antes (y los grupos viejos de `capturas-informe.js` todavía piden el dado normal).
@@ -396,4 +420,4 @@ a la versión web; su peso apenas cambia.
 - Pasar las reglas nuevas a la versión de Godot, si se decide seguir con Godot.
 - Que el servidor del local decida los tiros y guarde las partidas.
 - La animación de los jefes: Edgar quiere que sus movimientos parezcan técnica de anime, con la referencia de «Drunken Goddess Reflux» solo para la manera de moverse (23/12/2026). El encargo para el diseñador ya está (`guia-personaje/encargo-jefes.pdf`); falta que llegue el arte y ponerlo en el juego. Con nombres y efectos propios, sin copiar personajes ni poses de nadie.
-- Las mesas de Miso y Dango ya existen; faltan sus sacos, su habilidad y sus frases (hoy la única rival armada es Imo). Shibu no está en el encargo: Edgar dirá si también es jefe.
+- Las mesas de Miso y Dango ya existen; faltan sus sacos, su habilidad y sus frases (hoy la única rival armada es Imo). Shibu también es jefe (novena encuesta) y está en el encargo: falta que Edgar diga en qué mesa juega.

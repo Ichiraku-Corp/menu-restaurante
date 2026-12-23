@@ -31,12 +31,13 @@ li { margin: 0 0 1.1mm; }
 .caja.oro { background: #FFF4C7; }
 .caja.rosa { background: #FDE7F1; }
 .caja.celeste { background: #E3F4FC; }
-.jefes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+.jefes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; }
+.jefe .sinmesa { display: grid; place-items: center; aspect-ratio: 16 / 9; border-top: .5mm solid #1B2D6B; border-bottom: .5mm solid #1B2D6B; background: repeating-linear-gradient(45deg, #f1ead9, #f1ead9 2mm, #faf6f0 2mm, #faf6f0 4mm); font-size: 8.4pt; font-weight: 800; color: #6b76a3; text-align: center; }
 .jefe { background: #fff; border: .5mm solid #1B2D6B; border-radius: 3.4mm; overflow: hidden; }
-.jefe .arte { height: 78mm; display: grid; place-items: end center; padding-top: 2mm; }
-.jefe .arte img { height: 75mm; display: block; }
+.jefe .arte { height: 64mm; display: grid; place-items: end center; padding-top: 2mm; }
+.jefe .arte img { height: 61mm; display: block; }
 .jefe .mesa { display: block; width: 100%; border-top: .5mm solid #1B2D6B; border-bottom: .5mm solid #1B2D6B; }
-.jefe .datos { padding: 2.2mm 3mm 2.6mm; font-size: 9pt; line-height: 1.34; }
+.jefe .datos { padding: 2mm 2.4mm 2.4mm; font-size: 8.4pt; line-height: 1.32; }
 .jefe .datos b { font-size: 12.4pt; display: block; line-height: 1.1; }
 .jefe .color { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 50%; border: .3mm solid #1B2D6B; vertical-align: -0.4mm; margin-right: 1mm; }
 .plantilla { display: grid; grid-template-columns: 96mm 1fr; gap: 5mm; align-items: start; }
@@ -70,8 +71,8 @@ td:first-child { font-weight: 900; white-space: nowrap; }
   <div class="plantilla">
     <figure style="margin:0"><img src="asi-se-ve-el-juego.jpg" alt=""><figcaption class="nota" style="margin-top:1.2mm">Así se ve hoy el juego, con un dibujo de prueba de Imo.</figcaption></figure>
     <div>
-      <p>En el juego de dados de Ichiraku, el cliente juega en su teléfono, acostado, <b>cara a cara contra un jefe</b>: una de nuestras maids, al otro lado de la mesa.</p>
-      <p>Se la ve de la cintura para arriba y <b>no para de moverse, hacer caras y hablar</b>.</p>
+      <p>En el juego de dados de Ichiraku, el cliente juega en su teléfono, acostado, <b>cara a cara contra un jefe</b>, que está al otro lado de la mesa.</p>
+      <p>Los jefes son cuatro: nuestras maids <b>Miso, Dango e Imo</b>, y <b>Shibu</b>, la mascota. Se les ve de la cintura para arriba y <b>no paran de moverse, hacer caras y hablar</b>.</p>
       <p>Necesitamos a cada jefe <b>dibujado a la medida de la mesa</b> y <b>animado</b>, con el mismo trazo y los mismos colores de su dibujo original.</p>
     </div>
   </div>
@@ -84,8 +85,10 @@ td:first-child { font-weight: 900; white-space: nowrap; }
       <div class="datos"><b>Dango</b><span class="color" style="background:#EC6EA0"></span>Rosa #EC6EA0<br>Su mesa: el café dulce, en rosa y celeste claros.</div></div>
     <div class="jefe"><div class="arte" style="background:#FFF3C4"><img src="../../assets/maids/imo.webp" alt=""></div><img class="mesa" src="mesa-limpia-imo.jpg" alt="">
       <div class="datos"><b>Imo</b><span class="color" style="background:#F5BE14"></span>Amarillo #F5BE14<br>Su mesa: la sala de juegos, con neón sobre azul oscuro.</div></div>
+    <div class="jefe"><div class="arte" style="background:#FBEBDD"><img src="../../assets/shibu/pequeno-01-clasico.webp" alt=""></div><div class="sinmesa">Su mesa:<br>por definir</div>
+      <div class="datos"><b>Shibu</b>La mascota: un shiba con gafas oscuras, pañuelo de llamas y delantal.<br>Sus colores: los de su dibujo.</div></div>
   </div>
-  <p class="nota" style="margin-top:2mm">En el paquete va el dibujo original de cada una y su mesa limpia a tamaño completo. En el juego no llevan moto ni objetos de marca: lo que tengan en las manos es genérico y sin logotipos.</p>
+  <p class="nota" style="margin-top:2mm">En el paquete va el dibujo original de cada uno y la mesa limpia de Miso, Dango e Imo a tamaño completo. De Shibu van sus 19 dibujos, que ya traen muchos de sus gestos (señala, se cruza de brazos, hace rabietas). En el juego no llevan moto ni objetos de marca: lo que tengan en las manos es genérico y sin logotipos.</p>
 
   <div class="pie"><span>Ichiraku Ramen · Encargo de los jefes</span><span>1 / 4</span></div>
 </section>
@@ -109,7 +112,7 @@ td:first-child { font-weight: 900; white-space: nowrap; }
   <p class="nota" style="margin-top:2.4mm">La plantilla sale de la cámara del propio juego: lo que se dibuje encima cae en su sitio y a su tamaño. Se la ve desde arriba, a unos 26°: se le ve la parte de arriba de la cabeza y levanta la cara para mirar al jugador.</p>
 
   <h2><i>4</i>Once posturas ya medidas</h2>
-  <p>Un maniquí del tamaño del personaje, puesto en la escena del juego, da el tamaño de la cabeza y de cada mano en cada postura. <b>En gris, lo que va en la capa «detrás»; en celeste, lo que va en «encima».</b> En el paquete viene cada hoja a tamaño completo, con sus medidas y sus dos capas.</p>
+  <p>Un maniquí del tamaño de una maid, puesto en la escena del juego, da el tamaño de la cabeza y de cada mano en cada postura. <b>En gris, la capa «detrás»; en celeste, la capa «encima».</b> En el paquete va cada hoja a tamaño completo, con sus medidas y sus capas. <b>Shibu</b>, más bajo y cabezón, usa la misma plantilla y las mismas posturas, adaptadas a su cuerpo.</p>
   <div class="posturas">
     <figure><img src="maniqui-reposo.jpg" alt=""><figcaption><b>En reposo</b>De pie, manos juntas por delante</figcaption></figure>
     <figure><img src="maniqui-apoyada.jpg" alt=""><figcaption><b>Molesta</b>Apoyada en la mesa, señala al jugador</figcaption></figure>
@@ -182,7 +185,7 @@ td:first-child { font-weight: 900; white-space: nowrap; }
     </div>
   </div>
   <div class="caja rosa" style="margin-top:3mm">
-    <b>Lo que NO se toma de la referencia:</b> ni su personaje, ni su diseño, ni sus poses copiadas, ni su tono. Nuestros jefes son las maids originales de Ichiraku, con su ropa completa: <b>nada sugerente</b>, nada de bebidas alcohólicas ni escenas desagradables. Es un juego para todo público, en un restaurante familiar.
+    <b>Lo que NO se toma de la referencia:</b> ni su personaje, ni su diseño, ni sus poses copiadas, ni su tono. Nuestros jefes son los personajes originales de Ichiraku; las maids, con su ropa completa: <b>nada sugerente</b>, nada de bebidas alcohólicas ni escenas desagradables. Es un juego para todo público, en un restaurante familiar.
   </div>
 
   <div class="pie"><span>Ichiraku Ramen · Encargo de los jefes</span><span>3 / 4</span></div>
@@ -217,7 +220,7 @@ td:first-child { font-weight: 900; white-space: nowrap; }
   <table>
     <tr><th>Carpeta o archivo</th><th>Qué es</th></tr>
     <tr><td>1-plantilla/</td><td>La plantilla de pantalla completa (normal y al doble): va de fondo en el programa de dibujo. Trae la mesa medida cada 10 cm, las alturas, las zonas de letreros y dados y, en verde, dónde puede apoyar las manos.</td></tr>
-    <tr><td>2-jefes/</td><td>El dibujo original de Miso, Dango e Imo, y la mesa limpia de cada una a 1920 × 1080 px (para dibujar encima o dársela de referencia a una IA).</td></tr>
+    <tr><td>2-jefes/</td><td>El dibujo original de Miso, Dango e Imo y la mesa limpia de cada una a 1920 × 1080 px (para dibujar encima o dársela de referencia a una IA). Y los 19 dibujos originales de Shibu.</td></tr>
     <tr><td>3-posturas/</td><td>Las once hojas del maniquí con sus medidas en píxeles, y en <b>capas/</b> las dos capas transparentes de cada postura, tal como las espera el juego.</td></tr>
     <tr><td>4-en-el-juego/</td><td>El maniquí puesto en el juego: la comprobación de que todo cae en su sitio.</td></tr>
     <tr><td>medidas.json</td><td>Todos los números de la escena, para quien los quiera exactos.</td></tr>

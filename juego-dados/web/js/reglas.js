@@ -4,7 +4,8 @@
 //  LOS DADOS SON CARTAS (idea de Edgar, 23/12/2026). Cada cara de un dado de la baraja es una carta: lleva un número y un
 //  palo. Entre los 9 dados de un saco normal está la baraja de póker entera: 52 cartas y 2 comodines, 54 caras.
 //     · cuatro dados con las cartas impares (1, 3, 5, 7, 9 y 11) y cuatro con las pares (2, 4, 6, 8, 10 y 12);
-//       cada dado mezcla los cuatro palos, y cada carta está en un solo dado;
+//       cada carta está en un solo dado. Hay dos repartos para probar: «A», cada dado mezcla los cuatro palos;
+//       «B», un dado por palo (ver REPARTO, más abajo);
 //     · el dado de los reyes: los cuatro 13 (uno de cada palo) y dos comodines.
 //  Además, el jugador elige 3 dados especiales entre 5 que se le ofrecen (los de símbolo y los de poder): 12 dados en total.
 //
@@ -22,6 +23,8 @@
 //  5. Después de cada choque cada uno roba 2 dados (la mano no pasa de 5). Cuando el saco se vacía, vuelven a él los
 //     dados usados: la partida solo termina cuando alguien se queda sin vida.
 //  Cada rival tiene una habilidad. La de Imo: en cada choque, un dado de tu mano queda marcado y vale 1 menos.
+
+import { BARAJA_DE_ESTA_PAGINA } from './baraja.js';
 
 export const VIDA = 5;          // con cuánta vida empieza cada jugador
 export const MANO = 5;          // cuántos dados caben en la mano
@@ -135,23 +138,49 @@ export const DADOS = {
   d8: { nombre: 'Dado de 8', forma: 'd8', caras: hasta(8), muestra: 8, ayuda: 'Dado de 8 caras: suma del 1 al 8.' },
   d20: { nombre: 'Dado de 20', forma: 'd20', caras: hasta(20), muestra: 20, ayuda: 'Dado de 20 caras: suma del 1 al 20.' },
 };
-// --- la baraja: cuatro dados de cartas impares, cuatro de cartas pares y el dado de los reyes ---
-// Cada dado mezcla los cuatro palos («palos»: el palo de cada cara, en el mismo orden que «caras») y cada carta está en
-// un solo dado. En un dado no se repite ningún número: el palo de un dado ya lanzado se sabe por su tipo y su número.
+// --- la baraja: ocho dados de cartas (cuatro con las impares y cuatro con las pares) y el dado de los reyes ---
+// Hay DOS REPARTOS para probar cuál es más divertido (Edgar, 23/12/2026):
+//   «A» palos mezclados: cada dado trae cartas de los cuatro palos. El color sale seguido y descartar sirve para buscarlo.
+//   «B» un dado por palo: dos dados de picas (impares y pares), dos de corazones… El color solo sale con el dado de reyes.
+// En los dos, cada carta está en un solo dado y en un dado no se repite ningún número: el palo de un dado ya lanzado se
+// sabe por su tipo y su número («palos»: el palo de cada cara, en el mismo orden que «caras»).
 // En los cubos, las caras opuestas suman 12 (impares) y 14 (pares).
+// El reparto se elige al cargar: manda lo que diga la dirección (?baraja=b, en la computadora); si no, la variable
+// BARAJA=B (en las herramientas sin pantalla); y si no, lo que traiga esta página en js/baraja.js.
+const enLaDireccion = globalThis.location && globalThis.location.search ? new URLSearchParams(globalThis.location.search).get('baraja') : null;
+const pedida = String(enLaDireccion || (globalThis.process && globalThis.process.env && globalThis.process.env.BARAJA) || BARAJA_DE_ESTA_PAGINA).toUpperCase();
+export const REPARTO = pedida === 'B' ? 'B' : 'A';
+export const REPARTOS = { A: 'palos mezclados', B: 'un dado por palo' };
 const ORDEN_PALOS = Object.keys(PALOS);
 export const BARAJA = [];
-for (const [mitad, caras, cuales] of [['impar', [1, 11, 3, 9, 5, 7], 'impares, del 1 al 11'], ['par', [2, 12, 4, 10, 6, 8], 'pares, del 2 al 12']]) {
-  for (let k = 0; k < 4; k++) {
-    const id = mitad + (k + 1);
-    DADOS[id] = {
-      nombre: `Dado de cartas ${mitad === 'impar' ? 'impares' : 'pares'}`, forma: 'cubo', caras, palos: caras.map(n => ORDEN_PALOS[(Math.floor((n - 1) / 2) + k) % 4]),
-      muestra: caras[1], carta: true, emblema: 'naipe',
-      color: { cuerpo: CREMA, tinta: '#18244f' }, colorRival: { cuerpo: DE_RIVAL, tinta: '#18244f' },
-      corto: `Cartas ${cuales}, de los cuatro palos.`,
-      ayuda: `Dado de cartas: cada cara es una carta. Tres dados del mismo palo son color.`,
-    };
-    BARAJA.push(id);
+const MITADES = [['impar', [1, 11, 3, 9, 5, 7], 'impares, del 1 al 11'], ['par', [2, 12, 4, 10, 6, 8], 'pares, del 2 al 12']];
+if (REPARTO === 'A') {
+  for (const [mitad, caras, cuales] of MITADES) {
+    for (let k = 0; k < 4; k++) {
+      const id = mitad + (k + 1);
+      DADOS[id] = {
+        nombre: `Dado de cartas ${mitad === 'impar' ? 'impares' : 'pares'}`, forma: 'cubo', caras, palos: caras.map(n => ORDEN_PALOS[(Math.floor((n - 1) / 2) + k) % 4]),
+        muestra: caras[1], carta: true, mitad, emblema: 'naipe',
+        color: { cuerpo: CREMA, tinta: '#18244f' }, colorRival: { cuerpo: DE_RIVAL, tinta: '#18244f' },
+        corto: `Cartas ${cuales}, de los cuatro palos.`,
+        ayuda: `Dado de cartas: cada cara es una carta. Tres dados del mismo palo son color.`,
+      };
+      BARAJA.push(id);
+    }
+  }
+} else {
+  for (const [palo, p] of Object.entries(PALOS)) {
+    for (const [mitad, caras, cuales] of MITADES) {
+      const id = palo + (mitad === 'impar' ? 'Impar' : 'Par');
+      DADOS[id] = {
+        nombre: `Dado de ${p.nombre}`, forma: 'cubo', caras, palos: caras.map(() => palo),
+        muestra: caras[1], carta: true, mitad, palo, emblema: p.icono,
+        color: { cuerpo: CREMA, tinta: p.tinta }, colorRival: { cuerpo: DE_RIVAL, tinta: p.tinta },
+        corto: `Cartas de ${p.nombre}: las ${cuales}.`,
+        ayuda: `Dado de ${p.nombre}: sus cartas ${cuales}. Tres dados del mismo palo son color.`,
+      };
+      BARAJA.push(id);
+    }
   }
 }
 DADOS.reyes = {

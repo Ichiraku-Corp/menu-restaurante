@@ -26,9 +26,16 @@ const { chromium } = require('playwright');
 
 // --- la calculadora del robot: las mismas reglas, escritas aparte, para compararlas con lo que dice el juego ---
 // La baraja, escrita aparte carta por carta: qué lleva cada dado (número y palo: p picas, c corazones, d diamantes, t tréboles).
-const CARTAS = {
-  impar1: '1p 3c 5d 7t 9p 11c', impar2: '1c 3d 5t 7p 9c 11d', impar3: '1d 3t 5p 7c 9d 11t', impar4: '1t 3p 5c 7d 9t 11p',
-  par1: '2p 4c 6d 8t 10p 12c', par2: '2c 4d 6t 8p 10c 12d', par3: '2d 4t 6p 8c 10d 12t', par4: '2t 4p 6c 8d 10t 12p',
+// Hay dos repartos para probar; el robot le pregunta al juego cuál está puesto y usa su propia copia de ese.
+const BARAJAS = {
+  A: {                                            // palos mezclados: cada dado trae cartas de los cuatro palos
+    impar1: '1p 3c 5d 7t 9p 11c', impar2: '1c 3d 5t 7p 9c 11d', impar3: '1d 3t 5p 7c 9d 11t', impar4: '1t 3p 5c 7d 9t 11p',
+    par1: '2p 4c 6d 8t 10p 12c', par2: '2c 4d 6t 8p 10c 12d', par3: '2d 4t 6p 8c 10d 12t', par4: '2t 4p 6c 8d 10t 12p',
+  },
+  B: {                                            // un dado por palo: dos dados de cada palo, impares y pares
+    picasImpar: '1p 3p 5p 7p 9p 11p', picasPar: '2p 4p 6p 8p 10p 12p', corazonesImpar: '1c 3c 5c 7c 9c 11c', corazonesPar: '2c 4c 6c 8c 10c 12c',
+    diamantesImpar: '1d 3d 5d 7d 9d 11d', diamantesPar: '2d 4d 6d 8d 10d 12d', trebolesImpar: '1t 3t 5t 7t 9t 11t', trebolesPar: '2t 4t 6t 8t 10t 12t',
+  },
 };
 const PALO = { p: 'picas', c: 'corazones', d: 'diamantes', t: 'treboles' }, REYES = { reyPicas: 'picas', reyCorazones: 'corazones', reyDiamantes: 'diamantes', reyTreboles: 'treboles' }, REY = 13;
 const pares = [2, 4, 6, 8, 10, 12];
@@ -36,17 +43,23 @@ const CARAS = { calavera: [2, 4, 6, 'calavera'], moneda: ['estrella', 'nada'], t
   espejo: ['espejo'], ladron: pares, dulce: pares, fuego: pares, critico: [...pares, 'rayo'], picante: [6, 8, 10, 12], doble: [4, 8, 12, 16],
   reyes: [...Object.keys(REYES), 'comodin'] };
 const PALO_DE = {};                               // PALO_DE[dado][número] = su palo
-for (const [dado, texto] of Object.entries(CARTAS)) {
-  PALO_DE[dado] = {}; CARAS[dado] = [];
-  for (const carta of texto.split(' ')) { const n = parseInt(carta, 10); CARAS[dado].push(n); PALO_DE[dado][n] = PALO[carta.slice(-1)]; }
+let BASE = [];                                    // los 9 dados de la baraja que está puesta
+function ponerBaraja(reparto) {
+  const CARTAS = BARAJAS[reparto];
+  if (!CARTAS) throw new Error(`el juego dice que el reparto es «${reparto}» y el robot no lo conoce`);
+  for (const [dado, texto] of Object.entries(CARTAS)) {
+    PALO_DE[dado] = {}; CARAS[dado] = [];
+    for (const carta of texto.split(' ')) { const n = parseInt(carta, 10); CARAS[dado].push(n); PALO_DE[dado][n] = PALO[carta.slice(-1)]; }
+  }
+  BASE = [...Object.keys(CARTAS), 'reyes'];
 }
-{ // la baraja del robot está completa: las 48 cartas del 1 al 12, cada una en un solo dado (los reyes y los comodines van en su dado)
+for (const CARTAS of Object.values(BARAJAS)) {   // cada baraja del robot está completa: las 48 cartas del 1 al 12, cada una en un solo dado (los reyes y los comodines van en su dado)
   const todas = Object.values(CARTAS).join(' ').split(' ');
-  if (todas.length !== 48 || new Set(todas).size !== 48) throw new Error('la baraja del robot no tiene 48 cartas distintas');
+  if (todas.length !== 48 || new Set(todas).size !== 48) throw new Error('una baraja del robot no tiene 48 cartas distintas');
 }
 const MAX_TIRO = 3, ROBA = 2, RAYO = 20, SE_RELANZA = 4, PODER = { ladron: 'ladron', dulce: 'dulce', fuego: 'fuego' };
 const PREMIOS = { golpe: 1, doble: 2, ladron: 1 }, VE_CINTA = 3;                    // cuánta vida quita ganar cada premio
-const BASE = [...Object.keys(CARTAS), 'reyes'], CON_PODER = ['calavera', 'moneda', 'trebol', 'escudo', 'espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'];
+const CON_PODER = ['calavera', 'moneda', 'trebol', 'escudo', 'espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'];
 const IMO = { escudos: 1, descartes: 2, dados: 16 };                                // con lo que empieza la rival en esta prueba
 const JUGADAS = { 'Escalera de color': 20, 'Trío': 10, 'Escalera': 8, 'Color': 6, 'Par': 2 };
 const flojo = c => c === 'nada' || (typeof c === 'number' && c <= SE_RELANZA);
@@ -84,6 +97,9 @@ function calcular(vale, palo) {
   page.on('pageerror', e => falla('error en la página: ' + e.message));
   await page.goto(url);
   await page.waitForFunction(() => window.__juego && (window.__juego.st.fase === 'elige' || window.__juego.eligiendo()), null, { timeout: 60000 });
+  const reparto = await page.evaluate(() => window.__juego.reparto);
+  ponerBaraja(reparto);
+  console.log(`baraja ${reparto}`);
   // La pantalla de elegir dados: se ofrecen 5 dados especiales distintos; el robot comprueba los botones y elige 3 al azar.
   let elegidos = null;
   async function elegirDados() {

@@ -5,8 +5,10 @@ las once posturas, los momentos del juego, cómo se mueve, qué se entrega y la 
 `encargo-jefes.html`; `node herramientas/hacer-encargo.js` lo pasa a PDF. El paquete que se le entrega es esta carpeta
 más el dibujo original de cada jefe (`assets/maids/`).
 
-**Los jefes:** Miso (barra de ramen, naranja #F38C32), Dango (café dulce, rosa #EC6EA0) e Imo (sala de juegos,
-amarillo #F5BE14). **Referencia de movimiento** (Edgar, 23/12/2026): como en «Drunken Goddess Reflux», solo por la
+**Los jefes son cuatro** (Edgar, 23/12/2026): Miso (barra de ramen, naranja #F38C32), Dango (café dulce, rosa #EC6EA0),
+Imo (sala de juegos, amarillo #F5BE14) y Shibu, la mascota (su mesa está por definir; sus 19 dibujos originales están
+en `assets/shibu/`). Shibu es más bajo y cabezón que las maids: conserva sus proporciones y usa la misma plantilla y
+las mismas posturas, adaptadas a su cuerpo. **Referencia de movimiento** (Edgar, 23/12/2026): como en «Drunken Goddess Reflux», solo por la
 manera de moverse: una rival viva al otro lado de la mesa, que actúa todo el tiempo, con técnica de anime. No se toma
 su personaje, su diseño ni su tono.
 

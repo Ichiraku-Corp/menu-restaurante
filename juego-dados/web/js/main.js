@@ -25,7 +25,7 @@ import { crearEscena, MESA, CALIDADES } from './escena.js';
 import { TIPOS, texturaDado, texturaTapa, planearTiro, caraArriba, orientacionFinal, apoyo } from './dados.js';
 import { IMO, crearRival } from './rival.js';
 import { ASPECTOS, ORDEN_ASPECTOS } from './aspectos.js';
-import { DADOS, JUGADAS, HABILIDADES, PREMIOS, PALOS, REYES, REY, VE_CINTA, SACO_BASE, DADOS_CON_PODER, OFRECE, ELIGE, VIDA, MANO, MAX_TIRO, DESCARTES, ROBA, RAYO, SE_RELANZA, contar, cartas, paloDe, aRelanzar, decir, emblema, golpe as cuantoGolpea } from './reglas.js';
+import { DADOS, JUGADAS, HABILIDADES, PREMIOS, PALOS, REYES, REY, REPARTO, REPARTOS, VE_CINTA, SACO_BASE, DADOS_CON_PODER, OFRECE, ELIGE, VIDA, MANO, MAX_TIRO, DESCARTES, ROBA, RAYO, SE_RELANZA, contar, cartas, paloDe, aRelanzar, decir, emblema, golpe as cuantoGolpea } from './reglas.js';
 import { svgIcono } from './iconos.js';
 import { sortear, chocar, elegir as alAzar, mezclar, premio as premioAlAzar, ofrecer } from './servidor-de-prueba.js';
 import { MANIQUI } from './maniqui.js';
@@ -159,9 +159,11 @@ async function arrancar() {
   };
   const fichaCarta = (marca, tinta, texto) => `<li class="dado"><span class="ficha" style="background:#FAF6F0;color:${tinta}">${marca}</span><span>${texto}</span></li>`;
   $('listaDados').innerHTML = fichaCarta('9', '#18244f', `<b>Tu baraja son ${SACO_BASE.length} dados.</b> Cada cara es una carta: entre todos están las 52 cartas y 2 comodines.`)
-    + fichaCarta(svgIcono(PALOS.corazones.icono), PALOS.corazones.tinta, `<b>Cuatro palos:</b> ${lista(Object.values(PALOS).map(p => `<span style="color:${p.tinta}">${svgIcono(p.icono)}</span> ${p.nombre}`))}. Cada dado los mezcla.`)
+    + fichaCarta(svgIcono(PALOS.corazones.icono), PALOS.corazones.tinta, `<b>Cuatro palos:</b> ${lista(Object.values(PALOS).map(p => `<span style="color:${p.tinta}">${svgIcono(p.icono)}</span> ${p.nombre}`))}. ${REPARTO === 'A' ? 'Cada dado los mezcla.' : 'Hay dos dados de cada palo.'}`)
     + fichaCarta(String(REY), '#18244f', `<b>Reyes.</b> Valen ${REY}, cada uno con su palo.`)
     + fichaCarta(svgIcono('comodin'), '#EA5BA6', `<b>Comodín.</b> Copia tu dado más alto, con su número y su palo. Solo, vale ${REY}.`);
+  // mientras se prueban los dos repartos de la baraja, la pantalla de elegir y la hoja de reglas dicen cuál es este
+  $('queBaraja').textContent = `Baraja ${REPARTO} · ${REPARTOS[REPARTO]}`; $('tituloBaraja').textContent = `La baraja · opción ${REPARTO}`;
   $('listaJugadas').innerHTML = JUGADAS.filter(j => j.dados <= MAX_TIRO).reverse().map(j => `<li class="jugada"><b>${j.nombre} +${j.bono}</b><span>${j.como}</span></li>`).join('');
   $('listaPoder').innerHTML = DADOS_CON_PODER.map(fichaDe).join('');
   $('reglaJugadas').innerHTML = '<b>Gana la suma más alta:</b> tus números más la jugada que armes.';
@@ -1068,6 +1070,7 @@ async function arrancar() {
     cinta: () => [...st.cinta],
     empujados: () => J.rival.mano.filter(d => d && st.elegidosRival.includes(d.id)).map(d => d.tipo),
     oferta: () => [...(st.oferta || [])], elegidos: () => [...(st.elegidos || [])], eligiendo: () => !$('elegir').hidden,
+    reparto: REPARTO,
     elegir: ids => { for (const c of $('oferta').querySelectorAll('.carta')) c.setAttribute('aria-pressed', String(ids.includes(c.dataset.id))); pintarEleccion(); $('jugar').click(); },
   };
 }
