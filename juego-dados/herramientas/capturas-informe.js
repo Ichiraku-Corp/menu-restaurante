@@ -92,14 +92,16 @@ const { chromium } = require('playwright');
     await foto(page, 'reglas');
     await page.close();
   }
-  // 5b. el final: una partida entera, rápida, lanzando siempre los dos primeros dados
+  // 5b. el final: una partida entera a velocidad normal, «pensando» 2,5 s y lanzando los dos dados más altos,
+  //     para que el cartel diga lo que de verdad dura una partida
   if (quiero('fin')) {
-    const page = await abrir('limpio=1&vel=4', 'arcade');
+    const page = await abrir('limpio=1', 'arcade');
     for (;;) {
       await fase(page, 'elige|fin');
       if (await page.evaluate(() => window.__juego.st.fase === 'fin')) break;
-      const llenas = await page.evaluate(() => window.__juego.mano().map((t, i) => (t ? i : -1)).filter(i => i >= 0).slice(0, 2));
-      await tocar(page, ...llenas); await page.click('#lanzar');
+      await page.waitForTimeout(2500);
+      const mejores = await page.evaluate(() => window.__juego.caras().map((c, i) => [typeof c === 'number' ? c : c === null ? -1 : 0, i]).filter(x => x[0] >= 0).sort((a, b) => b[0] - a[0]).slice(0, 2).map(x => x[1]));
+      await tocar(page, ...mejores); await page.click('#lanzar');
       await fase(page, 'choque|fin');
     }
     await page.waitForFunction(() => !document.getElementById('fin').hidden, null, { timeout: 20000 }); await page.waitForTimeout(600);
