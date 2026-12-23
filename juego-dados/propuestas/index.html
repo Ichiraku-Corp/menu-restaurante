@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Propuestas del juego de dados</title>
-<meta name="claude:search" content="Tres propuestas de reglas para que un juego de dados de mesa contra una rival sea de estrategia: Tres líneas, Farol y Choque a la vez. Cada una trae un dibujo de la pantalla, cómo se juega, dónde se piensa y lo que midieron unos robots que jugaron 400 partidas. Incluye una tabla de comparación y una recomendación, y avisa de que al final se eligió Choque a la vez. Página de lectura en una columna, azul noche y rosa.">
+<meta name="claude:search" content="Propuesta para que cada choque del juego de dados sea una decisión: «La cinta», con un premio a la vista en cada choque y los dos que vienen. Trae lo que midieron tres robots en 800 partidas (jugar en automático, seguir tres consejos y pensar cada choque), tres piezas opcionales («Dónde se te fue», ver qué dados empuja la rival y elegir tus dados antes de jugar), la otra opción («La olla») y, al final, las propuestas anteriores: Tres líneas, Farol y Choque a la vez.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,900&display=swap" rel="stylesheet">
 <style>
@@ -68,20 +68,210 @@ tr.elegida th, tr.elegida td { background: color-mix(in srgb, var(--rosa) 12%, t
 .recomendacion p, .recomendacion li { color: #e9ecf8; }
 .recomendacion b { color: #fff; }
 .recomendacion h4 { color: var(--oro); }
+/* Lo nuevo de esta página: la tarjeta de «Dónde se te fue» y el cajón con las propuestas anteriores. */
+.fin { display: grid; gap: 10px; padding: 16px 18px; border-radius: 16px; background: var(--noche); color: #fff; }
+.fin .marcador { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--oro); }
+.fin strong { font: 900 22px/1.15 var(--titulo); }
+.fin ul { list-style: none; padding: 0; gap: 8px; }
+.fin li { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .1); color: #e9ecf8; font-size: 15px; }
+.fin li b { display: block; color: #fff; }
+.consejos { counter-reset: c; list-style: none; padding: 0; }
+.consejos li { counter-increment: c; position: relative; padding: 12px 14px 12px 52px; border-radius: 14px; background: var(--banda); }
+.consejos li::before { content: counter(c); position: absolute; left: 12px; top: 12px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--rosa); color: #fff; font: 900 15px/1 var(--titulo); }
+.letra.chica { width: 36px; height: 36px; font-size: 18px; background: var(--celeste); color: #10224f; }
+details.antes { border: 2px solid var(--linea); border-radius: 18px; background: var(--tarjeta); }
+details.antes > summary { cursor: pointer; padding: 16px 18px; font-weight: 800; }
+details.antes > summary:focus-visible { outline: 3px solid var(--celeste); outline-offset: 2px; border-radius: 14px; }
+details.antes .banda { padding-inline: clamp(12px, 3vw, 22px); }
 </style>
 </head>
 <body>
 
 <header class="banda portada">
   <div class="dentro">
-    <span class="kana">作戦会議 · reunión de estrategia</span>
-    <h1>Propuestas para que el juego de dados sea de estrategia</h1>
-    <p>Puse a tres robots a jugar 400 partidas con las reglas de hoy y con tres ideas nuevas. Así vi qué fallaba y cuál idea lo arreglaba mejor.</p>
-    <p class="adelanto">Actualización del 23/12: mi recomendación era la A, «Tres líneas». Elegiste la C, «Choque a la vez», y ya está jugable en la mesa 3D. Las otras dos quedan aquí como referencia.</p>
+    <span class="kana">次の一手 · la próxima jugada</span>
+    <h1>Que cada choque sea una decisión</h1>
+    <p>Pediste una mecánica original que haga decidir a los jugadores: que al perder sientan que jugaron mal sus opciones, no que el juego es aburrido o tiene un solo camino. Tres robots jugaron 800 partidas con cada idea para ver cuál lo logra.</p>
+    <p class="adelanto">Mi propuesta es «La cinta»: cada choque tiene un premio a la vista y ves los dos que vienen. Tus dados buenos son tu dinero, y tú decides en qué premio los gastas.</p>
   </div>
 </header>
 
 <section class="banda">
+  <div class="dentro">
+    <h2>Lo que encontré en el juego de hoy</h2>
+    <ul class="hallazgos">
+      <li><b>La prueba se gana casi sin pensar.</b> Con el saco de prueba de 16 dados, quien lanza siempre sus dos mejores dados gana 88 de cada 100 partidas. Si casi nunca pierdes, no hay nada que decidir.</li>
+      <li><b>El juego ya premia pensar, pero lo esconde.</b> Con un saco más parejo, el robot que juega siempre igual gana 68 de cada 100 partidas y el que piensa cada choque gana 93. Repetí las partidas que perdió el primero con los mismos dados y la misma suerte: el que piensa habría ganado 83 de cada 100.</li>
+      <li><b>La diferencia es saber cuándo gastar.</b> El que piensa lanza 1 dado en un tercio de los choques, 2 en otro tercio y 3 en el resto. Suelta poco cuando el choque está perdido, gana con lo justo cuando está fácil y va con todo cuando importa. El que juega siempre igual lanza 2 dados casi siempre.</li>
+      <li><b>En la mesa todos los choques se ven iguales.</b> Nada te dice cuál vale la pena. Por eso se siente un solo camino: lanzar lo mejor que tengas y esperar.</li>
+    </ul>
+    <p>En el juego de cartas que mencionaste ves la meta antes de jugar cada mano y sabes lo que viene. A la mesa le falta eso: algo a la vista que cambie de un choque a otro y te obligue a elegir.</p>
+  </div>
+</section>
+
+<section class="banda">
+  <div class="dentro">
+    <h2>La propuesta</h2>
+
+    <article class="propuesta elegida">
+      <header><span class="letra">1</span><h3>La cinta</h3><span class="chip">Recomendada</span></header>
+      <p class="resumen">Por el centro de la mesa pasa una cinta con premios. Cada choque se juega por el premio del centro, y ves los dos que vienen.</p>
+      <figure>
+        <svg viewBox="0 0 640 360" role="img" aria-label="Pantalla de ejemplo de La cinta: por el centro de la mesa pasa una banda con tres premios. El de ahora es un golpe doble; luego viene un golpe normal y después el ladrón. Imo empujó tres dados tapados y dice que el golpe doble es suyo. Tú tienes elegidos un 6 y un 5, y te quedan un 2, un 3 y un escudo." font-family="Poppins, 'Segoe UI', system-ui, sans-serif"><rect width="640" height="360" rx="20" fill="#1B2D6B"/><rect x="16" y="60" width="608" height="218" rx="14" fill="#25408f" stroke="#3f5cba" stroke-width="1.5"/><rect x="16" y="13" width="64" height="32" rx="16" fill="#F5BE14"/><text x="48" y="35" text-anchor="middle" font-size="16" font-weight="800" fill="#1B2D6B">IMO</text><circle cx="94" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="108" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="122" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="136" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="150" cy="29" r="5" fill="none" stroke="#EA5BA6" stroke-width="1.5"/><rect x="172" y="10" width="270.6" height="38" rx="19" fill="#fff"/><polygon points="174,23 160,29 174,35" fill="#fff"/><text x="189" y="35" text-anchor="start" font-size="17" font-weight="600" fill="#18244f">«¡Ese golpe doble es mío!»</text><text x="549" y="35" text-anchor="end" font-size="15" font-weight="500" fill="#c9d1f2">le quedan</text><g><rect x="558" y="14" width="30" height="30" rx="6.6" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="573" y="35.3" text-anchor="middle" font-size="17.4" font-weight="800" fill="#e3e9ff">?</text></g><g><rect x="594" y="14" width="30" height="30" rx="6.6" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="609" y="35.3" text-anchor="middle" font-size="17.4" font-weight="800" fill="#e3e9ff">?</text></g><rect x="16" y="304" width="52" height="32" rx="16" fill="#EA5BA6"/><text x="42" y="326" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">TÚ</text><circle cx="82" cy="320" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="96" cy="320" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="110" cy="320" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="124" cy="320" r="5" fill="none" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="138" cy="320" r="5" fill="none" stroke="#EA5BA6" stroke-width="1.5"/><g><rect x="252" y="66" width="40" height="40" rx="8.8" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="272" y="94.4" text-anchor="middle" font-size="23.2" font-weight="800" fill="#e3e9ff">?</text></g><g><rect x="300" y="66" width="40" height="40" rx="8.8" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="320" y="94.4" text-anchor="middle" font-size="23.2" font-weight="800" fill="#e3e9ff">?</text></g><g><rect x="348" y="66" width="40" height="40" rx="8.8" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="368" y="94.4" text-anchor="middle" font-size="23.2" font-weight="800" fill="#e3e9ff">?</text></g><text x="400" y="92" text-anchor="start" font-size="15" font-weight="500" fill="#c9d1f2">empujó 3 dados</text><rect x="24" y="116" width="592" height="84" rx="14" fill="#13225f" stroke="#5f7be0" stroke-width="1.5"/><line x1="64" y1="120" x2="64" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="104" y1="120" x2="104" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="144" y1="120" x2="144" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="184" y1="120" x2="184" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="224" y1="120" x2="224" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="264" y1="120" x2="264" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="304" y1="120" x2="304" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="344" y1="120" x2="344" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="384" y1="120" x2="384" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="424" y1="120" x2="424" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="464" y1="120" x2="464" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="504" y1="120" x2="504" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="544" y1="120" x2="544" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><line x1="584" y1="120" x2="584" y2="196" stroke="#5f7be0" stroke-opacity=".35" stroke-width="1.5"/><circle cx="86" cy="158" r="36" fill="none" stroke="#FFC928" stroke-width="4"/><circle cx="86" cy="158" r="30" fill="#fff"/><circle cx="86" cy="158" r="21.6" fill="none" stroke="#d9dff5" stroke-width="2"/><text x="86" y="167" text-anchor="middle" font-size="25" font-weight="900" fill="#18244f">×2</text><text x="132" y="143" text-anchor="start" font-size="13" font-weight="800" fill="#a8dcf7" letter-spacing="1.5">AHORA</text><text x="132" y="166" text-anchor="start" font-size="20" font-weight="900" fill="#fff">GOLPE DOBLE</text><text x="132" y="186" text-anchor="start" font-size="14" font-weight="500" fill="#c9d1f2">quien gana quita 2 de vida</text><text x="388" y="163" text-anchor="middle" font-size="22" font-weight="800" fill="#5f7be0">‹‹</text><circle cx="446" cy="148" r="21" fill="#fff"/><circle cx="446" cy="148" r="15.12" fill="none" stroke="#d9dff5" stroke-width="2"/><text x="446" y="154.12" text-anchor="middle" font-size="17" font-weight="900" fill="#18244f">×1</text><text x="446" y="190" text-anchor="middle" font-size="14.5" font-weight="800" fill="#a8dcf7" letter-spacing="1.2">LUEGO</text><circle cx="548" cy="148" r="21" fill="#fff"/><circle cx="548" cy="148" r="15.12" fill="none" stroke="#d9dff5" stroke-width="2"/><text x="548" y="153.292" text-anchor="middle" font-size="14.7" font-weight="900" fill="#18244f"></text><path d="M536.0,144.2 Q548.0,140.6 560.0,144.2 Q560.6,153.4 553.0,153.0 Q548.0,148.6 543.0,153.0 Q535.4,153.4 536.0,144.2 Z" fill="#18244f"/><ellipse cx="542.6" cy="148.0" rx="2.6" ry="1.8" fill="#fff"/><ellipse cx="553.4" cy="148.0" rx="2.6" ry="1.8" fill="#fff"/><text x="548" y="190" text-anchor="middle" font-size="14.5" font-weight="800" fill="#a8dcf7" letter-spacing="1.2">DESPUÉS</text><g><rect x="270" y="206" width="48" height="48" rx="11.8" fill="none" stroke="#FFC928" stroke-width="3"/><rect x="274" y="210" width="40" height="40" rx="8.8" fill="#fff"/><text x="294" y="238.8" text-anchor="middle" font-size="24.8" font-weight="800" fill="#18244f">6</text></g><g><rect x="322" y="206" width="48" height="48" rx="11.8" fill="none" stroke="#FFC928" stroke-width="3"/><rect x="326" y="210" width="40" height="40" rx="8.8" fill="#fff"/><text x="346" y="238.8" text-anchor="middle" font-size="24.8" font-weight="800" fill="#18244f">5</text></g><text x="382" y="237" text-anchor="start" font-size="15" font-weight="500" fill="#c9d1f2">tus elegidos: 11</text><text x="330" y="327" text-anchor="end" font-size="15" font-weight="500" fill="#c9d1f2">quedan en tu mano</text><g opacity=".5"><rect x="342" y="302" width="36" height="36" rx="7.9" fill="#fff"/><text x="360" y="327.92" text-anchor="middle" font-size="22.32" font-weight="800" fill="#18244f">2</text></g><g opacity=".5"><rect x="386" y="302" width="36" height="36" rx="7.9" fill="#fff"/><text x="404" y="327.92" text-anchor="middle" font-size="22.32" font-weight="800" fill="#18244f">3</text></g><g opacity=".5"><rect x="430" y="302" width="36" height="36" rx="7.9" fill="#2FB2E8"/><path d="M439.7,309.9 L456.3,309.9 L456.3,319.4 Q456.3,326.8 448.0,329.4 Q439.7,326.8 439.7,319.4 Z" fill="#fff"/></g></svg>
+        <figcaption>Este choque vale un golpe doble e Imo empujó tres dados. Después viene un golpe normal y luego el ladrón. ¿Le peleas el doble con tu 6 y tu 5? ¿O sueltas el escudo y guardas los buenos para el que sigue?</figcaption>
+      </figure>
+      <h4>Cómo se juega</h4>
+      <ol>
+        <li>Cada choque tiene un premio a la vista. Quien gana el choque se lo lleva.</li>
+        <li>Para empezar hay tres premios: <b>golpe</b> (quitas 1 de vida), <b>golpe doble</b> (quitas 2) y <b>ladrón</b> (quitas 1 y le robas un dado).</li>
+        <li>Ves el premio de ahora y los dos que vienen.</li>
+        <li>Lo demás sigue igual: Imo empuja sus dados tapados, tú eliges de 1 a 3 y lanzan a la vez.</li>
+      </ol>
+      <h4>Dónde se decide</h4>
+      <ul>
+        <li><b>¿Peleo este premio o guardo para el que viene?</b> Tus dados buenos son tu dinero y cada premio vale distinto.</li>
+        <li><b>¿Le creo a Imo?</b> Si va con todo por el golpe doble, puedes pelearlo, soltar un escudo o dejarlo pasar con tu peor dado.</li>
+        <li><b>¿Qué necesito yo ahora?</b> Con poca vida importa esquivar el golpe doble. Si vas ganando, el ladrón la deja con menos dados para remontar.</li>
+      </ul>
+      <h4>Qué se queda y qué cambia</h4>
+      <p>Se queda todo lo que ya aprobaste: la mesa, los dados, las sumas, los efectos, los descartes y el «Lag» de Imo. Cambia una cosa: desaparece el «golpe fuerte» por ganar por 5 o más. Ahora el premio dice desde antes cuánto vale el choque.</p>
+      <div class="medido">
+        <h4>Lo que midieron los robots</h4>
+        <ul>
+          <li><b>Jugar en automático deja de alcanzar.</b> Quien lanza siempre sus dos mejores dados pasa de ganar 68 de cada 100 partidas a ganar 54.</li>
+          <li><b>Mirar la mesa paga.</b> Siguiendo tres consejos sencillos se ganan 66. Pensando cada choque, 92.</li>
+          <li><b>La derrota es del jugador.</b> De las partidas que pierde el que juega en automático, 87 de cada 100 se podían ganar con los mismos dados y la misma suerte.</li>
+          <li>Dura unos 8 choques, igual que hoy.</li>
+        </ul>
+      </div>
+      <h4>Los tres consejos</h4>
+      <ol class="consejos">
+        <li>Si Imo empuja 1 solo dado, gánale con lo justo y guarda tus dados buenos.</li>
+        <li>Si viene fuerte y no le ganas ni con tus tres mejores, no gastes: suelta un escudo o tu peor dado.</li>
+        <li>Si no, lanza tus dos mejores. Suma un tercero cuando el premio es grande o cuando ella empujó 2 o 3.</li>
+      </ol>
+      <p class="nota">Salieron de mirar cómo juega el robot que piensa. Pueden ir en la guía del primer minuto, o decirlos Imo cuando gana.</p>
+    </article>
+  </div>
+</section>
+
+<section class="banda">
+  <div class="dentro">
+    <h2>Tres piezas que la acompañan</h2>
+    <p>Son opcionales. Las dos primeras hacen que la decisión se vea. La tercera es el primer paso de «comprar».</p>
+
+    <article class="propuesta">
+      <header><span class="letra chica">a</span><h3>«Dónde se te fue»</h3></header>
+      <p class="resumen">Al terminar la partida, el juego te muestra los choques que más te costaron.</p>
+      <div class="fin" role="img" aria-label="Ejemplo de la tarjeta del final de la partida: Perdiste. Dónde se te fue: en el choque 4, que valía un golpe doble, lanzaste 9 contra 12 y guardaste un 6; en el choque 2 ganaste 14 a 3 y te sobraron dos dados buenos.">
+        <span class="marcador">Fin de la partida · ganó Imo</span>
+        <strong>Dónde se te fue</strong>
+        <ul>
+          <li><b>Choque 4 · golpe doble</b>Lanzaste 9 contra 12 y guardaste un 6. Con ese 6 lo ganabas.</li>
+          <li><b>Choque 2 · golpe</b>Ganaste 14 a 3. Te sobraron dos dados buenos.</li>
+        </ul>
+      </div>
+      <p>Es lo que más ayuda a sentir que la derrota fue tuya: ves la jugada, no solo el resultado.</p>
+    </article>
+
+    <article class="propuesta">
+      <header><span class="letra chica">b</span><h3>Ver qué dados empuja Imo</h3></header>
+      <p class="resumen">Sus dados siguen tapados, pero se ve cuáles son. No se ve cuánto marcan.</p>
+      <p>Si empuja el espejo, no le lances tu dado más alto. Si empuja el escudo, está soltando. Con esto el robot que piensa sube de 92 a 95 partidas ganadas de cada 100.</p>
+    </article>
+
+    <article class="propuesta">
+      <header><span class="letra chica">c</span><h3>Elegir tus dados antes de jugar</h3></header>
+      <p class="resumen">Antes de cada partida eliges 3 dados con poder entre 5 que te ofrecen.</p>
+      <p>Es «comprar» en chiquito, antes de que exista la tienda: si eliges mal, se nota en la partida. También ayuda a que la prueba deje de ser tan fácil, porque hoy llevas los 7 dados con poder a la vez. Esto todavía no lo medí con robots.</p>
+    </article>
+  </div>
+</section>
+
+<section class="banda">
+  <div class="dentro">
+    <h2>La otra opción</h2>
+
+    <article class="propuesta">
+      <header><span class="letra">2</span><h3>La olla</h3></header>
+      <p class="resumen">Apartas un dado en tu olla y sube 2 en cada choque. Lo sirves cuando quieras, como un dado más. Si te golpean, la olla se vuelca y lo pierdes.</p>
+      <figure>
+        <svg viewBox="0 0 640 360" role="img" aria-label="Pantalla de ejemplo de La olla: cada jugador tiene una olla con un dado apartado. El de Imo era un 3 y ya vale 7; el tuyo era un 2 y vale 4. Imo empujó dos dados tapados y tú elegiste un 6 y un 4." font-family="Poppins, 'Segoe UI', system-ui, sans-serif"><rect width="640" height="360" rx="20" fill="#1B2D6B"/><rect x="16" y="60" width="608" height="218" rx="14" fill="#25408f" stroke="#3f5cba" stroke-width="1.5"/><rect x="16" y="13" width="64" height="32" rx="16" fill="#F5BE14"/><text x="48" y="35" text-anchor="middle" font-size="16" font-weight="800" fill="#1B2D6B">IMO</text><circle cx="94" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="108" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="122" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="136" cy="29" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="150" cy="29" r="5" fill="none" stroke="#EA5BA6" stroke-width="1.5"/><rect x="172" y="10" width="234.2" height="38" rx="19" fill="#fff"/><polygon points="174,23 160,29 174,35" fill="#fff"/><text x="189" y="35" text-anchor="start" font-size="17" font-weight="600" fill="#18244f">«Mi olla ya va por 7…»</text><text x="513" y="35" text-anchor="end" font-size="15" font-weight="500" fill="#c9d1f2">le quedan</text><g><rect x="522" y="14" width="30" height="30" rx="6.6" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="537" y="35.3" text-anchor="middle" font-size="17.4" font-weight="800" fill="#e3e9ff">?</text></g><g><rect x="558" y="14" width="30" height="30" rx="6.6" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="573" y="35.3" text-anchor="middle" font-size="17.4" font-weight="800" fill="#e3e9ff">?</text></g><g><rect x="594" y="14" width="30" height="30" rx="6.6" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="609" y="35.3" text-anchor="middle" font-size="17.4" font-weight="800" fill="#e3e9ff">?</text></g><rect x="16" y="304" width="52" height="32" rx="16" fill="#EA5BA6"/><text x="42" y="326" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">TÚ</text><circle cx="82" cy="320" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="96" cy="320" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="110" cy="320" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="124" cy="320" r="5" fill="#EA5BA6" stroke="#EA5BA6" stroke-width="1.5"/><circle cx="138" cy="320" r="5" fill="none" stroke="#EA5BA6" stroke-width="1.5"/><g><rect x="206" y="82" width="40" height="40" rx="8.8" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="226" y="110.4" text-anchor="middle" font-size="23.2" font-weight="800" fill="#e3e9ff">?</text></g><g><rect x="254" y="82" width="40" height="40" rx="8.8" fill="#31489c" stroke="#a9bbff" stroke-width="1.5" stroke-dasharray="4 3"/><text x="274" y="110.4" text-anchor="middle" font-size="23.2" font-weight="800" fill="#e3e9ff">?</text></g><text x="306" y="108" text-anchor="start" font-size="15" font-weight="500" fill="#c9d1f2">2 tapados</text><path d="M494,112 Q498,148 540,148 Q582,148 586,112 Z" fill="#F5BE14" stroke="#fff" stroke-width="2"/><rect x="490" y="106" width="100" height="9" rx="4.5" fill="#fff"/><g><rect x="523" y="74" width="34" height="34" rx="7.5" fill="#fff"/><text x="540" y="98.48" text-anchor="middle" font-size="21.08" font-weight="800" fill="#18244f">3</text></g><rect x="554" y="76" width="40" height="24" rx="12" fill="#FFC928"/><text x="574" y="93.4" text-anchor="middle" font-size="15" font-weight="800" fill="#1B2D6B">+4</text><text x="540" y="168" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">su olla: 3 + 4 = 7</text><g><rect x="330" y="200" width="48" height="48" rx="11.8" fill="none" stroke="#FFC928" stroke-width="3"/><rect x="334" y="204" width="40" height="40" rx="8.8" fill="#fff"/><text x="354" y="232.8" text-anchor="middle" font-size="24.8" font-weight="800" fill="#18244f">6</text></g><g><rect x="382" y="200" width="48" height="48" rx="11.8" fill="none" stroke="#FFC928" stroke-width="3"/><rect x="386" y="204" width="40" height="40" rx="8.8" fill="#fff"/><text x="406" y="232.8" text-anchor="middle" font-size="24.8" font-weight="800" fill="#18244f">4</text></g><text x="442" y="231" text-anchor="start" font-size="15" font-weight="500" fill="#c9d1f2">tus elegidos: 10</text><path d="M40,226 Q44,262 86,262 Q128,262 132,226 Z" fill="#EA5BA6" stroke="#fff" stroke-width="2"/><rect x="36" y="220" width="100" height="9" rx="4.5" fill="#fff"/><g><rect x="69" y="188" width="34" height="34" rx="7.5" fill="#fff"/><text x="86" y="212.48" text-anchor="middle" font-size="21.08" font-weight="800" fill="#18244f">2</text></g><rect x="100" y="190" width="40" height="24" rx="12" fill="#FFC928"/><text x="120" y="207.4" text-anchor="middle" font-size="15" font-weight="800" fill="#1B2D6B">+2</text><text x="150" y="226" text-anchor="start" font-size="15" font-weight="700" fill="#fff">tu olla:</text><text x="150" y="247" text-anchor="start" font-size="15" font-weight="700" fill="#fff">2 + 2 = 4</text><text x="330" y="327" text-anchor="end" font-size="15" font-weight="500" fill="#c9d1f2">quedan en tu mano</text><g opacity=".5"><rect x="342" y="302" width="36" height="36" rx="7.9" fill="#fff"/><text x="360" y="327.92" text-anchor="middle" font-size="22.32" font-weight="800" fill="#18244f">3</text></g><g opacity=".5"><rect x="386" y="302" width="36" height="36" rx="7.9" fill="#2FB2E8"/><path d="M395.7,309.9 L412.3,309.9 L412.3,319.4 Q412.3,326.8 404.0,329.4 Q395.7,326.8 395.7,319.4 Z" fill="#fff"/></g></svg>
+        <figcaption>Tu 2 ya vale 4 y el 3 de Imo ya vale 7. Las dos ollas están a la vista. ¿Sirves ahora, esperas un choque más o le pegas antes de que ella sirva la suya?</figcaption>
+      </figure>
+      <h4>Dónde se decide</h4>
+      <ul>
+        <li><b>Cuándo apartar.</b> El dado que cocinas no lo tienes hoy.</li>
+        <li><b>Cuándo servir.</b> Cada choque que esperas vale 2 más, pero un golpe te lo vuelca.</li>
+        <li><b>Qué hacer con la olla de ella.</b> La ves crecer: o le pegas antes, o guardas un escudo para cuando la sirva.</li>
+      </ul>
+      <div class="medido">
+        <h4>Lo que midieron los robots</h4>
+        <ul>
+          <li>Sin usar la olla se ganan 63 de cada 100 partidas. Usándola sin cuidado, 57: se vuelca.</li>
+          <li>Pensando cada choque se ganan 96.</li>
+          <li>De las partidas perdidas, 91 de cada 100 se podían ganar con la misma suerte.</li>
+        </ul>
+      </div>
+      <p>Da decisiones muy claras y castiga la codicia. Pero trae un botón nuevo, un lugar nuevo en la mesa y más que explicar en el primer minuto.</p>
+    </article>
+  </div>
+</section>
+
+<section class="banda">
+  <div class="dentro">
+    <h2>Lado a lado</h2>
+    <div class="tabla">
+      <table>
+        <thead><tr><th scope="col">De cada 100 partidas</th><th scope="col">Hoy</th><th scope="col">La cinta</th><th scope="col">La olla</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Gana jugando en automático</th><td>68</td><td>54</td><td>63</td></tr>
+          <tr><th scope="row">Gana con los tres consejos</th><td>77</td><td>66</td><td>75</td></tr>
+          <tr><th scope="row">Gana pensando cada choque</th><td>93</td><td>92</td><td>96</td></tr>
+          <tr><th scope="row">Derrotas que se podían ganar</th><td>83</td><td>87</td><td>91</td></tr>
+          <tr><th scope="row">Cuánto dura</th><td>8 choques</td><td>8 choques</td><td>8 choques</td></tr>
+          <tr><th scope="row">Qué hay que aprender</th><td>Nada nuevo</td><td>Mirar la cinta</td><td>Un botón y un lugar nuevos</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="nota">Contra Imo, con un saco parejo de 12 dados. 800 partidas por casilla: el margen de error es de 3 puntos. Con el saco de prueba de 16 dados todo sube: en automático se ganan 88 hoy y 75 con la cinta.</p>
+  </div>
+</section>
+
+<section class="banda recomendacion">
+  <div class="dentro">
+    <h2>Por qué armaría primero la cinta</h2>
+    <ul>
+      <li><b>No trae botones nuevos.</b> Es la jugada de siempre, pero ahora cada choque vale distinto y se ve.</li>
+      <li><b>Es donde más cuesta jugar en automático</b> (54 de cada 100) sin que pensar deje de ganar (92).</li>
+      <li><b>Es la puerta de la tienda.</b> Más adelante los premios de la cinta pueden ser objetos que te guardas y usas cuando quieras.</li>
+      <li><b>Le da tema a cada rival.</b> En la sala de juegos de Imo son premios; en la barra de Miso, platos; en el café de Dango, postres. Cada una puede traer un premio propio.</li>
+    </ul>
+    <p>La olla la dejaría para más adelante, como el truco propio de otra rival.</p>
+    <h4>Lo que te debía de «afinar»</h4>
+    <ul>
+      <li><b>El golpe fuerte sale demasiado:</b> en 52 de cada 100 choques ganados. Con la cinta desaparece. Si prefieres dejar el juego como está, lo subiría a «ganar por 7 o más» (34 de cada 100).</li>
+      <li><b>La prueba es muy fácil:</b> 88 de cada 100 sin pensar. Probé una Imo más lista y con mejor saco, y con el saco de 16 dados todavía se le ganan 66 en automático. El saco de prueba es demasiado bueno: lo emparejo hasta donde tú digas.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="banda">
+  <div class="dentro">
+    <h2>Cómo lo medí</h2>
+    <p>Tres robots jugaron 800 partidas contra Imo con cada idea. Uno juega en automático: lanza siempre sus dos mejores dados, y un tercero solo si suma mucho. Otro sigue los tres consejos. El tercero piensa: antes de cada choque imagina muchas partidas posibles con cada jugada y elige la que más gana. No ve los dados tapados de Imo: solo cuántos empuja, la cara que pone y la cinta.</p>
+    <p>Para saber de quién es la culpa, cada dado tiene su destino fijo: qué va a marcar y en qué orden sale del saco. Así se puede repetir la misma partida con otro jugador y ver si la derrota era de la suerte o de las decisiones.</p>
+    <p>Tres avisos. El robot que piensa conoce bien a Imo, como alguien que ya jugó muchas veces contra ella. Imo es de nivel 1 y se deja leer a propósito. Y los robots no sienten: dicen cuánto espacio hay para decidir bien o mal, no si se disfruta. Eso lo dices tú al jugarla.</p>
+    <p class="nota">El programa de pruebas queda guardado en el proyecto, en herramientas/laboratorio-de-decisiones.mjs.</p>
+  </div>
+</section>
+
+<section class="banda">
+  <div class="dentro">
+    <details class="antes">
+      <summary>Las propuestas anteriores, ya decididas: Tres líneas, Farol y Choque a la vez</summary>
+      <p class="nota" style="padding: 0 18px 6px">Son las del 23/12, de antes del «Choque a la vez». Donde dice «las reglas de hoy» se refiere a las de entonces.</p>
+      <section class="banda">
   <div class="dentro">
     <h2>Qué pasa con las reglas de hoy</h2>
     <ul class="hallazgos">
@@ -239,6 +429,9 @@ tr.elegida th, tr.elegida td { background: color-mix(in srgb, var(--rosa) 12%, t
     <p>Tres robots jugaron 400 partidas con cada juego de reglas. Uno juega al azar. Otro juega con sentido común, como alguien atento que juega por primera vez. El tercero prueba cada jugada imaginando cómo seguiría la partida, sin ver los dados tapados de la rival.</p>
     <p>Los robots no ven caras ni se aburren. Sirven para descubrir trucos y partidas que no terminan, no para decir si el juego es divertido: eso lo dices tú al probarlo.</p>
     <p class="nota">El programa de pruebas queda guardado en el proyecto, en herramientas/laboratorio-de-reglas.mjs.</p>
+  </div>
+</section>
+    </details>
   </div>
 </section>
 

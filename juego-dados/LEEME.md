@@ -13,7 +13,7 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 | `herramientas/` | Servidor local, el robot que juega solo, las comprobaciones y los pasos para rehacer texturas, plantillas y exportar. |
 | `guia-personaje/` | La plantilla de pantalla completa para dibujar a una rival a la medida de la mesa, con un maniquí de medidas (ver su `LEEME.md`). |
 | `informe/` | La página de resumen para Edgar. |
-| `propuestas/` | La página con las tres propuestas de reglas para que el juego sea de estrategia (23/12/2026). Todavía no hay nada de eso programado en el juego. |
+| `propuestas/` | La página de propuestas para Edgar. Arriba, la del 23/12 por la tarde: «La cinta», para que cada choque sea una decisión (todavía no está programada). Al final, guardadas, las tres propuestas de reglas de la mañana (Edgar eligió «Choque a la vez», que es lo que hay en `web/`). |
 
 ## Ya decidido por Edgar (encuesta del 23/12/2026)
 
@@ -44,6 +44,11 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **Más dados con poder** (quinta encuesta del 23/12): los 7 del plan, armados en el saco de prueba; **el ladrón se
   queda con el dado que roba** (lo lanza una vez y vuelve al saco de su dueño); e **Imo también lleva dados nuevos,
   como en el plan** (doble, espejo y crítico).
+- **Los siete dados con poder, aprobados** como quedaron en el juego (sexta encuesta del 23/12). Lo siguiente que
+  eligió: **afinar lo que ya hay**.
+- **Edgar pidió una mecánica original que haga decidir** (23/12, después de la sexta encuesta): «necesitamos hacerlos
+  sentir que perdieron porque no jugaron bien sus opciones, y no porque el juego sea aburrido o tenga un solo camino».
+  La propuesta está más abajo («La cinta»); **falta su respuesta**.
 
 ## Las reglas que se están probando: «Choque a la vez» (23/12/2026)
 
@@ -138,6 +143,47 @@ cuadran. Antes de los dados nuevos el robot había jugado otras 39 partidas (235
 velocidad normal, con un robot que «piensa» 3 segundos por jugada, las partidas duraron 43 s, 1 min 2 s y 1 min 41 s
 (4, 6 y 9 choques). Cada choque son unos 7,5 segundos de animación (algo más cuando actúa un poder).
 
+## Que cada choque sea una decisión: lo medido y la propuesta «La cinta» (23/12/2026, falta la respuesta de Edgar)
+
+Medido con `herramientas/laboratorio-de-decisiones.mjs` (800 partidas por casilla contra Imo, margen de ±3). Juegan
+tres robots: **en automático** (siempre sus dos mejores dados y un tercero solo si suma mucho), **con tres consejos**
+que se ven en la mesa, y **el que piensa** (antes de cada choque imagina muchas partidas posibles con cada jugada; no
+ve nada oculto). La suerte va aparte de las decisiones: cada dado tiene su destino (qué marcará y en qué orden sale
+del saco), así que se puede repetir una misma partida con otro jugador y ver de quién era la derrota.
+
+| De cada 100 partidas (saco parejo de 12 dados) | Hoy | La cinta | La olla |
+| --- | --- | --- | --- |
+| Gana jugando en automático | 68 | 54 | 63 (57 usando la olla sin cuidado) |
+| Gana con los tres consejos | 77 | 66 | 75 |
+| Gana pensando cada choque | 93 | 92 | 96 |
+| Derrotas del automático que se podían ganar con la misma suerte | 83 | 87 | 91 |
+| Dura (en automático / pensando) | 8,1 / 6,5 choques | 8,3 / 7,4 | 8,1 / 6,2 |
+
+- **Lo que salió del juego de hoy.** Ya premia pensar (93 contra 68), pero lo esconde: el que piensa lanza 1, 2 o 3
+  dados más o menos un tercio de las veces cada uno (suelta poco cuando el choque está perdido, gana con lo justo
+  cuando está fácil y va con todo cuando importa) y el automático lanza 2 casi siempre; en la mesa todos los choques
+  se ven iguales. Y **con el saco de prueba de 16 dados el automático gana 88 de cada 100**: casi no hace falta decidir.
+- **«La cinta» (la recomendada).** Por el centro de la mesa pasa una cinta con premios: cada choque se juega por el
+  premio del centro y se ven los dos que vienen. Tres premios para empezar: golpe (quita 1), golpe doble (quita 2) y
+  ladrón (quita 1 y roba un dado), en proporción 3 · 4 · 2. Desaparece el «golpe fuerte» por ganar por 5: el premio dice
+  desde antes cuánto vale el choque. Imo mira la cinta: va con todo al premio que le importa y guarda cuando el que
+  viene es mejor. Con el saco de prueba de 16: en automático 75, con los consejos 85, pensando 97.
+- **Los tres consejos** (los que sigue el segundo robot): 1) si la rival empuja 1 solo dado, gánale con lo justo y
+  guarda los buenos; 2) si viene fuerte y no le ganas ni con tus tres mejores, suelta un escudo o tu peor dado;
+  3) si no, tus dos mejores, y un tercero cuando el premio es grande o ella empujó 2 o 3.
+- **«La olla» (la otra opción).** Un dado apartado sube 2 por choque (hasta +6), se sirve cuando se quiera como un dado
+  más y se pierde si a su dueño le entra un golpe. Da decisiones claras, pero trae un botón y un lugar nuevos.
+- **Piezas opcionales:** «Dónde se te fue» (al final, los choques que más costaron), ver qué dados empuja la rival sin
+  ver lo que marcan (el que piensa sube de 92 a 95) y elegir 3 dados con poder entre 5 antes de la partida (sin medir).
+- **Se probó y no se propone:** la cinta con premios de vida y escudo (la partida se alarga a 12 choques), quitar el
+  golpe fuerte sin nada a cambio (11,6 choques), la mesa abierta (viendo la mano de la rival el que piensa gana 99: Imo
+  queda resuelta) y jugadas más fuertes (par +3, trío +8: casi no cambia nada).
+- **Para afinar** (`node herramientas/laboratorio-de-reglas.mjs afinar`): el golpe fuerte sale en 52 de cada 100
+  choques ganados (por 7 o más saldría en 34). Una Imo que nunca juega sin pensar y con mejor saco todavía pierde 66 de
+  cada 100 contra el automático con el saco de 16: lo que desequilibra la prueba es ese saco.
+- **Avisos.** El que piensa conoce a Imo como quien ya jugó muchas veces contra ella; Imo es de nivel 1 y se deja leer;
+  y los robots miden cuánto espacio hay para decidir, no si se disfruta. La página para Edgar: `propuestas/index.html`.
+
 ## Propuestas para que fuera un juego de estrategia (23/12/2026: Edgar eligió la C)
 
 Edgar pidió propuestas porque con las reglas de arriba «el juego tiene el mínimo sentido». Antes de proponer se
@@ -213,6 +259,7 @@ node herramientas/jugar-solo.js "<url>" 3 3000         # a velocidad normal y «
 node herramientas/capturas-informe.js <url> <carpeta>  # las capturas del informe
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
 node herramientas/laboratorio-de-reglas.mjs 400 10 hoy,repartoBono,choque,farol   # robots que comparan juegos de reglas, sin dibujar nada
+node herramientas/laboratorio-de-decisiones.mjs hoy,cintaFinal,olla 800 16 3 sencillo   # cuánto pesa decidir bien con cada idea (añadir «tabla» para ver cómo juega el que piensa)
 ```
 
 Para Godot hace falta Godot 4.6 y sus plantillas web (ver `godot/export_presets.cfg`):

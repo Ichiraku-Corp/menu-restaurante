@@ -444,7 +444,8 @@ function partidaConPoder(sacoJugador, r, o = {}) {
   const J = [sacoJugador, o.sacoImo || SACO_IMO].map(saco => ({ vida: VIDA, mano: [], saco: barajar([...saco], r), usados: [], desc: 4, esc: 0 }));
   const robar = (p, n) => { for (let k = 0; k < n && p.mano.length < MANO; k++) { if (!p.saco.length) { if (!p.usados.length) break; p.saco = barajar(p.usados, r); p.usados = []; } const t = p.saco.pop(); p.mano.push({ t, c: cara(t), m: 0 }); } };
   const total = caras => contar(caras).total;
-  const pasa = { fuego: 0, dulce: 0, ladron: 0, espejo: 0, valorEspejo: 0, rayo: 0 };
+  const pasa = { fuego: 0, dulce: 0, ladron: 0, espejo: 0, valorEspejo: 0, rayo: 0, golpes: 0, fuertes: 0, de2oMas: 0 };
+  const margen = o.margen || 5;                                        // por cuánto hay que ganar para que el golpe sea fuerte
   for (const p of J) robar(p, MANO);
   // el jugador atento: sus dos mejores dados y un tercero solo si de verdad suma; sabe para qué sirve cada símbolo
   const atento = (yo, rival, empujados, pista = 0) => {
@@ -498,7 +499,8 @@ function partidaConPoder(sacoJugador, r, o = {}) {
     for (const q of [0, 1]) { J[q].mano = J[q].mano.filter(d => !dados[q].includes(d)); for (const d of dados[q]) J[d.de === undefined ? q : d.de].usados.push(d.t); J[q].esc += cuenta[q].escudos; }
     if (cuenta[0].total !== cuenta[1].total) {
       const gana = cuenta[0].total > cuenta[1].total ? 0 : 1, pierde = 1 - gana, tiene = x => caras[gana].includes(x) || dados[gana].some(d => d.t === x + 'N');
-      const cuanto = 1 + (cuenta[gana].calavera ? 1 : 0) + (Math.abs(cuenta[0].total - cuenta[1].total) >= 5 ? 1 : 0);
+      const cuanto = 1 + (cuenta[gana].calavera ? 1 : 0) + (Math.abs(cuenta[0].total - cuenta[1].total) >= margen ? 1 : 0);
+      pasa.golpes++; if (Math.abs(cuenta[0].total - cuenta[1].total) >= margen) pasa.fuertes++; if (cuanto >= 2) pasa.de2oMas++;
       if (J[pierde].esc > 0) { J[pierde].esc--; if (tiene('fuego')) { J[pierde].vida -= cuanto; if (gana === 0) pasa.fuego++; } } else J[pierde].vida -= cuanto;
       if (tiene('dulce') && !dados[gana].some(d => d.t === 'dulceP') && J[gana].vida < VIDA) { J[gana].vida++; if (gana === 0) pasa.dulce++; }
       if (tiene('ladron') && J[pierde].mano.length) { const k = Math.floor(r() * J[pierde].mano.length); J[pierde].usados.push(J[pierde].mano.splice(k, 1)[0].t); if (gana === 0) pasa.ladron++; }
@@ -544,7 +546,27 @@ function medirSacos(n) {
   fila('HOY, y además leyendo su cara para usar el espejo', SACO_JUGADOR_FINAL, SACO_IMO_FINAL, true, 305);
 }
 if (process.argv[2] === 'poder') { medirPoder(+process.argv[3] || 6000); process.exit(0); }
+// uso: node laboratorio-de-reglas.mjs afinar [partidas=8000]      números para afinar: cada cuánto sale el golpe fuerte y qué saco deja la partida pareja
+function medirAfinar(n) {
+  const fila = (nombre, jugador, o, semilla) => {
+    const r = azarDe(semilla); let gana = 0, choques = 0, golpes = 0, fuertes = 0, de2 = 0;
+    for (let i = 0; i < n; i++) { const x = partidaConPoder(jugador, r, { sacoImo: SACO_IMO_FINAL, ...o }); gana += x.gano ? 1 : 0; choques += x.choques; golpes += x.pasa.golpes; fuertes += x.pasa.fuertes; de2 += x.pasa.de2oMas; }
+    console.log(`  ${nombre.padEnd(58)} gana ${(100 * gana / n).toFixed(1)} · ${(choques / n).toFixed(1)} choques · golpe fuerte en ${Math.round(100 * fuertes / golpes)} de cada 100 choques ganados · quita 2 o más en ${Math.round(100 * de2 / golpes)}`);
+  };
+  const con = (...dados) => { const saco = [...SACO_JUGADOR]; for (const d of dados) saco[saco.indexOf('d6')] = d; return saco; };
+  console.log(`Jugador atento contra la Imo del plan, ${n} partidas por fila (±${(100 * Math.sqrt(0.21 / n) * 2).toFixed(1)}).\n`);
+  console.log('El golpe fuerte, según por cuánto haya que ganar (con el saco de prueba de 16):');
+  for (const m of [5, 6, 7, 8]) fila(`ganando por ${m} o más`, SACO_JUGADOR_FINAL, { margen: m }, 400 + m);
+  console.log('\nQué saco deja la partida más pareja (golpe fuerte por 5):');
+  fila('saco de 12 sin dados con poder', SACO_JUGADOR, {}, 501);
+  fila('saco de 12 con 2 dados con poder (espejo y picante)', con('espejoT', 'picante'), {}, 502);
+  fila('saco de 12 con 2 dados con poder (ladrón y dulce)', con('ladronQ', 'dulceN'), {}, 503);
+  fila('saco de 12 con 3 dados con poder (espejo, ladrón y dulce)', con('espejoT', 'ladronQ', 'dulceN'), {}, 504);
+  fila('saco de 12 con 3 dados con poder (doble, crítico y fuego)', con('doble', 'critico', 'fuegoN'), {}, 505);
+  fila('saco de prueba de 16, con los 7', SACO_JUGADOR_FINAL, {}, 506);
+}
 if (process.argv[2] === 'sacos') { medirSacos(+process.argv[3] || 8000); process.exit(0); }
+if (process.argv[2] === 'afinar') { medirAfinar(+process.argv[3] || 8000); process.exit(0); }
 
 // ------------------------------------------------------------------ los robots y el torneo
 const robots = {

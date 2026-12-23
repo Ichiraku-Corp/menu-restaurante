@@ -1,0 +1,319 @@
+// Laboratorio de decisiones: ¿cuánto pesa decidir bien en el «Choque a la vez», y qué idea nueva lo haría pesar más?
+// Edgar (23/12/2026): «necesitamos hacerlos sentir que perdieron porque no jugaron bien sus opciones, y no porque el
+// juego sea aburrido o tenga un solo camino».
+//
+// Aquí juegan robots, sin dibujar nada, con las reglas de web/js/reglas.js y con ideas nuevas encendidas una por una:
+//   · «de siempre»  juega cada choque igual: sus dos mejores dados y un tercero solo si de verdad suma.
+//   · «con hábito»  lo mismo, más una costumbre sencilla para la idea nueva (por ejemplo: ir con todo al plato grande).
+//   · «el que piensa» antes de cada choque imagina muchas partidas posibles con cada jugada y elige la que más gana.
+//                   No ve nada oculto: se imagina los dados de la rival, su ánimo y lo que saldrá del saco.
+//
+// La suerte va aparte de las decisiones: cada dado tiene su destino (qué cara mostrará cada vez que llegue a la mano y en
+// qué orden sale del saco) y la rival tiene el mismo ánimo en cada choque. Así se puede repetir UNA MISMA partida con
+// otro jugador y ver si la derrota era de la suerte o de las decisiones.
+//
+// uso: node laboratorio-de-decisiones.mjs [ideas separadas por coma=hoy] [partidas=300] [mundos imaginados=14] [choques hacia adelante=3] [saco=tienda]
+import { DADOS, contar, valores, masAlto, poderes } from '../web/js/reglas.js';
+
+const VIDA = 5, MANO = 5, MAX = 3, ROBA = 2, DESCARTES = 4;
+const num = c => typeof c === 'number';
+const f = x => { x ^= x >>> 16; x = Math.imul(x, 0x7FEB352D); x ^= x >>> 15; x = Math.imul(x, 0x846CA68B); x ^= x >>> 16; return x; };
+const mezcla = (a, b, c, d) => (f(f(f(f(a | 0) + b | 0) + c | 0) + d | 0) >>> 0) / 4294967296;      // un número al azar fijo para cada (semilla, quién, cuándo, qué)
+const mejor = (lista, valor) => { let m = lista[0], mv = -Infinity; for (const x of lista) { const v = valor(x); if (v > mv) { mv = v; m = x; } } return m; };
+function grupos(mano, max) {                       // todos los grupos de 1 a «max» dados de una mano
+  const todos = [], n = mano.length;
+  for (let m = 1; m < (1 << n); m++) { const g = []; for (let i = 0; i < n; i++) if (m & (1 << i)) g.push(mano[i]); if (g.length <= max) todos.push(g); }
+  return todos;
+}
+
+const SACOS = {
+  tienda: ['d6', 'd6', 'd6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'picante', 'ladron', 'dulce'],      // un saco como el que saldría de la tienda: 12 dados, 3 con poder
+  sencillo: ['d6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'd6', 'd6', 'calavera', 'd6', 'escudo'],        // el de antes de los dados con poder
+  prueba: ['d6', 'espejo', 'ladron', 'd6', 'dulce', 'fuego', 'critico', 'picante', 'doble', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'd6', 'd6'],      // el de la prueba de hoy
+  imo: ['d6', 'd6', 'doble', 'calavera', 'espejo', 'd6', 'moneda', 'critico', 'trebol', 'escudo'],
+  imoFuerte: ['d6', 'picante', 'doble', 'calavera', 'espejo', 'd6', 'moneda', 'critico', 'trebol', 'escudo', 'ladron', 'fuego'],      // una Imo con mejor saco, para afinar la dificultad
+};
+
+// ------------------------------------------------------------------ la mesa
+const caraDe = (e, d) => { const cs = DADOS[d.t].caras; return cs[Math.floor(mezcla(e.s, d.id, d.k++, 1) * cs.length)]; };
+const ordenar = (dados, s, ciclo) => dados.map(d => [mezcla(s, d.id, ciclo, 2), d]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+function robar(e, p, n) {
+  for (let k = 0; k < n && p.mano.length < MANO; k++) {
+    if (!p.saco.length) { if (!p.usados.length) break; p.ciclo++; p.saco = ordenar(p.usados, e.s, p.ciclo); p.usados = []; }
+    const d = p.saco.pop(); d.c = caraDe(e, d); d.m = 0; p.mano.push(d);
+  }
+}
+const platoEn = (e, i) => { const menu = e.o.platos; let x = mezcla(e.s, i, 0, 3) * menu.total; for (const [id, peso] of menu.lista) if ((x -= peso) < 0) return id; return menu.lista[0][0]; };
+function nueva(semilla, o) {
+  const e = { s: semilla | 0, o, n: 0, fin: null, platos: [], nPlato: 0, J: [] };
+  let id = 0;
+  for (const [q, saco] of [o.sacoYo, o.sacoImo].entries()) {
+    const dados = saco.map(t => ({ id: id++, t, k: 0, c: null, m: 0, de: q }));
+    e.J.push({ vida: VIDA, mano: [], saco: ordenar(dados, e.s, 0), usados: [], ciclo: 0, desc: q === 0 ? DESCARTES : 0, esc: 0, olla: null });
+  }
+  for (const p of e.J) robar(e, p, MANO);
+  if (o.platos) while (e.platos.length < 3) e.platos.push(platoEn(e, e.nPlato++));
+  return e;
+}
+const cd = d => ({ id: d.id, t: d.t, k: d.k, c: d.c, m: d.m, de: d.de });
+const clonar = e => ({ s: e.s, o: e.o, n: e.n, fin: e.fin, platos: e.platos.slice(), nPlato: e.nPlato,
+  J: e.J.map(p => ({ vida: p.vida, mano: p.mano.map(cd), saco: p.saco.map(cd), usados: p.usados.map(cd), ciclo: p.ciclo, desc: p.desc, esc: p.esc, olla: p.olla ? { d: cd(p.olla.d), mas: p.olla.mas } : null })) });
+
+// Lo que cada uno calcula a ojo antes de lanzar: el espejo copiará «copia» y el rayo vale 10.
+const est = (d, copia) => (num(d.c) ? Math.max(0, d.c - d.m) : d.c === 'rayo' ? 10 : d.c === 'espejo' ? copia : d.c);
+function cuentaDe(vals, o) { const c = contar(vals); if (o.bonos && c.jugada && o.bonos[c.jugada.id] !== undefined) c.total = (c.suma + o.bonos[c.jugada.id]) * (c.doble ? 2 : 1); return c; }
+const sumaDe = (g, copia, o, mas = null) => cuentaDe(mas === null ? g.map(d => est(d, copia)) : [...g.map(d => est(d, copia)), mas], o).total;
+const valorOlla = p => (p.olla && num(p.olla.d.c) ? p.olla.d.c + p.olla.mas : 0);
+function aLaOlla(e, q, d) { const p = e.J[q]; p.mano = p.mano.filter(x => x !== d); d.m = 0; p.olla = { d, mas: 0 }; }
+// Cuánto le importa un plato a un jugador (para la rival y para la costumbre sencilla): 1 es un choque normal.
+const importa = (e, id, q) => (id === 'fuerte' ? 2 : id === 'dulce' ? (e.J[q].vida < VIDA ? 1.6 : 1) : id === 'escudo' ? (e.J[q].esc ? 1.2 : 1.6) : id === 'robo' ? 1.4 : 1);
+
+// «Lag»: en cada choque, un dado con número de mi mano queda marcado y vale 1 menos.
+function marcar(e) {
+  const mano = e.J[0].mano; for (const d of mano) d.m = 0;
+  if (!e.o.lag) return;
+  const ns = mano.filter(d => num(d.c)), entre = ns.length ? ns : mano;
+  if (entre.length) entre[Math.floor(mezcla(e.s, e.n, 1, 6) * entre.length)].m = 1;
+}
+// El descarte, igual para todos los jugadores de este laboratorio: si hay dos o más dados flojos, se lanzan otra vez.
+function descartar(e) {
+  const p = e.J[0], flojos = p.mano.filter(d => d.c === 'nada' || (num(d.c) && d.c <= 2));
+  if (p.desc > 0 && flojos.length >= 2) { for (const d of flojos) d.c = caraDe(e, d); p.desc--; }
+}
+
+// El choque: cada lado lanza sus dados (y lo que sirve de su olla). Devuelve quién ganó.
+function resolver(e, sel) {
+  const o = e.o, J = e.J; e.n++;
+  const dados = [0, 1].map(q => { const ds = sel[q].dados.slice(); if (sel[q].sirve && J[q].olla) { const x = J[q].olla; x.d.m = -x.mas; ds.push(x.d); J[q].olla = null; } return ds; });
+  const caras = dados.map(ds => { let c = ds.map(d => d.c); if (c.includes('trebol')) c = c.map((x, i) => (x === 1 || x === 2 ? (ds[i].c = caraDe(e, ds[i])) : x)); return c; });
+  const cuenta = [0, 1].map(q => cuentaDe(valores(caras[q], dados[q].map(d => d.m), masAlto(caras[1 - q])), o));
+  for (const q of [0, 1]) { J[q].mano = J[q].mano.filter(d => !dados[q].includes(d)); for (const d of dados[q]) { d.m = 0; J[d.de].usados.push(d); } J[q].esc += cuenta[q].escudos; }
+  const plato = o.platos ? e.platos[0] : null;
+  let gana = -1, cuanto = 0;
+  if (cuenta[0].total !== cuenta[1].total) {
+    gana = cuenta[0].total > cuenta[1].total ? 0 : 1;
+    const G = J[gana], P = J[1 - gana], dif = Math.abs(cuenta[0].total - cuenta[1].total), pod = poderes(dados[gana].map(d => d.t));
+    cuanto = (plato === 'fuerte' ? 2 : 1) + (cuenta[gana].calavera ? 1 : 0) + (o.margen && dif >= o.margen ? 1 : 0);
+    let entra = true;
+    if (P.esc > 0) { P.esc--; entra = pod.includes('fuego'); }
+    if (entra) { P.vida -= cuanto; if (P.olla && o.olla && o.olla.vuelca) { P.olla.d.m = 0; J[P.olla.d.de].usados.push(P.olla.d); P.olla = null; } } else cuanto = 0;
+    if (P.vida > 0) {
+      if ((pod.includes('dulce') || plato === 'dulce') && G.vida < VIDA) G.vida++;
+      if ((pod.includes('ladron') || plato === 'robo') && P.mano.length && G.mano.length < MANO) { const d = P.mano.splice(Math.floor(mezcla(e.s, e.n, 4, 5) * P.mano.length), 1)[0]; d.m = 0; G.mano.push(d); }
+      if (plato === 'escudo') G.esc++;
+    }
+  }
+  if (o.platos) { e.platos.shift(); e.platos.push(platoEn(e, e.nPlato++)); }
+  if (o.olla) for (const p of J) if (p.olla) p.olla.mas = Math.min(o.olla.tope, p.olla.mas + o.olla.sube);
+  for (const p of J) robar(e, p, ROBA);
+  if (J[0].vida <= 0 || J[1].vida <= 0) e.fin = J[0].vida > 0 ? 0 : 1; else if (e.n >= 40) e.fin = J[0].vida >= J[1].vida ? 0 : 1;
+  return { gana, cuanto, dif: cuenta[0].total - cuenta[1].total, carasSuyas: caras[1] };
+}
+
+// ------------------------------------------------------------------ la rival (Imo, nivel 1, como elige en el juego)
+// Con «imoMira» también mira la cinta: va con todo al plato que le importa y guarda cuando el que viene es mejor.
+function imoElige(e, intento = 0) {
+  const o = e.o, p = e.J[1], R = i => mezcla(e.s, e.n, 100 + i + 20 * intento, 7);
+  let cocina = null, mano = p.mano;
+  if (o.olla && !p.olla && mano.length >= 4 && R(5) < o.olla.imo) { const ns = mano.filter(d => num(d.c) && d.c <= 4).sort((a, b) => a.c - b.c); if (ns.length) { cocina = ns[0]; mano = mano.filter(d => d !== cocina); } }
+  if (!mano.length) return { cocina, dados: [], sirve: false };
+  const suma = g => sumaDe(g, 4, o), vale = d => { const c = d.c; return num(c) ? c : c === 'rayo' ? 10 : c === 'espejo' ? 4 : c === 'escudo' ? 2.5 : c === 'calavera' ? 1 : c === 'nada' ? 0 : 0.5; };
+  const todos = grupos(mano, MAX);
+  let pTodo = 0.2, pSuelta = 0.16, pAzar = o.imoLista ? 0 : 0.14, tercero = o.imoLista ? 3 : 4.5;      // «imoLista»: una Imo más difícil, que nunca juega sin pensar
+  if (o.imoLista) pSuelta = 0.08;
+  if (o.platos && o.imoMira) {
+    const hoy = importa(e, e.platos[0], 1), luego = importa(e, e.platos[1], 1);
+    if (hoy >= 1.5) { pTodo = 0.45; pSuelta = 0.04; pAzar = 0.08; tercero = 2; } else if (luego >= 1.5) { pTodo = 0.08; pSuelta = 0.3; }
+  }
+  const x = R(0); let dados, todo = false;
+  if (x < pTodo) { const n = Math.min(MAX, mano.length); dados = mejor(todos.filter(g => g.length === n), suma); todo = true; }
+  else if (x < pTodo + pSuelta) { const esc = mano.find(d => d.c === 'escudo'); dados = [esc && R(1) < 0.5 ? esc : [...mano].sort((a, b) => vale(a) - vale(b))[0]]; }
+  else if (x < pTodo + pSuelta + pAzar) { const n = 1 + Math.floor(R(2) * Math.min(2, mano.length)); dados = [...mano].sort((a, b) => mezcla(e.s, e.n, a.id, 8 + intento) - mezcla(e.s, e.n, b.id, 8 + intento)).slice(0, n); }
+  else dados = mejor(todos, g => suma(g) - (g.length < 2 && mano.length >= 2 ? 99 : tercero * Math.max(0, g.length - 2)));
+  return { cocina, dados, sirve: !!(p.olla && !cocina && (todo || p.vida <= 2 || valorOlla(p) >= 7)) };
+}
+// Su cara al elegir es una pista: confiada si suma 10 o más, preocupada si suma 4 o menos; 1 de cada 5 veces finge.
+const deVerdad = t => (t >= 10 ? 1 : t <= 4 ? -1 : 0);
+function pistaDe(e, si) { const de = deVerdad(sumaDe(si.dados, 4, e.o, si.sirve ? valorOlla(e.J[1]) : null)); return de && mezcla(e.s, e.n, 2, 6) >= 0.8 ? -de : de; }
+const creible = (pista, t) => { const de = deVerdad(t); return de === 0 ? (pista === 0 ? 1 : 0.03) : pista === de ? 0.8 : pista === -de ? 0.2 : 0.03; };
+
+// ------------------------------------------------------------------ los jugadores
+// El de siempre: sus dos mejores dados y un tercero solo si de verdad suma; sabe para qué sirve cada símbolo.
+// «habito»: una costumbre sencilla para la idea nueva. «fijo»: lanza siempre esa cantidad de dados (una receta fija).
+function atento(e, info, { habito = false, fijo = 0 } = {}) {
+  const o = e.o, yo = e.J[0], rival = e.J[1];
+  let cocina = null, mano = yo.mano, tercero = 4.5;
+  if (habito && o.olla && !yo.olla && mano.length >= 4) { const ns = mano.filter(d => num(d.c) && d.c - d.m <= 3).sort((a, b) => a.c - b.c); if (ns.length) { cocina = ns[0]; mano = mano.filter(d => d !== cocina); } }
+  if (habito && o.platos && importa(e, e.platos[0], 0) >= 1.5) tercero = 1.5;
+  let g0 = null, v0 = -1e9;
+  for (const g of grupos(mano, MAX)) {
+    const t = sumaDe(g, 4, o), gano = t >= 7;
+    let v = t - (fijo ? (g.length === Math.min(fijo, mano.length) ? 0 : 999) : g.length < 2 && mano.length >= 2 ? 99 : tercero * Math.max(0, g.length - 2));
+    for (const d of g) {
+      if (d.c === 'calavera' && gano) v += 2;
+      if (d.c === 'escudo' && !yo.esc) v += 2.5;
+      if (d.t === 'fuego' && gano && rival.esc) v += 3.5;
+      if (d.t === 'dulce' && gano && yo.vida < VIDA) v += 2.5;
+      if (d.t === 'ladron' && gano) v += 2;
+    }
+    if (v > v0) { v0 = v; g0 = g; }
+  }
+  return { cocina, dados: g0 || [], sirve: !!(habito && yo.olla && !cocina && (yo.vida <= 2 || valorOlla(yo) >= 7)) };
+}
+const deSiempre = (e, info) => atento(e, info), conHabito = (e, info) => atento(e, info, { habito: true });
+// «Tres consejos» que una persona puede seguir mirando la mesa (salen de ver jugar al que piensa):
+//   1. Si la rival empuja 1 solo dado, gánale con lo justo: tus dados más flojos que lleguen a 8.
+//   2. Si viene fuerte (3 dados sin cara de preocupada, o 2 con cara confiada) y no le ganas con tus tres mejores, no gastes:
+//      suelta un escudo si lo tienes, o tu peor dado.
+//   3. Si no, tus dos mejores; y el tercero cuando el plato es grande o cuando ella empujó 2 o 3.
+function consejos(e, info) {
+  const o = e.o, yo = e.J[0], mano = yo.mano, todos = grupos(mano, MAX), grande = o.platos ? importa(e, e.platos[0], 0) >= 1.5 : false;
+  const precio = d => (num(d.c) ? d.c : d.c === 'rayo' ? 10 : d.c === 'estrella' ? 5 : d.c === 'espejo' ? 4 : d.c === 'escudo' ? (yo.esc ? 0 : 3) : d.c === 'calavera' ? 1 : 0), gasto = g => g.reduce((t, d) => t + precio(d), 0);
+  const suma = g => sumaDe(g, 4, o), tres = mejor(todos.filter(g => g.length === Math.min(MAX, mano.length)), suma);
+  if (info.n === 1 && info.pista <= 0) { const justos = todos.filter(g => suma(g) >= (grande ? 10 : 8)); if (justos.length) return { cocina: null, dados: mejor(justos, g => -gasto(g) - 0.1 * g.length), sirve: false }; }
+  const fuerte = (info.n === 3 && info.pista >= 0) || (info.n === 2 && info.pista > 0);
+  if (fuerte && suma(tres) < (info.pista > 0 ? 15 : 12)) {
+    const esc = mano.find(d => d.c === 'escudo');
+    return { cocina: null, dados: [esc && !yo.esc ? esc : [...mano].sort((a, b) => precio(a) - precio(b))[0]], sirve: false };
+  }
+  if (fuerte || grande || info.n >= 2) return { cocina: null, dados: mejor(todos, g => suma(g) - (g.length < 2 && mano.length >= 2 ? 99 : (grande || fuerte ? 0.5 : 2.5) * Math.max(0, g.length - 2))), sirve: false };
+  return atento(e, info);
+}
+
+// Las jugadas que el que piensa compara: cada grupo de 1 a 3 dados (y, con la olla, qué cocinar y si servir).
+function movimientos(e) {
+  const yo = e.J[0], movs = [], cocinas = [null];
+  if (e.o.olla && !yo.olla && yo.mano.length >= 2) { const ns = yo.mano.filter(d => num(d.c)).sort((a, b) => a.c - b.c); if (ns.length) { cocinas.push(ns[0]); if (ns.length > 1) cocinas.push(ns[ns.length - 1]); } }
+  for (const cocina of cocinas) {
+    const mano = cocina ? yo.mano.filter(d => d !== cocina) : yo.mano;
+    for (const g of grupos(mano, MAX)) { const ids = g.map(d => d.id); movs.push({ cocina: cocina ? cocina.id : null, ids, sirve: false }); if (yo.olla && !cocina) movs.push({ cocina: null, ids, sirve: true }); }
+  }
+  return movs;
+}
+const alMundo = (c, m, q) => { const mano = c.J[q].mano; return { cocina: m.cocina === null ? null : mano.find(d => d.id === m.cocina), dados: m.ids.map(id => mano.find(d => d.id === id)), sirve: m.sirve }; };
+
+// Un mundo posible, visto desde mi lado: lo que no veo (su mano, su ánimo, el orden de los sacos y lo que saldrá) se imagina.
+// Sí sé: mi mano, cuántos dados empujó, la cara que puso, los platos a la vista, las ollas y los dados ya usados.
+// Con «tipos» veo además qué dados empujó (no lo que marcan); con «abierta» veo su mano entera.
+function imaginar(e, info, s2) {
+  const c = clonar(e), o = c.o, yo = c.J[0], ella = c.J[1]; c.s = s2;
+  yo.saco = ordenar(yo.saco, s2, 90);
+  let dados = null;
+  if (!o.abierta) {
+    const fijos = o.tipos ? ella.mano.filter(d => info.ids.includes(d.id)) : [], otros = ella.mano.filter(d => !fijos.includes(d));
+    const pozo = ordenar([...otros, ...ella.saco], s2, 91);
+    ella.mano = [...fijos, ...pozo.splice(pozo.length - otros.length, otros.length)]; ella.saco = pozo;
+    for (const d of ella.mano) d.c = caraDe(c, d);
+    if (o.tipos) dados = fijos;
+  }
+  for (let i = 1; i <= 10 && !dados; i++) { const s = imoElige(c, i); if (!s.cocina && s.dados.length === info.n && s.sirve === info.sirve) dados = s.dados; }
+  if (!dados) { const gs = grupos(ella.mano, MAX).filter(g => g.length === info.n); dados = gs.length ? mejor(gs, g => sumaDe(g, 4, o)) : ella.mano.slice(0, info.n); }
+  return { e: c, sel: { cocina: null, ids: dados.map(d => d.id), sirve: info.sirve && !!ella.olla }, peso: creible(info.pista, sumaDe(dados, 4, o, info.sirve ? valorOlla(ella) : null)) };
+}
+function valorar(c) {
+  if (c.fin !== null) return c.fin === 0 ? 1 : 0;
+  const a = c.J[0], b = c.J[1];
+  return Math.max(0.03, Math.min(0.97, 0.5 + 0.11 * (a.vida - b.vida) + 0.05 * (Math.min(2, a.esc) - Math.min(2, b.esc)) + 0.006 * (valorOlla(a) - valorOlla(b))));
+}
+// Un choque entero: la rival elige y empuja primero; después elige el jugador; lanzan a la vez.
+function choque(e, yo) {
+  marcar(e);
+  const si = imoElige(e);
+  if (si.cocina) aLaOlla(e, 1, si.cocina);
+  const info = { n: si.dados.length, sirve: si.sirve, pista: pistaDe(e, si), ids: si.dados.map(d => d.id) }, plato = e.platos[0];
+  descartar(e);
+  const antes = e.J[0].mano.map(d => ({ c: d.c, m: d.m })), sy = yo(e, info);
+  if (sy.cocina) aLaOlla(e, 0, sy.cocina);
+  return { sy, info, plato, antes, r: resolver(e, [sy, si]) };
+}
+const pensador = (mundos, adelante) => (e, info) => {
+  const movs = movimientos(e), v = new Float64Array(movs.length);
+  for (let k = 0; k < mundos; k++) {
+    const w = imaginar(e, info, f(f(e.s + 77 | 0) + e.n * 1000 + k | 0));
+    for (let i = 0; i < movs.length; i++) {
+      const c = clonar(w.e), mio = alMundo(c, movs[i], 0), suyo = alMundo(c, w.sel, 1);
+      if (mio.cocina) aLaOlla(c, 0, mio.cocina);
+      resolver(c, [mio, suyo]);
+      for (let h = 0; h < adelante && c.fin === null; h++) choque(c, conHabito);
+      v[i] += w.peso * valorar(c);
+    }
+  }
+  let m = 0; for (let i = 1; i < movs.length; i++) if (v[i] > v[m]) m = i;
+  return alMundo(e, movs[m], 0);
+};
+
+// ------------------------------------------------------------------ las partidas y la cuenta
+const mismo = (a, b) => a.cocina === b.cocina && a.sirve === b.sirve && a.dados.length === b.dados.length && a.dados.every(d => b.dados.includes(d));
+function jugar(semilla, o, yo, comparar) {
+  const e = nueva(semilla, o), s = { tiros: [0, 0, 0, 0, 0], igual: 0, cocina: 0, sirve: 0, quita: [0, 0, 0, 0, 0], tabla: {}, perdidos: 0, evitables: 0 };
+  while (e.fin === null) {
+    const x = choque(e, (e2, info) => { const mio = yo(e2, info); if (comparar && mismo(mio, comparar(e2, info))) s.igual++; return mio; });
+    s.tiros[x.sy.dados.length]++; if (x.sy.cocina) s.cocina++; if (x.sy.sirve) s.sirve++; if (x.r.gana >= 0) s.quita[Math.min(4, x.r.cuanto)]++;
+    // ¿Tenía en la mano con qué no perder este choque? (mirando después lo que lanzó la rival)
+    if (x.r.gana === 1) { s.perdidos++; if (grupos(x.antes, MAX).some(g => { const mias = g.map(d => d.c); return cuentaDe(valores(mias, g.map(d => d.m), masAlto(x.r.carasSuyas)), o).total >= cuentaDe(valores(x.r.carasSuyas, [], masAlto(mias)), o).total; })) s.evitables++; }
+    const k = `${x.info.n}${'-=+'[x.info.pista + 1]}${o.platos ? ' ' + x.plato : ''}`, t = s.tabla[k] || (s.tabla[k] = { n: 0, tiros: [0, 0, 0, 0, 0], gana: 0, pierde: 0, vida: 0 });
+    t.n++; t.tiros[x.sy.dados.length]++; if (x.r.gana === 0) t.gana++; if (x.r.gana === 1) { t.pierde++; t.vida += x.r.cuanto; }
+  }
+  return { gano: e.fin === 0, choques: e.n, ...s };
+}
+
+const BASE = { sacoImo: SACOS.imo, lag: true, margen: 5 };
+const menu = lista => ({ lista, total: lista.reduce((t, x) => t + x[1], 0) });
+const IDEAS = {
+  hoy: { nombre: 'Las reglas de hoy', ...BASE },
+  margen7: { nombre: 'Hoy, con el golpe fuerte al ganar por 7 o más', ...BASE, margen: 7 },
+  sinFuerte: { nombre: 'Hoy, sin golpe fuerte', ...BASE, margen: 0 },
+  jugadas: { nombre: 'Jugadas que pesan (par +3, trío +8)', ...BASE, bonos: { par: 3, trio: 8 } },
+  tipos: { nombre: 'Se ve qué dados empuja la rival (no lo que marcan)', ...BASE, tipos: true },
+  abierta: { nombre: 'Mesa abierta: se ve la mano de la rival', ...BASE, abierta: true },
+  golpes: { nombre: 'La cinta, solo golpes: cada choque vale 1 o 2 golpes y se ven los dos que vienen', ...BASE, margen: 0, platos: menu([['normal', 5], ['fuerte', 3]]), imoMira: true },
+  cinta: { nombre: 'La cinta con premios: golpe doble, vida, escudo o robar un dado; se ven los dos que vienen', ...BASE, margen: 0, platos: menu([['normal', 4], ['fuerte', 2.5], ['dulce', 1.5], ['escudo', 1.5], ['robo', 1]]), imoMira: true },
+  cintaA: { nombre: 'La cinta: normal 4, golpe doble 3, robar 1,5, vida 1', ...BASE, margen: 0, platos: menu([['normal', 4], ['fuerte', 3], ['robo', 1.5], ['dulce', 1]]), imoMira: true },
+  cintaB: { nombre: 'La cinta: normal 3, golpe doble 4, robar 1,5, vida 1', ...BASE, margen: 0, platos: menu([['normal', 3], ['fuerte', 4], ['robo', 1.5], ['dulce', 1]]), imoMira: true },
+  cintaC: { nombre: 'La cinta: normal 3, golpe doble 4, robar 2', ...BASE, margen: 0, platos: menu([['normal', 3], ['fuerte', 4], ['robo', 2]]), imoMira: true },
+  cintaFinal: { nombre: 'LA CINTA que se propone: normal 3, golpe doble 4, robar un dado 2; se ven los dos que vienen', ...BASE, margen: 0, platos: menu([['normal', 3], ['fuerte', 4], ['robo', 2]]), imoMira: true },
+  cintaFinalTipos: { nombre: 'La cinta que se propone + se ve qué dados empuja la rival', ...BASE, margen: 0, tipos: true, platos: menu([['normal', 3], ['fuerte', 4], ['robo', 2]]), imoMira: true },
+  cintaLista: { nombre: 'La cinta que se propone, contra una Imo que nunca juega sin pensar', ...BASE, margen: 0, platos: menu([['normal', 3], ['fuerte', 4], ['robo', 2]]), imoMira: true, imoLista: true },
+  cintaFuerte: { nombre: 'La cinta que se propone, contra una Imo con mejor saco', ...BASE, sacoImo: SACOS.imoFuerte, margen: 0, platos: menu([['normal', 3], ['fuerte', 4], ['robo', 2]]), imoMira: true },
+  cintaListaFuerte: { nombre: 'La cinta que se propone, contra una Imo que nunca juega sin pensar y con mejor saco', ...BASE, sacoImo: SACOS.imoFuerte, margen: 0, platos: menu([['normal', 3], ['fuerte', 4], ['robo', 2]]), imoMira: true, imoLista: true },
+  cintaTonta: { nombre: 'La cinta con premios, contra una rival que no mira la cinta', ...BASE, margen: 0, platos: menu([['normal', 4], ['fuerte', 2.5], ['dulce', 1.5], ['escudo', 1.5], ['robo', 1]]) },
+  olla: { nombre: 'La olla: un dado apartado sube 2 por choque; si te golpean, se vuelca', ...BASE, olla: { sube: 2, tope: 6, vuelca: true, imo: 0.4 } },
+  ollaSegura: { nombre: 'La olla que no se vuelca', ...BASE, olla: { sube: 2, tope: 6, vuelca: false, imo: 0.4 } },
+  cintaTipos: { nombre: 'La cinta con premios + se ve qué dados empuja la rival', ...BASE, margen: 0, tipos: true, platos: menu([['normal', 4], ['fuerte', 2.5], ['dulce', 1.5], ['escudo', 1.5], ['robo', 1]]), imoMira: true },
+};
+
+const [cuales = 'hoy', nPartidas = '300', mundos = '14', adelante = '3', saco = 'tienda'] = process.argv.slice(2);
+const n = +nPartidas, listo = pensador(+mundos, +adelante), de100 = (a, b) => (b ? Math.round(100 * a / b) : 0);
+console.log(`${n} partidas por idea contra Imo, con el saco «${saco}». El que piensa imagina ${mundos} mundos por jugada y ${adelante} choques hacia adelante. Margen de error: ±${Math.round(100 * Math.sqrt(0.21 / n) * 2)} puntos.\n`);
+for (const id of cuales.split(',')) {
+  const o = { ...IDEAS[id], sacoYo: SACOS[saco] }, t0 = Date.now();
+  if (!IDEAS[id]) { console.log(`No conozco la idea «${id}». Las que hay: ${Object.keys(IDEAS).join(', ')}`); continue; }
+  const hayHabito = !!(o.platos || o.olla);
+  const A = [], H = [], P = [], C = [], T = { dos: 0, tres: 0 };
+  for (let s = 1; s <= n; s++) {
+    A.push(jugar(s, o, deSiempre)); H.push(hayHabito ? jugar(s, o, conHabito) : A[A.length - 1]); P.push(jugar(s, o, listo, conHabito)); C.push(jugar(s, o, consejos));
+    T.dos += jugar(s, o, (e, info) => atento(e, info, { fijo: 2 })).gano; T.tres += jugar(s, o, (e, info) => atento(e, info, { fijo: 3 })).gano;
+  }
+  const gana = X => X.filter(x => x.gano).length, media = (X, k) => (X.reduce((t, x) => t + k(x), 0) / X.length).toFixed(1);
+  const perdidas = H.map((x, i) => i).filter(i => !H[i].gano), ganadas = H.map((x, i) => i).filter(i => H[i].gano);
+  const culpa = perdidas.filter(i => P[i].gano).length, alReves = ganadas.filter(i => !P[i].gano).length;
+  const tiros = P.reduce((t, x) => t.map((v, i) => v + x.tiros[i]), [0, 0, 0, 0, 0]), nTiros = tiros.reduce((a, b) => a + b, 0), igual = P.reduce((t, x) => t + x.igual, 0);
+  const quita = H.reduce((t, x) => t.map((v, i) => v + x.quita[i]), [0, 0, 0, 0, 0]), nQuita = quita.reduce((a, b) => a + b, 0);
+  console.log(`== ${id} · ${o.nombre} ==`);
+  console.log(`  recetas fijas: lanzar siempre 2 dados gana ${de100(T.dos, n)} de cada 100 · lanzar siempre 3 gana ${de100(T.tres, n)}`);
+  console.log(`  jugando como siempre (dos mejores y un tercero si suma): gana ${de100(gana(A), n)} · dura ${media(A, x => x.choques)} choques`);
+  if (hayHabito) console.log(`  con una costumbre sencilla para lo nuevo: gana ${de100(gana(H), n)} · dura ${media(H, x => x.choques)} choques`);
+  console.log(`  siguiendo tres consejos que se ven en la mesa: gana ${de100(gana(C), n)} · dura ${media(C, x => x.choques)} choques · lanza 1 dado ${de100(C.reduce((t, x) => t + x.tiros[1], 0), C.reduce((t, x) => t + x.choques, 0))} de cada 100 choques, 3 dados ${de100(C.reduce((t, x) => t + x.tiros[3], 0), C.reduce((t, x) => t + x.choques, 0))}`);
+  console.log(`  pensando cada choque: gana ${de100(gana(P), n)} · dura ${media(P, x => x.choques)} choques   ← lo que premia decidir: +${de100(gana(P), n) - Math.max(de100(gana(H), n), de100(gana(A), n))}`);
+  console.log(`  LA CULPA: de ${perdidas.length} partidas que perdió el de la costumbre, el que piensa habría ganado ${culpa} con la misma suerte (${de100(culpa, perdidas.length)} de cada 100). Al revés: perdió ${alReves} de las ${ganadas.length} que el otro ganó (${de100(alReves, ganadas.length)} de cada 100).`);
+  console.log(`  cómo juega el que piensa: lanza 1 dado ${de100(tiros[1], nTiros)} de cada 100 choques · 2 dados ${de100(tiros[2], nTiros)} · 3 dados ${de100(tiros[3], nTiros)} · hace lo mismo que la costumbre en ${de100(igual, nTiros)} de cada 100`);
+  if (o.olla) console.log(`  la olla: el que piensa cocina ${media(P, x => x.cocina)} veces por partida y sirve ${media(P, x => x.sirve)}; el de la costumbre, ${media(H, x => x.cocina)} y ${media(H, x => x.sirve)}`);
+  console.log(`  choques perdidos que se podían ganar o empatar con lo que había en la mano: ${de100(A.reduce((t, x) => t + x.evitables, 0), A.reduce((t, x) => t + x.perdidos, 0))} de cada 100 (jugando como siempre) · ${de100(P.reduce((t, x) => t + x.evitables, 0), P.reduce((t, x) => t + x.perdidos, 0))} (el que piensa)`);
+  console.log(`  los golpes (jugador de la costumbre): quitan 0 por un escudo ${de100(quita[0], nQuita)} de cada 100 · 1 de vida ${de100(quita[1], nQuita)} · 2 ${de100(quita[2], nQuita)} · 3 o más ${de100(quita[3] + quita[4], nQuita)}`);
+  if (process.argv.includes('tabla')) for (const [nombre, X] of [['el que piensa', P], ['el de la costumbre', H]]) {
+    const tabla = {}; for (const x of X) for (const [k, t] of Object.entries(x.tabla)) { const T2 = tabla[k] || (tabla[k] = { n: 0, tiros: [0, 0, 0, 0, 0], gana: 0, pierde: 0, vida: 0 }); T2.n += t.n; T2.gana += t.gana; T2.pierde += t.pierde; T2.vida += t.vida; t.tiros.forEach((v, i) => { T2.tiros[i] += v; }); }
+    console.log(`  ${nombre}, según lo que ve (cuántos dados empuja Imo y su cara: - preocupada, = normal, + confiada):`);
+    for (const k of Object.keys(tabla).sort()) { const t = tabla[k]; console.log(`    ${k.padEnd(10)} ${String(t.n).padStart(5)} choques · lanza 1: ${String(de100(t.tiros[1], t.n)).padStart(3)} · 2: ${String(de100(t.tiros[2], t.n)).padStart(3)} · 3: ${String(de100(t.tiros[3], t.n)).padStart(3)} · gana el choque ${String(de100(t.gana, t.n)).padStart(3)} · lo pierde ${String(de100(t.pierde, t.n)).padStart(3)} (y le quitan ${(t.vida / Math.max(1, t.pierde)).toFixed(2)})`); }
+  }
+  console.log(`  (${((Date.now() - t0) / 1000).toFixed(0)} s)\n`);
+}
