@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mesa de dados 3D</title>
-<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal. El jugador elige dados de su mano de 5 y los lanza contra Imo, una rival que parpadea, hace gestos y habla; cada uno tiene 5 de vida y pierde 1 por choque. Hay dados con efecto (calavera, moneda con estrella, verde con trébol y escudo), jugadas de póker que suman y se puede sacar dados del saco en vez de atacar. Es un duelo de dados por turnos, parecido a un póker de dados contra un personaje.">
+<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal. El jugador elige dados de su mano de 5, que ya muestran lo que valen, y los lanza contra Imo, una rival que parpadea, hace gestos y habla; cada uno tiene 5 de vida y pierde 1 por choque. Hay 4 descartes por partida, dados con efecto (calavera, moneda con estrella, verde con trébol y escudo), jugadas de póker que suman, sacar dados del saco y una habilidad de la rival que resta 1 a un dado. Es un duelo de dados por turnos, parecido a un póker de dados contra un personaje.">
 <style>
 @font-face { font-family: Poppins; font-weight: 600; font-display: swap; src: url(fuentes/poppins-600.woff2) format("woff2"); }
 @font-face { font-family: Poppins; font-weight: 800; font-display: swap; src: url(fuentes/poppins-800.woff2) format("woff2"); }
@@ -64,7 +64,11 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .placa { position: absolute; left: calc(var(--u) * 3); width: calc(var(--u) * 42); padding: calc(var(--u) * 1.6) calc(var(--u) * 2.6);
   display: grid; gap: calc(var(--u) * .9); background: rgba(16, 27, 71, .88); border: calc(var(--u) * .5) solid rgba(255, 255, 255, .18); border-radius: calc(var(--u) * 3.6); }
 .placa.de-rival { top: calc(var(--u) * 3); }
-.placa.mia { bottom: calc(var(--u) * 3); width: calc(var(--u) * 38.5); }
+.placa.mia { bottom: calc(var(--u) * 3); width: max-content; min-width: calc(var(--u) * 34); padding-inline: calc(var(--u) * 2.2); }
+/* en pantallas menos anchas los datos del jugador se aprietan un poco, para no tocar el primer dado de su mano */
+.placa.mia .dato { gap: calc(var(--u) * .9 * var(--a, 1)); padding-inline: calc(var(--u) * 1.5 * var(--a, 1)); font-size: calc(var(--u) * 2.9 * var(--a, 1)); }
+.placa.mia .dato b { font-size: calc(var(--u) * 4.6 * var(--a, 1)); }
+.placa.mia .datos { gap: calc(var(--u) * 1.1 * var(--a, 1)); }
 .placa .quien { display: flex; align-items: baseline; gap: calc(var(--u) * 1.6); }
 .placa b { font-weight: 900; font-size: calc(var(--u) * 4.8); letter-spacing: .03em; }
 .placa .kana { font-family: var(--jp); font-size: calc(var(--u) * 3.3); color: var(--imo); }
@@ -99,9 +103,12 @@ button.dato.listo b { color: var(--rosa); }
 .nota.ayuda { font-weight: 800; line-height: 1.3; border: calc(var(--u) * .5) solid var(--tinta); background: #fff; animation: aparece .25s cubic-bezier(.3, 1.7, .5, 1); }
 .notas .fila { display: flex; align-items: center; gap: calc(var(--u) * 1.2); white-space: nowrap; }
 .nota.toca { pointer-events: auto; font: 800 calc(var(--u) * 3.1) / 1.25 var(--texto); color: var(--tinta); background: var(--oro); border: calc(var(--u) * .4) solid var(--tinta); }
-.fps { position: absolute; right: calc(var(--u) * 3); top: calc(var(--u) * 3); min-height: calc(var(--u) * 9); padding: 0 calc(var(--u) * 2.6);
+/* los botones de la prueba (calidad, aspecto de la mesa y rival): arriba a la derecha, en dos filas */
+.pruebas { position: absolute; right: calc(var(--u) * 3); top: calc(var(--u) * 3); max-width: calc(var(--u) * 82); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--u) * 1.4); }
+.pruebas::after { content: ""; order: 1; flex-basis: 100%; height: 0; margin-top: calc(var(--u) * -1.4); }
+.fps { order: 0; min-height: calc(var(--u) * 9); padding: 0 calc(var(--u) * 2.6);
   font: 600 calc(var(--u) * 2.9) / 1 var(--texto); color: #dbe3ff; background: rgba(16, 27, 71, .82); border: 1px solid rgba(255, 255, 255, .3); border-radius: 99px; }
-.fps.aspecto { top: calc(var(--u) * 13.4); color: var(--tinta); background: var(--oro); border-color: var(--tinta); font-weight: 800; }
+.fps.aspecto { order: 2; color: var(--tinta); background: var(--oro); border-color: var(--tinta); font-weight: 800; white-space: nowrap; }
 
 /* lo que dice la rival */
 .globo { position: absolute; left: calc(50% + var(--u) * 23); top: calc(var(--u) * 25); max-width: min(calc(var(--u) * 60), calc(50% - var(--u) * 27));
@@ -173,7 +180,7 @@ button.dato.listo b { color: var(--rosa); }
   font: 900 calc(var(--u) * 4.4) / 1 var(--texto); color: #fff; background: var(--rosa); border: calc(var(--u) * .7) solid var(--tinta); border-radius: calc(var(--u) * 4.2); box-shadow: 0 calc(var(--u) * 1.2) 0 var(--tinta); }
 .boton:active:not(:disabled) { transform: translateY(calc(var(--u) * .8)); box-shadow: 0 calc(var(--u) * .4) 0 var(--tinta); }
 .boton:disabled { opacity: .5; filter: grayscale(.5); }
-.limpio .fps, .limpio #decidido { display: none; }
+.limpio .pruebas, .limpio #decidido { display: none; }
 .boton:focus-visible, .fps:focus-visible { outline: calc(var(--u) * .8) solid var(--oro); outline-offset: calc(var(--u) * .6); }
 
 /* la guía del primer minuto: una flecha que señala lo único que hay que tocar, y la placa de vida que late al cambiar */
@@ -235,8 +242,11 @@ button.dato.listo b { color: var(--rosa); }
       <span class="nota" id="decidido">Lo que sale se decide al lanzar</span>
       <span class="nota ayuda" id="ayudaDado" hidden></span>
     </div>
-    <button class="fps" id="fps" type="button" title="Toca para cambiar la calidad">midiendo…</button>
-    <button class="fps aspecto" id="aspecto" type="button" title="Toca para cambiar el aspecto de la mesa">Aspecto</button>
+    <div class="pruebas">
+      <button class="fps" id="fps" type="button" title="Toca para cambiar la calidad">midiendo…</button>
+      <button class="fps aspecto" id="quien" type="button" title="Toca para cambiar a Imo por el maniquí de medidas">Rival</button>
+      <button class="fps aspecto" id="aspecto" type="button" title="Toca para cambiar el aspecto de la mesa">Aspecto</button>
+    </div>
     <div class="globo" id="globo" hidden></div>
     <div class="total" id="totalYo" hidden></div>
     <div class="total de-rival" id="totalRival" hidden></div>

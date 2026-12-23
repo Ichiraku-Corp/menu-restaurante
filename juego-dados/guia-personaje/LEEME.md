@@ -39,6 +39,7 @@ letreros, dónde puede apoyar las manos y lo que mide cada parte del maniquí en
 
 ## Verlo en el juego
 
-`?pose=reposo`, `?pose=apoyada` o `?pose=lanza` ponen el maniquí en lugar de Imo; `?plantilla=1` pone además la
-cuadrícula sobre la mesa. Para probar un dibujo propio: guardar sus dos capas en `web/arte/` y, en
+El botón de prueba «Rival» (arriba a la derecha) cambia a Imo por el maniquí, postura por postura. También sirven
+`?pose=reposo`, `?pose=apoyada` o `?pose=lanza`, y `?plantilla=1` pone además la cuadrícula sobre la mesa (en la página
+publicada: `#maniqui-reposo`, `#maniqui-apoyada`, `#maniqui-lanza` o `#plantilla`). Para probar un dibujo propio: guardar sus dos capas en `web/arte/` y, en
 `web/js/rival.js`, poner en `arte` algo así: `{ src: 'arte/x-detras.png', lienzo: true, encima: 'arte/x-encima.png' }`.

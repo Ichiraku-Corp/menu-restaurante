@@ -100,9 +100,10 @@ export function crearRival(quien, { capa, img, globo, emote, gota, capaEncima, i
     encuadrar();
   }
   // Se cargan antes todos los dibujos para que el cambio de cara no parpadee.
-  const listo = Promise.all(Object.values(quien.arte).flatMap(a => [a.src, a.encima]).filter(Boolean).map(src => new Promise(ok => {
+  const cargar = () => Promise.all(Object.values(quien.arte).flatMap(a => [a.src, a.encima]).filter(Boolean).map(src => new Promise(ok => {
     const i = new Image(); i.onload = i.onerror = ok; i.src = src;
-  }))).then(() => mostrar(normal));
+  })));
+  const listo = cargar().then(() => mostrar(normal));
 
   function gesto(nombre) {
     for (const c of capas) c.classList.remove('saluda', 'asiente', 'ladea', 'empuja', 'salta', 'tiembla');
@@ -140,6 +141,8 @@ export function crearRival(quien, { capa, img, globo, emote, gota, capaEncima, i
       gota.hidden = !c.gota;
       if (c.gota) { gota.classList.remove('cae'); void gota.offsetWidth; gota.classList.add('cae'); setTimeout(() => { gota.hidden = true; }, 1300); }
     },
+    // Cambia todos sus dibujos de una vez (lo usa el botón de prueba que pone el maniquí de medidas).
+    ponerArte(arte) { clearTimeout(tArte); quien.arte = arte; actual = ''; return cargar().then(() => mostrar(normal)); },
     // Coloca a la rival: el borde lejano de la mesa la corta a la altura de la cintura.
     // «k» es 1 en las pantallas 16:9 o más anchas; en las menos anchas la mesa se ve más pequeña y el lienzo se encoge igual.
     colocar(y, alto, k = 1) { yBorde = y; altoJuego = alto; escala = k; encuadrar(); },

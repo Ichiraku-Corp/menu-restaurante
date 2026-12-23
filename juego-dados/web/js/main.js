@@ -58,14 +58,16 @@ async function arrancar() {
   const unaVez = clave => (guion.usado[clave] ? false : (guion.usado[clave] = true));
 
   // Para comprobar el lienzo de pantalla completa (ver guia-personaje/): en lugar de Imo se pone un maniquí de medidas.
-  //   ?pose=reposo | apoyada | lanza    el maniquí en esa postura (con su capa «encima» de la mesa)
+  //   ?pose=reposo | apoyada | lanza    el maniquí en esa postura, con su capa «encima» de la mesa
   //   ?plantilla=1                      el maniquí en reposo y, sobre la mesa, la cuadrícula de la plantilla
-  const pose = consulta.has('plantilla') ? 'reposo' : consulta.get('pose');
-  if (pose) {
-    const cabeza = { reposo: [0.555, 0.03], apoyada: [0.565, 0.1], lanza: [0.555, 0.03] }[pose] || [0.56, 0.05];
-    const p = { src: `arte/maniqui-${pose}-detras.png`, lienzo: true, encima: consulta.has('plantilla') ? 'arte/plantilla-lineas.png' : `arte/maniqui-${pose}-encima.png`, cabeza };
-    IMO.arte = { animada: p, quieta: p, ojos: p, gana: p };
-  }
+  // En la página publicada no pasan los «?»: ahí se usa #maniqui-reposo, #maniqui-apoyada, #maniqui-lanza o #plantilla,
+  // o el botón de prueba «Rival».
+  const POSES = { reposo: [0.555, 0.03], apoyada: [0.565, 0.1], lanza: [0.555, 0.03] };       // dónde va la etiqueta de su gesto en cada postura
+  const arteImo = IMO.arte, almohadilla = location.hash.slice(1), conLineas = consulta.has('plantilla') || almohadilla === 'plantilla';
+  const arteManiqui = (cual, lineas) => { const p = { src: `arte/maniqui-${cual}-detras.png`, lienzo: true, encima: lineas ? 'arte/plantilla-lineas.png' : `arte/maniqui-${cual}-encima.png`, cabeza: POSES[cual] }; return { animada: p, quieta: p, ojos: p, gana: p }; };
+  let pose = conLineas ? 'reposo' : consulta.get('pose') || (almohadilla.startsWith('maniqui-') ? almohadilla.slice(8) : '');
+  if (!POSES[pose]) pose = '';
+  if (pose) IMO.arte = arteManiqui(pose, conLineas);
   const mundo = crearEscena($('lienzo'), $('fondo'), { nombreRival: IMO.nombre });
   const T = mundo.T;
   const rival = crearRival(IMO, { capa: $('capaRival'), img: $('rivalImg'), globo: $('globo'), emote: $('emote'), gota: $('gota'), capaEncima: $('capaRivalEncima'), imgEncima: $('rivalEncimaImg') });
@@ -98,6 +100,14 @@ async function arrancar() {
     $('juego').dataset.aspecto = ORDEN_ASPECTOS[iAspecto];
   }
   $('aspecto').addEventListener('click', () => { iAspecto = (iAspecto + 1) % ORDEN_ASPECTOS.length; ponerAspecto(); });
+  // Botón de prueba «Rival»: cambia a Imo por el maniquí de medidas, dibujado en el lienzo de pantalla completa con sus dos capas.
+  const RIVALES = ['', 'reposo', 'apoyada', 'lanza'], NOMBRE_POSE = { '': IMO.nombre, reposo: 'maniquí 1', apoyada: 'maniquí 2', lanza: 'maniquí 3' };
+  const pintarQuien = () => { $('quien').textContent = `Rival: ${NOMBRE_POSE[pose]}`; };
+  $('quien').addEventListener('click', () => {
+    pose = RIVALES[(RIVALES.indexOf(pose) + 1) % RIVALES.length]; pintarQuien();
+    rival.ponerArte(pose ? arteManiqui(pose) : arteImo).then(colocar);
+  });
+  pintarQuien();
 
   // --- calidad: empieza alta y baja sola si el teléfono va justo ---
   const pedida = consulta.get('calidad');
@@ -366,7 +376,7 @@ async function arrancar() {
     el.className = 'valor ' + (que === 'lag' ? 'lag' : 'secreto'); el.textContent = que === 'lag' ? '−1' : '?';
     $('ui').appendChild(el);
     // van pegados a la cara de delante del dado, como una pegatina: así no tapan los totales del choque
-    const t = { el, p: { x: h.x + (que === 'lag' ? -0.07 : 0.07), y: 0.085, z: h.z + 0.11 } };
+    const t = { el, p: { x: h.x + (que === 'lag' ? -0.055 : 0.055), y: 0.085, z: h.z + 0.11 } };
     etiquetas.push(t); colocar();
     return t;
   }

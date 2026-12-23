@@ -84,7 +84,8 @@ Cambia de cara con gestos del cuerpo, una etiqueta, los ojos cerrados (un cuadro
 Una rival nueva se puede dibujar en un **lienzo de pantalla completa** (1920 × 1080 px, con el borde de la mesa en
 y = 623) y traer dos capas: «detrás» de la mesa y «encima» de la mesa (manos apoyadas, un brazo que señala al
 jugador…). El juego ya las coloca (`web/js/rival.js`). La plantilla, las medidas y un maniquí de prueba están en
-`guia-personaje/`; se ven en el juego con `?pose=reposo`, `?pose=apoyada`, `?pose=lanza` o `?plantilla=1`.
+`guia-personaje/`; se ven en el juego con el botón de prueba «Rival» (arriba a la derecha), con `?pose=reposo`,
+`?pose=apoyada`, `?pose=lanza` o `?plantilla=1`, o, en la página publicada, con `#maniqui-apoyada` o `#plantilla`.
 
 ## Probar en la computadora
 
