@@ -1,4 +1,14 @@
-# Plantilla para diseñar a una rival a la medida de la mesa
+# Plantilla para diseñar a cada jefe (rival) a la medida de la mesa
+
+**Para enviar a quien dibuje o anime:** `encargo-jefes.pdf` (4 páginas: qué se pide, los jefes y su mesa, el lienzo,
+las once posturas, los momentos del juego, cómo se mueve, qué se entrega y la lista de revisión). Su fuente es
+`encargo-jefes.html`; `node herramientas/hacer-encargo.js` lo pasa a PDF. El paquete que se le entrega es esta carpeta
+más el dibujo original de cada jefe (`assets/maids/`).
+
+**Los jefes:** Miso (barra de ramen, naranja #F38C32), Dango (café dulce, rosa #EC6EA0) e Imo (sala de juegos,
+amarillo #F5BE14). **Referencia de movimiento** (Edgar, 23/12/2026): como en «Drunken Goddess Reflux», solo por la
+manera de moverse: una rival viva al otro lado de la mesa, que actúa todo el tiempo, con técnica de anime. No se toma
+su personaje, su diseño ni su tono.
 
 Todo lo de esta carpeta lo dibuja `herramientas/hacer-plantillas.js` leyendo la cámara y las medidas del propio
 juego, así que lo que se dibuje encima cae en su sitio. La guía escrita (cómo dibujarla, las caras, los prompts y
@@ -33,6 +43,8 @@ letreros, dónde puede apoyar las manos y lo que mide cada parte del maniquí en
 | --- | --- |
 | `plantilla-pantalla-completa.jpg` (+ `@2x`) | La pantalla entera: mesa en perspectiva con cuadrícula cada 10 cm, alturas, zonas de letreros y dados, y dónde puede apoyar las manos. Va de fondo en el programa de dibujo. |
 | `mesa-limpia.jpg` | La mesa real de Imo, sin rival ni letreros. Para dibujar encima o dársela a una IA como referencia. |
+| `mesa-limpia-miso.jpg`, `-dango.jpg`, `-imo.jpg` | La mesa limpia de cada jefe, con los dados de póker (las saca `herramientas/mesas-limpias.js`). |
+| `encargo-jefes.pdf` (+ `.html`) | La hoja de encargo para el diseñador. `asi-se-ve-el-juego.jpg` es la captura que lleva en su primera página. |
 | `maniqui-<postura>.jpg` | Un maniquí de medidas en once posturas, con lo que mide cada parte en píxeles. |
 | `capas/maniqui-<postura>-detras.png` y `-encima.png` | Las capas de cada postura, tal como las espera el juego. Las que no tocan la mesa no traen «encima». |
 | `en-el-juego-<postura>.jpg`, `en-el-juego-plantilla.jpg` | El maniquí (en reposo y en las posturas que tocan la mesa) y la cuadrícula puestos en el juego: la comprobación de que todo coincide. |

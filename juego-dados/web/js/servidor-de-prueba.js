@@ -2,7 +2,7 @@
 // En el juego real este paso lo hace el servidor del local: decide lo que muestra cada dado cuando llega a la mano
 // (o cuando se descarta), lo guarda, y al lanzar hace la cuenta; el teléfono solo lo enseña y lo anima.
 // Así nadie puede hacer trampa.
-import { DADOS, PREMIOS, DADOS_CON_PODER, OFRECE, aRelanzar, contar, valores, masAlto, poderes } from './reglas.js';
+import { DADOS, PREMIOS, DADOS_CON_PODER, OFRECE, aRelanzar, contar, cartas, masAlto, poderes } from './reglas.js';
 
 // Un número entero al azar entre 0 y n − 1, sin favorecer a ninguno.
 function azar(n) {
@@ -48,13 +48,14 @@ export function mezclar(lista) {
 //   primeras   lo que mostraban al salir de la mano
 //   relanzados qué dados se lanzan otra vez por el trébol (los que mostraban 1 o 2)
 //   finales    la cara de cada dado al final
-//   valores    lo que vale cada dado al contar (su cara, menos lo que le quita la rival)
+//   valores    lo que vale cada dado al contar (su cara, menos lo que le quita la rival; un rey, 13; el comodín, lo que copia)
+//   palos      el palo de cada dado (para el color)
 //   cuenta     la suma, la jugada, si vale doble, el total y los efectos
 export function lanzar(dados, forzar) {
   const primeras = dados.map(d => d.cara), relanzados = aRelanzar(primeras), finales = [...primeras];
   relanzados.forEach((i, k) => { finales[i] = forzar && vale(dados[i].tipo, forzar[k]) ? forzar[k] : caraDe(dados[i].tipo); });
-  const cuentan = valores(finales, dados.map(d => d.menos || 0));
-  return { primeras, relanzados, finales, valores: cuentan, cuenta: contar(cuentan) };
+  const c = cartas(dados.map(d => d.tipo), finales, dados.map(d => d.menos || 0));
+  return { primeras, relanzados, finales, valores: c.valores, palos: c.palos, cuenta: contar(c.valores, c.palos) };
 }
 
 // El choque entero: los dos lanzan a la vez. lados = { yo: [{ tipo, cara, menos }], rival: [...] }.
@@ -72,8 +73,9 @@ export function chocar(lados, forzar = {}) {
   for (const [lado, otro] of [['yo', 'rival'], ['rival', 'yo']]) {
     const x = r[lado], dados = lados[lado];
     x.copia = masAlto(r[otro].finales);
-    x.valores = valores(x.finales, dados.map(d => d.menos || 0), x.copia);
-    x.cuenta = contar(x.valores);
+    const c = cartas(dados.map(d => d.tipo), x.finales, dados.map(d => d.menos || 0), x.copia);
+    x.valores = c.valores; x.palos = c.palos;
+    x.cuenta = contar(x.valores, x.palos);
     x.poderes = poderes(dados.map(d => d.tipo));
   }
   return r;

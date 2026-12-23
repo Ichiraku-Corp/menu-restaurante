@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Encargo de diseño · Los jefes de la mesa de dados</title>
+<!-- La hoja de encargo para quien dibuje y anime a los jefes. Se pasa a PDF con herramientas/hacer-encargo.js. -->
+<style>
+@font-face { font-family: Poppins; font-weight: 600; src: url(../web/fuentes/poppins-600.woff2) format("woff2"); }
+@font-face { font-family: Poppins; font-weight: 800; src: url(../web/fuentes/poppins-800.woff2) format("woff2"); }
+@font-face { font-family: Poppins; font-weight: 900; src: url(../web/fuentes/poppins-900.woff2) format("woff2"); }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 600 10.4pt/1.42 Poppins, sans-serif; color: #1B2D6B; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pagina { width: 210mm; height: 297mm; padding: 13mm 14mm 12mm; background: #FAF6F0; position: relative; overflow: hidden; page-break-after: always; }
+.pagina:last-child { page-break-after: auto; }
+.pie { position: absolute; left: 14mm; right: 14mm; bottom: 6.5mm; display: flex; justify-content: space-between; font-size: 7.6pt; color: #6b76a3; }
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; padding-bottom: 3.2mm; border-bottom: 1.2mm solid #1B2D6B; margin-bottom: 4.6mm; }
+header .marca { font-weight: 900; font-size: 9pt; letter-spacing: .12em; text-transform: uppercase; color: #EA5BA6; }
+h1 { margin: 0; font-weight: 900; font-size: 23pt; line-height: 1.04; }
+h1 small { display: block; font-size: 10.5pt; font-weight: 800; color: #EA5BA6; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 1.4mm; }
+h2 { margin: 5mm 0 2mm; font-weight: 900; font-size: 13pt; line-height: 1.1; color: #1B2D6B; display: flex; align-items: center; gap: 2.4mm; }
+h2 i { font-style: normal; display: inline-grid; place-items: center; width: 7mm; height: 7mm; border-radius: 50%; background: #EA5BA6; color: #fff; font-size: 9.6pt; }
+h2:first-child { margin-top: 0; }
+p { margin: 0 0 2mm; }
+b { font-weight: 900; }
+ul { margin: 0; padding: 0 0 0 4.4mm; }
+li { margin: 0 0 1.1mm; }
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+.caja { background: #fff; border: .5mm solid #1B2D6B; border-radius: 3.4mm; padding: 3.2mm 3.6mm; }
+.caja.oro { background: #FFF4C7; }
+.caja.rosa { background: #FDE7F1; }
+.caja.celeste { background: #E3F4FC; }
+.jefes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+.jefe { background: #fff; border: .5mm solid #1B2D6B; border-radius: 3.4mm; overflow: hidden; }
+.jefe .arte { height: 78mm; display: grid; place-items: end center; padding-top: 2mm; }
+.jefe .arte img { height: 75mm; display: block; }
+.jefe .mesa { display: block; width: 100%; border-top: .5mm solid #1B2D6B; border-bottom: .5mm solid #1B2D6B; }
+.jefe .datos { padding: 2.2mm 3mm 2.6mm; font-size: 9pt; line-height: 1.34; }
+.jefe .datos b { font-size: 12.4pt; display: block; line-height: 1.1; }
+.jefe .color { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 50%; border: .3mm solid #1B2D6B; vertical-align: -0.4mm; margin-right: 1mm; }
+.plantilla { display: grid; grid-template-columns: 96mm 1fr; gap: 5mm; align-items: start; }
+.plantilla img { width: 100%; display: block; border: .5mm solid #1B2D6B; border-radius: 2.4mm; }
+table { width: 100%; border-collapse: collapse; font-size: 9pt; line-height: 1.3; }
+th, td { text-align: left; padding: .9mm 1.6mm; border-bottom: .25mm solid #c9cfe6; vertical-align: top; }
+th { font-weight: 900; color: #EA5BA6; font-size: 8pt; text-transform: uppercase; letter-spacing: .06em; border-bottom: .5mm solid #1B2D6B; }
+td:first-child { font-weight: 900; white-space: nowrap; }
+.posturas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6mm; }
+.posturas figure { margin: 0; background: #fff; border: .4mm solid #1B2D6B; border-radius: 2.2mm; overflow: hidden; }
+.posturas img { width: 100%; display: block; }
+.posturas figcaption { padding: 1mm 1.6mm 1.3mm; font-size: 7.7pt; line-height: 1.22; }
+.posturas figcaption b { display: block; font-size: 8.8pt; }
+.nota { font-size: 8.6pt; color: #4b5687; }
+.si li::marker { color: #1e9450; } .no li::marker { color: #d0307e; }
+.ref { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+.chips { display: flex; flex-wrap: wrap; gap: 1.4mm; margin: 0 0 2mm; }
+.chips span { padding: .7mm 2.4mm; border-radius: 4mm; background: #1B2D6B; color: #fff; font-size: 8.2pt; font-weight: 800; }
+.chips span.o { background: #FFC928; color: #1B2D6B; }
+</style>
+</head>
+<body>
+
+<section class="pagina">
+  <header>
+    <h1><small>Encargo de diseño y animación</small>Los jefes de la mesa de dados</h1>
+    <span class="marca">Ichiraku Ramen</span>
+  </header>
+
+  <h2><i>1</i>Qué se pide</h2>
+  <div class="plantilla">
+    <figure style="margin:0"><img src="asi-se-ve-el-juego.jpg" alt=""><figcaption class="nota" style="margin-top:1.2mm">Así se ve hoy el juego, con un dibujo de prueba de Imo.</figcaption></figure>
+    <div>
+      <p>En el juego de dados de Ichiraku, el cliente juega en su teléfono, acostado, <b>cara a cara contra un jefe</b>: una de nuestras maids, al otro lado de la mesa.</p>
+      <p>Se la ve de la cintura para arriba y <b>no para de moverse, hacer caras y hablar</b>.</p>
+      <p>Necesitamos a cada jefe <b>dibujado a la medida de la mesa</b> y <b>animado</b>, con el mismo trazo y los mismos colores de su dibujo original.</p>
+    </div>
+  </div>
+
+  <h2><i>2</i>Los jefes y su mesa</h2>
+  <div class="jefes">
+    <div class="jefe"><div class="arte" style="background:#FDEBD9"><img src="../../assets/maids/miso.webp" alt=""></div><img class="mesa" src="mesa-limpia-miso.jpg" alt="">
+      <div class="datos"><b>Miso</b><span class="color" style="background:#F38C32"></span>Naranja #F38C32<br>Su mesa: la barra de ramen, de madera cálida y faroles.</div></div>
+    <div class="jefe"><div class="arte" style="background:#FCE3EE"><img src="../../assets/maids/dango-moto.webp" alt=""></div><img class="mesa" src="mesa-limpia-dango.jpg" alt="">
+      <div class="datos"><b>Dango</b><span class="color" style="background:#EC6EA0"></span>Rosa #EC6EA0<br>Su mesa: el café dulce, en rosa y celeste claros.</div></div>
+    <div class="jefe"><div class="arte" style="background:#FFF3C4"><img src="../../assets/maids/imo.webp" alt=""></div><img class="mesa" src="mesa-limpia-imo.jpg" alt="">
+      <div class="datos"><b>Imo</b><span class="color" style="background:#F5BE14"></span>Amarillo #F5BE14<br>Su mesa: la sala de juegos, con neón sobre azul oscuro.</div></div>
+  </div>
+  <p class="nota" style="margin-top:2mm">En el paquete va el dibujo original de cada una y su mesa limpia a tamaño completo. En el juego no llevan moto ni objetos de marca: lo que tengan en las manos es genérico y sin logotipos.</p>
+
+  <div class="pie"><span>Ichiraku Ramen · Encargo de los jefes</span><span>1 / 4</span></div>
+</section>
+
+<section class="pagina">
+  <h2><i>3</i>El lienzo: toda la pantalla, en dos capas</h2>
+  <div class="plantilla">
+    <img src="plantilla-pantalla-completa.jpg" alt="">
+    <div>
+      <table>
+        <tr><td>Tamaño</td><td>1920 × 1080 px (para Live2D, el doble: 3840 × 2160)</td></tr>
+        <tr><td>Borde de la mesa</td><td>y = 623. Arriba está ella; abajo, la mesa</td></tr>
+        <tr><td>De pie</td><td>Centrada en x = 960; coronilla en y = 27; ojos en y = 150</td></tr>
+        <tr><td>Cara y gestos</td><td>Entre x = 600 y x = 1200 (a los lados van los letreros)</td></tr>
+        <tr><td>Manos en la mesa</td><td>Solo en las dos zonas verdes de la plantilla</td></tr>
+      </table>
+      <p style="margin-top:2.4mm"><b>Capa «detrás»:</b> todo lo que queda detrás del borde de la mesa. Se dibuja completo hasta abajo; la mesa lo tapa sola.</p>
+      <p><b>Capa «encima»:</b> lo que pasa por delante del borde (una mano apoyada, un brazo estirado, la cabeza si se inclina). Lleva su sombra donde toca la mesa.</p>
+    </div>
+  </div>
+  <p class="nota" style="margin-top:2.4mm">La plantilla sale de la cámara del propio juego: lo que se dibuje encima cae en su sitio y a su tamaño. Se la ve desde arriba, a unos 26°: se le ve la parte de arriba de la cabeza y levanta la cara para mirar al jugador.</p>
+
+  <h2><i>4</i>Once posturas ya medidas</h2>
+  <p>Un maniquí del tamaño del personaje, puesto en la escena del juego, da el tamaño de la cabeza y de cada mano en cada postura. <b>En gris, lo que va en la capa «detrás»; en celeste, lo que va en «encima».</b> En el paquete viene cada hoja a tamaño completo, con sus medidas y sus dos capas.</p>
+  <div class="posturas">
+    <figure><img src="maniqui-reposo.jpg" alt=""><figcaption><b>En reposo</b>De pie, manos juntas por delante</figcaption></figure>
+    <figure><img src="maniqui-apoyada.jpg" alt=""><figcaption><b>Molesta</b>Apoyada en la mesa, señala al jugador</figcaption></figure>
+    <figure><img src="maniqui-lanza.jpg" alt=""><figcaption><b>Lanza</b>Estira un brazo sobre la mesa</figcaption></figure>
+    <figure><img src="maniqui-golpea.jpg" alt=""><figcaption><b>Golpea la mesa</b>Perdió un choque</figcaption></figure>
+    <figure><img src="maniqui-rendida.jpg" alt=""><figcaption><b>Se deja caer</b>Derrotada, barbilla en el borde</figcaption></figure>
+    <figure><img src="maniqui-codos.jpg" alt=""><figcaption><b>Codos en la mesa</b>Espera o se aburre</figcaption></figure>
+    <figure><img src="maniqui-recoge.jpg" alt=""><figcaption><b>Recoge un dado</b>Mira hacia abajo</figcaption></figure>
+    <figure><img src="maniqui-celebra.jpg" alt=""><figcaption><b>Celebra</b>Puños arriba</figcaption></figure>
+    <figure><img src="maniqui-cruzada.jpg" alt=""><figcaption><b>Brazos cruzados</b>Segura de sí</figcaption></figure>
+    <figure><img src="maniqui-guardia.jpg" alt=""><figcaption><b>En guardia</b>Su escudo para un golpe</figcaption></figure>
+    <figure><img src="maniqui-pensando.jpg" alt=""><figcaption><b>Pensando</b>Mano en la barbilla</figcaption></figure>
+    <figure style="display:grid;place-items:center;background:#FFF4C7"><figcaption style="text-align:center;padding:3mm"><b>La que señala se ve casi el doble</b>138 px contra 81 px de la mano apoyada: está 47 cm más cerca de la cámara. Ese cambio de tamaño hace creíble el gesto.</figcaption></figure>
+  </div>
+
+  <div class="pie"><span>Ichiraku Ramen · Encargo de los jefes</span><span>2 / 4</span></div>
+</section>
+
+<section class="pagina">
+  <h2><i>5</i>Los momentos del juego</h2>
+  <div class="dos">
+    <table>
+      <tr><th>Momento</th><th>Qué hace</th><th>Dura</th></tr>
+      <tr><td>Espera</td><td>Respira, parpadea, mira al jugador y a los dados</td><td>se repite</td></tr>
+      <tr><td>Empieza</td><td>Saluda</td><td>0,8 s</td></tr>
+      <tr><td>Piensa</td><td>Ladea la cabeza</td><td>1 s</td></tr>
+      <tr><td>Elige sus dados</td><td>Confiada, normal o preocupada: su cara es una pista</td><td>1 s</td></tr>
+      <tr><td>Lanza</td><td>Estira un brazo sobre la mesa y empuja</td><td>0,6 s</td></tr>
+      <tr><td>Saca dados</td><td>Baja la mirada y una mano a un lado</td><td>1 s</td></tr>
+      <tr><td>Descarta</td><td>Cambia sus dados flojos, con descaro</td><td>1 s</td></tr>
+    </table>
+    <table>
+      <tr><th>Momento</th><th>Qué hace</th><th>Dura</th></tr>
+      <tr><td>Gana un choque</td><td>Salto corto y festejo</td><td>0,6 s</td></tr>
+      <tr><td>Pierde un choque</td><td>Tiembla, o golpea la mesa</td><td>0,6 s</td></tr>
+      <tr><td>Empate</td><td>Encoge los hombros</td><td>1 s</td></tr>
+      <tr><td>Su escudo para un golpe</td><td>Antebrazo en guardia</td><td>0,6 s</td></tr>
+      <tr><td>Roba un dado</td><td>Se lo lleva, pícara</td><td>1 s</td></tr>
+      <tr><td>Poca vida</td><td>Inquieta</td><td>se repite</td></tr>
+      <tr><td>Provoca</td><td>Se apoya en la mesa y señala al jugador</td><td>1,5 s</td></tr>
+      <tr><td>Gana / pierde la partida</td><td>Festejo grande / se deja caer, con simpatía</td><td>2 s y se queda</td></tr>
+    </table>
+  </div>
+
+  <h2><i>6</i>Cómo se mueve</h2>
+  <p><b>Referencia de movimiento: la chica del videojuego «Drunken Goddess Reflux».</b> Mira un video de una partida antes de empezar. De esa referencia queremos <b>solo la manera de moverse</b>: una rival que está viva al otro lado de la mesa y actúa todo el tiempo. Debe parecer <b>técnica de anime</b>: dibujada, con poses fuertes; no un muñeco que flota.</p>
+  <div class="ref">
+    <div class="caja celeste">
+      <b>Lo que sí queremos</b>
+      <ul class="si" style="margin-top:1.4mm">
+        <li><b>Nunca está quieta:</b> respira, parpadea, cambia el peso, mira los dados, juega con algo suyo.</li>
+        <li><b>Actúa con todo el cuerpo:</b> hombros, manos y cabeza, no solo la cara.</li>
+        <li><b>Usa la mesa y la distancia:</b> se inclina hacia el jugador, se apoya, señala, golpea la mesa… y vuelve. Al acercarse, la cabeza y las manos crecen.</li>
+        <li><b>Reacciona a todo</b> lo que pasa en la mesa, en el momento.</li>
+        <li><b>Cambia mucho de cara</b> y su mirada sigue los dados.</li>
+        <li><b>Cada jefe, a su manera</b>, según su personalidad.</li>
+      </ul>
+    </div>
+    <div class="caja oro">
+      <b>Cómo se logra (técnica de anime)</b>
+      <ul style="margin-top:1.4mm">
+        <li><b>Poses clave</b> claras, que se entienden en silueta.</li>
+        <li><b>Anticipación:</b> toma impulso antes de lanzar o de golpear la mesa.</li>
+        <li><b>Pocos dibujos entre pose y pose</b> (2 a 4) y un <b>rebote</b> al llegar.</li>
+        <li><b>Barridos</b> en lo rápido: el brazo que lanza, la mano que señala.</li>
+        <li><b>Arrastre:</b> pelo, cofia, lazos y delantal llegan un momento después.</li>
+        <li>Gestos a <b>12 dibujos por segundo</b>; la espera, más suave.</li>
+        <li>Cada gesto <b>empieza y termina en reposo</b>, para encadenarlos.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="caja rosa" style="margin-top:3mm">
+    <b>Lo que NO se toma de la referencia:</b> ni su personaje, ni su diseño, ni sus poses copiadas, ni su tono. Nuestros jefes son las maids originales de Ichiraku, con su ropa completa: <b>nada sugerente</b>, nada de bebidas alcohólicas ni escenas desagradables. Es un juego para todo público, en un restaurante familiar.
+  </div>
+
+  <div class="pie"><span>Ichiraku Ramen · Encargo de los jefes</span><span>3 / 4</span></div>
+</section>
+
+<section class="pagina">
+  <h2><i>7</i>Qué se entrega</h2>
+  <table>
+    <tr><th>Camino</th><th>Archivos</th><th>Tamaño</th></tr>
+    <tr><td>Dibujos quietos</td><td>Un PNG transparente por cara; para empezar bastan 8: reposo, ojos cerrados, feliz, apenada, pensando, lanzando, victoria y derrotada. Cada postura que toca la mesa va en dos: <b>-detras</b> y <b>-encima</b></td><td>1920 × 1080 px</td></tr>
+    <tr><td>Animación dibujada</td><td>Por cada gesto, una secuencia de PNG transparentes (o un WebP animado) en las mismas dos capas, a 12 o 24 cuadros por segundo. La espera, en bucle</td><td>1920 × 1080 px</td></tr>
+    <tr><td>Live2D</td><td>La carpeta del modelo exportado, el .cmo3 y el PSD de capas</td><td>PSD de 3840 × 2160 px</td></tr>
+  </table>
+  <p class="nota" style="margin-top:1.6mm">Los archivos se nombran con el personaje delante: <b>miso-base.png</b>, <b>miso-feliz.png</b>, <b>miso-molesta-detras.png</b>, <b>miso-molesta-encima.png</b>, <b>miso-lanza-0001.png</b>…</p>
+
+  <h2><i>8</i>Antes de enviar, revisa</h2>
+  <div class="dos">
+    <ul>
+      <li>Con la plantilla debajo, la cintura cae en el borde de la mesa (y = 623) y el cuerpo sigue dibujado por debajo.</li>
+      <li>Nada toca los bordes izquierdo y derecho del lienzo.</li>
+      <li>La cara y los gestos importantes quedan entre x = 600 y x = 1200.</li>
+      <li>Lo que pasa por delante del borde está en la capa «encima», con su sombra.</li>
+    </ul>
+    <ul>
+      <li>Las manos apoyadas caen en las zonas verdes y miden cerca de 80 px de ancho.</li>
+      <li>En todas las caras, la cabeza y los hombros están en el mismo sitio.</li>
+      <li>Fondo transparente. Sin mesa, dados, texto ni marcas: eso lo pone el juego.</li>
+      <li>Es el mismo personaje del dibujo original, con su ropa completa.</li>
+    </ul>
+  </div>
+  <h2><i>9</i>Lo que trae el paquete</h2>
+  <table>
+    <tr><th>Carpeta o archivo</th><th>Qué es</th></tr>
+    <tr><td>1-plantilla/</td><td>La plantilla de pantalla completa (normal y al doble): va de fondo en el programa de dibujo. Trae la mesa medida cada 10 cm, las alturas, las zonas de letreros y dados y, en verde, dónde puede apoyar las manos.</td></tr>
+    <tr><td>2-jefes/</td><td>El dibujo original de Miso, Dango e Imo, y la mesa limpia de cada una a 1920 × 1080 px (para dibujar encima o dársela de referencia a una IA).</td></tr>
+    <tr><td>3-posturas/</td><td>Las once hojas del maniquí con sus medidas en píxeles, y en <b>capas/</b> las dos capas transparentes de cada postura, tal como las espera el juego.</td></tr>
+    <tr><td>4-en-el-juego/</td><td>El maniquí puesto en el juego: la comprobación de que todo cae en su sitio.</td></tr>
+    <tr><td>medidas.json</td><td>Todos los números de la escena, para quien los quiera exactos.</td></tr>
+  </table>
+  <div class="caja oro" style="margin-top:4mm"><b>El arte que sigue la plantilla entra al juego sin ajustes:</b> el juego ya coloca las dos capas, y está probado con el maniquí en las once posturas.</div>
+  <div class="pie"><span>Ichiraku Ramen · Encargo de los jefes</span><span>4 / 4</span></div>
+</section>
+
+</body>
+</html>

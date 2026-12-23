@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mesa de dados 3D</title>
-<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal, contra Imo, una rival que hace gestos y habla. Antes de jugar se eligen 3 dados con poder entre 5. En cada choque hay un premio a la vista en la cinta (golpe, golpe doble o ladrón) y se ven los dos que vienen; Imo empuja sus dados tapados, que se reconocen por su color, el jugador elige hasta 3 dados de su mano de 5 y los dos lanzan a la vez. Gana la suma más alta y se lleva el premio. Hay 4 descartes por partida, dados con símbolo (calavera, estrella, trébol y escudo), siete dados con poder (espejo, ladrón, dulce, fuego, crítico, picante y doble) y una habilidad de la rival que resta 1 a un dado. Es un duelo rápido de estrategia con dados.">
+<meta name="claude:search" content="Prueba técnica de un juego de dados de póker en 3D, cara a cara y en horizontal, contra Imo, una rival que hace gestos y habla. Los dados son cartas: cada cara lleva un número y un palo, y entre los 9 dados de la baraja están las 52 cartas y 2 comodines. Antes de jugar se eligen 3 dados especiales entre 5. En cada choque hay un premio a la vista en la cinta (golpe, golpe doble o ladrón) y se ven los dos que vienen; Imo empuja sus dados tapados, el jugador elige hasta 3 dados de su mano de 5 y los dos lanzan a la vez. Se suman los números y las jugadas dan puntos extra: par, escalera, trío, color y escalera de color. Gana la suma más alta y se lleva el premio. Hay 4 descartes por partida, once dados especiales (calavera, moneda, verde, escudo, espejo, ladrón, dulce, fuego, crítico, picante y doble) y una habilidad de la rival que resta 1 a un dado.">
 <style>
 @font-face { font-family: Poppins; font-weight: 600; font-display: swap; src: url(fuentes/poppins-600.woff2) format("woff2"); }
 @font-face { font-family: Poppins; font-weight: 800; font-display: swap; src: url(fuentes/poppins-800.woff2) format("woff2"); }
@@ -174,6 +174,8 @@ button.dato.listo b { color: var(--rosa); }
 .valor.de-rival { background: var(--imo); }
 .valor.suerte { color: #fff; background: #2FA866; }
 .valor.espejo { color: #1f5f8b; background: #E3ECF7; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
+.valor.comodin { color: #fff; background: var(--rosa); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
+.valor .icono { width: .8em; height: .8em; vertical-align: -0.06em; }
 .valor.menos { color: #fff; background: #7a2f9e; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.lag { min-width: 0; padding: 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * 4.3); line-height: 1.25; color: #fff; background: #7a2f9e; border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1), glitch 1.6s steps(2, end) infinite; }
 @keyframes glitch { 0%, 100% { text-shadow: calc(var(--u) * .5) 0 0 var(--celeste), calc(var(--u) * -.5) 0 0 var(--rosa); } 50% { text-shadow: calc(var(--u) * -.5) 0 0 var(--celeste), calc(var(--u) * .5) 0 0 var(--rosa); } }
@@ -192,6 +194,7 @@ button.dato.listo b { color: var(--rosa); }
 /* botones */
 .boton { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3.6); min-width: calc(var(--u) * 34); min-height: calc(var(--u) * 13); padding: 0 calc(var(--u) * 3);
   font: 900 calc(var(--u) * 4.4) / 1 var(--texto); color: #fff; background: var(--rosa); border: calc(var(--u) * .7) solid var(--tinta); border-radius: calc(var(--u) * 4.2); box-shadow: 0 calc(var(--u) * 1.2) 0 var(--tinta); }
+.boton small { display: block; margin-top: calc(var(--u) * .9); font: 800 calc(var(--u) * 2.9) / 1 var(--texto); }
 .boton:active:not(:disabled) { transform: translateY(calc(var(--u) * .8)); box-shadow: 0 calc(var(--u) * .4) 0 var(--tinta); }
 .boton:disabled { opacity: .5; filter: grayscale(.5); }
 .limpio .pruebas, .limpio #decidido { display: none; }
@@ -254,7 +257,13 @@ button.dato.listo b { color: var(--rosa); }
 .fin .boton { position: static; }
 .fin.reglas .caja { gap: calc(var(--u) * 1.8); padding: calc(var(--u) * 3) calc(var(--u) * 4.6); max-width: 94%; max-height: 95%; overflow-y: auto; box-sizing: border-box; text-align: left; justify-items: stretch; }
 .reglas h2 { font-size: calc(var(--u) * 6 * var(--a, 1)); text-align: center; }
-.reglas .columnas { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: calc(var(--u) * 3.2); }
+.reglas .columnas { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 4.4); }
+.reglas .pagina { display: grid; gap: calc(var(--u) * 1.8); }
+.reglas .pagina[hidden] { display: none; }
+.reglas .tres { grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1.8) calc(var(--u) * 3); }
+.reglas .bajada { font-size: calc(var(--u) * 3 * var(--a, 1)); text-align: center; color: #5b648c; }
+.reglas h3.otro { margin-top: calc(var(--u) * 1.6); }
+.reglas .botones { display: flex; justify-content: center; align-items: center; gap: calc(var(--u) * 3); position: sticky; bottom: 0; }
 .reglas h3 { margin: 0 0 calc(var(--u) * 1); font-size: calc(var(--u) * 3.5 * var(--a, 1)); font-weight: 900; color: var(--rosa); text-transform: uppercase; letter-spacing: .04em; }
 .reglas ul { margin: 0; padding: 0; list-style: none; display: grid; gap: calc(var(--u) * .9 * var(--a, 1)); font-size: calc(var(--u) * 2.8 * var(--a, 1)); line-height: 1.28; }
 .reglas li b { font-weight: 900; }
@@ -262,7 +271,8 @@ button.dato.listo b { color: var(--rosa); }
 .reglas .ficha { width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); display: grid; place-items: center; border-radius: calc(var(--u) * 1.2); font-size: calc(var(--u) * 3.8); font-weight: 900; border: calc(var(--u) * .4) solid var(--tinta); }
 .reglas .jugada { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); white-space: nowrap; }
 .reglas .jugada span { color: #5b648c; }
-.reglas .boton { justify-self: center; min-height: calc(var(--u) * 10.5); position: sticky; bottom: 0; }
+.reglas .boton { min-height: calc(var(--u) * 10.5); }
+.reglas .boton.claro { min-height: calc(var(--u) * 9.4); padding: 0 calc(var(--u) * 3.4); }
 /* antes de la partida: elegir 3 dados con poder entre los 5 que se ofrecen */
 .fin.elegir .caja { gap: calc(var(--u) * 2); padding: calc(var(--u) * 3) calc(var(--u) * 4); max-width: 96%; max-height: 96%; box-sizing: border-box; }
 .elegir h2 { font-size: calc(var(--u) * 6.4); }
@@ -333,7 +343,7 @@ button.dato.listo b { color: var(--rosa); }
   </div>
   <div class="fin elegir" id="elegir" hidden>
     <div class="caja">
-      <h2>Elige 3 dados</h2>
+      <h2>Elige 3 dados especiales</h2>
       <p id="elegirTexto"></p>
       <div class="oferta" id="oferta"></div>
       <button class="boton" id="jugar" type="button" disabled>Elige 3 dados</button>
@@ -341,22 +351,31 @@ button.dato.listo b { color: var(--rosa); }
   </div>
   <div class="fin reglas" id="reglas" hidden>
     <div class="caja">
-      <h2>Cómo se juega</h2>
-      <div class="columnas">
-        <div><h3>El choque</h3><ul>
-          <li>Tus dados ya muestran lo que valen y se lanzan así.</li>
-          <li>Tu rival elige primero y empuja sus dados <b>tapados</b>: ves cuáles son, no lo que marcan. Tú eliges <b>hasta 3</b> y lanzan a la vez.</li>
-          <li><b>La cinta:</b> cada choque tiene un premio y ves los dos que vienen. Gana la suma más alta y se lo lleva.</li>
-          <li><b>Premios:</b> golpe (quitas 1 de vida), golpe doble (quitas 2) y ladrón (quitas 1 y robas un dado).</li>
-          <li><b>Descartar:</b> vuelve a lanzar en tu mano los dados que elijas. 4 veces por partida.</li>
-          <li>Después de cada choque llegan <b>2 dados</b>. Los usados vuelven al saco.</li>
-          <li id="reglaJugadas"></li>
-          <li id="reglaHabilidad" hidden></li>
-        </ul></div>
-        <div><h3>Dados</h3><ul id="listaDados"></ul></div>
-        <div><h3>Dados con poder</h3><ul id="listaPoder"></ul></div>
+      <div class="pagina" id="reglas1">
+        <h2>Cómo se juega</h2>
+        <div class="columnas">
+          <div><h3>El choque</h3><ul>
+            <li>Tus dados ya muestran lo que valen y se lanzan así.</li>
+            <li>Tu rival elige primero y empuja sus dados <b>tapados</b>: ves cuáles son, no lo que marcan. Tú eliges <b>hasta 3</b> y lanzan a la vez.</li>
+            <li id="reglaJugadas"></li>
+            <li><b>La cinta:</b> cada choque tiene un premio y ves los dos que vienen: golpe (quita 1 de vida), golpe doble (quita 2) y ladrón (quita 1 y roba un dado).</li>
+            <li><b>Descartar:</b> lanza otra vez los dados que elijas. 4 por partida.</li>
+            <li>Tras cada choque llegan <b>2 dados</b> a tu mano.</li>
+            <li><b>Tus dados:</b> los 9 de tu baraja y 3 especiales que eliges antes de jugar.</li>
+            <li id="reglaHabilidad" hidden></li>
+          </ul></div>
+          <div><h3>La baraja</h3><ul id="listaDados"></ul><h3 class="otro">Jugadas</h3><ul id="listaJugadas"></ul></div>
+        </div>
       </div>
-      <button class="boton" id="cerrarReglas" type="button">Entendido</button>
+      <div class="pagina" id="reglas2" hidden>
+        <h2>Dados especiales</h2>
+        <p class="bajada">Antes de cada partida te ofrecen 5 y eliges 3.</p>
+        <ul class="tres" id="listaPoder"></ul>
+      </div>
+      <div class="botones">
+        <button class="boton claro" id="otraHoja" type="button">Dados especiales ›</button>
+        <button class="boton" id="cerrarReglas" type="button">Entendido</button>
+      </div>
     </div>
   </div>
   <div class="gira" id="gira" hidden>Gira tu teléfono ↻</div>

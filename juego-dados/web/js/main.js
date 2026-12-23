@@ -1,5 +1,8 @@
-// Mesa de dados 3D · prueba jugable de «Choque a la vez» con LA CINTA de premios.
-// Antes de la partida eliges 3 dados con poder entre 5 que se te ofrecen: van a tu saco con los 9 de siempre.
+// Mesa de dados 3D · prueba jugable de «Choque a la vez» con LA CINTA de premios y LOS DADOS DE PÓKER.
+// Los dados son cartas: cada cara de un dado de la baraja lleva un número y un palo, y entre los 9 dados de la baraja están
+// las 52 cartas y 2 comodines (cuatro dados de impares, cuatro de pares y el dado de los reyes). Se suma como siempre y las
+// jugadas dan puntos extra: par +2, color +6, escalera +8, trío +10 y escalera de color +20.
+// Antes de la partida eliges 3 dados especiales entre 5 que se te ofrecen: van a tu saco con los 9 de la baraja.
 // Cada jugador empieza con 5 de vida y una mano de 5 dados; el resto espera en su saco.
 // Los dados de la mano YA muestran lo que valen (sale al azar cuando llegan) y se lanzan con ese mismo resultado.
 // Si no te gustan, los descartas: se lanzan otra vez en tu mano. Hay 4 descartes por partida (1 por uso del botón).
@@ -8,13 +11,13 @@
 //   1. La rival elige primero, a escondidas: empuja sus dados tapados y ya no los cambia. Se ve cuántos son y CUÁLES son
 //      (por su color y su marca), pero no lo que marcan.
 //   2. Tú eliges de 1 a 3 dados de tu mano.
-//   3. Los dos lanzan a la vez. Primero las sumas: números + jugada (par +1, trío +3) y, con estrella, ×2.
+//   3. Los dos lanzan a la vez. Primero las sumas: números + jugada y, con estrella, ×2.
 //   4. Luego el golpe: quien saca menos pierde la vida que diga el premio (1, o 2 con el golpe doble), y 1 más si quien gana
 //      tiene una calavera. Un escudo guardado para el golpe entero. Con el premio ladrón, quien gana roba además un dado.
 //   5. La cinta avanza y cada uno roba 2 dados. Cuando un saco se vacía, vuelven a él los dados usados: solo se termina por vida.
 // Habilidad de Imo (Lag): en cada choque, un dado de tu mano queda marcado con «−1» y vale 1 menos si lo lanzas.
 // Imo, en esta prueba «más difícil»: empieza con un escudo, también descarta (2 veces) y mira la cinta para decidir.
-// Dados con poder: el espejo copia el dado más alto del rival; el rayo del crítico vale 10; y, si ganas el choque con ellos
+// Dados especiales: el espejo copia el dado más alto del rival; el rayo del crítico vale 20; y, si ganas el choque con ellos
 // en la mesa, el fuego quema el escudo del rival, el dulce te cura 1 y el ladrón le roba un dado de la mano (lo lanzas una vez).
 import { puedeDibujar3D } from './compat.js';
 import { crearPantalla } from './pantalla.js';
@@ -22,7 +25,7 @@ import { crearEscena, MESA, CALIDADES } from './escena.js';
 import { TIPOS, texturaDado, texturaTapa, planearTiro, caraArriba, orientacionFinal, apoyo } from './dados.js';
 import { IMO, crearRival } from './rival.js';
 import { ASPECTOS, ORDEN_ASPECTOS } from './aspectos.js';
-import { DADOS, JUGADAS, HABILIDADES, PREMIOS, VE_CINTA, SACO_BASE, DADOS_CON_PODER, OFRECE, ELIGE, VIDA, MANO, MAX_TIRO, DESCARTES, ROBA, RAYO, contar, valores, decir, emblema, golpe as cuantoGolpea } from './reglas.js';
+import { DADOS, JUGADAS, HABILIDADES, PREMIOS, PALOS, REYES, REY, VE_CINTA, SACO_BASE, DADOS_CON_PODER, OFRECE, ELIGE, VIDA, MANO, MAX_TIRO, DESCARTES, ROBA, RAYO, SE_RELANZA, contar, cartas, paloDe, aRelanzar, decir, emblema, golpe as cuantoGolpea } from './reglas.js';
 import { svgIcono } from './iconos.js';
 import { sortear, chocar, elegir as alAzar, mezclar, premio as premioAlAzar, ofrecer } from './servidor-de-prueba.js';
 import { MANIQUI } from './maniqui.js';
@@ -36,9 +39,9 @@ const calma = matchMedia('(prefers-reduced-motion: reduce)').matches;      // qu
 const lista = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : String(a.length ? a[0] : 'nada'));
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const barajar = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const marcaHtml = cara => (typeof cara === 'number' ? String(cara) : cara === 'nada' ? '–' : svgIcono(cara));
-// Mi saco: los 9 dados de siempre (SACO_BASE: 5 normales y los 4 con símbolo) y los 3 dados con poder que elijo antes de la
-// partida. En la primera partida mis 3 elegidos salen en la primera mano, para verlos enseguida.
+const marcaHtml = cara => (typeof cara === 'number' ? String(cara) : cara === 'nada' ? '–' : REYES[cara] ? `${REY}${svgIcono(PALOS[REYES[cara]].icono)}` : svgIcono(cara));
+// Mi saco: los 9 dados de la baraja (SACO_BASE) y los 3 dados especiales que elijo antes de la partida.
+// En la primera partida mis 3 elegidos salen en la primera mano, para verlos enseguida.
 
 async function arrancar() {
   const pantalla = crearPantalla($('juego'));
@@ -49,7 +52,8 @@ async function arrancar() {
   //   ?limpio=1               esconde los datos de la prueba
   //   ?mano=d6,moneda,…       el orden de mi saco (los 5 primeros son mi mano); ?rival=… el de Imo
   //   ?caras=5.5.2.c.e-2.3.4.c.s   lo que muestran las dos primeras manos: la mía y, tras el guion, la de Imo
-  //                           (un número, o c = calavera, e = estrella, t = trébol, s = escudo, n = nada, m = espejo, r = rayo)
+  //                           (un número, o c = calavera, e = estrella, t = trébol, s = escudo, n = nada, m = espejo, r = rayo,
+  //                           j = comodín, kp, kc, kd y kt = los reyes de picas, corazones, diamantes y tréboles)
   //   ?re=6.6-4               lo que sale al relanzar por el trébol (mis dados y los de Imo)
   //   ?descarte=6.6           lo que sale en mi primer descarte
   //   ?lag=2                  qué hueco de mi mano marca Imo en el primer choque (de 0 a 4)
@@ -59,7 +63,7 @@ async function arrancar() {
   //   ?cinta=doble,golpe,ladron    los premios de la cinta en la primera partida, en orden
   const consulta = new URLSearchParams(location.search);
   $('juego').classList.toggle('limpio', consulta.has('limpio'));
-  const LETRA = { c: 'calavera', e: 'estrella', t: 'trebol', s: 'escudo', n: 'nada', m: 'espejo', r: 'rayo' };
+  const LETRA = { c: 'calavera', e: 'estrella', t: 'trebol', s: 'escudo', n: 'nada', m: 'espejo', r: 'rayo', j: 'comodin', kp: 'reyPicas', kc: 'reyCorazones', kd: 'reyDiamantes', kt: 'reyTreboles' };
   const leer = s => (s || '').split('.').filter(Boolean).map(p => LETRA[p] || +p);
   const porLado = clave => { const [a, b] = (consulta.get(clave) || '').split('-'); return { yo: leer(a), rival: leer(b) }; };
   const guion = { caras: porLado('caras'), re: porLado('re'), descarte: leer(consulta.get('descarte')), lag: consulta.get('lag'), imo: +consulta.get('imo') || 0, vida: porLado('vida'), escudos: porLado('escudos'), cinta: (consulta.get('cinta') || '').split(',').filter(x => PREMIOS[x]), nCinta: 0, usado: {} };
@@ -91,7 +95,7 @@ async function arrancar() {
   const tapasDeTipo = {};
   function tapaDe(tipo) {
     if (!tapasDeTipo[tipo]) {
-      const color = DADOS[tipo].color || ASPECTOS[ORDEN_ASPECTOS[iAspecto]].dadoRival;
+      const color = DADOS[tipo].colorRival || DADOS[tipo].color || ASPECTOS[ORDEN_ASPECTOS[iAspecto]].dadoRival;
       tapasDeTipo[tipo] = new T.MeshStandardMaterial({ roughness: 0.4, metalness: 0, map: texturaTapa(color.cuerpo, color.tinta, emblema(tipo)) });
     }
     return tapasDeTipo[tipo];
@@ -112,7 +116,7 @@ async function arrancar() {
     const a = ASPECTOS[ORDEN_ASPECTOS[iAspecto]];
     mundo.ponerAspecto(a);
     for (const [lado, deLaMesa] of [['yo', a.dado], ['rival', a.dadoRival]]) for (const id in DADOS) {
-      const m = materiales[lado][id], color = DADOS[id].color || deLaMesa;     // los dados con efecto tienen su propio color
+      const m = materiales[lado][id], color = (lado === 'rival' && DADOS[id].colorRival) || DADOS[id].color || deLaMesa;     // las cartas y los especiales tienen su propio color
       if (m.map) m.map.dispose();
       m.map = texturaDado(TIPOS[id], color.cuerpo, color.tinta); m.needsUpdate = true;
     }
@@ -153,10 +157,18 @@ async function arrancar() {
     const d = DADOS[id], c = d.color || { cuerpo: '#ffffff', tinta: '#18244f' }, nombre = d.nombre.replace('Dado ', ''), que = d.corto || d.ayuda.slice(d.ayuda.indexOf(': ') + 2);
     return `<li class="dado"><span class="ficha" style="background:${c.cuerpo};color:${c.tinta}">${marcaHtml(d.icono || d.muestra)}</span><span><b>${nombre[0].toUpperCase() + nombre.slice(1)}.</b> ${que[0].toUpperCase() + que.slice(1)}</span></li>`;
   };
-  $('listaDados').innerHTML = ['d6', 'calavera', 'moneda', 'trebol', 'escudo'].map(fichaDe).join('');
-  $('listaPoder').innerHTML = ['espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'].map(fichaDe).join('');
-  $('reglaJugadas').innerHTML = `<b>Jugadas:</b> ${lista(JUGADAS.filter(j => j.dados <= MAX_TIRO).reverse().map(j => `${j.nombre.toLowerCase()} +${j.bono}`))} se suman a tus números.`;
-  $('como').addEventListener('click', () => { $('reglas').hidden = false; });
+  const fichaCarta = (marca, tinta, texto) => `<li class="dado"><span class="ficha" style="background:#FAF6F0;color:${tinta}">${marca}</span><span>${texto}</span></li>`;
+  $('listaDados').innerHTML = fichaCarta('9', '#18244f', `<b>Tu baraja son ${SACO_BASE.length} dados.</b> Cada cara es una carta: entre todos están las 52 cartas y 2 comodines.`)
+    + fichaCarta(svgIcono(PALOS.corazones.icono), PALOS.corazones.tinta, `<b>Cuatro palos:</b> ${lista(Object.values(PALOS).map(p => `<span style="color:${p.tinta}">${svgIcono(p.icono)}</span> ${p.nombre}`))}. Cada dado los mezcla.`)
+    + fichaCarta(String(REY), '#18244f', `<b>Reyes.</b> Valen ${REY}, cada uno con su palo.`)
+    + fichaCarta(svgIcono('comodin'), '#EA5BA6', `<b>Comodín.</b> Copia tu dado más alto, con su número y su palo. Solo, vale ${REY}.`);
+  $('listaJugadas').innerHTML = JUGADAS.filter(j => j.dados <= MAX_TIRO).reverse().map(j => `<li class="jugada"><b>${j.nombre} +${j.bono}</b><span>${j.como}</span></li>`).join('');
+  $('listaPoder').innerHTML = DADOS_CON_PODER.map(fichaDe).join('');
+  $('reglaJugadas').innerHTML = '<b>Gana la suma más alta:</b> tus números más la jugada que armes.';
+  // La hoja de reglas tiene dos páginas: cómo se juega (con la baraja y las jugadas) y los dados especiales.
+  const hojaDeReglas = dos => { $('reglas1').hidden = dos; $('reglas2').hidden = !dos; $('otraHoja').textContent = dos ? '‹ Cómo se juega' : 'Dados especiales ›'; };
+  $('como').addEventListener('click', () => { hojaDeReglas(false); $('reglas').hidden = false; });
+  $('otraHoja').addEventListener('click', () => hojaDeReglas($('reglas2').hidden));
   $('cerrarReglas').addEventListener('click', () => { $('reglas').hidden = true; });
 
   // --- cosas de la pantalla que siguen a un punto de la mesa ---
@@ -280,12 +292,19 @@ async function arrancar() {
   }
   function pintarBoton() {
     const n = sel.size, eligiendo = st.fase === 'elige';
-    let texto = '¡Dados al aire!', activo = false;
+    let texto = '¡Dados al aire!', activo = false, bajo = '';
     if (eligiendo) { activo = n > 0 && n <= MAX_TIRO; texto = !n ? 'Elige tus dados' : n > MAX_TIRO ? `Lanza hasta ${MAX_TIRO}` : `Lanzar ${plural(n, 'dado', 'dados')}`; }
+    if (eligiendo && activo) {
+      // debajo, lo que suman los dados elegidos y la jugada que arman: así se ve al tocar si hay color, escalera o par.
+      // Lo que copie un espejo o lo que relance un trébol todavía no se sabe: se avisa con «?»
+      const g = [...sel].sort((a, b) => a.ranura - b.ranura), caras = g.map(d => d.cara), k = cartas(g.map(d => d.tipo), caras, g.map(d => d.menos || 0), 0), c = contar(k.valores, k.palos);
+      bajo = `${c.jugada ? `${c.jugada.nombre} +${c.bono} · ` : ''}suman ${c.total}${caras.includes('espejo') || aRelanzar(caras).length ? '?' : ''}`;
+    }
     else if (st.fase === 'descarta') texto = 'Descartando…';
     else if (st.fase === 'roba') texto = 'Llegan dados…';
     else if (st.fase === 'fin') texto = 'Fin de la partida';
     $('lanzar').textContent = texto; $('lanzar').disabled = !activo;
+    if (bajo) { const s = document.createElement('small'); s.textContent = bajo; $('lanzar').append(s); }
     const puede = eligiendo && n > 0 && J.yo.descartes > 0;
     $('descartar').disabled = !puede; $('descartar').classList.toggle('listo', puede);
   }
@@ -296,7 +315,8 @@ async function arrancar() {
   }
   const EXPLICA = {
     estrella: 'Estrella: esa suma vale el doble.', calavera: 'Calavera: si ese jugador gana el choque, su golpe quita 1 de vida más.',
-    escudo: 'Escudo: salva del próximo golpe.', trebol: 'Trébol: los dados con 1 o 2 se lanzan otra vez.',
+    escudo: 'Escudo: salva del próximo golpe.', trebol: `Trébol: los dados con ${SE_RELANZA} o menos se lanzan otra vez.`,
+    comodin: `Comodín: copia tu dado más alto de ese choque, con su número y su palo. Si va solo, vale ${REY}.`,
     espejo: 'Espejo: vale lo mismo que el dado más alto que lanzó el rival.', rayo: `Rayo: el dado crítico vale ${RAYO}.`,
     fuego: 'Fuego: quien gana el choque con él quema el escudo del otro, y el golpe pega igual.',
     dulce: 'Dulce: quien gana el choque con él recupera 1 de vida.',
@@ -632,7 +652,7 @@ async function arrancar() {
     const orden = [...grupo].sort((a, b) => Math.abs(b.sitio.x) - Math.abs(a.sitio.x));      // de afuera hacia el centro, hacia el total
     for (const d of orden) {
       if (d.cara === 'espejo') {                                      // el espejo copia el dado más alto del rival, delante de todos
-        const alto = x => (x.cara === 'rayo' ? RAYO : typeof x.cara === 'number' ? x.cara : 0);
+        const alto = x => (x.cara === 'rayo' ? RAYO : REYES[x.cara] ? REY : typeof x.cara === 'number' ? x.cara : x.cara === 'comodin' ? 0.5 : 0);
         const origen = enMesa.filter(x => x.lado !== lado).sort((a, b) => alto(b) - alto(a))[0];
         latirDado(d, 1.4, 460, 0.1);
         if (t.copia > 0 && origen) {
@@ -643,7 +663,14 @@ async function arrancar() {
           await espera(430);
         } else { etiquetar(d, 'nada', 'espejo'); explicar('espejo0', 'Espejo: el rival no lanzó ningún número, así que no copia nada.'); await espera(380); }
       }
-      if (d.cara === 'rayo') {                                        // el rayo del dado crítico: vale 10, y se nota
+      if (d.cara === 'comodin') {                                     // el comodín copia mi dado más alto, con su número y su palo
+        const origen = grupo.filter(x => x !== d && x.cara !== 'comodin' && typeof x.vale === 'number').sort((a, b) => b.vale - a.vale)[0];
+        latirDado(d, 1.4, 460, 0.1);
+        if (origen) { latirDado(origen, 1.25, 360); volar(`${svgIcono('comodin')} ${d.vale}`, 'rosa', puntoDado(origen), puntoDado(d), 460); await espera(400); }
+        etiquetar(d, d.vale, 'comodin'); cartelon(lado, `${svgIcono('comodin')} COMODÍN <b>${d.vale}</b>`, 'rosa', 1000); explicar('comodin');
+        await espera(430);
+      }
+      if (d.cara === 'rayo') {                                        // el rayo del dado crítico: vale 20, y se nota
         latirDado(d, 1.7, 560, 0.2);
         cartelon(lado, `${svgIcono('rayo')} ¡CRÍTICO! <b>+${RAYO}</b>`, 'oro grande', 1250); velo('amarillo', 420); temblar(1.5); rayos(puntoDado(d), 'oro', 800);
         etiquetar(d, RAYO, 'suerte'); explicar('rayo');
@@ -665,7 +692,8 @@ async function arrancar() {
     if (c.jugada) {
       await espera(260);
       const veces = {}; for (const d of grupo) if (typeof d.vale === 'number') veces[d.vale] = (veces[d.vale] || 0) + 1;
-      for (const d of grupo) if (typeof d.vale === 'number' && (c.jugada.id === 'escalera' || veces[d.vale] > 1)) latirDado(d, 1.42, 420, 0.1);
+      const iguales = c.jugada.id === 'par' || c.jugada.id === 'trio';      // en el par y el trío laten los dados iguales; en la escalera y el color, todos
+      for (const d of grupo) if (typeof d.vale === 'number' && (!iguales || veces[d.vale] > 1)) latirDado(d, 1.42, 420, 0.1);
       cartelon(lado, `${c.jugada.nombre} <b>+${c.bono}</b>`, 'oro');
       await espera(330);
       corre += c.bono; ponerTotal(lado, corre, 1.5);
@@ -714,7 +742,8 @@ async function arrancar() {
   // relance). Devuelve todo lo que pasó: lo que mostraban, lo que vale cada uno y dónde cayó. Las sumas van después.
   async function lanzarGrupo(lado, grupo, t) {
     const menos = grupo.map(d => d.menos || 0);
-    if (lado === 'yo') { $('decidido').textContent = `Lanzas: ${lista(t.primeras.map(decir))}`; $('decidido').classList.remove('ok'); }
+    const SIGNO = { picas: '♠', corazones: '♥', diamantes: '♦', treboles: '♣' }, carta = (c, i) => decir(c) + (typeof c === 'number' && paloDe(grupo[i].tipo, c) ? SIGNO[paloDe(grupo[i].tipo, c)] : '');
+    if (lado === 'yo') { $('decidido').textContent = `Lanzas: ${lista(t.primeras.map(carta))}`; $('decidido').classList.remove('ok'); }
     await lanzarDados(lado, grupo);
     if (t.relanzados.length) {
       for (const d of grupo) if (d.cara === 'trebol') latirDado(d, 1.5, 460, 0.12);
@@ -725,7 +754,7 @@ async function arrancar() {
     grupo.forEach((d, i) => { d.vale = t.valores[i]; });
     const cayo = grupo.map(d => d.cayo), igual = grupo.every((d, i) => d.cayo === t.finales[i]);
     if (lado === 'yo') {
-      $('decidido').textContent = `Lanzaste: ${lista(t.finales.map(decir))} · ${igual ? 'cayó igual ✓' : 'no coincidió ✗'}`;
+      $('decidido').textContent = `Lanzaste: ${lista(t.finales.map(carta))} · ${igual ? 'cayó igual ✓' : 'no coincidió ✗'}`;
       $('decidido').classList.toggle('ok', igual);
     }
     return { tipos: grupo.map(d => d.tipo), ids: grupo.map(d => d.id), ...t, menos, cayo, igual };
@@ -755,12 +784,12 @@ async function arrancar() {
   const GUIA = {
     1: 'Yo ya elegí: empujé mis dados, tapados. Toca hasta 3 de los tuyos y pulsa «Lanzar». Gana la suma más alta y se lleva el premio de la cinta.',
     2: 'Este premio es un golpe doble: quita 2 de vida. Sobre tu botón ves también los dos que vienen: guarda tus dados buenos para el que valga la pena.',
-    3: 'Mis dados empujados se reconocen por su color, aunque estén tapados. Y mi cara te dice si voy fuerte… casi siempre.',
-    4: '¿Un dado no te gusta? Tócalo y pulsa «Descartar»: se lanza otra vez. Tienes 4 descartes por partida. Yo tengo 2.',
+    3: 'Tus dados son cartas: tres del mismo palo son «color» y tres seguidos, «escalera». Suman puntos extra. Y mi cara te dice si voy fuerte… casi siempre.',
+    4: '¿Un dado no te gusta? Tócalo y pulsa «Descartar»: se lanza otra vez. Sirve para buscar un color o una escalera. Tienes 4 descartes; yo, 2.',
   };
   // Lo que elige la rival. Ella sí ve lo que valen sus dados, pero no lo que voy a lanzar yo. Nivel 1: muchas veces juega sin pensar.
-  const cuantoSuma = grupo => contar(valores(grupo.map(d => d.cara), [], 4)).total;      // a ojo: su espejo copiará un 4; el rayo vale 10
-  const loQueVale = d => (typeof d.cara === 'number' ? d.cara : d.cara === 'rayo' ? RAYO : d.cara === 'espejo' ? 4 : d.cara === 'escudo' ? 2.5 : d.cara === 'calavera' ? 1 : d.cara === 'nada' ? 0 : 0.5);
+  const cuantoSuma = grupo => { const c = cartas(grupo.map(d => d.tipo), grupo.map(d => d.cara), [], 8); return contar(c.valores, c.palos).total; };      // a ojo: su espejo copiará un 8
+  const loQueVale = d => (typeof d.cara === 'number' ? d.cara : d.cara === 'rayo' ? RAYO : REYES[d.cara] || d.cara === 'comodin' ? REY : d.cara === 'espejo' ? 8 : d.cara === 'escudo' ? 5 : d.cara === 'calavera' ? 2 : d.cara === 'nada' ? 0 : 1);
   function grupos(mano, tope) {                // todos los grupos posibles de 1 a «tope» dados de su mano
     const todos = [];
     for (let m = 1; m < (1 << mano.length); m++) {
@@ -784,7 +813,7 @@ async function arrancar() {
   }
   // La rival también descarta (si su nivel le da descartes): con dos o más dados flojos en la mano, los lanza otra vez.
   // Se ve que lo hace y cuántos cambia; no lo que le sale.
-  const esFlojo = d => d.cara === 'nada' || (typeof d.cara === 'number' && d.cara <= 2);
+  const esFlojo = d => d.cara === 'nada' || (typeof d.cara === 'number' && d.cara <= 4);
   const brincar = (m, alto = 0.14, ms = 380) => { const p = m.position.clone(); mover(m, { x: p.x, y: p.y + alto, z: p.z }, ms / 2000); setTimeout(() => mover(m, p, ms / 2000), dura(ms / 2)); };
   async function descartaRival() {
     const j = J.rival, flojos = enMano('rival').filter(esFlojo);
@@ -804,9 +833,10 @@ async function arrancar() {
     explicar('descartaRival', `${IMO.nombre} también descarta: vuelve a lanzar sus dados flojos. ${j.descartes === 1 ? 'Le queda' : 'Le quedan'} ${plural(j.descartes, 'descarte', 'descartes')}.`);
     await espera(240);
   }
-  // La cara que pone al elegir es una pista: confiada si va fuerte, preocupada si va floja. Casi siempre es verdad; a veces finge.
+  // La cara que pone al elegir es una pista: confiada si va fuerte para los dados que empujó, preocupada si va floja
+  // (los números, en IMO.pista). Casi siempre es verdad; a veces finge.
   function pista(grupo) {
-    const t = cuantoSuma(grupo), de = t >= 10 ? 'confia' : t <= 4 ? 'duda' : 'elige';
+    const t = cuantoSuma(grupo), k = Math.max(0, Math.min(MAX_TIRO, grupo.length) - 1), de = t >= IMO.pista.confia[k] ? 'confia' : t <= IMO.pista.duda[k] ? 'duda' : 'elige';
     if (de === 'elige' || Math.random() < (IMO.sincera ?? 1)) return de;
     return de === 'confia' ? 'duda' : 'confia';
   }
@@ -965,7 +995,7 @@ async function arrancar() {
     if (fijados.length === ELIGE) { st.oferta = fijados; return Promise.resolve(fijados); }      // ?dados=… (pruebas y capturas)
     st.oferta = ofrecer(st.partidas === 0 ? pedido('oferta') : null);     // ← los 5 que se ofrecen los decide el servidor
     $('oferta').innerHTML = st.oferta.map(cartaDe).join('');
-    $('elegirTexto').innerHTML = `Te ofrecen ${OFRECE} dados con poder. Tus <b>${ELIGE} elegidos</b> van a tu saco, junto a tus ${SACO_BASE.length} dados de siempre. Piénsalo: ${IMO.nombre} ${ventajas !== 'nada' ? ventajas : 'no regala nada'}.`;
+    $('elegirTexto').innerHTML = `Te ofrecen ${OFRECE} dados especiales. Tus <b>${ELIGE} elegidos</b> van a tu saco, junto a los ${SACO_BASE.length} dados de tu baraja. Piénsalo: ${IMO.nombre} ${ventajas !== 'nada' ? ventajas : 'no regala nada'}.`;
     pintarEleccion();
     $('elegir').hidden = false;
     return new Promise(r => { alElegir = r; });
@@ -992,10 +1022,10 @@ async function arrancar() {
     const primera = st.partidas === 0;
     st.fase = 'espera'; st.cinta = []; sel.clear(); $('cinta').classList.add('vacia');
     if (J.yo) { limpiarMesa(); pintarBoton(); }                        // se recoge lo que quedó del último choque
-    // mi saco: los 9 dados de siempre y los 3 con poder que elijo ahora. La primera vez, mis 3 elegidos salen en la primera mano
+    // mi saco: los 9 dados de la baraja y los 3 especiales que elijo ahora. La primera vez, mis 3 elegidos salen en la primera mano
     const elegidos = await elegirDados();
     st.elegidos = elegidos;
-    const orden = primera ? ['d6', elegidos[0], elegidos[1], 'd6', elegidos[2], ...barajar(SACO_BASE.slice(2))] : barajar([...SACO_BASE, ...elegidos]);
+    const baraja = barajar([...SACO_BASE]), orden = primera ? [baraja[0], elegidos[0], elegidos[1], baraja[1], elegidos[2], ...baraja.slice(2)] : barajar([...SACO_BASE, ...elegidos]);
     const hacer = (lado, tipos) => {
       const todos = tipos.map(t => crearDado(lado, t)), suya = lado === 'rival';
       return { vida: VIDA, escudos: suya ? IMO.escudos || 0 : 0, descartes: suya ? IMO.descartes || 0 : DESCARTES, saco: [...todos], usados: [], mano: Array(MANO).fill(null), todos };

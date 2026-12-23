@@ -3,23 +3,26 @@
 // Hoy muestra los dibujos originales de Imo (su sticker animado con la bandeja y su dibujo con la consola).
 // Mañana, en este mismo lugar, puede ir un modelo Live2D sin tocar la mesa ni los dados.
 
+// El saco de Imo: su baraja (los mismos 9 dados que el jugador) y los 7 dados con poder (ningún dado de símbolo).
+const SACO_IMO = ['par1', 'picante', 'impar1', 'doble', 'impar2', 'reyes', 'espejo', 'par2', 'critico', 'impar3', 'ladron', 'par3', 'fuego', 'impar4', 'dulce', 'par4'];
+
 export const IMO = {
   nombre: 'Imo', kana: 'イモ', nivel: 'Nivel 3', color: '#F5BE14',
   mesa: 'arcade',                                    // cada rival juega en su mesa: la de Imo es la sala de juegos
   habilidad: 'lag',                                  // cada rival tiene una habilidad (ver HABILIDADES en reglas.js)
   // Edgar pidió una prueba «más difícil» (23/12/2026): jugando en automático se pierde casi siempre; hay que pensar para ganar.
-  // Su saco para la partida: 12 dados, con seis con poder (picante, doble, espejo, crítico, ladrón y fuego). En la primera
-  // partida sale en este orden: los 5 primeros son su primera mano.
-  saco: ['d6', 'picante', 'doble', 'calavera', 'espejo', 'd6', 'moneda', 'critico', 'trebol', 'escudo', 'ladron', 'fuego'],
+  // Su saco para la partida: los 9 dados de su baraja y sus dados especiales. En la primera partida sale en este orden:
+  // los 5 primeros son su primera mano. (Cuáles especiales lleva se afinó con el laboratorio para que siga igual de difícil.)
+  saco: SACO_IMO,
   escudos: 1,                                        // empieza la partida con un escudo guardado
   descartes: 2,                                      // ella también descarta: vuelve a lanzar sus dados flojos (si tiene 2 o más)
   // Cómo elige sus dados. De cada 100 choques: «todo» va con sus tres mejores; «suelta» lanza su peor dado (o un escudo) y
   // guarda los buenos; «azar» juega sin pensar (ya nunca); el resto, sus dos mejores y un tercero solo si suma «tercero» o más.
   // Mira la cinta: si el premio de ahora es grande (golpe doble) juega «grande»; si el grande es el que viene, «guarda».
   juega: {
-    normal: { todo: 0.2, suelta: 0.08, azar: 0, tercero: 3 },
-    grande: { todo: 0.45, suelta: 0.04, azar: 0, tercero: 2 },
-    guarda: { todo: 0.08, suelta: 0.3, azar: 0, tercero: 3 },
+    normal: { todo: 0.2, suelta: 0.08, azar: 0, tercero: 6 },
+    grande: { todo: 0.45, suelta: 0.04, azar: 0, tercero: 4 },
+    guarda: { todo: 0.08, suelta: 0.3, azar: 0, tercero: 6 },
   },
   // Cada dibujo dice cuánto mide (parte del alto de la pantalla) y cuánto queda tapado por la mesa.
   arte: {
@@ -30,6 +33,9 @@ export const IMO = {
   },
   // Cuánto se le nota la mano (de 0 a 1): al elegir sus dados pone cara de confiada o de preocupada, y casi siempre es verdad.
   sincera: 0.8,
+  // Cuándo pone cada cara, según cuántos dados empujó (1, 2 o 3): confiada si cree que suman eso o más (va fuerte para esa
+  // cantidad de dados); preocupada si suman eso o menos. Salen de medir lo que suele sumar: más o menos 1 de cada 4 veces cada una.
+  pista: { confia: [10, 20, 33], duda: [3, 12, 23] },
   frases: {
     inicio: ['Cargando partida… GG en 3, 2, 1.', 'Nuevo retador detectado. Dificultad: la mía.'],
     espera: ['Tu turno. Sin presión…', 'Dale, lanza. Yo cuento los cuadros.'],

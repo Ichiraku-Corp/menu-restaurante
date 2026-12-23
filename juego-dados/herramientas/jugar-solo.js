@@ -1,7 +1,8 @@
-// Un robot juega partidas enteras de «Choque a la vez» con la cinta de premios, tocando dados y botones al azar, y revisa cada
-// jugada con su propia calculadora:
-//   · antes de la partida: que se ofrezcan 5 dados con poder distintos, que no se puedan elegir más de 3 ni jugar con menos,
-//     y que el saco quede con los 9 dados de siempre y justo los 3 elegidos;
+// Un robot juega partidas enteras de «Choque a la vez» con la cinta de premios y los dados de póker, tocando dados y botones
+// al azar, y revisa cada jugada con su propia calculadora:
+//   · antes de la partida: que se ofrezcan 5 dados especiales distintos, que no se puedan elegir más de 3 ni jugar con menos,
+//     y que el saco quede con los 9 dados de la baraja y justo los 3 elegidos;
+//   · la baraja: que cada dado de cartas saque una carta que tiene, con el palo que le toca;
 //   · la cinta: que el premio del choque sea el primero que se veía, que al terminar el choque los otros dos bajen un puesto y
 //     entre uno nuevo, y que el premio se juegue aunque haya empate (pasa de largo);
 //   · la rival: que empiece con su escudo y sus descartes, que solo descarte dados flojos (2 o más) y que le salgan caras que
@@ -9,9 +10,10 @@
 //   · que la rival lance justo los dados que empujó ANTES de que yo eligiera, con lo que ya mostraban (no cambia de idea);
 //   · que cada dado se lance con lo mismo que mostraba en la mano y caiga en eso; que al choque vayan de 1 a 3 dados;
 //   · que descartar gaste 1 descarte (y no haya más de 4), cambie solo los dados elegidos y deje la marca en su sitio;
-//   · que la marca «−1» de la rival reste 1 justo a ese dado; que el trébol relance justo los dados con 1 o 2;
-//   · que la suma, la jugada (par o trío; no hay escalera de 3) y la estrella den el total correcto;
-//   · los dados con poder: que el espejo valga lo mismo que el dado más alto del rival y el rayo 10; y que, si gana quien los
+//   · que la marca «−1» de la rival reste 1 justo a ese dado; que el trébol relance justo los dados con 4 o menos;
+//   · que la suma, la jugada (par, color, escalera, trío o escalera de color) y la estrella den el total correcto; que un
+//     rey valga 13 con su palo y que el comodín copie mi dado más alto, con su número y su palo (solo, vale 13);
+//   · los dados especiales: que el espejo valga lo mismo que el dado más alto del rival y el rayo 20; y que, si gana quien los
 //     lanzó, el fuego queme el escudo (y el golpe pegue), el dulce cure 1 y el ladrón se lleve un dado de la otra mano;
 //   · que el golpe sea el del premio (1, o 2 con el golpe doble) más 1 con calavera; que el escudo lo pare; y que con el
 //     premio ladrón quien gana robe un dado (uno solo, aunque además lleve el dado ladrón);
@@ -23,22 +25,54 @@
 const { chromium } = require('playwright');
 
 // --- la calculadora del robot: las mismas reglas, escritas aparte, para compararlas con lo que dice el juego ---
-const CARAS = { d6: [1, 2, 3, 4, 5, 6], calavera: [1, 2, 3, 'calavera'], moneda: ['estrella', 'nada'], trebol: [3, 4, 5, 6, 'trebol'], escudo: ['escudo', 'nada'],
-  espejo: ['espejo'], ladron: [1, 2, 3, 4, 5, 6], dulce: [1, 2, 3, 4, 5, 6], fuego: [1, 2, 3, 4, 5, 6], critico: [1, 2, 3, 4, 5, 6, 'rayo'], picante: [3, 4, 5, 6], doble: [2, 4, 6, 8] };
-const MAX_TIRO = 3, ROBA = 2, RAYO = 10, PODER = { ladron: 'ladron', dulce: 'dulce', fuego: 'fuego' };
+// La baraja, escrita aparte carta por carta: qué lleva cada dado (número y palo: p picas, c corazones, d diamantes, t tréboles).
+const CARTAS = {
+  impar1: '1p 3c 5d 7t 9p 11c', impar2: '1c 3d 5t 7p 9c 11d', impar3: '1d 3t 5p 7c 9d 11t', impar4: '1t 3p 5c 7d 9t 11p',
+  par1: '2p 4c 6d 8t 10p 12c', par2: '2c 4d 6t 8p 10c 12d', par3: '2d 4t 6p 8c 10d 12t', par4: '2t 4p 6c 8d 10t 12p',
+};
+const PALO = { p: 'picas', c: 'corazones', d: 'diamantes', t: 'treboles' }, REYES = { reyPicas: 'picas', reyCorazones: 'corazones', reyDiamantes: 'diamantes', reyTreboles: 'treboles' }, REY = 13;
+const pares = [2, 4, 6, 8, 10, 12];
+const CARAS = { calavera: [2, 4, 6, 'calavera'], moneda: ['estrella', 'nada'], trebol: [6, 8, 10, 12, 'trebol'], escudo: ['escudo', 'nada'],
+  espejo: ['espejo'], ladron: pares, dulce: pares, fuego: pares, critico: [...pares, 'rayo'], picante: [6, 8, 10, 12], doble: [4, 8, 12, 16],
+  reyes: [...Object.keys(REYES), 'comodin'] };
+const PALO_DE = {};                               // PALO_DE[dado][número] = su palo
+for (const [dado, texto] of Object.entries(CARTAS)) {
+  PALO_DE[dado] = {}; CARAS[dado] = [];
+  for (const carta of texto.split(' ')) { const n = parseInt(carta, 10); CARAS[dado].push(n); PALO_DE[dado][n] = PALO[carta.slice(-1)]; }
+}
+{ // la baraja del robot está completa: las 48 cartas del 1 al 12, cada una en un solo dado (los reyes y los comodines van en su dado)
+  const todas = Object.values(CARTAS).join(' ').split(' ');
+  if (todas.length !== 48 || new Set(todas).size !== 48) throw new Error('la baraja del robot no tiene 48 cartas distintas');
+}
+const MAX_TIRO = 3, ROBA = 2, RAYO = 20, SE_RELANZA = 4, PODER = { ladron: 'ladron', dulce: 'dulce', fuego: 'fuego' };
 const PREMIOS = { golpe: 1, doble: 2, ladron: 1 }, VE_CINTA = 3;                    // cuánta vida quita ganar cada premio
-const BASE = ['d6', 'd6', 'd6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo'], CON_PODER = ['espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'];
-const IMO = { escudos: 1, descartes: 2, dados: 12 };                                // con lo que empieza la rival en esta prueba
-const flojo = c => c === 'nada' || (typeof c === 'number' && c <= 2);
-const masAlto = caras => Math.max(0, ...caras.map(c => (c === 'rayo' ? RAYO : c)).filter(c => typeof c === 'number'));
-function calcular(caras) {
-  const nums = caras.filter(c => typeof c === 'number').sort((a, b) => a - b), suma = nums.reduce((a, b) => a + b, 0);
+const BASE = [...Object.keys(CARTAS), 'reyes'], CON_PODER = ['calavera', 'moneda', 'trebol', 'escudo', 'espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'];
+const IMO = { escudos: 1, descartes: 2, dados: 16 };                                // con lo que empieza la rival en esta prueba
+const JUGADAS = { 'Escalera de color': 20, 'Trío': 10, 'Escalera': 8, 'Color': 6, 'Par': 2 };
+const flojo = c => c === 'nada' || (typeof c === 'number' && c <= SE_RELANZA);
+// El número más alto que se ve en unos dados lanzados (lo que copia un espejo): el rayo 20, un rey 13 y, si solo hay comodines, 13.
+function masAlto(caras) {
+  const ns = caras.map(c => (c === 'rayo' ? RAYO : REYES[c] ? REY : c)).filter(c => typeof c === 'number');
+  return ns.length ? Math.max(...ns) : caras.includes('comodin') ? REY : 0;
+}
+// Lo que vale y de qué palo es cada dado lanzado. menos: lo que resta la marca «−1»; copia: lo que copian los espejos.
+function valer(tipos, caras, menos, copia) {
+  const vale = caras.map((c, i) => (typeof c === 'number' ? Math.max(0, c - menos[i]) : REYES[c] ? REY : c === 'rayo' ? RAYO : c === 'espejo' ? (copia > 0 ? copia : 'nada') : c));
+  const palo = caras.map((c, i) => (typeof c === 'number' ? (PALO_DE[tipos[i]] ? PALO_DE[tipos[i]][c] : null) : REYES[c] || null));
+  let alto = -1;                                  // el comodín copia mi dado más alto (el primero, si hay dos iguales), con su palo; solo, vale 13
+  vale.forEach((v, i) => { if (typeof v === 'number' && (alto < 0 || v > vale[alto])) alto = i; });
+  const v0 = alto >= 0 ? vale[alto] : REY, p0 = alto >= 0 ? palo[alto] : null;
+  caras.forEach((c, i) => { if (c === 'comodin') { vale[i] = v0; palo[i] = p0; } });
+  return { vale, palo };
+}
+function calcular(vale, palo) {
+  const cartas = vale.map((n, i) => ({ n, p: palo[i] })).filter(x => typeof x.n === 'number');
+  const nums = cartas.map(x => x.n).sort((a, b) => a - b), suma = nums.reduce((a, b) => a + b, 0);
   const veces = {}; for (const n of nums) veces[n] = (veces[n] || 0) + 1;
-  const g = Object.values(veces).sort((a, b) => b - a);
-  let bono = 0, nombre = '';
-  if (g[0] === 3) { bono = 3; nombre = 'Trío'; }
-  else if (g[0] === 2) { bono = 1; nombre = 'Par'; }
-  return { total: (suma + bono) * (caras.includes('estrella') ? 2 : 1), bono, nombre, calavera: caras.includes('calavera'), escudos: caras.filter(c => c === 'escudo').length };
+  const g = Object.values(veces).sort((a, b) => b - a), tres = cartas.length === 3;
+  const seguidos = tres && nums[1] === nums[0] + 1 && nums[2] === nums[1] + 1, color = tres && !!cartas[0].p && cartas.every(x => x.p === cartas[0].p);
+  const nombre = seguidos && color ? 'Escalera de color' : g[0] === 3 ? 'Trío' : seguidos ? 'Escalera' : color ? 'Color' : g[0] === 2 ? 'Par' : '', bono = nombre ? JUGADAS[nombre] : 0;
+  return { total: (suma + bono) * (vale.includes('estrella') ? 2 : 1), bono, nombre, calavera: vale.includes('calavera'), escudos: vale.filter(c => c === 'escudo').length };
 }
 
 (async () => {
@@ -50,12 +84,12 @@ function calcular(caras) {
   page.on('pageerror', e => falla('error en la página: ' + e.message));
   await page.goto(url);
   await page.waitForFunction(() => window.__juego && (window.__juego.st.fase === 'elige' || window.__juego.eligiendo()), null, { timeout: 60000 });
-  // La pantalla de elegir dados: se ofrecen 5 dados con poder distintos; el robot comprueba los botones y elige 3 al azar.
+  // La pantalla de elegir dados: se ofrecen 5 dados especiales distintos; el robot comprueba los botones y elige 3 al azar.
   let elegidos = null;
   async function elegirDados() {
     if (!await page.evaluate(() => window.__juego.eligiendo())) { elegidos = await page.evaluate(() => window.__juego.elegidos()); return; }      // con ?dados=… no hay pantalla
     const oferta = await page.evaluate(() => window.__juego.oferta());
-    if (oferta.length !== 5 || new Set(oferta).size !== 5 || oferta.some(t => !CON_PODER.includes(t))) falla('la oferta de dados no son 5 dados con poder distintos', oferta);
+    if (oferta.length !== 5 || new Set(oferta).size !== 5 || oferta.some(t => !CON_PODER.includes(t))) falla('la oferta de dados no son 5 dados especiales distintos', oferta);
     const botonListo = () => page.evaluate(() => !document.getElementById('jugar').disabled);
     const orden = [...oferta].sort(() => Math.random() - 0.5);
     if (await botonListo()) falla('se podía jugar sin elegir ningún dado');
@@ -99,7 +133,7 @@ function calcular(caras) {
   let vistas = new Map(), tipoDe = new Map(), marcas = {}, empujados = {}, descartes = 4, pendiente = null, choqueConDescarte = 0, estuvoEnMiMano = new Set();
   const resumen = { choques: 0, empates: 0, descartes: 0, dadosDescartados: 0, descartesRival: 0, conMenos1: 0, relanzados: 0, bloqueos: 0, premios: { golpe: 0, doble: 0, ladron: 0 }, golpes: { 1: 0, 2: 0, 3: 0 }, jugadas: {}, dadosPorChoque: { yo: 0, rival: 0 },
     robosPorPremio: 0, elecciones: [],
-    espejos: 0, rayos: 0, quemados: 0, curas: 0, robos: { yo: 0, rival: 0 },
+    espejos: 0, rayos: 0, comodines: 0, reyes: 0, quemados: 0, curas: 0, robos: { yo: 0, rival: 0 },
     vueltasDelSaco: 0, duraciones: [], choquesPorPartida: [], gano: 0, perdi: 0 };
 
   function mirar(e) {                            // al empezar a elegir: apunta lo que hay y revisa que todo esté en su sitio
@@ -115,9 +149,9 @@ function calcular(caras) {
       if (mano > 5 || mano < 1) falla(`la mano de «${lado}» tiene ${mano} dados`, e);
       if (e.enManos[lado] + e.saco[lado] + e.usados[lado] !== e.total[lado]) falla(`a «${lado}» le faltan o le sobran dados: ${e.enManos[lado]} en las manos + ${e.saco[lado]} en el saco + ${e.usados[lado]} usados, de ${e.total[lado]}`, e);
     }
-    if (e.turno === 1) {                         // al empezar la partida: mi saco son los 9 de siempre y mis 3 elegidos; la rival, con su escudo y sus descartes
+    if (e.turno === 1) {                         // al empezar la partida: mi saco son los 9 de la baraja y mis 3 elegidos; la rival, con su escudo y sus descartes
       const debe = [...BASE, ...(elegidos || [])].sort().join(','), hay = [...e.misDados].sort().join(',');
-      if (elegidos && debe !== hay) falla('mi saco no son los 9 dados de siempre y mis 3 elegidos', { debe, hay });
+      if (elegidos && debe !== hay) falla('mi saco no son los 9 dados de la baraja y mis 3 elegidos', { debe, hay });
       if (JSON.stringify([...e.elegidos].sort()) !== JSON.stringify([...(elegidos || [])].sort())) falla('el juego apuntó otros dados elegidos', { juego: e.elegidos, robot: elegidos });
       if (e.total.rival !== IMO.dados) falla(`la rival debía tener ${IMO.dados} dados`, e.total);
     }
@@ -171,18 +205,21 @@ function calcular(caras) {
       if (debeMenos && typeof t.finales[i] === 'number') resumen.conMenos1++;
     });
     if (new Set(t.ids).size !== t.ids.length) falla('lanzó el mismo dado dos veces', t);
-    // el espejo vale lo mismo que el dado más alto del otro (si no lanzó números, nada); el rayo vale 10; la marca solo resta a los números
+    // el espejo vale lo mismo que el dado más alto del otro (si no lanzó números, nada); el rayo vale 20 y un rey 13; la marca
+    // solo resta a los números; el comodín copia mi dado más alto, con su palo
     const copia = masAlto(x[lado === 'yo' ? 'rival' : 'yo'].finales);
     if (t.copia !== copia) falla(`el espejo debía copiar ${copia} y el juego dice ${t.copia}`, t);
-    const valen = t.finales.map((c, i) => (typeof c === 'number' ? Math.max(0, c - t.menos[i]) : c === 'rayo' ? RAYO : c === 'espejo' ? (copia > 0 ? copia : 'nada') : c));
+    const { vale: valen, palo: palos } = valer(t.tipos, t.finales, t.menos, copia);
     if (JSON.stringify(valen) !== JSON.stringify(t.valores)) falla('lo que vale cada dado no cuadra', { juego: t.valores, robot: valen });
+    if (JSON.stringify(palos) !== JSON.stringify(t.palos)) falla('el palo de cada dado no cuadra', { juego: t.palos, robot: palos, tipos: t.tipos, caras: t.finales });
     resumen.espejos += t.finales.filter(c => c === 'espejo').length; resumen.rayos += t.finales.filter(c => c === 'rayo').length;
+    resumen.comodines += t.finales.filter(c => c === 'comodin').length; resumen.reyes += t.finales.filter(c => REYES[c]).length;
     const deben2 = [...new Set(t.tipos.map(tp => PODER[tp]).filter(Boolean))];
     if (JSON.stringify([...t.poderes].sort()) !== JSON.stringify(deben2.sort())) falla('los poderes de los dados lanzados no cuadran', { juego: t.poderes, robot: deben2 });
-    const deben = t.primeras.includes('trebol') ? t.primeras.map((c, i) => (c === 1 || c === 2 ? i : -1)).filter(i => i >= 0) : [];
+    const deben = t.primeras.includes('trebol') ? t.primeras.map((c, i) => (typeof c === 'number' && c <= SE_RELANZA ? i : -1)).filter(i => i >= 0) : [];
     if (JSON.stringify(deben) !== JSON.stringify(t.relanzados)) falla('el trébol no relanzó los dados correctos', t);
     t.primeras.forEach((c, i) => { if (!deben.includes(i) && c !== t.finales[i]) falla('cambió un dado que no debía relanzarse', t); });
-    const c = calcular(valen);
+    const c = calcular(valen, palos);
     if (c.total !== t.cuenta.total) falla(`el total no cuadra: el juego dice ${t.cuenta.total} y el robot ${c.total}`, t);
     if ((t.cuenta.jugada ? t.cuenta.jugada.nombre : '') !== c.nombre) falla(`la jugada no cuadra: el juego dice «${t.cuenta.jugada && t.cuenta.jugada.nombre}» y el robot «${c.nombre}»`, t);
     resumen.relanzados += t.relanzados.length; resumen.dadosPorChoque[lado] += t.tipos.length;

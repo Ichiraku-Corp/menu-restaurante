@@ -1,3 +1,6 @@
+// OJO: este laboratorio es de antes de los dados de póker. Lleva sus propios dados (del 1 al 6) y sirvió para comparar las
+// propuestas de reglas de la mañana del 23/12/2026; hoy usa la cuenta nueva de reglas.js (par +2, escalera +8, trío +10), así
+// que sus números ya no son los que se anotaron entonces. Para lo que hay en el juego: laboratorio-de-decisiones.mjs.
 // Laboratorio de reglas: robots que juegan miles de partidas, sin dibujar nada, con las reglas de hoy y con propuestas nuevas.
 // Sirve para comparar reglas ANTES de programarlas en el juego: cuánto pesa pensar frente a la suerte, cuánto dura una
 // partida, cuántas acaban en empate y cuántas decisiones de verdad toma el jugador.

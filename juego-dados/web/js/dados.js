@@ -5,7 +5,7 @@
 // y el tiro se calcula "hacia atrás": se parte de cómo debe quedar el dado y se arma un recorrido
 // (vuelo, dos rebotes y unas vueltas rodando) que termina exactamente ahí.
 import * as T from '../lib/three.ichiraku.min.js';
-import { DADOS } from './reglas.js';
+import { DADOS, PALOS, REYES, REY } from './reglas.js';
 import { pintarIcono, ICONOS } from './iconos.js';
 
 const ARRIBA = new T.Vector3(0, 1, 0);
@@ -46,7 +46,8 @@ function marca(g, cara, x, y, alto, tinta) {
 const CARAS_CUBO = [[[0, 1, 0], [0, 0, -1]], [[0, -1, 0], [0, 0, 1]], [[0, 0, 1], [0, 1, 0]], [[0, 0, -1], [0, 1, 0]], [[1, 0, 0], [0, 1, 0]], [[-1, 0, 0], [0, 1, 0]]];
 let formaCubo = null;                                    // todos los cubos comparten la misma forma; solo cambia el dibujo
 // icono: la marca del dado (su símbolo, pequeño), en la esquina de cada cara que lleva un número.
-function cubo(id, caras, icono = null) {
+// palos: en un dado de cartas, el palo de cada cara (va en la esquina, y el número con la tinta de ese palo).
+function cubo(id, caras, icono = null, palos = null) {
   const lado = 0.22;
   const resultados = CARAS_CUBO.map(([n, u], i) => ({ v: caras[i], n, u }));
   if (!formaCubo) formaCubo = armarCubo(lado, resultados);
@@ -60,10 +61,16 @@ function cubo(id, caras, icono = null) {
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       resultados.forEach((r, i) => {
         const x = (i % 4) * C + C / 2, y = Math.floor(i / 4) * C + C / 2;
-        if (icono && typeof r.v === 'number') {                // el número, un poco más pequeño y corrido, deja sitio a la marca
-          marca(g, r.v, x - C * 0.07, y + C * 0.07, C * 0.64, tinta);
-          g.fillStyle = tinta; pintarIcono(g, icono, x + C * 0.25, y - C * 0.25, C * 0.36);
-        } else marca(g, r.v, x, y, C * 0.74, tinta);
+        // una carta (o un dado con marca): el número, un poco más pequeño y corrido, deja sitio al palo (o a la marca) en la esquina
+        const conEsquina = (n, marcaDeEsquina, color) => {
+          if (n > 9) { marca(g, n, x - C * 0.08, y + C * 0.12, C * 0.5, color); g.fillStyle = color; pintarIcono(g, marcaDeEsquina, x + C * 0.29, y - C * 0.29, C * 0.3); }
+          else { marca(g, n, x - C * 0.07, y + C * 0.07, C * 0.64, color); g.fillStyle = color; pintarIcono(g, marcaDeEsquina, x + C * 0.25, y - C * 0.25, C * 0.36); }
+        };
+        if (palos && typeof r.v === 'number') conEsquina(r.v, PALOS[palos[i]].icono, PALOS[palos[i]].tinta);      // una carta: su número y su palo
+        else if (icono && typeof r.v === 'number') conEsquina(r.v, icono, tinta);
+        else if (REYES[r.v]) conEsquina(REY, PALOS[REYES[r.v]].icono, PALOS[REYES[r.v]].tinta);      // un rey: su 13 y su palo, con la tinta de su palo
+        else if (r.v === 'comodin') marca(g, r.v, x, y, C * 0.78, '#EA5BA6');                          // el comodín, en rosa
+        else marca(g, r.v, x, y, C * (typeof r.v === 'number' && r.v > 9 ? 0.6 : 0.74), tinta);
       });
       return c;
     },
@@ -134,7 +141,8 @@ function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, p
           ESQUINAS.forEach((e, j) => {
             const [x, y] = px(e), dx = x - cx, dy = y - cy;
             g.save(); g.translate(cx + dx * 0.5, cy + dy * 0.5); g.rotate(Math.atan2(dx, -dy));
-            numero(g, String(enPunta(cara.ids[j])), 0, 0, C * altoNumero); g.restore();
+            const texto = String(enPunta(cara.ids[j]));
+            numero(g, texto, 0, 0, C * altoNumero * (texto.length > 1 ? 0.78 : 1)); g.restore();
           });
         } else {
           const largo = String(valores[i]).length;
@@ -182,7 +190,7 @@ function dadoDe4(id = 'd4', puntas = null) {
 
 // Una forma por cada dado de las reglas, más el cubo con «?» que tapa los dados que la rival sacó de su saco.
 const FORMAS = {
-  cubo: (id, caras, d) => cubo(id, caras, d.icono),
+  cubo: (id, caras, d) => cubo(id, caras, d.icono, d.palos),
   diamante: (id, caras) => diamante(id, 0.235, caras),
   d4: (id, caras) => dadoDe4(id, id === 'd4' ? null : caras),
   d8: id => diamante(id, 0.25, [1, 4, 6, 7, 2, 3, 5, 8]),        // las caras opuestas suman 9
