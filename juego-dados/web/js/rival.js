@@ -4,13 +4,23 @@
 // Mañana, en este mismo lugar, puede ir un modelo Live2D sin tocar la mesa ni los dados.
 
 export const IMO = {
-  nombre: 'Imo', kana: 'イモ', nivel: 'Nivel 1', color: '#F5BE14',
+  nombre: 'Imo', kana: 'イモ', nivel: 'Nivel 3', color: '#F5BE14',
   mesa: 'arcade',                                    // cada rival juega en su mesa: la de Imo es la sala de juegos
   habilidad: 'lag',                                  // cada rival tiene una habilidad (ver HABILIDADES en reglas.js)
-  // Su saco para la partida: 10 dados, con los tres del plan (doble, espejo y crítico). En la primera partida sale en este
-  // orden: los 5 primeros son su primera mano.
-  saco: ['d6', 'd6', 'doble', 'calavera', 'espejo', 'd6', 'moneda', 'critico', 'trebol', 'escudo'],
-  estilo: 'casual',                                  // nivel 1: juega sin pensar mucho
+  // Edgar pidió una prueba «más difícil» (23/12/2026): jugando en automático se pierde casi siempre; hay que pensar para ganar.
+  // Su saco para la partida: 12 dados, con seis con poder (picante, doble, espejo, crítico, ladrón y fuego). En la primera
+  // partida sale en este orden: los 5 primeros son su primera mano.
+  saco: ['d6', 'picante', 'doble', 'calavera', 'espejo', 'd6', 'moneda', 'critico', 'trebol', 'escudo', 'ladron', 'fuego'],
+  escudos: 1,                                        // empieza la partida con un escudo guardado
+  descartes: 2,                                      // ella también descarta: vuelve a lanzar sus dados flojos (si tiene 2 o más)
+  // Cómo elige sus dados. De cada 100 choques: «todo» va con sus tres mejores; «suelta» lanza su peor dado (o un escudo) y
+  // guarda los buenos; «azar» juega sin pensar (ya nunca); el resto, sus dos mejores y un tercero solo si suma «tercero» o más.
+  // Mira la cinta: si el premio de ahora es grande (golpe doble) juega «grande»; si el grande es el que viene, «guarda».
+  juega: {
+    normal: { todo: 0.2, suelta: 0.08, azar: 0, tercero: 3 },
+    grande: { todo: 0.45, suelta: 0.04, azar: 0, tercero: 2 },
+    guarda: { todo: 0.08, suelta: 0.3, azar: 0, tercero: 3 },
+  },
   // Cada dibujo dice cuánto mide (parte del alto de la pantalla) y cuánto queda tapado por la mesa.
   arte: {
     animada: { src: 'arte/imo-bandeja.webp', alto: 0.6, tapado: 0.07 },
@@ -21,10 +31,14 @@ export const IMO = {
   // Cuánto se le nota la mano (de 0 a 1): al elegir sus dados pone cara de confiada o de preocupada, y casi siempre es verdad.
   sincera: 0.8,
   frases: {
-    inicio: ['Cargando partida… GG en 3, 2, 1.', 'Nuevo retador detectado. Dificultad: fácil.'],
+    inicio: ['Cargando partida… GG en 3, 2, 1.', 'Nuevo retador detectado. Dificultad: la mía.'],
     espera: ['Tu turno. Sin presión…', 'Dale, lanza. Yo cuento los cuadros.'],
     // al elegir sus dados: neutra, confiada (va fuerte) o preocupada (va floja)
     elige: ['Listo: ya elegí. Te toca.', 'Dados elegidos. Sin mirar, ¿eh?', 'Yo ya estoy. ¿Y tú?'],
+    // lo mismo, cuando el premio de la cinta no es un golpe normal (no dice si va fuerte o floja: eso lo dice su cara)
+    elige_doble: ['Este vale doble. Yo ya elegí.', 'Golpe doble en la cinta. ¿Lo peleas?', 'Premio grande. Piénsalo bien.'],
+    elige_ladron: ['El premio es un dado tuyo. Ya elegí.', 'Hoy se roba. ¿Qué dado me das?'],
+    descarta: ['Re-roll. Está en las reglas.', 'Estos no me sirven. Cambio.'],
     confia: ['Je, je… esto va a doler.', 'Combo cargado al máximo.', 'Con estos dados no pierdo ni queriendo.'],
     duda: ['Ehh… tú tranquilo, lanza.', 'No mires mucho estos dados…', 'Mmm. Podría ser peor… creo.'],
     tira: ['¡Combo!', 'Ejecutando jugada.'],
@@ -33,7 +47,7 @@ export const IMO = {
     robada: ['¡Oye, ese dado es mío!', '¡Ladrón! Reportado.'],
     gana_choque: ['¡Eso es habilidad, no suerte!', 'Resistencia a los dados +1.'],
     pierde_choque: ['Eso no cuenta… ¿o sí?', 'Ok, eso fue un buen golpe.'],
-    empate_choque: ['Empate. Reintentando…'],
+    empate_choque: ['Empate. El premio pasa de largo.', 'Empate. Reintentando…'],
     vida_baja: ['Barra de vida en rojo. Modo serio activado.', '¡Necesito una poción!'],
     gana: ['GG. Tus dados ahora son de mi colección.'],
     pierde: ['Logro desbloqueado: vencer a Imo. GG, bien jugado.'],
@@ -43,6 +57,9 @@ export const IMO = {
     inicio: { gesto: 'saluda', emote: 'Start' },
     espera: { gesto: 'asiente', emote: '' },
     elige: { gesto: 'empuja', emote: 'Listo' },
+    elige_doble: { gesto: 'empuja', emote: '×2' },
+    elige_ladron: { gesto: 'empuja', emote: 'Listo' },
+    descarta: { gesto: 'ladea', emote: 'Re-roll' },
     confia: { gesto: 'salta', emote: '¡Je, je!' },
     duda: { gesto: 'tiembla', emote: 'Ehh…', arte: 'ojos', ms: 1100, gota: true },
     tira: { gesto: 'empuja', emote: '¡Combo!' },

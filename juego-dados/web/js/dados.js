@@ -6,7 +6,7 @@
 // (vuelo, dos rebotes y unas vueltas rodando) que termina exactamente ahí.
 import * as T from '../lib/three.ichiraku.min.js';
 import { DADOS } from './reglas.js';
-import { pintarIcono } from './iconos.js';
+import { pintarIcono, ICONOS } from './iconos.js';
 
 const ARRIBA = new T.Vector3(0, 1, 0);
 const suma = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -36,6 +36,7 @@ function numero(g, texto, x, y, alto) {
 function marca(g, cara, x, y, alto, tinta) {
   g.fillStyle = tinta;
   if (typeof cara === 'number' || cara === '?') numero(g, String(cara), x, y, alto);
+  else if (cara !== 'nada' && !ICONOS[cara]) numero(g, String(cara), x, y, alto * 0.66);      // una marca escrita, como «×2»
   else if (cara === 'nada') { g.globalAlpha = 0.3; g.beginPath(); g.arc(x, y, alto * 0.1, 0, 7); g.fill(); g.globalAlpha = 1; }
   else pintarIcono(g, cara, x, y, alto * 0.94);
 }
@@ -193,6 +194,15 @@ for (const [id, d] of Object.entries(DADOS)) TIPOS[id] = FORMAS[d.forma](id, d.c
 // Dibuja las caras de un dado. cuerpo = color del dado, tinta = color de los números y símbolos.
 export function texturaDado(def, cuerpo, tinta) {
   const t = new T.CanvasTexture(def.pintar(cuerpo, tinta));
+  t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// La tapa de un dado que la rival empujó: un cubo del color de ese dado, con «?» arriba (no se sabe lo que marca) y la
+// marca del dado, grande, en las caras de los lados (la que mira al jugador). Así se ve CUÁL dado es, pero no lo que marca.
+export function texturaTapa(cuerpo, tinta, emblema = null) {
+  const lado = emblema || '?';
+  const t = new T.CanvasTexture(cubo('misterio', ['?', '?', lado, lado, lado, lado]).pintar(cuerpo, tinta));
   t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }

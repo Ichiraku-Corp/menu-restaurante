@@ -2,7 +2,7 @@
 // En el juego real este paso lo hace el servidor del local: decide lo que muestra cada dado cuando llega a la mano
 // (o cuando se descarta), lo guarda, y al lanzar hace la cuenta; el teléfono solo lo enseña y lo anima.
 // Así nadie puede hacer trampa.
-import { DADOS, aRelanzar, contar, valores, masAlto, poderes } from './reglas.js';
+import { DADOS, PREMIOS, DADOS_CON_PODER, OFRECE, aRelanzar, contar, valores, masAlto, poderes } from './reglas.js';
 
 // Un número entero al azar entre 0 y n − 1, sin favorecer a ninguno.
 function azar(n) {
@@ -21,6 +21,21 @@ export function sortear(tipos, forzar) {
 
 // Un índice al azar entre 0 y n − 1 (para la habilidad de la rival, que marca un dado de la mano).
 export const elegir = n => azar(n);
+
+// El premio que entra en la cinta: sale al azar según el peso de cada uno. «forzar» solo existe para sacar capturas.
+export function premio(forzar) {
+  if (forzar && PREMIOS[forzar]) return forzar;
+  let k = azar(Object.values(PREMIOS).reduce((t, p) => t + p.peso, 0));
+  for (const [id, p] of Object.entries(PREMIOS)) { if (k < p.peso) return id; k -= p.peso; }
+  return 'golpe';
+}
+
+// Los dados con poder que se ofrecen antes de la partida: 5 de los 7, al azar. El jugador elige 3.
+export function ofrecer(forzar) {
+  const pedidos = (forzar || []).filter(t => DADOS_CON_PODER.includes(t));
+  if (pedidos.length === OFRECE) return pedidos;
+  return mezclar([...DADOS_CON_PODER]).slice(0, OFRECE);
+}
 
 // Baraja una lista (para devolver al saco los dados usados cuando se vacía).
 export function mezclar(lista) {

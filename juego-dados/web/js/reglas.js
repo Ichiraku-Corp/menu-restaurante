@@ -4,11 +4,15 @@
 //  0. Los dados de la mano ya muestran lo que valen (sale al azar cuando llegan a la mano) y se lanzan con ese resultado.
 //     Si no te gustan, los descartas: se lanzan otra vez en la mano. Hay 4 descartes por partida.
 //  1. El choque («Choque a la vez»): los dos eligen a escondidas de 1 a 3 dados de su mano y los lanzan al mismo tiempo.
-//  2. Primero las sumas: los números de tus dados + la jugada (par +1, trío +3) y, si salió estrella, todo ×2.
-//  3. Luego el golpe: quien saca menos baja 1 de vida. Quita 1 más si quien gana tiene una calavera a la vista, y 1 más
-//     si gana por 5 o más («golpe fuerte»). Un escudo guardado para el golpe entero.
-//  4. Después de cada choque cada uno roba 2 dados (la mano no pasa de 5). Cuando el saco se vacía, vuelven a él los
+//  2. LA CINTA: cada choque se juega por un premio que está a la vista, y se ven los dos que vienen. Quien gana el choque
+//     se lo lleva: «golpe» (quita 1 de vida), «golpe doble» (quita 2) o «ladrón» (quita 1 y roba un dado de la otra mano).
+//     Si empatan, el premio pasa de largo. Los dados buenos son el dinero: cada uno decide en qué premio los gasta.
+//  3. Primero las sumas: los números de tus dados + la jugada (par +1, trío +3) y, si salió estrella, todo ×2.
+//  4. Luego el golpe: quien saca menos pierde la vida que diga el premio, y 1 más si quien gana tiene una calavera a la
+//     vista. Un escudo guardado para el golpe entero. (Ya no existe el «golpe fuerte» por ganar por 5 o más.)
+//  5. Después de cada choque cada uno roba 2 dados (la mano no pasa de 5). Cuando el saco se vacía, vuelven a él los
 //     dados usados: la partida solo termina cuando alguien se queda sin vida.
+//  Antes de la partida el jugador elige 3 dados con poder entre 5 que se le ofrecen: van a su saco con los 9 de siempre.
 //  Cada rival tiene una habilidad. La de Imo: en cada choque, un dado de tu mano queda marcado y vale 1 menos.
 
 export const VIDA = 5;          // con cuánta vida empieza cada jugador
@@ -16,7 +20,21 @@ export const MANO = 5;          // cuántos dados caben en la mano
 export const MAX_TIRO = 3;      // cuántos dados se pueden lanzar en un choque
 export const DESCARTES = 4;     // cuántas veces por partida se pueden volver a lanzar dados de la mano (1 por uso, sean 1 o 5 dados)
 export const ROBA = 2;          // cuántos dados llegan a la mano después de cada choque
-export const GOLPE_FUERTE = 5;  // ganar por esta diferencia o más quita 1 de vida más
+
+// La cinta de premios. «peso»: cada cuánto sale (de cada 9 premios: 3 golpes, 4 golpes dobles y 2 ladrones); «golpe»:
+// cuánta vida quita ganar ese choque; «roba»: además, quien gana le roba un dado de la mano al otro.
+// «marca»: lo que se dibuja en su ficha (un texto corto) cuando no tiene un símbolo propio.
+export const VE_CINTA = 3;      // cuántos premios se ven: el de este choque y los dos que vienen
+export const PREMIOS = {
+  golpe: { nombre: 'Golpe', corto: 'quien gana quita 1 de vida', peso: 3, golpe: 1, marca: '×1' },
+  doble: { nombre: 'Golpe doble', corto: 'quien gana quita 2 de vida', peso: 4, golpe: 2, marca: '×2' },
+  ladron: { nombre: 'Ladrón', corto: 'quien gana quita 1 de vida y roba un dado', peso: 2, golpe: 1, roba: true, icono: 'ladron' },
+};
+
+// El saco del jugador: 9 dados de siempre y, antes de cada partida, 3 dados con poder elegidos entre 5 que se le ofrecen.
+export const SACO_BASE = ['d6', 'd6', 'd6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo'];
+export const DADOS_CON_PODER = ['espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'];
+export const OFRECE = 5, ELIGE = 3;
 
 // Las habilidades de las rivales.
 export const HABILIDADES = {
@@ -96,7 +114,7 @@ export const DADOS = {
   // Un dado de 4 caras que se lee en la punta de arriba; sus números ya vienen dobles.
   doble: {
     nombre: 'Dado doble', forma: 'd4', caras: [2, 4, 6, 8], muestra: 8,
-    color: { cuerpo: '#FFC928', tinta: '#18244f' }, corto: '4 caras con números dobles: 2, 4, 6 y 8.',
+    color: { cuerpo: '#FFC928', tinta: '#18244f' }, emblema: '×2', corto: '4 caras con números dobles: 2, 4, 6 y 8.',
     ayuda: 'Dado doble: un dado de 4 caras con los números ya dobles: 2, 4, 6 y 8.',
   },
   // Los otros dados de la tienda (por ahora no están en los sacos de prueba).
@@ -104,6 +122,9 @@ export const DADOS = {
   d8: { nombre: 'Dado de 8', forma: 'd8', caras: hasta(8), muestra: 8, ayuda: 'Dado de 8 caras: suma del 1 al 8.' },
   d20: { nombre: 'Dado de 20', forma: 'd20', caras: hasta(20), muestra: 20, ayuda: 'Dado de 20 caras: suma del 1 al 20.' },
 };
+
+// La marca por la que se reconoce un dado aunque esté tapado: su símbolo (o un texto corto). Los dados normales no llevan.
+export const emblema = id => { const d = DADOS[id]; return d.emblema || d.icono || (typeof d.muestra === 'string' ? d.muestra : null); };
 
 // Cómo se dice cada cara en un texto.
 export const NOMBRES = { calavera: 'calavera', estrella: 'estrella', trebol: 'trébol', escudo: 'escudo', nada: 'nada', espejo: 'espejo', rayo: 'rayo' };
@@ -162,5 +183,5 @@ export function contar(caras) {
   };
 }
 
-// El golpe de quien gana un choque: 1 de vida, 1 más con una calavera a la vista y 1 más si ganó por GOLPE_FUERTE o más.
-export const golpe = (cuentaDelGanador, diferencia) => 1 + (cuentaDelGanador.calavera ? 1 : 0) + (diferencia >= GOLPE_FUERTE ? 1 : 0);
+// El golpe de quien gana un choque: la vida que diga el premio de la cinta (1, o 2 con el golpe doble) y 1 más con una calavera a la vista.
+export const golpe = (cuentaDelGanador, premio) => PREMIOS[premio].golpe + (cuentaDelGanador.calavera ? 1 : 0);

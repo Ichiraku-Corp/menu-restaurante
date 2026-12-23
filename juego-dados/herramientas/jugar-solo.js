@@ -1,5 +1,11 @@
-// Un robot juega partidas enteras de «Choque a la vez» tocando dados y botones al azar, y revisa cada jugada con su propia
-// calculadora:
+// Un robot juega partidas enteras de «Choque a la vez» con la cinta de premios, tocando dados y botones al azar, y revisa cada
+// jugada con su propia calculadora:
+//   · antes de la partida: que se ofrezcan 5 dados con poder distintos, que no se puedan elegir más de 3 ni jugar con menos,
+//     y que el saco quede con los 9 dados de siempre y justo los 3 elegidos;
+//   · la cinta: que el premio del choque sea el primero que se veía, que al terminar el choque los otros dos bajen un puesto y
+//     entre uno nuevo, y que el premio se juegue aunque haya empate (pasa de largo);
+//   · la rival: que empiece con su escudo y sus descartes, que solo descarte dados flojos (2 o más) y que le salgan caras que
+//     esos dados tienen; y que de sus dados empujados se vea el tipo correcto;
 //   · que la rival lance justo los dados que empujó ANTES de que yo eligiera, con lo que ya mostraban (no cambia de idea);
 //   · que cada dado se lance con lo mismo que mostraba en la mano y caiga en eso; que al choque vayan de 1 a 3 dados;
 //   · que descartar gaste 1 descarte (y no haya más de 4), cambie solo los dados elegidos y deje la marca en su sitio;
@@ -7,7 +13,8 @@
 //   · que la suma, la jugada (par o trío; no hay escalera de 3) y la estrella den el total correcto;
 //   · los dados con poder: que el espejo valga lo mismo que el dado más alto del rival y el rayo 10; y que, si gana quien los
 //     lanzó, el fuego queme el escudo (y el golpe pegue), el dulce cure 1 y el ladrón se lleve un dado de la otra mano;
-//   · que el golpe sea 1, más 1 con calavera y más 1 si se gana por 5 o más; que el escudo lo pare;
+//   · que el golpe sea el del premio (1, o 2 con el golpe doble) más 1 con calavera; que el escudo lo pare; y que con el
+//     premio ladrón quien gana robe un dado (uno solo, aunque además lleve el dado ladrón);
 //   · que después de cada choque cada uno robe 2 dados (sin pasar de 5 en la mano), que no se pierda ni aparezca ningún dado
 //     cuando el saco se vacía y vuelven los usados, y que la partida solo termine cuando alguien se queda sin vida.
 // uso: node jugar-solo.js <url de la versión web> [partidas=5] [pausa=0]
@@ -18,7 +25,11 @@ const { chromium } = require('playwright');
 // --- la calculadora del robot: las mismas reglas, escritas aparte, para compararlas con lo que dice el juego ---
 const CARAS = { d6: [1, 2, 3, 4, 5, 6], calavera: [1, 2, 3, 'calavera'], moneda: ['estrella', 'nada'], trebol: [3, 4, 5, 6, 'trebol'], escudo: ['escudo', 'nada'],
   espejo: ['espejo'], ladron: [1, 2, 3, 4, 5, 6], dulce: [1, 2, 3, 4, 5, 6], fuego: [1, 2, 3, 4, 5, 6], critico: [1, 2, 3, 4, 5, 6, 'rayo'], picante: [3, 4, 5, 6], doble: [2, 4, 6, 8] };
-const MAX_TIRO = 3, ROBA = 2, FUERTE = 5, RAYO = 10, PODER = { ladron: 'ladron', dulce: 'dulce', fuego: 'fuego' };
+const MAX_TIRO = 3, ROBA = 2, RAYO = 10, PODER = { ladron: 'ladron', dulce: 'dulce', fuego: 'fuego' };
+const PREMIOS = { golpe: 1, doble: 2, ladron: 1 }, VE_CINTA = 3;                    // cuánta vida quita ganar cada premio
+const BASE = ['d6', 'd6', 'd6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo'], CON_PODER = ['espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'];
+const IMO = { escudos: 1, descartes: 2, dados: 12 };                                // con lo que empieza la rival en esta prueba
+const flojo = c => c === 'nada' || (typeof c === 'number' && c <= 2);
 const masAlto = caras => Math.max(0, ...caras.map(c => (c === 'rayo' ? RAYO : c)).filter(c => typeof c === 'number'));
 function calcular(caras) {
   const nums = caras.filter(c => typeof c === 'number').sort((a, b) => a - b), suma = nums.reduce((a, b) => a + b, 0);
@@ -38,7 +49,33 @@ function calcular(caras) {
   const falla = (que, dato) => { fallos.push(que); console.log('FALLO:', que, dato === undefined ? '' : JSON.stringify(dato)); };
   page.on('pageerror', e => falla('error en la página: ' + e.message));
   await page.goto(url);
-  await page.waitForFunction(() => window.__juego && window.__juego.st.fase === 'elige', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__juego && (window.__juego.st.fase === 'elige' || window.__juego.eligiendo()), null, { timeout: 60000 });
+  // La pantalla de elegir dados: se ofrecen 5 dados con poder distintos; el robot comprueba los botones y elige 3 al azar.
+  let elegidos = null;
+  async function elegirDados() {
+    if (!await page.evaluate(() => window.__juego.eligiendo())) { elegidos = await page.evaluate(() => window.__juego.elegidos()); return; }      // con ?dados=… no hay pantalla
+    const oferta = await page.evaluate(() => window.__juego.oferta());
+    if (oferta.length !== 5 || new Set(oferta).size !== 5 || oferta.some(t => !CON_PODER.includes(t))) falla('la oferta de dados no son 5 dados con poder distintos', oferta);
+    const botonListo = () => page.evaluate(() => !document.getElementById('jugar').disabled);
+    const orden = [...oferta].sort(() => Math.random() - 0.5);
+    if (await botonListo()) falla('se podía jugar sin elegir ningún dado');
+    await page.click(`.carta[data-id="${orden[0]}"]`); await page.click(`.carta[data-id="${orden[1]}"]`);
+    if (await botonListo()) falla('se podía jugar con solo 2 dados elegidos');
+    await page.click(`.carta[data-id="${orden[2]}"]`);
+    if (!await botonListo()) falla('con 3 dados elegidos no se podía jugar');
+    await page.click(`.carta[data-id="${orden[3]}"]`);                // un cuarto no entra
+    const marcadas = await page.evaluate(() => [...document.querySelectorAll('.carta[aria-pressed="true"]')].map(c => c.dataset.id));
+    if (marcadas.length !== 3 || marcadas.includes(orden[3])) falla('se pudo marcar un cuarto dado', marcadas);
+    if (Math.random() < 0.5) {                                        // a veces cambia de idea: suelta uno y toma otro
+      await page.click(`.carta[data-id="${orden[2]}"]`);
+      if (await botonListo()) falla('tras soltar un dado se podía jugar con 2');
+      await page.click(`.carta[data-id="${orden[4]}"]`); orden[2] = orden[4];
+    }
+    elegidos = orden.slice(0, 3);
+    await page.click('#jugar');
+    await page.waitForFunction(() => window.__juego.st.fase === 'elige' && window.__juego.st.turno === 1, null, { timeout: 60000 });
+    resumen.elecciones.push(elegidos.join('+'));
+  }
 
   const estado = () => page.evaluate(() => {
     const j = window.__juego, s = j.st;
@@ -50,16 +87,18 @@ function calcular(caras) {
       total: { yo: j.J.yo.todos.length, rival: j.J.rival.todos.length },
       enManos: Object.fromEntries(['yo', 'rival'].map(lado => [lado, [...j.J.yo.mano, ...j.J.rival.mano].filter(d => d && (d.dueno || d.lado) === lado).length])),
       prestados: j.prestados(), idsRivalALaVista: j.J.rival.mano.filter(d => d && !d.oculto).map(d => d.id),
+      cinta: j.cinta(), empujados: j.empujados(), misDados: j.J.yo.todos.map(d => d.tipo), descartesRival: j.J.rival.descartes, elegidos: j.elegidos(),
       duro: s.duro, fin: document.getElementById('finTitulo').textContent + ' · ' + document.getElementById('finTexto').textContent };
   });
   const firmaDe = e => [e.fase, e.turno, e.historia.length].join('|');
   const cuantos = a => a.filter(Boolean).length;
 
   let jugadas = 0, firma = '', vistos = 0;
-  let vida = { yo: 5, rival: 5 }, escudos = { yo: 0, rival: 0 }, antes = null;
+  let vida = { yo: 5, rival: 5 }, escudos = { yo: 0, rival: IMO.escudos }, antes = null, descartesRival = IMO.descartes, descarteRival = null, cintaEsperada = null;
   // lo que el robot recuerda: qué mostraba cada dado en la mano, de qué tipo es, cuál lleva la marca «−1», qué empujó la rival y cuántos descartes quedan
   let vistas = new Map(), tipoDe = new Map(), marcas = {}, empujados = {}, descartes = 4, pendiente = null, choqueConDescarte = 0, estuvoEnMiMano = new Set();
-  const resumen = { choques: 0, empates: 0, descartes: 0, dadosDescartados: 0, conMenos1: 0, relanzados: 0, bloqueos: 0, fuertes: 0, golpes: { 1: 0, 2: 0, 3: 0 }, jugadas: {}, dadosPorChoque: { yo: 0, rival: 0 },
+  const resumen = { choques: 0, empates: 0, descartes: 0, dadosDescartados: 0, descartesRival: 0, conMenos1: 0, relanzados: 0, bloqueos: 0, premios: { golpe: 0, doble: 0, ladron: 0 }, golpes: { 1: 0, 2: 0, 3: 0 }, jugadas: {}, dadosPorChoque: { yo: 0, rival: 0 },
+    robosPorPremio: 0, elecciones: [],
     espejos: 0, rayos: 0, quemados: 0, curas: 0, robos: { yo: 0, rival: 0 },
     vueltasDelSaco: 0, duraciones: [], choquesPorPartida: [], gano: 0, perdi: 0 };
 
@@ -76,11 +115,34 @@ function calcular(caras) {
       if (mano > 5 || mano < 1) falla(`la mano de «${lado}» tiene ${mano} dados`, e);
       if (e.enManos[lado] + e.saco[lado] + e.usados[lado] !== e.total[lado]) falla(`a «${lado}» le faltan o le sobran dados: ${e.enManos[lado]} en las manos + ${e.saco[lado]} en el saco + ${e.usados[lado]} usados, de ${e.total[lado]}`, e);
     }
+    if (e.turno === 1) {                         // al empezar la partida: mi saco son los 9 de siempre y mis 3 elegidos; la rival, con su escudo y sus descartes
+      const debe = [...BASE, ...(elegidos || [])].sort().join(','), hay = [...e.misDados].sort().join(',');
+      if (elegidos && debe !== hay) falla('mi saco no son los 9 dados de siempre y mis 3 elegidos', { debe, hay });
+      if (JSON.stringify([...e.elegidos].sort()) !== JSON.stringify([...(elegidos || [])].sort())) falla('el juego apuntó otros dados elegidos', { juego: e.elegidos, robot: elegidos });
+      if (e.total.rival !== IMO.dados) falla(`la rival debía tener ${IMO.dados} dados`, e.total);
+    }
+    // la cinta: tres premios a la vista; el primero es el de este choque, y es la misma que quedó al terminar el choque anterior
+    if (e.cinta.length !== VE_CINTA || e.cinta.some(p => !(p in PREMIOS))) falla('la cinta no tiene tres premios conocidos', e.cinta);
+    if (cintaEsperada && JSON.stringify(cintaEsperada) !== JSON.stringify(e.cinta)) falla('la cinta cambió sin que hubiera un choque', { esperada: cintaEsperada, hay: e.cinta });
+    cintaEsperada = e.cinta;
+    // el descarte de la rival, si lo hubo al empezar este choque: sus dados muestran ahora lo que dijo el servidor, y son caras que esos dados tienen
+    if (descarteRival) {
+      descarteRival.ids.forEach((id, k) => {
+        const d = e.secreto.find(x => x && x.id === id);
+        if (!d) falla('la rival descartó un dado que ya no está en su mano', descarteRival);
+        else { if (d.cara !== descarteRival.despues[k]) falla('tras descartar, un dado de la rival no muestra lo que debe', { id, muestra: d.cara, debe: descarteRival.despues[k] }); if (!CARAS[d.tipo].includes(d.cara)) falla(`al descartar, un ${d.tipo} de la rival sacó una cara que no tiene`, d); }
+      });
+      descarteRival = null;
+    }
+    if (e.descartesRival !== descartesRival) falla(`los descartes de la rival no cuadran: el juego dice ${e.descartesRival} y el robot ${descartesRival}`);
     // la rival ya eligió: de 1 a 3 dados de su mano, y los deja empujados
     const suyos = e.secreto.filter(Boolean).map(d => d.id);
     if (!e.elegidosRival.length || e.elegidosRival.length > MAX_TIRO || e.elegidosRival.some(id => !suyos.includes(id))) falla('la rival eligió una cantidad rara de dados o dados que no tiene', e);
     if (empujados[e.turno] && JSON.stringify(empujados[e.turno]) !== JSON.stringify(e.elegidosRival)) falla('la rival cambió sus dados elegidos en el mismo choque', e);
     empujados[e.turno] = e.elegidosRival;
+    // de los dados que empujó se ve cuáles son (su tipo), no lo que marcan
+    const tiposEmpujados = e.elegidosRival.map(id => e.secreto.find(d => d && d.id === id).tipo).sort();
+    if (JSON.stringify([...e.empujados].sort()) !== JSON.stringify(tiposEmpujados)) falla('lo que se ve de los dados empujados no son sus tipos', { seVe: e.empujados, son: tiposEmpujados });
     // la marca «−1» se pone al empezar el choque y no cambia de dado en todo ese choque
     if (e.marcado >= 0) {
       const id = e.ids[e.marcado];
@@ -128,6 +190,15 @@ function calcular(caras) {
     return c;
   }
   function revisar(x) {
+    if (x.que === 'descarta' && x.lado === 'rival') {      // la rival: solo dados flojos, 2 o más, y sin pasarse de sus descartes
+      descartesRival--; resumen.descartesRival++;
+      if (descartesRival < 0) falla('la rival descartó más veces de las que tiene', x);
+      if (x.quedan !== descartesRival) falla(`los descartes de la rival no cuadran: el juego dice ${x.quedan} y el robot ${descartesRival}`, x);
+      if (x.ids.length < 2 || x.antes.some(c => !flojo(c))) falla('la rival descartó menos de 2 dados o dados que no eran flojos', x);
+      if (descarteRival) falla('la rival descartó dos veces en el mismo choque', x);
+      descarteRival = x;                         // al mirar su mano se comprueba que muestra lo que dijo el servidor
+      return;
+    }
     if (x.que === 'descarta') {
       descartes--; resumen.descartes++; resumen.dadosDescartados += x.ids.length; choqueConDescarte = x.turno;
       if (x.lado !== 'yo') falla('descartó quien no debía', x);
@@ -148,16 +219,17 @@ function calcular(caras) {
     if (JSON.stringify([...x.rival.ids].sort()) !== JSON.stringify([...(empujados[x.turno] || [])].sort())) falla('la rival no lanzó los dados que había empujado', { lanzo: x.rival.ids, empujo: empujados[x.turno] });
     const cY = revisarLado(x, 'yo'), cR = revisarLado(x, 'rival');
     escudos.yo += cY.escudos; escudos.rival += cR.escudos;
-    const debeGanar = cY.total > cR.total ? 'yo' : cR.total > cY.total ? 'rival' : null, dif = Math.abs(cY.total - cR.total);
+    const debeGanar = cY.total > cR.total ? 'yo' : cR.total > cY.total ? 'rival' : null;
     if (x.gana !== debeGanar) falla('ganó quien no debía', x);
+    // el premio de este choque es el primero que se veía en la cinta
+    if (x.premio !== antes.cinta[0] || JSON.stringify(x.cinta) !== JSON.stringify(antes.cinta)) falla('el premio del choque no es el que se veía en la cinta', { premio: x.premio, cinta: x.cinta, seVeia: antes.cinta });
+    resumen.premios[x.premio]++;
     let robado = null;                           // el dado que cambió de mano en este choque, si lo hubo
-    if (!debeGanar) { resumen.empates++; if (x.golpe || x.fuerte || x.bloqueado || x.quemado || x.cura || x.robado) falla('hubo golpe o poderes en un empate', x); }
+    if (!debeGanar) { resumen.empates++; if (x.golpe || x.bloqueado || x.quemado || x.cura || x.robado) falla('hubo golpe, premio o poderes en un empate', x); }
     else {
-      const pierde = debeGanar === 'yo' ? 'rival' : 'yo', golpe = 1 + ((debeGanar === 'yo' ? cY : cR).calavera ? 1 : 0) + (dif >= FUERTE ? 1 : 0);
+      const pierde = debeGanar === 'yo' ? 'rival' : 'yo', golpe = PREMIOS[x.premio] + ((debeGanar === 'yo' ? cY : cR).calavera ? 1 : 0);
       const pod = x[debeGanar].poderes;
       if (x.golpe !== golpe) falla(`el golpe debía ser de ${golpe}`, x);
-      if (x.fuerte !== (dif >= FUERTE)) falla('el golpe fuerte no cuadra', x);
-      if (dif >= FUERTE) resumen.fuertes++;
       // el fuego quema el escudo y el golpe pega igual; sin fuego, el escudo lo para entero
       const quema = escudos[pierde] > 0 && pod.includes('fuego');
       if (x.quemado !== quema) falla(`el fuego ${quema ? 'debía quemar el escudo' : 'no debía quemar nada'}`, x);
@@ -169,9 +241,11 @@ function calcular(caras) {
       if (!!x.cura !== cura) falla(`el dulce ${cura ? 'debía curar 1' : 'no debía curar'}`, x);
       if (cura) { vida[debeGanar]++; resumen.curas++; }
       const manoQuePierde = (pierde === 'yo' ? antes.ids : antes.secreto.map(d => d && d.id)).filter(id => id !== null && id !== undefined && !x[pierde].ids.includes(id));
-      const roba = vida[pierde] > 0 && pod.includes('ladron') && manoQuePierde.length > 0;
+      const roba = vida[pierde] > 0 && (pod.includes('ladron') || x.premio === 'ladron') && manoQuePierde.length > 0;
       if (!!x.robado !== roba) falla(`el ladrón ${roba ? 'debía robar un dado' : 'no debía robar'}`, x);
       if (roba && x.robado) {
+        if (x.robado.por !== (pod.includes('ladron') ? 'dado' : 'premio')) falla('no cuadra si robó por el dado o por el premio', x);
+        if (x.robado.por === 'premio') resumen.robosPorPremio++;
         if (!manoQuePierde.includes(x.robado.id) || x.robado.de !== pierde) falla('el ladrón se llevó un dado que no estaba en la otra mano', x);
         if (vistas.get(x.robado.id) !== x.robado.cara) falla('el dado robado cambió de cara al cambiar de mano', x);
         robado = { gana: debeGanar, pierde }; resumen.robos[debeGanar]++;
@@ -187,9 +261,14 @@ function calcular(caras) {
         if (!x.roban || x.roban[lado] !== debe) falla(`«${lado}» debía robar ${debe} dados`, { roban: x.roban, mano, lanzo: x[lado].tipos.length });
         if (debe > saco) resumen.vueltasDelSaco++;
       }
-    } else if (x.roban) falla('se robaron dados con la partida terminada', x);
+      // la cinta avanza: los otros dos premios bajan un puesto y entra uno nuevo
+      const d = x.cintaDespues || [];
+      if (d.length !== VE_CINTA || d[0] !== x.cinta[1] || d[1] !== x.cinta[2] || !(d[2] in PREMIOS)) falla('la cinta no avanzó bien', { antes: x.cinta, despues: d });
+      cintaEsperada = d;
+    } else if (x.roban || x.cintaDespues) falla('se robaron dados o avanzó la cinta con la partida terminada', x);
   }
 
+  await elegirDados();
   while (jugadas < +partidas) {
     await page.waitForFunction(prev => {
       const j = window.__juego, s = j.st;
@@ -240,10 +319,13 @@ function calcular(caras) {
       jugadas++;
       console.log(`partida ${jugadas}: ${f.fin}`);
       if (jugadas >= +partidas) break;
-      vida = { yo: 5, rival: 5 }; escudos = { yo: 0, rival: 0 }; vistas = new Map(); tipoDe = new Map(); marcas = {}; empujados = {}; descartes = 4; pendiente = null; choqueConDescarte = 0; vistos = 0; estuvoEnMiMano = new Set();
+      vida = { yo: 5, rival: 5 }; escudos = { yo: 0, rival: IMO.escudos }; vistas = new Map(); tipoDe = new Map(); marcas = {}; empujados = {}; descartes = 4; pendiente = null; choqueConDescarte = 0; vistos = 0; estuvoEnMiMano = new Set();
+      descartesRival = IMO.descartes; descarteRival = null; cintaEsperada = null;
       await page.click('#otraVez');
       firma = '';
-      await page.waitForFunction(() => window.__juego.st.fase === 'elige' && window.__juego.st.turno === 1 && !window.__juego.historia.length, null, { timeout: 60000 });
+      await page.waitForFunction(() => window.__juego.eligiendo() || (window.__juego.st.fase === 'elige' && window.__juego.st.turno === 1), null, { timeout: 60000 });
+      await elegirDados();
+      await page.waitForFunction(() => window.__juego.st.fase === 'elige' && window.__juego.st.turno === 1 && window.__juego.historia.every(x => x.que === 'descarta'), null, { timeout: 60000 });
     }
   }
   const media = a => (a.length ? (a.reduce((s, x) => s + x, 0) / a.length).toFixed(1) : '–');

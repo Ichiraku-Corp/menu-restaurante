@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mesa de dados 3D</title>
-<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal. En cada choque Imo, una rival que hace gestos y habla, empuja sus dados tapados; el jugador elige hasta 3 dados de su mano de 5, que ya muestran lo que valen, y los dos lanzan a la vez. Gana la suma más alta: quien pierde baja 1 de vida, o más si pierde por 5 o más. Hay 4 descartes por partida, dados con símbolo (calavera, estrella, trébol y escudo), siete dados con poder (espejo, ladrón, dulce, fuego, crítico, picante y doble) y una habilidad de la rival que resta 1 a un dado. Es un duelo rápido de dados, parecido a un póker de dados contra un personaje.">
+<meta name="claude:search" content="Prueba técnica de un juego de dados en 3D, cara a cara y en horizontal, contra Imo, una rival que hace gestos y habla. Antes de jugar se eligen 3 dados con poder entre 5. En cada choque hay un premio a la vista en la cinta (golpe, golpe doble o ladrón) y se ven los dos que vienen; Imo empuja sus dados tapados, que se reconocen por su color, el jugador elige hasta 3 dados de su mano de 5 y los dos lanzan a la vez. Gana la suma más alta y se lleva el premio. Hay 4 descartes por partida, dados con símbolo (calavera, estrella, trébol y escudo), siete dados con poder (espejo, ladrón, dulce, fuego, crítico, picante y doble) y una habilidad de la rival que resta 1 a un dado. Es un duelo rápido de estrategia con dados.">
 <style>
 @font-face { font-family: Poppins; font-weight: 600; font-display: swap; src: url(fuentes/poppins-600.woff2) format("woff2"); }
 @font-face { font-family: Poppins; font-weight: 800; font-display: swap; src: url(fuentes/poppins-800.woff2) format("woff2"); }
@@ -85,6 +85,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
   font-weight: 900; font-size: calc(var(--u) * 3.2); line-height: 1.2; color: #fff; background: var(--celeste); animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
 @keyframes aparece { from { transform: scale(.4); opacity: 0; } }
 .placa .datos { display: flex; align-items: center; gap: calc(var(--u) * 1.2); }
+.placa.de-rival .datos { flex-wrap: wrap; row-gap: calc(var(--u) * .9); }
 .dato { display: inline-flex; align-items: baseline; gap: calc(var(--u) * 1); padding: calc(var(--u) * .2) calc(var(--u) * 1.6); border-radius: 99px; white-space: nowrap;
   font: 800 calc(var(--u) * 2.9) / 1.5 var(--texto); color: #dbe3ff; background: rgba(255, 255, 255, .13); border: calc(var(--u) * .4) solid transparent; }
 .dato b { font-size: calc(var(--u) * 4.6); font-weight: 900; line-height: 1.1; letter-spacing: 0; color: var(--oro); font-variant-numeric: tabular-nums; }
@@ -97,7 +98,7 @@ button.dato.listo b { color: var(--rosa); }
 @keyframes listo { to { box-shadow: 0 calc(var(--u) * .7) 0 var(--tinta), 0 0 0 calc(var(--u) * 1) rgba(255, 201, 40, .9); } }
 
 /* notas: el turno, la prueba de que el tiro estaba decidido y la explicación del dado que se toca */
-.notas { position: absolute; left: calc(var(--u) * 3); top: calc(var(--u) * 24.5); max-width: calc(var(--u) * 52); display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1.2); }
+.notas { position: absolute; left: calc(var(--u) * 3); top: calc(var(--u) * 35); max-width: calc(var(--u) * 52); display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1.2); }
 .nota { padding: calc(var(--u) * .7) calc(var(--u) * 2.2); border-radius: calc(var(--u) * 2.4); font-size: calc(var(--u) * 3.1); color: var(--tinta); background: rgba(250, 246, 240, .95); }
 .nota b { font-weight: 900; }
 .nota.ok { color: #0b5d37; background: #dff7e8; }
@@ -196,11 +197,45 @@ button.dato.listo b { color: var(--rosa); }
 .limpio .pruebas, .limpio #decidido { display: none; }
 .boton:focus-visible, .fps:focus-visible { outline: calc(var(--u) * .8) solid var(--oro); outline-offset: calc(var(--u) * .6); }
 
+/* la cinta de premios, sobre el botón de lanzar: abajo, el premio de este choque; arriba, pequeños, los dos que vienen.
+   Su ancho lo pone el juego (--ancho): en pantallas menos anchas se queda en la ficha sola, para no tapar los dados de la rival. */
+.cinta { align-self: flex-end; width: calc(var(--u) * var(--ancho, 40)); display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--u) * 1); pointer-events: auto; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; }
+.cinta .vienen { display: flex; justify-content: flex-end; align-items: center; gap: calc(var(--u) * 1.1); padding-right: calc(var(--u) * 1.4); }
+.cinta .cuando { font-weight: 800; font-size: calc(var(--u) * 2.4); letter-spacing: .06em; text-transform: uppercase; color: #d6ecff; text-shadow: 0 calc(var(--u) * .35) 0 var(--tinta), 0 0 calc(var(--u) * 1) var(--noche-2); }
+.premio { display: inline-grid; place-items: center; flex: none; width: calc(var(--u) * 6.2); height: calc(var(--u) * 6.2); border-radius: 50%; font-weight: 900; font-size: calc(var(--u) * 2.8); line-height: 1; letter-spacing: -.02em;
+  color: var(--tinta); background: #fff; border: calc(var(--u) * .5) solid var(--tinta); box-shadow: inset 0 0 0 calc(var(--u) * .45) #d5dcf5; }
+.premio.doble { background: var(--oro); box-shadow: inset 0 0 0 calc(var(--u) * .45) #fff0b8; }
+.premio.ladron { color: var(--oro); background: #23242E; box-shadow: inset 0 0 0 calc(var(--u) * .45) #4d5066; }
+.premio .icono { width: 1.35em; height: 1.35em; vertical-align: 0; }
+.premio.sale { animation: premio-sale .3s ease-in forwards; }
+.premio.entra { animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
+@keyframes premio-sale { to { transform: translateY(calc(var(--u) * 3)) scale(.4); opacity: 0; } }
+.cinta .ahora { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: calc(var(--u) * 1.5); padding: calc(var(--u) * .9) calc(var(--u) * 1.6) calc(var(--u) * .9) calc(var(--u) * 1.1);
+  background: rgba(16, 27, 71, .93); border: calc(var(--u) * .6) solid var(--oro); border-radius: calc(var(--u) * 3.6); box-shadow: 0 calc(var(--u) * .8) 0 var(--tinta); }
+.cinta .ahora .premio { grid-row: span 2; width: calc(var(--u) * 9.4); height: calc(var(--u) * 9.4); font-size: calc(var(--u) * 4.1); }
+.cinta .ahora small { align-self: end; font-weight: 800; font-size: calc(var(--u) * 2.3); letter-spacing: .06em; text-transform: uppercase; color: var(--oro); }
+.cinta .ahora b { align-self: start; font-weight: 900; font-size: calc(var(--u) * 3.6); line-height: 1.1; white-space: nowrap; color: #fff; }
+.cinta.late .ahora { animation: late .9s ease; }
+.cinta.vacia .ahora .premio { visibility: hidden; }
+.cinta.corta .ahora { grid-template-columns: auto; justify-items: center; padding: calc(var(--u) * .8); }
+.cinta.corta .ahora b { display: none; }
+.cinta.corta .ahora small { grid-row: 1; }
+.cinta.corta .cuando { display: none; }
+.cinta.corta .vienen { justify-content: center; padding-right: 0; }
+/* el aviso del premio al empezar cada choque: aparece grande en medio de la mesa y vuela a la cinta */
+.anuncio { position: absolute; z-index: 3; transform: translate(-50%, -50%); display: grid; grid-template-columns: auto auto; align-items: center; column-gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.2) calc(var(--u) * 3.4) calc(var(--u) * 1.2) calc(var(--u) * 1.6); white-space: nowrap; pointer-events: none;
+  color: #fff; background: rgba(16, 27, 71, .95); border: calc(var(--u) * .8) solid var(--oro); border-radius: calc(var(--u) * 5); box-shadow: 0 calc(var(--u) * 1.1) 0 var(--tinta); }
+.anuncio .premio { grid-row: span 2; width: calc(var(--u) * 13); height: calc(var(--u) * 13); font-size: calc(var(--u) * 5.8); }
+.anuncio small { align-self: end; font-weight: 800; font-size: calc(var(--u) * 2.8); letter-spacing: .06em; text-transform: uppercase; color: var(--oro); }
+.anuncio b { align-self: start; font-weight: 900; font-size: calc(var(--u) * 5.6); line-height: 1.1; }
+.vuela .premio { width: calc(var(--u) * 9.4); height: calc(var(--u) * 9.4); font-size: calc(var(--u) * 4.1); -webkit-text-stroke: 0; }
+
 /* la guía del primer minuto: una flecha que señala lo único que hay que tocar, y la placa de vida que late al cambiar */
 .accion { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3.6); display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 1.6); }
-.accion .boton { position: static; }
+.accion .boton { position: static; min-width: calc(var(--u) * 40); }
 .accion .dedo { position: absolute; right: 100%; bottom: calc(var(--u) * 1.5); margin-right: calc(var(--u) * 2); }
 .accion .dedo.arriba { bottom: calc(var(--u) * 14.6); }
+.fin .boton, .elegir .boton { min-width: calc(var(--u) * 34); }
 .boton.claro { min-height: calc(var(--u) * 9.4); min-width: 0; font-size: calc(var(--u) * 3.8); color: var(--tinta); background: #fff; }
 .dedo { width: calc(var(--u) * 11); height: calc(var(--u) * 11); animation: dedo .7s ease-in-out infinite alternate; }
 .dedo.abajo { position: absolute; width: calc(var(--u) * 10); height: calc(var(--u) * 10); margin: calc(var(--u) * -10) 0 0 calc(var(--u) * -5); animation-name: dedo-abajo; }
@@ -228,6 +263,19 @@ button.dato.listo b { color: var(--rosa); }
 .reglas .jugada { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); white-space: nowrap; }
 .reglas .jugada span { color: #5b648c; }
 .reglas .boton { justify-self: center; min-height: calc(var(--u) * 10.5); position: sticky; bottom: 0; }
+/* antes de la partida: elegir 3 dados con poder entre los 5 que se ofrecen */
+.fin.elegir .caja { gap: calc(var(--u) * 2); padding: calc(var(--u) * 3) calc(var(--u) * 4); max-width: 96%; max-height: 96%; box-sizing: border-box; }
+.elegir h2 { font-size: calc(var(--u) * 6.4); }
+.elegir p { font-size: calc(var(--u) * 3.2); max-width: calc(var(--u) * 150); }
+.elegir p b { font-weight: 900; }
+.oferta { display: grid; grid-template-columns: repeat(5, 1fr); gap: calc(var(--u) * 1.6); align-self: stretch; }
+.carta { position: relative; display: grid; justify-items: center; align-content: start; gap: calc(var(--u) * .9); padding: calc(var(--u) * 1.8) calc(var(--u) * 1.2) calc(var(--u) * 1.6); min-width: 0;
+  font: 600 calc(var(--u) * 2.7 * var(--a, 1)) / 1.25 var(--texto); color: var(--tinta); text-align: center; background: #f3f5fc; border: calc(var(--u) * .6) solid #c9d1ea; border-radius: calc(var(--u) * 3); }
+.carta .ficha { width: calc(var(--u) * 9); height: calc(var(--u) * 9); display: grid; place-items: center; border-radius: calc(var(--u) * 2); font-size: calc(var(--u) * 6); font-weight: 900; border: calc(var(--u) * .5) solid var(--tinta); }
+.carta b { font-weight: 900; font-size: calc(var(--u) * 3.6); line-height: 1.1; }
+.carta[aria-pressed="true"] { background: #fff6d6; border-color: var(--tinta); box-shadow: 0 calc(var(--u) * .9) 0 var(--tinta), 0 0 0 calc(var(--u) * .9) var(--oro); transform: translateY(calc(var(--u) * -.8)); }
+.carta[aria-pressed="true"]::after { content: "✓"; position: absolute; right: calc(var(--u) * -1.2); top: calc(var(--u) * -1.6); width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); display: grid; place-items: center; border-radius: 50%; font-weight: 900; font-size: calc(var(--u) * 3.6); color: #fff; background: var(--rosa); border: calc(var(--u) * .5) solid var(--tinta); }
+.carta:focus-visible { outline: calc(var(--u) * .8) solid var(--celeste); outline-offset: calc(var(--u) * .5); }
 .sin3d { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8%; text-align: center; font-weight: 800; font-size: calc(var(--u) * 6); background: var(--noche); }
 .gira { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 8); background: rgba(16, 27, 71, .84); animation: fuera .5s 2.2s forwards; }
 @keyframes fuera { to { opacity: 0; visibility: hidden; } }
@@ -246,9 +294,9 @@ button.dato.listo b { color: var(--rosa); }
   <div class="rival" id="capaRivalEncima" hidden><div class="cuerpo"><img id="rivalEncimaImg" alt="" draggable="false"></div></div>
   <div class="ui" id="ui">
     <div class="placa de-rival" id="placaRival">
-      <div class="quien"><b>IMO</b><span class="kana">イモ</span><span class="nivel">Nivel 1</span></div>
+      <div class="quien"><b>IMO</b><span class="kana">イモ</span><span class="nivel" id="suNivel">Nivel 3</span></div>
       <div class="estado"><span class="vidas" id="vidaRival" role="img"></span><span class="escudos" id="escudoRival" hidden></span></div>
-      <div class="datos"><span class="dato">Saco <b id="suSaco">0</b></span><button class="dato habilidad" id="suHabilidad" type="button" hidden></button></div>
+      <div class="datos"><span class="dato">Saco <b id="suSaco">0</b></span><span class="dato" id="suDescarte">Descartes <b id="susDescartes">0</b></span><button class="dato habilidad" id="suHabilidad" type="button" hidden></button></div>
     </div>
     <div class="notas">
       <div class="fila"><span class="nota" id="ronda">Choque 1</span><button class="nota toca" id="como" type="button">Reglas</button></div>
@@ -272,6 +320,10 @@ button.dato.listo b { color: var(--rosa); }
     </div>
     <div class="accion">
       <div class="dedo" id="dedo" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M6 18h20V8l18 16-18 16V30H6z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
+      <button class="cinta" id="cinta" type="button" aria-label="La cinta de premios">
+        <span class="vienen"><span class="cuando">Luego</span><span class="premio" id="premio1"></span><span class="cuando">Después</span><span class="premio" id="premio2"></span></span>
+        <span class="ahora"><span class="premio" id="premio0"></span><small>Este choque</small><b id="premioNombre"></b></span>
+      </button>
       <button class="boton" id="lanzar" type="button" disabled>Lanzar</button>
     </div>
     <div class="dedo abajo" id="dedoMano" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M18 6h12v20h10L24 44 8 26h10z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
@@ -279,15 +331,23 @@ button.dato.listo b { color: var(--rosa); }
   <div class="fin" id="fin" hidden>
     <div class="caja"><h2 id="finTitulo"></h2><p id="finTexto"></p><button class="boton" id="otraVez" type="button">Jugar otra vez</button></div>
   </div>
+  <div class="fin elegir" id="elegir" hidden>
+    <div class="caja">
+      <h2>Elige 3 dados</h2>
+      <p id="elegirTexto"></p>
+      <div class="oferta" id="oferta"></div>
+      <button class="boton" id="jugar" type="button" disabled>Elige 3 dados</button>
+    </div>
+  </div>
   <div class="fin reglas" id="reglas" hidden>
     <div class="caja">
       <h2>Cómo se juega</h2>
       <div class="columnas">
         <div><h3>El choque</h3><ul>
           <li>Tus dados ya muestran lo que valen y se lanzan así.</li>
-          <li>Tu rival elige primero y empuja sus dados <b>tapados</b>. Tú eliges <b>hasta 3</b> y lanzan a la vez.</li>
-          <li>Gana la suma más alta. Quien pierde baja <b>1 de vida</b>.</li>
-          <li><b>Golpe fuerte:</b> si ganas por 5 o más, quitas 1 más.</li>
+          <li>Tu rival elige primero y empuja sus dados <b>tapados</b>: ves cuáles son, no lo que marcan. Tú eliges <b>hasta 3</b> y lanzan a la vez.</li>
+          <li><b>La cinta:</b> cada choque tiene un premio y ves los dos que vienen. Gana la suma más alta y se lo lleva.</li>
+          <li><b>Premios:</b> golpe (quitas 1 de vida), golpe doble (quitas 2) y ladrón (quitas 1 y robas un dado).</li>
           <li><b>Descartar:</b> vuelve a lanzar en tu mano los dados que elijas. 4 veces por partida.</li>
           <li>Después de cada choque llegan <b>2 dados</b>. Los usados vuelven al saco.</li>
           <li id="reglaJugadas"></li>

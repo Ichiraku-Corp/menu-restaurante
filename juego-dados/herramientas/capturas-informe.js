@@ -1,21 +1,25 @@
-// Saca las capturas para Edgar de «Choque a la vez»: las tres mesas, la guía del primer minuto (Imo empuja sus dados tapados,
-// yo elijo y lanzamos a la vez), el golpe fuerte, cada efecto de los dados, descartar, la marca «−1» de Imo, la hoja de reglas,
-// los siete dados con poder (el espejo que copia, el rayo, el robo del ladrón, la cura del dulce y el escudo quemado),
-// el final de la partida, la mesa de prueba y el teléfono en vertical.
+// Saca las capturas para Edgar de «Choque a la vez» con la cinta de premios: elegir 3 dados, la cinta y su aviso, los dados
+// de Imo que se reconocen tapados, el golpe doble, el premio ladrón, el descarte de Imo, las tres mesas, la guía del primer
+// minuto, cada efecto de los dados, descartar, la marca «−1» de Imo, la hoja de reglas, los siete dados con poder,
+// el final de la partida, la mesa de prueba, una pantalla menos ancha y el teléfono en vertical.
 // uso: node capturas-informe.js <url base de la versión web> <carpeta de salida> [escenas separadas por coma]      (salen en PNG)
-//      escenas: mesas, guia, doble, calavera, descarte, trebol, escudo, poder, fin, prueba
+//      escenas: nuevo, mesas, guia, doble, calavera, descarte, trebol, escudo, poder, fin, prueba
+// Las escenas de siempre se sacan sin la pantalla de elegir dados, con premios normales y sin el escudo de Imo
+// (cada escena puede pedir otra cosa: lo que ella diga va primero y manda).
 const { chromium } = require('playwright');
 (async () => {
   const [base, dir, cuales = ''] = process.argv.slice(2);
   const quiero = nombre => !cuales || cuales.split(',').includes(nombre);
   // el saco sencillo (sin los dados con poder), para las escenas que enseñan las reglas de siempre
   const SENCILLO = 'mano=d6,d6,d6,calavera,moneda,trebol,escudo,d6,d6,calavera,d6,escudo';
+  // lo que llevan las escenas de siempre: mis 3 dados ya elegidos, la cinta con golpes normales y una Imo sin escudo de entrada
+  const DE_SIEMPRE = 'dados=espejo,ladron,dulce&cinta=golpe,golpe,golpe,golpe,golpe,golpe&escudos=0-0', sinElegir = true;
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const abrir = async (consulta, hash, vp = { width: 844, height: 390 }, tactil = false) => {
     const page = await (await browser.newContext({ viewport: vp, deviceScaleFactor: 2, hasTouch: tactil, isMobile: tactil })).newPage();
     page.on('pageerror', e => console.log('ERROR en la página:', e.message));
-    await page.goto(`${base}?calidad=0&${consulta}#${hash}`);
-    await page.waitForFunction(() => window.__juego && window.__juego.st.fase === 'elige', null, { timeout: 60000 });
+    await page.goto(`${base}?calidad=0&${consulta}${sinElegir && !/(^|&)elegir=1/.test(consulta) ? '&' + DE_SIEMPRE : ''}#${hash}`);
+    await page.waitForFunction(() => window.__juego && (window.__juego.st.fase === 'elige' || window.__juego.eligiendo()), null, { timeout: 60000 });
     await page.waitForTimeout(1300);
     return page;
   };
@@ -27,6 +31,44 @@ const { chromium } = require('playwright');
   // juega el primer choque con esos dados y espera a que se vea quién ganó (y el golpe)
   const primerChoque = async (page, cuales, espera = 1500) => { await tocar(page, ...cuales); await page.click('#lanzar'); await cartel(page); await page.waitForTimeout(espera); };
 
+  // 0. lo nuevo: elegir 3 dados, la cinta con su aviso, los dados de Imo que se reconocen tapados, el golpe doble, el premio
+  //    ladrón, el descarte de Imo y cómo queda en una pantalla menos ancha
+  if (quiero('nuevo')) {
+    let page = await abrir('limpio=1&elegir=1&oferta=fuego,doble,espejo,ladron,dulce', 'arcade');
+    await page.click('.carta[data-id="fuego"]'); await page.click('.carta[data-id="espejo"]'); await page.waitForTimeout(300);
+    await foto(page, 'elegir');                                           // la pantalla de elegir: dos marcados, falta uno
+    await page.close();
+    const mesa = 'limpio=1&mano=d6,ladron,d6,escudo,dulce,d6,d6&caras=6.5.2.s.3-6.4.2.c.2&rival=d6,picante,doble,calavera,espejo,d6,moneda&imo=3&lag=2';      // Imo lanza 6, 4 y 2: suma 12
+    page = await abrir(`${mesa}&vel=0.35&cinta=doble,ladron,golpe`, 'arcade');
+    await page.close();                                                   // (calienta las texturas: la siguiente captura sale a la primera)
+    page = await (await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2 })).newPage();
+    await page.goto(`${base}?calidad=0&${mesa}&vel=0.3&cinta=doble,ladron,golpe&${DE_SIEMPRE}#arcade`);
+    await page.waitForSelector('.anuncio', { timeout: 60000 }); await page.waitForTimeout(1500);
+    await foto(page, 'cinta-aviso');                                      // el premio del choque aparece grande y vuela a la cinta
+    await page.close();
+    page = await abrir(`${mesa}&cinta=doble,ladron,golpe`, 'arcade');
+    await page.waitForTimeout(1500); await foto(page, 'cinta-elige');     // la cinta sobre el botón y los tres dados que empujó Imo: normal, picante y doble
+    await page.close();
+    page = await abrir(`${mesa}&vel=0.45&cinta=doble,ladron,golpe`, 'arcade');      // (más despacio, para atrapar el letrero)
+    await tocar(page, 0, 1); await page.click('#lanzar');
+    await page.waitForSelector('.cartelon.rosa', { timeout: 60000 }); await page.waitForTimeout(300);
+    await foto(page, 'golpe-doble');                                      // Imo gana el golpe doble 12 a 11: quita 2
+    await page.close();
+    page = await abrir(`${mesa}&vel=0.6&cinta=ladron,doble,golpe`, 'arcade');
+    await tocar(page, 0, 1, 4); await page.click('#lanzar');
+    await page.waitForSelector('.cartelon.noche', { timeout: 60000 }); await page.waitForTimeout(1700);
+    await foto(page, 'premio-ladron');                                    // gano el premio ladrón con 14 contra 12: un dado de Imo cruza a mi mano
+    await page.close();
+    page = await (await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2 })).newPage();
+    await page.goto(`${base}?calidad=0&limpio=1&vel=0.4&dados=espejo,ladron,dulce&cinta=golpe,doble,ladron&rival=d6,d6,moneda,escudo,d6,picante,doble&caras=6.5.3.4.2-1.2.n.s.5#arcade`);
+    await page.waitForFunction(() => window.__juego && window.__juego.historia.some(x => x.que === 'descarta' && x.lado === 'rival'), null, { timeout: 60000, polling: 50 }); await page.waitForTimeout(450);
+    await foto(page, 'descarta-imo');                                     // Imo descarta sus tres dados flojos (y empieza con su escudo)
+    await page.close();
+    page = await abrir(`${mesa}&cinta=doble,ladron,golpe`, 'arcade', { width: 667, height: 375 });
+    await page.waitForTimeout(1500); await foto(page, 'cinta-estrecha');  // en una pantalla menos ancha la cinta se queda en las fichas
+    await page.close();
+  }
+
   // 1. las tres mesas, con un choque ya jugado y sin los datos de la prueba
   if (quiero('mesas')) for (const [a, caras] of [['ramen', '5.5.2.c.e-2.3.4.c.s'], ['cafe', '4.6.2.c.n-3.3.4.c.s'], ['arcade', '6.6.2.c.e-5.1.4.c.s']]) {
     const page = await abrir(`limpio=1&vel=0.6&${SENCILLO}&caras=${caras}&lag=2&imo=2`, a);
@@ -36,7 +78,7 @@ const { chromium } = require('playwright');
   }
   // 2. la guía del primer minuto en la mesa de Imo: ella ya empujó 2 dados tapados; yo elijo; lanzamos a la vez; golpe fuerte
   if (quiero('guia')) {
-    const page = await abrir(`limpio=1&vel=0.5&${SENCILLO}&caras=5.5.2.c.e-2.3.4.c.s&lag=2&imo=2`, 'arcade');
+    const page = await abrir(`limpio=1&vel=0.5&${SENCILLO}&caras=5.5.2.c.e-2.3.4.c.s&lag=2&imo=2&cinta=doble,golpe,ladron`, 'arcade');
     await foto(page, 'guia-1');                                           // Imo explica, sus 2 dados están empujados y la flecha señala mis dados
     await tocar(page, 0, 1, 4); await foto(page, 'guia-2');               // dados elegidos: la flecha señala «Lanzar» y se enciende «Descartar»
     await page.click('#lanzar'); await page.waitForTimeout(1250);
@@ -44,7 +86,7 @@ const { chromium } = require('playwright');
     await total(page, 22); await page.waitForTimeout(1500);
     await foto(page, 'guia-3');                                           // las dos sumas: 10 +1 del par, por 2 de la estrella, contra 5
     await page.waitForSelector('.cartelon.rosa', { timeout: 60000 }); await page.waitForTimeout(250);
-    await foto(page, 'golpe-fuerte');                                     // gané por 5 o más: el golpe quita 1 más
+    await foto(page, 'golpe-doble-gano');                                 // gané el golpe doble: quita 2
     await page.waitForFunction(() => window.__juego.st.fase === 'elige' && window.__juego.st.turno === 2, null, { timeout: 60000 }); await page.waitForTimeout(1600);
     await foto(page, 'guia-4');                                           // segundo choque: llegaron 2 dados y ella ya empujó los suyos
     await page.close();

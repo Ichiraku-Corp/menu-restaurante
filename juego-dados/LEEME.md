@@ -8,12 +8,12 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 
 | Carpeta | Qué es |
 | --- | --- |
-| `web/` | La prueba hecha directo para el navegador (three.js recortado). Trae las reglas actuales, tres aspectos de mesa (barra de ramen, café dulce y sala de juegos) y la guía del primer minuto. |
+| `web/` | La prueba hecha directo para el navegador (three.js recortado). Trae las reglas actuales («Choque a la vez» con la cinta de premios), la pantalla para elegir 3 dados, tres aspectos de mesa (barra de ramen, café dulce y sala de juegos) y la guía del primer minuto. |
 | `godot/` | La primera mesa de prueba hecha en Godot 4.6 (renderizador Compatibility, export web de un solo hilo), para comparar peso y fluidez. **No tiene las reglas nuevas.** |
 | `herramientas/` | Servidor local, el robot que juega solo, las comprobaciones y los pasos para rehacer texturas, plantillas y exportar. |
 | `guia-personaje/` | La plantilla de pantalla completa para dibujar a una rival a la medida de la mesa, con un maniquí de medidas (ver su `LEEME.md`). |
 | `informe/` | La página de resumen para Edgar. |
-| `propuestas/` | La página de propuestas para Edgar. Arriba, la del 23/12 por la tarde: «La cinta», para que cada choque sea una decisión (todavía no está programada). Al final, guardadas, las tres propuestas de reglas de la mañana (Edgar eligió «Choque a la vez», que es lo que hay en `web/`). |
+| `propuestas/` | La página de propuestas para Edgar. Arriba, la del 23/12 por la tarde: «La cinta», para que cada choque sea una decisión (Edgar la eligió y ya está en `web/`). Al final, guardadas, las tres propuestas de reglas de la mañana (eligió «Choque a la vez»). |
 
 ## Ya decidido por Edgar (encuesta del 23/12/2026)
 
@@ -48,32 +48,46 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
   eligió: **afinar lo que ya hay**.
 - **Edgar pidió una mecánica original que haga decidir** (23/12, después de la sexta encuesta): «necesitamos hacerlos
   sentir que perdieron porque no jugaron bien sus opciones, y no porque el juego sea aburrido o tenga un solo camino».
-  La propuesta está más abajo («La cinta»); **falta su respuesta**.
+- **«La cinta»** (séptima encuesta del 23/12): es la mecánica elegida. De las piezas opcionales eligió **ver qué dados
+  empuja Imo** y **elegir 3 dados antes de jugar** (no eligió «Dónde se te fue»). Dificultad: **«Más difícil»**: jugando
+  en automático se pierde casi siempre; hay que pensar para ganar.
+- **Idea de Edgar por estudiar** (23/12, mientras se armaba la cinta): que los dados sean cartas de póker, cada cara con
+  su número y su palo, y que entre todos los dados de un saco normal formen una baraja estándar. Todavía no se ha
+  medido ni armado nada de eso. (9 dados de 6 caras son 54 caras: una baraja de 52 con 2 comodines.)
 
-## Las reglas que se están probando: «Choque a la vez» (23/12/2026)
+## Las reglas que se están probando: «Choque a la vez» con la cinta de premios (23/12/2026)
 
 Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda usar el mismo archivo.
 
+- **Antes de la partida eliges 3 dados con poder** entre 5 que se te ofrecen (de los 7). Van a tu saco junto a los
+  **9 dados de siempre** (5 normales, calavera, moneda, verde y escudo): 12 dados.
 - Cada jugador tiene **5 de vida**, una **mano de 5 dados** y el resto en su **saco**.
 - **Los dados de la mano ya muestran lo que valen.** Lo que muestra cada dado sale al azar cuando llega a la mano,
   y se lanza con ese mismo resultado. Los de la rival se ven **tapados** (un cubo con «?»).
 - **Descartar:** el jugador elige dados de su mano y pulsa «Descartar»: se lanzan otra vez ahí mismo. Tiene
   **4 descartes por partida**; cada uso gasta 1, sean 1 o 5 dados.
-- **El choque.** Ya no hay atacar y responder:
-  1. La rival elige primero, a escondidas, y **empuja sus dados tapados**: se ve cuántos son, no cuáles. Ya no los
-     cambia (no sabe lo que va a lanzar el jugador). La cara que pone es una pista: confiada si va fuerte, preocupada
-     si va floja. Imo dice la verdad 4 de cada 5 veces (`sincera: 0.8` en `web/js/rival.js`).
+- **La cinta.** Cada choque se juega por un **premio que está a la vista**, y se ven **los dos que vienen**. Quien gana
+  el choque se lo lleva. Hay tres: **golpe** (quita 1 de vida), **golpe doble** (quita 2) y **ladrón** (quita 1 y roba
+  un dado de la otra mano). De cada 9 premios salen 3 golpes, 4 golpes dobles y 2 ladrones. Si hay empate, el premio
+  pasa de largo. Los dados buenos son el dinero: cada uno decide en qué premio los gasta.
+- **El choque:**
+  1. La rival elige primero, a escondidas (antes puede descartar), y **empuja sus dados tapados**: se ve cuántos son y
+     **cuáles son** (la tapa toma el color del dado y lleva su marca), pero no lo que marcan. Ya no los cambia. La cara
+     que pone es una pista: confiada si va fuerte, preocupada si va floja. Imo dice la verdad 4 de cada 5 veces.
   2. El jugador elige **de 1 a 3 dados**.
   3. **Los dos lanzan a la vez.**
-- **Primero las sumas:** los números + la jugada (par +1, trío +3) y, si hay estrella,
-  todo por 2. La suma se anima dado por dado, la de los dos al mismo tiempo, y cada efecto tiene el suyo.
-- **Luego el golpe:** quien saca menos baja **1 de vida**. El golpe quita 1 más si quien gana tiene una calavera en
-  la mesa, y 1 más si gana **por 5 o más («golpe fuerte»)**. Un escudo guardado para el golpe entero.
-- **Después de cada choque cada uno roba 2 dados** (la mano no pasa de 5): lanzar 3 gana hoy, pero deja la mano
-  corta. Cuando un saco se vacía, vuelven a él los dados usados, barajados: **la partida solo termina por vida.**
+- **Primero las sumas:** los números + la jugada (par +1, trío +3) y, si hay estrella, todo por 2.
+- **Luego el golpe:** quien saca menos pierde **la vida que diga el premio** (1, o 2 con el golpe doble), y 1 más si
+  quien gana tiene una calavera en la mesa. Un escudo guardado para el golpe entero. **Ya no existe el «golpe
+  fuerte»** por ganar por 5 o más: el premio dice desde antes cuánto vale el choque.
+- **Después de cada choque la cinta avanza y cada uno roba 2 dados** (la mano no pasa de 5). Cuando un saco se vacía,
+  vuelven a él los dados usados, barajados: **la partida solo termina por vida.**
 - **Cada rival tiene una habilidad.** La de Imo se llama «Lag»: en cada choque, un dado de la mano del jugador queda
   marcado con «−1» y vale 1 menos si se lanza en ese choque (puede romper un par… o formarlo).
-- Ya no existen «sacar del saco», el dado extra ni el botón «Siguiente turno» (el juego sigue solo).
+- **Imo, en esta prueba «más difícil»** (`web/js/rival.js`): lleva 12 dados (6 con poder), **empieza con 1 escudo**,
+  **tiene 2 descartes** (si tiene 2 o más dados flojos, los lanza otra vez; se ve que lo hace, no lo que le sale) y
+  **mira la cinta**: con un golpe doble en juego va más veces con todo; si el golpe doble es el que viene, suelta poco
+  y guarda. Ya nunca juega sin pensar. En su placa dice «Nivel 3» (el que tenía en el plan con esos dados).
 
 | Dado | Caras | Efecto |
 | --- | --- | --- |
@@ -113,37 +127,46 @@ partidas por dado, cambiando un dado normal por el nuevo):
   que se ve en el dado del rival, aunque ese dado lleve el «−1». Un espejo que copia un 6 hace par con otro 6. El fuego
   quema un escudo y el golpe entra entero. El dulce y el ladrón no actúan si el choque ya terminó la partida. Un dado
   robado conserva su color: se ve de quién es. Si Imo te roba un dado, queda a la vista en su mano.
-- **Los sacos de prueba.** El jugador: 16 dados (5 normales, calavera, moneda, verde, escudo y los 7 con poder; en la
-  primera partida la primera mano es normal, espejo, ladrón, normal y dulce). Imo: 10 dados (4 normales, calavera,
-  moneda, verde, escudo y doble, espejo y crítico).
-- **Qué tan difícil queda** (`node herramientas/laboratorio-de-reglas.mjs sacos`, 8.000 partidas por fila, jugador
-  atento): antes, 79 de cada 100; con el saco de antes contra la Imo del plan, 67; **hoy, saco nuevo contra la Imo del
-  plan, 87** (89 leyendo su cara para el espejo). El saco de prueba es muy fuerte porque lleva los siete dados: un
-  saco de tienda tendría menos.
+- **Los sacos.** El jugador: 12 dados (los 9 de siempre y los 3 con poder que elige; en la primera partida sus 3
+  elegidos salen en la primera mano). Imo: 12 dados (2 normales, calavera, moneda, verde, escudo y picante, doble,
+  espejo, crítico, ladrón y fuego).
+- **Qué tan difícil queda** (`node herramientas/laboratorio-de-decisiones.mjs juego 800 16 3 elige`, 800 partidas,
+  eligiendo al azar 3 de los 5 dados ofrecidos): jugando **en automático se gana 26 de cada 100**; siguiendo los tres
+  consejos, 36; **pensando cada choque, 80**. De las partidas que pierde el automático, 75 de cada 100 se podían ganar
+  con la misma suerte. Dura 7 u 8 choques. (Antes de estos cambios, con el saco de 16 dados, el automático ganaba 88.)
+- **Elegir bien se nota** (las 35 combinaciones de 3 dados, 1.500 partidas cada una con los consejos): de 48 de cada
+  100 (ladrón, dulce y fuego) a 35 (espejo, crítico y picante). Con esta Imo rinden más los dados de efecto que los de
+  números altos: el fuego quema su escudo de entrada, el dulce devuelve vida y el ladrón le quita dados. Para el que
+  piensa cambia el orden: su mejor trío medido lleva el espejo (espejo, ladrón y dulce: 87; crítico, picante y doble: 79).
 
-Decisiones mías que Edgar puede cambiar: la calavera, la estrella, el trébol y el escudo valen 0 en la suma;
+Decisiones mías al armar la cinta, que Edgar puede cambiar: la cinta va sobre el botón de lanzar (abajo, el premio
+de este choque; arriba, pequeños, los dos que vienen) y al empezar cada choque el premio aparece grande en medio de la
+mesa y vuela a su sitio; en pantallas menos anchas la cinta se queda en las fichas, sin nombre, para no tapar los
+dados de Imo; los dados que Imo empuja salen de su bandeja y se ponen en fila, más grandes, con «?» arriba y su marca
+en la cara que mira al jugador; en la primera partida, con la guía, los tres primeros premios son golpe, golpe doble
+y ladrón; si alguien gana el premio ladrón llevando además el dado ladrón, roba un solo dado; Imo descarta al empezar
+el choque, antes de elegir, y nunca descarta menos de 2 dados; y en su placa pasó de «Nivel 1» a «Nivel 3».
+
+Otras decisiones mías que Edgar puede cambiar: la calavera, la estrella, el trébol y el escudo valen 0 en la suma;
 el dado verde lleva 3, 4, 5 y 6 en sus otras caras; el escudo se guarda hasta que llega un golpe; los sacos
-de prueba tienen 12 dados (jugador) y 10 (Imo); por ahora solo descarta el jugador (Imo no); la marca «−1» cae en
+tienen 12 dados cada uno; la marca «−1» cae en
 un dado que muestre un número y cambia de dado en cada choque; un dado marcado no baja de 0; el espejo de Imo lo
 estima en 4 al elegir (no sabe lo que vas a lanzar). **Nuevas con el
-choque, aceptadas por Edgar el 23/12:** la calavera y el golpe fuerte se suman (un golpe puede quitar hasta 3); se ve
+choque, aceptadas por Edgar el 23/12:** la calavera se suma al golpe (con el golpe doble puede quitar hasta 3); se ve
 cuántos dados empuja la rival antes de elegir; para descartar se pueden elegir hasta los 5 dados, pero al choque van 3.
 También se probó una escalera de 3 seguidos (+2) y Edgar pidió quitarla.
 
-**Cómo juega Imo (nivel 1):** la mitad de las veces lanza sus dos mejores dados (y un tercero solo si de verdad
-suma); 1 de cada 5 veces va con todo; a veces suelta su peor dado o un escudo y guarda los buenos; y a veces juega
-sin pensar. En el laboratorio, quien juega con sentido común le gana 81 de cada 100 partidas (el laboratorio no
-cuenta su habilidad «Lag», así que en el juego le gana algo menos). El robot, que juega al azar, le ganó 5 de 20.
+**Cómo juega Imo (nivel 3):** casi siempre lanza sus dos mejores dados y un tercero si suma 3 o más; 1 de cada 5
+veces va con todo; pocas veces suelta su peor dado (o un escudo) y guarda los buenos. Con un golpe doble en juego va
+con todo casi la mitad de las veces; si el golpe doble es el premio que viene, suelta y guarda 1 de cada 3. Los números
+están en `web/js/rival.js` (`juega`), para que cada rival tenga los suyos.
 
-**Lo medido con estas reglas** (23/12/2026), ya con los dados con poder: 34 partidas y 225 choques del
-robot, 0 fallos (unos 6 choques por partida); en 18 de esas partidas Imo llevaba también ladrón, dulce y fuego, para
-probar que ella robe, se cure y queme escudos. (En otra pasada el robot marcó 4 avisos que eran de su propia regla,
-demasiado estricta: un dado de Imo que el jugador le robó y ella recupera queda a la vista, porque ya se conoce.) 12.900 tiros de todos los dados caen en lo decidido; 37.362 cuentas
-cuadran. Antes de los dados nuevos el robot había jugado otras 39 partidas (235 choques), también sin fallos. A
-velocidad normal, con un robot que «piensa» 3 segundos por jugada, las partidas duraron 43 s, 1 min 2 s y 1 min 41 s
-(4, 6 y 9 choques). Cada choque son unos 7,5 segundos de animación (algo más cuando actúa un poder).
+**Lo medido con estas reglas** (23/12/2026, por la tarde): el robot jugó 27 partidas y 149 choques con la cinta, eligiendo sus 3 dados en la pantalla, sin fallos (unos 5,5 choques por partida: el robot juega al azar y perdió 26 de las 27). Revisa también la oferta de dados, que el saco sean los 9 de siempre y los 3 elegidos, que el premio jugado sea el que se veía, que la cinta avance bien, el golpe según el premio, el robo por el premio ladrón, el escudo y los descartes de Imo, y que de sus dados empujados se vea el tipo correcto. A velocidad normal, con un robot que «piensa» 3 segundos por jugada, las partidas duraron 48 s, 48 s y 1 min 44 s (3, 4 y 9 choques). 12.900 tiros de todos los dados caen en lo
+decidido; 39.367 cuentas cuadran (`comprobar-reglas.mjs`, que ahora revisa también el golpe según el premio, que los
+premios salgan cada cuanto deben, la oferta de dados y las marcas de los dados tapados). Antes de la cinta el robot
+había jugado 73 partidas (460 choques) con las reglas anteriores, sin fallos.
 
-## Que cada choque sea una decisión: lo medido y la propuesta «La cinta» (23/12/2026, falta la respuesta de Edgar)
+## Que cada choque sea una decisión: lo medido y la propuesta «La cinta» (23/12/2026: Edgar la eligió)
 
 Medido con `herramientas/laboratorio-de-decisiones.mjs` (800 partidas por casilla contra Imo, margen de ±3). Juegan
 tres robots: **en automático** (siempre sus dos mejores dados y un tercero solo si suma mucho), **con tres consejos**
@@ -247,7 +270,8 @@ node herramientas/servidor.js web 8082          # y abrir http://localhost:8082
 Direcciones útiles: el juego abre en la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`, `#arcade` o
 `#prueba` al final eligen otra; `?calidad=0`, `1` o `2` fija
 la calidad (2 es el modo liviano). Para sacar capturas de una jugada concreta están `?mano=`, `?rival=`,
-`?caras=`, `?re=`, `?descarte=`, `?lag=` e `?imo=` (explicados al principio de `web/js/main.js`).
+`?caras=`, `?re=`, `?descarte=`, `?lag=`, `?imo=`, `?dados=` (mis 3 dados, sin pasar por la pantalla de elegir),
+`?oferta=` y `?cinta=` (explicados al principio de `web/js/main.js`).
 
 Comprobaciones:
 
@@ -260,6 +284,7 @@ node herramientas/capturas-informe.js <url> <carpeta>  # las capturas del inform
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
 node herramientas/laboratorio-de-reglas.mjs 400 10 hoy,repartoBono,choque,farol   # robots que comparan juegos de reglas, sin dibujar nada
 node herramientas/laboratorio-de-decisiones.mjs hoy,cintaFinal,olla 800 16 3 sencillo   # cuánto pesa decidir bien con cada idea (añadir «tabla» para ver cómo juega el que piensa)
+node herramientas/laboratorio-de-decisiones.mjs juego 800 16 3 elige                    # lo mismo, con lo que quedó en el juego y eligiendo 3 dados al azar
 ```
 
 Para Godot hace falta Godot 4.6 y sus plantillas web (ver `godot/export_presets.cfg`):
@@ -295,8 +320,13 @@ a la versión web; su peso apenas cambia.
 ## Anotado para después
 
 - Iniciar sesión con Google para el cliente que ya pidió, y un QR aparte para jugar sin haber pedido.
-- La tienda (comprar dados con puntos, con un precio según lo que ayuda cada dado) y los premios.
-- Dar a cada rival su saco y su forma de jugar. Imo figura como «Nivel 1» pero ya lleva los dados del plan, donde era el nivel 3.
+- **La idea de Edgar de los dados de póker** (cada cara con número y palo; entre todos, una baraja estándar): medirla
+  con robots y proponerla con dibujos antes de armarla.
+- «Dónde se te fue» (al terminar, los choques que más costaron): Edgar no la eligió por ahora. «La olla»: para otra rival.
+- Rehacer entero el informe (`informe/`) con capturas de las reglas nuevas: hoy solo trae un apartado con lo nuevo.
+- La tienda (comprar dados con puntos, con un precio según lo que ayuda cada dado) y los premios. Elegir 3 dados entre
+  5 antes de la partida es su primer paso.
+- Dar a cada rival su saco y su forma de jugar (los números de Imo ya están aparte, en `rival.js`). Un nivel más fácil para quien empieza.
 - Pasar las reglas nuevas a la versión de Godot, si se decide seguir con Godot.
 - Que el servidor del local decida los tiros y guarde las partidas.
 - La animación de la rival: Edgar quiere que sus movimientos parezcan técnicas de anime (23/12/2026). Es para cuando se anime al personaje; no cambia la mesa ni las tablas de la guía. Con nombres y efectos propios, sin copiar los de ninguna serie.

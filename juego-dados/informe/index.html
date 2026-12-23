@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prueba de la mesa 3D</title>
-<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Cuenta lo que ya hace la mesa, las reglas «Choque a la vez» (5 de vida, mano de 5 dados que ya muestran lo que valen, la rival empuja sus dados tapados, se lanzan hasta 3 dados a la vez, golpe fuerte, 4 descartes por partida, dados calavera, moneda, verde y escudo, siete dados con poder (espejo, ladrón, dulce, fuego, crítico, picante y doble), par y trío, y la habilidad de Imo, que resta 1 a un dado), la comparación entre la versión liviana y Godot, Live2D, las tres mesas, la guía del primer minuto y la plantilla de pantalla completa para dibujar a una rival a la medida de la mesa.">
+<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Cuenta lo último (la cinta de premios, elegir 3 dados antes de jugar, los dados de la rival que se reconocen tapados y una Imo más difícil), lo que ya hace la mesa, las reglas «Choque a la vez» con la cinta (5 de vida, mano de 5 dados que ya muestran lo que valen, un premio a la vista en cada choque, se lanzan hasta 3 dados a la vez, 4 descartes por partida, dados calavera, moneda, verde y escudo, siete dados con poder, par y trío, y la habilidad de Imo, que resta 1 a un dado), la comparación entre la versión liviana y Godot, Live2D, las tres mesas, la guía del primer minuto y la plantilla de pantalla completa para dibujar a una rival a la medida de la mesa.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -91,30 +91,49 @@ td.gana { color: var(--bien); }
   <div>
     <h1>Prueba de la mesa 3D</h1>
     <span class="kana">サイコロ・バトル</span>
-    <p class="grande">La mesa cara a cara ya se juega en horizontal con las reglas que elegiste, «Choque a la vez»: Imo empuja sus dados tapados, tú eliges hasta 3 de los tuyos y los dos lanzan al mismo tiempo. Tus dados muestran lo que valen desde la mano, tienes 4 descartes, Imo trae su habilidad y cada efecto estalla con lo suyo. Y ya están los siete dados con poder.</p>
-    <ul class="fichas"><li>Para Edgar · 23/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Reglas: Choque a la vez</li></ul>
+    <p class="grande">La mesa cara a cara ya se juega en horizontal con lo que elegiste: «Choque a la vez» con la cinta de premios. Antes de jugar eliges 3 dados con poder. En cada choque hay un premio a la vista y ves los dos que vienen; Imo empuja sus dados tapados, tú eliges hasta 3 de los tuyos y los dos lanzan al mismo tiempo.</p>
+    <ul class="fichas"><li>Para Edgar · 23/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Reglas: Choque a la vez con la cinta</li></ul>
   </div>
-  <figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="La mesa de Imo, la sala de juegos: Imo detrás de la mesa, dos de sus dados tapados adelantados hacia el centro y abajo la mano del jugador con tres dados elegidos"><figcaption>Así se ve en el teléfono acostado. Esta es la mesa de Imo, la sala de juegos.</figcaption></figure>
+  <figure class="captura"><img src="img/cinta-elige.webp" width="1688" height="780" alt="La mesa de Imo, la sala de juegos: Imo detrás de la mesa, tres dados suyos tapados y adelantados (uno normal, el picante y el doble), abajo la mano del jugador y, sobre el botón de lanzar, la cinta: este choque vale un golpe doble; luego viene el ladrón y después un golpe"><figcaption>Así se ve en el teléfono acostado. Sobre el botón, la cinta: este choque vale un golpe doble.</figcaption></figure>
 </div></header>
 
 <section class="banda aviso"><div class="dentro">
-  <h2>Lo nuevo: Choque a la vez</h2>
-  <p class="grande">Me dijiste que el juego tenía el mínimo sentido y pediste propuestas. Medí con robots las reglas anteriores y tres ideas nuevas, elegiste la C, «Choque a la vez», y ya aprobaste su pantalla.</p>
-  <p>También pediste partidas de 1 o 2 minutos y quitar la escalera de 3: las dos cosas están hechas. La comparación de las tres propuestas quedó en <a href="https://claude.ai/artifact/Y62VTfwUeQ2d9RfC18gXsv">«Propuestas del juego de dados»</a>.</p>
-  <p>Después pediste más dados con poder. Armé los siete del plan en tu saco de prueba, el ladrón se queda con el dado que roba e Imo ya lleva doble, espejo y crítico, como decía el plan.</p>
+  <h2>Lo nuevo: la cinta, elegir dados y una Imo difícil</h2>
+  <p class="grande">Pediste una mecánica que haga decidir: que al perder se sienta que fue por jugar mal las opciones. Medí con robots el juego de antes y varias ideas, y elegiste «La cinta», ver qué dados empuja Imo, elegir 3 dados antes de jugar y una prueba más difícil. Todo eso ya se juega.</p>
+  <p>La propuesta, con sus números, quedó en <a href="https://claude.ai/artifact/Y62VTfwUeQ2d9RfC18gXsv">«Propuestas del juego de dados»</a>.</p>
+</div></section>
+
+<section class="banda"><div class="dentro">
+  <h2>Cómo se ve lo nuevo</h2>
+  <ul class="galeria">
+    <li><figure class="captura"><img src="img/elegir.webp" width="1688" height="780" alt="La pantalla Elige 3 dados: cinco tarjetas con los dados fuego, doble, espejo, ladrón y dulce; fuego y espejo están marcados y el botón dice Elige 1 más" loading="lazy"></figure><p><b>Elige 3 dados.</b> Antes de cada partida te ofrecen 5 dados con poder y te llevas 3. Van a tu saco con tus 9 dados de siempre.</p></li>
+    <li><figure class="captura"><img src="img/cinta-aviso.webp" width="1688" height="780" alt="Al empezar el choque aparece en medio de la mesa un letrero que dice Este choque: Golpe doble" loading="lazy"></figure><p><b>El premio del choque.</b> Aparece grande al empezar y vuela a su sitio en la cinta, sobre tu botón.</p></li>
+    <li><figure class="captura"><img src="img/cinta-elige.webp" width="1688" height="780" alt="La cinta sobre el botón de lanzar: este choque, golpe doble; luego, ladrón; después, golpe. Imo empujó tres dados tapados: uno amarillo con signos de interrogación, uno rojo oscuro con un ají y uno dorado con por 2" loading="lazy"></figure><p><b>La cinta y los dados de Imo.</b> Ves el premio de ahora y los dos que vienen. Los dados que Imo empuja siguen tapados, pero se reconocen: aquí, un normal, el picante y el doble.</p></li>
+    <li><figure class="captura"><img src="img/golpe-doble.webp" width="1688" height="780" alt="Imo gana 12 a 11 y un letrero rosa grande dice Golpe doble menos 2" loading="lazy"></figure><p><b>Golpe doble.</b> Quien gana ese choque quita 2 de vida. Sustituye al golpe fuerte: ahora se sabe desde antes cuánto vale cada choque.</p></li>
+    <li><figure class="captura"><img src="img/premio-ladron.webp" width="1688" height="780" alt="El jugador gana 14 a 12 el choque del premio ladrón: un dado de Imo aparece en su mano con una etiqueta que dice de Imo, y ella protesta" loading="lazy"></figure><p><b>Premio ladrón.</b> Quien gana quita 1 de vida y se lleva un dado de la otra mano. Aquí lo ganaste tú: el dado de Imo llega a tu mano.</p></li>
+    <li><figure class="captura"><img src="img/descarta-imo.webp" width="1688" height="780" alt="Un letrero dice Imo descarta 3; en su placa se ve un escudo junto a sus corazones y le queda 1 descarte" loading="lazy"></figure><p><b>Imo también descarta.</b> Tiene 2 descartes y empieza con un escudo, que se ve junto a sus corazones.</p></li>
+    <li><figure class="captura"><img src="img/cinta-estrecha.webp" width="1334" height="750" alt="El juego en una pantalla menos ancha: la cinta se queda en las fichas, sin el nombre del premio" loading="lazy"></figure><p><b>En pantallas menos anchas.</b> La cinta se queda en las fichas, para no tapar los dados de Imo.</p></li>
+  </ul>
+  <div class="consejo">
+    <h3>Qué tan difícil quedó</h3>
+    <p>Medido con robots en 800 partidas: quien lanza siempre sus dos mejores dados gana 26 de cada 100. Quien sigue tres consejos sencillos gana 36. Quien piensa cada choque gana 80. De las partidas que pierde el primero, 75 de cada 100 se podían ganar con los mismos dados y la misma suerte.</p>
+    <p>Las capturas de más abajo (los efectos, los dados con poder, las tres mesas y el primer minuto) son de antes de la cinta. Los efectos son los mismos, pero en ellas falta la cinta y la placa nueva de Imo. Las rehago cuando las reglas queden firmes.</p>
+  </div>
 </div></section>
 
 <section class="banda"><div class="dentro">
   <h2>Pruébala en tu iPhone</h2>
   <div class="probar">
-    <a class="enlace" href="https://claude.ai/artifact/TaRAEDdNXet57KZuCNnuJf"><em>Recomendada</em><b>Versión liviana</b><span>Hecha directo para el navegador. Trae «Choque a la vez», las tres mesas y la guía del primer minuto.</span></a>
+    <a class="enlace" href="https://claude.ai/artifact/TaRAEDdNXet57KZuCNnuJf"><em>Recomendada</em><b>Versión liviana</b><span>Hecha directo para el navegador. Trae «Choque a la vez» con la cinta, las tres mesas y la guía del primer minuto.</span></a>
     <a class="enlace" href="https://claude.ai/artifact/4MCAjxFoEn7Vr3bch72XF1"><b>Versión Godot</b><span>La primera mesa de prueba hecha con Godot, para comparar peso y fluidez. Tarda más en abrir y no tiene las reglas nuevas.</span></a>
   </div>
   <div class="dos">
     <ol>
       <li><b>Voltea el teléfono.</b> El juego se dibuja acostado aunque tengas el giro de pantalla bloqueado.</li>
-      <li><b>Mira los dados que empujó Imo.</b> Son los que va a lanzar, tapados. Su cara te da una pista de si va fuerte o floja.</li>
-      <li><b>Toca hasta 3 de tus dados y luego «Lanzar».</b> Ya muestran lo que valen. Los dos lanzan a la vez y gana la suma más alta.</li>
+      <li><b>Elige 3 dados.</b> Te ofrecen 5 con poder. Recuerda que Imo empieza con un escudo y también descarta.</li>
+      <li><b>Mira la cinta, sobre tu botón.</b> Dice qué premio se juega en este choque y cuáles son los dos que vienen.</li>
+      <li><b>Mira los dados que empujó Imo.</b> Son los que va a lanzar. Están tapados, pero se reconocen por su color y su marca. Su cara te da una pista de si va fuerte o floja.</li>
+      <li><b>Toca hasta 3 de tus dados y luego «Lanzar».</b> Ya muestran lo que valen. Los dos lanzan a la vez, y la suma más alta se lleva el premio.</li>
       <li><b>Prueba «Descartar».</b> Toca los dados que no te gusten y pulsa «Descartar», junto a tu vida: se lanzan otra vez en tu mano.</li>
       <li><b>Toca «Reglas».</b> Junta en una hoja el choque, los dados y las jugadas.</li>
       <li><b>Cambia de mesa.</b> El juego abre en la mesa de Imo; el botón amarillo «Aspecto» pasa por las demás.</li>
@@ -130,27 +149,30 @@ td.gana { color: var(--bien); }
   <ul>
     <li><b>Mesa 3D nueva.</b> Barra, tapete y dados hechos desde cero. No usa nada de Maid Dice.</li>
     <li><b>Imo de la cintura para arriba, con su animación original.</b> Parpadea y se mueve con el sticker animado que ya tienen. Cambia de cara con gestos del cuerpo, una etiqueta («GG», «¡Ay!»), los ojos cerrados y una gota de sudor, y dice sus frases en un globo. Al elegir sus dados se pone confiada o preocupada: es tu pista, y casi siempre es verdad. Cuando gana un choque saca su consola.</li>
-    <li><b>Choque a la vez.</b> 5 de vida, mano de 5 dados que ya muestran lo que valen, 4 descartes, la rival elige primero y empuja sus dados tapados, se lanzan hasta 3 dados al mismo tiempo, golpe fuerte, dados con efecto y la habilidad de Imo. Está más abajo, con capturas.</li>
+    <li><b>Choque a la vez, con la cinta.</b> 5 de vida, mano de 5 dados que ya muestran lo que valen, 4 descartes, un premio a la vista en cada choque, la rival elige primero y empuja sus dados tapados, se lanzan hasta 3 dados al mismo tiempo, dados con efecto y la habilidad de Imo. Está más abajo.</li>
     <li><b>El dado cae en lo que mostraba.</b> Lo que muestra cada dado se decide cuando llega a tu mano, y el tiro se arma para terminar ahí. Probé 12.900 tiros de todos los dados y los 12.900 cayeron en lo decidido.</li>
-    <li><b>Siete dados con poder.</b> Espejo, ladrón, dulce, fuego, crítico, picante y doble, cada uno con su efecto en pantalla. Antes de armarlos los probé con robots para que ninguno estorbe ni rompa el juego.</li>
-    <li><b>Las cuentas cuadran.</b> Un robot jugó 34 partidas completas (225 choques) con los dados nuevos, revisando cada suma, cada descarte, cada «−1», cada golpe, cada escudo, cada espejo, cada robo y cada cura con otra calculadora: 0 fallos. También revisa que Imo lance justo los dados que empujó antes de que tú eligieras.</li>
-    <li><b>Dura lo que pediste.</b> A velocidad normal, con un robot que «piensa» 3 segundos por jugada, las partidas duraron entre 43 segundos y 1 minuto 41 segundos.</li>
+    <li><b>Siete dados con poder, y eliges 3.</b> Espejo, ladrón, dulce, fuego, crítico, picante y doble, cada uno con su efecto en pantalla. Antes de cada partida te ofrecen 5 y te llevas 3.</li>
+    <li><b>Las cuentas cuadran.</b> Con la cinta, un robot jugó 27 partidas completas (149 choques) eligiendo sus 3 dados en la pantalla y revisando con otra calculadora cada suma, cada descarte, cada «−1», cada premio, cada golpe, cada escudo, cada robo y cada descarte de Imo: 0 fallos. También revisa que Imo lance justo los dados que empujó antes de que tú eligieras, y que de esos dados se vea el tipo correcto.</li>
+    <li><b>Dura lo que pediste.</b> A velocidad normal, con un robot que «piensa» 3 segundos por jugada, las partidas con la cinta duraron entre 48 segundos y 1 minuto 44 segundos.</li>
     <li><b>Se cuida sola.</b> Si el teléfono va justo, baja la calidad por su cuenta para no trabarse.</li>
   </ul>
   <figure class="captura"><img src="img/prueba-web.webp" width="1688" height="780" alt="La mesa de prueba con los datos de la prueba a la vista: números decididos, cuadros por segundo y botón de aspecto" loading="lazy"><figcaption>La mesa de prueba, con los datos de la prueba a la vista. A la izquierda, «Lanzaste: 5 y 2 · cayó igual».</figcaption></figure>
 </div></section>
 
 <section class="banda"><div class="dentro">
-  <h2>Las reglas: Choque a la vez</h2>
-  <p>Son las de la propuesta que elegiste el 23/12, ya puestas en la versión liviana.</p>
+  <h2>Las reglas: Choque a la vez con la cinta</h2>
+  <p>Son las que elegiste el 23/12, ya puestas en la versión liviana.</p>
   <ul>
+    <li><b>Antes de jugar.</b> Eliges 3 dados con poder entre 5 que te ofrecen. Van a tu saco con tus 9 dados de siempre.</li>
     <li><b>Para empezar.</b> Cada jugador tiene 5 de vida, una mano de 5 dados y el resto en su saco.</li>
     <li><b>Los dados ya muestran lo que valen.</b> Lo que muestra cada dado sale al azar cuando llega a tu mano, y se lanza con ese mismo resultado. Los de Imo se ven tapados, con «?».</li>
     <li><b>Descartar.</b> Eliges dados de tu mano y pulsas «Descartar»: se lanzan otra vez ahí mismo. Tienes 4 por partida; cada uso gasta 1, sean 1 o 5 dados. Lo que te queda se ve junto a tu vida, al lado de los dados de tu saco.</li>
-    <li><b>El choque.</b> Imo elige primero y empuja sus dados tapados: ves cuántos son, no cuáles, y ya no los cambia. Tú eliges de 1 a 3 dados y los dos lanzan a la vez.</li>
+    <li><b>La cinta.</b> Cada choque se juega por un premio que está a la vista, y ves los dos que vienen. Hay tres: golpe (quitas 1 de vida), golpe doble (quitas 2) y ladrón (quitas 1 y robas un dado). Si empatan, el premio pasa de largo.</li>
+    <li><b>El choque.</b> Imo elige primero y empuja sus dados tapados: ves cuántos son y cuáles son, pero no lo que marcan, y ya no los cambia. Tú eliges de 1 a 3 dados y los dos lanzan a la vez.</li>
     <li><b>Primero las sumas.</b> Tus números, más la jugada: par +1 y trío +3. Con estrella, todo vale el doble.</li>
-    <li><b>Luego el golpe.</b> Quien saca menos baja 1 de vida. El golpe quita 1 más si quien gana tiene una calavera en la mesa, y 1 más si gana por 5 o más: ese es el golpe fuerte. El escudo para el golpe entero.</li>
-    <li><b>Después del choque.</b> Cada uno recibe 2 dados, sin pasar de 5 en la mano: si lanzas 3, tu mano queda corta. Cuando el saco se vacía, vuelven a él los dados usados, así que la partida solo termina cuando alguien se queda sin vida.</li>
+    <li><b>Luego el golpe.</b> Quien saca menos pierde la vida que diga el premio, y 1 más si quien gana tiene una calavera en la mesa. El escudo para el golpe entero. Ya no existe el golpe fuerte por ganar por 5.</li>
+    <li><b>Después del choque.</b> La cinta avanza y cada uno recibe 2 dados, sin pasar de 5 en la mano: si lanzas 3, tu mano queda corta. Cuando el saco se vacía, vuelven a él los dados usados, así que la partida solo termina cuando alguien se queda sin vida.</li>
+    <li><b>Imo, más difícil.</b> Empieza con 1 escudo, tiene 2 descartes, lleva seis dados con poder y mira la cinta: por un golpe doble va más veces con todo.</li>
     <li><b>La habilidad de Imo: «Lag».</b> En cada choque, un dado de tu mano queda marcado con «−1» y vale 1 menos si lo lanzas en ese choque. Puede romperte un par… o armártelo.</li>
   </ul>
   <div class="tabla"><table>
@@ -174,7 +196,7 @@ td.gana { color: var(--bien); }
   <p>La suma corre dado por dado y el total crece con cada número. Cada efecto tiene su color, su letrero y su movimiento.</p>
   <ul class="galeria">
     <li><figure class="captura"><img src="img/choque-vuelo.webp" width="1688" height="780" alt="Los dados del jugador y los de Imo en el aire al mismo tiempo, sobre la mesa" loading="lazy"></figure><p><b>Los dos a la vez.</b> Tus dados y los de Imo salen al mismo tiempo. Los de ella se destapan en el aire.</p></li>
-    <li><figure class="captura"><img src="img/golpe-fuerte.webp" width="1688" height="780" alt="El jugador gana 22 a 5 y un letrero rosa grande dice Golpe fuerte más 1" loading="lazy"></figure><p><b>Golpe fuerte.</b> Ganaste por 5 o más: letrero rosa, rayos y el golpe quita 1 más.</p></li>
+    <li><figure class="captura"><img src="img/golpe-doble.webp" width="1688" height="780" alt="Imo gana 12 a 11 y un letrero rosa grande dice Golpe doble menos 2" loading="lazy"></figure><p><b>Golpe doble.</b> El premio de ese choque: letrero rosa, rayos y el golpe quita 2.</p></li>
     <li><figure class="captura"><img src="img/descarte-2.webp" width="1688" height="780" alt="Después de descartar, la mano muestra dos seises nuevos y el contador dice Descartar 3" loading="lazy"></figure><p><b>Descartar.</b> Descarté un 1 y un 2: salieron dos seises y el contador bajó a 3.</p></li>
     <li><figure class="captura"><img src="img/efecto-lag.webp" width="1688" height="780" alt="Tres dados lanzados; el del medio lleva una etiqueta morada con un 2 porque la marca de Imo le quitó 1" loading="lazy"></figure><p><b>El «−1» de Imo.</b> El dado marcado mostraba 3 y cuenta 2: lo pierde delante de todos.</p></li>
     <li><figure class="captura"><img src="img/efecto-doble.webp" width="1688" height="780" alt="El total del jugador se vuelve dorado y enorme, con rayos, mientras un letrero dorado dice por 2" loading="lazy"></figure><p><b>Estrella.</b> El total se vuelve dorado, estalla con rayos y corre hasta el doble.</p></li>
@@ -185,13 +207,13 @@ td.gana { color: var(--bien); }
   </ul>
   <div class="consejo">
     <h3>Lo que decidí yo donde no lo dijiste</h3>
-    <p>La calavera, la estrella, el trébol y el escudo no suman números. El dado verde lleva 3, 4, 5 y 6 en sus otras caras. El escudo se guarda hasta que llega un golpe y lo para entero, aunque sea fuerte o de calavera. La calavera y el golpe fuerte se suman: un golpe puede quitar hasta 3. Ves cuántos dados empuja Imo antes de elegir. La marca «−1» no resta al espejo ni al rayo. El espejo copia la cara que se ve en el dado, y el rayo cuenta como 10. Un dado robado conserva su color; si Imo te roba uno, queda a la vista en su mano. Para descartar puedes elegir hasta los 5 dados; al choque van 3. Imo dice la verdad con la cara 4 de cada 5 veces. Los sacos de prueba traen 12 dados para ti y 10 para Imo. Solo descartas tú: Imo no, como decidiste. La marca «−1» cae en un dado que muestre un número, cambia de dado en cada choque y no deja un dado por debajo de 0. Dime cuál cambio.</p>
+    <p>La calavera, la estrella, el trébol y el escudo no suman números. El dado verde lleva 3, 4, 5 y 6 en sus otras caras. El escudo se guarda hasta que llega un golpe y lo para entero, aunque sea doble o de calavera. La calavera se suma al golpe: con el golpe doble puede quitar hasta 3. Ves cuántos dados empuja Imo antes de elegir. La marca «−1» no resta al espejo ni al rayo. El espejo copia la cara que se ve en el dado, y el rayo cuenta como 10. Un dado robado conserva su color; si Imo te roba uno, queda a la vista en su mano. Para descartar puedes elegir hasta los 5 dados; al choque van 3. Imo dice la verdad con la cara 4 de cada 5 veces. Los sacos de prueba traen 12 dados para ti y 10 para Imo. Solo descartas tú: Imo no, como decidiste. La marca «−1» cae en un dado que muestre un número, cambia de dado en cada choque y no deja un dado por debajo de 0. Dime cuál cambio.</p>
   </div>
 </div></section>
 
 <section class="banda fondo-banda"><div class="dentro">
   <h2>Siete dados con poder</h2>
-  <p>Son los del plan original, adaptados al choque. Están todos en tu saco de prueba, e Imo lleva tres de ellos: doble, espejo y crítico.</p>
+  <p>Son los del plan original, adaptados al choque. Antes de cada partida eliges 3 entre 5 que te ofrecen. Imo lleva seis: picante, doble, espejo, crítico, ladrón y fuego.</p>
   <ul class="galeria">
     <li><figure class="captura"><img src="img/poder-mano.webp" width="1688" height="780" alt="La primera mano del saco de prueba: un dado normal, el dado espejo plateado, el dado ladrón negro con números dorados, otro normal y el dado dulce rosado" loading="lazy"></figure><p><b>En tu mano.</b> Cada uno tiene su color y su marca en la esquina. Aquí: normal, espejo, ladrón, normal y dulce.</p></li>
     <li><figure class="captura"><img src="img/poder-espejo.webp" width="1688" height="780" alt="Un letrero plateado dice Copia 6: el dado espejo del jugador copia el 6 de Imo" loading="lazy"></figure><p><b>Espejo.</b> Copia el dado más alto de tu rival. Aquí copió su 6 y, de paso, hizo par con tu 6.</p></li>
@@ -200,24 +222,21 @@ td.gana { color: var(--bien); }
     <li><figure class="captura"><img src="img/poder-dulce.webp" width="1688" height="780" alt="Un letrero rosado dice más 1 de vida y un corazón del jugador vuelve a encenderse" loading="lazy"></figure><p><b>Dulce.</b> Ganaste con él en la mesa: recuperas 1 de vida y el corazón vuelve a encenderse.</p></li>
     <li><figure class="captura"><img src="img/poder-fuego.webp" width="1688" height="780" alt="Un letrero rojo dice Escudo quemado y salen rayos rojos de la placa de Imo" loading="lazy"></figure><p><b>Fuego.</b> Imo tenía un escudo guardado: se lo quemaste y el golpe entró igual.</p></li>
   </ul>
-  <h3>Cuánto ayuda cada uno</h3>
-  <p>Puse a un robot atento a jugar 6.000 partidas contra Imo con cada dado, cambiando un dado normal por el nuevo.</p>
+  <h3>Elegir bien se nota</h3>
+  <p>Probé las 35 maneras de elegir 3 dados, con un robot que sigue tres consejos sencillos: 1.500 partidas con cada una, contra la Imo difícil.</p>
   <div class="tabla"><table>
-    <thead><tr><th>Dado</th><th>Partidas más de cada 100</th><th>Para qué sirve</th></tr></thead>
+    <thead><tr><th>Lo que eliges</th><th>Partidas ganadas de cada 100</th><th>Por qué</th></tr></thead>
     <tbody>
-      <tr><td class="n">Doble</td><td class="n">+4</td><td>El más fuerte de los sencillos.</td></tr>
-      <tr><td class="n">Ladrón</td><td class="n">+3</td><td>Aprovecha un choque ganado para quedarte con un dado suyo.</td></tr>
-      <tr><td class="n">Crítico</td><td class="n">+2</td><td>El rayo sale 1 de cada 10 tiros.</td></tr>
-      <tr><td class="n">Picante</td><td class="n">+2</td><td>Números seguros.</td></tr>
-      <tr><td class="n">Dulce</td><td class="n">+2</td><td>Remontar cuando vas perdiendo vida.</td></tr>
-      <tr><td class="n">Fuego</td><td class="n">+2</td><td>Solo cuando tu rival tiene un escudo guardado, que se ve en su placa.</td></tr>
-      <tr><td class="n">Espejo</td><td class="n">0 a +3</td><td>Lanzado sin mirar no suma. Leyendo la cara de tu rival, sí.</td></tr>
+      <tr><td class="n">Ladrón, dulce y fuego</td><td class="n">48</td><td>El fuego quema el escudo con que empieza Imo, el dulce devuelve vida y el ladrón le quita dados.</td></tr>
+      <tr><td class="n">Una elección cualquiera</td><td class="n">42</td><td>La media de las 35.</td></tr>
+      <tr><td class="n">Espejo, crítico y picante</td><td class="n">35</td><td>Números algo mejores no alcanzan contra su escudo y sus descartes.</td></tr>
     </tbody>
   </table></div>
+  <p>Para quien piensa cada choque el orden cambia: su mejor trío lleva el espejo, porque sabe leer a Imo (espejo, ladrón y dulce: 87 de cada 100).</p>
   <div class="consejo">
     <h3>Lo que cambié del plan, y por qué</h3>
     <p>En el plan el poder actuaba «si ganas». Lo probé primero con el poder en una cara aparte, sin número, como tus dados de símbolo: fuego, dulce y ladrón empeoraban el saco, porque esa cara no suma y casi nunca llegaba a usarse. Por eso ahora el poder va con el dado entero, que además trae su número del 1 al 6. El crítico pasó de «un 20 gana solo» a «el rayo vale 10», para que todo siga siendo una suma.</p>
-    <p>Con los siete dados en el saco le ganas a Imo unas 87 partidas de cada 100, aunque ella ya lleva sus tres dados del plan. Es un saco para probar: un saco de tienda tendría menos dados con poder.</p>
+    <p>Antes llevabas los siete dados a la vez y le ganabas a Imo 88 partidas de cada 100 sin pensar. Ahora llevas 3, los eliges tú, e Imo es más difícil.</p>
   </div>
 </div></section>
 
@@ -276,17 +295,19 @@ td.gana { color: var(--bien); }
 
 <section class="banda fondo-banda"><div class="dentro">
   <h2>El primer minuto</h2>
-  <p>La rival enseña el juego con su propia voz, una idea por choque. Una flecha señala lo que hay que tocar. Ya está puesto en la versión liviana.</p>
+  <p>La rival enseña el juego con su propia voz, una idea por choque. Una flecha señala lo que hay que tocar. Ya está puesto en la versión liviana. Estas cuatro capturas son de antes de la cinta; lo que Imo dice ahora está debajo.</p>
   <ol class="pasos">
     <li><figure class="captura"><img src="img/guia-1.webp" width="1688" height="780" alt="Imo dice: yo ya elegí, son los dados que empujé, tapados. Dos cubos con signo de interrogación están adelantados y una flecha señala el primer dado de la mano" loading="lazy"></figure><p>Imo ya eligió: sus dos dados tapados están adelantados. Explica la única regla que hace falta y la flecha señala tus dados. Uno ya lleva el «−1» de su habilidad.</p></li>
     <li><figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="Tres dados elegidos, levantados y con un aro dorado. La flecha señala el botón Lanzar 3 dados" loading="lazy"></figure><p>Tocas hasta 3 dados y la flecha pasa a «Lanzar». «Descartar» se enciende junto a tu vida, por si prefieres cambiarlos.</p></li>
     <li><figure class="captura"><img src="img/guia-3.webp" width="1688" height="780" alt="Dos cincos y una estrella a la izquierda y los dos dados de Imo a la derecha. Los totales dicen 22 y 5" loading="lazy"></figure><p>Los dos lanzan a la vez y las cuentas se arman solas. La tuya: 10, más 1 por el par, por 2 por la estrella. La de Imo: 5.</p></li>
-    <li><figure class="captura"><img src="img/guia-4.webp" width="1688" height="780" alt="Segundo choque: Imo perdió 2 corazones, empujó un dado tapado y dice que mires cuántos dados empuja y qué cara pone. La mano del jugador tiene 4 dados" loading="lazy"></figure><p>Ganaste por más de 5: golpe fuerte, Imo perdió 2 de vida. Llegan 2 dados y empieza el segundo choque, donde Imo te enseña a leer sus pistas.</p></li>
+    <li><figure class="captura"><img src="img/guia-4.webp" width="1688" height="780" alt="Segundo choque: Imo perdió 2 corazones, empujó un dado tapado y dice que mires cuántos dados empuja y qué cara pone. La mano del jugador tiene 4 dados" loading="lazy"></figure><p>Imo perdió 2 de vida. Llegan 2 dados y empieza el segundo choque.</p></li>
   </ol>
-  <h3>Después de esos dos choques</h3>
+  <h3>Lo que enseña Imo ahora, choque por choque</h3>
   <ul>
-    <li><b>Choque 3.</b> Imo te enseña «Descartar».</li>
-    <li><b>Choque 4.</b> Te recuerda que llegan 2 dados por choque: si lanzas 3, tu mano queda corta.</li>
+    <li><b>Choque 1.</b> Elegir y lanzar: gana la suma más alta y se lleva el premio de la cinta. Ese primer premio es un golpe.</li>
+    <li><b>Choque 2.</b> La cinta: este premio es un golpe doble, y sobre tu botón ves los dos que vienen.</li>
+    <li><b>Choque 3.</b> Leerla: sus dados empujados se reconocen por su color, y su cara dice si va fuerte.</li>
+    <li><b>Choque 4.</b> Descartar: tú tienes 4 descartes y ella 2.</li>
     <li><b>Los efectos.</b> Cada uno se explica solo, con una nota, la primera vez que sale.</li>
   </ul>
 </div></section>
@@ -305,7 +326,8 @@ td.gana { color: var(--bien); }
 <section class="banda cierre"><div class="dentro">
   <h2>Lo que sigue</h2>
   <ol>
-    <li><b>Ya decidiste (23/12).</b> Versión liviana, cada rival con su mesa, 4 descartes por partida, el «−1» de Imo marcado en tu mano y la rival en un lienzo de toda la pantalla. Aprobaste la fuerza de los efectos, e Imo no descarta por ahora. Elegiste «Choque a la vez», aprobaste su pantalla, pediste partidas de 1 o 2 minutos y quitaste la escalera de 3. Pediste los siete dados con poder, que el ladrón se quede con el dado y que Imo lleve los suyos del plan.</li>
+    <li><b>Ya decidiste (23/12).</b> Versión liviana, cada rival con su mesa, 4 descartes por partida, el «−1» de Imo marcado en tu mano y la rival en un lienzo de toda la pantalla. Aprobaste la fuerza de los efectos, e Imo no descarta por ahora. Elegiste «Choque a la vez», aprobaste su pantalla, pediste partidas de 1 o 2 minutos y quitaste la escalera de 3. Pediste los siete dados con poder, que el ladrón se quede con el dado y que Imo lleve los suyos del plan. Después elegiste «La cinta», ver qué dados empuja Imo, elegir 3 dados antes de jugar y una prueba más difícil.</li>
+    <li><b>Tu idea de los dados de póker.</b> Que cada cara tenga número y palo, y que entre todos los dados formen una baraja. La mido con robots y te la traigo con una propuesta antes de armarla.</li>
     <li><b>Afinar contigo.</b> Cuántos dados lleva cada saco, cuánto cuesta cada dado y cómo juega cada rival. Después, las otras tres rivales.</li>
     <li><b>Mejoras y tienda.</b> Vida, dados, saco de dados, potenciadores, premios y rivales nuevos, con su propia pantalla.</li>
     <li><b>Lo de verdad, con tu permiso.</b> Puntos al cobrar, tiros decididos por el servidor y vales en la caja. Antes de tocar algo real te lo pido aquí.</li>
