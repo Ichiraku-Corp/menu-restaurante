@@ -3,24 +3,26 @@
 // Hoy muestra los dibujos originales de Imo (su sticker animado con la bandeja y su dibujo con la consola).
 // Mañana, en este mismo lugar, puede ir un modelo Live2D sin tocar la mesa ni los dados.
 
-import { BARAJA, DADOS } from './reglas.js';
+import { BARAJA } from './reglas.js';
 
-// El saco de Imo: su baraja (los mismos 9 dados que el jugador, con el reparto que esté puesto) y los 7 dados con poder
-// (ningún dado de símbolo). En la primera partida sale en este orden: carta par, picante, carta impar, doble, carta impar,
-// reyes, espejo, carta par, crítico… (los 5 primeros son su primera mano).
-const deCartas = mitad => BARAJA.filter(id => DADOS[id].mitad === mitad), [P, I] = [deCartas('par'), deCartas('impar')];
-const SACO_IMO = [P[0], 'picante', I[0], 'doble', I[1], 'reyes', 'espejo', P[1], 'critico', I[2], 'ladron', P[2], 'fuego', I[3], 'dulce', P[3]];
+// El saco de Imo: su baraja (los mismos 12 dados que el jugador) y los 7 dados especiales.
+// En la primera partida sale en este orden (los 5 primeros son su primera mano).
+const ESPECIALES_DE_IMO = ['picante', 'doble', 'espejo', 'critico', 'ladron', 'fuego', 'dulce'];
+const SACO_IMO = (() => {
+  const b = [0, 4, 8, 9, 1, 5, 6, 10, 2, 3, 7, 11].map(i => BARAJA[i]), e = [...ESPECIALES_DE_IMO], saco = [];      // un dado de cada palo cada vez
+  b.forEach((d, i) => { saco.push(d); if ([0, 1, 3, 4, 6, 7, 9].includes(i)) saco.push(e.shift()); });
+  return saco;
+})();
 
 export const IMO = {
   nombre: 'Imo', kana: 'イモ', nivel: 'Nivel 3', color: '#F5BE14',
   mesa: 'arcade',                                    // cada rival juega en su mesa: la de Imo es la sala de juegos
   habilidad: 'lag',                                  // cada rival tiene una habilidad (ver HABILIDADES en reglas.js)
   // Edgar pidió una prueba «más difícil» (23/12/2026): jugando en automático se pierde casi siempre; hay que pensar para ganar.
-  // Su saco para la partida: los 9 dados de su baraja y sus dados especiales. En la primera partida sale en este orden:
-  // los 5 primeros son su primera mano. (Cuáles especiales lleva se afinó con el laboratorio para que siga igual de difícil.)
+  // Su saco para la partida: los 12 dados de su baraja y sus dados especiales. (Cuáles lleva se afina con el laboratorio.)
   saco: SACO_IMO,
   escudos: 1,                                        // empieza la partida con un escudo guardado
-  descartes: 2,                                      // ella también descarta: vuelve a lanzar sus dados flojos (si tiene 2 o más)
+  giros: 2,                                          // ella también gira: vuelve a lanzar en su mano sus dados flojos (si tiene 2 o más)
   // Cómo elige sus dados. De cada 100 choques: «todo» va con sus tres mejores; «suelta» lanza su peor dado (o un escudo) y
   // guarda los buenos; «azar» juega sin pensar (ya nunca); el resto, sus dos mejores y un tercero solo si suma «tercero» o más.
   // Mira la cinta: si el premio de ahora es grande (golpe doble) juega «grande»; si el grande es el que viene, «guarda».

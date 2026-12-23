@@ -8,7 +8,7 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 
 | Carpeta | Qué es |
 | --- | --- |
-| `web/` | La prueba hecha directo para el navegador (three.js recortado). Trae las reglas actuales («Choque a la vez» con la cinta de premios y los dados de póker), la pantalla para elegir 3 dados especiales, tres aspectos de mesa (barra de ramen, café dulce y sala de juegos) y la guía del primer minuto. |
+| `web/` | La prueba hecha directo para el navegador (three.js recortado). Trae las reglas actuales («Choque a la vez» con la cinta de premios y el mazo de 12 dados de póker, con girar y descartar), la pantalla para elegir 3 dados especiales y tres aspectos de mesa (barra de ramen, café dulce y sala de juegos). |
 | `godot/` | La primera mesa de prueba hecha en Godot 4.6 (renderizador Compatibility, export web de un solo hilo), para comparar peso y fluidez. **No tiene las reglas nuevas.** |
 | `herramientas/` | Servidor local, el robot que juega solo, las comprobaciones y los pasos para rehacer texturas, plantillas y exportar. |
 | `guia-personaje/` | La plantilla de pantalla completa para dibujar a cada jefe (rival) a la medida de la mesa, con un maniquí de medidas, la mesa limpia de Miso, Dango e Imo y la hoja de encargo para el diseñador, `encargo-jefes.pdf` (ver su `LEEME.md`). |
@@ -22,7 +22,8 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **Pantalla aprobada:** Imo de la cintura para arriba, mano de 5 dados abajo, la mano de Imo frente a ella
   y corazones de vida.
 - **Duración de la partida:** se deja como está por ahora (12 dados el jugador y 10 Imo) hasta que la pruebe.
-- **Descartes:** 4 por partida; los dados descartados se lanzan otra vez en la mano.
+- **Descartes:** 4 por partida; los dados descartados se lanzan otra vez en la mano. *(Cambió el 23/12 por la noche:
+  ahora eso se llama «girar», y «descartar» es cambiar los dados por otros del saco; 2 y 2. Ver al final de esta lista.)*
 - **Habilidad de Imo:** el «−1» va a un dado de la mano del jugador, marcado desde antes.
 - **La rival, en un lienzo de toda la pantalla** (ver `guia-personaje/`).
 - **Pantalla nueva aprobada** (segunda encuesta del 23/12): los dados con su resultado en la mano, «Saco» y
@@ -67,50 +68,83 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
   - El reparto de la baraja: **«probaremos primero opción A y luego la opción B; me lo envías en 2 opciones distintas a
     ver cuál es más divertida»**. Hay dos versiones para jugar: A (palos mezclados) y B (un dado por palo).
   - Los jefes: **«los cuatro, con Shibu»** (Miso, Dango, Imo y Shibu, la mascota). La mesa de Shibu está por definir.
+- **Edgar eligió el mazo B** (23/12, por la noche): «me gusta el mazo B, por ahora». Y: «jugaremos en el modo de
+  práctica» (lo entendí así: esta prueba, sin puntos ni premios, es el modo de práctica).
+- **Corrección de Edgar a la baraja:** «si es un d6 con números de póker, la J, Q y K deberían de estar, y todas con el
+  valor de 10, y la A con valor de 11». Preguntó cuántos dados de 6 caras hacen falta para la baraja entera: 9 justos
+  (54 caras para 52 cartas); con las caras de habilidad que pidió, 12.
+- **Girar y descartar** (Edgar): «debajo de descartar, debe ir girar dados; descartar es sacar los dados del juego y
+  cambiarlos por nuevos; cada inicio de turno te llena tu bolsa de dados».
+- **Caras de habilidad en cada dado** (Edgar): «deja 2 espacios o 1 espacio en cada dado para que tenga una cara de
+  escudo, trébol o de otra habilidad, y distribúyelas equitativamente en el deck».
+- **Décima encuesta del 23/12:** **5 habilidades, 4 de cada una** (escudo, trébol, estrella, calavera y comodín: una de
+  cada una en cada palo); **2 descartes y 2 giros** por partida; y **«se llena el saco»** en cada turno (lo usado y lo
+  descartado vuelve al saco; a la mano siguen llegando 2 dados).
+- **Poco texto** (Edgar, después de la décima encuesta): «evita la cantidad excesiva de texto en el juego que cubren la
+  pantalla, el juego debe entenderse por sí solo. Los dados visualmente hacen las cosas: si es suma, se suman entre
+  ellos; si es rolear, se voltea y cambia el resultado. Todo debe ser más visual que texto».
 
-## Las reglas que se están probando: «Choque a la vez» con la cinta de premios y los dados de póker (23/12/2026)
+## Las reglas que se están probando: «Choque a la vez» con la cinta de premios y el mazo de 12 dados de póker (23/12/2026)
 
 Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda usar el mismo archivo.
 
-- **Los dados son cartas** (idea de Edgar). Cada cara de un dado de la baraja lleva **un número y un palo**. La baraja
-  son **9 dados**: entre todos tienen las **52 cartas y 2 comodines** (54 caras).
-  - **4 dados de cartas impares** (1, 3, 5, 7, 9 y 11) y **4 de cartas pares** (2, 4, 6, 8, 10 y 12). Cada carta está
-    en un solo dado. Al lanzarlo sale una de sus seis cartas.
-  - **Hay dos repartos en prueba**, para que Edgar juegue los dos y elija (`REPARTO`, en `reglas.js`):
-    **A, palos mezclados** (cada dado trae cartas de los cuatro palos) y **B, un dado por palo** (dos dados de picas,
-    dos de corazones, dos de diamantes y dos de tréboles). Todo lo demás es igual. Lo que cambia: con 3 dados de cartas
-    al azar, en el A sale color 5,6 de cada 100 veces; en el B, nunca: el color solo sale con el dado de reyes (un rey
-    de ese palo o el comodín). En el B se sabe de qué palo es cada dado, también los que empuja Imo (su tapa lleva el
-    palo). La dificultad medida es la misma en los dos (en automático 25 y 24 de cada 100; con consejos 42 y 41).
-    Cada reparto tiene su página de vista previa (privadas, de Edgar): «Mesa de dados 3D · Opción A (palos mezclados)»
-    y «Mesa de dados 3D · Opción B (un dado por palo)». La B lleva los mismos archivos de `web/`, con `js/baraja.js`
-    en 'B'.
-  - El **dado de reyes**: los cuatro reyes (valen 13, cada uno con su palo) y dos **comodines**. El comodín copia tu
-    dado más alto de ese choque, con su número y su palo; si va solo, vale 13.
+- **Los dados son cartas** (idea de Edgar). La baraja son **12 dados de 6 caras, 3 de cada palo** (el «mazo B», un dado
+  por palo, que Edgar eligió): entre todos tienen las **52 cartas** (A, 2 al 10, J, Q y K de picas, corazones, diamantes
+  y tréboles) y **20 caras de habilidad** (72 caras).
+  - **Lo que valen:** los números, lo que marcan; **J, Q y K valen 10; la A vale 11**.
+  - **Cuántos dados hacen falta:** las 52 cartas caben justas en 9 dados de 6 caras (54 caras: sobran 2). Con 1 o 2
+    caras de habilidad en cada dado, como pidió Edgar, hacen falta 12.
+  - **Los tres dados de cada palo:**
+
+    | Dado | Sus cartas | Caras de habilidad |
+    | --- | --- | --- |
+    | 1 | A, 2, 5, 8 y J | 1 |
+    | 2 | 3, 6, 9 y Q | 2 |
+    | 3 | 4, 7, 10 y K | 2 |
+
+    Las cartas van saltando de tres en tres para que tres cartas seguidas del mismo palo caigan en tres dados distintos
+    y se pueda armar la escalera de color (todas, del 2-3-4 al Q-K-A; la única que no se puede es la A-2-3 del mismo
+    palo, porque la A y el 2 comparten dado).
+  - **Las caras de habilidad** son 20: **4 de cada una**, una de cada una en cada palo.
+
+    | Cara | Qué hace | En qué dados va |
+    | --- | --- | --- |
+    | Escudo | Te salva del próximo golpe. | picas 1, corazones 3, diamantes 3 y tréboles 2 |
+    | Trébol | Tus dados que valen 4 o menos se lanzan otra vez. | picas 2, corazones 1, diamantes 3 y tréboles 3 |
+    | Estrella | Tu suma vale el doble. | picas 2, corazones 2, diamantes 1 y tréboles 3 |
+    | Calavera | Si ganas, tu golpe quita 1 más. | picas 3, corazones 2, diamantes 2 y tréboles 1 |
+    | Comodín | Copia tu dado más alto de ese choque, con su carta y su palo. Solo, vale 10. | picas 3, corazones 3, diamantes 2 y tréboles 2 |
+
   - Los palos van en cuatro colores, para verlos de un vistazo: picas (azul noche), corazones (rosa), diamantes (azul)
-    y tréboles (verde). Los dados de la baraja son de color crema; los de la rival, amarillo claro.
-- **Antes de la partida eliges 3 dados especiales** entre 5 que se te ofrecen (de los 11). Van a tu saco junto a los
-  9 dados de tu baraja: 12 dados.
+    y tréboles (verde). Los dados de la baraja son de color crema; los de la rival, amarillo claro. Cada cara de
+    habilidad va en su propio color.
+- **Antes de la partida eliges 3 dados especiales** entre 5 que se te ofrecen (de los 7). Van a tu saco junto a los
+  12 dados de tu baraja: 15 dados.
 - Cada jugador tiene **5 de vida**, una **mano de 5 dados** y el resto en su **saco**.
 - **Los dados de la mano ya muestran lo que valen.** Lo que muestra cada dado sale al azar cuando llega a la mano,
   y se lanza con ese mismo resultado. Los de la rival se ven **tapados** (un cubo con «?»).
-- **Descartar:** el jugador elige dados de su mano y pulsa «Descartar»: se lanzan otra vez ahí mismo. Tiene
-  **4 descartes por partida**; cada uso gasta 1, sean 1 o 5 dados. Con la baraja, descartar sirve además para
-  **buscar un color o una escalera**, como pedir cartas.
+- **Dos cambios, con un botón cada uno** (junto a la vida; «Descartar» arriba y «Girar» debajo). Se eligen de 1 a 5
+  dados de la mano y se pulsa el botón; cada uso gasta 1, sean 1 o 5 dados.
+  - **Girar** (2 por partida): los dados elegidos **se lanzan otra vez en la mano**: se voltean y cambia lo que
+    muestran. Siguen siendo los mismos dados.
+  - **Descartar** (2 por partida): los dados elegidos **salen de la mano hacia el saco y llegan otros tantos del saco**.
+    Los descartados no pueden volver en ese mismo turno.
+- **El saco se llena en cada turno:** al empezar cada turno, todo lo usado en la mesa y todo lo descartado vuelve al
+  saco, que se baraja, y después llegan 2 dados a la mano (sin pasar de 5). Un dado que acabas de lanzar puede volver a
+  salir enseguida. **La partida solo termina por vida.**
 - **La cinta.** Cada choque se juega por un **premio que está a la vista**, y se ven **los dos que vienen**. Quien gana
   el choque se lo lleva. Hay tres: **golpe** (quita 1 de vida), **golpe doble** (quita 2) y **ladrón** (quita 1 y roba
   un dado de la otra mano). De cada 9 premios salen 3 golpes, 4 golpes dobles y 2 ladrones. Si hay empate, el premio
   pasa de largo. Los dados buenos son el dinero: cada uno decide en qué premio los gasta.
 - **El choque:**
-  1. La rival elige primero, a escondidas (antes puede descartar), y **empuja sus dados tapados**: se ve cuántos son y
-     **cuáles son** (la tapa toma el color del dado y lleva su marca: un naipe si es de cartas, una corona si es el de
-     reyes, o la marca de su dado especial), pero no lo que marcan. Ya no los cambia. La cara que pone es una pista:
-     confiada si va fuerte **para la cantidad de dados que empujó**, preocupada si va floja. Imo dice la verdad 4 de
-     cada 5 veces.
-  2. El jugador elige **de 1 a 3 dados**. El botón de lanzar le dice cuánto suman y qué jugada arman
-     («Color +6 · suman 35»).
+  1. La rival elige primero, a escondidas (antes puede girar sus dados), y **empuja sus dados tapados**: se ve cuántos
+     son y **cuáles son** (la tapa toma el color del dado y lleva su marca: su palo si es de la baraja, o la marca de su
+     dado especial), pero no lo que marcan. Ya no los cambia. La cara que pone es una pista: confiada si va fuerte
+     **para la cantidad de dados que empujó**, preocupada si va floja. Imo dice la verdad 4 de cada 5 veces.
+  2. El jugador elige **de 1 a 3 dados** (antes puede girar o descartar). El botón de lanzar le dice cuánto suman y qué
+     jugada arman («Escalera de color +20 · suman 50»).
   3. **Los dos lanzan a la vez.**
-- **Primero las sumas («se suma como hoy»):** los números + la jugada y, si hay estrella, todo por 2.
+- **Primero las sumas:** lo que valen los dados + la jugada y, si hay estrella, todo por 2.
 
   | Jugada | Con qué | Suma |
   | --- | --- | --- |
@@ -120,31 +154,26 @@ Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda 
   | Trío | 3 iguales | +10 |
   | Escalera de color | 3 seguidos del mismo palo | +20 |
 
-  El color y la escalera piden justo 3 dados con número. Los dados especiales no tienen palo: sus números hacen par,
-  trío y escalera, pero nunca color. Al lanzar 3 dados de cartas al azar sale par 20 de cada 100 veces, color 5,6,
-  escalera 3,6, trío 0,4 y escalera de color 0,3 (`comprobar-reglas.mjs`).
+  **Para las jugadas cuenta la carta, no lo que vale:** una J y una Q valen 10 las dos, pero no son par. En la escalera
+  la A va antes del 2 (A-2-3) o después de la K (Q-K-A). El color y la escalera piden justo 3 dados que sumen. Los
+  dados especiales no tienen palo: sus números hacen par, trío y escalera con las cartas (un 10 es un 10, no una K),
+  pero nunca color. Al lanzar 3 dados de la baraja al azar sale par 21 de cada 100 veces, color 2,2, escalera 1,5, trío
+  1,2 y escalera de color 0,1; en 62 de cada 100 tiros sale alguna cara de habilidad (`comprobar-reglas.mjs`).
 - **Luego el golpe:** quien saca menos pierde **la vida que diga el premio** (1, o 2 con el golpe doble), y 1 más si
   quien gana tiene una calavera en la mesa. Un escudo guardado para el golpe entero.
-- **Después de cada choque la cinta avanza y cada uno roba 2 dados** (la mano no pasa de 5). Cuando un saco se vacía,
-  vuelven a él los dados usados, barajados: **la partida solo termina por vida.**
 - **Cada rival tiene una habilidad.** La de Imo se llama «Lag»: en cada choque, un dado de la mano del jugador queda
-  marcado con «−1» y vale 1 menos si se lanza en ese choque. Con las cartas, ese «−1» cambia el número del dado: puede
-  romper un par o una escalera… o formarlos. El palo no cambia.
-- **Imo, en esta prueba «más difícil»** (`web/js/rival.js`): lleva 16 dados (su baraja de 9 y los 7 dados con poder),
-  **empieza con 1 escudo**, **tiene 2 descartes** (si tiene 2 o más dados flojos, de 4 o menos, los lanza otra vez; se
-  ve que lo hace, no lo que le sale) y **mira la cinta**: con un golpe doble en juego va más veces con todo; si el
-  golpe doble es el que viene, suelta poco y guarda. Nunca juega sin pensar. En su placa dice «Nivel 3».
+  marcado con «−1» y vale 1 menos si se lanza en ese choque. Solo baja la suma: la carta sigue siendo la misma para las
+  jugadas. Si giras ese dado, la marca sigue en él; si lo descartas, se va con él.
+- **Imo, en esta prueba «más difícil»** (`web/js/rival.js`): lleva 19 dados (su baraja de 12 y los 7 dados especiales),
+  **empieza con 1 escudo**, **tiene 2 giros** (si tiene 2 o más dados flojos, de 4 o menos, los lanza otra vez; se ve
+  que lo hace, no lo que le sale) y **mira la cinta**: con un golpe doble en juego va más veces con todo; si el golpe
+  doble es el que viene, suelta poco y guarda. Nunca juega sin pensar. No descarta. En su placa dice «Nivel 3».
 
-**Los 11 dados especiales.** Sus números valen el doble que antes de la baraja, para ir a la par de las cartas (que
-llegan a 13). Los cuatro primeros son los de símbolo; los otros siete, los dados con poder del plan.
+**Los 7 dados especiales.** Sus números van del 2 al 16, a la par de las cartas.
 
 | Dado | Caras | Efecto |
 | --- | --- | --- |
-| Calavera | 2, 4, 6 y calavera (1 de cada 4) | Si ganas el choque con calavera, tu golpe quita 1 de vida más. |
-| Moneda | 3 estrellas y 3 vacías | Con estrella, la suma de tus otros dados vale el doble. |
-| Verde | 6, 8, 10, 12 y 2 tréboles | Si lo lanzas con trébol, tus dados con 4 o menos se lanzan otra vez. |
-| Escudo | 3 escudos y 3 vacías | Con escudo, te salvas del próximo golpe. |
-| Espejo | 6 espejos | Vale lo mismo que el dado más alto que lanzó tu rival en ese choque (el rayo cuenta 20 y un rey 13). Copia el número, no el palo. Si no lanzó números, no vale nada. |
+| Espejo | 6 espejos | Vale lo mismo que el dado más alto que lanzó tu rival en ese choque (el rayo cuenta 20, la A 11 y las figuras 10). Copia el número, no la carta ni el palo. Si no lanzó nada que valga, no vale nada. |
 | Ladrón | 2, 4, 6, 8, 10 y 12 | Suma su número. Si ganas el choque con él en la mesa, robas un dado al azar de la mano de tu rival: pasa a tu mano, lo lanzas una vez y vuelve al saco de su dueño. |
 | Dulce | 2, 4, 6, 8, 10 y 12 | Suma su número. Si ganas el choque con él en la mesa, recuperas 1 de vida (sin pasar de 5). |
 | Fuego | 2, 4, 6, 8, 10 y 12 | Suma su número. Si ganas el choque con él en la mesa, quemas el escudo de tu rival: el golpe pega igual. |
@@ -152,93 +181,107 @@ llegan a 13). Los cuatro primeros son los de símbolo; los otros siete, los dado
 | Picante | 6, 8, 8, 10, 10 y 12 | Nunca saca menos de 6. |
 | Doble | 4 caras: 4, 8, 12 y 16 | Sus números ya vienen dobles. |
 
-- **Detalles.** La marca «−1» de Imo solo resta a caras con número (no a los reyes, al comodín, al espejo ni al rayo).
-  El espejo copia la cara que se ve en el dado del rival, aunque ese dado lleve el «−1». El comodín copia lo que vale
-  mi dado más alto, ya con su marca. Un espejo que copia un 8 hace par con otro 8. El fuego quema un escudo y el golpe
-  entra entero. El dulce y el ladrón no actúan si el choque ya terminó la partida. Un dado robado conserva su color: se
-  ve de quién es. Si Imo te roba un dado, queda a la vista en su mano.
-- **Los sacos.** El jugador: 12 dados (los 9 de su baraja y los 3 especiales que elige; en la primera partida sus 3
-  elegidos salen en la primera mano). Imo: 16 dados (su baraja de 9 y picante, doble, espejo, crítico, ladrón, fuego y
+- **Detalles.** La marca «−1» de Imo solo resta a las cartas y a los números (no al comodín, al espejo ni al rayo), y
+  un dado marcado no baja de 0. El espejo copia la cara que se ve en el dado del rival, aunque ese dado lleve el «−1».
+  El comodín copia lo que vale mi dado más alto, ya con su marca; si dos valen lo mismo, copia la carta más alta (una K
+  antes que un 10). Un espejo que copia un 8 hace par con otro 8; uno que copia el 10 de una K es un 10, no una K. El
+  trébol relanza los dados que valen 4 o menos (los 2, 3 y 4): la A vale 11 y no se relanza. El fuego quema un escudo y
+  el golpe entra entero. El dulce y el ladrón no actúan si el choque ya terminó la partida. Un dado robado conserva su
+  color: se ve de quién es. Si Imo te roba un dado, queda a la vista en su mano.
+- **Los sacos.** El jugador: 15 dados (los 12 de su baraja y los 3 especiales que elige; en la primera partida sus 3
+  elegidos salen en la primera mano). Imo: 19 dados (su baraja de 12 y picante, doble, espejo, crítico, ladrón, fuego y
   dulce).
 - **Qué tan difícil queda** (`node herramientas/laboratorio-de-decisiones.mjs juego 400 14 3 elige`, 400 partidas,
-  eligiendo al azar 3 de los 5 dados ofrecidos; margen de ±5): jugando **en automático se gana 27 de cada 100**;
-  siguiendo los tres consejos, 42; **pensando cada choque, 74**. De las partidas que pierde el automático, 68 de cada
-  100 se podían ganar con la misma suerte. Dura 6 o 7 choques. Es la misma dificultad que Edgar aprobó con los dados
-  de antes (26, 36 y 80); pensar pesa un poco menos porque las cartas tienen más suerte (del 1 al 13) y el laboratorio
-  todavía no sabe descartar para buscar un color o una escalera, que es justo lo que hace una persona.
-- **Cómo se afinó el saco de Imo.** Con la misma baraja para los dos, Imo ganaba de más o de menos según sus dados
-  especiales: con su baraja sola el automático ganaba 37 de cada 100; con calavera, escudo y picante, 57; con los 7
-  dados con poder, 25. Con 2 escudos de entrada bajaba a 18. Se quedó con los 7 dados con poder, 1 escudo y 2 descartes.
-- **Falta medir de nuevo qué dados conviene elegir.** Lo medido antes (ladrón, dulce y fuego eran lo mejor con los
-  consejos) era con 7 dados para elegir y los números de antes; ahora son 11.
+  eligiendo al azar 3 de los 5 dados ofrecidos; margen de ±5): jugando **en automático se gana 29 de cada 100** (28 en
+  2.000 partidas); siguiendo los tres consejos, 43; **pensando cada choque, 69**. De las partidas que pierde quien
+  juega por costumbre, 61 de cada 100 se podían ganar con la misma suerte. Lanzar siempre 2 dados gana 19; siempre 3,
+  31. Dura unos 7 choques. Es la misma zona de dificultad que Edgar aprobó (27, 42 y 74 con la baraja de 9 dados): no
+  hizo falta tocar a Imo.
+- **Cuánto pesa cada pieza** (2.000 partidas cada una, automático y consejos): sin giros ni descartes, 19 y 32 (los dos
+  cambios valen unos 9 puntos); con 4 giros y ningún descarte, 28 y 42; con 4 descartes y ningún giro, 29 y 40 (girar y
+  descartar ayudan lo mismo); usándolos desde el primer dado flojo en vez de esperar a tener dos, 32 y 46. Imo sin giros,
+  39 y 48; sin su escudo, 36 y 54; con su baraja sola, 49 y 54. Con tantas caras de escudo en la baraja, 28 de cada 100
+  golpes los para un escudo.
+- **Falta medir de nuevo qué dados conviene elegir**, y que el laboratorio sepa girar y descartar para buscar una
+  jugada (hoy solo cambia sus dados flojos), que es justo lo que hace una persona.
 
-Decisiones mías al armar los dados de póker, que Edgar puede cambiar:
+**Poco texto** (lo pidió Edgar): en la pantalla de juego ya no hay párrafos.
 
-- **El reparto de la baraja:** cuatro dados de impares, cuatro de pares y el de reyes. Mi recomendación es el A (cada
-  dado mezcla los cuatro palos): tres dados del mismo palo aparecen seguido y descartar sirve para buscarlos. En el B
-  (un dado por palo) se ve más ordenado, pero el color casi no sale. **Edgar va a jugar los dos antes de decidir.**
-  Mientras tanto, la pantalla de elegir dados y la hoja de reglas dicen qué opción es («Baraja A · palos mezclados»).
-- **Los puntos de las jugadas** (par +2, color +6, escalera +8, trío +10, escalera de color +20), ordenados de la más
-  común a la más rara con 3 cartas.
-- **Los reyes valen 13 y van juntos en un dado con los dos comodines**; el comodín copia mi dado más alto.
-- **Los cuatro colores de los palos** y el crema de los dados de la baraja, iguales en las tres mesas.
-- **Los números de los dados especiales valen el doble** que antes, y el rayo, 20.
-- **Los cuatro dados de símbolo** (calavera, moneda, verde y escudo) ya no vienen en el saco: pasaron al grupo de los
-  especiales, que ahora son 11 para elegir 3.
-- **El «−1» de Imo se queda en −1** (Edgar lo definió así), aunque los números ahora sean más grandes: ya no pesa por
-  lo que resta sino porque cambia el número de una carta.
-- **La cara de Imo** depende de cuántos dados empujó: confiada si cree que suman 10, 20 o 33 o más (con 1, 2 o 3
-  dados); preocupada si suman 3, 12 o 23 o menos. Salió de medir lo que suele sumar: más o menos 1 de cada 4 veces
-  cada cara. Antes era un solo número y con 3 dados siempre ponía cara de confiada.
-- **El botón de lanzar dice cuánto suman los dados elegidos y qué jugada arman**, para no hacer cuentas de cabeza con
-  números hasta 13 y para descubrir las jugadas tocando. Si hay un espejo o un trébol, pone «?».
-- **La hoja de reglas tiene dos páginas** (cómo se juega, con la baraja y las jugadas; y los dados especiales): en una
-  sola ya no cabía.
-- **La guía del primer minuto** ahora cuenta, en el tercer choque, que tres del mismo palo son color y tres seguidos
-  escalera; y en el cuarto, que descartar sirve para buscarlos.
+- **Lo que se quitó:** las notas que explicaban cada efecto la primera vez, las frases de la guía del primer minuto
+  (queda una: «Toca tus dados y lanza.», y las flechas), los nombres de los premios en la cinta, las palabras «Saco»,
+  «Luego», «Después» y «Este choque», la prueba de que el tiro estaba decidido («Lanzaste… cayó igual») y la frase del
+  final.
+- **Lo que cuentan los dados:** al sumar, cada dado salta hacia el total y le manda lo que vale; al girar, se levantan,
+  se voltean y caen mostrando otra cara; al descartar, vuelan al saco y de él salen los nuevos; al terminar el choque,
+  los dados de la mesa vuelven volando al saco de su dueño, y su número late. El comodín recibe la carta que copia; el
+  escudo vuela a la placa; el premio vuela de la cinta a quien perdió.
+- **Los premios de la cinta se dibujan con corazones:** «−♥» (golpe), «−♥♥» (golpe doble) y antifaz con «−♥» (ladrón).
+- **Los botones de la prueba** (calidad, rival y aspecto de la mesa) van plegados detrás de un botón de tres puntos,
+  arriba a la derecha.
+- **La hoja de reglas** (botón «Reglas») es de dibujos: cartas pequeñas, símbolos y tres o cuatro palabras por regla.
+- **Lo que queda escrito:** lo que dice Imo (es su personaje), los nombres de los dos botones, el botón de lanzar con
+  la jugada y la suma, los nombres de las jugadas al armarlas, quién gana el choque y una línea corta al tocar una cara
+  de habilidad o un dado especial (se va sola en 3 segundos).
+
+Decisiones mías al armar el mazo de 12 dados, que Edgar puede cambiar:
+
+- **Cómo van las 13 cartas de un palo en sus tres dados** (de tres en tres, para que haya escaleras de color).
+- **Los cuatro dados de símbolo de antes** (calavera, moneda, verde y escudo) ya no se ofrecen: sus caras van ahora en
+  los dados de la baraja. Quedan 7 dados especiales para elegir 3.
+- **Para las jugadas cuenta la carta, no lo que vale**, y la A va alta o baja en la escalera.
+- **El «−1» de Imo baja lo que vale el dado y no cambia la carta.** Antes cambiaba el número y podía romper o armar una
+  jugada; con las figuras (J, Q, K) eso ya no tenía sentido.
+- **Un comodín solo vale 10** (antes, 13, lo que valía un rey).
+- **El trébol relanza los dados que valen 4 o menos** (igual que antes: ahora son los 2, 3 y 4).
+- **Imo solo gira** (2 giros); no descarta. Su saco: la baraja nueva de 12 dados y los mismos 7 especiales de antes.
+- **El número del saco cuenta todos los dados que no están en la mano**, también los descartados (ya volvieron al saco,
+  aunque no se puedan robar hasta el próximo turno). Así el número sube cuando un dado entra y baja cuando sale.
+- **El saco está detrás de su letrero:** el del jugador, abajo a la izquierda; el de Imo, arriba a la izquierda. Ahí
+  vuelan los dados.
+- **Los puntos de las jugadas no cambiaron** (par +2, color +6, escalera +8, trío +10, escalera de color +20).
 
 Decisiones mías al armar la cinta (siguen igual): la cinta va sobre el botón de lanzar (abajo, el premio de este
-choque; arriba, pequeños, los dos que vienen) y al empezar cada choque el premio aparece grande en medio de la mesa y
-vuela a su sitio; en pantallas menos anchas la cinta se queda en las fichas, sin nombre, para no tapar los dados de
-Imo; los dados que Imo empuja salen de su bandeja y se ponen en fila, más grandes, con «?» arriba y su marca en la cara
-que mira al jugador; en la primera partida, con la guía, los tres primeros premios son golpe, golpe doble y ladrón; si
-alguien gana el premio ladrón llevando además el dado ladrón, roba un solo dado; Imo descarta al empezar el choque,
-antes de elegir, y nunca descarta menos de 2 dados.
+choque; arriba, pequeños, los dos que vienen, con flechas que dicen hacia dónde avanza) y al empezar cada choque el
+premio aparece grande en medio de la mesa y vuela a su sitio; en pantallas menos anchas la cinta va en pequeño, para no
+tapar los dados de Imo; los dados que Imo empuja salen de su bandeja y se ponen en fila, más grandes, con «?» arriba y
+su marca en la cara que mira al jugador; en la primera partida, con la guía, los tres primeros premios son golpe, golpe
+doble y ladrón; si alguien gana el premio ladrón llevando además el dado ladrón, roba un solo dado; Imo gira al
+empezar el choque, antes de elegir, y nunca gira menos de 2 dados.
 
 Otras decisiones mías que Edgar puede cambiar: la calavera, la estrella, el trébol y el escudo valen 0 en la suma; el
-escudo se guarda hasta que llega un golpe; la marca «−1» cae en un dado que muestre un número y cambia de dado en cada
-choque; un dado marcado no baja de 0; el espejo de Imo lo estima en 8 al elegir (no sabe lo que vas a lanzar).
+escudo se guarda hasta que llega un golpe; la marca «−1» cae en un dado que muestre una carta y cambia de dado en cada
+choque; el espejo de Imo lo estima en 8 al elegir (no sabe lo que vas a lanzar).
 **Aceptadas por Edgar el 23/12:** la calavera se suma al golpe (con el golpe doble puede quitar hasta 3); se ve cuántos
-dados empuja la rival antes de elegir; para descartar se pueden elegir hasta los 5 dados, pero al choque van 3.
+dados empuja la rival antes de elegir; para girar o descartar se pueden elegir hasta los 5 dados, pero al choque van 3.
 
 **Cómo juega Imo (nivel 3):** casi siempre lanza sus dos mejores dados y un tercero si suma 6 o más; 1 de cada 5
 veces va con todo; pocas veces suelta su peor dado (o un escudo) y guarda los buenos. Con un golpe doble en juego va
 con todo casi la mitad de las veces; si el golpe doble es el premio que viene, suelta y guarda 1 de cada 3. Cuenta sus
-jugadas: si tiene un color o una escalera, los ve. Los números están en `web/js/rival.js` (`juega` y `pista`), para que
-cada rival tenga los suyos.
+jugadas: si tiene un color o una escalera, los ve. Su cara depende de cuántos dados empujó: confiada si cree que suman
+10, 20 o 33 o más (con 1, 2 o 3 dados); preocupada si suman 3, 12 o 23 o menos. Los números están en `web/js/rival.js`
+(`juega` y `pista`), para que cada rival tenga los suyos.
 
-**Lo medido con estas reglas** (23/12/2026, por la noche): el robot jugó 42 partidas y 196 choques con los dados de póker, sin
-fallos (28 partidas y 136 choques, con la versión final; 14 eligiendo sus 3 dados en la pantalla cada vez). Juega al
-azar y perdió las 42: contra esta Imo, sin pensar no se gana. Vio 72 pares, 16 escaleras, 5 colores, 4 tríos y 1
-escalera de color, 25 comodines y 51 reyes. A velocidad normal, «pensando» 3 segundos por jugada, dos partidas duraron
-1 min 3 s y 1 min 35 s. Lo que el robot casi no llegó a ver, porque casi nunca gana un choque con esos dados: el
-fuego quemando un escudo (0 veces), el dulce curando (1) y el trébol relanzando (1); esas reglas no cambiaron con la
-baraja, salvo que el trébol ahora relanza los dados con 4 o menos (revisado en `comprobar-reglas.mjs`). Después, con
-los dos repartos de la baraja en el código, jugó 8 partidas más con el A (35 choques) y 22 con el B (112 choques, 3 de
-ellas en la página armada para la vista previa del B), también sin fallos. Revisa, con su propia calculadora y su propia
-copia de la baraja escrita carta por carta: la oferta de 5 dados especiales, que el saco sean los 9 de la baraja y los
-3 elegidos, el palo de cada dado lanzado, los reyes, el comodín, la jugada y el total, el premio de la cinta, el golpe,
-el robo, el escudo y los descartes de Imo, y que de sus dados empujados se vea el tipo correcto. Las reglas:
-322.648 cuentas cuadran en cada reparto (`comprobar-reglas.mjs`, y con `BARAJA=B` delante para el B: la baraja completa,
-todas las combinaciones de 1, 2 y 3 cartas, los dados sin palo, los reyes, el comodín, el espejo, el trébol y la marca
-«−1»). Los tiros: 8.340 tiros de todos los
-dados, incluidos los 9 de la baraja, cayeron en lo decidido, sin ningún cuadro hundido en la mesa
-(`comprobar-tiros.js`). En un teléfono en vertical (girado) y en una pantalla menos ancha (667 × 375) la mano, la cinta
-y el botón se ven completos. **No medido:** los cuadros por segundo en un teléfono de verdad, y la dificultad con una
-persona jugando (lo de arriba son robots).
+**Lo medido con estas reglas** (23/12/2026, de madrugada): el robot jugó 60 partidas y 323 choques con el mazo de 12 dados, sin
+fallos (las 11 últimas, 61 choques, con la versión final, después del último ajuste de los vuelos al saco). Juega al
+azar y casi nunca gana: de las 49 partidas de las que guardé el resultado, ganó 1 y perdió 48. Contra esta Imo, sin
+pensar casi no se gana. En 40 de ellas, a toda velocidad, giró 59 veces (159 dados) y descartó 56 (166 dados); Imo giró 23 veces. Vio 60 pares, 13
+escaleras, 5 tríos, 1 color y 1 escalera de color; 114 figuras, 36 ases y 32 comodines; y las caras de habilidad
+salieron entre 27 y 37 veces cada una. El fuego quemó 7 escudos, el dulce curó 6 veces y hubo 54 robos. A velocidad normal,
+«pensando» 3 segundos por jugada, tres partidas duraron 34 s (3 choques), 1 min 32 s (8) y 1 min 51 s (9). Revisa, con su propia calculadora y su propia copia de la baraja
+escrita cara por cara: la oferta de 5 dados especiales, que el saco sean los 12 de la baraja y los 3 elegidos, que
+girar cambie solo los dados elegidos y a caras que esos dados tienen, que al descartar salgan los elegidos y lleguen
+otros tantos distintos, que al empezar cada turno no quede nada fuera del saco y que el número del saco diga lo que
+hay, la carta y el palo de cada dado lanzado, lo que vale (las figuras 10 y la A 11), el comodín, la jugada y el
+total, el premio de la cinta, el golpe, el robo, el escudo y los giros de Imo, y que de sus dados empujados se vea el
+tipo correcto. Las reglas: 350.338 cuentas cuadran (`comprobar-reglas.mjs`: la baraja completa, sus 20 caras de
+habilidad, todas las combinaciones de 1, 2 y 3 cartas, los números de los especiales mezclados con las cartas, el
+comodín, el espejo, el trébol y la marca «−1»). Los tiros: 23.700 tiros de todos los dados, incluidos los 12 de la
+baraja, cayeron en lo decidido, sin ningún cuadro hundido en la mesa (`comprobar-tiros.js`). La hoja de reglas cabe
+entera, sin deslizar, en 844 × 390, 667 × 375 y 932 × 430. **No medido:** los cuadros por segundo en un teléfono de
+verdad, y la dificultad con una persona jugando (lo de arriba son robots).
 
-**Los números de antes de la baraja** (dados del 1 al 6, par +1 y trío +3; el robot jugó 27 partidas y 149 choques
-con la cinta y 39.367 cuentas cuadraban) están en la historia de este archivo y en la página de propuestas.
+**Los números de antes** (la baraja de 9 dados con los dos repartos A y B: 322.648 cuentas, 72 partidas del robot; y
+los dados del 1 al 6: 39.367 cuentas) están en la historia de este archivo y en la página de propuestas.
 
 ## Que cada choque sea una decisión: lo medido y la propuesta «La cinta» (23/12/2026: Edgar la eligió)
 
@@ -313,11 +356,12 @@ añadió algo que no estaba en la propuesta: que se vea cuántos dados empuja la
 
 ## Cómo funciona el tiro (para que nadie haga trampa)
 
-Lo que muestra cada dado **se decide cuando llega a la mano** (y otra vez al descartarlo, o al relanzar por el
+Lo que muestra cada dado **se decide cuando llega a la mano** (y otra vez al girarlo, o al relanzar por el
 trébol). En el juego real lo decidirá y lo guardará el servidor del local; aquí lo hace
 `web/js/servidor-de-prueba.js`. Al lanzar, el teléfono solo anima: el vuelo se calcula hacia atrás, parte de cómo
 debe quedar el dado y arma un vuelo, dos rebotes y unas vueltas que terminan exactamente ahí (`planearTiro` en
-`web/js/dados.js`, `_planear` en `godot/main.gd`). La pantalla comprueba que el dado cayó en lo decidido.
+`web/js/dados.js`, `_planear` en `godot/main.gd`). La pantalla comprueba que el dado cayó en lo decidido (ya no lo
+enseña con un letrero, para no llenar la pantalla de texto; lo revisan el robot y `comprobar-tiros.js`).
 
 ## Solo horizontal
 
@@ -345,17 +389,15 @@ jugador…). El juego ya las coloca (`web/js/rival.js`). La plantilla, las medid
 node herramientas/servidor.js web 8082          # y abrir http://localhost:8082
 ```
 
-Los dos repartos de la baraja: la página abre con el que diga `web/js/baraja.js` (aquí, el A; la página de vista previa
-de la opción B lleva ese archivo con una 'B'); `?baraja=b` abre el B. En las herramientas sin pantalla, `BARAJA=B` delante:
-`BARAJA=B node herramientas/comprobar-reglas.mjs`. El robot le pregunta al juego qué reparto está puesto. Los dados de
-cartas se llaman distinto en cada uno: `impar1`…`impar4` y `par1`…`par4` en el A; `picasImpar`, `picasPar`,
-`corazonesImpar`… en el B.
+Los 12 dados de la baraja se llaman `picas1`, `picas2`, `picas3`, `corazones1`… `treboles3` (el 1 lleva A, 2, 5, 8 y J;
+el 2, 3, 6, 9 y Q; el 3, 4, 7, 10 y K). Ya no hay dos repartos: quedó el B, el que eligió Edgar.
 
 Direcciones útiles: el juego abre en la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`, `#arcade` o
 `#prueba` al final eligen otra; `?calidad=0`, `1` o `2` fija
 la calidad (2 es el modo liviano). Para sacar capturas de una jugada concreta están `?mano=`, `?rival=`,
-`?caras=`, `?re=`, `?descarte=`, `?lag=`, `?imo=`, `?dados=` (mis 3 dados, sin pasar por la pantalla de elegir),
-`?oferta=` y `?cinta=` (explicados al principio de `web/js/main.js`).
+`?caras=`, `?re=`, `?giro=`, `?llegan=`, `?lag=`, `?imo=`, `?vida=`, `?escudos=`, `?dados=` (mis 3 dados, sin pasar por la
+pantalla de elegir), `?oferta=` y `?cinta=` (explicados al principio de `web/js/main.js`). `?limpio=1` esconde los
+botones de la prueba.
 
 Comprobaciones:
 
@@ -364,7 +406,7 @@ node herramientas/comprobar-reglas.mjs                 # todas las combinaciones
 node herramientas/comprobar-tiros.js <url>             # miles de tiros de todos los dados: caen en lo decidido y no se hunden
 node herramientas/jugar-solo.js "<url>?vel=4" 10       # un robot juega 10 partidas y revisa cada jugada
 node herramientas/jugar-solo.js "<url>" 3 3000         # a velocidad normal y «pensando» 3 s: lo que dura una partida
-node herramientas/capturas-informe.js <url> <carpeta> poker   # las capturas de los dados de póker (los otros grupos son de antes de la baraja)
+node herramientas/capturas-informe.js <url> <carpeta> poker,cambios   # las capturas del mazo de 12 dados y de girar y descartar (los otros grupos son de antes)
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
 node herramientas/mesas-limpias.js <url> guia-personaje      # la mesa limpia de cada jefe (Miso, Dango e Imo), a pantalla completa
 node herramientas/hacer-encargo.js                           # pasa la hoja de encargo de los jefes a PDF
@@ -372,6 +414,7 @@ node herramientas/laboratorio-de-reglas.mjs 400 10 hoy,repartoBono,choque,farol 
 node herramientas/laboratorio-de-decisiones.mjs juego 400 14 3 elige                    # cuánto pesa decidir bien con lo que hay en el juego, eligiendo 3 dados al azar (añadir «tabla» para ver cómo juega el que piensa)
 node herramientas/laboratorio-de-decisiones.mjs juego 1000 14 3 elige corto jugadas     # rápido: solo el automático y los consejos, cada cuánto sale cada jugada y lo que suele sumar Imo
 node herramientas/laboratorio-de-decisiones.mjs juego 1000 14 3 elige corto sacoImo=picante+doble escudoImo=2   # probar otro saco y otras ventajas para Imo
+node herramientas/laboratorio-de-decisiones.mjs juego 1000 14 3 elige corto giros=0 descartes=4 imoGira=0        # probar otros giros y descartes (giraCon=1 y descartaCon=1: usarlos desde el primer dado flojo)
 node herramientas/laboratorio-de-decisiones.mjs hoy,cintaFinal,olla 800 16 3 sencillo   # las ideas de antes (golpe fuerte, la olla…), ahora con los dados de póker
 ```
 
@@ -408,12 +451,17 @@ a la versión web; su peso apenas cambia.
 ## Anotado para después
 
 - Iniciar sesión con Google para el cliente que ya pidió, y un QR aparte para jugar sin haber pedido.
-- **Que Edgar pruebe los dados de póker** y decida: cuál de los dos repartos de la baraja es más divertido (A o B; al
-  elegir, quitar el otro de `reglas.js`, la etiqueta de la pantalla de elegir y la segunda página de vista previa), si
-  la mano se amplía (propuso hasta 7 dados), si los puntos de las jugadas le gustan, y la dificultad.
-- Que el laboratorio sepa descartar para buscar un color o una escalera, y volver a medir qué dados conviene elegir.
+- **Que Edgar pruebe el mazo de 12 dados** y diga: si las pantallas con poco texto se entienden solas, si girar y
+  descartar se sienten bien con 2 y 2, si la mano se amplía (propuso hasta 7 dados), si los puntos de las jugadas le
+  gustan, y la dificultad.
+- La página de vista previa «Opción A (palos mezclados)» quedó con la baraja vieja de 9 dados: Edgar eligió la B. Borrarla
+  o dejarla es decisión suya.
+- Que el laboratorio sepa girar y descartar para buscar un color o una escalera, y volver a medir qué dados conviene elegir.
+- La plantilla de `guia-personaje/` marca las zonas que ocupan los letreros como estaban antes de este cambio: la placa
+  del jugador ahora es un poco más alta (dos botones, uno sobre otro) y los botones de la prueba van plegados. No cambia
+  nada del sitio de la rival; rehacerla (`hacer-plantillas.js`) cuando la pantalla quede firme.
 - «Dónde se te fue» (al terminar, los choques que más costaron): Edgar no la eligió por ahora. «La olla»: para otra rival.
-- Rehacer entero el informe (`informe/`) con capturas de las reglas nuevas: hoy trae un apartado con los dados de póker y otro con la cinta; las demás capturas son de antes (y los grupos viejos de `capturas-informe.js` todavía piden el dado normal).
+- Rehacer entero el informe (`informe/`) con capturas de las reglas nuevas: hoy trae arriba el mazo de 12 dados, girar y descartar; las demás capturas son de antes (y los grupos viejos de `capturas-informe.js` todavía piden el dado normal y los letreros de antes).
 - La tienda (comprar dados con puntos, con un precio según lo que ayuda cada dado) y los premios. Elegir 3 dados entre
   5 antes de la partida es su primer paso.
 - Dar a cada rival su saco y su forma de jugar (los números de Imo ya están aparte, en `rival.js`). Un nivel más fácil para quien empieza.

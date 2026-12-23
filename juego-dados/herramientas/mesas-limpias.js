@@ -12,7 +12,7 @@ const MESAS = { miso: 'ramen', dango: 'cafe', imo: 'arcade' };      // cada jefe
     const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 })).newPage();
     page.on('pageerror', e => console.log('ERROR en la página:', e.message));
     // una mano de cartas ya repartida y dos dados de la rival empujados, para que se vea el tamaño de los dados
-    await page.goto(`${base}?calidad=0&limpio=1&dados=espejo,ladron,dulce&mano=impar1,par1,reyes,impar2,par3&caras=9.10.j.11.8&imo=2&lag=4&cinta=golpe,doble,ladron#${aspecto}`);
+    await page.goto(`${base}?calidad=0&limpio=1&dados=espejo,ladron,dulce&mano=picas1,picas2,picas3,corazones1,diamantes2&caras=j.q.k.a.w&imo=2&lag=3&cinta=golpe,doble,ladron#${aspecto}`);
     await page.waitForFunction(() => window.__juego && window.__juego.st.fase === 'elige', null, { timeout: 60000 });
     await page.waitForTimeout(2600);
     await page.addStyleTag({ content: '#capaRival, #capaRivalEncima, #ui { visibility: hidden !important; }' });

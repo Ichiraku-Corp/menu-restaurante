@@ -1,6 +1,6 @@
 // Servidor de mentira, solo para esta prueba.
 // En el juego real este paso lo hace el servidor del local: decide lo que muestra cada dado cuando llega a la mano
-// (o cuando se descarta), lo guarda, y al lanzar hace la cuenta; el teléfono solo lo enseña y lo anima.
+// (o cuando se gira), lo guarda, y al lanzar hace la cuenta; el teléfono solo lo enseña y lo anima.
 // Así nadie puede hacer trampa.
 import { DADOS, PREMIOS, DADOS_CON_PODER, OFRECE, aRelanzar, contar, cartas, masAlto, poderes } from './reglas.js';
 
@@ -13,7 +13,7 @@ function azar(n) {
 const caraDe = tipo => { const c = DADOS[tipo].caras; return c[azar(c.length)]; };
 const vale = (tipo, cara) => cara !== undefined && cara !== null && DADOS[tipo].caras.includes(cara);
 
-// Lo que muestra cada dado al llegar a la mano o al descartarlo. tipos: por ejemplo ['d6', 'd6', 'moneda'].
+// Lo que muestra cada dado al llegar a la mano o al girarlo. tipos: por ejemplo ['picas1', 'corazones2', 'espejo'].
 // «forzar» solo existe para sacar capturas de una jugada concreta.
 export function sortear(tipos, forzar) {
   return tipos.map((t, i) => (forzar && vale(t, forzar[i]) ? forzar[i] : caraDe(t)));
@@ -30,14 +30,14 @@ export function premio(forzar) {
   return 'golpe';
 }
 
-// Los dados con poder que se ofrecen antes de la partida: 5 de los 7, al azar. El jugador elige 3.
+// Los dados especiales que se ofrecen antes de la partida: 5 de los 7, al azar. El jugador elige 3.
 export function ofrecer(forzar) {
   const pedidos = (forzar || []).filter(t => DADOS_CON_PODER.includes(t));
   if (pedidos.length === OFRECE) return pedidos;
   return mezclar([...DADOS_CON_PODER]).slice(0, OFRECE);
 }
 
-// Baraja una lista (para devolver al saco los dados usados cuando se vacía).
+// Baraja una lista (el saco, cada vez que vuelven a él los dados usados y los descartados).
 export function mezclar(lista) {
   for (let i = lista.length - 1; i > 0; i--) { const j = azar(i + 1); [lista[i], lista[j]] = [lista[j], lista[i]]; }
   return lista;
@@ -46,22 +46,23 @@ export function mezclar(lista) {
 // Lanzar: los dados salen con lo que ya mostraban en la mano. dados: [{ tipo, cara, menos }], donde «menos» es lo que
 // le quita la habilidad de la rival. Devuelve:
 //   primeras   lo que mostraban al salir de la mano
-//   relanzados qué dados se lanzan otra vez por el trébol (los que mostraban 1 o 2)
+//   relanzados qué dados se lanzan otra vez por el trébol (los que valían 4 o menos)
 //   finales    la cara de cada dado al final
-//   valores    lo que vale cada dado al contar (su cara, menos lo que le quita la rival; un rey, 13; el comodín, lo que copia)
+//   valores    lo que vale cada dado al contar (J, Q y K, 10; la A, 11; menos lo que le quita la rival; el comodín, lo que copia)
 //   palos      el palo de cada dado (para el color)
+//   rangos     qué carta es cada dado (para el par, el trío y la escalera: una J y una Q valen 10 pero no son iguales)
 //   cuenta     la suma, la jugada, si vale doble, el total y los efectos
 export function lanzar(dados, forzar) {
   const primeras = dados.map(d => d.cara), relanzados = aRelanzar(primeras), finales = [...primeras];
   relanzados.forEach((i, k) => { finales[i] = forzar && vale(dados[i].tipo, forzar[k]) ? forzar[k] : caraDe(dados[i].tipo); });
   const c = cartas(dados.map(d => d.tipo), finales, dados.map(d => d.menos || 0));
-  return { primeras, relanzados, finales, valores: c.valores, palos: c.palos, cuenta: contar(c.valores, c.palos) };
+  return { primeras, relanzados, finales, valores: c.valores, palos: c.palos, rangos: c.rangos, cuenta: contar(c.valores, c.palos, c.rangos) };
 }
 
 // El choque entero: los dos lanzan a la vez. lados = { yo: [{ tipo, cara, menos }], rival: [...] }.
 // Hace falta resolver los dos lados juntos porque el espejo de uno copia el dado más alto del otro.
 // Para cada lado devuelve lo mismo que «lanzar» y, además:
-//   copia     el número más alto que lanzó el otro (lo que valen sus espejos)
+//   copia     lo más alto que lanzó el otro (lo que valen sus espejos)
 //   poderes   los poderes de sus dados (fuego, dulce, ladrón), que actúan si gana el choque
 export function chocar(lados, forzar = {}) {
   const r = {};
@@ -74,8 +75,8 @@ export function chocar(lados, forzar = {}) {
     const x = r[lado], dados = lados[lado];
     x.copia = masAlto(r[otro].finales);
     const c = cartas(dados.map(d => d.tipo), x.finales, dados.map(d => d.menos || 0), x.copia);
-    x.valores = c.valores; x.palos = c.palos;
-    x.cuenta = contar(x.valores, x.palos);
+    x.valores = c.valores; x.palos = c.palos; x.rangos = c.rangos;
+    x.cuenta = contar(x.valores, x.palos, x.rangos);
     x.poderes = poderes(dados.map(d => d.tipo));
   }
   return r;

@@ -3,10 +3,10 @@
 // minuto, cada efecto de los dados, descartar, la marca «−1» de Imo, la hoja de reglas, los siete dados con poder,
 // el final de la partida, la mesa de prueba, una pantalla menos ancha y el teléfono en vertical.
 // uso: node capturas-informe.js <url base de la versión web> <carpeta de salida> [escenas separadas por coma]      (salen en PNG)
-//      escenas: poker, nuevo, mesas, guia, doble, calavera, descarte, trebol, escudo, poder, fin, prueba
-// OJO: solo el grupo «poker» está hecho con los dados de póker (la baraja de 9 dados). Los demás grupos son de antes de la
-// baraja: piden el «dado normal» (d6), que ya no va en ningún saco, y sus números son los de antes. Hay que rehacerlos
-// cuando se renueven las capturas del informe.
+//      escenas: poker, cambios, nuevo, mesas, guia, doble, calavera, descarte, trebol, escudo, poder, fin, prueba
+// OJO: solo los grupos «poker» y «cambios» están hechos con el juego de hoy (la baraja de 12 dados, girar y descartar).
+// Los demás grupos son de antes de la baraja: piden el «dado normal» (d6), que ya no va en ningún saco, usan botones y
+// letreros que cambiaron, y sus números son los de antes. Hay que rehacerlos cuando se renueven las capturas del informe.
 // Las escenas de siempre se sacan sin la pantalla de elegir dados, con premios normales y sin el escudo de Imo
 // (cada escena puede pedir otra cosa: lo que ella diga va primero y manda).
 const { chromium } = require('playwright');
@@ -34,50 +34,70 @@ const { chromium } = require('playwright');
   // juega el primer choque con esos dados y espera a que se vea quién ganó (y el golpe)
   const primerChoque = async (page, cuales, espera = 1500) => { await tocar(page, ...cuales); await page.click('#lanzar'); await cartel(page); await page.waitForTimeout(espera); };
 
-  // P. los dados de póker: elegir 3 especiales, la mano de cartas, el botón que dice la jugada, el comodín, el color,
-  //    la escalera, las dos páginas de la hoja de reglas, una pantalla menos ancha y el teléfono en vertical
+  // P. los dados de póker: elegir 3 especiales, la mano de cartas, el botón que dice la jugada, la escalera de color,
+  //    el comodín, las dos páginas de la hoja de reglas, una pantalla menos ancha y el teléfono en vertical
+  const nueva = async (consulta, vp = { width: 844, height: 390 }, tactil = false) => {
+    const page = await (await browser.newContext({ viewport: vp, deviceScaleFactor: 2, hasTouch: tactil, isMobile: tactil })).newPage();
+    page.on('pageerror', e => console.log('ERROR en la página:', e.message));
+    await page.goto(`${base}?calidad=0&${consulta}#arcade`);
+    await page.waitForFunction(() => window.__juego && (window.__juego.st.fase === 'elige' || window.__juego.eligiendo()), null, { timeout: 60000 });
+    await page.waitForTimeout(1300);
+    return page;
+  };
   if (quiero('poker')) {
-    // mi mano: 9♠, 10♠, comodín, 11♦ y 8♥ (con la marca «−1» en el 8). Imo empuja tres dados: uno de cartas (6♣), su picante (8) y el de reyes (rey de diamantes): suma 27
-    const mesa = 'limpio=1&dados=espejo,ladron,dulce&mano=impar1,par1,reyes,impar2,par3&caras=9.10.j.11.8-6.8.kd&rival=par2,picante,reyes,impar2,doble&imo=3&lag=4&cinta=doble,ladron,golpe&escudos=0-0';
-    const nueva = async (consulta, vp = { width: 844, height: 390 }, tactil = false) => {
-      const page = await (await browser.newContext({ viewport: vp, deviceScaleFactor: 2, hasTouch: tactil, isMobile: tactil })).newPage();
-      page.on('pageerror', e => console.log('ERROR en la página:', e.message));
-      await page.goto(`${base}?calidad=0&${consulta}#arcade`);
-      await page.waitForFunction(() => window.__juego && (window.__juego.st.fase === 'elige' || window.__juego.eligiendo()), null, { timeout: 60000 });
-      await page.waitForTimeout(1300);
-      return page;
-    };
-    let page = await nueva('limpio=1&oferta=calavera,moneda,doble,espejo,ladron');
-    await page.click('.carta[data-id="doble"]'); await page.click('.carta[data-id="moneda"]'); await page.waitForTimeout(300);
-    await foto(page, 'poker-elegir');                                     // se ofrecen 5 de los 11 dados especiales: dos marcados, falta uno
+    // mi mano: J♠, Q♠, K♠, A♥ (con la marca «−1») y un comodín. Imo empuja tres dados: uno de corazones (9♥), su picante (8) y uno de tréboles (K♣): suma 27
+    const mesa = 'limpio=1&dados=espejo,ladron,dulce&mano=picas1,picas2,picas3,corazones1,diamantes2,treboles1,treboles2,espejo,ladron,dulce&caras=j.q.k.a.w-9.8.k&rival=corazones2,picante,treboles3,diamantes1,doble,picas1,picas2&imo=3&lag=3&cinta=doble,ladron,golpe&escudos=0-0';
+    let page = await nueva('limpio=1&oferta=critico,picante,doble,espejo,ladron');
+    await page.click('.carta[data-id="doble"]'); await page.click('.carta[data-id="espejo"]'); await page.waitForTimeout(300);
+    await foto(page, 'poker-elegir');                                     // se ofrecen 5 de los 7 dados especiales: dos marcados, falta uno
     await page.close();
     page = await nueva(mesa); await page.close();                         // (calienta las texturas)
     page = await nueva(mesa);
-    await page.waitForTimeout(3200); await foto(page, 'poker-mano');      // la mano de cartas, la cinta y los tres dados que empujó Imo: de cartas, picante y de reyes
-    await tocar(page, 0, 1, 2); await foto(page, 'poker-color-elegido');  // 9♠, 10♠ y comodín: el botón dice «Color +6 · suman 35»
-    await tocar(page, 2, 3); await foto(page, 'poker-escalera-elegida');  // 9, 10 y 11: «Escalera +8 · suman 38»
+    await page.waitForTimeout(3200); await foto(page, 'poker-mano');      // la mano de cartas, la cinta y los tres dados que empujó Imo: de corazones, picante y de tréboles
+    await tocar(page, 0, 1, 2); await foto(page, 'poker-escalera-elegida');  // J♠, Q♠ y K♠: el botón dice «Escalera de color +20 · suman 50»
+    await tocar(page, 0, 1, 4); await foto(page, 'poker-par-elegido');    // K♠ y comodín: «Par +2 · suman 22»
     await page.click('#como'); await page.waitForTimeout(500); await foto(page, 'poker-reglas-1');
     await page.click('#otraHoja'); await page.waitForTimeout(400); await foto(page, 'poker-reglas-2');
     await page.close();
     page = await nueva(`${mesa}&vel=0.45`);                               // (despacio, para atrapar cada letrero)
     await tocar(page, 0, 1, 2); await page.click('#lanzar');
-    await page.waitForSelector('.cartelon.rosa', { timeout: 60000 }); await page.waitForTimeout(350);
-    await foto(page, 'poker-comodin');                                    // el comodín copia mi dado más alto: el 10 de picas
+    await page.waitForSelector('.vuela.suma', { timeout: 60000 }); await page.waitForTimeout(500);
+    await foto(page, 'poker-suma');                                       // cada dado salta y manda lo que vale al total
     await page.waitForSelector('.cartelon.oro', { timeout: 60000 }); await page.waitForTimeout(700);
-    await foto(page, 'poker-color');                                      // tres picas: color, +6. 35 contra 27
+    await foto(page, 'poker-escalera-color');                             // J, Q y K de picas: escalera de color, +20. 50 contra 27
     await cartel(page); await page.waitForTimeout(1500);
     await foto(page, 'poker-gano');                                       // gano el golpe doble
     await page.close();
     page = await nueva(`${mesa}&vel=0.45`);
-    await tocar(page, 0, 1, 3); await page.click('#lanzar');
-    await page.waitForSelector('.cartelon.oro', { timeout: 60000 }); await page.waitForTimeout(700);
-    await foto(page, 'poker-escalera');                                   // 9, 10 y 11: escalera, +8. 38 contra 27
+    await tocar(page, 2, 4); await page.click('#lanzar');
+    await page.waitForSelector('.valor.comodin', { timeout: 60000 }); await page.waitForTimeout(250);
+    await foto(page, 'poker-comodin');                                    // el comodín copia mi dado más alto: la K de picas
     await page.close();
     page = await nueva(mesa, { width: 667, height: 375 });
     await page.waitForTimeout(3200); await tocar(page, 0, 1, 2); await foto(page, 'poker-estrecha');
     await page.close();
     page = await nueva(mesa, { width: 390, height: 760 }, true);
     await page.waitForTimeout(3200); await tocar(page, 0, 1, 2); await foto(page, 'poker-vertical');
+    await page.close();
+  }
+
+  // C. los dos cambios: girar (los dados elegidos se lanzan otra vez en la mano) y descartar (salen hacia el saco y
+  //    llegan otros). Mi mano: 2♠, 2♥, 3♠, el espejo y 4♦.
+  if (quiero('cambios')) {
+    const mesa = 'limpio=1&dados=espejo,ladron,dulce&mano=picas1,corazones1,picas2,espejo,diamantes3,treboles3,treboles2,ladron,dulce,corazones2&caras=2.2.3.m.4&giro=j.a&llegan=k.q&imo=2&lag=4&cinta=golpe,doble,ladron&escudos=0-0';
+    let page = await nueva(mesa); await page.close();
+    page = await nueva(`${mesa}&vel=0.25`);                               // (muy despacio, para atrapar los dados en el aire)
+    await page.waitForTimeout(6200); await tocar(page, 0, 1);
+    await foto(page, 'cambios-elegidos');                                 // con dados elegidos se encienden «Descartar» y «Girar»
+    await page.click('#girar'); await page.waitForTimeout(1500);
+    await foto(page, 'cambios-girando');                                  // los dos dados se voltean en el aire
+    await fase(page, 'elige'); await page.waitForTimeout(500);
+    await foto(page, 'cambios-girado');                                   // ahora muestran J♠ y A♥; queda 1 giro
+    await tocar(page, 2, 4);
+    await page.click('#descartar');
+    await foto(page, 'cambios-descartando');                              // el 3♠ y el 4♦ vuelan al saco
+    await fase(page, 'elige'); await page.waitForTimeout(700);
+    await foto(page, 'cambios-descartado');                               // llegaron del saco la K♣ y la Q♣; queda 1 descarte
     await page.close();
   }
 

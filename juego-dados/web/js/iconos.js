@@ -32,6 +32,13 @@ export const ICONOS = {
   corona: { d: 'M2.6 7.4L7.6 11.8L12 4.4L16.4 11.8L21.4 7.4L19.4 19.6H4.6Z' },
   // un naipe: la marca de los dados de cartas cuando van tapados (no dice de qué palo: cada dado mezcla los cuatro)
   naipe: { huecos: true, d: 'M7.4 1.6H16.6A2.6 2.6 0 0 1 19.2 4.2V19.8A2.6 2.6 0 0 1 16.6 22.4H7.4A2.6 2.6 0 0 1 4.8 19.8V4.2A2.6 2.6 0 0 1 7.4 1.6ZM7.9 4H16.1A0.7 0.7 0 0 1 16.8 4.7V19.3A0.7 0.7 0 0 1 16.1 20H7.9A0.7 0.7 0 0 1 7.2 19.3V4.7A0.7 0.7 0 0 1 7.9 4ZM12 7.4L15.3 12L12 16.6L8.7 12Z' },
+  // --- los símbolos de los botones y de los letreros (para decir las cosas sin palabras) ---
+  // el saco de dados: una bolsa atada
+  saco: { d: 'M8.2 2.2C9.6 3.2 10.8 3.2 12 2.4C13.2 3.2 14.4 3.2 15.8 2.2L14.4 6.2H9.6ZM9.2 7.6H14.8C18.6 10.2 20.8 13.9 20.8 17.3C20.8 20.4 18.6 22.2 15.6 22.2H8.4C5.4 22.2 3.2 20.4 3.2 17.3C3.2 13.9 5.4 10.2 9.2 7.6Z' },
+  // girar: una flecha que da la vuelta
+  giro: { d: 'M12 5V1L7 6L12 11V7A6 6 0 1 1 6 13H4A8 8 0 1 0 12 5Z' },
+  // descartar: dos flechas que se cruzan (salen unos dados y entran otros)
+  cambio: { d: 'M7 3.5L2 8.5L7 13.5V10.2H15.5V6.8H7ZM17 10.5L22 15.5L17 20.5V17.2H8.5V13.8H17Z' },
   // ají
   picante: { d: 'M9.2 6.1C13.8 5.4 18.4 8.2 19.2 13.2C19.8 17.2 17.6 20.8 14 22.2C16 19.6 15.6 16.6 13.4 14.4C11.4 12.4 8.6 11.8 7.2 9.8C6.2 8.3 7.2 6.4 9.2 6.1ZM9.6 6.2C9 4.4 9.6 2.8 11.2 1.7L12.5 3C11.6 3.8 11.2 4.8 11.5 6Z' },
 };

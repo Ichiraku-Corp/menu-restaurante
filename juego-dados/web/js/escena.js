@@ -198,8 +198,19 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
     return fondo * Math.tan(T.MathUtils.degToRad(camara.fov / 2)) * camara.aspect;
   }
 
+  // Al revés que aPantalla: el punto del espacio que se ve en (px, py) de la pantalla, tan lejos de la cámara como (x, y, z).
+  // Sirve para que un dado vuele hasta un letrero de la pantalla (su saco) y vuelva de él.
+  const rayo = new T.Vector3();
+  function alFondoDe(px, py, x, y, z) {
+    camara.getWorldDirection(frente);
+    const fondo = v.set(x, y, z).sub(camara.position).dot(frente);
+    rayo.set(px / tam.w * 2 - 1, -(py / tam.h * 2 - 1), 0.5).unproject(camara).sub(camara.position);
+    const k = fondo / rayo.dot(frente);
+    return { x: camara.position.x + rayo.x * k, y: camara.position.y + rayo.y * k, z: camara.position.z + rayo.z * k };
+  }
+
   return {
-    T, render, escena, camara, ajustar, ponerCalidad, ponerAspecto, aPantalla, mitadVisible,
+    T, render, escena, camara, ajustar, ponerCalidad, ponerAspecto, aPantalla, alFondoDe, mitadVisible,
     marcarRanura(i, si) { aros[i].visible = si; },
     get calidad() { return calidad; },
     get aspecto() { return aspecto; },
