@@ -29,7 +29,8 @@ const { chromium } = require('playwright');
   };
   const quieto = await tramo(3000);
   const u = +h / 100;
-  if (tipo === 'web') await page.click('#lanzar'); else await page.mouse.click(+w - 23 * u, +h - 10.6 * u);
+  if (tipo === 'web') { await page.evaluate(() => { window.__juego.tocar(0); window.__juego.tocar(1); window.__juego.tocar(2); }); await page.click('#lanzar'); }
+  else await page.mouse.click(+w - 23 * u, +h - 10.6 * u);
   const jugando = await tramo(4500);
   const heap = await cdp.send('Runtime.getHeapUsage').catch(() => ({}));
   console.log(JSON.stringify({ tipo, cpu: +cpu, escala: +dsf, listo_ms: listo, descarga_MB: +(bytes / 1e6).toFixed(2), pedidos, quieto, jugando,

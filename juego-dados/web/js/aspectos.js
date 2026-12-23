@@ -36,15 +36,15 @@ function neon(g, trazar, color, grosor) {
   trazar(); g.stroke(); g.restore();
 }
 // Marco común del tapete: forma redondeada, borde, raya del medio y los nombres de cada lado.
-function marcoTapete(g, W, H, { borde, raya, letras, nombre, radio = 46, grosor = 7 }) {
+function marcoTapete(g, W, H, { borde, raya, letras, nombre, radio = 34, grosor = 5 }) {
   g.lineWidth = grosor; g.strokeStyle = borde;
-  g.beginPath(); g.roundRect(22, 22, W - 44, H - 44, radio - 14); g.stroke();
-  g.setLineDash([18, 16]); g.lineWidth = 4; g.strokeStyle = raya;
-  g.beginPath(); g.moveTo(60, H * 0.47); g.lineTo(W - 60, H * 0.47); g.stroke(); g.setLineDash([]);
-  g.fillStyle = letras; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 54px Poppins, sans-serif';
-  g.fillText(nombre.toUpperCase(), W / 2, H * 0.17); g.fillText('TÚ', W / 2, H * 0.84);
+  g.beginPath(); g.roundRect(14, 14, W - 28, H - 28, radio - 10); g.stroke();
+  g.setLineDash([12, 11]); g.lineWidth = 3; g.strokeStyle = raya;
+  g.beginPath(); g.moveTo(W / 2, 30); g.lineTo(W / 2, H - 30); g.stroke(); g.setLineDash([]);
+  g.fillStyle = letras; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${Math.round(H * 0.3)}px Poppins, sans-serif`;
+  g.fillText('TÚ', W * 0.2, H * 0.53); g.fillText(nombre.toUpperCase(), W * 0.8, H * 0.53);
 }
-function recortar(g, W, H, radio = 46) { g.beginPath(); g.roundRect(6, 6, W - 12, H - 12, radio); g.clip(); }
+function recortar(g, W, H, radio = 34) { g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, radio); g.clip(); }
 
 // ---------- adornos 3D sencillos ----------
 function lienzo(w, h, pintar) { const c = document.createElement('canvas'); c.width = w; c.height = h; pintar(c.getContext('2d'), w, h); return c; }
@@ -257,15 +257,16 @@ export const ASPECTOS = {
     repetir: [10, 6.3],
     tapete(g, W, H, nombre) {
       g.fillStyle = '#ffffff';                                      // el borde de encaje: una fila de bolitas
-      for (let x = 30; x <= W - 30; x += 28) for (const y of [16, H - 16]) { g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); }
-      for (let y = 30; y <= H - 30; y += 28) for (const x of [16, W - 16]) { g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); }
-      g.save(); g.beginPath(); g.roundRect(14, 14, W - 28, H - 28, 30); g.clip();
+      for (let x = 22; x <= W - 22; x += 20) for (const y of [11, H - 11]) { g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill(); }
+      for (let y = 22; y <= H - 22; y += 20) for (const x of [11, W - 11]) { g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill(); }
+      g.save(); g.beginPath(); g.roundRect(10, 10, W - 20, H - 20, 24); g.clip();
       g.fillStyle = '#7DD3F5'; g.fillRect(0, 0, W, H);
       for (let y = 44, f = 0; y < H; y += 52, f++) for (let x = 40 + (f % 2) * 34; x < W; x += 68) corazon(g, x, y, 9, 'rgba(255,255,255,.32)');
       g.restore();
-      marcoTapete(g, W, H, { borde: '#ffffff', raya: rgba(C.rosa, 0.9), letras: 'rgba(255,255,255,.75)', nombre, radio: 40, grosor: 6 });
+      marcoTapete(g, W, H, { borde: '#ffffff', raya: rgba(C.rosa, 0.9), letras: 'rgba(255,255,255,.75)', nombre, radio: 30, grosor: 4 });
     },
     dado: { cuerpo: '#ffffff', tinta: '#D13A8A' }, dadoRival: { cuerpo: '#FFE07A', tinta: C.noche },
+    bandeja: { fondo: 'rgba(234,91,166,.5)', borde: 'rgba(255,255,255,.9)', hueco: 'rgba(255,255,255,.35)' },
     luz: { cielo: 0xffffff, suelo: 0xd9b7cc, ambiente: 1.25, sol: 0xffffff, fuerza: 2.2 },
     objetos: T => [[platoDeDango(T), -1], [tazaConCorazon(T), 1]],
   },
@@ -315,14 +316,15 @@ export const ASPECTOS = {
       for (let x = 32; x < W; x += 48) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
       for (let y = 16; y < H; y += 48) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
       g.restore();
-      neon(g, () => { g.beginPath(); g.roundRect(26, 26, W - 52, H - 52, 30); }, C.rosa, 9);
-      g.save(); g.shadowColor = C.oro; g.shadowBlur = 14; g.setLineDash([18, 16]); g.lineWidth = 4; g.strokeStyle = C.oro;
-      g.beginPath(); g.moveTo(70, H * 0.47); g.lineTo(W - 70, H * 0.47); g.stroke(); g.restore();
-      g.save(); g.shadowColor = C.celeste; g.shadowBlur = 16; g.fillStyle = 'rgba(160,230,255,.8)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 54px Poppins, sans-serif';
-      g.fillText(nombre.toUpperCase(), W / 2, H * 0.17); g.fillText('TÚ', W / 2, H * 0.84); g.restore();
+      neon(g, () => { g.beginPath(); g.roundRect(18, 18, W - 36, H - 36, 22); }, C.rosa, 6);
+      g.save(); g.shadowColor = C.oro; g.shadowBlur = 10; g.setLineDash([12, 11]); g.lineWidth = 3; g.strokeStyle = C.oro;
+      g.beginPath(); g.moveTo(W / 2, 34); g.lineTo(W / 2, H - 34); g.stroke(); g.restore();
+      g.save(); g.shadowColor = C.celeste; g.shadowBlur = 12; g.fillStyle = 'rgba(160,230,255,.8)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${Math.round(H * 0.3)}px Poppins, sans-serif`;
+      g.fillText('TÚ', W * 0.2, H * 0.53); g.fillText(nombre.toUpperCase(), W * 0.8, H * 0.53); g.restore();
     },
     tapeteBrilla: 0.85,
-    dado: { cuerpo: C.celeste, tinta: '#ffffff' }, dadoRival: { cuerpo: C.imo, tinta: C.noche },
+    dado: { cuerpo: '#8E6BFF', tinta: '#ffffff' }, dadoRival: { cuerpo: C.imo, tinta: C.noche },
+    bandeja: { fondo: 'rgba(8,11,38,.7)', borde: 'rgba(47,178,232,.9)', hueco: 'rgba(47,178,232,.16)' },
     luz: { cielo: 0xdfe6ff, suelo: 0x5a4f9a, ambiente: 1.25, sol: 0xf2f5ff, fuerza: 2.6 },
     objetos: T => [[fichas(T), -1], [vasoDeRefresco(T), 1]],
   },

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prueba de la mesa 3D</title>
-<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Cuenta lo que ya hace la mesa, compara hacerla en Godot con hacerla directo para el navegador, muestra tres aspectos para la mesa (barra de ramen, café dulce y sala de juegos) y el primer minuto de juego con capturas. Es un informe corto con imágenes y una tabla de medidas.">
+<meta name="claude:search" content="Resumen de la prueba técnica del juego de dados de Ichiraku Ramen en 3D. Cuenta lo que ya hace la mesa, las reglas nuevas del 23/12 (5 de vida, mano de 5 dados, sacar del saco, dados calavera, moneda, verde y escudo, y jugadas de póker), compara hacerla en Godot con hacerla directo para el navegador, muestra tres aspectos para la mesa y el primer minuto de juego con capturas.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -73,6 +73,8 @@ td.gana { color: var(--bien); }
 .pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; counter-reset: paso; padding: 0; list-style: none; max-width: none; }
 .pasos li { display: grid; gap: 8px; counter-increment: paso; }
 .pasos p::before { content: counter(paso); display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 50%; font-weight: 900; font-size: 15px; color: #fff; background: var(--rosa); }
+.galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; padding: 0; list-style: none; max-width: none; }
+.galeria li { display: grid; gap: 8px; align-content: start; }
 .fondo-banda { background: var(--banda); }
 .cierre { background: var(--rosa); color: #fff; }
 .cierre p, .cierre li { color: #fff; } .cierre li b { color: #fff; }
@@ -86,8 +88,8 @@ td.gana { color: var(--bien); }
   <div>
     <h1>Prueba de la mesa 3D</h1>
     <span class="kana">サイコロ・バトル</span>
-    <p class="grande">La mesa cara a cara ya se puede jugar en horizontal. Imo hace caras y habla, y cada dado cae en el número que se decidió antes de lanzar. La armé de dos formas para comparar y te traigo tres aspectos para elegir.</p>
-    <ul class="fichas"><li>Para Edgar · 22/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Reglas: las del prototipo</li></ul>
+    <p class="grande">La mesa cara a cara ya se juega en horizontal con tus reglas nuevas: 5 de vida, mano de 5 dados, dados con efecto, jugadas de póker y sacar del saco. Imo hace caras y habla, y cada dado cae en lo que se decidió antes de lanzar.</p>
+    <ul class="fichas"><li>Para Edgar · 23/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Reglas: las tuyas del 23/12</li></ul>
   </div>
   <figure class="captura"><img src="img/aspecto-ramen.webp" width="1688" height="780" alt="La mesa en su aspecto de barra de ramen: Imo detrás de la barra, dados sobre el tapete y los botones en las esquinas"><figcaption>Así se ve en el teléfono acostado. Esta es la mesa «Barra de ramen».</figcaption></figure>
 </div></header>
@@ -95,13 +97,14 @@ td.gana { color: var(--bien); }
 <section class="banda"><div class="dentro">
   <h2>Pruébala en tu iPhone</h2>
   <div class="probar">
-    <a class="enlace" href="https://claude.ai/artifact/TaRAEDdNXet57KZuCNnuJf"><em>Recomendada</em><b>Versión liviana</b><span>Hecha directo para el navegador. Trae las tres mesas y la guía del primer minuto.</span></a>
-    <a class="enlace" href="https://claude.ai/artifact/4MCAjxFoEn7Vr3bch72XF1"><b>Versión Godot</b><span>La misma mesa de prueba hecha con Godot, para comparar. Tarda más en abrir.</span></a>
+    <a class="enlace" href="https://claude.ai/artifact/TaRAEDdNXet57KZuCNnuJf"><em>Recomendada</em><b>Versión liviana</b><span>Hecha directo para el navegador. Trae las reglas nuevas, las tres mesas y la guía del primer minuto.</span></a>
+    <a class="enlace" href="https://claude.ai/artifact/4MCAjxFoEn7Vr3bch72XF1"><b>Versión Godot</b><span>La primera mesa de prueba hecha con Godot, para comparar peso y fluidez. Tarda más en abrir y no tiene las reglas nuevas.</span></a>
   </div>
   <div class="dos">
     <ol>
       <li><b>Voltea el teléfono.</b> El juego se dibuja acostado aunque tengas el giro de pantalla bloqueado.</li>
-      <li><b>Toca «Lanzar».</b> Arriba a la izquierda dice qué números ya estaban decididos y, cuando caen, si cayeron igual.</li>
+      <li><b>Toca tus dados y luego «Lanzar».</b> Arriba a la izquierda dice qué estaba decidido y, cuando caen, si cayeron igual.</li>
+      <li><b>Toca «Reglas».</b> Junta en una hoja tu turno, los dados y las jugadas de póker.</li>
       <li><b>Cambia de mesa.</b> En la versión liviana, el botón amarillo «Aspecto» pasa por las tres mesas.</li>
       <li><b>Mira los cuadros por segundo.</b> Salen arriba a la derecha. Anota el número que ves en cada versión: es la medida que yo no puedo tomar desde aquí.</li>
     </ol>
@@ -113,16 +116,52 @@ td.gana { color: var(--bien); }
   <h2>Lo que ya hace</h2>
   <ul>
     <li><b>Mesa 3D nueva.</b> Barra, tapete y dados hechos desde cero. No usa nada de Maid Dice.</li>
-    <li><b>Imo con su animación original.</b> Parpadea y se mueve con el sticker animado que ya tienen. Cambia de cara con gestos del cuerpo, una etiqueta («GG», «Lag»), los ojos cerrados y una gota de sudor, y dice sus frases en un globo.</li>
-    <li><b>El dado cae donde se decidió.</b> El número se decide antes de lanzar y el tiro se arma para terminar ahí. Probé 3.000 tiros seguidos y los 3.000 cayeron en el número decidido.</li>
+    <li><b>Imo de la cintura para arriba, con su animación original.</b> Parpadea y se mueve con el sticker animado que ya tienen. Cambia de cara con gestos del cuerpo, una etiqueta («GG», «Lag»), los ojos cerrados y una gota de sudor, y dice sus frases en un globo. Cuando gana un choque saca su consola.</li>
+    <li><b>Tus reglas del 23/12.</b> 5 de vida, mano de 5 dados, atacar o sacar del saco, dados con efecto y jugadas de póker. Están más abajo, con capturas.</li>
+    <li><b>El dado cae donde se decidió.</b> Lo que sale se decide antes de lanzar y el tiro se arma para terminar ahí. Probé 7.800 tiros de todos los dados y los 7.800 cayeron en lo decidido.</li>
+    <li><b>Las cuentas cuadran.</b> Un robot jugó 20 partidas completas (138 choques) revisando cada suma, cada golpe y cada escudo con otra calculadora: 0 fallos.</li>
     <li><b>Se cuida sola.</b> Si el teléfono va justo, baja la calidad por su cuenta para no trabarse.</li>
   </ul>
-  <figure class="captura"><img src="img/prueba-web.webp" width="1688" height="780" alt="La mesa de prueba con los datos de la prueba a la vista: números decididos, cuadros por segundo y botón de aspecto" loading="lazy"><figcaption>La mesa de prueba, igual en las dos versiones. A la izquierda, «Ya decidido: 5 y 2 · cayó igual».</figcaption></figure>
+  <figure class="captura"><img src="img/prueba-web.webp" width="1688" height="780" alt="La mesa de prueba con los datos de la prueba a la vista: números decididos, cuadros por segundo y botón de aspecto" loading="lazy"><figcaption>La mesa de prueba, con los datos de la prueba a la vista. A la izquierda, «Ya decidido: 5 y 2 · cayó igual».</figcaption></figure>
+</div></section>
+
+<section class="banda"><div class="dentro">
+  <h2>Tus reglas nuevas</h2>
+  <p>Son las que me escribiste el 23/12, ya puestas en la versión liviana.</p>
+  <ul>
+    <li><b>Para empezar.</b> Cada jugador tiene 5 de vida, una mano de 5 dados y el resto en su saco. Cada dado se usa una sola vez.</li>
+    <li><b>Tu turno.</b> Atacas (tocas de 1 a 5 dados y los lanzas; el otro ve tu total y responde) o sacas del saco (rellenas tu mano, ese turno no atacas y el rival ve esos dados con «?»).</li>
+    <li><b>Primero las sumas.</b> Tus números, más la jugada de póker: par +1, doble par +2, trío +3, escalera +4, full +5, póker +6 y repóker +7. Con estrella, todo vale el doble.</li>
+    <li><b>Luego los ataques.</b> Quien saca menos baja 1 de vida, pierda por cuanto pierda. Con calavera, el golpe quita 2. El escudo para el golpe.</li>
+    <li><b>Dado extra.</b> Si ganas atacando, puedes lanzar 1 dado más por su efecto.</li>
+  </ul>
+  <div class="tabla"><table>
+    <thead><tr><th>Dado</th><th>Sus caras</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Normal</td><td>Del 1 al 6</td><td>Suma lo que saque.</td></tr>
+      <tr><td class="n">Calavera</td><td>1, 2, 3 y calavera (1 de cada 4 veces)</td><td>Si ganas el choque con la calavera a la vista, quitas 2 de vida.</td></tr>
+      <tr><td class="n">Moneda</td><td>3 caras con estrella y 3 vacías</td><td>Con estrella, la suma de tus otros dados vale el doble.</td></tr>
+      <tr><td class="n">Verde</td><td>3, 4, 5, 6 y 2 tréboles</td><td>Con trébol, tus dados que sacaron 1 o 2 se lanzan otra vez.</td></tr>
+      <tr><td class="n">Escudo</td><td>3 caras con escudo y 3 vacías</td><td>Con escudo, te salvas del próximo golpe.</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="galeria">
+    <li><figure class="captura"><img src="img/efecto-calavera.webp" width="1688" height="780" alt="El jugador gana 22 a 5 y su dado calavera muestra la calavera: Imo pierde 2 corazones de vida" loading="lazy"></figure><p><b>Calavera.</b> El dado extra sacó la calavera y el golpe quitó 2 de vida.</p></li>
+    <li><figure class="captura"><img src="img/efecto-trebol.webp" width="1688" height="780" alt="Salió un trébol y los dos dados que sacaron 1 y 2 vuelven a lanzarse" loading="lazy"></figure><p><b>Trébol.</b> Los dados que sacaron 1 y 2 se levantan y se lanzan otra vez.</p></li>
+    <li><figure class="captura"><img src="img/efecto-escudo.webp" width="1688" height="780" alt="Imo gana el choque 9 a 1, pero el escudo del jugador para el golpe y conserva sus 5 corazones" loading="lazy"></figure><p><b>Escudo.</b> Perdiste el choque, pero el escudo paró el golpe.</p></li>
+    <li><figure class="captura"><img src="img/saca-imo.webp" width="1688" height="780" alt="Imo saca dados de su saco: dos de los dados de su mano son cubos rosados con un signo de interrogación" loading="lazy"></figure><p><b>Imo saca del saco.</b> Ese turno no ataca y sus dados nuevos se ven con «?».</p></li>
+    <li><figure class="captura"><img src="img/saca-yo.webp" width="1688" height="780" alt="El jugador sacó cuatro dados de su saco; llevan un signo de interrogación rosado porque Imo no los conoce" loading="lazy"></figure><p><b>Sacas tú.</b> Tú sí ves tus dados; el «?» recuerda que Imo no los conoce.</p></li>
+    <li><figure class="captura"><img src="img/reglas.webp" width="1688" height="780" alt="La hoja Cómo se juega, con tres columnas: tu turno, los dados y las jugadas" loading="lazy"></figure><p><b>Botón «Reglas».</b> Todo junto, para consultarlo en cualquier momento.</p></li>
+  </ul>
+  <div class="consejo">
+    <h3>Lo que decidí yo donde no lo dijiste</h3>
+    <p>La calavera, la estrella, el trébol y el escudo no suman números. El dado verde lleva 3, 4, 5 y 6 en sus otras caras. El escudo se guarda hasta que llega un golpe y lo para entero, aunque sea de calavera. La escalera pide 5 números seguidos. Como dado extra solo sirven la calavera y el escudo. Los sacos de prueba traen 12 dados para ti y 10 para Imo. Dime cuál cambio.</p>
+  </div>
 </div></section>
 
 <section class="banda"><div class="dentro">
   <h2>Godot o versión liviana</h2>
-  <p>Armé la misma mesa de las dos formas y las medí igual.</p>
+  <p>Armé la primera mesa de prueba de las dos formas y las medí igual. Las reglas nuevas están solo en la versión liviana: apenas le suman peso.</p>
   <div class="tabla"><table>
     <thead><tr><th>Lo que medí</th><th>Versión liviana</th><th>Versión Godot</th></tr></thead>
     <tbody>
@@ -164,7 +203,7 @@ td.gana { color: var(--bien); }
     </div>
     <div class="aspecto">
       <figure class="captura"><img src="img/aspecto-arcade.webp" width="1688" height="780" alt="Mesa oscura con luces de neón, rejilla, fichas doradas y un vaso de refresco" loading="lazy"></figure>
-      <div><h3><span class="letra">C</span>Sala de juegos</h3><p>Luces de neón, rejilla y fichas. Dados celestes. Es el mundo de Imo, la gamer.</p></div>
+      <div><h3><span class="letra">C</span>Sala de juegos</h3><p>Luces de neón, rejilla y fichas. Dados violeta. Es el mundo de Imo, la gamer.</p></div>
     </div>
   </div>
   <div class="consejo">
@@ -175,26 +214,26 @@ td.gana { color: var(--bien); }
 
 <section class="banda fondo-banda"><div class="dentro">
   <h2>El primer minuto</h2>
-  <p>La rival enseña el juego con su propia voz, una idea por choque. Siempre hay una sola cosa para tocar y una flecha la señala. Ya está puesto en la versión liviana.</p>
+  <p>La rival enseña el juego con su propia voz, una idea por turno. Una flecha señala lo que hay que tocar. Ya está puesto en la versión liviana.</p>
   <ol class="pasos">
-    <li><figure class="captura"><img src="img/guia-1.webp" width="1688" height="780" alt="Imo dice: gana quien saque el número más alto. Una flecha señala el botón Lanzar 2 dados" loading="lazy"></figure><p>Imo explica la única regla que hace falta y la flecha señala «Lanzar».</p></li>
-    <li><figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="Dos dados del jugador sobre el tapete con el total 10, e Imo con los ojos cerrados diciendo: sacaste 10" loading="lazy"></figure><p>Tus dados caen y aparece tu total en grande. Imo lo dice en voz alta.</p></li>
-    <li><figure class="captura"><img src="img/guia-3.webp" width="1688" height="780" alt="Imo lanzó sus dados y sacó menos. Sale un menos 5 y su placa de vida se ilumina" loading="lazy"></figure><p>Imo lanza. Se ve quién sacó más, cuánta vida baja y a quién: la placa se ilumina.</p></li>
-    <li><figure class="captura"><img src="img/guia-4.webp" width="1688" height="780" alt="El cartel dice Ganaste el choque 10 a 5 y la flecha señala Siguiente choque" loading="lazy"></figure><p>Un cartel resume el choque y la flecha señala el siguiente paso.</p></li>
+    <li><figure class="captura"><img src="img/guia-1.webp" width="1688" height="780" alt="Imo dice: toca los dados que quieras lanzar y luego Lanzar. Una flecha señala el primer dado de la mano" loading="lazy"></figure><p>Imo explica la única regla que hace falta y la flecha señala tus dados.</p></li>
+    <li><figure class="captura"><img src="img/guia-2.webp" width="1688" height="780" alt="Tres dados elegidos, levantados y con un aro dorado. La flecha señala el botón Lanzar 3 dados" loading="lazy"></figure><p>Tocas los dados que quieres y la flecha pasa a «Lanzar». Una nota dice qué hace el dado que tocaste.</p></li>
+    <li><figure class="captura"><img src="img/guia-3.webp" width="1688" height="780" alt="Dos cincos y una estrella sobre el tapete. El total dice 22 y debajo 10 más 1 por 2" loading="lazy"></figure><p>Tus dados caen y la cuenta se arma sola: 10, más 1 por el par, por 2 por la estrella.</p></li>
+    <li><figure class="captura"><img src="img/guia-4.webp" width="1688" height="780" alt="El cartel dice Ganas. Imo ofrece lanzar un dado más y la flecha señala el dado calavera" loading="lazy"></figure><p>Ganaste atacando: Imo te ofrece lanzar un dado más y la flecha señala cuál sirve.</p></li>
   </ol>
-  <h3>Después de ese primer choque</h3>
+  <h3>Después de ese primer turno</h3>
   <ul>
-    <li><b>Choque 2.</b> Lanzas 3 dados: «se suman todos».</li>
-    <li><b>Choque 3.</b> Empieza Imo y tú respondes. Ahí eliges cuántos dados usar, de 1 a 3.</li>
-    <li><b>Segunda partida.</b> Aparece el remate. Los dados con poder llegan de uno en uno, cada uno con su frase.</li>
+    <li><b>Turno 2.</b> Ataca Imo y tú respondes viendo su total.</li>
+    <li><b>Turno 3.</b> Imo te enseña «Sacar del saco» cuando te quedan pocos dados.</li>
+    <li><b>Los efectos.</b> Cada uno se explica solo, con una nota, la primera vez que sale.</li>
   </ul>
 </div></section>
 
 <section class="banda cierre"><div class="dentro">
   <h2>Lo que sigue</h2>
   <ol>
-    <li><b>Tu respuesta.</b> Con cuál versión sigo, qué mesa va y si el primer minuto se entiende.</li>
-    <li><b>El juego completo en la mesa.</b> Elegir de 1 a 3 dados de la bolsa, el remate, los dados con poder y las cuatro rivales.</li>
+    <li><b>Tu respuesta.</b> Con cuál versión sigo, qué mesa va y si las reglas quedaron como las querías.</li>
+    <li><b>Afinar las reglas contigo.</b> Cuánto dura una partida, cuántos dados lleva cada saco y los demás dados con poder. Después, las cuatro rivales.</li>
     <li><b>Mejoras y tienda.</b> Vida, dados, saco de dados, potenciadores, premios y rivales nuevos, con su propia pantalla.</li>
     <li><b>Lo de verdad, con tu permiso.</b> Puntos al cobrar, tiros decididos por el servidor y vales en la caja. Antes de tocar algo real te lo pido aquí.</li>
   </ol>

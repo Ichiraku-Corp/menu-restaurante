@@ -12,8 +12,8 @@ const fs = require('fs');
   const datos = await page.evaluate(async () => {
     const d = await import('./js/dados.js'), e = await import('./js/escena.js');
     return {
-      'dado-blanco.png': d.texturaDado(d.D6, '#ffffff', '#1B2D6B').image.toDataURL('image/png'),
-      'dado-imo.png': d.texturaDado(d.D6, '#F5BE14', '#1B2D6B').image.toDataURL('image/png'),
+      'dado-blanco.png': d.texturaDado(d.TIPOS.d6, '#ffffff', '#1B2D6B').image.toDataURL('image/png'),
+      'dado-imo.png': d.texturaDado(d.TIPOS.d6, '#F5BE14', '#1B2D6B').image.toDataURL('image/png'),
       'tapete.png': e.texturaTapete('Imo').image.toDataURL('image/png'),
     };
   });

@@ -5,8 +5,10 @@ import * as T from '../lib/three.ichiraku.min.js';
 
 export const MESA = {
   borde: -0.9,                                  // borde lejano de la mesa (donde se sienta la rival)
-  tapete: { x: 1.05, z0: -0.80, z1: -0.03 },    // zona donde caen los dados
-  filaMia: -0.21, filaRival: -0.58,             // dónde quedan los dados de cada quien
+  tapete: { x: 1.6, z0: -0.67, z1: -0.33 },     // la franja donde caen los dados
+  fila: -0.5,                                   // la línea del choque: mis dados a la izquierda, los de la rival a la derecha
+  filaMano: -0.16, pasoMano: 0.29, mano: 5,     // mi mano: 5 dados en fila, cerca de mí
+  manoRival: { x: 0, z: -0.755, paso: 0.17, escala: 0.58 },      // la mano de la rival: dados pequeños, delante de ella
 };
 
 // Tres niveles de calidad. El juego baja solo de nivel si el teléfono no llega a moverlo con soltura.
@@ -27,7 +29,30 @@ function textura(ancho, alto, pintar) {
 
 // La textura del tapete de un aspecto (la usa también la exportación para Godot).
 export function texturaTapete(aspecto, nombreRival) {
-  return textura(1024, 512, (g, W, H) => aspecto.tapete(g, W, H, nombreRival));
+  const alto = Math.round(1024 * (MESA.tapete.z1 - MESA.tapete.z0) / (MESA.tapete.x * 2));
+  return textura(2048, alto * 2, g => { g.scale(2, 2); aspecto.tapete(g, 1024, alto, nombreRival); });
+}
+
+// La bandeja donde descansa una mano de dados, con un hueco marcado para cada uno.
+// ancho y alto: su tamaño en la mesa; paso: la distancia entre un dado y el siguiente.
+function texturaBandeja(aspecto, ancho, alto, paso) {
+  const b = aspecto.bandeja || { fondo: 'rgba(16,27,71,.62)', borde: 'rgba(255,255,255,.4)', hueco: 'rgba(255,255,255,.1)' };
+  return textura(1024, Math.round(1024 * alto / ancho), (g, W, H) => {
+    const m = H * 0.042;
+    g.fillStyle = b.fondo; g.strokeStyle = b.borde; g.lineWidth = m;
+    g.beginPath(); g.roundRect(m, m, W - 2 * m, H - 2 * m, H * 0.29); g.fill(); g.stroke();
+    g.fillStyle = b.hueco;
+    for (let i = 0; i < MESA.mano; i++) { g.beginPath(); g.arc(W / 2 + (i - (MESA.mano - 1) / 2) * W * paso / ancho, H / 2, H * 0.3, 0, 7); g.fill(); }
+  });
+}
+const BANDEJA = { ancho: 1.59, alto: 0.3 };
+const BANDEJA_RIVAL = { ancho: MESA.manoRival.paso * 4 + 0.2, alto: 0.15 };
+function texturaAro() {
+  return textura(128, 128, (g, W) => {
+    const k = g.createRadialGradient(W / 2, W / 2, W * 0.2, W / 2, W / 2, W * 0.5);
+    k.addColorStop(0, 'rgba(255,201,40,0)'); k.addColorStop(0.55, 'rgba(255,201,40,.95)'); k.addColorStop(0.8, 'rgba(255,201,40,.55)'); k.addColorStop(1, 'rgba(255,201,40,0)');
+    g.fillStyle = k; g.fillRect(0, 0, W, W);
+  });
 }
 
 export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
@@ -39,9 +64,10 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
 
   const escena = new T.Scene();
   const camara = new T.PerspectiveCamera(38, 16 / 9, 0.1, 20);
-  // La cámara mira la mesa desde arriba (45°) para que el número de arriba de cada dado se lea bien.
-  camara.position.set(0, 2.0, 1.171);
-  camara.lookAt(0, 0, -0.829);
+  // La cámara mira la mesa desde arriba (40°): el número de arriba de cada dado se lee bien y,
+  // como el borde lejano queda algo por debajo de la mitad de la pantalla, la rival se ve de la cintura para arriba.
+  camara.position.set(0, 2.0, 1.2042);
+  camara.lookAt(0, 0, -1.1793);
   camara.updateMatrixWorld(true);
 
   // Luz casi desde arriba y un poco desde atrás: la cara de arriba del dado queda clara y los lados, apagados.
@@ -68,8 +94,19 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
   tapete.rotation.x = -Math.PI / 2;
   tapete.position.set(0, 0.002, (tp.z0 + tp.z1) / 2);
   tapete.receiveShadow = true; tapete.renderOrder = 1;
+  // La bandeja de la mano y un aro dorado debajo de cada dado elegido.
+  const bandeja = new T.Mesh(new T.PlaneGeometry(BANDEJA.ancho, BANDEJA.alto), new T.MeshLambertMaterial({ transparent: true, depthWrite: false }));
+  bandeja.rotation.x = -Math.PI / 2; bandeja.position.set(0, 0.002, MESA.filaMano); bandeja.receiveShadow = true; bandeja.renderOrder = 1;
+  const bandejaRival = new T.Mesh(new T.PlaneGeometry(BANDEJA_RIVAL.ancho, BANDEJA_RIVAL.alto), new T.MeshLambertMaterial({ transparent: true, depthWrite: false }));
+  bandejaRival.rotation.x = -Math.PI / 2; bandejaRival.position.set(MESA.manoRival.x, 0.002, MESA.manoRival.z); bandejaRival.receiveShadow = true; bandejaRival.renderOrder = 1;
+  const matAro = new T.MeshBasicMaterial({ map: texturaAro(), transparent: true, depthWrite: false });
+  const aros = Array.from({ length: MESA.mano }, (_, i) => {
+    const a = new T.Mesh(new T.PlaneGeometry(0.34, 0.34), matAro);
+    a.rotation.x = -Math.PI / 2; a.position.set((i - (MESA.mano - 1) / 2) * MESA.pasoMano, 0.004, MESA.filaMano); a.renderOrder = 2; a.visible = false;
+    return a;
+  });
   const adornos = new T.Group();
-  escena.add(cuerpo, sobre, filo, tapete, adornos);
+  escena.add(cuerpo, sobre, filo, tapete, bandeja, bandejaRival, ...aros, adornos);
 
   let calidad = CALIDADES[0], aspecto = null;
   const tam = { w: 1, h: 1 };
@@ -89,16 +126,18 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
     aspecto.fondo(g, tam.w, tam.h, tam.h / 100, aPantalla(0, 0.035, MESA.borde).y);
   }
   function colocarAdornos() {
-    // Los adornos van a los lados del tapete, hasta donde alcanza la pantalla.
+    // Los adornos van en las esquinas lejanas, fuera de la franja de los dados: se ven enteros en las pantallas anchas.
     const mitadVisible = 2.6 * Math.tan(T.MathUtils.degToRad(camara.fov / 2)) * camara.aspect;
-    const x = Math.min(1.5, Math.max(1.3, mitadVisible - 0.42));
-    for (const o of adornos.children) o.position.set(o.userData.lado * x, 0, -0.5);
+    const x = Math.max(1.8, mitadVisible - 0.16);
+    for (const o of adornos.children) { o.position.set(o.userData.lado * x, 0, -0.72); o.scale.setScalar(0.7); }
   }
 
   function ponerAspecto(a) {
     aspecto = a;
     cuerpo.material.color.set(a.canto);
-    for (const [malla, dibujo] of [[sobre, a.sobre], [tapete, null]]) if (malla.material.map) { malla.material.map.dispose(); malla.material.map = null; }
+    for (const malla of [sobre, tapete, bandeja, bandejaRival]) if (malla.material.map) { malla.material.map.dispose(); malla.material.map = null; }
+    bandeja.material.map = texturaBandeja(a, BANDEJA.ancho, BANDEJA.alto, MESA.pasoMano);
+    bandejaRival.material.map = texturaBandeja(a, BANDEJA_RIVAL.ancho, BANDEJA_RIVAL.alto, MESA.manoRival.paso);
     sobre.material.color.set(a.sobre ? '#ffffff' : a.barra);
     if (a.sobre) {
       const t = textura(1024, 512, a.sobre);
@@ -151,8 +190,17 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
     colocarAdornos(); pintarFondo();
   }
 
+  // Cuánta mesa se ve hacia cada lado a la altura de un punto (para que los dados lanzados no se salgan de la pantalla).
+  const frente = new T.Vector3();
+  function mitadVisible(y, z) {
+    camara.getWorldDirection(frente);
+    const fondo = v.set(0, y, z).sub(camara.position).dot(frente);
+    return fondo * Math.tan(T.MathUtils.degToRad(camara.fov / 2)) * camara.aspect;
+  }
+
   return {
-    T, render, escena, camara, ajustar, ponerCalidad, ponerAspecto, aPantalla,
+    T, render, escena, camara, ajustar, ponerCalidad, ponerAspecto, aPantalla, mitadVisible,
+    marcarRanura(i, si) { aros[i].visible = si; },
     get calidad() { return calidad; },
     get aspecto() { return aspecto; },
     dibujar() { render.render(escena, camara); },

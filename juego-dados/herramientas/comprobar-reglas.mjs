@@ -1,0 +1,43 @@
+// Repasa TODAS las combinaciones posibles de 0 a 5 dados normales (con y sin estrella) y compara la cuenta del juego
+// (web/js/reglas.js) con otra calculadora escrita aparte. También dice cada cuánto sale cada jugada con 5 dados.
+// uso: node comprobar-reglas.mjs
+import { contar, aRelanzar, JUGADAS } from '../web/js/reglas.js';
+
+function aparte(nums) {                         // la jugada, mirando los números ordenados
+  const o = [...nums].sort((a, b) => a - b), grupos = [];
+  for (let i = 0; i < o.length;) { let j = i; while (j < o.length && o[j] === o[i]) j++; grupos.push(j - i); i = j; }
+  grupos.sort((a, b) => b - a);
+  const forma = grupos.join('');
+  if (forma === '5') return ['Repóker', 7];
+  if (forma.startsWith('4')) return ['Póker', 6];
+  if (forma === '32') return ['Full', 5];
+  if (forma === '11111' && o[4] - o[0] === 4) return ['Escalera', 4];
+  if (forma.startsWith('3')) return ['Trío', 3];
+  if (forma.startsWith('22')) return ['Doble par', 2];
+  if (forma.startsWith('2')) return ['Par', 1];
+  return ['Nada', 0];
+}
+let revisadas = 0, fallos = 0;
+const cada = {};
+for (let n = 0; n <= 5; n++) {
+  const total = 6 ** n;
+  for (let k = 0; k < total; k++) {
+    const nums = []; for (let i = 0, r = k; i < n; i++, r = Math.floor(r / 6)) nums.push(1 + (r % 6));
+    const [nombre, bono] = aparte(nums), suma = nums.reduce((a, b) => a + b, 0);
+    for (const extra of [[], ['estrella'], ['calavera', 'nada'], ['estrella', 'escudo', 'trebol']]) {
+      const c = contar([...nums, ...extra]), doble = extra.includes('estrella');
+      const bien = c.suma === suma && c.bono === bono && (c.jugada ? c.jugada.nombre : 'Nada') === nombre && c.total === (suma + bono) * (doble ? 2 : 1)
+        && c.calavera === extra.includes('calavera') && c.escudos === extra.filter(x => x === 'escudo').length;
+      revisadas++;
+      if (!bien) { fallos++; if (fallos < 6) console.log('NO CUADRA', nums, extra, c); }
+    }
+    if (n === 5) cada[nombre] = (cada[nombre] || 0) + 1;
+  }
+}
+// el trébol: solo relanza los dados con 1 o 2, y solo si hay trébol
+const casos = [[[1, 2, 3, 'trebol'], [0, 1]], [[1, 2, 3], []], [['trebol', 'nada', 'calavera', 2], [3]], [['trebol'], []], [[2, 2, 'trebol', 'trebol', 6], [0, 1]]];
+for (const [caras, debe] of casos) { revisadas++; if (JSON.stringify(aRelanzar(caras)) !== JSON.stringify(debe)) { fallos++; console.log('TRÉBOL NO CUADRA', caras, aRelanzar(caras)); } }
+console.log(`Cuentas revisadas: ${revisadas} · no cuadran: ${fallos}`);
+console.log('Con 5 dados normales, de cada 100 tiros sale:');
+for (const nombre of [...JUGADAS.map(j => j.nombre).reverse(), 'Nada']) console.log(`  ${nombre.padEnd(10)} ${(100 * (cada[nombre] || 0) / 7776).toFixed(1).padStart(5)}`);
+process.exit(fallos ? 1 : 0);
