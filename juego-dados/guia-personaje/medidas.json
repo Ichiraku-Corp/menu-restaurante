@@ -109,12 +109,17 @@
  "posturas": {
   "reposo": {
    "titulo": "En reposo",
+   "cuando": "De pie detrás de la mesa, con las manos juntas por delante. No toca la mesa: todo va en la capa «detrás».",
+   "capas": [
+    "detras"
+   ],
    "cabeza": {
     "x": 960,
     "y": 136,
     "ancho": 223,
     "coronillaY": 27,
-    "pxPorCm": 11.9
+    "pxPorCm": 11.9,
+    "capa": "detras"
    },
    "hombros": 410,
    "manos": [
@@ -136,16 +141,27 @@
      "sobreLaMesa_cm": 8.8,
      "capa": "detras"
     }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.555,
+    0.014
    ]
   },
   "apoyada": {
    "titulo": "Molesta: apoyada en la mesa, señalando al jugador",
+   "cuando": "Se inclina sobre la mesa, carga el peso en una mano y con la otra señala a la cámara.",
+   "capas": [
+    "detras",
+    "encima"
+   ],
    "cabeza": {
     "x": 1012,
     "y": 295,
     "ancho": 243,
     "coronillaY": 184,
-    "pxPorCm": 12.9
+    "pxPorCm": 12.9,
+    "capa": "encima"
    },
    "hombros": 427,
    "manos": [
@@ -167,16 +183,27 @@
      "sobreLaMesa_cm": 2.4,
      "capa": "encima"
     }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.587,
+    0.151
    ]
   },
   "lanza": {
    "titulo": "Lanza sus dados",
+   "cuando": "Estira un brazo sobre la mesa y suelta los dados hacia su lado de la línea. Dura menos de un segundo.",
+   "capas": [
+    "detras",
+    "encima"
+   ],
    "cabeza": {
     "x": 984,
     "y": 172,
     "ancho": 228,
     "coronillaY": 63,
-    "pxPorCm": 12.1
+    "pxPorCm": 12.1,
+    "capa": "detras"
    },
    "hombros": 414,
    "manos": [
@@ -198,6 +225,351 @@
      "sobreLaMesa_cm": 11.7,
      "capa": "encima"
     }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.569,
+    0.046
+   ]
+  },
+  "golpea": {
+   "titulo": "Golpea la mesa",
+   "cuando": "Molesta por perder un choque: se inclina y da con las dos manos sobre la mesa, a los lados de sus dados.",
+   "capas": [
+    "detras",
+    "encima"
+   ],
+   "cabeza": {
+    "x": 960,
+    "y": 287,
+    "ancho": 239,
+    "coronillaY": 177,
+    "pxPorCm": 12.7,
+    "capa": "encima"
+   },
+   "hombros": 448,
+   "manos": [
+    {
+     "x": 590,
+     "y": 676,
+     "anchoPalma": 81,
+     "pxPorCm": 10.3,
+     "haciaElJugador_cm": 8,
+     "sobreLaMesa_cm": 2.4,
+     "capa": "encima"
+    },
+    {
+     "x": 1330,
+     "y": 676,
+     "anchoPalma": 81,
+     "pxPorCm": 10.3,
+     "haciaElJugador_cm": 8,
+     "sobreLaMesa_cm": 2.4,
+     "capa": "encima"
+    }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.559,
+    0.146
+   ]
+  },
+  "rendida": {
+   "titulo": "Se deja caer en la mesa",
+   "cuando": "Derrotada: se hunde tras la mesa, abre los brazos sobre ella y apoya la barbilla en el borde. Así no tapa sus dados.",
+   "capas": [
+    "detras",
+    "encima"
+   ],
+   "cabeza": {
+    "x": 960,
+    "y": 501,
+    "ancho": 189,
+    "coronillaY": 424,
+    "pxPorCm": 10,
+    "capa": "detras"
+   },
+   "hombros": 350,
+   "manos": [
+    {
+     "x": 389,
+     "y": 697,
+     "anchoPalma": 82,
+     "pxPorCm": 10.5,
+     "haciaElJugador_cm": 10.6,
+     "sobreLaMesa_cm": 2.3,
+     "capa": "encima"
+    },
+    {
+     "x": 1531,
+     "y": 697,
+     "anchoPalma": 82,
+     "pxPorCm": 10.5,
+     "haciaElJugador_cm": 10.6,
+     "sobreLaMesa_cm": 2.3,
+     "capa": "encima"
+    }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.547,
+    0.37
+   ]
+  },
+  "codos": {
+   "titulo": "Codos en la mesa",
+   "cuando": "Esperando o aburrida: apoya los codos a los lados de sus dados y sostiene la cara con las manos.",
+   "capas": [
+    "detras",
+    "encima"
+   ],
+   "cabeza": {
+    "x": 960,
+    "y": 481,
+    "ancho": 210,
+    "coronillaY": 394,
+    "pxPorCm": 11.2,
+    "capa": "encima"
+   },
+   "hombros": 355,
+   "manos": [
+    {
+     "x": 829,
+     "y": 478,
+     "anchoPalma": 88,
+     "pxPorCm": 11.3,
+     "haciaElJugador_cm": 5.7,
+     "sobreLaMesa_cm": 24.8,
+     "capa": "encima"
+    },
+    {
+     "x": 1091,
+     "y": 478,
+     "anchoPalma": 88,
+     "pxPorCm": 11.3,
+     "haciaElJugador_cm": 5.7,
+     "sobreLaMesa_cm": 24.8,
+     "capa": "encima"
+    }
+   ],
+   "marcas": [
+    {
+     "que": "codo apoyado",
+     "x": 1274,
+     "y": 679,
+     "haciaElJugador_cm": 6
+    }
+   ],
+   "etiqueta": [
+    0.552,
+    0.34
+   ]
+  },
+  "recoge": {
+   "titulo": "Recoge uno de sus dados",
+   "cuando": "Baja una mano hasta su bandeja y toma un dado, mirándolo. Tapa ese dado menos de un segundo.",
+   "capas": [
+    "detras",
+    "encima"
+   ],
+   "cabeza": {
+    "x": 985,
+    "y": 209,
+    "ancho": 231,
+    "coronillaY": 100,
+    "pxPorCm": 12.3,
+    "capa": "encima"
+   },
+   "hombros": 416,
+   "manos": [
+    {
+     "x": 961,
+     "y": 544,
+     "anchoPalma": 78,
+     "pxPorCm": 10,
+     "haciaElJugador_cm": -4.2,
+     "sobreLaMesa_cm": 8.8,
+     "capa": "detras"
+    },
+    {
+     "x": 1073,
+     "y": 615,
+     "anchoPalma": 82,
+     "pxPorCm": 10.5,
+     "haciaElJugador_cm": 6.1,
+     "sobreLaMesa_cm": 8.7,
+     "capa": "encima"
+    }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.57,
+    0.078
+   ]
+  },
+  "celebra": {
+   "titulo": "Celebra",
+   "cuando": "Gana un choque o la partida: levanta los dos puños a los lados de la cabeza. No toca la mesa.",
+   "capas": [
+    "detras"
+   ],
+   "cabeza": {
+    "x": 960,
+    "y": 124,
+    "ancho": 221,
+    "coronillaY": 15,
+    "pxPorCm": 11.8,
+    "capa": "detras"
+   },
+   "hombros": 411,
+   "manos": [
+    {
+     "x": 646,
+     "y": 99,
+     "anchoPalma": 95,
+     "pxPorCm": 12.2,
+     "haciaElJugador_cm": -6.2,
+     "sobreLaMesa_cm": 54.9,
+     "capa": "detras"
+    },
+    {
+     "x": 1274,
+     "y": 99,
+     "anchoPalma": 95,
+     "pxPorCm": 12.2,
+     "haciaElJugador_cm": -6.2,
+     "sobreLaMesa_cm": 54.9,
+     "capa": "detras"
+    }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.555,
+    0.01
+   ]
+  },
+  "cruzada": {
+   "titulo": "Brazos cruzados",
+   "cuando": "Impaciente o retadora: cruza los brazos por delante, sin tocar la mesa.",
+   "capas": [
+    "detras"
+   ],
+   "cabeza": {
+    "x": 972,
+    "y": 137,
+    "ancho": 223,
+    "coronillaY": 28,
+    "pxPorCm": 11.9,
+    "capa": "detras"
+   },
+   "hombros": 410,
+   "manos": [
+    {
+     "x": 1054,
+     "y": 471,
+     "anchoPalma": 82,
+     "pxPorCm": 10.5,
+     "haciaElJugador_cm": -3,
+     "sobreLaMesa_cm": 19,
+     "capa": "detras"
+    },
+    {
+     "x": 864,
+     "y": 452,
+     "anchoPalma": 84,
+     "pxPorCm": 10.7,
+     "haciaElJugador_cm": -1.5,
+     "sobreLaMesa_cm": 22.3,
+     "capa": "detras"
+    }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.561,
+    0.015
+   ]
+  },
+  "guardia": {
+   "titulo": "En guardia",
+   "cuando": "Su escudo para un golpe: levanta un antebrazo frente al pecho, con el puño cerrado. No toca la mesa.",
+   "capas": [
+    "detras",
+    "encima"
+   ],
+   "cabeza": {
+    "x": 942,
+    "y": 126,
+    "ancho": 220,
+    "coronillaY": 19,
+    "pxPorCm": 11.7,
+    "capa": "detras"
+   },
+   "hombros": 404,
+   "manos": [
+    {
+     "x": 961,
+     "y": 544,
+     "anchoPalma": 78,
+     "pxPorCm": 10,
+     "haciaElJugador_cm": -4.2,
+     "sobreLaMesa_cm": 8.8,
+     "capa": "detras"
+    },
+    {
+     "x": 848,
+     "y": 370,
+     "anchoPalma": 92,
+     "pxPorCm": 11.9,
+     "haciaElJugador_cm": 5.1,
+     "sobreLaMesa_cm": 35.9,
+     "capa": "encima"
+    }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.545,
+    0.01
+   ]
+  },
+  "pensando": {
+   "titulo": "Pensando",
+   "cuando": "Ladea la cabeza y se lleva una mano a la barbilla; con la otra se sostiene el codo. No toca la mesa.",
+   "capas": [
+    "detras"
+   ],
+   "cabeza": {
+    "x": 990,
+    "y": 139,
+    "ancho": 223,
+    "coronillaY": 31,
+    "pxPorCm": 11.8,
+    "capa": "detras"
+   },
+   "hombros": 410,
+   "manos": [
+    {
+     "x": 1175,
+     "y": 517,
+     "anchoPalma": 80,
+     "pxPorCm": 10.3,
+     "haciaElJugador_cm": -2.5,
+     "sobreLaMesa_cm": 13.7,
+     "capa": "detras"
+    },
+    {
+     "x": 1010,
+     "y": 309,
+     "anchoPalma": 90,
+     "pxPorCm": 11.6,
+     "haciaElJugador_cm": -1.1,
+     "sobreLaMesa_cm": 38.1,
+     "capa": "detras"
+    }
+   ],
+   "marcas": [],
+   "etiqueta": [
+    0.57,
+    0.017
    ]
   }
  },

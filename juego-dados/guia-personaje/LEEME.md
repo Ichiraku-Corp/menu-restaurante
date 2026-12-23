@@ -33,13 +33,22 @@ letreros, dónde puede apoyar las manos y lo que mide cada parte del maniquí en
 | --- | --- |
 | `plantilla-pantalla-completa.jpg` (+ `@2x`) | La pantalla entera: mesa en perspectiva con cuadrícula cada 10 cm, alturas, zonas de letreros y dados, y dónde puede apoyar las manos. Va de fondo en el programa de dibujo. |
 | `mesa-limpia.jpg` | La mesa real de Imo, sin rival ni letreros. Para dibujar encima o dársela a una IA como referencia. |
-| `maniqui-reposo.jpg`, `maniqui-apoyada.jpg`, `maniqui-lanza.jpg` | Un maniquí de medidas en tres posturas, con lo que mide cada parte en píxeles. |
-| `capas/maniqui-<postura>-detras.png` y `-encima.png` | Las dos capas de cada postura, tal como las espera el juego. |
-| `en-el-juego-<postura>.jpg`, `en-el-juego-plantilla.jpg` | El maniquí y la cuadrícula puestos en el juego: la comprobación de que todo coincide. |
+| `maniqui-<postura>.jpg` | Un maniquí de medidas en once posturas, con lo que mide cada parte en píxeles. |
+| `capas/maniqui-<postura>-detras.png` y `-encima.png` | Las capas de cada postura, tal como las espera el juego. Las que no tocan la mesa no traen «encima». |
+| `en-el-juego-<postura>.jpg`, `en-el-juego-plantilla.jpg` | El maniquí (en reposo y en las posturas que tocan la mesa) y la cuadrícula puestos en el juego: la comprobación de que todo coincide. |
+
+Las posturas: `reposo`, `apoyada` (molesta, apoyada en la mesa y señalando al jugador), `lanza`, `golpea` (golpea la mesa),
+`rendida` (se deja caer en la mesa), `codos` (codos en la mesa), `recoge` (recoge uno de sus dados), `celebra`,
+`cruzada` (brazos cruzados), `guardia` y `pensando`. Se definen en `herramientas/hacer-plantillas.js` (`POSTURAS`), en
+centímetros de la escena; añadir una es añadir sus puntos ahí y volver a correr la herramienta.
+
+Sobre la mesa, las manos y los codos solo se apoyan a los lados de sus dados (las zonas verdes de la plantilla). Por eso
+«codos en la mesa» los lleva bien abiertos y «se deja caer» apoya la barbilla en el borde en vez de echar la cabeza encima.
 
 ## Verlo en el juego
 
 El botón de prueba «Rival» (arriba a la derecha) cambia a Imo por el maniquí, postura por postura. También sirven
-`?pose=reposo`, `?pose=apoyada` o `?pose=lanza`, y `?plantilla=1` pone además la cuadrícula sobre la mesa (en la página
-publicada: `#maniqui-reposo`, `#maniqui-apoyada`, `#maniqui-lanza` o `#plantilla`). Para probar un dibujo propio: guardar sus dos capas en `web/arte/` y, en
+`?pose=<postura>`, y `?plantilla=1` pone además la cuadrícula sobre la mesa (en la página publicada:
+`#maniqui-<postura>` o `#plantilla`). La lista que usa el juego es `web/js/maniqui.js`, que escribe la misma herramienta.
+Después de generar, `python3 herramientas/aligerar-capas.py guia-personaje/capas web/arte` deja las capas cuatro veces más livianas. Para probar un dibujo propio: guardar sus dos capas en `web/arte/` y, en
 `web/js/rival.js`, poner en `arte` algo así: `{ src: 'arte/x-detras.png', lienzo: true, encima: 'arte/x-encima.png' }`.

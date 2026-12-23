@@ -18,6 +18,7 @@ import { ASPECTOS, ORDEN_ASPECTOS } from './aspectos.js';
 import { DADOS, JUGADAS, HABILIDADES, VIDA, MANO, MAX_TIRO, DESCARTES, contar, decir } from './reglas.js';
 import { svgIcono } from './iconos.js';
 import { sortear, lanzar as resolverTiro, elegir as alAzar } from './servidor-de-prueba.js';
+import { MANIQUI } from './maniqui.js';
 
 const $ = id => document.getElementById(id);
 // ?vel=4 hace que todo vaya 4 veces más rápido. Solo lo usan las pruebas automáticas, para jugar muchas partidas.
@@ -58,15 +59,17 @@ async function arrancar() {
   const unaVez = clave => (guion.usado[clave] ? false : (guion.usado[clave] = true));
 
   // Para comprobar el lienzo de pantalla completa (ver guia-personaje/): en lugar de Imo se pone un maniquí de medidas.
-  //   ?pose=reposo | apoyada | lanza    el maniquí en esa postura, con su capa «encima» de la mesa
-  //   ?plantilla=1                      el maniquí en reposo y, sobre la mesa, la cuadrícula de la plantilla
-  // En la página publicada no pasan los «?»: ahí se usa #maniqui-reposo, #maniqui-apoyada, #maniqui-lanza o #plantilla,
+  //   ?pose=reposo | apoyada | golpea | codos…   el maniquí en esa postura (las de js/maniqui.js), con su capa «encima» de la mesa
+  //   ?plantilla=1                               el maniquí en reposo y, sobre la mesa, la cuadrícula de la plantilla
+  // En la página publicada no pasan los «?»: ahí se usa #maniqui-apoyada (o cualquier otra postura), #plantilla
   // o el botón de prueba «Rival».
-  const POSES = { reposo: [0.555, 0.03], apoyada: [0.565, 0.1], lanza: [0.555, 0.03] };       // dónde va la etiqueta de su gesto en cada postura
   const arteImo = IMO.arte, almohadilla = location.hash.slice(1), conLineas = consulta.has('plantilla') || almohadilla === 'plantilla';
-  const arteManiqui = (cual, lineas) => { const p = { src: `arte/maniqui-${cual}-detras.png`, lienzo: true, encima: lineas ? 'arte/plantilla-lineas.png' : `arte/maniqui-${cual}-encima.png`, cabeza: POSES[cual] }; return { animada: p, quieta: p, ojos: p, gana: p }; };
+  const arteManiqui = (cual, lineas) => {
+    const p = { src: `arte/maniqui-${cual}-detras.png`, lienzo: true, encima: lineas ? 'arte/plantilla-lineas.png' : MANIQUI[cual].encima ? `arte/maniqui-${cual}-encima.png` : null, cabeza: MANIQUI[cual].etiqueta };
+    return { animada: p, quieta: p, ojos: p, gana: p };
+  };
   let pose = conLineas ? 'reposo' : consulta.get('pose') || (almohadilla.startsWith('maniqui-') ? almohadilla.slice(8) : '');
-  if (!POSES[pose]) pose = '';
+  if (!MANIQUI[pose]) pose = '';
   if (pose) IMO.arte = arteManiqui(pose, conLineas);
   const mundo = crearEscena($('lienzo'), $('fondo'), { nombreRival: IMO.nombre });
   const T = mundo.T;
@@ -100,12 +103,14 @@ async function arrancar() {
     $('juego').dataset.aspecto = ORDEN_ASPECTOS[iAspecto];
   }
   $('aspecto').addEventListener('click', () => { iAspecto = (iAspecto + 1) % ORDEN_ASPECTOS.length; ponerAspecto(); });
-  // Botón de prueba «Rival»: cambia a Imo por el maniquí de medidas, dibujado en el lienzo de pantalla completa con sus dos capas.
-  const RIVALES = ['', 'reposo', 'apoyada', 'lanza'], NOMBRE_POSE = { '': IMO.nombre, reposo: 'maniquí 1', apoyada: 'maniquí 2', lanza: 'maniquí 3' };
-  const pintarQuien = () => { $('quien').textContent = `Rival: ${NOMBRE_POSE[pose]}`; };
+  // Botón de prueba «Rival»: cambia a Imo por el maniquí de medidas, postura por postura. Va dibujado en el lienzo de
+  // pantalla completa, con sus dos capas (detrás y encima de la mesa).
+  const RIVALES = ['', ...Object.keys(MANIQUI)];
+  const pintarQuien = () => { const i = RIVALES.indexOf(pose); $('quien').textContent = i > 0 ? `Rival: maniquí ${i}/${RIVALES.length - 1}` : `Rival: ${IMO.nombre}`; };
   $('quien').addEventListener('click', () => {
     pose = RIVALES[(RIVALES.indexOf(pose) + 1) % RIVALES.length]; pintarQuien();
     rival.ponerArte(pose ? arteManiqui(pose) : arteImo).then(colocar);
+    if (pose) ayuda(`Maniquí de medidas · ${MANIQUI[pose].titulo}`);
   });
   pintarQuien();
 

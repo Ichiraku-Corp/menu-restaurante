@@ -6,7 +6,7 @@
 //   maniqui-<postura>.jpg                     un maniquí de medidas en esa postura, con lo que mide cada parte en píxeles
 //   capas/maniqui-<postura>-detras.png        las dos capas de esa postura, transparentes: lo que va DETRÁS de la mesa
 //   capas/maniqui-<postura>-encima.png        … y lo que va ENCIMA de la mesa (por delante de su borde)
-//   en-el-juego-<postura>.jpg                 el maniquí puesto en el juego, en un teléfono
+//   en-el-juego-<postura>.jpg                 el maniquí puesto en el juego, en un teléfono (en reposo y las posturas que tocan la mesa)
 //   medidas.json                              todos los números
 // Además deja en web/arte/ las capas del maniquí y la cuadrícula, para verlas en el juego con ?pose=apoyada o ?plantilla=1.
 // uso: node hacer-plantillas.js <url de la versión web> <carpeta de salida>
@@ -19,8 +19,9 @@ const TINTA = '#1B2D6B', ROSA = '#EA5BA6', CELESTE = '#2FB2E8', ORO = '#FFC928',
 
 (async () => {
   const [base, dir] = process.argv.slice(2);
-  const arte = path.resolve(__dirname, '../web/arte'), capas = path.join(dir, 'capas');
+  const arte = path.resolve(__dirname, '../web/arte'), capas = path.join(dir, 'capas'), listaJs = path.resolve(__dirname, '../web/js/maniqui.js');
   fs.mkdirSync(capas, { recursive: true });
+  if (!fs.existsSync(listaJs)) fs.writeFileSync(listaJs, 'export const MANIQUI = {};\n');       // el juego la importa: sin ella no abre
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const abrir = async (vp, escala, consulta) => {
     const page = await (await browser.newContext({ viewport: vp, deviceScaleFactor: escala })).newPage();
@@ -151,22 +152,68 @@ const TINTA = '#1B2D6B', ROSA = '#EA5BA6', CELESTE = '#2FB2E8', ORO = '#FFC928',
     return v3.mas(v3.mas(hombro, v3.por(u, a)), v3.por(lado, h));
   }
   // Cada postura: dónde están la cadera, el pecho, el cuello, la cabeza y los hombros, y qué hace cada brazo.
-  // Un brazo: la muñeca, hacia dónde apunta la mano, hacia dónde se abre el codo y si señala con el índice o suelta dados.
+  // Un brazo: la muñeca, hacia dónde apunta la mano y hacia dónde se abre el codo (o dónde está el codo, con «codoEn»).
+  // La mano: abierta (normal), «senala» (índice estirado), «abre» (dedos separados, soltando o tomando dados) o «puno».
+  // «mira»: a qué punto mira (si falta, mira a la cámara, que es el jugador). «marcas»: otros puntos con rótulo.
+  const DE_PIE = { cadera: [0, -10, -10.5], pecho: [0, 21.5, -10], cuello: [0, 36.5, -9], cabeza: [0, 51.1, -7.5], hombros: [[-14, 33, -9.5], [14, 33, -9.5]] };
+  const QUIETA_I = { muneca: [-6.5, 12.5, -5], mano: [0.86, -0.45, 0.1], codo: [-1, -0.1, -0.5] }, QUIETA_D = { muneca: [6.5, 12.5, -5], mano: [-0.86, -0.45, 0.1], codo: [1, -0.1, -0.5] };
   const POSTURAS = {
     reposo: {
-      titulo: 'En reposo', nota: 'De pie detrás de la mesa, con las manos juntas por delante. No toca la mesa: todo va en la capa «detrás».',
-      cadera: [0, -10, -10.5], pecho: [0, 21.5, -10], cuello: [0, 36.5, -9], cabeza: [0, 51.1, -7.5], hombros: [[-14, 33, -9.5], [14, 33, -9.5]],
-      brazos: [{ muneca: [-6.5, 12.5, -5], mano: [0.86, -0.45, 0.1], codo: [-1, -0.1, -0.5] }, { muneca: [6.5, 12.5, -5], mano: [-0.86, -0.45, 0.1], codo: [1, -0.1, -0.5] }],
+      titulo: 'En reposo', nota: 'De pie detrás de la mesa, con las manos juntas por delante. No toca la mesa: todo va en la capa «detrás».', dice: 'Tu turno. Sin presión…',
+      ...DE_PIE, brazos: [QUIETA_I, QUIETA_D],
     },
     apoyada: {
-      titulo: 'Molesta: apoyada en la mesa, señalando al jugador', nota: 'Se inclina sobre la mesa, carga el peso en una mano y con la otra señala a la cámara.',
+      titulo: 'Molesta: apoyada en la mesa, señalando al jugador', corto: 'Apoyada y señalando', nota: 'Se inclina sobre la mesa, carga el peso en una mano y con la otra señala a la cámara.', dice: '¡Eh, tú! ¿Otra vez un par?',
       cadera: [1, -10, -12], pecho: [2.5, 20.5, -3], cuello: [3.5, 34, 3.5], cabeza: [4, 46.5, 10.5], hombros: [[-11, 32.5, 1], [17, 30.5, -2.5]],
       brazos: [{ muneca: [-13, 51, 40], mano: 'jugador', codo: [-1, -0.8, 0], senala: true }, { muneca: [41, 3, 5], mano: [0.8, -0.08, 0.6], codo: [1, 0.3, -0.6] }],
     },
     lanza: {
-      titulo: 'Lanza sus dados', nota: 'Estira un brazo sobre la mesa y suelta los dados hacia su lado de la línea. Dura menos de un segundo.',
+      titulo: 'Lanza sus dados', nota: 'Estira un brazo sobre la mesa y suelta los dados hacia su lado de la línea. Dura menos de un segundo.', dice: '¡Combo!',
       cadera: [0, -10, -11], pecho: [1, 21.5, -8], cuello: [1.5, 36, -5.5], cabeza: [2, 50, -3], hombros: [[-13, 33, -8], [15, 32.5, -6]],
-      brazos: [{ muneca: [-7, 12.5, -5], mano: [0.86, -0.45, 0.1], codo: [-1, -0.1, -0.5] }, { muneca: [24, 15, 17], mano: [0.3, -0.42, 0.86], codo: [1, 0.35, -0.1], abre: true }],
+      brazos: [{ ...QUIETA_I, muneca: [-7, 12.5, -5] }, { muneca: [24, 15, 17], mano: [0.3, -0.42, 0.86], codo: [1, 0.35, -0.1], abre: true, rotulo: 'mano que lanza' }],
+    },
+    golpea: {
+      titulo: 'Golpea la mesa', nota: 'Molesta por perder un choque: se inclina y da con las dos manos sobre la mesa, a los lados de sus dados.', dice: '¡Eso no cuenta!',
+      cadera: [0, -10, -12], pecho: [0, 20.5, -4], cuello: [0, 34, 2], cabeza: [0, 46, 8.5], hombros: [[-15, 31.5, -1], [15, 31.5, -1]],
+      brazos: [{ muneca: [-33, 3, 0.5], mano: [-0.35, -0.08, 0.93], codo: [-1, 0.4, -0.5] }, { muneca: [33, 3, 0.5], mano: [0.35, -0.08, 0.93], codo: [1, 0.4, -0.5] }],
+    },
+    rendida: {
+      titulo: 'Se deja caer en la mesa', nota: 'Derrotada: se hunde tras la mesa, abre los brazos sobre ella y apoya la barbilla en el borde. Así no tapa sus dados.', dice: 'GG… bien jugado.',
+      cadera: [0, -34, -17], pecho: [0, -9, -13], cuello: [0, 2.5, -9.5], cabeza: [0, 12.5, -6.5], hombros: [[-14, -3, -11.5], [14, -3, -11.5]],
+      brazos: [{ codoEn: [-28, 2.5, 2], muneca: [-47, 2.6, 8], mano: [-0.94, -0.04, 0.33] }, { codoEn: [28, 2.5, 2], muneca: [47, 2.6, 8], mano: [0.94, -0.04, 0.33] }],
+    },
+    codos: {
+      titulo: 'Codos en la mesa', nota: 'Esperando o aburrida: apoya los codos a los lados de sus dados y sostiene la cara con las manos.', dice: '¿Lanzas hoy o mañana?',
+      cadera: [0, -22, -33], pecho: [0, 3, -14], cuello: [0, 12, -3.5], cabeza: [0, 24, 5], hombros: [[-13.5, 8, -12], [13.5, 8, -12]],
+      brazos: [{ codoEn: [-31, 3, 6], muneca: [-16.5, 18.5, 6.5], mano: [0.6, 0.78, -0.1], rotulo: 'mano en la mejilla' }, { codoEn: [31, 3, 6], muneca: [16.5, 18.5, 6.5], mano: [-0.6, 0.78, -0.1], rotulo: 'mano en la mejilla' }],
+      marcas: [{ en: [31, 0, 6], texto: 'codo apoyado' }],
+    },
+    recoge: {
+      titulo: 'Recoge uno de sus dados', nota: 'Baja una mano hasta su bandeja y toma un dado, mirándolo. Tapa ese dado menos de un segundo.', dice: 'A ver este…',
+      cadera: [0, -10, -11], pecho: [1, 21, -7], cuello: [1.5, 35, -3], cabeza: [2, 48.5, 0.5], hombros: [[-13, 32.5, -7], [15, 32, -5]],
+      brazos: [{ ...QUIETA_I, muneca: [-7, 12.5, -5] }, { muneca: [13, 14.5, 1], mano: [-0.28, -0.72, 0.63], codo: [1, 0.2, -0.4], abre: true, rotulo: 'mano que recoge' }],
+      mira: [9, 3.5, 8],
+    },
+    celebra: {
+      titulo: 'Celebra', nota: 'Gana un choque o la partida: levanta los dos puños a los lados de la cabeza. No toca la mesa.', dice: '¡GG!',
+      cadera: [0, -10, -10.5], pecho: [0, 22, -10.5], cuello: [0, 37, -10], cabeza: [0, 51.5, -9], hombros: [[-14, 34, -10], [14, 34, -10]],
+      brazos: [{ muneca: [-25, 47, -7], mano: [-0.1, 0.99, 0.1], codo: [-1, -0.7, 0.2], puno: true }, { muneca: [25, 47, -7], mano: [0.1, 0.99, 0.1], codo: [1, -0.7, 0.2], puno: true }],
+    },
+    cruzada: {
+      titulo: 'Brazos cruzados', nota: 'Impaciente o retadora: cruza los brazos por delante, sin tocar la mesa.', dice: 'Te estoy esperando.',
+      ...DE_PIE, cabeza: [1, 51, -7.5],
+      brazos: [{ codoEn: [-19.5, 15.5, -5], muneca: [1, 18, -2.5], mano: [0.98, 0.12, -0.06] }, { codoEn: [19.5, 15.5, -5], muneca: [-1, 21.5, -1], mano: [-0.98, 0.1, -0.06], rotulo: 'mano' }],
+    },
+    guardia: {
+      titulo: 'En guardia', nota: 'Su escudo para un golpe: levanta un antebrazo frente al pecho, con el puño cerrado. No toca la mesa.', dice: '¡Escudo activado!',
+      cadera: [0, -10, -11], pecho: [-0.5, 21.5, -11], cuello: [-1, 36.5, -10.5], cabeza: [-1.5, 51, -9.5], hombros: [[-14, 33, -10], [13.5, 33.5, -9]],
+      brazos: [{ ...QUIETA_I, muneca: [-7, 12.5, -5] }, { codoEn: [17, 20, 3], muneca: [-3, 31.5, 3.5], mano: [-0.8, 0.55, 0.2], puno: true }],
+    },
+    pensando: {
+      titulo: 'Pensando', nota: 'Ladea la cabeza y se lleva una mano a la barbilla; con la otra se sostiene el codo. No toca la mesa.', dice: 'Calculando probabilidades…',
+      ...DE_PIE, cuello: [0.5, 36.5, -9], cabeza: [2.5, 50.8, -7.5],
+      brazos: [{ muneca: [13, 12.5, -3], mano: [0.95, 0.15, 0.06], codo: [-1, -0.3, -0.3] }, { codoEn: [20, 14, -4], muneca: [8, 31, -1.5], mano: [-0.45, 0.88, 0.05], rotulo: 'mano en la barbilla' }],
+      mira: [-70, 150, 60],
     },
   };
   function piezas(p) {                       // la postura hecha esferas y «huesos» (cilindros que se afinan), por grupos
@@ -178,12 +225,13 @@ const TINTA = '#1B2D6B', ROSA = '#EA5BA6', CELESTE = '#2FB2E8', ORO = '#FFC928',
     esfera('cabeza', p.cabeza, CABEZA);
     const datos = { manos: [] };
     p.brazos.forEach((b, i) => {
-      const grupo = i ? 'brazoD' : 'brazoI', dedo = i ? 'dedoD' : 'dedoI', h = p.hombros[i], c = codo(h, b.muneca, b.codo);
+      const grupo = i ? 'brazoD' : 'brazoI', dedo = i ? 'dedoD' : 'dedoI', h = p.hombros[i], c = b.codoEn || codo(h, b.muneca, b.codo);
       // «jugador»: la mano apunta al pecho del jugador (un poco por debajo de la cámara, para que el dedo se vea)
       const dir = b.mano === 'jugador' ? v3.uno(v3.menos(v3.mas(ojo, [3, -24, 0]), b.muneca)) : v3.uno(b.mano), nudillos = v3.mas(b.muneca, v3.por(dir, PALMA));
       hueso(grupo, h, c, 3.5, 3); hueso(grupo, c, b.muneca, 2.9, 2.2);
       junturas.push({ c: h, r: 2.3 }, { c, r: 2 }, { c: b.muneca, r: 1.6 });
       if (b.senala) { hueso(grupo, b.muneca, nudillos, 2.6, 3.5); esfera(grupo, nudillos, 3.9); hueso(dedo, nudillos, v3.mas(nudillos, v3.por(dir, DEDOS + 1.5)), 1.3, 1.05); }
+      else if (b.puno) { hueso(grupo, b.muneca, nudillos, 2.6, 3.5); esfera(grupo, nudillos, 3.9); }
       else if (b.abre) { hueso(grupo, b.muneca, nudillos, 2.6, 3.5); for (const t of [-1, 0, 1]) hueso(grupo, nudillos, v3.mas(nudillos, v3.por(v3.uno([dir[0] + t * 0.42, dir[1], dir[2]]), DEDOS)), 1.2, 0.9); }
       else { hueso(grupo, b.muneca, nudillos, 2.6, 3.5); hueso(grupo, nudillos, v3.mas(nudillos, v3.por(dir, DEDOS)), 3.3, 2.2); }
       datos.manos.push({ nudillos, punta: v3.mas(nudillos, v3.por(dir, DEDOS)), codo: c });
@@ -221,11 +269,20 @@ const TINTA = '#1B2D6B', ROSA = '#EA5BA6', CELESTE = '#2FB2E8', ORO = '#FFC928',
       if (grupo.startsWith('brazo')) for (const j of junturas.filter(j => (j.c[2] >= 0 ? 'encima' : 'detras') === donde && g[grupo].some(h => h.a === j.c || h.b === j.c))) {
         const q = P(...j.c); capa[donde] += `<circle cx="${r1(q.x)}" cy="${r1(q.y)}" r="${r1(j.r * q.k)}" fill="#fff" fill-opacity=".85" stroke="${borde}" stroke-width="${tenue ? 2 : 3}"/>`;
       }
-      if (grupo === 'cabeza') {               // la cruz de la cara: hacia dónde mira (a la cámara)
-        const c = p.cabeza, F = v3.uno(v3.menos([camCm.X, camCm.Y, camCm.Z], c)), R = v3.uno(v3.cruz([0, 1, 0], F)), U = v3.cruz(F, R), pts = f => Array.from({ length: 25 }, (_, i) => { const q = P(...f(-1.35 + i * 2.7 / 24)); return `${r1(q.x)},${r1(q.y)}`; }).join(' ');
-        const ojos = pts(t => v3.mas(v3.mas(c, v3.por(R, Math.sin(t) * CABEZA)), v3.mas(v3.por(F, Math.cos(t) * CABEZA), v3.por(U, -0.08 * CABEZA))));
-        const nariz = pts(t => v3.mas(c, v3.mas(v3.por(U, Math.sin(t) * CABEZA), v3.por(F, Math.cos(t) * CABEZA))));
-        capa[donde] += `<g fill="none" stroke="${borde}" stroke-width="${tenue ? 2.5 : 3}" opacity=".6" stroke-linecap="round"><polyline points="${ojos}"/><polyline points="${nariz}"/></g>`;
+      if (grupo === 'cabeza') {               // la cruz de la cara: hacia dónde mira (a la cámara, o a «mira»). Solo se dibuja la parte que da a la cámara
+        const c = p.cabeza, ojo = [camCm.X, camCm.Y, camCm.Z], F = v3.uno(v3.menos(p.mira || ojo, c)), R = v3.uno(v3.cruz([0, 1, 0], F)), U = v3.cruz(F, R), aCam = v3.uno(v3.menos(ojo, c));
+        const linea = f => {
+          const tramos = []; let actual = [];
+          for (let i = 0; i <= 36; i++) {
+            const pt = f(-1.5 + i * 3 / 36), visible = v3.punto(v3.menos(pt, c), aCam) > CABEZA * 0.06;
+            if (visible) { const q = P(...pt); actual.push(`${r1(q.x)},${r1(q.y)}`); } else if (actual.length) { tramos.push(actual); actual = []; }
+          }
+          if (actual.length) tramos.push(actual);
+          return tramos.filter(t => t.length > 1).map(t => `<polyline points="${t.join(' ')}"/>`).join('');
+        };
+        const ojos = linea(t => v3.mas(v3.mas(c, v3.por(R, Math.sin(t) * CABEZA)), v3.mas(v3.por(F, Math.cos(t) * CABEZA), v3.por(U, -0.08 * CABEZA))));
+        const nariz = linea(t => v3.mas(c, v3.mas(v3.por(U, Math.sin(t) * CABEZA), v3.por(F, Math.cos(t) * CABEZA))));
+        capa[donde] += `<g fill="none" stroke="${borde}" stroke-width="${tenue ? 2.5 : 3}" opacity=".6" stroke-linecap="round">${ojos}${nariz}</g>`;
       }
     }
     // la sombra de lo que toca la mesa (o casi): eso es lo que «pega» una mano a la mesa
@@ -238,33 +295,58 @@ const TINTA = '#1B2D6B', ROSA = '#EA5BA6', CELESTE = '#2FB2E8', ORO = '#FFC928',
   }
   const DIFUSA = '<filter id="difusa" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>';
 
-  const fichas = {};
+  const fichas = {}, solo = (process.env.SOLO || '').split(',').filter(Boolean);       // SOLO=golpea,codos → solo esas hojas (para ajustar una postura)
+  const quitar = f => { try { fs.unlinkSync(f); } catch (e) {} };
   for (const [id, p] of Object.entries(POSTURAS)) {
-    const mq = maniqui(p);
+    if (solo.length && !solo.includes(id)) continue;
+    const mq = maniqui(p), hayEncima = mq.encima.length > 0;
     await pintar(svg(mq.detras, DIFUSA), path.join(capas, `maniqui-${id}-detras.png`));
-    await pintar(svg(mq.encima, DIFUSA), path.join(capas, `maniqui-${id}-encima.png`));
-    for (const c of ['detras', 'encima']) fs.copyFileSync(path.join(capas, `maniqui-${id}-${c}.png`), path.join(arte, `maniqui-${id}-${c}.png`));
+    fs.copyFileSync(path.join(capas, `maniqui-${id}-detras.png`), path.join(arte, `maniqui-${id}-detras.png`));
+    if (hayEncima) { await pintar(svg(mq.encima, DIFUSA), path.join(capas, `maniqui-${id}-encima.png`)); fs.copyFileSync(path.join(capas, `maniqui-${id}-encima.png`), path.join(arte, `maniqui-${id}-encima.png`)); }
+    else for (const d of [capas, arte]) quitar(path.join(d, `maniqui-${id}-encima.png`));       // si no toca la mesa, no hay capa «encima»
     // lo que mide cada parte en esta postura, en píxeles del lienzo
-    const cab = P(...p.cabeza), coronilla = P(p.cabeza[0], p.cabeza[1] + CABEZA, p.cabeza[2]), ficha = { cabeza: { x: r0(cab.x), y: r0(cab.y), ancho: r0(2 * CABEZA * cab.k), coronillaY: r0(coronilla.y - 0), pxPorCm: r1(cab.k) }, hombros: r0(P(...p.hombros[1]).x - P(...p.hombros[0]).x + 10 * P(...p.hombros[0]).k), manos: [] };
+    const cab = P(...p.cabeza), coronilla = P(p.cabeza[0], p.cabeza[1] + CABEZA, p.cabeza[2]), radio = CABEZA * cab.k;
+    const ficha = { titulo: p.titulo, cuando: p.nota, capas: hayEncima ? ['detras', 'encima'] : ['detras'],
+      cabeza: { x: r0(cab.x), y: r0(cab.y), ancho: r0(2 * radio), coronillaY: r0(coronilla.y), pxPorCm: r1(cab.k), capa: p.cabeza[2] >= 0 ? 'encima' : 'detras' },
+      hombros: r0(P(...p.hombros[1]).x - P(...p.hombros[0]).x + 10 * P(...p.hombros[0]).k), manos: [], marcas: [],
+      etiqueta: [+Math.min(0.9, (cab.x + radio * 0.95) / W).toFixed(3), +Math.max(0.01, (cab.y - radio * 1.08) / H).toFixed(3)] };
     let notas = '';
     const rotulo = (q, lineas, lado, dy = 0) => { const x = q.x + lado * 30, a = lado > 0 ? 'start' : 'end'; return L({ x: q.x + lado * 4, y: q.y }, { x: x - lado * 6, y: q.y + dy - 7 }, { c: '#fff', w: 3 }) + lineas.map((t, i) => T(x, q.y + dy + i * 26, t, { s: i ? 20 : 22, a, c: '#fff', hc: TINTA, h: 7, w: i ? 800 : 900 })).join(''); };
-    notas += rotulo({ x: cab.x + CABEZA * cab.k * 0.74, y: cab.y - CABEZA * cab.k * 0.7 }, [`cabeza: ${ficha.cabeza.ancho} px de ancho`, `aquí 1 cm = ${r1(cab.k)} px`], 1, -40);
-    mq.datos.manos.forEach((mano, i) => {
-      const n = P(...mano.nudillos), ancho = r0(7.8 * n.k), lado = i ? 1 : -1, b = p.brazos[i];
-      ficha.manos.push({ x: r0(n.x), y: r0(n.y), anchoPalma: ancho, pxPorCm: r1(n.k), haciaElJugador_cm: r1(mano.nudillos[2]), sobreLaMesa_cm: r1(mano.nudillos[1]), capa: mano.nudillos[2] >= 0 ? 'encima' : 'detras' });
-      if (id === 'reposo' && i) return;                                // en reposo las dos manos van juntas: un solo rótulo
-      const queHace = b.senala ? 'mano que señala' : b.abre ? 'mano que lanza' : mano.nudillos[1] < 5 ? 'mano apoyada' : id === 'reposo' ? 'manos juntas' : 'mano';
-      const donde = mano.nudillos[2] < 0 ? `${r0(-mano.nudillos[2])} cm detrás del borde` : mano.nudillos[1] < 5 ? `sobre la mesa, a ${r0(mano.nudillos[2])} cm del borde` : `a ${r0(mano.nudillos[2])} cm del borde y ${r0(mano.nudillos[1])} cm de alto`;
-      notas += rotulo({ x: n.x + lado * 4.2 * n.k, y: n.y }, [`${queHace}: ${ancho} px de ancho`, donde, `aquí 1 cm = ${r1(n.k)} px`], id === 'reposo' ? -1 : lado, b.senala ? -78 : id === 'reposo' ? 62 : 50);
-    });
-    fichas[id] = { titulo: p.titulo, ...ficha };
-    const leyenda = `<g transform="translate(36 ${H - 196})"><rect width="1010" height="160" rx="22" fill="${TINTA}" fill-opacity=".93" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
-      ${T(26, 46, `MANIQUÍ DE MEDIDAS · ${p.titulo}`, { s: 26, w: 900, c: '#fff', h: 0 })}${T(26, 80, p.nota, { s: 19, w: 600, c: '#dbe3ff', h: 0 })}
+    const manos = mq.datos.manos.map((mano, i) => ({ ...mano, i, b: p.brazos[i], n: P(...mano.nudillos) }));
+    const juntas = Math.hypot(manos[0].n.x - manos[1].n.x, manos[0].n.y - manos[1].n.y) < 190;
+    for (const { n, i, b, nudillos } of manos) {
+      const ancho = r0(7.8 * n.k);
+      ficha.manos.push({ x: r0(n.x), y: r0(n.y), anchoPalma: ancho, pxPorCm: r1(n.k), haciaElJugador_cm: r1(nudillos[2]), sobreLaMesa_cm: r1(nudillos[1]), capa: nudillos[2] >= 0 ? 'encima' : 'detras' });
+      if (juntas && i === 0) continue;                                 // dos manos juntas: un solo rótulo
+      const queHace = b.rotulo || (b.senala ? 'mano que señala' : b.puno ? 'puño' : nudillos[1] < 5 ? 'mano apoyada' : juntas ? 'manos juntas' : 'mano');
+      const donde = nudillos[2] < 0 ? `${r0(-nudillos[2])} cm detrás del borde y ${r0(nudillos[1])} cm de alto` : nudillos[1] < 5 ? `sobre la mesa, a ${r0(nudillos[2])} cm del borde` : `a ${r0(nudillos[2])} cm del borde y ${r0(nudillos[1])} cm de alto`;
+      // el rótulo va hacia fuera de la cabeza (y arriba, si la mano está a su altura); cerca del borde del lienzo, hacia dentro
+      const lado = juntas ? -1 : n.x < 520 ? 1 : n.x > W - 520 ? -1 : n.x < cab.x ? -1 : 1, arriba = n.y < cab.y + radio * 0.6;
+      notas += rotulo({ x: n.x + lado * 4.4 * n.k, y: n.y }, [`${queHace}: ${ancho} px de ancho`, donde, `aquí 1 cm = ${r1(n.k)} px`], lado, b.senala ? -78 : arriba ? -66 : juntas ? 62 : 50);
+    }
+    for (const marca of p.marcas || []) {
+      const q = P(...marca.en); ficha.marcas.push({ que: marca.texto, x: r0(q.x), y: r0(q.y), haciaElJugador_cm: marca.en[2] });
+      notas += rotulo({ x: q.x + 16, y: q.y + 6 }, [`${marca.texto}: en (${r0(q.x)}, ${r0(q.y)})`, `sobre la mesa, a ${r0(marca.en[2])} cm del borde`], 1, 58);
+    }
+    const ocupada = manos.some(({ n }) => n.x > cab.x && n.x < cab.x + radio + 420 && n.y < cab.y - radio * 0.2);       // ¿hay una mano donde iría el rótulo de la cabeza?
+    notas += ocupada ? rotulo({ x: cab.x, y: cab.y + radio * 0.98 }, [`cabeza: ${ficha.cabeza.ancho} px de ancho`, `aquí 1 cm = ${r1(cab.k)} px`], 1, 74)
+      : rotulo({ x: cab.x + radio * 0.74, y: cab.y - radio * 0.7 }, [`cabeza: ${ficha.cabeza.ancho} px de ancho`, `aquí 1 cm = ${r1(cab.k)} px`], 1, -40);
+    fichas[id] = ficha;
+    const leyenda = `<g transform="translate(36 ${H - 196})"><rect width="1130" height="160" rx="22" fill="${TINTA}" fill-opacity=".93" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
+      ${T(26, 46, `MANIQUÍ DE MEDIDAS · ${p.titulo}`, { s: 26, w: 900, c: '#fff', h: 0 })}${T(26, 80, p.nota, { s: 18, w: 600, c: '#dbe3ff', h: 0 })}
       <rect x="26" y="106" width="34" height="26" rx="6" fill="#dfe3ee" stroke="#fff" stroke-width="2"/>${T(70, 127, 'capa «detrás»: la mesa le tapa lo que queda bajo su borde', { s: 19, w: 800, c: '#fff', h: 0 })}
       <rect x="640" y="106" width="34" height="26" rx="6" fill="#b7e2f7" stroke="#fff" stroke-width="2"/>${T(684, 127, 'capa «encima» de la mesa', { s: 19, w: 800, c: '#fff', h: 0 })}</g>`;
     await pintar(svg(`<image href="${mesaLimpia}" width="${W}" height="${H}"/>` + mq.detras + `<image href="${mesaLimpia}" width="${W}" height="${H}" clip-path="url(#soloMesa)"/>` + mq.encima + notas + leyenda,
-      DIFUSA + `<clipPath id="soloMesa"><rect x="0" y="${r1(m.borde)}" width="${W}" height="${H}"/></clipPath>`), path.join(dir, `maniqui-${id}.jpg`), { fondo: true, jpg: 88 });
+      DIFUSA + `<clipPath id="soloMesa"><rect x="0" y="${r1(m.borde)}" width="${W}" height="${H}"/></clipPath>`), path.join(dir, `maniqui-${id}.jpg`), { fondo: true, jpg: 80 });
   }
+  if (solo.length) { await browser.close(); console.log(JSON.stringify(fichas, null, 1)); return; }
+  // la lista de posturas que usa el juego para su botón de prueba «Rival»
+  fs.writeFileSync(listaJs, `// Las posturas del maniquí de medidas, para el botón de prueba «Rival». Este archivo lo escribe herramientas/hacer-plantillas.js:
+// no se edita a mano. «etiqueta» es dónde va la etiqueta de su gesto (parte del ancho y del alto del lienzo); «encima», si trae esa capa.
+export const MANIQUI = {
+${Object.entries(fichas).map(([id, f]) => `  ${id}: { titulo: ${JSON.stringify(POSTURAS[id].corto || f.titulo)}, etiqueta: ${JSON.stringify(f.etiqueta)}, encima: ${f.capas.length > 1} },`).join('\n')}
+};
+`);
 
   // ------------------------------------------------------------------ 6. la plantilla de pantalla completa
   const reposo = maniqui(POSTURAS.reposo, { tenue: true });
@@ -315,12 +397,11 @@ const TINTA = '#1B2D6B', ROSA = '#EA5BA6', CELESTE = '#2FB2E8', ORO = '#FFC928',
 
   // ------------------------------------------------------------------ 7. en el juego: el maniquí y la cuadrícula, en un teléfono
   const telefono = { width: 844, height: 390 };
-  const DICE = { reposo: 'Tu turno. Sin presión…', apoyada: '¡Eh, tú! ¿Otra vez un par?', lanza: '¡Combo!' };
-  for (const id of Object.keys(POSTURAS)) {
+  for (const id of Object.keys(POSTURAS).filter(id => id === 'reposo' || fichas[id].capas.length > 1)) {       // en reposo y las que tocan la mesa
     const page = await abrir(telefono, 2, `pose=${id}&caras=5.5.2.c.e-2.3.4.c.s&lag=2#arcade`);
-    await page.evaluate(frase => { window.__juego.rival.decir(frase, 0); for (const i of ['ayudaDado', 'dedoMano']) document.getElementById(i).hidden = true; }, DICE[id]);
+    await page.evaluate(frase => { window.__juego.rival.decir(frase, 0); for (const i of ['ayudaDado', 'dedoMano']) document.getElementById(i).hidden = true; }, POSTURAS[id].dice);
     await page.waitForTimeout(500);
-    await page.screenshot({ path: path.join(dir, `en-el-juego-${id}.jpg`), type: 'jpeg', quality: 88 });
+    await page.screenshot({ path: path.join(dir, `en-el-juego-${id}.jpg`), type: 'jpeg', quality: 80 });
     await page.close();
   }
   const prueba = await abrir({ width: W, height: H }, 1, 'plantilla=1&caras=5.5.2.c.e-2.3.4.c.s&lag=2#arcade');

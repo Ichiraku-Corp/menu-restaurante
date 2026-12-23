@@ -24,6 +24,12 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **Descartes:** 4 por partida; los dados descartados se lanzan otra vez en la mano.
 - **Habilidad de Imo:** el «−1» va a un dado de la mano del jugador, marcado desde antes.
 - **La rival, en un lienzo de toda la pantalla** (ver `guia-personaje/`).
+- **Pantalla nueva aprobada** (segunda encuesta del 23/12): los dados con su resultado en la mano, «Saco» y
+  «Descartar» junto a la vida y la marca «−1».
+- **Los efectos de la suma, así están bien** de fuerza y de duración.
+- **Imo no descarta por ahora:** los descartes de la rival quedan para niveles más difíciles.
+- **Más posturas del maniquí** para la guía del personaje: Edgar eligió ocho más (golpea la mesa, se deja caer,
+  codos en la mesa, recoge sus dados, celebra, brazos cruzados, en guardia y pensando). Ya están medidas.
 
 ## Las reglas que se están probando (Edgar, 23/12/2026)
 
@@ -84,8 +90,8 @@ Cambia de cara con gestos del cuerpo, una etiqueta, los ojos cerrados (un cuadro
 Una rival nueva se puede dibujar en un **lienzo de pantalla completa** (1920 × 1080 px, con el borde de la mesa en
 y = 623) y traer dos capas: «detrás» de la mesa y «encima» de la mesa (manos apoyadas, un brazo que señala al
 jugador…). El juego ya las coloca (`web/js/rival.js`). La plantilla, las medidas y un maniquí de prueba están en
-`guia-personaje/`; se ven en el juego con el botón de prueba «Rival» (arriba a la derecha), con `?pose=reposo`,
-`?pose=apoyada`, `?pose=lanza` o `?plantilla=1`, o, en la página publicada, con `#maniqui-apoyada` o `#plantilla`.
+`guia-personaje/` (once posturas); se ven en el juego con el botón de prueba «Rival» (arriba a la derecha), con
+`?pose=<postura>` o `?plantilla=1`, o, en la página publicada, con `#maniqui-<postura>` o `#plantilla`.
 
 ## Probar en la computadora
 
