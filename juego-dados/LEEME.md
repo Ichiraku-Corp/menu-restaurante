@@ -13,6 +13,7 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 | `herramientas/` | Servidor local, el robot que juega solo, las comprobaciones y los pasos para rehacer texturas, plantillas y exportar. |
 | `guia-personaje/` | La plantilla de pantalla completa para dibujar a una rival a la medida de la mesa, con un maniquí de medidas (ver su `LEEME.md`). |
 | `informe/` | La página de resumen para Edgar. |
+| `propuestas/` | La página con las tres propuestas de reglas para que el juego sea de estrategia (23/12/2026). Todavía no hay nada de eso programado en el juego. |
 
 ## Ya decidido por Edgar (encuesta del 23/12/2026)
 
@@ -65,6 +66,30 @@ el dado verde lleva 3, 4, 5 y 6 en sus otras caras; el escudo se guarda hasta qu
 de prueba tienen 12 dados (jugador) y 10 (Imo); por ahora solo descarta el jugador (Imo no); la marca «−1» cae en
 un dado que muestre un número y cambia de dado en cada turno; un dado marcado no baja de 0.
 
+## Propuestas para que sea un juego de estrategia (23/12/2026, sin decidir)
+
+Edgar pidió propuestas porque con las reglas de arriba «el juego tiene el mínimo sentido». Antes de proponer se
+midieron con robots (`herramientas/laboratorio-de-reglas.mjs`, 400 partidas por juego de reglas):
+
+| Reglas | Termina por vida | Empates | Dura | El que piensa le gana al de sentido común |
+| --- | --- | --- | --- | --- |
+| Las de hoy | 8 de 100 (el resto, por quedarse sin dados) | 14 de 100 | 11,5 turnos | 93, con un solo truco: atacar con 1 dado y guardar |
+| A · Tres líneas | 100 de 100 | 0 | 3 rondas, 15 dados por jugador | 85 |
+| B · Farol | 98 de 100 | 1 de 100 | 7 rondas | no se puede medir con robots (manda leer a la rival) |
+| C · Choque a la vez | 100 de 100 | 0 | 7,5 choques | 73 |
+
+- **A · Tres líneas** (la recomendada): cada ronda se reparte la mano de 5 dados entre tres líneas, un dado por
+  turno y hasta 3 por lado en cada línea. Se cuentan de izquierda a derecha: quien suma más en una línea golpea 1
+  (2 con calavera; el escudo lo para), y quien gana más líneas golpea 1 más. Los dados usados vuelven al saco.
+- **B · Farol**: 5 dados tapados por ronda, la ronda vale 1 de vida y cualquiera la sube a 2; el otro acepta o se
+  retira (pierde 1). Al destapar gana la mejor jugada de póker.
+- **C · Choque a la vez**: sin atacar ni responder. Los dos eligen en secreto de 1 a 3 dados y lanzan a la vez;
+  quien suma más golpea 1 (2 si gana por 5 o más). Cada uno roba 2 dados y los usados vuelven al saco.
+
+Se probaron y se descartaron: el duelo con iniciativa (si la mano se rellena sola no queda nada que decidir), las
+tres líneas llenando siempre las tres (30 a 40 dados por jugador: demasiado larga) y el choque robando 1 solo dado.
+La página para Edgar está en `propuestas/index.html`. **Falta que Edgar elija cuál se arma jugable.**
+
 ## Cómo funciona el tiro (para que nadie haga trampa)
 
 Lo que muestra cada dado **se decide cuando llega a la mano** (y otra vez al descartarlo, o al relanzar por el
@@ -112,6 +137,7 @@ node herramientas/comprobar-tiros.js <url>             # miles de tiros de todos
 node herramientas/jugar-solo.js "<url>?vel=4" 10       # un robot juega 10 partidas y revisa cada jugada
 node herramientas/capturas-informe.js <url> <carpeta>  # las capturas del informe
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
+node herramientas/laboratorio-de-reglas.mjs 400 10 hoy,repartoBono,choque,farol   # robots que comparan juegos de reglas, sin dibujar nada
 ```
 
 Para Godot hace falta Godot 4.6 y sus plantillas web (ver `godot/export_presets.cfg`):
@@ -150,3 +176,4 @@ a la versión web; su peso apenas cambia.
 - Los demás dados con poder del plan (fuego, dulce, doble, espejo, ladrón, crítico, picante), la tienda y los premios.
 - Pasar las reglas nuevas a la versión de Godot, si se decide seguir con Godot.
 - Que el servidor del local decida los tiros y guarde las partidas.
+- La animación de la rival: Edgar quiere que sus movimientos parezcan técnicas de anime (23/12/2026). Es para cuando se anime al personaje; no cambia la mesa ni las tablas de la guía. Con nombres y efectos propios, sin copiar los de ninguna serie.
