@@ -410,6 +410,123 @@ function farol(o = {}) {
   };
 }
 
+// ------------------------------------------------------------------ 4. LOS DADOS CON PODER NUEVOS, dentro del choque a la vez
+// uso: node laboratorio-de-reglas.mjs poder [partidas=6000] [dados separados por coma]
+// El jugador (con su saco de prueba y jugando con atención) contra Imo de nivel 1 (con su saco, su forma de elegir y su «Lag»).
+// Se cambia un dado normal del saco del jugador por cada dado nuevo y se mide cuánto más gana y cuánto dura la partida.
+const CARAS_PODER = {
+  ...CARAS,
+  picante: [3, 4, 5, 6, 4, 5],                                         // nunca saca menos de 3
+  doble: [2, 4, 6, 8],                                                 // un dado de 4 caras con los números ya dobles
+  fuego: ['fuego', 'fuego', 3, 4, 5, 6],                               // si ganas, tu golpe quema el escudo del rival y pega igual
+  dulce: ['dulce', 'dulce', 3, 4, 5, 6],                               // si ganas, recuperas 1 de vida
+  ladron: ['ladron', 'ladron', 3, 4, 5, 6],                            // si ganas, el rival pierde 1 dado de su mano
+  espejo: ['espejo', 'espejo', 'espejo', 1, 2, 3],                     // vale lo mismo que el dado más alto que lanzó el rival
+  critico: [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 'rayo', 'rayo'],      // un dado de 20 caras: el rayo vale 10
+  // Segunda versión: el poder va con el dado entero, que además trae su número del 1 al 6 (así nunca es una cara perdida)
+  fuegoN: [1, 2, 3, 4, 5, 6],                                          // si ganas con él en la mesa, quema el escudo del rival
+  fuegoC: [1, 2, 3, 4, 5, 6],                                          // vale 1 más por cada dado que empujó el rival
+  dulceN: [1, 2, 3, 4, 5, 6],                                          // si ganas con él en la mesa, recuperas 1 de vida
+  dulceP: ['dulce', 'dulce', 'dulce', 1, 2, 3],                        // poción: con el símbolo, recuperas 1 de vida al lanzarlo, ganes o pierdas
+  ladronN: [1, 2, 3, 4, 5, 6],                                         // si ganas con él en la mesa, el rival pierde 1 dado de su mano
+  ladronM: [1, 2, 3, 4, 5, 6],                                         // …pierde el MEJOR dado de su mano
+  ladronQ: [1, 2, 3, 4, 5, 6],                                         // …y ese dado pasa a tu mano: lo lanzas tú una vez y vuelve a su saco
+  espejoT: ['espejo', 'espejo', 'espejo', 'espejo', 'espejo', 'espejo'],      // siempre espejo
+};
+const SACO_JUGADOR = ['d6', 'd6', 'd6', 'calavera', 'moneda', 'trebol', 'escudo', 'd6', 'd6', 'calavera', 'd6', 'escudo'];
+const SACO_IMO = ['d6', 'd6', 'd6', 'calavera', 'escudo', 'd6', 'moneda', 'd6', 'trebol', 'd6'];
+function partidaConPoder(sacoJugador, r, o = {}) {
+  const cara = t => CARAS_PODER[t][Math.floor(r() * CARAS_PODER[t].length)];
+  const J = [sacoJugador, SACO_IMO].map(saco => ({ vida: VIDA, mano: [], saco: barajar([...saco], r), usados: [], desc: 4, esc: 0 }));
+  const robar = (p, n) => { for (let k = 0; k < n && p.mano.length < MANO; k++) { if (!p.saco.length) { if (!p.usados.length) break; p.saco = barajar(p.usados, r); p.usados = []; } const t = p.saco.pop(); p.mano.push({ t, c: cara(t), m: 0 }); } };
+  const total = caras => contar(caras).total;
+  const pasa = { fuego: 0, dulce: 0, ladron: 0, espejo: 0, valorEspejo: 0, rayo: 0 };
+  for (const p of J) robar(p, MANO);
+  // el jugador atento: sus dos mejores dados y un tercero solo si de verdad suma; sabe para qué sirve cada símbolo
+  const atento = (yo, rival, empujados, pista = 0) => {
+    const loQueCopia = pista > 0 ? 5.5 : pista < 0 ? 1.5 : 4;          // lo que espera copiar el espejo, según la cara de la rival
+    let mejor = null, mejorV = -1e9;
+    for (const g of grupos(yo.mano.length, 3)) {
+      const c = g.map(i => yo.mano[i].c), est = total(c.map((x, k) => { const v = x === 'espejo' ? loQueCopia : x === 'rayo' ? 10 : x; return num(v) ? Math.max(0, v - yo.mano[g[k]].m) + (yo.mano[g[k]].t === 'fuegoC' ? empujados : 0) : v; }));
+      let v = est - (g.length < 2 && yo.mano.length >= 2 ? 99 : 4.5 * Math.max(0, g.length - 2)) + r() * 0.01;
+      const gano = est >= 7;                                           // con 7 o más suele ganar
+      for (const x of c) {
+        if (x === 'calavera' && gano) v += 2;
+        if (x === 'escudo' && !yo.esc) v += 2.5;
+        if (x === 'fuego' && gano && rival.esc) v += 3.5;
+        if (x === 'dulce' && gano && yo.vida < VIDA) v += 2.5;
+        if (x === 'ladron' && gano) v += 2;
+        if (x === 'dulce' && yo.mano.some(d => d.t === 'dulceP') && yo.vida < VIDA) v += 5;      // la poción cura aunque pierda
+      }
+      if (v > mejorV) { mejorV = v; mejor = g; }
+    }
+    return mejor;
+  };
+  // Imo, nivel 1, como elige en el juego
+  const imo = p => {
+    const x = r(), todos = grupos(p.mano.length, 3), suma = g => total(g.map(i => p.mano[i].c));
+    const vale = i => { const c = p.mano[i].c; return num(c) ? c : c === 'escudo' ? 2.5 : c === 'calavera' ? 1 : c === 'nada' ? 0 : 0.5; };
+    if (x < 0.2) { const n = Math.min(3, p.mano.length); return todos.filter(g => g.length === n).sort((a, b) => suma(b) - suma(a))[0]; }
+    if (x < 0.36) { const i = p.mano.findIndex(d => d.c === 'escudo'); return [i >= 0 && r() < 0.5 ? i : p.mano.map((_, k) => k).sort((a, b) => vale(a) - vale(b))[0]]; }
+    if (x < 0.5) { const dos = todos.filter(g => g.length <= 2); return dos[Math.floor(r() * dos.length)]; }
+    return todos.map(g => ({ g, v: suma(g) - (g.length < 2 && p.mano.length >= 2 ? 99 : 4.5 * Math.max(0, g.length - 2)) })).sort((a, b) => b.v - a.v)[0].g;
+  };
+  let choques = 0;
+  while (J[0].vida > 0 && J[1].vida > 0 && choques < 60) {
+    choques++;
+    // «Lag»: Imo marca un dado del jugador, que vale 1 menos si lo lanza en este choque
+    for (const d of J[0].mano) d.m = 0;
+    const numeros = J[0].mano.filter(d => num(d.c)), entre = numeros.length ? numeros : J[0].mano;
+    if (o.lag !== false && entre.length) entre[Math.floor(r() * entre.length)].m = 1;
+    const selImo = imo(J[1]);
+    // su cara al elegir es una pista (como en el juego): confiada si suma 10 o más, preocupada si suma 4 o menos; 1 de cada 5 veces finge
+    const tImo = total(selImo.map(i => J[1].mano[i].c)), deVerdad = tImo >= 10 ? 1 : tImo <= 4 ? -1 : 0, pista = deVerdad && r() >= 0.8 ? -deVerdad : deVerdad;
+    const flojos = J[0].mano.filter(d => d.c === 'nada' || (num(d.c) && d.c <= 2));
+    if (J[0].desc > 0 && flojos.length >= 2) { for (const d of flojos) d.c = cara(d.t); J[0].desc--; }
+    const sel = [atento(J[0], J[1], selImo.length, o.leePista ? pista : 0), selImo], dados = sel.map((g, q) => g.map(i => J[q].mano[i]));
+    // el trébol relanza los 1 y 2; después cada dado vale lo suyo: el espejo copia el más alto del rival y el rayo vale 10
+    const caras = dados.map(ds => { let c = ds.map(d => d.c); if (c.includes('trebol')) c = c.map((x, i) => (x === 1 || x === 2 ? cara(ds[i].t) : x)); return c; });
+    const alto = c => Math.max(0, ...c.map(x => (x === 'rayo' ? 10 : x)).filter(num));
+    const vals = [0, 1].map(q => caras[q].map((x, i) => { const v = x === 'espejo' ? alto(caras[1 - q]) : x === 'rayo' ? 10 : x; return num(v) ? Math.max(0, v - dados[q][i].m) + (dados[q][i].t === 'fuegoC' ? dados[1 - q].length : 0) : v; }));
+    if (caras[0].includes('espejo')) { pasa.espejo++; pasa.valorEspejo += alto(caras[1]); }
+    if (caras[0].includes('rayo')) pasa.rayo++;
+    const cuenta = vals.map(v => contar(v));
+    for (const q of [0, 1]) { J[q].mano = J[q].mano.filter(d => !dados[q].includes(d)); for (const d of dados[q]) J[d.de === undefined ? q : d.de].usados.push(d.t); J[q].esc += cuenta[q].escudos; }
+    if (cuenta[0].total !== cuenta[1].total) {
+      const gana = cuenta[0].total > cuenta[1].total ? 0 : 1, pierde = 1 - gana, tiene = x => caras[gana].includes(x) || dados[gana].some(d => d.t === x + 'N');
+      const cuanto = 1 + (cuenta[gana].calavera ? 1 : 0) + (Math.abs(cuenta[0].total - cuenta[1].total) >= 5 ? 1 : 0);
+      if (J[pierde].esc > 0) { J[pierde].esc--; if (tiene('fuego')) { J[pierde].vida -= cuanto; if (gana === 0) pasa.fuego++; } } else J[pierde].vida -= cuanto;
+      if (tiene('dulce') && !dados[gana].some(d => d.t === 'dulceP') && J[gana].vida < VIDA) { J[gana].vida++; if (gana === 0) pasa.dulce++; }
+      if (tiene('ladron') && J[pierde].mano.length) { const k = Math.floor(r() * J[pierde].mano.length); J[pierde].usados.push(J[pierde].mano.splice(k, 1)[0].t); if (gana === 0) pasa.ladron++; }
+      const peso = d => (num(d.c) ? d.c : d.c === 'estrella' ? 5 : d.c === 'nada' ? 0 : 2.5);
+      if (dados[gana].some(d => d.t === 'ladronM') && J[pierde].mano.length) { const m = [...J[pierde].mano].sort((a, b) => peso(b) - peso(a))[0]; J[pierde].mano.splice(J[pierde].mano.indexOf(m), 1); J[pierde].usados.push(m.t); if (gana === 0) pasa.ladron++; }
+      if (dados[gana].some(d => d.t === 'ladronQ') && J[pierde].mano.length && J[gana].mano.length < MANO) { const k = Math.floor(r() * J[pierde].mano.length), d = J[pierde].mano.splice(k, 1)[0]; d.de = d.de === undefined ? pierde : d.de; d.m = 0; J[gana].mano.push(d); if (gana === 0) pasa.ladron++; }
+    }
+    for (const q of [0, 1]) if (dados[q].some(d => d.t === 'dulceP' && d.c === 'dulce') && J[q].vida > 0 && J[q].vida < VIDA) { J[q].vida++; if (q === 0) pasa.dulce++; }      // la poción
+    for (const p of J) robar(p, 2);
+  }
+  return { gano: J[0].vida > J[1].vida, choques, pasa };
+}
+function medirPoder(n) {
+  const opciones = { leePista: process.argv.includes('pista') };
+  const fila = (nombre, saco, semilla) => {
+    const r = azarDe(semilla); let gana = 0, choques = 0; const pasa = {};
+    for (let i = 0; i < n; i++) { const x = partidaConPoder(saco, r, opciones); gana += x.gano ? 1 : 0; choques += x.choques; for (const k in x.pasa) pasa[k] = (pasa[k] || 0) + x.pasa[k]; }
+    return { nombre, pct: 100 * gana / n, choques: choques / n, pasa };
+  };
+  const cambia = (dado, cuantos) => { const saco = [...SACO_JUGADOR]; for (let k = 0; k < cuantos; k++) saco[saco.indexOf('d6')] = dado; return saco; };
+  const base = fila('saco de hoy', SACO_JUGADOR, 101);
+  console.log(`Jugador atento contra Imo (nivel 1), ${n} partidas por fila. Margen de error: ±${(100 * Math.sqrt(0.21 / n) * 2).toFixed(1)} puntos.\n`);
+  console.log(`  ${'saco de hoy'.padEnd(26)} gana ${base.pct.toFixed(1)} de cada 100 · ${base.choques.toFixed(1)} choques`);
+  for (const dado of (process.argv[4] || 'picante,doble,fuego,dulce,ladron,espejo,critico').split(',')) for (const k of [1, 2]) {
+    const f = fila(dado, cambia(dado, k), 200 + k), p = f.pasa, por = x => (x / n).toFixed(2);
+    const nota = dado.startsWith('fuego') ? `quemó un escudo ${por(p.fuego)} veces por partida` : dado.startsWith('dulce') ? `curó ${por(p.dulce)} veces por partida` : dado.startsWith('ladron') ? `robó ${por(p.ladron)} dados por partida`
+      : dado.startsWith('espejo') ? `se lanzó ${por(p.espejo)} veces por partida y copió ${(p.valorEspejo / Math.max(1, p.espejo)).toFixed(1)} de media` : dado === 'critico' ? `lanzó el rayo ${por(p.rayo)} veces por partida` : '';
+    console.log(`  ${(k + ' ' + dado + ' por ' + k + ' normal' + (k > 1 ? 'es' : '')).padEnd(26)} gana ${f.pct.toFixed(1)} (${f.pct >= base.pct ? '+' : ''}${(f.pct - base.pct).toFixed(1)}) · ${f.choques.toFixed(1)} choques${nota ? ' · ' + nota : ''}`);
+  }
+}
+if (process.argv[2] === 'poder') { medirPoder(+process.argv[3] || 6000); process.exit(0); }
+
 // ------------------------------------------------------------------ los robots y el torneo
 const robots = {
   azar: (juego, e, movs, r) => movs[Math.floor(r() * movs.length)],
