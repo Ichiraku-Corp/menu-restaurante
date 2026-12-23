@@ -19,6 +19,7 @@ export function crearPantalla(caja) {
     caja.style.height = h + 'px';
     caja.style.transform = girado ? `translateX(${vw}px) rotate(90deg)` : `translate(${x0}px, ${y0}px)`;
     caja.style.setProperty('--u', (h / 100) + 'px');
+    caja.style.setProperty('--a', Math.max(0.8, Math.min(1, w / h / 2.05)).toFixed(3));      // en pantallas menos anchas, la hoja de reglas achica la letra para caber
     caja.classList.toggle('girado', girado);
     caja.classList.toggle('estrecho', w / h < 1.65);
     for (const f of oyentes) f(est);

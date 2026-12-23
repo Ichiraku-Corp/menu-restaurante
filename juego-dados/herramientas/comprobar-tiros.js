@@ -1,6 +1,7 @@
 // Comprueba miles de tiros de TODOS los dados (normal, calavera, moneda, verde, escudo, el cubo con «?» y los de 4, 8 y 20):
 // cada uno debe terminar mostrando arriba lo decidido, apoyado en la mesa (ni hundido ni flotando) y en el sitio pedido.
-// Prueba las tres clases de tiro del juego: desde mi mano, desde la mano de la rival y el relanzamiento corto del trébol.
+// Prueba las cuatro clases de tiro del juego: desde mi mano, desde la mano de la rival, el relanzamiento corto del trébol
+// y el descarte (el dado se lanza otra vez en su hueco de la mano).
 // uso: node comprobar-tiros.js <url de la versión web> [tiros por cada cara = 150]
 const { chromium } = require('playwright');
 (async () => {
@@ -18,12 +19,13 @@ const { chromium } = require('playwright');
       const caras = [...new Set(def.resultados.map(c => c.v))];
       porDado[id] = { caras: caras.join(' '), tiros: 0, fallos: 0 };
       for (const cara of caras) for (let i = 0; i < n; i++) {
-        const clase = i % 3, lado = clase === 1 ? 1 : -1;
+        const clase = i % 4, lado = clase === 1 ? 1 : -1;
         const hasta = { x: lado * (0.5 + Math.floor(Math.random() * 5) * 0.235) + (Math.random() - 0.5) * 0.02, z: MESA.fila + (Math.random() - 0.5) * 0.06 };
         const giroInicial = d.orientacionFinal(def, caras[Math.floor(Math.random() * caras.length)]);
         const opciones = clase === 0 ? { desde: { x: hueco() * MESA.pasoMano, z: MESA.filaMano }, hasta, valor: cara, alto0: Math.random() < 0.5 ? 0.075 : 0, arco: 0.3, giroInicial }
           : clase === 1 ? { desde: { x: MESA.manoRival.x + hueco() * MESA.manoRival.paso, z: MESA.manoRival.z }, hasta, valor: cara, alto0: 0, arco: 0.24, giroInicial }
-          : { desde: { x: hasta.x, z: hasta.z + (Math.random() < 0.5 ? 0.2 : -0.17) }, hasta, valor: cara, alto0: 0.3, arco: 0.08, giroInicial };
+          : clase === 2 ? { desde: { x: hasta.x, z: hasta.z + (Math.random() < 0.5 ? 0.2 : -0.17) }, hasta, valor: cara, alto0: 0.3, arco: 0.08, giroInicial }
+          : { desde: { x: (hasta.x = hueco() * MESA.pasoMano), z: (hasta.z = MESA.filaMano) + 0.17 }, hasta, valor: cara, alto0: 0.3, arco: 0.06, giroInicial };      // descartar: se lanza otra vez en su hueco de la mano
         const plan = d.planearTiro(def, opciones);
         for (let t = 0; t <= plan.dur; t += 1 / 60) {
           plan.estado(t, pos, q); cuadros++;

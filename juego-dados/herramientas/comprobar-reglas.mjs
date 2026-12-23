@@ -1,7 +1,8 @@
 // Repasa TODAS las combinaciones posibles de 0 a 5 dados normales (con y sin estrella) y compara la cuenta del juego
-// (web/js/reglas.js) con otra calculadora escrita aparte. También dice cada cuánto sale cada jugada con 5 dados.
+// (web/js/reglas.js) con otra calculadora escrita aparte. Revisa también el trébol y la marca «−1» de la rival,
+// y dice cada cuánto sale cada jugada con 5 dados.
 // uso: node comprobar-reglas.mjs
-import { contar, aRelanzar, JUGADAS } from '../web/js/reglas.js';
+import { contar, aRelanzar, valores, JUGADAS, DESCARTES } from '../web/js/reglas.js';
 
 function aparte(nums) {                         // la jugada, mirando los números ordenados
   const o = [...nums].sort((a, b) => a - b), grupos = [];
@@ -37,6 +38,13 @@ for (let n = 0; n <= 5; n++) {
 // el trébol: solo relanza los dados con 1 o 2, y solo si hay trébol
 const casos = [[[1, 2, 3, 'trebol'], [0, 1]], [[1, 2, 3], []], [['trebol', 'nada', 'calavera', 2], [3]], [['trebol'], []], [[2, 2, 'trebol', 'trebol', 6], [0, 1]]];
 for (const [caras, debe] of casos) { revisadas++; if (JSON.stringify(aRelanzar(caras)) !== JSON.stringify(debe)) { fallos++; console.log('TRÉBOL NO CUADRA', caras, aRelanzar(caras)); } }
+// la marca «−1» de la rival: resta 1 solo a los números marcados, nunca baja de 0 y no toca los símbolos
+const marcas = [[[5, 5, 'estrella'], [0, 1, 0], [5, 4, 'estrella'], 18], [[1, 6], [1, 0], [0, 6], 6], [['calavera', 3], [1, 0], ['calavera', 3], 3], [[6, 5, 4, 3, 2], [1, 0, 0, 0, 0], [5, 5, 4, 3, 2], 20], [[4, 4], [], [4, 4], 9]];
+for (const [caras, menos, debe, total] of marcas) {
+  const v = valores(caras, menos); revisadas++;
+  if (JSON.stringify(v) !== JSON.stringify(debe) || contar(v).total !== total) { fallos++; console.log('LA MARCA NO CUADRA', caras, menos, v, contar(v).total); }
+}
+if (DESCARTES !== 4) { fallos++; console.log('LOS DESCARTES POR PARTIDA NO SON 4'); }
 console.log(`Cuentas revisadas: ${revisadas} · no cuadran: ${fallos}`);
 console.log('Con 5 dados normales, de cada 100 tiros sale:');
 for (const nombre of [...JUGADAS.map(j => j.nombre).reverse(), 'Nada']) console.log(`  ${nombre.padEnd(10)} ${(100 * (cada[nombre] || 0) / 7776).toFixed(1).padStart(5)}`);

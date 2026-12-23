@@ -28,7 +28,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .fondo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .icono { display: inline-block; width: 1em; height: 1em; vertical-align: -0.14em; }
 
-/* la rival: capa propia, detrás de la mesa 3D */
+/* la rival: capa propia, detrás de la mesa 3D; y otra por encima de la mesa para lo que apoya o estira sobre ella */
 .rival { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
 .rival .cuerpo { height: 100%; transform-origin: 50% 62%; }
 .rival img { display: block; height: 100%; width: auto; }
@@ -38,12 +38,14 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .rival.asiente .cuerpo { animation: asiente .7s ease; }
 .rival.empuja .cuerpo { animation: empuja .5s ease; }
 .rival.saluda .cuerpo { animation: saluda .8s cubic-bezier(.3, 1.4, .5, 1); }
-@keyframes salta { 30% { transform: translateY(-6%) scale(1.04, .97); } 62% { transform: translateY(0) scale(.98, 1.03); } }
-@keyframes tiembla { 15% { transform: translateX(-3%) rotate(-2deg); } 32% { transform: translateX(3%) rotate(2deg); } 50% { transform: translateX(-2.2%) rotate(-1.4deg); } 68% { transform: translateX(1.8%) rotate(1deg); } 85% { transform: translateX(-1%); } }
-@keyframes ladea { 35%, 70% { transform: rotate(-5deg) translateX(-1.5%); } }
-@keyframes asiente { 35% { transform: translateY(2.5%) rotate(1deg); } 65% { transform: translateY(-1%); } }
-@keyframes empuja { 40% { transform: scale(1.07) translateY(2%); } }
-@keyframes saluda { from { transform: translateY(16%); opacity: 0; } }
+@keyframes salta { 30% { transform: translateY(calc(var(--u) * -3.6)) scale(1.04, .97); } 62% { transform: translateY(0) scale(.98, 1.03); } }
+@keyframes tiembla { 15% { transform: translateX(calc(var(--u) * -1.1)) rotate(-2deg); } 32% { transform: translateX(calc(var(--u) * 1.1)) rotate(2deg); } 50% { transform: translateX(calc(var(--u) * -.8)) rotate(-1.4deg); } 68% { transform: translateX(calc(var(--u) * .65)) rotate(1deg); } 85% { transform: translateX(calc(var(--u) * -.4)); } }
+@keyframes ladea { 35%, 70% { transform: rotate(-5deg) translateX(calc(var(--u) * -.55)); } }
+@keyframes asiente { 35% { transform: translateY(calc(var(--u) * 1.5)) rotate(1deg); } 65% { transform: translateY(calc(var(--u) * -.6)); } }
+@keyframes empuja { 40% { transform: scale(1.07) translateY(calc(var(--u) * 1.2)); } }
+@keyframes saluda { from { transform: translateY(calc(var(--u) * 9.6)); opacity: 0; } }
+/* una rival dibujada en el lienzo de pantalla completa: gira y salta desde su cintura, en el borde de la mesa */
+.rival.lienzo .cuerpo, #capaRivalEncima .cuerpo { transform-origin: 50% 58%; }
 .emote { position: absolute; left: 76%; top: 3%; padding: 0 calc(var(--u) * 2); white-space: nowrap; transform: rotate(8deg);
   font-weight: 900; font-size: calc(var(--u) * 4.6); line-height: 1.5; color: #fff; background: var(--rosa);
   border: calc(var(--u) * .6) solid var(--tinta); border-radius: calc(var(--u) * 2.4); }
@@ -62,8 +64,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .placa { position: absolute; left: calc(var(--u) * 3); width: calc(var(--u) * 42); padding: calc(var(--u) * 1.6) calc(var(--u) * 2.6);
   display: grid; gap: calc(var(--u) * .9); background: rgba(16, 27, 71, .88); border: calc(var(--u) * .5) solid rgba(255, 255, 255, .18); border-radius: calc(var(--u) * 3.6); }
 .placa.de-rival { top: calc(var(--u) * 3); }
-.placa.mia { bottom: calc(var(--u) * 3); width: calc(var(--u) * 37); }
-.placa .abajo { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1.2); min-height: calc(var(--u) * 4.4); }
+.placa.mia { bottom: calc(var(--u) * 3); width: calc(var(--u) * 38.5); }
 .placa .quien { display: flex; align-items: baseline; gap: calc(var(--u) * 1.6); }
 .placa b { font-weight: 900; font-size: calc(var(--u) * 4.8); letter-spacing: .03em; }
 .placa .kana { font-family: var(--jp); font-size: calc(var(--u) * 3.3); color: var(--imo); }
@@ -72,10 +73,22 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .vidas { display: flex; gap: calc(var(--u) * .7); font-size: calc(var(--u) * 4.6); line-height: 1; color: var(--rosa); }
 .vidas .icono { vertical-align: top; transition: transform .35s cubic-bezier(.3, 1.7, .5, 1), color .35s; }
 .vidas .perdida { color: rgba(255, 255, 255, .2); transform: scale(.78); }
+.vidas .rompe { animation: rompe .7s ease-out; }
+@keyframes rompe { 0% { color: var(--rosa); transform: scale(1); } 25% { color: #fff; transform: scale(1.9) rotate(-14deg); } 50% { transform: scale(1.5) rotate(12deg); } 75% { transform: scale(1.1) rotate(-8deg); } }
 .escudos { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); padding: calc(var(--u) * .3) calc(var(--u) * 1.3); border-radius: 99px;
   font-weight: 900; font-size: calc(var(--u) * 3.2); line-height: 1.2; color: #fff; background: var(--celeste); animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
 @keyframes aparece { from { transform: scale(.4); opacity: 0; } }
-.placa .cuenta { font-size: calc(var(--u) * 2.9); color: #c9d1f2; }
+.placa .datos { display: flex; align-items: center; gap: calc(var(--u) * 1.2); }
+.dato { display: inline-flex; align-items: baseline; gap: calc(var(--u) * 1); padding: calc(var(--u) * .2) calc(var(--u) * 1.6); border-radius: 99px; white-space: nowrap;
+  font: 800 calc(var(--u) * 2.9) / 1.5 var(--texto); color: #dbe3ff; background: rgba(255, 255, 255, .13); border: calc(var(--u) * .4) solid transparent; }
+.dato b { font-size: calc(var(--u) * 4.6); font-weight: 900; line-height: 1.1; letter-spacing: 0; color: var(--oro); font-variant-numeric: tabular-nums; }
+.dato.habilidad { pointer-events: auto; color: #fff; background: #7a2f9e; }
+button.dato { position: relative; pointer-events: auto; min-height: calc(var(--u) * 7.4); }
+button.dato::after { content: ""; position: absolute; inset: calc(var(--u) * -2.6) calc(var(--u) * -1.6); }      /* el dedo acierta aunque el botón sea pequeño */
+button.dato:disabled { opacity: .78; }
+button.dato.listo { color: var(--tinta); background: #fff; border-color: var(--tinta); box-shadow: 0 calc(var(--u) * .7) 0 var(--tinta); animation: listo 1s ease-in-out infinite alternate; }
+button.dato.listo b { color: var(--rosa); }
+@keyframes listo { to { box-shadow: 0 calc(var(--u) * .7) 0 var(--tinta), 0 0 0 calc(var(--u) * 1) rgba(255, 201, 40, .9); } }
 
 /* notas: el turno, la prueba de que el tiro estaba decidido y la explicación del dado que se toca */
 .notas { position: absolute; left: calc(var(--u) * 3); top: calc(var(--u) * 24.5); max-width: calc(var(--u) * 52); display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1.2); }
@@ -99,13 +112,33 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 @keyframes globo { from { transform: scale(.7); opacity: 0; } }
 
 /* totales, lo que suma cada jugada, cartel del choque y daño */
-.total { position: absolute; transform: translate(-50%, -50%); min-width: calc(var(--u) * 11); height: calc(var(--u) * 11); padding: 0 calc(var(--u) * 2); box-sizing: border-box;
+.total { position: absolute; z-index: 2; transform: translate(-50%, -50%) scale(var(--k, 1)); min-width: calc(var(--u) * 11); height: calc(var(--u) * 11); padding: 0 calc(var(--u) * 2); box-sizing: border-box;
   display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 6.4); font-variant-numeric: tabular-nums; color: var(--tinta); background: #fff;
   border: calc(var(--u) * .7) solid var(--tinta); border-radius: 99px; box-shadow: 0 calc(var(--u) * .8) 0 var(--tinta); }
 .total.de-rival { background: var(--imo); }
-.total.entra { animation: total .3s cubic-bezier(.3, 1.7, .5, 1); }
-@keyframes total { from { transform: translate(-50%, -50%) scale(.3); } }
-.detalle { position: absolute; transform: translateX(-50%); margin-top: calc(var(--u) * 6.5); display: flex; align-items: center; gap: calc(var(--u) * .6); }
+.total.doble { background: var(--oro); box-shadow: 0 calc(var(--u) * .8) 0 var(--tinta), 0 0 calc(var(--u) * 5) calc(var(--u) * 1.4) rgba(255, 201, 40, .85); }
+/* efectos: lo que vuela de un dado al total, los letreros grandes, los rayos y los velos de color */
+.vuela { position: absolute; z-index: 3; white-space: nowrap; font-weight: 900; font-size: calc(var(--u) * 6); color: #fff; -webkit-text-stroke: calc(var(--u) * .9) var(--tinta); paint-order: stroke fill; pointer-events: none; }
+.vuela.suma { color: var(--oro); }
+.vuela.rosa { color: #ff7ac0; font-size: calc(var(--u) * 7.5); }
+.vuela.celeste { color: var(--celeste); -webkit-text-stroke-width: 0; }
+.vuela.grande { font-size: calc(var(--u) * 9); }
+.cartelon { position: absolute; z-index: 3; white-space: nowrap; padding: calc(var(--u) * .6) calc(var(--u) * 3); font-weight: 900; font-size: calc(var(--u) * 7.2); line-height: 1.3; color: var(--tinta); background: #fff;
+  border: calc(var(--u) * .8) solid var(--tinta); border-radius: calc(var(--u) * 3.4); box-shadow: 0 calc(var(--u) * 1.1) 0 var(--tinta); pointer-events: none; }
+.cartelon b { font-size: 1.25em; }
+.cartelon.oro { background: var(--oro); }
+.cartelon.grande { font-size: calc(var(--u) * 10.5); }
+.cartelon.verde { color: #fff; background: #2FA866; }
+.cartelon.morado { color: #fff; background: #2b1d4e; }
+.cartelon.celeste { color: #fff; background: var(--celeste); }
+.rayos { position: absolute; z-index: 1; width: calc(var(--u) * 64); height: calc(var(--u) * 64); border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 201, 40, .95) 0 9deg, rgba(255, 201, 40, 0) 9deg 22.5deg);
+  -webkit-mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); }
+.rayos.celeste { width: calc(var(--u) * 46); height: calc(var(--u) * 46); background: repeating-conic-gradient(from 0deg, rgba(47, 178, 232, .95) 0 9deg, rgba(47, 178, 232, 0) 9deg 22.5deg); }
+.velo { position: absolute; inset: 0; left: 0 !important; top: 0 !important; z-index: 2; pointer-events: none; }
+.velo.morado { background: radial-gradient(circle at 50% 60%, rgba(43, 29, 78, 0) 30%, rgba(43, 29, 78, .82) 100%); }
+.velo.rosa { background: radial-gradient(circle at 50% 60%, rgba(234, 91, 166, 0) 40%, rgba(234, 91, 166, .6) 100%); }
+.detalle { position: absolute; z-index: 2; transform: translateX(-50%); margin-top: calc(var(--u) * 6.5); display: flex; align-items: center; gap: calc(var(--u) * .6); }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); padding: 0 calc(var(--u) * 1.4); white-space: nowrap; font-weight: 900; font-size: calc(var(--u) * 2.9); line-height: 1.5;
   color: var(--tinta); background: #fff; border: calc(var(--u) * .4) solid var(--tinta); border-radius: 99px; animation: aparece .28s cubic-bezier(.3, 1.7, .5, 1); }
 .chip.golpe { padding: 0 calc(var(--u) * .9); color: #fff; background: #2b1d4e; }
@@ -120,6 +153,10 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
   font-weight: 900; font-size: calc(var(--u) * 4.2); line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--tinta); background: #fff;
   border: calc(var(--u) * .5) solid var(--tinta); border-radius: calc(var(--u) * 2); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1), valor-fuera .4s 2.6s forwards; }
 .valor.de-rival { background: var(--imo); }
+.valor.suerte { color: #fff; background: #2FA866; }
+.valor.menos { color: #fff; background: #7a2f9e; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
+.valor.lag { min-width: 0; padding: 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * 4.3); line-height: 1.25; color: #fff; background: #7a2f9e; border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1), glitch 1.6s steps(2, end) infinite; }
+@keyframes glitch { 0%, 100% { text-shadow: calc(var(--u) * .5) 0 0 var(--celeste), calc(var(--u) * -.5) 0 0 var(--rosa); } 50% { text-shadow: calc(var(--u) * -.5) 0 0 var(--celeste), calc(var(--u) * .5) 0 0 var(--rosa); } }
 .valor.secreto { min-width: 0; padding: 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * 3.2); color: #fff; background: var(--rosa); border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 @keyframes valor { from { transform: translate(-50%, -60%) scale(.4); opacity: 0; } }
 @keyframes valor-fuera { to { opacity: 0; visibility: hidden; } }
@@ -160,21 +197,21 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .fin h2 { margin: 0; font-size: calc(var(--u) * 10); font-weight: 900; line-height: 1; color: var(--rosa); }
 .fin p { margin: 0; font-size: calc(var(--u) * 4.2); }
 .fin .boton { position: static; }
-.fin.reglas .caja { gap: calc(var(--u) * 2); padding: calc(var(--u) * 3.4) calc(var(--u) * 4.6); max-width: 94%; box-sizing: border-box; text-align: left; justify-items: stretch; }
-.reglas h2 { font-size: calc(var(--u) * 6); text-align: center; }
+.fin.reglas .caja { gap: calc(var(--u) * 1.8); padding: calc(var(--u) * 3) calc(var(--u) * 4.6); max-width: 94%; max-height: 95%; overflow-y: auto; box-sizing: border-box; text-align: left; justify-items: stretch; }
+.reglas h2 { font-size: calc(var(--u) * 6 * var(--a, 1)); text-align: center; }
 .reglas .columnas { display: grid; grid-template-columns: 1.15fr 1.5fr .9fr; gap: calc(var(--u) * 4); }
-.reglas h3 { margin: 0 0 calc(var(--u) * 1); font-size: calc(var(--u) * 3.5); font-weight: 900; color: var(--rosa); text-transform: uppercase; letter-spacing: .04em; }
-.reglas ul { margin: 0; padding: 0; list-style: none; display: grid; gap: calc(var(--u) * 1.1); font-size: calc(var(--u) * 3); line-height: 1.3; }
+.reglas h3 { margin: 0 0 calc(var(--u) * 1); font-size: calc(var(--u) * 3.5 * var(--a, 1)); font-weight: 900; color: var(--rosa); text-transform: uppercase; letter-spacing: .04em; }
+.reglas ul { margin: 0; padding: 0; list-style: none; display: grid; gap: calc(var(--u) * .9 * var(--a, 1)); font-size: calc(var(--u) * 2.8 * var(--a, 1)); line-height: 1.28; }
 .reglas li b { font-weight: 900; }
 .reglas .dado { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * 1.6); align-items: start; }
 .reglas .ficha { width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); display: grid; place-items: center; border-radius: calc(var(--u) * 1.2); font-size: calc(var(--u) * 3.8); font-weight: 900; border: calc(var(--u) * .4) solid var(--tinta); }
 .reglas .jugada { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); white-space: nowrap; }
 .reglas .jugada span { color: #5b648c; }
-.reglas .boton { justify-self: center; min-height: calc(var(--u) * 10.5); }
+.reglas .boton { justify-self: center; min-height: calc(var(--u) * 10.5); position: sticky; bottom: 0; }
 .sin3d { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8%; text-align: center; font-weight: 800; font-size: calc(var(--u) * 6); background: var(--noche); }
 .gira { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 8); background: rgba(16, 27, 71, .84); animation: fuera .5s 2.2s forwards; }
 @keyframes fuera { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .chip, .escudos, .dedo, .placa.late { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .chip, .escudos, .dedo, .placa.late, .vidas .rompe, button.dato.listo { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -186,11 +223,12 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
     <span class="gota" id="gota" hidden></span>
   </div>
   <canvas id="lienzo"></canvas>
+  <div class="rival" id="capaRivalEncima" hidden><div class="cuerpo"><img id="rivalEncimaImg" alt="" draggable="false"></div></div>
   <div class="ui" id="ui">
     <div class="placa de-rival" id="placaRival">
       <div class="quien"><b>IMO</b><span class="kana">イモ</span><span class="nivel">Nivel 1</span></div>
       <div class="estado"><span class="vidas" id="vidaRival" role="img"></span><span class="escudos" id="escudoRival" hidden></span></div>
-      <span class="cuenta" id="suSaco"></span>
+      <div class="datos"><span class="dato">Saco <b id="suSaco">0</b></span><button class="dato habilidad" id="suHabilidad" type="button" hidden></button></div>
     </div>
     <div class="notas">
       <div class="fila"><span class="nota" id="ronda">Turno 1</span><button class="nota toca" id="como" type="button">Reglas</button></div>
@@ -206,8 +244,8 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
     <div class="detalle" id="detalleRival"></div>
     <div class="choque" id="choque" hidden></div>
     <div class="placa mia" id="placaYo">
-      <div class="estado"><b>TÚ</b><span class="vidas" id="vidaYo" role="img"></span></div>
-      <div class="abajo"><span class="cuenta" id="miSaco"></span><span class="escudos" id="escudoYo" hidden></span></div>
+      <div class="estado"><b>TÚ</b><span class="vidas" id="vidaYo" role="img"></span><span class="escudos" id="escudoYo" hidden></span></div>
+      <div class="datos"><span class="dato">Saco <b id="miSaco">0</b></span><button class="dato" id="descartar" type="button" disabled>Descartar <b id="misDescartes">4</b></button></div>
     </div>
     <div class="accion">
       <div class="dedo" id="dedo" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M6 18h20V8l18 16-18 16V30H6z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
@@ -225,11 +263,13 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
       <h2>Cómo se juega</h2>
       <div class="columnas">
         <div><h3>Tu turno</h3><ul>
-          <li><b>Atacar:</b> toca de 1 a 5 dados de tu mano y lánzalos. Tu rival ve tu total y responde con los suyos.</li>
-          <li><b>Sacar del saco:</b> rellenas tu mano. Ese turno no atacas, y tu rival ve esos dados con «?».</li>
-          <li>Gana la suma más alta. Quien pierde baja <b>1 de vida</b>, saque lo que saque.</li>
-          <li>Si ganas atacando, puedes lanzar <b>1 dado más</b> por su efecto (calavera o escudo).</li>
-          <li>Cada dado se usa una sola vez.</li>
+          <li>Tus dados ya muestran lo que valen y se lanzan así.</li>
+          <li><b>Descartar:</b> vuelve a lanzar en tu mano los dados que elijas. 4 veces por partida.</li>
+          <li><b>Atacar:</b> lanza de 1 a 5 dados. Tu rival ve tu total y responde.</li>
+          <li><b>Sacar del saco:</b> rellenas tu mano sin atacar. Tu rival ve esos dados con «?».</li>
+          <li>Gana la suma más alta. Quien pierde baja <b>1 de vida</b>.</li>
+          <li>Si ganas atacando, puedes lanzar <b>1 dado más</b> que muestre calavera o escudo.</li>
+          <li id="reglaHabilidad" hidden></li>
         </ul></div>
         <div><h3>Dados</h3><ul id="listaDados"></ul></div>
         <div><h3>Jugadas</h3><ul id="listaJugadas"></ul></div>

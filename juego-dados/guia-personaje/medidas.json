@@ -1,0 +1,214 @@
+{
+ "lienzo": {
+  "ancho": 1920,
+  "alto": 1080,
+  "proporcion": "16:9",
+  "bordeDeLaMesaY": 623.3,
+  "bordeDeLaMesa_pct": 57.7,
+  "centroX": 960
+ },
+ "escala": {
+  "cmPorUnidadDelJuego": 55,
+  "dado_cm": 12.1,
+  "dadoDeSuBandeja_cm": 7,
+  "mesaVisibleDeFondo_cm": 49.6,
+  "deLaTablaALaCoronilla_cm": 60.5
+ },
+ "camara": {
+  "sobreLaMesa_cm": 110,
+  "delBordeLejano_cm": 115.7,
+  "picado_grados": 40,
+  "anguloVertical_grados": 38,
+  "lenteEquivalente_mm": 35,
+  "horizonteY_px": -776,
+  "puntoDeFugaDeLaMesa": [
+   960,
+   -776
+  ],
+  "anguloConQueVeSuCara_grados": 26
+ },
+ "pxPorCm": {
+  "enElBordeDeLaMesa": 9.8,
+  "enSuCuerpo": 10.7,
+  "enSuCabeza": 11.9,
+  "enLaLineaDelChoque": 11,
+  "aCuarentaCmDelBorde": 12.2
+ },
+ "alturasEnSuPlano_px": {
+  "0cm": 579,
+  "10cm": 505,
+  "20cm": 425,
+  "30cm": 338,
+  "40cm": 244,
+  "50cm": 140,
+  "60cm": 26
+ },
+ "profundidadesEnLaMesa_px": {
+  "0cm": 637,
+  "10cm": 709,
+  "20cm": 787,
+  "30cm": 875,
+  "40cm": 974
+ },
+ "zonasEnLaMesa_cm": {
+  "susDados": {
+   "x": 24.2,
+   "z0": 3.9,
+   "z1": 12.1
+  },
+  "franjaDeLosDados": {
+   "x": 88,
+   "z0": 12.6,
+   "z1": 31.4
+  },
+  "lineaDelChoque": 22,
+  "manoDelJugador": {
+   "x": 43.7,
+   "z0": 32.5,
+   "z1": 49
+  },
+  "apoyoDeManos": {
+   "x0": 27.200000000000003,
+   "x1": 86,
+   "z0": 0.5,
+   "z1": 15
+  }
+ },
+ "letreros_px": {
+  "placaRival": [
+   32.4,
+   32.4,
+   519.8,
+   258.3
+  ],
+  "notas": [
+   32.4,
+   264.6,
+   561.6,
+   320.6
+  ],
+  "globo": [
+   1208.4,
+   270,
+   711.6,
+   374.9
+  ],
+  "placaYo": [
+   32.4,
+   848.7,
+   482,
+   199
+  ],
+  "botones": [
+   1438.1,
+   900.7,
+   449.5,
+   140.4
+  ]
+ },
+ "posturas": {
+  "reposo": {
+   "titulo": "En reposo",
+   "cabeza": {
+    "x": 960,
+    "y": 136,
+    "ancho": 223,
+    "coronillaY": 27,
+    "pxPorCm": 11.9
+   },
+   "hombros": 410,
+   "manos": [
+    {
+     "x": 966,
+     "y": 544,
+     "anchoPalma": 78,
+     "pxPorCm": 10,
+     "haciaElJugador_cm": -4.2,
+     "sobreLaMesa_cm": 8.8,
+     "capa": "detras"
+    },
+    {
+     "x": 954,
+     "y": 544,
+     "anchoPalma": 78,
+     "pxPorCm": 10,
+     "haciaElJugador_cm": -4.2,
+     "sobreLaMesa_cm": 8.8,
+     "capa": "detras"
+    }
+   ]
+  },
+  "apoyada": {
+   "titulo": "Molesta: apoyada en la mesa, señalando al jugador",
+   "cabeza": {
+    "x": 1012,
+    "y": 295,
+    "ancho": 243,
+    "coronillaY": 184,
+    "pxPorCm": 12.9
+   },
+   "hombros": 427,
+   "manos": [
+    {
+     "x": 756,
+     "y": 515,
+     "anchoPalma": 138,
+     "pxPorCm": 17.7,
+     "haciaElJugador_cm": 47.1,
+     "sobreLaMesa_cm": 54.3,
+     "capa": "encima"
+    },
+    {
+     "x": 1454,
+     "y": 690,
+     "anchoPalma": 81,
+     "pxPorCm": 10.4,
+     "haciaElJugador_cm": 9.8,
+     "sobreLaMesa_cm": 2.4,
+     "capa": "encima"
+    }
+   ]
+  },
+  "lanza": {
+   "titulo": "Lanza sus dados",
+   "cabeza": {
+    "x": 984,
+    "y": 172,
+    "ancho": 228,
+    "coronillaY": 63,
+    "pxPorCm": 12.1
+   },
+   "hombros": 414,
+   "manos": [
+    {
+     "x": 961,
+     "y": 544,
+     "anchoPalma": 78,
+     "pxPorCm": 10,
+     "haciaElJugador_cm": -4.2,
+     "sobreLaMesa_cm": 8.8,
+     "capa": "detras"
+    },
+    {
+     "x": 1270,
+     "y": 731,
+     "anchoPalma": 92,
+     "pxPorCm": 11.7,
+     "haciaElJugador_cm": 23.9,
+     "sobreLaMesa_cm": 11.7,
+     "capa": "encima"
+    }
+   ]
+  }
+ },
+ "comprobacion": {
+  "lienzoEnPantalla": [
+   0,
+   0.3,
+   1920,
+   1080
+  ],
+  "lineaDelLienzo": 623.3,
+  "bordeDeLaMesa": 623.31
+ }
+}
