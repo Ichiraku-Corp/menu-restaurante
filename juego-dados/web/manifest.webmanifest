@@ -1,0 +1,17 @@
+{
+  "name": "Duelo de Dados · Ichiraku Ramen",
+  "short_name": "Duelo de Dados",
+  "description": "Juego de dados de póker contra Imo: 10 rondas, con tienda entre ronda y ronda.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#101B47",
+  "theme_color": "#101B47",
+  "icons": [
+    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

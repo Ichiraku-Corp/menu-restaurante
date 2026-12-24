@@ -5,3 +5,5 @@ __pycache__/
 # Juego de dados 3D: caché de Godot y exportaciones (no se guardan en el repositorio)
 juego-dados/godot/.godot/
 juego-dados/export/
+# la música de fondo del juego de dados: no va en el repositorio (es público) hasta que Edgar diga si puede estar
+juego-dados/web/audio/musica.mp3

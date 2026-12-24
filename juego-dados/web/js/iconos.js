@@ -39,6 +39,22 @@ export const ICONOS = {
   giro: { d: 'M12 5V1L7 6L12 11V7A6 6 0 1 1 6 13H4A8 8 0 1 0 12 5Z' },
   // descartar: dos flechas que se cruzan (salen unos dados y entran otros)
   cambio: { d: 'M7 3.5L2 8.5L7 13.5V10.2H15.5V6.8H7ZM17 10.5L22 15.5L17 20.5V17.2H8.5V13.8H17Z' },
+  // --- la partida de 10 rondas y la tienda ---
+  // un hueco: una cara vacía de un dado, a la que se le puede poner una habilidad (cuatro esquinas y un «+»)
+  hueco: { d: 'M3 3H9V5.4H5.4V9H3ZM15 3H21V9H18.6V5.4H15ZM3 15H5.4V18.6H9V21H3ZM18.6 15H21V21H15V18.6H18.6ZM10.8 8H13.2V10.8H16V13.2H13.2V16H10.8V13.2H8V10.8H10.8Z' },
+  // una moneda
+  moneda: { huecos: true, d: redondo(12, 12, 10.2) + redondo(12, 12, 7.4) + redondo(12, 12, 4.2) },
+  // el duplicador: dos dados, uno encima del otro
+  duplicador: { d: 'M8 2H20A2 2 0 0 1 22 4V16H19.6V4.4H8ZM4 6.5H15.5A2 2 0 0 1 17.5 8.5V20A2 2 0 0 1 15.5 22H4A2 2 0 0 1 2 20V8.5A2 2 0 0 1 4 6.5Z' },
+  // la tijera: saca un dado del saco
+  tijera: { d: redondo(6.2, 18.4, 3.4) + redondo(17.8, 18.4, 3.4) + 'M8.2 16.6L16.6 2.6L19 4L10.4 18ZM15.8 16.6L7.4 2.6L5 4L13.6 18Z' },
+  // --- los del menú: música, sonidos, pantalla completa, pausa, salir y el trofeo del récord ---
+  musica: { d: 'M9 4.2L20 2.4V15.5A3.2 3.2 0 1 1 17.8 12.46V6.6L11.2 7.7V17.5A3.2 3.2 0 1 1 9 14.46Z' },
+  sonido: { d: 'M2.5 9H6.6L12 4.3V19.7L6.6 15H2.5ZM14.6 8.1C16.1 9 17 10.4 17 12C17 13.6 16.1 15 14.6 15.9L13.6 14.3C14.6 13.7 15.1 12.9 15.1 12C15.1 11.1 14.6 10.3 13.6 9.7ZM17 4.9C19.6 6.4 21.2 9 21.2 12C21.2 15 19.6 17.6 17 19.1L16 17.5C18 16.3 19.3 14.3 19.3 12C19.3 9.7 18 7.7 16 6.5Z' },
+  completa: { d: 'M3 3H9.4V5.6H5.6V9.4H3ZM14.6 3H21V9.4H18.4V5.6H14.6ZM3 14.6H5.6V18.4H9.4V21H3ZM18.4 14.6H21V21H14.6V18.4H18.4Z' },
+  pausa: { d: 'M6 4H10.2V20H6ZM13.8 4H18V20H13.8Z' },
+  casa: { d: 'M12 2.8L21.8 11.4H19V20.6H13.9V14.6H10.1V20.6H5V11.4H2.2Z' },
+  trofeo: { huecos: true, d: 'M7 3H17V5H20.6V8C20.6 10.4 18.9 12.3 16.6 12.6C15.9 14 14.7 15 13.2 15.4V18H16.2V21H7.8V18H10.8V15.4C9.3 15 8.1 14 7.4 12.6C5.1 12.3 3.4 10.4 3.4 8V5H7ZM5.4 7V8C5.4 9.1 6.1 10 7 10.4V7ZM17 7V10.4C17.9 10 18.6 9.1 18.6 8V7Z' },
   // ají
   picante: { d: 'M9.2 6.1C13.8 5.4 18.4 8.2 19.2 13.2C19.8 17.2 17.6 20.8 14 22.2C16 19.6 15.6 16.6 13.4 14.4C11.4 12.4 8.6 11.8 7.2 9.8C6.2 8.3 7.2 6.4 9.2 6.1ZM9.6 6.2C9 4.4 9.6 2.8 11.2 1.7L12.5 3C11.6 3.8 11.2 4.8 11.5 6Z' },
 };

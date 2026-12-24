@@ -8,9 +8,9 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 
 | Carpeta | Qué es |
 | --- | --- |
-| `web/` | La prueba hecha directo para el navegador (three.js recortado). Trae las reglas actuales («Choque a la vez» con la cinta de premios y el mazo de 12 dados de póker, con girar y descartar), la pantalla para elegir 3 dados especiales y tres aspectos de mesa (barra de ramen, café dulce y sala de juegos). |
+| `web/` | **El juego completo**, hecho directo para el navegador (three.js recortado): menú de inicio, una partida de 10 rondas con tienda entre ronda y ronda, la Imo nueva (lienzo de pantalla completa), música de fondo, efectos de sonido, pausa, pantalla completa, partida guardada y récord. Trae tres aspectos de mesa (barra de ramen, café dulce y sala de juegos). |
 | `godot/` | La primera mesa de prueba hecha en Godot 4.6 (renderizador Compatibility, export web de un solo hilo), para comparar peso y fluidez. **No tiene las reglas nuevas.** |
-| `herramientas/` | Servidor local, el robot que juega solo, las comprobaciones y los pasos para rehacer texturas, plantillas y exportar. |
+| `herramientas/` | Servidor local, el robot que juega solo (partidas enteras, con menú y tienda), las comprobaciones, el laboratorio de decisiones, las capturas y los pasos para rehacer texturas, plantillas, el arte de una rival (`preparar-arte.py`) y el icono. |
 | `guia-personaje/` | La plantilla de pantalla completa para dibujar a cada jefe (rival) a la medida de la mesa, con un maniquí de medidas, la mesa limpia de Miso, Dango e Imo y la hoja de encargo para el diseñador, `encargo-jefes.pdf` (ver su `LEEME.md`). |
 | `informe/` | La página de resumen para Edgar. |
 | `propuestas/` | La página de propuestas para Edgar. Arriba, la del 23/12 por la tarde: «La cinta», para que cada choque sea una decisión (Edgar la eligió y ya está en `web/`). Al final, guardadas, las tres propuestas de reglas de la mañana (eligió «Choque a la vez»). |
@@ -90,9 +90,144 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
   - La página de vista previa de la opción A: **«borrarla»**. Ya está borrada; queda una sola página del juego, «Mesa de
     dados 3D · Mazo B (12 dados)».
 
+- **Empezar desde cero, con tienda y 10 rondas** (Edgar, 24/12, después de probar el mazo de 12 dados): «me gusta. pero es
+  mejor empezar desde 0 con dados normales, con espacios para agregar en esos huecos donde actualmente están las
+  habilidades, los poderes, en una tienda cada ronda de 3 de vida. hazlo así para 10 rondas, en donde escala la
+  dificultad. […] en la tienda se compran los escudos y todo lo demás, además de mejores dados, o duplicadores de dados.
+  si tienes más ideas de qué otros cambios podemos ofrecer en tienda, dámelos».
+- **La primera prueba del arte de los jefes** (Edgar, 24/12): envió `ICH_JEFES_Imo_para_el_juego_v1.zip`, hecho con la
+  plantilla de `guia-personaje/`: Imo en el lienzo de 1920 × 1080 px con 8 dibujos quietos (base, ojos cerrados, feliz,
+  apenada, pensando, victoria, y lanzando y derrotada en dos capas, detrás y encima de la mesa) y una espera animada
+  (WebP de 192 cuadros, 8 s).
+- **Un juego completo** (Edgar, 24/12): «esta es la primera prueba, úsala y crea un juego completo con dificultad y
+  economía y su propio menú de inicio y opción a pantalla completa, envíame esa versión al WhatsApp cuando acabes.
+  agrega esta música de fondo y asegúrate que todo el juego tenga efectos de sonido». La música es `Avila_night_2.mp3`
+  (3 min 17 s).
+
+## El juego completo: 10 rondas con tienda, menú, sonido y la Imo nueva (24/12/2026)
+
+Es lo que hay hoy en `web/`. Las reglas de cada choque son las de la sección siguiente; esto es lo que las envuelve.
+
+### La partida
+
+- **Se empieza desde cero.** La baraja de 12 dados (3 de cada palo, con las 52 cartas) trae **20 huecos** donde antes iban
+  las caras de habilidad: 1 en el dado 1 de cada palo y 2 en los dados 2 y 3. Un hueco no vale nada, y el trébol lo relanza.
+- **10 rondas.** Cada ronda es un duelo a **3 de vida** contra Imo en el nivel de esa ronda. La vida vuelve a 3 en cada
+  ronda; los giros y los descartes (2 y 2) también. **Si se pierde una ronda, se acaba la partida.**
+- **Monedas.** Al ganar una ronda: **4 monedas y 1 más por cada corazón que quede**. Después se abre la tienda.
+- **La tienda** enseña 4 ofertas (si queda algún hueco, la primera es siempre una cara) y cambiarlas cuesta 1 moneda.
+  Lo comprado se queda toda la partida, salvo el escudo de entrada, que es para la ronda siguiente.
+
+| En la tienda | Qué hace | Monedas |
+| --- | --- | --- |
+| Cara de trébol · calavera · escudo, estrella o comodín | Llena el primer hueco libre del dado que se toque | 1 · 2 · 3 |
+| Dado espejo, crítico o fuego · picante, doble, ladrón o dulce | Un dado especial más en el saco | 3 · 4 |
+| Duplicador | Copia un dado propio, con lo que lleve | 3 |
+| Tijera | Saca un dado del saco (nunca menos de 8) | 1 |
+| +1 giro · +1 descarte | En cada ronda (hasta 4) | 3 |
+| +1 corazón | En cada ronda (hasta 5) | 9 |
+| Escudo de entrada | Se empieza la ronda siguiente con un escudo (1 como mucho) | 5 |
+
+- **La dificultad** está en `web/js/rival.js` (`NIVELES`): cuántos huecos trae llenos la rival, qué dados especiales, con
+  cuántos escudos y giros empieza, si usa su «−1» y cuántas veces juega sin pensar.
+
+| Ronda | Huecos llenos | Dados especiales | Escudos · giros | «−1» | Descuidos |
+| --- | --- | --- | --- | --- | --- |
+| 1 · 2 | 0 · 1 | ninguno | 0 · 0 | no | 50 % · 45 % |
+| 3 · 4 | 2 · 3 | ninguno | 0 · 0 | sí | 40 % · 35 % |
+| 5 · 6 | 4 · 6 | picante | 0 · 1 | sí | 30 % · 25 % |
+| 7 · 8 | 7 · 8 | picante y doble | 0 · 1 y 2 | sí | 20 % · 15 % |
+| 9 · 10 | 10 · 12 | picante, doble y crítico (y espejo en la 10) | 1 · 2 | sí | 10 % · 5 % |
+
+- **Lo medido** (`herramientas/laboratorio-de-decisiones.mjs corrida`, 300 partidas por fila, ±5 puntos; política de
+  compra «primero aguantar»): en automático se terminan las 10 rondas 4 de cada 100 veces (se llega de media a la ronda
+  5,3); con tres consejos, 13 (ronda 6,5); pensando cada choque, 26 (ronda 7,0). Sin comprar nada, 1 de cada 100. Una ronda
+  son 3 o 4 choques. El robot, que no se para a pensar, tarda entre 30 y 45 s por ronda a velocidad normal.
+
+### El menú, la pausa y lo que se guarda
+
+- **Portada**: «Jugar», «Cómo se juega» y tres botones redondos (música, sonidos y pantalla completa). Detrás se ve la
+  mesa vacía y a Imo, que espera. Con una partida a medias aparece «Continuar · Ronda N de 10» (y «Jugar» pasa a ser
+  «Partida nueva»). Arriba a la derecha, el récord.
+- **Pausa** (el botón redondo de arriba a la derecha): música, sonidos, pantalla completa, «Seguir», «Reglas» y «Salir al
+  menú». Al pie quedaron, pequeños, los botones de la prueba técnica (cuadros por segundo y calidad, «Rival» con el
+  maniquí de medidas y «Aspecto»).
+- **Se guarda en el teléfono** (`localStorage`; si el navegador no deja, el juego sigue igual): la partida al empezar cada
+  ronda y en la tienda (`dados-partida`), el récord (`dados-record`: la ronda más lejana, o el mejor tiempo si se ganó) y
+  si la música y los sonidos están encendidos (`dados-sonido`). «Continuar» vuelve al principio de la ronda (o a la
+  tienda, con las mismas ofertas). Al terminar la partida, la guardada se borra.
+- **Pantalla completa**: usa la función del navegador (Android y computadora; en Android además pide la pantalla en
+  horizontal). **Un iPhone no deja que una página ocupe toda la pantalla**: ahí solo se consigue guardando el juego en
+  la pantalla de inicio (trae `manifest.webmanifest`, icono y las etiquetas de Apple), y eso pide que el juego tenga su
+  propia dirección. Dentro de la página de vista previa de Claude no se puede.
+- Con cosas pedidas por la dirección (`?ronda=`, `?tienda=1`, `?mano=`… o `?jugar=1`) se entra directo a jugar, sin
+  portada: lo usan las pruebas y las capturas.
+
+### El sonido (`web/js/sonido.js`)
+
+- **La música** es un archivo, `web/audio/musica.mp3`, que se repite. Sale de `Avila_night_2.mp3` (de Edgar): se le quitó
+  el silencio del final (7 s) para que se repita seguido, se bajó 4,5 dB para dejar sitio a los efectos y se guardó a
+  96 kbps: 2,3 MB en vez de 7,9. Empieza con el primer toque (los teléfonos no dejan sonar nada antes) y se calla al
+  salir de la página. **No está en el repositorio, que es público, hasta que Edgar diga si puede estar**: sin el archivo el
+  juego funciona igual, sin música.
+- **Los efectos** son 48 y los fabrica el propio juego con osciladores y ruido: no hay archivos. Cada cosa que pasa tiene
+  el suyo: tocar un botón, elegir y soltar un dado, los dados que llegan, girar, descartar, lanzar, cada bote de cada
+  dado en la mesa, la rival que empuja y destapa, cada dado que se suma (una nota que sube), la jugada (un arpegio más
+  largo cuanto más vale), la estrella, el comodín, la calavera, el trébol, el espejo, el rayo, el fuego, el «−1», ganar,
+  perder o empatar el choque, el golpe, el corazón roto, la cura, el escudo, el bloqueo, el robo, el premio, la cinta,
+  las monedas, comprar, la cara que encaja, la tijera, cambiar ofertas, empezar ronda, ganar ronda, perder y ganar la
+  partida. Lo que dice Imo suena como unos pitidos cortos (su «voz»), tantos como palabras.
+- Música y efectos se apagan por separado.
+
+### La Imo nueva
+
+- Los dibujos entregados se preparan con `python3 herramientas/preparar-arte.py <carpeta> imo`: recorta cada uno a lo que
+  ocupa (lo que queda bien por debajo del borde de la mesa no se ve nunca), lo guarda en WebP en `web/arte/imo/` y escribe
+  `web/js/arte-imo.js` con el sitio de cada recorte en el lienzo. Los 10 dibujos quietos pesan 0,4 MB. La espera animada
+  se deja a 12 cuadros por segundo: 2,7 MB en vez de 11,5; llega después de lo demás y, mientras, se ve la postura quieta.
+- Cada momento del juego tiene su dibujo (`IMO.caras` en `web/js/rival.js`): espera · feliz (saluda, va confiada, gana un
+  escudo, roba) · ojos cerrados (ya eligió) · pensando (gira, empate) · apenada (va floja, pierde un choque, le roban,
+  le queda poca vida) · lanzando, con la mano por encima de la mesa · victoria (gana un choque o la partida) ·
+  derrotada, sobre la mesa (pierde la ronda).
+- Cada dibujo es una imagen ya puesta en su sitio; al cambiar de cara se espera a que la nueva esté lista para pintarse,
+  y así no parpadea. El globo de lo que dice se aparta según la postura (`globo`), para no taparle un brazo.
+
+### Lo que decidí yo (Edgar puede cambiarlo)
+
+- «Dados normales» = los 12 dados de póker con sus huecos vacíos. La pantalla de «elige 3 dados» desapareció.
+- La vida vuelve a 3 en cada ronda; perder una ronda acaba la partida; las monedas (4 + corazones), los precios, los
+  topes y los niveles de la rival. Están afinados con el laboratorio y son fáciles de mover.
+- El nombre «Duelo de Dados» (サイコロ バトル) es provisional.
+- «Continuar» repite la ronda desde su principio (no guarda el choque a medias).
+- Las ideas de tienda que Edgar pidió y todavía no están hechas: amuletos que cambian una regla toda la partida, subir
+  una carta, cambiar el palo de un dado, mano de 6, lanzar 4 dados, un seguro contra perder una ronda, una lupa para ver
+  un dado de la rival, saltar un premio de la cinta, un dado de oro que da monedas y vender lo comprado.
+
+### Lo comprobado (24/12/2026) y lo que no
+
+- `node herramientas/comprobar-reglas.mjs`: 353.316 cuentas revisadas con otra calculadora (baraja con huecos, jugadas,
+  tienda, precios, topes, ofertas y niveles): ninguna falla.
+- `node herramientas/comprobar-tiros.js`: 22.500 tiros, todos caen en lo decidido; ningún cuadro hundido en la mesa.
+- `node herramientas/jugar-solo.js` (el robot, tocando la pantalla como una persona): con el código tal como quedó, 11 partidas
+  enteras (8 desde la portada y 3 empezando en la ronda 8 con el saco ya armado): 53 rondas, 167 choques y 42 tiendas,
+  **sin ningún fallo**; dos de esas partidas se ganaron enteras, 10 de 10. Incluye salir al menú desde la pausa y
+  continuar. Antes, mientras se armaba, otras 22 partidas en cinco tandas (una a velocidad normal), también sin fallos
+  del juego. En una de esas tandas el robot dio 34 avisos por una cuenta mal llevada por el propio robot (el escudo
+  de entrada, al empezar directo en una ronda); corregido el robot, la misma tanda pasó limpia. En las tandas del robot
+  el juego pidió 45 de sus 48 efectos de sonido; los otros tres (cerrar y pasar la página de las reglas, y el fuego que
+  quema un escudo) se provocaron a mano y también se pidieron.
+- **No comprobado:** cómo suenan la música y los efectos en un teléfono de verdad (el robot solo ve que cada cosa pide
+  su efecto y que la música arranca), los cuadros por segundo en un iPhone, la pantalla completa en un teléfono y cómo
+  se siente con una persona.
+
 ## Las reglas que se están probando: «Choque a la vez» con la cinta de premios y el mazo de 12 dados de póker (23/12/2026)
 
 Están en `web/js/reglas.js`, sin dibujos, para que el servidor del local pueda usar el mismo archivo.
+
+> **Ojo (24/12):** desde la partida de 10 rondas, las 20 caras de habilidad **ya no vienen puestas** en la baraja: son
+> huecos que se llenan en la tienda (la rival los trae llenos según su nivel). La vida es **3 por ronda**, no 5; los 2
+> giros y los 2 descartes son **por ronda**; y los dados especiales **se compran** (ya no se eligen 3 antes de jugar).
+> Lo demás de esta sección (el choque, la cinta, lo que vale cada carta, las jugadas, girar y descartar) sigue igual.
 
 - **Los dados son cartas** (idea de Edgar). La baraja son **12 dados de 6 caras, 3 de cada palo** (el «mazo B», un dado
   por palo, que Edgar eligió): entre todos tienen las **52 cartas** (A, 2 al 10, J, Q y K de picas, corazones, diamantes
@@ -378,16 +513,18 @@ enseña con un letrero, para no llenar la pantalla de texto; lo revisan el robot
 
 ## La rival
 
-Imo usa su sticker animado original con la bandeja (`assets/imo/imo-bandeja.webp`) y, cuando gana, su dibujo
-con la consola (recorte de `assets/maids/imo.webp`). Se ve de la cintura para arriba. En la versión web va en
-una capa propia **detrás** de la mesa 3D: en ese mismo lugar puede ir después un modelo Live2D sin tocar la mesa.
-Cambia de cara con gestos del cuerpo, una etiqueta, los ojos cerrados (un cuadro del mismo sticker) y frases.
+Imo va dibujada en el **lienzo de pantalla completa** (1920 × 1080 px, con el borde de la mesa en y = 623), con la
+primera entrega del arte de los jefes (24/12/2026): una espera animada y una postura por momento, dos de ellas con
+la capa «encima» de la mesa (la mano al lanzar y los brazos cuando se rinde). Ver «La Imo nueva», más arriba. Se ve de
+la cintura para arriba, en una capa propia **detrás** de la mesa 3D: en ese mismo lugar puede ir después un modelo
+Live2D sin tocar la mesa. Cambia de dibujo, hace un gesto con el cuerpo, saca una etiqueta y dice una frase. (Antes
+usaba su sticker de la bandeja, de `assets/imo/`; ya no está en `web/arte/`.)
 
-Una rival nueva se puede dibujar en un **lienzo de pantalla completa** (1920 × 1080 px, con el borde de la mesa en
-y = 623) y traer dos capas: «detrás» de la mesa y «encima» de la mesa (manos apoyadas, un brazo que señala al
-jugador…). El juego ya las coloca (`web/js/rival.js`). La plantilla, las medidas y un maniquí de prueba están en
-`guia-personaje/` (once posturas); se ven en el juego con el botón de prueba «Rival» (arriba a la derecha), con
-`?pose=<postura>` o `?plantilla=1`, o, en la página publicada, con `#maniqui-<postura>` o `#plantilla`.
+Cualquier rival nueva se entrega igual: en el lienzo y con sus dos capas, «detrás» y «encima» de la mesa. El juego ya
+las coloca (`web/js/rival.js`) y `herramientas/preparar-arte.py` las recorta y las aligera. La plantilla, las medidas
+y un maniquí de prueba están en `guia-personaje/` (once posturas); el maniquí se ve en el juego con el botón de prueba
+«Rival» (en la pausa, al pie), con `?pose=<postura>` o `?plantilla=1`, o, en la página publicada, con
+`#maniqui-<postura>` o `#plantilla`.
 
 ## Probar en la computadora
 
@@ -398,29 +535,35 @@ node herramientas/servidor.js web 8082          # y abrir http://localhost:8082
 Los 12 dados de la baraja se llaman `picas1`, `picas2`, `picas3`, `corazones1`… `treboles3` (el 1 lleva A, 2, 5, 8 y J;
 el 2, 3, 6, 9 y Q; el 3, 4, 7, 10 y K). Ya no hay dos repartos: quedó el B, el que eligió Edgar.
 
-Direcciones útiles: el juego abre en la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`, `#arcade` o
-`#prueba` al final eligen otra; `?calidad=0`, `1` o `2` fija
-la calidad (2 es el modo liviano). Para sacar capturas de una jugada concreta están `?mano=`, `?rival=`,
-`?caras=`, `?re=`, `?giro=`, `?llegan=`, `?lag=`, `?imo=`, `?vida=`, `?escudos=`, `?dados=` (mis 3 dados, sin pasar por la
-pantalla de elegir), `?oferta=` y `?cinta=` (explicados al principio de `web/js/main.js`). `?limpio=1` esconde los
-botones de la prueba.
+Direcciones útiles: el juego abre en la portada, con la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`,
+`#arcade` o `#prueba` al final eligen otra mesa; `?calidad=0`, `1` o `2` fija la calidad (2 es el modo liviano).
+`?jugar=1` entra directo a jugar, sin portada. Para empezar más adelante: `?ronda=6`, `?monedas=12`,
+`?compras=cara-escudo:0,dado-picante,duplicador:12` (lo ya comprado; tras «:», a qué dado propio se aplica), `?tienda=1`
+(abre la tienda nada más empezar) y `?oferta=` (lo que ofrece la primera tienda). Para sacar capturas de una jugada
+concreta están `?mano=`, `?rival=`, `?caras=`, `?re=`, `?giro=`, `?llegan=`, `?lag=`, `?imo=`, `?vida=`, `?escudos=` y
+`?cinta=` (explicados al principio de `web/js/main.js`). `?limpio=1` esconde el botón de pausa. Cualquiera de estos entra
+directo a jugar.
 
 Comprobaciones:
 
 ```bash
 node herramientas/comprobar-reglas.mjs                 # todas las combinaciones de dados contra otra calculadora
 node herramientas/comprobar-tiros.js <url>             # miles de tiros de todos los dados: caen en lo decidido y no se hunden
-node herramientas/jugar-solo.js "<url>?vel=4" 10       # un robot juega 10 partidas y revisa cada jugada
-node herramientas/jugar-solo.js "<url>" 3 3000         # a velocidad normal y «pensando» 3 s: lo que dura una partida
-node herramientas/capturas-informe.js <url> <carpeta> poker,cambios   # las capturas del mazo de 12 dados y de girar y descartar (los otros grupos son de antes)
+node herramientas/jugar-solo.js "<url>?vel=6" 8 0 0.9  # un robot juega 8 partidas enteras (menú, 10 rondas, tienda, pausa, sonido) y revisa cada cosa
+node herramientas/jugar-solo.js "<url>?vel=6&ronda=8&monedas=9&compras=corazon,dado-doble,…" 3   # lo mismo, empezando en una ronda alta
+node herramientas/jugar-solo.js "<url>" 2 1500         # a velocidad normal y «pensando» 1,5 s: lo que dura una partida
+node herramientas/capturas-del-juego.js <url> <carpeta>      # las capturas del juego completo (portada, partida, tienda, finales, reglas)
+python3 herramientas/preparar-arte.py <carpeta entregada> imo   # recorta y aligera los dibujos de una rival y escribe web/js/arte-imo.js
+python3 herramientas/hacer-icono.py <imo-feliz.png> web          # el icono del juego
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
-node herramientas/mesas-limpias.js <url> guia-personaje      # la mesa limpia de cada jefe (Miso, Dango e Imo), a pantalla completa
+node herramientas/mesas-limpias.js <url> guia-personaje      # la mesa limpia de cada jefe (es de antes de la portada: no se ha vuelto a pasar)
+node herramientas/capturas-informe.js <url> <carpeta> …      # las capturas de antes (usa «?dados=», que ya no existe: no sirve tal cual)
 node herramientas/hacer-encargo.js                           # pasa la hoja de encargo de los jefes a PDF
 node herramientas/laboratorio-de-reglas.mjs 400 10 hoy,repartoBono,choque,farol   # robots que comparan juegos de reglas, sin dibujar nada
-node herramientas/laboratorio-de-decisiones.mjs juego 400 14 3 elige                    # cuánto pesa decidir bien con lo que hay en el juego, eligiendo 3 dados al azar (añadir «tabla» para ver cómo juega el que piensa)
-node herramientas/laboratorio-de-decisiones.mjs juego 1000 14 3 elige corto jugadas     # rápido: solo el automático y los consejos, cada cuánto sale cada jugada y lo que suele sumar Imo
-node herramientas/laboratorio-de-decisiones.mjs juego 1000 14 3 elige corto sacoImo=picante+doble escudoImo=2   # probar otro saco y otras ventajas para Imo
-node herramientas/laboratorio-de-decisiones.mjs juego 1000 14 3 elige corto giros=0 descartes=4 imoGira=0        # probar otros giros y descartes (giraCon=1 y descartaCon=1: usarlos desde el primer dado flojo)
+node herramientas/laboratorio-de-decisiones.mjs corrida partidas=300                    # la partida de 10 rondas: cuántas se ganan y hasta dónde se llega, con cada manera de comprar
+node herramientas/laboratorio-de-decisiones.mjs corrida partidas=1000 corto politica=aguantar   # más rápido: sin el que piensa cada choque y con una sola manera de comprar
+node herramientas/laboratorio-de-decisiones.mjs articulos nivel=5                       # cuánto ayuda cada cosa de la tienda contra la rival de un nivel
+node herramientas/laboratorio-de-decisiones.mjs pista                                   # lo que suele sumar la rival en cada nivel (para sus caras de confiada y preocupada)
 node herramientas/laboratorio-de-decisiones.mjs hoy,cintaFinal,olla 800 16 3 sencillo   # las ideas de antes (golpe fuerte, la olla…), ahora con los dados de póker
 ```
 

@@ -2,7 +2,7 @@
 // En el juego real este paso lo hace el servidor del local: decide lo que muestra cada dado cuando llega a la mano
 // (o cuando se gira), lo guarda, y al lanzar hace la cuenta; el teléfono solo lo enseña y lo anima.
 // Así nadie puede hacer trampa.
-import { DADOS, PREMIOS, DADOS_CON_PODER, OFRECE, aRelanzar, contar, cartas, masAlto, poderes } from './reglas.js';
+import { DADOS, PREMIOS, TIENDA, aRelanzar, contar, cartas, masAlto, poderes, ofertasDeTienda, seOfrece } from './reglas.js';
 
 // Un número entero al azar entre 0 y n − 1, sin favorecer a ninguno.
 function azar(n) {
@@ -30,11 +30,10 @@ export function premio(forzar) {
   return 'golpe';
 }
 
-// Los dados especiales que se ofrecen antes de la partida: 5 de los 7, al azar. El jugador elige 3.
-export function ofrecer(forzar) {
-  const pedidos = (forzar || []).filter(t => DADOS_CON_PODER.includes(t));
-  if (pedidos.length === OFRECE) return pedidos;
-  return mezclar([...DADOS_CON_PODER]).slice(0, OFRECE);
+// Las ofertas de la tienda, entre ronda y ronda: las sortea el servidor. «forzar» solo existe para sacar capturas.
+export function ofertas(corrida, forzar) {
+  const pedidas = (forzar || []).filter(id => TIENDA[id] && seOfrece(corrida, id));
+  return pedidas.length ? pedidas : ofertasDeTienda(corrida, () => azar(1e6) / 1e6);
 }
 
 // Baraja una lista (el saco, cada vez que vuelven a él los dados usados y los descartados).

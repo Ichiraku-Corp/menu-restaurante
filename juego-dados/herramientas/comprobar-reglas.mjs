@@ -1,16 +1,18 @@
-// Repasa las reglas del juego (web/js/reglas.js) con otra calculadora escrita aparte:
-//   · la baraja: que los 12 dados (3 de cada palo) tengan las 52 cartas, cada una en un solo dado, y 20 caras de habilidad
-//     (4 de cada una: escudo, trébol, estrella, calavera y comodín), 1 o 2 por dado;
+// Repasa las reglas del juego (web/js/reglas.js y los niveles de web/js/rival.js) con otra calculadora escrita aparte:
+//   · la baraja: que los 12 dados (3 de cada palo) tengan las 52 cartas, cada una en un solo dado, y 20 HUECOS (1 o 2 por
+//     dado); y que, llenos, esos huecos lleven 4 caras de cada habilidad (escudo, trébol, estrella, calavera y comodín);
 //   · TODAS las combinaciones posibles de 1, 2 y 3 cartas de la baraja (con y sin estrella, calavera y escudo): la suma
 //     (J, Q y K valen 10; la A, 11), la jugada (par, color, escalera, trío o escalera de color) y el total;
 //   · los dados sin palo (los especiales): suman y hacen par, trío y escalera, pero nunca color;
-//   · el comodín, el espejo, el rayo, el trébol y la marca «−1» de la rival;
-//   · el golpe (lo que diga el premio de la cinta: 1, o 2 con el golpe doble; y 1 más con calavera), la cinta de premios y
-//     el saco con 3 dados especiales elegidos;
-//   · y dice cada cuánto sale cada jugada al lanzar 3 dados de la baraja al azar.
+//   · el comodín, el espejo, el rayo, el trébol, el hueco (no vale nada) y la marca «−1» de la rival;
+//   · el golpe (lo que diga el premio de la cinta: 1, o 2 con el golpe doble; y 1 más con calavera) y la cinta de premios;
+//   · LA PARTIDA DE 10 RONDAS: con qué se empieza, lo que se cobra al ganar una ronda, la tienda (precios, lo que hace
+//     cada compra, hasta dónde se puede subir cada cosa y qué se ofrece) y lo que trae la rival en cada nivel;
+//   · y dice cada cuánto sale cada jugada al lanzar 3 dados de la baraja al azar (vacía, como se empieza, y llena).
 // uso: node comprobar-reglas.mjs
-import { contar, cartas, valores, paloDe, aRelanzar, masAlto, poderes, golpe, emblema, esNumero, valorDe, sitios, DADOS, BARAJA, PALOS, LETRAS, HABILIDADES_DE_CARA, JUGADAS, PREMIOS, VE_CINTA, SACO_BASE, DADOS_CON_PODER, OFRECE, ELIGE, GIROS, DESCARTES, VIDA, MANO, MAX_TIRO, ROBA, RAYO, COMODIN_SOLO, SE_RELANZA } from '../web/js/reglas.js';
-import { premio, ofrecer } from '../web/js/servidor-de-prueba.js';
+import { contar, cartas, valores, paloDe, aRelanzar, masAlto, poderes, golpe, emblema, esNumero, valorDe, sitios, DADOS, BARAJA, PALOS, LETRAS, HABILIDADES_DE_CARA, JUGADAS, PREMIOS, VE_CINTA, SACO_BASE, DADOS_CON_PODER, GIROS, DESCARTES, VIDA, MANO, MAX_TIRO, ROBA, RAYO, COMODIN_SOLO, SE_RELANZA, HUECO, RONDAS, barajaCon, esFloja, TIENDA, comprar, puedeComprar, seOfrece, objetivos, ofertasDeTienda, nuevaCorrida, premioDeRonda, MIN_SACO, MAX_VIDA, MAX_CAMBIOS, MAX_ESCUDOS, EN_TIENDA, OTRAS_OFERTAS } from '../web/js/reglas.js';
+import { premio, ofertas } from '../web/js/servidor-de-prueba.js';
+import { NIVELES, sacoDeNivel } from '../web/js/rival.js';
 
 let revisadas = 0, fallos = 0;
 const mal = (...que) => { fallos++; if (fallos < 12) console.log(...que); };
@@ -34,12 +36,18 @@ if (!igual(BARAJA, Object.keys(BARAJA_APARTE)) || !igual(SACO_BASE, BARAJA)) mal
 revisadas++;
 if (!igual(Object.keys(HABILIDADES_DE_CARA), HABILIDADES)) mal('LAS CARAS DE HABILIDAD NO SON LAS CINCO ACORDADAS', Object.keys(HABILIDADES_DE_CARA));
 const vistas = new Set(), cuantas = {}, dadoDe = {};                               // dadoDe['Q de picas'] = en qué dado va
+// La baraja se empieza VACÍA: cada dado con sus cartas y sus huecos. LLENA (los 20 huecos con su cara de habilidad) es la
+// que se acordó antes de la partida de 10 rondas, y es la que va trayendo la rival nivel a nivel.
+const LLENA = Object.fromEntries(barajaCon(20).map(d => [d.base, d.caras]));
 for (const [id, texto] of Object.entries(BARAJA_APARTE)) {
   const d = DADOS[id], [suyas, hab] = texto.split(' + ').map(x => x.split(' ').map(leer)), palo = id.replace(/\d/, '');
   revisadas++;
-  if (!d || !d.carta || d.forma !== 'cubo' || d.caras.length !== 6 || new Set(d.caras).size !== 6 || d.palo !== palo) { mal('UN DADO DE LA BARAJA NO TIENE 6 CARAS DISTINTAS DE SU PALO', id); continue; }
+  const llena = LLENA[id];
+  if (!d || !d.carta || d.forma !== 'cubo' || d.caras.length !== 6 || llena.length !== 6 || new Set(llena).size !== 6 || d.palo !== palo) { mal('UN DADO DE LA BARAJA NO TIENE 6 CARAS DISTINTAS DE SU PALO', id); continue; }
   revisadas++;
-  if (!igual([...d.caras].map(String).sort(), [...suyas, ...hab].map(String).sort())) mal('UN DADO DE LA BARAJA NO TIENE LAS CARAS ACORDADAS', id, d.caras);
+  if (!igual([...llena].map(String).sort(), [...suyas, ...hab].map(String).sort())) mal('UN DADO DE LA BARAJA, LLENO, NO TIENE LAS CARAS ACORDADAS', id, llena);
+  revisadas++;                                    // vacío: las mismas cartas en el mismo sitio, y un hueco donde iría cada cara de habilidad
+  if (!igual(d.caras, llena.map(c => (HABILIDADES.includes(c) ? HUECO : c))) || d.caras.filter(c => c === HUECO).length !== hab.length) mal('UN DADO DE LA BARAJA NO EMPIEZA CON SUS CARTAS Y SUS HUECOS', id, d.caras);
   for (const c of suyas) {
     revisadas++; vistas.add(c + ' de ' + palo); dadoDe[c + ' de ' + palo] = id;
     if (!d.caras.includes(c) || paloDe(id, c) !== palo) mal('UNA CARTA NO ESTÁ EN SU DADO O LLEVA OTRO PALO', id, c, palo, paloDe(id, c));
@@ -55,9 +63,18 @@ revisadas++;
 if (!igual(Object.keys(cuantas).sort(), [...HABILIDADES].sort()) || Object.values(cuantas).some(n => n !== 4)) mal('NO HAY 4 CARAS DE CADA HABILIDAD', cuantas);
 // en cada palo, cada habilidad sale una sola vez (repartidas por igual)
 for (const palo of NOMBRES_DE_PALOS) {
-  const suyas = [1, 2, 3].flatMap(n => DADOS[palo + n].caras.filter(c => HABILIDADES.includes(c)));
+  const suyas = [1, 2, 3].flatMap(n => LLENA[palo + n].filter(c => HABILIDADES.includes(c)));
   revisadas++;
   if (!igual([...suyas].sort(), [...HABILIDADES].sort())) mal('UN PALO NO TIENE UNA CARA DE CADA HABILIDAD', palo, suyas);
+}
+// los huecos se llenan por turnos y las cinco habilidades van saliendo parejas: con «n» huecos llenos hay justo n, y
+// ninguna habilidad lleva más de 2 de ventaja a otra
+revisadas++;
+if (BARAJA.reduce((t, id) => t + DADOS[id].caras.filter(c => c === HUECO).length, 0) !== 20) mal('LA BARAJA NO EMPIEZA CON 20 HUECOS');
+for (let n = 0; n <= 20; n++) {
+  const caras = barajaCon(n).flatMap(d => d.caras), por = HABILIDADES.map(h => caras.filter(c => c === h).length), llenos = por.reduce((a, b) => a + b, 0);
+  revisadas++;
+  if (llenos !== n || caras.filter(c => c === HUECO).length !== 20 - n || Math.max(...por) - Math.min(...por) > 2) mal('AL LLENAR HUECOS, LA BARAJA NO QUEDA COMO DEBE', n, por);
 }
 // tres cartas seguidas del mismo palo van en tres dados distintos, para que se pueda armar la escalera de color. De las 12
 // escaleras de cada palo se pueden las 11 que van del 2-3-4 al Q-K-A; la A-2-3 no (la A y el 2 comparten dado).
@@ -175,6 +192,11 @@ const CASOS = [
   [['picas3', 'picante'], ['K', 10], [], 0, [10, 10], [P, null], ['K', 10], 20, null],
   [['doble', 'doble', 'picas3'], [16, 16, 'calavera'], [], 0, [16, 16, 'calavera'], [null, null, null], [16, 16, null], 34, 'Par'],
   [['picante', 'ladron', 'fuego'], [8, 10, 12], [], 0, [8, 10, 12], [null, null, null], [8, 10, 12], 30, null],
+  // un hueco no vale nada (ni suma, ni hace jugada, ni tiene palo)
+  [['picas1', 'picas2'], ['hueco', 9], [], 0, ['hueco', 9], [null, P], [null, 9], 9, null],
+  [['picas1', 'picas2', 'picas3'], ['hueco', 'hueco', 'hueco'], [], 0, ['hueco', 'hueco', 'hueco'], [null, null, null], [null, null, null], 0, null],
+  [['picas2', 'corazones2', 'diamantes1'], [9, 9, 'hueco'], [], 0, [9, 9, 'hueco'], [P, C, null], [9, 9, null], 20, 'Par'],
+  [['picas3', 'picas1'], ['comodin', 'hueco'], [], 0, [10, 'hueco'], [null, null], [10, null], 10, null],
   // las caras de habilidad no suman
   [['picas1', 'picas2', 'picas3'], ['escudo', 'estrella', 'calavera'], [], 0, ['escudo', 'estrella', 'calavera'], [null, null, null], [null, null, null], 0, null],
   [['picas1', 'picas2'], ['A', 'estrella'], [], 0, [11, 'estrella'], [P, null], ['A', null], 22, null],
@@ -192,8 +214,15 @@ if (SE_RELANZA !== 4) mal('EL TRÉBOL NO RELANZA LOS DADOS CON 4 O MENOS');
 for (const [caras, debe] of [[[2, 4, 5, 'trebol'], [0, 1]], [[2, 3, 4], []], [['trebol', 'nada', 'calavera', 2], [3]], [['trebol'], []], [[4, 3, 'trebol', 'trebol', 6], [0, 1]], [['A', 'trebol', 3], [2]], [['trebol', 'K', 'comodin', 5], []]]) {
   revisadas++; if (!igual(aRelanzar(caras), debe)) mal('EL TRÉBOL NO CUADRA', caras, aRelanzar(caras));
 }
+// con la baraja de huecos, el trébol relanza también los huecos (son «flojos», como las cartas de 4 o menos)
+for (const [caras, debe] of [[['hueco', 'trebol', 9], [0]], [['hueco', 'hueco', 'trebol'], [0, 1]], [['hueco', 2, 9], []], [['trebol', 'hueco', 4], [1, 2]]]) {
+  revisadas++; if (!igual(aRelanzar(caras), debe)) mal('EL TRÉBOL CON HUECOS NO CUADRA', caras, aRelanzar(caras));
+}
+for (const [cara, debe] of [['hueco', true], ['nada', true], [2, true], [4, true], [5, false], ['A', false], ['K', false], ['estrella', false], ['escudo', false], ['rayo', false]]) {
+  revisadas++; if (esFloja(cara) !== debe) mal('UNA CARA ES FLOJA (O NO) Y NO DEBÍA', cara);
+}
 revisadas++;
-if (GIROS !== 2 || DESCARTES !== 2) mal('NO SON 2 GIROS Y 2 DESCARTES POR PARTIDA');
+if (GIROS !== 2 || DESCARTES !== 2) mal('NO SE EMPIEZA CON 2 GIROS Y 2 DESCARTES POR RONDA');
 // lo que copia un espejo: lo más alto que vale un dado del rival (el rayo 20, la A 11, las figuras 10; un comodín solo, 10)
 for (const [caras, debe] of [[[2, 'rayo', 'nada'], 20], [['espejo', 'nada', 'calavera'], 0], [[3, 8, 5], 8], [[], 0], [['K', 9], 10], [['A', 'K'], 11], [['comodin'], 10], [['comodin', 5], 5], [['comodin', 'estrella'], 10]]) {
   revisadas++; if (masAlto(caras) !== debe) mal('EL MÁS ALTO NO CUADRA', caras, masAlto(caras));
@@ -227,29 +256,116 @@ if (VE_CINTA !== 3 || !igual(Object.entries(PREMIOS).map(([id, p]) => [id, p.pes
   for (const [id, p] of Object.entries(PREMIOS)) { revisadas++; if (Math.abs(100 * veces[id] / N - 100 * p.peso / 9) > 1) mal('EL PREMIO NO SALE CADA CUANTO DEBE', id, veces[id]); }
   revisadas++; if (premio('ladron') !== 'ladron' || !(premio('nada-de-esto') in PREMIOS)) mal('NO SE PUEDE FIJAR UN PREMIO PARA LAS CAPTURAS');
 }
-// el saco: los 12 dados de la baraja y 3 especiales elegidos entre 5 distintos de los 7
+// el saco con el que se empieza: los 12 dados de la baraja (los 7 especiales se compran en la tienda)
 revisadas++;
-if (SACO_BASE.length !== 12 || DADOS_CON_PODER.length !== 7 || OFRECE !== 5 || ELIGE !== 3 || SACO_BASE.some(t => !DADOS[t] || DADOS_CON_PODER.includes(t)) || !igual(orden(DADOS_CON_PODER), orden(Object.keys(debenTener)))) mal('EL SACO NO ES DE 12 DADOS DE LA BARAJA Y 3 ELEGIDOS ENTRE 5 DE LOS 7 ESPECIALES');
-for (let i = 0; i < 2000; i++) { const o = ofrecer(); revisadas++; if (o.length !== 5 || new Set(o).size !== 5 || o.some(t => !DADOS_CON_PODER.includes(t))) { mal('LA OFERTA NO SON 5 DADOS ESPECIALES DISTINTOS', o); break; } }
+if (SACO_BASE.length !== 12 || DADOS_CON_PODER.length !== 7 || SACO_BASE.some(t => !DADOS[t] || DADOS_CON_PODER.includes(t)) || !igual(orden(DADOS_CON_PODER), orden(Object.keys(debenTener)))) mal('EL SACO NO SON LOS 12 DADOS DE LA BARAJA, O LOS ESPECIALES NO SON LOS 7');
 // la marca por la que se reconoce cada dado tapado: cada especial la suya; los 12 de la baraja, la de su palo (cuatro marcas, tres dados cada una)
 revisadas++;
 const marcas = new Set(DADOS_CON_PODER.map(emblema)), deCartas = BARAJA.map(emblema);
 if (marcas.size !== 7 || marcas.has(null) || marcas.has(undefined) || new Set(deCartas).size !== 4 || deCartas.some(m => !m || marcas.has(m)) || BARAJA.some(id => emblema(id) !== PALOS[DADOS[id].palo].icono)) mal('LAS MARCAS DE LOS DADOS TAPADOS NO CUADRAN');
-if (MAX_TIRO !== 3 || ROBA !== 2 || VIDA !== 5 || MANO !== 5) mal('NO SON LAS REGLAS DE «CHOQUE A LA VEZ»: 5 de vida, mano de 5, 3 dados por choque y robar 2');
+if (MAX_TIRO !== 3 || ROBA !== 2 || VIDA !== 3 || MANO !== 5 || RONDAS !== 10) mal('NO SON LAS REGLAS DE LA PARTIDA: 10 rondas a 3 de vida, mano de 5, 3 dados por choque y robar 2');
+
+// ------------------------------------------------------------------ la partida de 10 rondas: lo que se lleva, la tienda y los niveles
+// Los precios, escritos aparte.
+const PRECIOS = { 'cara-escudo': 3, 'cara-trebol': 1, 'cara-estrella': 3, 'cara-calavera': 2, 'cara-comodin': 3, 'dado-picante': 4, 'dado-doble': 4, 'dado-espejo': 3, 'dado-critico': 3, 'dado-ladron': 4, 'dado-dulce': 4, 'dado-fuego': 3,
+  duplicador: 3, tijera: 1, giro: 3, descarte: 3, corazon: 9, escudo: 5 };
+revisadas++;
+if (!igual(orden(Object.keys(TIENDA)), orden(Object.keys(PRECIOS))) || Object.keys(PRECIOS).some(id => TIENDA[id].precio !== PRECIOS[id])) mal('LOS PRECIOS DE LA TIENDA NO SON LOS ACORDADOS', Object.fromEntries(Object.entries(TIENDA).map(([id, a]) => [id, a.precio])));
+revisadas++;
+if (MIN_SACO !== 8 || MAX_VIDA !== 5 || MAX_CAMBIOS !== 4 || MAX_ESCUDOS !== 1 || EN_TIENDA !== 4 || OTRAS_OFERTAS !== 1) mal('LOS TOPES DE LA TIENDA NO SON LOS ACORDADOS');
+// se empieza desde cero: ronda 1, sin monedas, los 12 dados con sus 20 huecos, 2 giros, 2 descartes, 3 de vida y sin escudo
+const huecosDe = c => c.dados.reduce((t, d) => t + d.caras.filter(x => x === HUECO).length, 0);
+{
+  const c = nuevaCorrida(); revisadas++;
+  if (c.ronda !== 1 || c.monedas !== 0 || c.dados.length !== 12 || huecosDe(c) !== 20 || c.giros !== 2 || c.descartes !== 2 || c.vida !== 3 || c.escudo !== 0 || !igual(c.dados.map(d => d.base), BARAJA) || new Set(c.dados.map(d => d.k)).size !== 12) mal('LA PARTIDA NO EMPIEZA DESDE CERO', c);
+  c.dados[0].caras[5] = 'x'; revisadas++;
+  if (DADOS[BARAJA[0]].caras[5] !== HUECO || nuevaCorrida().dados[0].caras[5] !== HUECO) mal('CAMBIAR UN DADO DE UNA PARTIDA CAMBIA LA BARAJA DE TODAS');
+}
+// al ganar una ronda: 4 monedas y 1 más por cada corazón que quede
+for (const [vida, debe] of [[1, 5], [2, 6], [3, 7], [5, 9], [0, 4]]) { revisadas++; if (premioDeRonda(vida) !== debe) mal('LO QUE SE COBRA AL GANAR UNA RONDA NO CUADRA', vida, premioDeRonda(vida)); }
+// cada compra cobra su precio y hace justo lo suyo; sin monedas no se compra
+for (const id of Object.keys(PRECIOS)) {
+  const c = nuevaCorrida(), pide = TIENDA[id].pide || null, k = pide ? 4 : null, antes = JSON.parse(JSON.stringify(c));
+  c.monedas = PRECIOS[id] - 1; revisadas++;
+  if (puedeComprar(c, id) || comprar(c, id, k) || c.monedas !== PRECIOS[id] - 1 || !igual(c.dados, antes.dados)) mal('SE PUDO COMPRAR SIN MONEDAS', id);
+  c.monedas = PRECIOS[id] + 2; revisadas++;
+  if (!puedeComprar(c, id) || !comprar(c, id, k) || c.monedas !== 2) { mal('NO SE PUDO COMPRAR CON MONEDAS, O NO COBRÓ SU PRECIO', id, c.monedas); continue; }
+  const d4 = c.dados.find(d => d.k === 4), nuevo = c.dados[c.dados.length - 1];
+  revisadas++;
+  if (id.startsWith('cara-')) { if (!igual(d4.caras, antes.dados[4].caras.map((x, i) => (i === antes.dados[4].caras.indexOf(HUECO) ? id.slice(5) : x))) || huecosDe(c) !== 19 || c.dados.length !== 12) mal('LA CARA NO ENTRÓ EN EL PRIMER HUECO DEL DADO', id, d4.caras); }
+  else if (id.startsWith('dado-')) { if (c.dados.length !== 13 || nuevo.base !== id.slice(5) || nuevo.k !== 12 || !igual(nuevo.caras, DADOS[id.slice(5)].caras)) mal('EL DADO COMPRADO NO LLEGÓ AL SACO', id, nuevo); }
+  else if (id === 'duplicador') { if (c.dados.length !== 13 || nuevo.base !== d4.base || !igual(nuevo.caras, d4.caras) || nuevo.k !== 12 || nuevo.caras === d4.caras) mal('EL DUPLICADOR NO COPIÓ EL DADO', nuevo); }
+  else if (id === 'tijera') { if (c.dados.length !== 11 || d4) mal('LA TIJERA NO QUITÓ EL DADO'); }
+  else if ([c.giros, c.descartes, c.vida, c.escudo].join() !== [2 + (id === 'giro'), 2 + (id === 'descarte'), 3 + (id === 'corazon'), +(id === 'escudo')].join() || c.dados.length !== 12) mal('LA MEJORA NO SUBIÓ LO SUYO', id, c);
+  if (pide) { const otra = nuevaCorrida(); otra.monedas = 99; revisadas++; if (comprar(otra, id, null) || comprar(otra, id, 777) || otra.monedas !== 99) mal('SE PUDO COMPRAR SIN ELEGIR UN DADO PROPIO', id); }
+}
+{                                               // una cara no entra en un dado sin huecos; el duplicador copia también lo comprado
+  const c = nuevaCorrida(); c.monedas = 99; revisadas++;
+  if (!comprar(c, 'cara-escudo', 0) || comprar(c, 'cara-estrella', 0) || !igual(objetivos(c, 'cara-estrella'), c.dados.filter(d => d.caras.includes(HUECO)).map(d => d.k)) || objetivos(c, 'cara-estrella').includes(0)) mal('UNA CARA ENTRÓ EN UN DADO SIN HUECOS');
+  revisadas++;
+  if (!comprar(c, 'duplicador', 0) || !igual(c.dados[12].caras, c.dados[0].caras) || !c.dados[12].caras.includes('escudo')) mal('EL DUPLICADOR NO COPIÓ LA CARA COMPRADA');
+  revisadas++;
+  if (objetivos(c, 'giro') !== null || !igual(objetivos(c, 'tijera'), c.dados.map(d => d.k))) mal('LOS DADOS QUE SE PUEDEN ELEGIR NO CUADRAN');
+}
+{                                               // los topes: 4 giros, 4 descartes, 5 de vida, 1 escudo de entrada y nunca menos de 8 dados
+  const c = nuevaCorrida(); c.monedas = 999;
+  for (const [id, veces, campo, tope] of [['giro', 2, 'giros', 4], ['descarte', 2, 'descartes', 4], ['corazon', 2, 'vida', 5], ['escudo', 1, 'escudo', 1]]) {
+    for (let i = 0; i < veces; i++) { revisadas++; if (!seOfrece(c, id) || !comprar(c, id)) mal('NO DEJÓ SUBIR HASTA EL TOPE', id, c[campo]); }
+    revisadas++; if (c[campo] !== tope || seOfrece(c, id) || puedeComprar(c, id) || comprar(c, id) || c[campo] !== tope) mal('SE PUDO PASAR DEL TOPE', id, c[campo]);
+  }
+  for (let i = 0; i < 4; i++) { revisadas++; if (!comprar(c, 'tijera', c.dados[0].k)) mal('LA TIJERA NO DEJÓ BAJAR HASTA 8 DADOS', c.dados.length); }
+  revisadas++; if (c.dados.length !== 8 || seOfrece(c, 'tijera') || comprar(c, 'tijera', c.dados[0].k) || c.dados.length !== 8) mal('LA TIJERA DEJÓ EL SACO CON MENOS DE 8 DADOS', c.dados.length);
+}
+// las ofertas: 4 artículos distintos que sirvan de algo; si queda un hueco, la primera es una cara. Con partidas en
+// cualquier estado (se compra al azar entre tienda y tienda)
+{
+  const veces = {}; let N = 0;
+  for (let p = 0; p < 400; p++) {
+    const c = nuevaCorrida(); c.monedas = 9999;
+    for (let t = 0; t < 12; t++) {
+      const o = ofertasDeTienda(c, Math.random), posibles = Object.keys(TIENDA).filter(id => seOfrece(c, id));
+      revisadas++; N++;
+      if (o.length !== Math.min(EN_TIENDA, posibles.length) || new Set(o).size !== o.length || o.some(id => !seOfrece(c, id)) || (huecosDe(c) > 0 && TIENDA[o[0]].clase !== 'cara')) { mal('LAS OFERTAS DE LA TIENDA NO CUADRAN', o, huecosDe(c)); break; }
+      for (const id of o) veces[id] = (veces[id] || 0) + 1;
+      for (const id of o) if (Math.random() < 0.6) { const ob = objetivos(c, id); comprar(c, id, ob ? ob[Math.floor(Math.random() * ob.length)] : null); }
+    }
+  }
+  revisadas++;
+  if (Object.keys(PRECIOS).some(id => !veces[id])) mal('HAY ARTÍCULOS QUE LA TIENDA NO OFRECE NUNCA', Object.keys(PRECIOS).filter(id => !veces[id]));
+  const o = ofertas(nuevaCorrida(), ['cara-estrella', 'duplicador', 'no-existe', 'corazon']); revisadas++;
+  if (!igual(o.slice(0, 2), ['cara-estrella', 'duplicador']) || o.includes('no-existe')) mal('NO SE PUEDEN FIJAR LAS OFERTAS PARA LAS CAPTURAS', o);
+}
+// los niveles de la rival: 10, cada vez con más huecos llenos, más dados especiales y menos descuidos
+revisadas++;
+const LLENOS = [0, 1, 2, 3, 4, 6, 7, 8, 10, 12], ESPECIALES = [0, 0, 0, 0, 1, 1, 2, 2, 3, 4];
+if (NIVELES.length !== RONDAS || !igual(NIVELES.map(n => n.llenos), LLENOS) || !igual(NIVELES.map(n => n.especiales.length), ESPECIALES)) mal('LOS NIVELES DE LA RIVAL NO SON LOS ACORDADOS', NIVELES.map(n => [n.llenos, n.especiales.length]));
+NIVELES.forEach((n, i) => {
+  const saco = sacoDeNivel(i + 1), deBaraja = saco.filter(d => BARAJA.includes(d.base)), llenos = deBaraja.flatMap(d => d.caras).filter(c => HABILIDADES.includes(c)).length, sig = NIVELES[i + 1];
+  revisadas++;
+  if (deBaraja.length !== 12 || llenos !== n.llenos || saco.length !== 12 + n.especiales.length || n.especiales.some(e => !DADOS_CON_PODER.includes(e)) || !igual(saco.slice(12).map(d => d.base), n.especiales) || saco.some(d => d.caras.length !== DADOS[d.base].caras.length)) mal('EL SACO DE UN NIVEL NO CUADRA', i + 1, saco.length, llenos);
+  revisadas++;
+  if (!(n.azar > 0 && n.azar <= 0.5) || n.escudos < 0 || n.escudos > 1 || n.giros < 0 || n.giros > 2 || (i === 0 && (n.lag || n.escudos || n.giros || n.llenos))) mal('UN NIVEL TIENE NÚMEROS RAROS', i + 1, n);
+  revisadas++;
+  if (sig && (sig.llenos < n.llenos || sig.especiales.length < n.especiales.length || sig.escudos < n.escudos || sig.giros < n.giros || sig.azar > n.azar || (n.lag && !sig.lag))) mal('LA DIFICULTAD BAJA DE UN NIVEL AL SIGUIENTE', i + 1);
+});
 
 // ------------------------------------------------------------------ cada cuánto sale cada cosa
-// Con 3 dados distintos de la baraja lanzados al azar (todas las ternas de los 12 dados y todas sus caras, las de habilidad también).
-const cada = {}; let tiros = 0, conHabilidad = 0, sumaTotal = 0;
-for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let c = b + 1; c < 12; c++) {
-  const ds = [BARAJA[a], BARAJA[b], BARAJA[c]];
-  for (const x of DADOS[ds[0]].caras) for (const y of DADOS[ds[1]].caras) for (const z of DADOS[ds[2]].caras) {
-    const k = cartas(ds, [x, y, z]), cu = contar(k.valores, k.palos, k.rangos), nombre = cu.jugada ? cu.jugada.nombre : 'Nada';
-    cada[nombre] = (cada[nombre] || 0) + 1; tiros++; sumaTotal += cu.total;
-    if ([x, y, z].some(f => HABILIDADES.includes(f))) conHabilidad++;
-  }
-}
+// Con 3 dados distintos de la baraja lanzados al azar (todas las ternas de los 12 dados y todas sus caras): con la baraja
+// vacía, como se empieza (20 huecos), y con la baraja llena (los 20 huecos con su cara de habilidad).
 console.log(`Baraja de ${BARAJA.length} dados. Cuentas revisadas: ${revisadas} · no cuadran: ${fallos}`);
-console.log(`Con ${MAX_TIRO} dados de la baraja lanzados al azar (${tiros} tiros distintos), de cada 100 tiros sale:`);
-for (const nombre of [...JUGADAS.filter(j => j.dados <= MAX_TIRO).map(j => j.nombre), 'Nada']) console.log(`  ${nombre.padEnd(18)} ${(100 * (cada[nombre] || 0) / tiros).toFixed(2).padStart(6)}`);
-console.log(`  (en ${(100 * conHabilidad / tiros).toFixed(0)} de cada 100 tiros sale alguna cara de habilidad; un tiro suma de media ${(sumaTotal / tiros).toFixed(1)})`);
+for (const [nombreBaraja, carasDe] of [['vacía (20 huecos)', id => DADOS[id].caras], ['llena (20 caras de habilidad)', id => LLENA[id]]]) {
+  const cada = {}; let tiros = 0, conHabilidad = 0, conHueco = 0, sumaTotal = 0;
+  for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let c = b + 1; c < 12; c++) {
+    const ds = [BARAJA[a], BARAJA[b], BARAJA[c]];
+    for (const x of carasDe(ds[0])) for (const y of carasDe(ds[1])) for (const z of carasDe(ds[2])) {
+      const k = cartas(ds, [x, y, z]), cu = contar(k.valores, k.palos, k.rangos), nombre = cu.jugada ? cu.jugada.nombre : 'Nada';
+      cada[nombre] = (cada[nombre] || 0) + 1; tiros++; sumaTotal += cu.total;
+      if ([x, y, z].some(f => HABILIDADES.includes(f))) conHabilidad++;
+      if ([x, y, z].includes(HUECO)) conHueco++;
+    }
+  }
+  console.log(`Con ${MAX_TIRO} dados de la baraja ${nombreBaraja} lanzados al azar (${tiros} tiros distintos), de cada 100 tiros sale:`);
+  for (const nombre of [...JUGADAS.filter(j => j.dados <= MAX_TIRO).map(j => j.nombre), 'Nada']) console.log(`  ${nombre.padEnd(18)} ${(100 * (cada[nombre] || 0) / tiros).toFixed(2).padStart(6)}`);
+  console.log(`  (en ${(100 * conHueco / tiros).toFixed(0)} de cada 100 tiros sale algún hueco y en ${(100 * conHabilidad / tiros).toFixed(0)} alguna cara de habilidad; un tiro suma de media ${(sumaTotal / tiros).toFixed(1)})`);
+}
 process.exit(fallos ? 1 : 0);

@@ -1,17 +1,26 @@
-// Las reglas del juego, sin dibujos: qué caras tiene cada dado y cuánto vale un tiro.
+// Las reglas del juego, sin dibujos: qué caras tiene cada dado, cuánto vale un tiro, la partida de 10 rondas y la tienda.
 // Es lo que usaría el servidor del local para decidir y contar cada tiro; en esta prueba lo usa el servidor de mentira.
 //
+//  LA PARTIDA SON 10 RONDAS (idea de Edgar, 24/12/2026): «es mejor empezar desde 0 con dados normales, con espacios para
+//  agregar en esos huecos donde actualmente están las habilidades, los poderes, en una tienda cada ronda de 3 de vida.
+//  Hazlo así para 10 rondas, en donde escala la dificultad».
+//     · Se empieza desde cero: la baraja de 12 dados solo con sus cartas. Donde antes iban las caras de habilidad ahora
+//       hay HUECOS (caras vacías que no valen nada).
+//     · Cada ronda es un duelo corto contra la rival, a 3 de vida. En cada ronda la rival es más difícil.
+//     · Al ganar una ronda se cobran monedas y se pasa por la TIENDA: caras de habilidad para llenar los huecos, dados
+//       especiales, duplicadores y otras mejoras. Lo comprado se queda para el resto de la partida.
+//     · Si se pierde una ronda, se acaba la partida. Ganar las 10 es ganar la partida.
+//
 //  LOS DADOS SON CARTAS DE PÓKER (idea de Edgar, 23/12/2026). La baraja son 12 dados de 6 caras, 3 de cada palo: entre
-//  todos tienen las 52 cartas (A, 2 al 10, J, Q y K de picas, corazones, diamantes y tréboles) y 20 caras de habilidad.
+//  todos tienen las 52 cartas (A, 2 al 10, J, Q y K de picas, corazones, diamantes y tréboles) y 20 huecos.
 //     · Los números valen lo que marcan; J, Q y K valen 10; la A vale 11.
 //     · Cada dado es de un solo palo («un dado por palo», el mazo B que eligió Edgar) y lleva 4 o 5 cartas.
-//     · En las caras que sobran (1 o 2 por dado) va una habilidad: escudo, trébol, estrella, calavera o comodín, una de
-//       cada una en cada palo.
-//  Además, el jugador elige 3 dados especiales entre 5 que se le ofrecen (los siete dados con poder): 15 dados en total.
+//     · En las caras que sobran (1 o 2 por dado) hay un hueco: en la tienda se le pone una habilidad (escudo, trébol,
+//       estrella, calavera o comodín).
 //
 //  0. Los dados de la mano ya muestran lo que valen (sale al azar cuando llegan a la mano) y se lanzan con ese resultado.
-//     Si no te gustan: GIRAR los lanza otra vez en la mano (2 giros por partida) y DESCARTAR los saca y trae otros del
-//     saco (2 descartes por partida). Al empezar cada turno, todo lo usado y lo descartado vuelve al saco.
+//     Si no te gustan: GIRAR los lanza otra vez en la mano (2 giros por ronda) y DESCARTAR los saca y trae otros del
+//     saco (2 descartes por ronda). Al empezar cada turno, todo lo usado y lo descartado vuelve al saco.
 //  1. El choque («Choque a la vez»): los dos eligen a escondidas de 1 a 3 dados de su mano y los lanzan al mismo tiempo.
 //  2. LA CINTA: cada choque se juega por un premio que está a la vista, y se ven los dos que vienen. Quien gana el choque
 //     se lo lleva: «golpe» (quita 1 de vida), «golpe doble» (quita 2) o «ladrón» (quita 1 y roba un dado de la otra mano).
@@ -21,15 +30,16 @@
 //     escalera de color +20. Para las jugadas cuenta la carta, no lo que vale: una J y una Q no son par.
 //  4. Luego el golpe: quien saca menos pierde la vida que diga el premio, y 1 más si quien gana tiene una calavera a la
 //     vista. Un escudo guardado para el golpe entero.
-//  5. Después de cada choque cada uno roba 2 dados (la mano no pasa de 5): la partida solo termina cuando alguien se
+//  5. Después de cada choque cada uno roba 2 dados (la mano no pasa de 5): la ronda solo termina cuando alguien se
 //     queda sin vida.
 //  Cada rival tiene una habilidad. La de Imo: en cada choque, un dado de tu mano queda marcado y vale 1 menos.
 
-export const VIDA = 5;          // con cuánta vida empieza cada jugador
+export const VIDA = 3;          // con cuánta vida empieza cada jugador CADA RONDA (el jugador puede comprar más corazones)
+export const RONDAS = 10;       // cuántas rondas tiene una partida
 export const MANO = 5;          // cuántos dados caben en la mano
 export const MAX_TIRO = 3;      // cuántos dados se pueden lanzar en un choque
-export const GIROS = 2;         // cuántas veces por partida se pueden GIRAR dados: se lanzan otra vez en la mano (1 por uso, sean 1 o 5 dados)
-export const DESCARTES = 2;     // cuántas veces por partida se pueden DESCARTAR dados: salen de la mano y llegan otros del saco (1 por uso)
+export const GIROS = 2;         // cuántas veces por ronda se pueden GIRAR dados: se lanzan otra vez en la mano (1 por uso, sean 1 o 5 dados)
+export const DESCARTES = 2;     // cuántas veces por ronda se pueden DESCARTAR dados: salen de la mano y llegan otros del saco (1 por uso)
 export const ROBA = 2;          // cuántos dados llegan a la mano después de cada choque
 
 // La cinta de premios. «peso»: cada cuánto sale (de cada 9 premios: 3 golpes, 4 golpes dobles y 2 ladrones); «golpe»:
@@ -150,15 +160,17 @@ export const DADOS = {
 // Las 13 cartas de un palo van en sus tres dados saltando de tres en tres, para que tres cartas seguidas del mismo palo
 // queden en tres dados distintos y se pueda armar la escalera de color (todas, del 2-3-4 al Q-K-A; la única que no se
 // puede es la A-2-3, porque la A y el 2 comparten dado):
-//     dado 1:  2, 5, 8, J y A   + 1 cara de habilidad
-//     dado 2:  3, 6, 9 y Q      + 2 caras de habilidad
-//     dado 3:  4, 7, 10 y K     + 2 caras de habilidad
-// Sobran 5 caras por palo, 20 en la baraja: llevan las cinco habilidades, una de cada una en cada palo. De un palo al
-// siguiente se corren un sitio, para que cada habilidad pase por los tres dados.
-// «corto»: lo que hace, en una frase (sale un momento al tocar el dado). «breve»: lo mismo en tres o cuatro palabras (la hoja de reglas).
+//     dado 1:  2, 5, 8, J y A   + 1 hueco
+//     dado 2:  3, 6, 9 y Q      + 2 huecos
+//     dado 3:  4, 7, 10 y K     + 2 huecos
+// Sobran 5 caras por palo, 20 en la baraja: son los HUECOS. Un hueco no vale nada; en la tienda se le pone una cara de
+// habilidad. La rival trae más huecos llenos en cada ronda: a cada hueco le toca una habilidad fija («llenas»), una de
+// cada una en cada palo; de un palo al siguiente se corren un sitio, para que cada habilidad pase por los tres dados.
+// «corto»: lo que hace, en una frase (sale un momento al tocar el dado). «breve»: lo mismo en tres o cuatro palabras.
+export const HUECO = 'hueco';
 export const HABILIDADES_DE_CARA = {
   escudo: { nombre: 'Escudo', corto: 'Te salva del próximo golpe.', breve: 'Para un golpe', tinta: '#1E8AD0' },
-  trebol: { nombre: 'Trébol', corto: 'Tus dados con 4 o menos se lanzan otra vez.', breve: 'Relanza tus 4 o menos', tinta: '#1E9450' },
+  trebol: { nombre: 'Trébol', corto: 'Tus dados flojos (huecos y 4 o menos) se lanzan otra vez.', breve: 'Relanza tus dados flojos', tinta: '#1E9450' },
   estrella: { nombre: 'Estrella', corto: 'Tu suma vale el doble.', breve: 'Tu suma ×2', tinta: '#E07A12' },
   calavera: { nombre: 'Calavera', corto: 'Si ganas, tu golpe quita 1 más.', breve: 'Tu golpe quita 1 más', tinta: '#4B2A86' },
   comodin: { nombre: 'Comodín', corto: 'Copia tu dado más alto.', breve: 'Copia tu mejor dado', tinta: '#EA5BA6' },
@@ -168,31 +180,48 @@ export const BARAJA = [];
 Object.entries(PALOS).forEach(([palo, p], k) => {
   const h = i => CARAS_DE_HABILIDAD[(k + i) % CARAS_DE_HABILIDAD.length];
   // en el cubo: arriba, abajo, frente, atrás, derecha, izquierda
-  const tres = [['A', 2, 'J', 5, 8, h(0)], ['Q', 3, 9, 6, h(1), h(2)], ['K', 4, 10, 7, h(3), h(4)]];
+  const tres = [['A', 2, 'J', 5, 8, HUECO], ['Q', 3, 9, 6, HUECO, HUECO], ['K', 4, 10, 7, HUECO, HUECO]];
+  const llenas = [[h(0)], [h(1), h(2)], [h(3), h(4)]];
   tres.forEach((caras, n) => {
-    const id = palo + (n + 1), cartas = caras.filter(esNumero), habs = caras.filter(c => !esNumero(c));
+    const id = palo + (n + 1);
     DADOS[id] = {
       nombre: `Dado de ${p.nombre}`, forma: 'cubo', caras, palo, carta: true, muestra: caras[0], emblema: p.icono,
       color: { cuerpo: CREMA, tinta: p.tinta }, colorRival: { cuerpo: DE_RIVAL, tinta: p.tinta },
-      corto: `${cartas.join(', ')} de ${p.nombre}, y ${habs.map(x => HABILIDADES_DE_CARA[x].nombre.toLowerCase()).join(' y ')}.`,
-      ayuda: `Dado de ${p.nombre}: ${cartas.join(', ')}, y ${habs.map(x => HABILIDADES_DE_CARA[x].nombre.toLowerCase()).join(' y ')}.`,
+      ranuras: n ? [4, 5] : [5],               // en qué caras tiene sus huecos
+      llenas: llenas[n],                       // la habilidad que le toca a cada hueco cuando la baraja viene llena (la de la rival)
+      corto: `${caras.filter(esNumero).join(', ')} de ${p.nombre}.`,
     };
     BARAJA.push(id);
   });
 });
+// Un dado con caras propias (los del jugador cambian en la tienda; los de la rival, con la ronda): se apunta con un
+// nombre nuevo y hereda todo lo demás de su dado de origen («base»).
+export function definir(id, base, caras) {
+  const origen = DADOS[base];
+  DADOS[id] = { ...origen, caras: [...caras], base: origen.base || base };
+  return id;
+}
+// La baraja con sus primeros «llenos» huecos (de 0 a 20) ya ocupados por la habilidad que les toca. Se llenan por
+// turnos: primero el hueco del dado 1 de cada palo, luego el primero del dado 2… así las cinco habilidades salen parejas.
+const ORDEN_DE_HUECOS = [];
+for (const [n, r] of [[1, 0], [2, 0], [2, 1], [3, 0], [3, 1]]) for (const palo of Object.keys(PALOS)) ORDEN_DE_HUECOS.push([palo + n, r]);
+export function barajaCon(llenos) {
+  const caras = Object.fromEntries(BARAJA.map(id => [id, [...DADOS[id].caras]]));
+  ORDEN_DE_HUECOS.slice(0, llenos).forEach(([id, r]) => { caras[id][DADOS[id].ranuras[r]] = DADOS[id].llenas[r]; });
+  return BARAJA.map(id => ({ base: id, caras: caras[id] }));
+}
 // El palo de un dado ya lanzado: el de su dado, si salió una carta (las caras de habilidad y los especiales no tienen palo).
 export const paloDe = (tipo, cara) => { const d = DADOS[tipo]; return d && d.palo && esNumero(cara) ? d.palo : null; };
 
-// El saco del jugador: los 12 dados de la baraja y, antes de cada partida, 3 dados especiales elegidos entre 5 que se le ofrecen.
+// El saco del jugador al empezar la partida: los 12 dados de la baraja, con sus huecos. Lo demás se compra en la tienda.
 export const SACO_BASE = [...BARAJA];
 export const DADOS_CON_PODER = ['espejo', 'ladron', 'dulce', 'fuego', 'critico', 'picante', 'doble'];      // los 7 dados especiales
-export const OFRECE = 5, ELIGE = 3;
 
 // La marca por la que se reconoce un dado aunque esté tapado: su símbolo (o un texto corto). Los de la baraja, su palo.
 export const emblema = id => { const d = DADOS[id]; return d.emblema || d.icono || (typeof d.muestra === 'string' ? d.muestra : null); };
 
 // Cómo se dice cada cara en un texto.
-export const NOMBRES = { calavera: 'calavera', estrella: 'estrella', trebol: 'trébol', escudo: 'escudo', nada: 'nada', espejo: 'espejo', rayo: 'rayo', comodin: 'comodín' };
+export const NOMBRES = { calavera: 'calavera', estrella: 'estrella', trebol: 'trébol', escudo: 'escudo', nada: 'nada', hueco: 'hueco', espejo: 'espejo', rayo: 'rayo', comodin: 'comodín' };
 export const decir = cara => (esNumero(cara) ? String(cara) : NOMBRES[cara] || String(cara));
 
 // Las jugadas que se pueden armar con hasta 3 dados, de la mejor a la más sencilla, y lo que suma cada una.
@@ -220,11 +249,13 @@ export function jugada(lista) {
   return id ? JUGADAS.find(j => j.id === id) : null;
 }
 
-// Con un trébol a la vista se lanzan otra vez (una sola vez) los dados que valen 4 o menos. Devuelve cuáles.
+// Un dado flojo: muestra un hueco (o nada), o vale 4 o menos. Son los que relanza el trébol y los que la rival gira.
 export const SE_RELANZA = 4;
+export const esFloja = cara => cara === HUECO || cara === 'nada' || (esNumero(cara) && valorDe(cara) <= SE_RELANZA);
+// Con un trébol a la vista se lanzan otra vez (una sola vez) los dados flojos. Devuelve cuáles.
 export function aRelanzar(caras) {
   if (!caras.includes('trebol')) return [];
-  return caras.map((c, i) => (esNumero(c) && valorDe(c) <= SE_RELANZA ? i : -1)).filter(i => i >= 0);
+  return caras.map((c, i) => (c !== 'nada' && esFloja(c) ? i : -1)).filter(i => i >= 0);
 }
 
 // Lo más alto que valen unos dados ya lanzados (el rayo cuenta 20; un comodín solo, 10): es lo que copian los espejos del rival.
@@ -271,5 +302,118 @@ export function contar(valen, palos = [], rangos = null) {
   };
 }
 
+// --- el sentido común de los robots (la rival del juego y los jugadores del laboratorio) ---
+// Cuánto se «aprecia» lanzar un grupo de dados: lo que suman (con su jugada y su estrella) y, además, lo que valen sus
+// caras de habilidad en ese momento:
+//   · el trébol relanzará los dados flojos del grupo: se cuenta que cada uno sacará un 5;
+//   · un escudo vale 6 si no se tiene ninguno guardado, y 1 si ya hay;
+//   · una calavera vale 5 si el grupo va fuerte (aprecia «gana» o más), y 1 si no.
+// «copia»: lo que se supone que copiará un espejo. «conEscudo»: si ya tiene un escudo guardado.
+export function aprecio(tipos, caras, menos = [], copia = 8, { conEscudo = false, gana = 14 } = {}) {
+  const k = cartas(tipos, caras, menos, copia), c = contar(k.valores, k.palos, k.rangos);
+  let v = c.total;
+  if (caras.includes('trebol')) for (const x of caras) if (x !== 'nada' && esFloja(x)) v += (5 - (valorDe(x) || 0)) * (c.doble ? 2 : 1);
+  const escudos = caras.filter(x => x === 'escudo').length;
+  if (escudos) v += (conEscudo ? 1 : 6) + (escudos - 1);
+  if (caras.includes('calavera')) v += v >= gana ? 5 : 1;
+  return v;
+}
+// Lo que vale por sí sola una cara, para decidir qué dado guardar y cuál soltar.
+export const loQueVale = (cara, conEscudo = false) => (esNumero(cara) ? valorDe(cara) : cara === 'rayo' ? RAYO : cara === 'comodin' ? COMODIN_SOLO : cara === 'espejo' ? 8
+  : cara === 'estrella' ? 6 : cara === 'escudo' ? (conEscudo ? 1 : 6) : cara === 'calavera' ? 2 : cara === 'trebol' ? 1 : 0);
+// Lo que «cuesta» lanzar un grupo, además de gastarlo: los dos mejores dados van siempre; de ahí en adelante, cada dado
+// bueno (vale 5 o más) cuesta «tercero» puntos, porque los buenos se guardan para otro premio; y cada dado que no vale
+// nada (un hueco, un trébol suelto…) da un pelín a favor, porque lanzarlo hace sitio en la mano.
+export function penaDeTerceros(caras, tercero, conEscudo = false) {
+  const v = caras.map(c => loQueVale(c, conEscudo)).sort((a, b) => b - a);
+  let pena = 0;
+  v.forEach((x, i) => { if (i >= 2 && x >= 5) pena += tercero; if (x < 1) pena -= 0.3; });
+  return pena;
+}
+
 // El golpe de quien gana un choque: la vida que diga el premio de la cinta (1, o 2 con el golpe doble) y 1 más con una calavera a la vista.
 export const golpe = (cuentaDelGanador, premio) => PREMIOS[premio].golpe + (cuentaDelGanador.calavera ? 1 : 0);
+
+// ================================================================ la partida de 10 rondas y la tienda
+// Lo que el jugador lleva de una ronda a otra («corrida»): sus dados (cada uno con sus caras), sus monedas y sus mejoras.
+// Al ganar una ronda cobra monedas y pasa por la tienda; si pierde una ronda, se acaba la partida.
+export const MONEDAS = { porRonda: 4, porCorazon: 1 };       // al ganar una ronda: 4 monedas y 1 más por cada corazón que le quede
+export const premioDeRonda = vida => MONEDAS.porRonda + MONEDAS.porCorazon * Math.max(0, vida);
+export const MIN_SACO = 8;        // con la tijera no se puede bajar de 8 dados
+export const MAX_VIDA = 5;        // lo más que se puede subir la vida comprando corazones
+export const MAX_CAMBIOS = 4;     // lo más que se pueden subir los giros o los descartes por ronda
+export const MAX_ESCUDOS = 1;     // cuántos escudos de entrada se pueden llevar a la próxima ronda
+export const EN_TIENDA = 4;       // cuántas ofertas enseña la tienda
+export const OTRAS_OFERTAS = 1;   // lo que cuesta cambiar las ofertas
+
+export function nuevaCorrida() {
+  let n = 0;
+  return { ronda: 1, monedas: 0, dados: BARAJA.map(base => ({ k: n++, base, caras: [...DADOS[base].caras] })), n, giros: GIROS, descartes: DESCARTES, vida: VIDA, escudo: 0 };
+}
+
+// Lo que se vende. «clase»: qué es. «pide»: si hay que elegir un dado propio al comprarlo ('hueco': uno con un hueco
+// libre; 'dado': cualquiera). «peso»: cada cuánto sale entre las ofertas. «tope»: cuándo deja de ofrecerse.
+export const TIENDA = {};
+// Caras de habilidad: llenan un hueco de un dado de la baraja.
+for (const [cara, precio, peso] of [['escudo', 3, 3], ['trebol', 1, 2], ['estrella', 3, 3], ['calavera', 2, 2], ['comodin', 3, 3]]) {
+  const h = HABILIDADES_DE_CARA[cara];
+  TIENDA['cara-' + cara] = { clase: 'cara', cara, precio, peso, pide: 'hueco', nombre: h.nombre, breve: h.breve, icono: cara, tinta: h.tinta };
+}
+// Dados especiales: van al saco.
+for (const [dado, precio] of [['picante', 4], ['doble', 4], ['espejo', 3], ['critico', 3], ['ladron', 4], ['dulce', 4], ['fuego', 3]]) {
+  TIENDA['dado-' + dado] = { clase: 'dado', dado, precio, peso: 1, nombre: DADOS[dado].nombre.replace('Dado ', ''), breve: DADOS[dado].breve };
+}
+Object.assign(TIENDA, {
+  duplicador: { clase: 'duplicador', precio: 3, peso: 2, pide: 'dado', nombre: 'Duplicador', breve: 'Copia un dado tuyo', icono: 'duplicador' },
+  tijera: { clase: 'tijera', precio: 1, peso: 1.5, pide: 'dado', nombre: 'Tijera', breve: 'Saca un dado del saco', icono: 'tijera', tope: c => c.dados.length <= MIN_SACO },
+  giro: { clase: 'mejora', precio: 3, peso: 1.5, nombre: '+1 giro', breve: 'En cada ronda', icono: 'giro', tope: c => c.giros >= MAX_CAMBIOS },
+  descarte: { clase: 'mejora', precio: 3, peso: 1.5, nombre: '+1 descarte', breve: 'En cada ronda', icono: 'cambio', tope: c => c.descartes >= MAX_CAMBIOS },
+  corazon: { clase: 'mejora', precio: 9, peso: 1.5, nombre: '+1 corazón', breve: 'En cada ronda', icono: 'corazon', tope: c => c.vida >= MAX_VIDA },
+  escudo: { clase: 'mejora', precio: 5, peso: 2, nombre: 'Escudo', breve: 'Para la próxima ronda', icono: 'escudo', tope: c => c.escudo >= MAX_ESCUDOS },
+});
+export const huecosDe = dado => dado.caras.filter(c => c === HUECO).length;
+// Los dados propios sobre los que se puede usar un artículo (sus «k»); null si el artículo no pide elegir un dado.
+export function objetivos(c, id) {
+  const a = TIENDA[id];
+  if (!a.pide) return null;
+  return c.dados.filter(d => (a.pide === 'hueco' ? huecosDe(d) > 0 : true)).map(d => d.k);
+}
+// ¿Se puede ofrecer? (queda algo que hacer con él) · ¿Se puede comprar ahora? (además, alcanzan las monedas)
+export function seOfrece(c, id) {
+  const a = TIENDA[id], o = objetivos(c, id);
+  return !(a.tope && a.tope(c)) && (o === null || o.length > 0);
+}
+export const puedeComprar = (c, id) => seOfrece(c, id) && c.monedas >= TIENDA[id].precio;
+// Comprar: cobra y aplica el artículo. «k»: el dado elegido, si el artículo lo pide. Devuelve si se pudo.
+export function comprar(c, id, k = null) {
+  const a = TIENDA[id];
+  if (!a || !puedeComprar(c, id)) return false;
+  const o = objetivos(c, id), d = o ? c.dados.find(x => x.k === k) : null;
+  if (o && (!d || !o.includes(k))) return false;
+  if (a.clase === 'cara') d.caras[d.caras.indexOf(HUECO)] = a.cara;
+  else if (a.clase === 'dado') c.dados.push({ k: c.n++, base: a.dado, caras: [...DADOS[a.dado].caras] });
+  else if (a.clase === 'duplicador') c.dados.push({ k: c.n++, base: d.base, caras: [...d.caras] });
+  else if (a.clase === 'tijera') c.dados.splice(c.dados.indexOf(d), 1);
+  else if (id === 'giro') c.giros++;
+  else if (id === 'descarte') c.descartes++;
+  else if (id === 'corazon') c.vida++;
+  else if (id === 'escudo') c.escudo++;
+  c.monedas -= a.precio;
+  return true;
+}
+
+// Las ofertas de la tienda: EN_TIENDA artículos distintos, sorteados según su peso entre los que todavía sirven de algo.
+// Si queda algún hueco libre, la primera oferta es siempre una cara de habilidad. «azar()» da un número entre 0 y 1: en
+// el juego real lo sortea el servidor del local.
+export function ofertasDeTienda(c, azar) {
+  const posibles = Object.keys(TIENDA).filter(id => seOfrece(c, id)), elegidas = [];
+  const sortear = lista => { let x = azar() * lista.reduce((t, id) => t + TIENDA[id].peso, 0); for (const id of lista) if ((x -= TIENDA[id].peso) < 0) return id; return lista[lista.length - 1]; };
+  const caras = posibles.filter(id => TIENDA[id].clase === 'cara');
+  if (caras.length) elegidas.push(sortear(caras));
+  while (elegidas.length < EN_TIENDA) {
+    const quedan = posibles.filter(id => !elegidas.includes(id));
+    if (!quedan.length) break;
+    elegidas.push(sortear(quedan));
+  }
+  return elegidas;
+}
