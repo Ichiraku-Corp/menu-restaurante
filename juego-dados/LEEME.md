@@ -169,7 +169,7 @@ los tres primeros; los demás los propuse yo.
 | Objeto (dibujo) | Lo que hace | Precio |
 | --- | --- | --- |
 | Calculabot (37) | Mi primer dado vale ×3 (el orden en que toco los dados importa: lleva un «×3») | 8 |
-| Trébol de packs (35) | +1 moneda por cada dado de tréboles que lance | 5 |
+| Dado d20 (71) | +1 moneda por cada dado de tréboles que lance. Es el «dado de la suerte» de Edgar | 5 |
 | Señorita mochi (64) | Una vez por ronda: se toca, elijo 1 dado mío y 2 de Imo, y se cambian | 6 |
 | Despertador (59) | Mi primera jugada de la ronda vale ×2 | 6 |
 | El rey de los juegos (53) | J, Q y K valen 15 | 4 |
@@ -182,8 +182,8 @@ los tres primeros; los demás los propuse yo.
 | Jarra de propinas (67) | +2 monedas al ganar la ronda | 4 |
 | Membresía (73) | Todo en la tienda cuesta 1 menos | 4 |
 
-*«Dado de la suerte» no existe en el catálogo de la tienda: su efecto (1 moneda por dado de tréboles) lo puse en el
-«Trébol de packs», que es el sobre con el trébol. Edgar puede elegir otro dibujo.*
+*«Dado de la suerte» no existe en el catálogo de la tienda: su efecto (1 moneda por dado de tréboles) lo había puesto
+en el «Trébol de packs»; Edgar eligió en la encuesta 13 el dibujo del «Dado d20», y con ese quedó.*
 
 **Los de Imo** (se ven junto a su nombre; se tocan para saber lo que hacen). Desde la ronda 3 trae siempre su Mando y,
 además, otros al azar: 1 en las rondas 4 a 6, 2 en la 7 y la 8, y 3 en la 9 y la 10.
@@ -248,7 +248,7 @@ De cada 100 partidas, las que ganan las 10 rondas, y hasta qué ronda llegan de 
 - Igualar ya es ganar («igualar y superar»), y se gana en el acto, sin esperar a gastar las 5 jugadas.
 - Sin vidas: si no la alcanzo, se acaba la partida.
 - El Calculabot triplica el primer dado **que vale algo** (si el primero que toco es una estrella, pasa al siguiente).
-- El «dado de trébol» del Trébol de packs es un dado **del palo de tréboles** que muestra una carta (no la cara de
+- El «dado de trébol» del Dado d20 es un dado **del palo de tréboles** que muestra una carta (no la cara de
   habilidad «trébol»).
 - La Señorita mochi: mi dado ocupa el sitio del primero de los suyos y cuenta para ella con lo que muestra (por eso
   conviene darle un hueco); sus dos dados vienen a mi mano, a la vista, para lanzarlos una vez (la mano pasa a tener 6).
@@ -256,6 +256,13 @@ De cada 100 partidas, las que ganan las 10 rondas, y hasta qué ronda llegan de 
 - Los 12 objetos que no dictó Edgar, sus precios y los 6 de Imo.
 - Los combos nuevos (doble par, full y póker) y lo que suma cada uno.
 - Dos efectos de sonido que ya no tenían uso (empate y cinta) se quitaron: quedan 46.
+
+### Lo que respondió Edgar (encuesta 13, 24/12/2026)
+
+- **Las pantallas nuevas:** «La pruebo y te digo». Todavía no están aprobadas.
+- **Si se acaban las jugadas sin alcanzarla:** se acaba la partida (como estaba).
+- **El dibujo del «dado de la suerte»:** el **Dado d20** (ya está puesto).
+- **El Calculabot:** se queda en ×3 y caro (8 monedas).
 
 ### Lo comprobado (24/12/2026) y lo que no
 
@@ -271,7 +278,8 @@ De cada 100 partidas, las que ganan las 10 rondas, y hasta qué ronda llegan de 
   código tal como quedó; las demás, con el juego igual salvo dos retoques (que Imo suelte dados bajos en las rondas 1
   y 2, y que su total baje paso a paso con cada ataque). El único fallo que salió era del propio robot (no contaba el
   rayo al revisar un comodín de Imo) y se corrigió. Incluye salir al menú desde la pausa y «Continuar»; «Continuar»
-  desde la tienda se probó aparte (vuelve a la misma tienda, con las mismas ofertas).
+  desde la tienda se probó aparte (vuelve a la misma tienda, con las mismas ofertas). Después de cambiar el dibujo
+  del «dado de la suerte» al Dado d20 jugó una partida más con ese objeto (7 rondas, 22 jugadas): sin fallos.
 - **El laboratorio y el juego dicen lo mismo:** el robot jugando «con cabeza» (como el jugador del laboratorio,
   comprando al azar) llegó de media a la ronda 7,8 en 6 partidas y ganó 2; el laboratorio dice ronda 7,3 y 19 de
   cada 100.

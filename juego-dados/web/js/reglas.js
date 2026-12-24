@@ -359,7 +359,7 @@ export const MAX_OBJETOS = 5;
 export const GALLETAS = 15, PROPINA = 2, DESCUENTO = 1;
 export const OBJETOS = {
   calculabot: { n: 37, nombre: 'Calculabot', breve: `Tu primer dado vale ×${CALCULABOT}`, precio: 8 },
-  trebol: { n: 35, nombre: 'Trébol de packs', breve: '+1 moneda por cada dado de tréboles que lances', precio: 5 },
+  trebol: { n: 71, nombre: 'Dado d20', breve: '+1 moneda por cada dado de tréboles que lances', precio: 5 },      // el «dado de la suerte» de Edgar: él eligió este dibujo (encuesta 13)
   mochi: { n: 64, nombre: 'Señorita mochi', breve: 'Una vez por ronda: cambia 1 dado tuyo por 2 de la rival', precio: 6, activo: true },
   despertador: { n: 59, nombre: 'Despertador', breve: 'Tu primera jugada de la ronda vale ×2', precio: 6 },
   rey: { n: 53, nombre: 'El rey de los juegos', breve: `J, Q y K valen ${REY}`, precio: 4 },
@@ -394,7 +394,7 @@ const tengo = objetos => Object.fromEntries((objetos || []).map(o => [o, true]))
 //   con     { objetos: los que llevo, copia: lo más alto de la rival en la mesa (para mis espejos), primera: si es mi
 //             primera jugada de la ronda }
 // Devuelve lo de «cartas» y lo de «contar» y, además: «triple» (qué dado triplicó el Calculabot, o −1), «veces» (por
-// cuánto se multiplica todo: la estrella ×2 y el Despertador ×2), «total», «monedas» (las del Trébol de packs) y
+// cuánto se multiplica todo: la estrella ×2 y el Despertador ×2), «total», «monedas» (las del Dado d20) y
 // «poderes» (los de los dados especiales lanzados: ladrón, fuego y dulce).
 export function cuentaDeJugada(dados, con = {}) {
   const tiene = tengo(con.objetos), tipos = dados.map(d => d.tipo);

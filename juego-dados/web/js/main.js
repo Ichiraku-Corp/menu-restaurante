@@ -1153,7 +1153,7 @@ async function arrancar() {
       J.yo.giros += at.giros; pintarEstado(); son('cura'); latir('girar');
       await espera(240);
     }
-    if (c.monedas) {                                                  // el Trébol de packs: una moneda por cada dado de tréboles que lancé
+    if (c.monedas) {                                                  // el Dado d20 (el «dado de la suerte»): una moneda por cada dado de tréboles que lancé
       await espera(220);
       actua('trebol');
       for (const d of grupo) if (d.palo === 'treboles') { latirDado(d, 1.3, 300, 0.08); volar(`${svgIcono('moneda')}`, 'suma', puntoDado(d), centroDe('monedasYo'), 520); }

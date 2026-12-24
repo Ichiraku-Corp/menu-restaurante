@@ -46,7 +46,7 @@ const quiere = x => cual === 'todo' || cual.split(',').includes(x);
     await p.context().close();
   }
   if (quiere('objetos')) {
-    // una ronda avanzada: mis objetos sobre el botón (Calculabot, rey, sol, Trébol de packs y mochi) y los de la rival en su placa
+    // una ronda avanzada: mis objetos sobre el botón (Calculabot, rey, sol, Dado d20 y mochi) y los de la rival en su placa
     const p = await abrir('ronda=7&monedas=6&compras=objeto-calculabot,objeto-rey,objeto-sol,objeto-trebol,objeto-mochi,dado-doble&mano=picas1,corazones3,diamantes1,doble,treboles2&caras=a.k.j.16.q&imo=mando,pase,omamori&lag=3' + LENTA);
     await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'objetos-mano');
     await elegir(p, [0, 1, 2, 4, 3]); await foto(p, 'objetos-elegidos');

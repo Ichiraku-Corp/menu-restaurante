@@ -6,8 +6,8 @@
 //     tocan, que la rival haya puesto solo dados que valen (entre 80 y 120 puntos en la ronda 1) y que traiga sus objetos;
 //   · los dados de la rival: que haya uno dibujado por cada dado suyo y que cada uno muestre arriba la cara que le tocó;
 //   · en cada jugada: que cada dado se lance con lo que mostraba y caiga en eso; que el trébol relance solo los flojos;
-//     que la suma, el combo, la estrella y cada objeto (Calculabot, rey, sol, luna, pan, Par, Trío, Despertador, Trébol
-//     de packs) den el total correcto; que la calavera, el ladrón y el fuego le hagan a su mesa lo que deben (y su
+//     que la suma, el combo, la estrella y cada objeto (Calculabot, rey, sol, luna, pan, Par, Trío, Despertador, Dado
+//     d20) den el total correcto; que la calavera, el ladrón y el fuego le hagan a su mesa lo que deben (y su
 //     Paraguas y su Omamori, lo suyo); que la ronda se gane justo cuando mi total alcanza al suyo;
 //   · la respuesta de la rival: que suelte 1 dado (2 con su Control) después de cada jugada que no la alcanza, salvo que
 //     mi escudo o mi Extintor la frenen; y que con su Segunda oportunidad suelte 3 la primera vez que la alcanzo;

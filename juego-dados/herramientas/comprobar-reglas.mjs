@@ -6,7 +6,7 @@
 //     de color o póker; lo que suman las escaleras y los colores de 4 y de 5) y el total;
 //   · el comodín, el espejo, el rayo, el trébol, el hueco (no vale nada) y la marca «−1» de la rival;
 //   · MI JUGADA con cualquier juego de objetos: el rey, el sol, la luna, el pan, el Calculabot (×3 al primer dado), el
-//     Par y el Trío (multiplican esos combos), el Despertador (×2 en la primera jugada) y el Trébol de packs (monedas);
+//     Par y el Trío (multiplican esos combos), el Despertador (×2 en la primera jugada) y el Dado d20 (monedas);
 //   · LA MESA DE LA RIVAL: lo que suma, lo que le hacen la calavera, el ladrón, el fuego y la Señorita mochi, y lo que
 //     cambian su Pase de arcade, su Omamori y su Paraguas;
 //   · LA PARTIDA DE 10 RONDAS: con qué se empieza, lo que se cobra al ganar una ronda, la tienda (precios, lo que hace
