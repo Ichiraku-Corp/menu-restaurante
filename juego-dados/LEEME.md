@@ -8,9 +8,9 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 
 | Carpeta | Qué es |
 | --- | --- |
-| `web/` | **El juego completo**, hecho directo para el navegador (three.js recortado): menú de inicio, una partida de 10 rondas con tienda entre ronda y ronda, la Imo nueva (lienzo de pantalla completa), música de fondo, efectos de sonido, pausa, pantalla completa, partida guardada y récord. Trae tres aspectos de mesa (barra de ramen, café dulce y sala de juegos). |
+| `web/` | **El juego completo**, hecho directo para el navegador (three.js recortado): menú de inicio, una partida de 10 rondas de «El reto» (Imo juega primero; 5 jugadas de hasta 5 dados para alcanzarla) con tienda y objetos en pixel entre ronda y ronda, la Imo nueva (lienzo de pantalla completa), música de fondo, efectos de sonido, pausa, pantalla completa y partida guardada. Pesa poco y abre rápido. |
 | `godot/` | La primera mesa de prueba hecha en Godot 4.6 (renderizador Compatibility, export web de un solo hilo), para comparar peso y fluidez. **No tiene las reglas nuevas.** |
-| `herramientas/` | Servidor local, el robot que juega solo (partidas enteras, con menú y tienda), las comprobaciones, el laboratorio de decisiones, las capturas y los pasos para rehacer texturas, plantillas, el arte de una rival (`preparar-arte.py`) y el icono. |
+| `herramientas/` | Servidor local, el robot que juega solo (partidas enteras, con menú y tienda), el repaso de las reglas con otra calculadora, el laboratorio del reto (robots sin pantalla que miden la dificultad), las capturas y los pasos para rehacer texturas, plantillas, el arte de una rival (`preparar-arte.py`) y el icono. |
 | `guia-personaje/` | La plantilla de pantalla completa para dibujar a cada jefe (rival) a la medida de la mesa, con un maniquí de medidas, la mesa limpia de Miso, Dango e Imo y la hoja de encargo para el diseñador, `encargo-jefes.pdf` (ver su `LEEME.md`). |
 | `informe/` | La página de resumen para Edgar. |
 | `propuestas/` | La página de propuestas para Edgar. Arriba, la del 23/12 por la tarde: «La cinta», para que cada choque sea una decisión (Edgar la eligió y ya está en `web/`). Al final, guardadas, las tres propuestas de reglas de la mañana (eligió «Choque a la vez»). |
@@ -104,7 +104,192 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
   agrega esta música de fondo y asegúrate que todo el juego tenga efectos de sonido». La música es `Avila_night_2.mp3`
   (3 min 17 s).
 
-## El juego completo: 10 rondas con tienda, menú, sonido y la Imo nueva (24/12/2026)
+## El reto: Imo juega primero, 5 jugadas de hasta 5 dados y objetos en pixel (24/12/2026, por la noche)
+
+Edgar cambió las reglas del juego completo (lo demás —menú, pausa, sonido, la Imo nueva, guardar la partida— sigue
+igual, y está contado en la sección siguiente):
+
+> «Vamos a cambiar las reglas del juego. Elimina la cinta. Y en su lugar, ahora Imo inicialmente juega una cantidad
+> de dados normales y de combo que da un aproximado entre 80 y 120 pts en la primera ronda. ¿Cuál es el truco? Pues,
+> nosotros deberemos con 5 jugadas de dados igualar y superar esa puntuación de dados. Ajustaremos la lógica de los
+> poderes a esto.»
+>
+> «Los items de la tienda, que irán justo donde iba la antigua cinta, nos dan mejoras. Usando los mismos items pixel
+> de la tienda, pero con efectos diferentes… Calculabot multiplica en 3 el primer dado lanzado. Dado de la suerte:
+> ganas 1$ por cada dado de trébol jugado. Señorita mochi: elige un dado de tu mano y 2 dados jugados de Imo:
+> intercambien; se activa una vez por ronda… [Imo] tiene mejores dados y sus propios items aleatorios, para resistir
+> y atacar nuestras jugadas.»
+>
+> «Podemos jugar manos de hasta 5 dados, pero cada jugada, Imo suelta un dado extra.»
+
+### Cómo se juega ahora
+
+- **Imo juega primero.** Al empezar la ronda pone sus dados en la mesa, en grupos de 3 (algunos arman un combo: van
+  sobre una placa dorada). Lo que suman es **la puntuación a batir**. En la ronda 1, entre 80 y 120.
+- **Tengo 5 jugadas**, de **1 a 5 dados** cada una, de una mano de 5. Lo que suma cada jugada se añade a mi total.
+  Después de cada jugada la mano se vuelve a llenar. Girar (×2) y descartar (×2) siguen igual.
+- **Si con una jugada igualo o supero su total, gano la ronda en el acto.** Si no, **Imo responde: suelta un dado
+  más** y su total sube. Si se me acaban las jugadas, se acaba la partida.
+- Los dos totales están siempre a la vista, en medio de la mesa: el mío (blanco; se pone verde cuando ya la alcanza) y
+  el de ella (amarillo).
+- Al ganar: **4 monedas y 1 más por cada jugada que me sobró**, y la tienda. Ya no hay vidas ni cinta.
+
+**Los combos**, con hasta 5 dados (cuenta solo el mejor; una escalera o un color de 4 o 5 dados suman 6 más por dado):
+
+| Par | Color (3 del palo) | Doble par | Escalera (3 seguidos) | Trío | Full | Escalera de color | Póker |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| +4 | +8 | +10 | +10 | +14 | +24 | +26 | +36 |
+
+Con 5 dados de la baraja del principio al azar, de cada 100 jugadas: par 22, escalera 11, color 5, doble par 1,5,
+trío 1, escalera de color 1, full y póker casi nunca; 59 no arman nada (`comprobar-reglas.mjs`). *(Antes, con 3 dados,
+el par sumaba 2 y el trío 10: los subí porque ahora una jugada suma unos 30 puntos y un +2 no se notaba.)*
+
+**Los poderes, en el reto:**
+
+| | |
+| --- | --- |
+| Estrella | La jugada vale el doble |
+| Comodín | Copia mi dado más alto de la jugada |
+| Trébol | Relanza mis dados flojos (huecos y 4 o menos) |
+| Escudo | **Frena a Imo: no suelta su dado en esta jugada** |
+| Calavera | **Rompe el dado más alto de Imo** (su total baja; si era de un combo, el combo se deshace) |
+| Dado espejo | Vale lo que el dado más alto que Imo tiene en la mesa |
+| Dado ladrón | **Roba su dado más bajo**: se le resta a ella y se me suma a mí |
+| Dado fuego | **Quema su mejor combo** (pierde esos puntos) |
+| Dado dulce | Me devuelve 1 giro |
+| Crítico, picante, doble | Como antes (rayo 20; nunca menos de 6; números dobles) |
+
+### Los objetos (`OBJETOS` y `OBJETOS_RIVAL` en `web/js/reglas.js`)
+
+Son **los dibujos en pixel de la tienda del local** (`assets/objetos/obj-N.png`, copiados a `web/arte/objetos/`
+ampliados ×4 sin suavizar), con su mismo nombre y un efecto nuevo para este juego. Los míos se compran en la tienda,
+**caben 5**, se ven **sobre el botón de lanzar (donde iba la cinta)** y se pueden vender por la mitad. Los de Edgar son
+los tres primeros; los demás los propuse yo.
+
+| Objeto (dibujo) | Lo que hace | Precio |
+| --- | --- | --- |
+| Calculabot (37) | Mi primer dado vale ×3 (el orden en que toco los dados importa: lleva un «×3») | 8 |
+| Trébol de packs (35) | +1 moneda por cada dado de tréboles que lance | 5 |
+| Señorita mochi (64) | Una vez por ronda: se toca, elijo 1 dado mío y 2 de Imo, y se cambian | 6 |
+| Despertador (59) | Mi primera jugada de la ronda vale ×2 | 6 |
+| El rey de los juegos (53) | J, Q y K valen 15 | 4 |
+| El sol (56) / La luna (57) | Corazones y diamantes valen +3 / picas y tréboles valen +3 | 4 |
+| Dado de pan (70) | Mis huecos valen 6 | 3 |
+| Par (45) / Trío (46) | Par y doble par valen ×3 / trío, full y póker valen ×3 | 3 |
+| Reloj de arena (60) | +1 jugada en cada ronda | 5 |
+| Extintor (77) | Apaga el primer dado que suelta Imo en la ronda | 3 |
+| Tarro de galletas (65) | Empiezo cada ronda con 15 puntos | 3 |
+| Jarra de propinas (67) | +2 monedas al ganar la ronda | 4 |
+| Membresía (73) | Todo en la tienda cuesta 1 menos | 4 |
+
+*«Dado de la suerte» no existe en el catálogo de la tienda: su efecto (1 moneda por dado de tréboles) lo puse en el
+«Trébol de packs», que es el sobre con el trébol. Edgar puede elegir otro dibujo.*
+
+**Los de Imo** (se ven junto a su nombre; se tocan para saber lo que hacen). Desde la ronda 3 trae siempre su Mando y,
+además, otros al azar: 1 en las rondas 4 a 6, 2 en la 7 y la 8, y 3 en la 9 y la 10.
+
+| Objeto (dibujo) | Lo que hace |
+| --- | --- |
+| Mando de Imo (40) | Lag: un dado de mi mano vale 1 menos en cada jugada (lo de siempre) |
+| Control de consola (23) | Suelta 2 dados después de cada jugada, no 1 |
+| Pase de arcade (18) | Sus combos valen el doble |
+| Omamori de la suerte (19) | Su dado más alto no se puede romper, robar ni cambiar (lleva el amuleto encima) |
+| Paraguas (14) | Para mi primer ataque de la ronda (calavera, ladrón, fuego o Señorita mochi) |
+| Segunda oportunidad (15) | La primera vez que la alcanzo, suelta 3 dados de golpe |
+
+### Lo que pone Imo en cada ronda (`NIVELES` en `web/js/rival.js`)
+
+| Ronda | Pone (su total al empezar) | El dado que suelta vale | Dados especiales | Objetos |
+| --- | --- | --- | --- | --- |
+| 1 | 80 a 120 | de 2 a 6 | – | – |
+| 2 | 95 a 130 | de 2 a 8 | – | – |
+| 3 | 115 a 150 | 2 o más | – | Mando |
+| 4 | 130 a 165 | 4 o más | picante | Mando + 1 |
+| 5 | 145 a 185 | 5 o más | picante | Mando + 1 |
+| 6 | 165 a 205 | 6 o más | picante, doble | Mando + 1 |
+| 7 | 185 a 230 | 7 o más | picante, doble | Mando + 2 |
+| 8 | 205 a 255 | 8 o más | picante, doble, crítico | Mando + 2 |
+| 9 | 230 a 280 | 9 o más | picante, doble, crítico | Mando + 3 |
+| 10 | 255 a 310 | 10 o más | picante ×2, doble, crítico | Mando + 3 |
+
+Sus dados se sortean hasta que el total cae en ese margen (el Pase de arcade va encima: con él pone algo más). Sus
+dados nunca muestran un hueco. En su mesa caben 9 grupos en dos filas; la de delante deja un hueco en medio para los
+totales.
+
+### La tienda, ahora
+
+Las 5 caras (escudo 2, trébol 1, estrella 3, calavera 2, comodín 2), los 7 dados (3 cada uno; el dulce, 4), el
+duplicador (2), la tijera (1), +1 giro (3), +1 descarte (3), **Mano de 6** (6: un dado más en la mano) y los 15
+objetos. De las 4 ofertas, la primera es siempre una cara (si queda un hueco) y **la segunda, un objeto** (si cabe
+otro). Ya no se venden corazones ni escudos de entrada.
+
+### Qué tan difícil queda (`node herramientas/laboratorio-del-reto.mjs corrida partidas=800`, ±4 puntos)
+
+De cada 100 partidas, las que ganan las 10 rondas, y hasta qué ronda llegan de media:
+
+| | Gana | Llega a la ronda | De cada 100 que juegan cada ronda, la ganan |
+| --- | --- | --- | --- |
+| **Con cabeza y comprando con sentido** | **26** | 7,9 | 97 99 97 94 96 91 87 83 66 73 |
+| Con cabeza, comprando al azar | 19 | 7,3 | 97 98 95 91 92 91 79 79 65 66 |
+| Con cabeza, sin comprar objetos | 0 | 5,7 | 97 98 92 84 82 64 42 32 7 0 |
+| Con cabeza, sin comprar nada | 0 | 4,0 | 97 95 73 48 29 9 0 |
+| En automático (lanza su mano sin girar ni descartar), comprando con sentido | 1 | 4,2 | 90 88 73 63 73 65 49 57 45 29 |
+
+- «Con cabeza»: gira y descarta sus dados flojos, ordena sus dados para el Calculabot, guarda una estrella para una
+  mano mejor y usa la Señorita mochi. Es la misma dificultad que tenía el juego anterior (26 de cada 100).
+- **Sin objetos no se llega al final**: son los que hacen la partida, como pidió Edgar.
+- La ronda 1 la gana 97 de cada 100 veces quien gira sus huecos, y 90 quien no toca nada. Para eso el dado que suelta
+  Imo en las rondas 1 y 2 es bajo (hasta 6 y hasta 8); con dados normales la ronda 1 se perdía 1 de cada 5 veces.
+- **Lo que más ayuda** (`… articulos nivel=4`, puntos de más por ronda): Calculabot +99 (por eso cuesta 8),
+  Despertador +43, Sol o Luna +31, Mano de 6 +28, Rey +27, dado dulce +24, Dado de pan +22, Reloj de arena +20.
+
+### Lo que decidí yo (Edgar puede cambiarlo)
+
+- Igualar ya es ganar («igualar y superar»), y se gana en el acto, sin esperar a gastar las 5 jugadas.
+- Sin vidas: si no la alcanzo, se acaba la partida.
+- El Calculabot triplica el primer dado **que vale algo** (si el primero que toco es una estrella, pasa al siguiente).
+- El «dado de trébol» del Trébol de packs es un dado **del palo de tréboles** que muestra una carta (no la cara de
+  habilidad «trébol»).
+- La Señorita mochi: mi dado ocupa el sitio del primero de los suyos y cuenta para ella con lo que muestra (por eso
+  conviene darle un hueco); sus dos dados vienen a mi mano, a la vista, para lanzarlos una vez (la mano pasa a tener 6).
+- El escudo ya no para un golpe: frena el dado de Imo. Los escudos comprados «para la ronda» y los corazones se fueron.
+- Los 12 objetos que no dictó Edgar, sus precios y los 6 de Imo.
+- Los combos nuevos (doble par, full y póker) y lo que suma cada uno.
+- Dos efectos de sonido que ya no tenían uso (empate y cinta) se quitaron: quedan 46.
+
+### Lo comprobado (24/12/2026) y lo que no
+
+- `node herramientas/comprobar-reglas.mjs`: **1.235.952 cuentas** revisadas con otra calculadora
+  (`calculadora-aparte.mjs`, que busca el mejor combo mirando todos los subgrupos de dados): la baraja, todas las
+  combinaciones de 1 a 3 cartas y 300.000 manos de 4 y 5, 120.000 jugadas con objetos al azar, la mesa de Imo (lo que
+  le hacen la calavera, el ladrón, el fuego y la Señorita mochi; su Pase, su Omamori y su Paraguas), la tienda y los
+  10 niveles. **0 no cuadran.**
+- `node herramientas/jugar-solo.mjs` (el robot, tocando la pantalla): en 12 tandas, **39 partidas**
+  (166 rondas, 677 jugadas, 457 respuestas de Imo, 66 ataques míos, 47 veces frenada, 23 segundas oportunidades, 10
+  cambios de la Señorita mochi, 319 giros, 228 descartes, 134 tiendas con 234 compras y 37 ventas; 5 partidas ganadas
+  enteras): **0 fallos del juego** y 0 errores de la página. Las 5 últimas partidas (21 rondas, 80 jugadas) son con el
+  código tal como quedó; las demás, con el juego igual salvo dos retoques (que Imo suelte dados bajos en las rondas 1
+  y 2, y que su total baje paso a paso con cada ataque). El único fallo que salió era del propio robot (no contaba el
+  rayo al revisar un comodín de Imo) y se corrigió. Incluye salir al menú desde la pausa y «Continuar»; «Continuar»
+  desde la tienda se probó aparte (vuelve a la misma tienda, con las mismas ofertas).
+- **El laboratorio y el juego dicen lo mismo:** el robot jugando «con cabeza» (como el jugador del laboratorio,
+  comprando al azar) llegó de media a la ronda 7,8 en 6 partidas y ganó 2; el laboratorio dice ronda 7,3 y 19 de
+  cada 100.
+- **El revisor detecta errores:** se le metieron tres a propósito a las reglas (un full mal definido, el sol sumando
+  a otros palos y la calavera rompiendo un dado protegido) y saltaron los tres (74.302, 26.313 y 945 cuentas).
+- `node herramientas/comprobar-tiros.js`: 22.500 tiros, todos cayeron en lo decidido; 0 cuadros hundidos de 2.016.416.
+- **Sonido:** de los 46 efectos, el robot pidió 43; los otros tres (cerrar, hoja y soltar) son de botones que no toca.
+- **Cuánto dura:** a velocidad normal y con 1,2 s de pausa por toque, 5 rondas duraron 5 minutos: cerca de 1 minuto
+  por ronda (más lo que una persona tarde en pensar y en comprar).
+- Capturas de cada pantalla a 844 × 390 y 667 × 375 (`capturas-del-juego.js`): sin errores de la página.
+- **No lo pude comprobar:** cómo se siente jugarlo (es lo que tiene que decir Edgar), los cuadros por segundo en un
+  iPhone de verdad, el sonido en un teléfono y si los dados de Imo se leen bien en una pantalla pequeña cuando son
+  muchos (en las rondas altas van en dos filas, a la mitad del tamaño de los míos).
+- **No está hecho:** «mejorar dados» (subir una carta, cambiar el palo) y el resto de «más dados en juego» que Edgar
+  eligió en la encuesta 12 (solo entró la Mano de 6); las rivales Miso, Dango y Shibu; decidir los tiros en el
+  servidor del local.
+
+## El juego completo: 10 rondas con tienda, menú, sonido y la Imo nueva (24/12/2026) · *sus reglas (choque a la vez, vidas y cinta) cambiaron esa misma noche: ver arriba; el menú, la pausa, el sonido y la Imo nueva siguen igual*
 
 Es lo que hay hoy en `web/`. Las reglas de cada choque son las de la sección siguiente; esto es lo que las envuelve.
 
@@ -538,34 +723,36 @@ el 2, 3, 6, 9 y Q; el 3, 4, 7, 10 y K). Ya no hay dos repartos: quedó el B, el 
 Direcciones útiles: el juego abre en la portada, con la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`,
 `#arcade` o `#prueba` al final eligen otra mesa; `?calidad=0`, `1` o `2` fija la calidad (2 es el modo liviano).
 `?jugar=1` entra directo a jugar, sin portada. Para empezar más adelante: `?ronda=6`, `?monedas=12`,
-`?compras=cara-escudo:0,dado-picante,duplicador:12` (lo ya comprado; tras «:», a qué dado propio se aplica), `?tienda=1`
-(abre la tienda nada más empezar) y `?oferta=` (lo que ofrece la primera tienda). Para sacar capturas de una jugada
-concreta están `?mano=`, `?rival=`, `?caras=`, `?re=`, `?giro=`, `?llegan=`, `?lag=`, `?imo=`, `?vida=`, `?escudos=` y
-`?cinta=` (explicados al principio de `web/js/main.js`). `?limpio=1` esconde el botón de pausa. Cualquiera de estos entra
-directo a jugar.
+`?compras=cara-escudo:0,dado-picante,objeto-calculabot` (lo ya comprado; tras «:», a qué dado propio se aplica),
+`?tienda=1` (abre la tienda nada más empezar) y `?oferta=` (lo que ofrece la primera tienda). Para sacar capturas de
+una jugada concreta están `?mano=`, `?caras=`, `?re=`, `?giro=`, `?llegan=`, `?lag=`, `?imo=mando,control` (los objetos
+que trae Imo en la primera ronda; `?imo=` = ninguno) y `?pone=40-45` (entre cuánto y cuánto suma lo que pone), explicados
+al principio de `web/js/main.js`. `?limpio=1` esconde el botón de pausa. Cualquiera de estos entra directo a jugar.
 
 Comprobaciones:
 
 ```bash
-node herramientas/comprobar-reglas.mjs                 # todas las combinaciones de dados contra otra calculadora
+node herramientas/comprobar-reglas.mjs                 # las reglas contra otra calculadora (calculadora-aparte.mjs): combos, objetos, la mesa de Imo, la tienda y los niveles
 node herramientas/comprobar-tiros.js <url>             # miles de tiros de todos los dados: caen en lo decidido y no se hunden
-node herramientas/jugar-solo.js "<url>?vel=6" 8 0 0.9  # un robot juega 8 partidas enteras (menú, 10 rondas, tienda, pausa, sonido) y revisa cada cosa
-node herramientas/jugar-solo.js "<url>?vel=6&ronda=8&monedas=9&compras=corazon,dado-doble,…" 3   # lo mismo, empezando en una ronda alta
-node herramientas/jugar-solo.js "<url>" 2 1500         # a velocidad normal y «pensando» 1,5 s: lo que dura una partida
-node herramientas/capturas-del-juego.js <url> <carpeta>      # las capturas del juego completo (portada, partida, tienda, finales, reglas)
+node herramientas/jugar-solo.mjs "<url>?vel=6" 8 0 0.9 # un robot juega 8 partidas enteras (menú, 10 rondas, tienda, pausa, sonido) y revisa cada cosa
+node herramientas/jugar-solo.mjs "<url>?vel=6&ronda=7&monedas=12&compras=cara-calavera:0,dado-ladron,objeto-mochi,…" 3   # lo mismo, empezando en una ronda alta con lo que se quiera probar
+node herramientas/jugar-solo.mjs "<url>" 1 1200        # a velocidad normal y «pensando» 1,2 s: lo que dura una partida
+node herramientas/capturas-del-juego.js <url> <carpeta> [ronda,objetos,ataques,mochi,tienda,finales,reglas,estrecha]   # las capturas del juego
+node herramientas/laboratorio-del-reto.mjs corrida partidas=800     # robots sin pantalla: cuántas partidas se ganan y hasta dónde se llega, con cada manera de comprar
+node herramientas/laboratorio-del-reto.mjs articulos nivel=4        # cuánto ayuda cada cosa de la tienda contra la rival de una ronda
+node herramientas/laboratorio-del-reto.mjs tableros                 # lo que pone la rival en cada ronda
+node herramientas/laboratorio-del-reto.mjs puntos                   # lo que suma el jugador en cada ronda, sin rival
 python3 herramientas/preparar-arte.py <carpeta entregada> imo   # recorta y aligera los dibujos de una rival y escribe web/js/arte-imo.js
 python3 herramientas/hacer-icono.py <imo-feliz.png> web          # el icono del juego
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
 node herramientas/mesas-limpias.js <url> guia-personaje      # la mesa limpia de cada jefe (es de antes de la portada: no se ha vuelto a pasar)
 node herramientas/capturas-informe.js <url> <carpeta> …      # las capturas de antes (usa «?dados=», que ya no existe: no sirve tal cual)
 node herramientas/hacer-encargo.js                           # pasa la hoja de encargo de los jefes a PDF
-node herramientas/laboratorio-de-reglas.mjs 400 10 hoy,repartoBono,choque,farol   # robots que comparan juegos de reglas, sin dibujar nada
-node herramientas/laboratorio-de-decisiones.mjs corrida partidas=300                    # la partida de 10 rondas: cuántas se ganan y hasta dónde se llega, con cada manera de comprar
-node herramientas/laboratorio-de-decisiones.mjs corrida partidas=1000 corto politica=aguantar   # más rápido: sin el que piensa cada choque y con una sola manera de comprar
-node herramientas/laboratorio-de-decisiones.mjs articulos nivel=5                       # cuánto ayuda cada cosa de la tienda contra la rival de un nivel
-node herramientas/laboratorio-de-decisiones.mjs pista                                   # lo que suele sumar la rival en cada nivel (para sus caras de confiada y preocupada)
-node herramientas/laboratorio-de-decisiones.mjs hoy,cintaFinal,olla 800 16 3 sencillo   # las ideas de antes (golpe fuerte, la olla…), ahora con los dados de póker
 ```
+
+Los laboratorios de las reglas de antes (`laboratorio-de-reglas.mjs` y `laboratorio-de-decisiones.mjs`: el choque a la
+vez, la cinta y las vidas) y el robot de antes (`jugar-solo.js`) se quitaron al cambiar las reglas: están en el
+historial de git (hasta el commit `1db7eed`). Lo que midieron sigue contado más abajo, como historia.
 
 Para Godot hace falta Godot 4.6 y sus plantillas web (ver `godot/export_presets.cfg`):
 
@@ -608,6 +795,7 @@ a la versión web; su peso apenas cambia.
   del jugador ahora es un poco más alta (dos botones, uno sobre otro) y los botones de la prueba van plegados. No cambia
   nada del sitio de la rival; rehacerla (`hacer-plantillas.js`) cuando la pantalla quede firme.
 - «Dónde se te fue» (al terminar, los choques que más costaron): Edgar no la eligió por ahora. «La olla»: para otra rival.
+- La plantilla del personaje (`guia-personaje/`) marca la zona de los dados de la rival como una bandeja pequeña; con el reto, sus dados ocupan una franja ancha delante de ella (una o dos filas, de lado a lado): hay que revisar la plantilla antes de encargar a Miso, Dango y Shibu.
 - Rehacer entero el informe (`informe/`) con capturas de las reglas nuevas: hoy trae arriba el mazo de 12 dados, girar y descartar; las demás capturas son de antes (y los grupos viejos de `capturas-informe.js` todavía piden el dado normal y los letreros de antes).
 - La tienda (comprar dados con puntos, con un precio según lo que ayuda cada dado) y los premios. Elegir 3 dados entre
   5 antes de la partida es su primer paso.

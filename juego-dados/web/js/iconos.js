@@ -57,6 +57,9 @@ export const ICONOS = {
   trofeo: { huecos: true, d: 'M7 3H17V5H20.6V8C20.6 10.4 18.9 12.3 16.6 12.6C15.9 14 14.7 15 13.2 15.4V18H16.2V21H7.8V18H10.8V15.4C9.3 15 8.1 14 7.4 12.6C5.1 12.3 3.4 10.4 3.4 8V5H7ZM5.4 7V8C5.4 9.1 6.1 10 7 10.4V7ZM17 7V10.4C17.9 10 18.6 9.1 18.6 8V7Z' },
   // ají
   picante: { d: 'M9.2 6.1C13.8 5.4 18.4 8.2 19.2 13.2C19.8 17.2 17.6 20.8 14 22.2C16 19.6 15.6 16.6 13.4 14.4C11.4 12.4 8.6 11.8 7.2 9.8C6.2 8.3 7.2 6.4 9.2 6.1ZM9.6 6.2C9 4.4 9.6 2.8 11.2 1.7L12.5 3C11.6 3.8 11.2 4.8 11.5 6Z' },
+  // una jugada: un dado con tres puntos · la mano: tres dados en fila y un «+»
+  jugada: { huecos: true, d: 'M5.4 3H18.6A2.4 2.4 0 0 1 21 5.4V18.6A2.4 2.4 0 0 1 18.6 21H5.4A2.4 2.4 0 0 1 3 18.6V5.4A2.4 2.4 0 0 1 5.4 3Z' + redondo(8, 8, 1.8) + redondo(12, 12, 1.8) + redondo(16, 16, 1.8) },
+  mano: { d: 'M2 12H7.6V17.6H2ZM9.2 12H14.8V17.6H9.2ZM16.4 12H22V17.6H16.4ZM11 3.4H13V5.8H15.4V7.8H13V10.2H11V7.8H8.6V5.8H11Z' },
 };
 
 // En un lienzo: el símbolo centrado en (x, y), de «tam» de ancho, con el color de relleno que ya tenga el lienzo.

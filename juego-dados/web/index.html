@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Duelo de Dados · Ichiraku Ramen</title>
-<meta name="claude:search" content="Duelo de Dados es un juego de dados de póker en 3D, en horizontal, contra Imo, una rival dibujada que hace gestos y habla. Tiene menú de inicio, música, efectos de sonido y pantalla completa. Es una partida de 10 rondas a 3 de vida, cada vez más difícil: al ganar una ronda se cobran monedas y se compra en una tienda caras para los huecos de los dados, dados especiales y mejoras. Se parece a un juego de armar mazo, pero con dados.">
+<meta name="claude:search" content="Duelo de Dados es un juego de dados de póker en 3D, en horizontal, contra Imo, una rival dibujada que hace gestos y habla. En cada ronda Imo juega primero y pone sus dados en la mesa: hay que igualar o superar su puntuación con 5 jugadas de hasta 5 dados, y ella suelta un dado más después de cada jugada. Son 10 rondas, cada vez más difíciles, con tienda entre ronda y ronda: caras para los huecos de los dados, dados especiales y objetos en pixel que dan mejoras. Tiene menú, música, sonidos y pantalla completa.">
 <!-- Para guardarlo en la pantalla de inicio del teléfono: desde ahí se abre a pantalla completa y en horizontal. -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101B47">
@@ -72,7 +72,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .ui { position: absolute; inset: 0; pointer-events: none; }
 .ui button { pointer-events: auto; }
 
-/* placas: quién es, sus corazones de vida, su escudo y cuántos dados le quedan en el saco */
+/* placas: quién es; la de la rival, con sus objetos; la mía, con mis jugadas, mis monedas, mi saco y mis cambios */
 .placa { position: absolute; left: calc(var(--u) * 3); width: calc(var(--u) * 42); padding: calc(var(--u) * 1.6) calc(var(--u) * 2.6);
   display: grid; gap: calc(var(--u) * .9); background: rgba(16, 27, 71, .88); border: calc(var(--u) * .5) solid rgba(255, 255, 255, .18); border-radius: calc(var(--u) * 3.6); }
 .placa.de-rival { top: calc(var(--u) * 3); }
@@ -88,16 +88,31 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .placa .kana { font-family: var(--jp); font-size: calc(var(--u) * 3.3); color: var(--imo); }
 .placa .nivel { margin-left: auto; padding: 0 calc(var(--u) * 1.9); border-radius: 99px; font-weight: 800; font-size: calc(var(--u) * 3.1); color: var(--tinta); background: var(--imo); }
 .placa .estado { display: flex; align-items: center; gap: calc(var(--u) * 1.6); }
-.vidas { display: flex; gap: calc(var(--u) * .7); font-size: calc(var(--u) * 4.6); line-height: 1; color: var(--rosa); }
-.vidas .icono { vertical-align: top; transition: transform .35s cubic-bezier(.3, 1.7, .5, 1), color .35s; }
-.vidas .perdida { color: rgba(255, 255, 255, .2); transform: scale(.78); }
-.vidas .rompe { animation: rompe .7s ease-out; }
-.vidas .cura { animation: cura .7s cubic-bezier(.3, 1.7, .5, 1); }
-@keyframes cura { 0% { color: #fff; transform: scale(.5); } 45% { color: #fff; transform: scale(1.9); } 100% { transform: scale(1); } }
+/* mis jugadas: un dadito por cada una; las gastadas se apagan */
+.jugadas { display: flex; gap: calc(var(--u) * .7); font-size: calc(var(--u) * 4.6); line-height: 1; color: var(--rosa); }
+.jugadas i { display: inline-flex; transition: transform .35s cubic-bezier(.3, 1.7, .5, 1), color .35s; }
+.jugadas .icono { vertical-align: top; }
+.jugadas .gastada { color: rgba(255, 255, 255, .2); transform: scale(.78); }
+.jugadas .rompe { animation: rompe .7s ease-out; }
 @keyframes rompe { 0% { color: var(--rosa); transform: scale(1); } 25% { color: #fff; transform: scale(1.9) rotate(-14deg); } 50% { transform: scale(1.5) rotate(12deg); } 75% { transform: scale(1.1) rotate(-8deg); } }
-.escudos { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); padding: calc(var(--u) * .3) calc(var(--u) * 1.3); border-radius: 99px;
-  font-weight: 900; font-size: calc(var(--u) * 3.2); line-height: 1.2; color: #fff; background: var(--celeste); animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
 @keyframes aparece { from { transform: scale(.4); opacity: 0; } }
+/* LOS OBJETOS: los dibujos en pixel de la tienda del local. Los míos van sobre el botón de lanzar (donde antes iba la
+   cinta); los de la rival, en su placa. Se tocan para saber lo que hacen. */
+.pix { display: block; width: 100%; height: 100%; -webkit-user-drag: none; user-select: none; pointer-events: none; }
+.objetos { display: flex; gap: calc(var(--u) * 1); pointer-events: auto; }
+.objetos[hidden] { display: none; }
+.objetos.mios { align-self: flex-end; padding: calc(var(--u) * 1) calc(var(--u) * 1.2); border-radius: calc(var(--u) * 3.2); background: rgba(16, 27, 71, .9); border: calc(var(--u) * .5) solid rgba(255, 255, 255, .22); }
+.objeto { position: relative; flex: none; width: calc(var(--u) * 8.6); height: calc(var(--u) * 8.6); padding: calc(var(--u) * .5); box-sizing: border-box; font: inherit; color: inherit; background: rgba(250, 246, 240, .97);
+  border: calc(var(--u) * .45) solid var(--tinta); border-radius: calc(var(--u) * 2); }
+.objetos.suyos .objeto { width: calc(var(--u) * 7.2); height: calc(var(--u) * 7.2); padding: calc(var(--u) * .35); background: #fff1b8; animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
+.objeto.listo { box-shadow: 0 0 0 calc(var(--u) * .8) var(--oro); animation: listo .9s ease-in-out infinite alternate; }
+.objeto.usando { background: var(--oro); box-shadow: 0 0 0 calc(var(--u) * .9) var(--rosa); }
+.objeto.gastado { opacity: .45; filter: grayscale(1); }
+.objeto.late, .objetos.suyos .objeto.late { animation: objeto-late .6s cubic-bezier(.3, 1.7, .5, 1); }
+@keyframes objeto-late { 35% { transform: scale(1.5) rotate(-7deg); box-shadow: 0 0 0 calc(var(--u) * 1.2) var(--oro); } }
+.objeto:focus-visible { outline: calc(var(--u) * .7) solid var(--celeste); outline-offset: calc(var(--u) * .4); }
+/* el amuleto que cuida un dado de la rival (su Omamori) */
+.amuleto { position: absolute; z-index: 2; width: calc(var(--u) * 4.6); height: calc(var(--u) * 4.6); transform: translate(-50%, -100%); pointer-events: none; filter: drop-shadow(0 0 calc(var(--u) * .5) #fff); animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
 .placa .datos { display: flex; align-items: center; gap: calc(var(--u) * 1.2); }
 .placa.de-rival .datos { flex-wrap: wrap; row-gap: calc(var(--u) * .9); }
 .dato { display: inline-flex; align-items: baseline; gap: calc(var(--u) * 1); padding: calc(var(--u) * .2) calc(var(--u) * 1.6); border-radius: 99px; white-space: nowrap;
@@ -114,7 +129,6 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .dato.late { animation: saco-late .5s cubic-bezier(.3, 1.7, .5, 1); }      /* un dado entra o sale del saco */
 @keyframes saco-late { 40% { transform: scale(1.28); background: rgba(255, 201, 40, .55); } }
 .solo-voz { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.dato.habilidad { pointer-events: auto; color: #fff; background: #7a2f9e; }
 button.dato { position: relative; pointer-events: auto; min-height: calc(var(--u) * 7.4); }
 button.dato::after { content: ""; position: absolute; inset: calc(var(--u) * -2.6) calc(var(--u) * -1.6); }      /* el dedo acierta aunque el botón sea pequeño */
 button.dato:disabled { opacity: .78; }
@@ -151,11 +165,12 @@ button.dato.listo b { color: var(--rosa); }
 @keyframes globo { from { transform: scale(.7); opacity: 0; } }
 
 /* totales, lo que suma cada jugada, cartel del choque y daño */
-.total { position: absolute; z-index: 2; transform: translate(-50%, -50%) scale(var(--k, 1)); min-width: calc(var(--u) * 11); height: calc(var(--u) * 11); padding: 0 calc(var(--u) * 2); box-sizing: border-box;
-  display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 6.4); font-variant-numeric: tabular-nums; color: var(--tinta); background: #fff;
+.total { position: absolute; z-index: 2; transform: translate(-50%, -50%) scale(var(--k, 1)); min-width: calc(var(--u) * 10.5); height: calc(var(--u) * 8.4); padding: 0 calc(var(--u) * 1.8); box-sizing: border-box;
+  display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 5.8); font-variant-numeric: tabular-nums; color: var(--tinta); background: #fff;
   border: calc(var(--u) * .7) solid var(--tinta); border-radius: 99px; box-shadow: 0 calc(var(--u) * .8) 0 var(--tinta); }
 .total.de-rival { background: var(--imo); }
 .total.doble { background: var(--oro); box-shadow: 0 calc(var(--u) * .8) 0 var(--tinta), 0 0 calc(var(--u) * 5) calc(var(--u) * 1.4) rgba(255, 201, 40, .85); }
+.total.alcanza { color: #fff; background: #1E9450; box-shadow: 0 calc(var(--u) * .8) 0 var(--tinta), 0 0 calc(var(--u) * 4) calc(var(--u) * 1) rgba(123, 227, 164, .8); }      /* mi total, cuando ya alcanza al de la rival */
 /* efectos: lo que vuela de un dado al total, los letreros grandes, los rayos y los velos de color */
 .vuela { position: absolute; z-index: 3; white-space: nowrap; font-weight: 900; font-size: calc(var(--u) * 6); color: #fff; -webkit-text-stroke: calc(var(--u) * .9) var(--tinta); paint-order: stroke fill; pointer-events: none; }
 .vuela.suma { color: var(--oro); }
@@ -163,6 +178,11 @@ button.dato.listo b { color: var(--rosa); }
 .vuela.celeste { color: var(--celeste); -webkit-text-stroke-width: 0; }
 .vuela.grande { font-size: calc(var(--u) * 9); }
 .vuela.plata { color: #E3ECF7; }
+.vuela.rojo { color: #ff6a4d; }
+.vuela.morado { color: #c9a8ff; }
+.vuela .icono { width: 1em; height: 1em; }
+.vuela .pix, .cartelon .pix { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -0.28em; }
+.cartelon .pix.grande { width: 1.9em; height: 1.9em; vertical-align: -0.5em; }
 .cartelon { position: absolute; z-index: 3; white-space: nowrap; padding: calc(var(--u) * .6) calc(var(--u) * 3); font-weight: 900; font-size: calc(var(--u) * 7.2); line-height: 1.3; color: var(--tinta); background: #fff;
   border: calc(var(--u) * .8) solid var(--tinta); border-radius: calc(var(--u) * 3.4); box-shadow: 0 calc(var(--u) * 1.1) 0 var(--tinta); pointer-events: none; }
 .cartelon b { font-size: 1.25em; }
@@ -176,6 +196,9 @@ button.dato.listo b { color: var(--rosa); }
 .cartelon.noche { color: #fff; background: #1B2D6B; }
 .cartelon.dulce { color: #8E2C5C; background: #F7A8C8; }
 .cartelon.fuego { color: #FFE082; background: #E5392B; }
+.cartelon.imo { background: var(--imo); }
+.cartelon.crema { background: var(--crema); }
+.cartelon.chico { font-size: calc(var(--u) * 4); padding: calc(var(--u) * .3) calc(var(--u) * 1.8); border-width: calc(var(--u) * .55); box-shadow: 0 calc(var(--u) * .7) 0 var(--tinta); }
 .rayos { position: absolute; z-index: 1; width: calc(var(--u) * 64); height: calc(var(--u) * 64); border-radius: 50%; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(255, 201, 40, .95) 0 9deg, rgba(255, 201, 40, 0) 9deg 22.5deg);
   -webkit-mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .7) 38%, transparent 70%); }
@@ -186,7 +209,7 @@ button.dato.listo b { color: var(--rosa); }
 .velo.morado { background: radial-gradient(circle at 50% 60%, rgba(43, 29, 78, 0) 30%, rgba(43, 29, 78, .82) 100%); }
 .velo.amarillo { background: radial-gradient(circle at 50% 60%, rgba(255, 201, 40, 0) 25%, rgba(255, 201, 40, .7) 100%); }
 .velo.rosa { background: radial-gradient(circle at 50% 60%, rgba(234, 91, 166, 0) 40%, rgba(234, 91, 166, .6) 100%); }
-.detalle { position: absolute; z-index: 2; transform: translateX(-50%); margin-top: calc(var(--u) * 6.5); display: flex; align-items: center; gap: calc(var(--u) * .6); }
+.detalle { position: absolute; z-index: 2; transform: translateX(-50%); margin-top: calc(var(--u) * 4.9); display: flex; align-items: center; gap: calc(var(--u) * .6); }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); padding: 0 calc(var(--u) * 1.4); white-space: nowrap; font-weight: 900; font-size: calc(var(--u) * 2.9); line-height: 1.5;
   color: var(--tinta); background: #fff; border: calc(var(--u) * .4) solid var(--tinta); border-radius: 99px; animation: aparece .28s cubic-bezier(.3, 1.7, .5, 1); }
 .chip.golpe { padding: 0 calc(var(--u) * .9); color: #fff; background: #2b1d4e; }
@@ -199,19 +222,20 @@ button.dato.listo b { color: var(--rosa); }
 /* lo que sacó cada dado, encima de él; y el «?» de mis dados que la rival no conoce */
 .valor { position: absolute; transform: translate(-50%, -100%); min-width: calc(var(--u) * 6.4); padding: 0 calc(var(--u) * 1.2); box-sizing: border-box; text-align: center;
   font-weight: 900; font-size: calc(var(--u) * 4.2); line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--tinta); background: #fff;
-  border: calc(var(--u) * .5) solid var(--tinta); border-radius: calc(var(--u) * 2); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1), valor-fuera .4s 2.6s forwards; }
+  border: calc(var(--u) * .5) solid var(--tinta); border-radius: calc(var(--u) * 2); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }      /* se queda a la vista hasta que el dado se recoge */
 .valor.de-rival { background: var(--imo); }
 .valor.suerte { color: #fff; background: #2FA866; }
 .valor.espejo { color: #1f5f8b; background: #E3ECF7; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.comodin { color: #fff; background: var(--rosa); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor .icono { width: .8em; height: .8em; vertical-align: -0.06em; }
 .valor.menos { color: #fff; background: #7a2f9e; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
+.valor.mas { background: var(--oro); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
+.valor.triple { min-width: 0; color: #fff; background: var(--celeste); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.lag { min-width: 0; padding: 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * 4.3); line-height: 1.25; color: #fff; background: #7a2f9e; border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1), glitch 1.6s steps(2, end) infinite; }
 @keyframes glitch { 0%, 100% { text-shadow: calc(var(--u) * .5) 0 0 var(--celeste), calc(var(--u) * -.5) 0 0 var(--rosa); } 50% { text-shadow: calc(var(--u) * -.5) 0 0 var(--celeste), calc(var(--u) * .5) 0 0 var(--rosa); } }
 .valor.robado { min-width: 0; padding: 0 calc(var(--u) * 1.2); font-size: calc(var(--u) * 2.9); line-height: 1.35; color: var(--tinta); background: var(--imo); border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.secreto { min-width: 0; padding: 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * 3.2); color: #fff; background: var(--rosa); border-radius: 99px; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 @keyframes valor { from { transform: translate(-50%, -60%) scale(.4); opacity: 0; } }
-@keyframes valor-fuera { to { opacity: 0; visibility: hidden; } }
 .dano { position: absolute; font-weight: 900; font-size: calc(var(--u) * 13); white-space: nowrap; color: #fff; -webkit-text-stroke: calc(var(--u) * 1.1) var(--tinta); paint-order: stroke fill; animation: flota 1.35s ease forwards; }
 .dano.texto { font-size: calc(var(--u) * 6.4); -webkit-text-stroke-width: calc(var(--u) * .9); }
 .dano.oro { color: var(--oro); }
@@ -229,39 +253,6 @@ button.dato.listo b { color: var(--rosa); }
 .limpio .pausa { display: none; }
 #decidido { display: none; }      /* la prueba de que el tiro estaba decidido: se guarda para las pruebas, pero ya no se enseña (menos texto) */
 .boton:focus-visible, .fps:focus-visible { outline: calc(var(--u) * .8) solid var(--oro); outline-offset: calc(var(--u) * .6); }
-
-/* la cinta de premios, sobre el botón de lanzar: abajo, grande, el premio de este choque; arriba, pequeños, los dos que
-   vienen (el de la derecha es el próximo: las flechas dicen hacia dónde avanza). Cada premio se dibuja con los corazones
-   que quita («−♥», «−♥♥») y, si además roba un dado, con el antifaz del ladrón: no hacen falta palabras.
-   Su ancho lo pone el juego (--ancho): en pantallas menos anchas va en pequeño («corta»), para no tapar los dados de la rival. */
-.cinta { align-self: flex-end; width: calc(var(--u) * var(--ancho, 40)); display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 1); pointer-events: auto; padding: 0; font: inherit; color: inherit; background: none; border: 0; }
-.cinta .vienen { display: flex; align-items: center; gap: calc(var(--u) * 1); padding-right: calc(var(--u) * 1.8); }
-.cinta .va { flex: none; width: calc(var(--u) * 1.3); height: calc(var(--u) * 1.3); border: solid #d6ecff; border-width: calc(var(--u) * .5) calc(var(--u) * .5) 0 0; transform: rotate(45deg); filter: drop-shadow(0 0 calc(var(--u) * .4) var(--noche-2)); }
-.cinta .va.baja { transform: rotate(135deg); margin: 0 calc(var(--u) * .5) calc(var(--u) * .6); }
-.premio { display: inline-flex; align-items: center; justify-content: center; gap: .12em; flex: none; box-sizing: border-box; height: 2.1em; min-width: 2.1em; padding: 0 .5em; border-radius: 99px;
-  font-weight: 900; font-size: calc(var(--u) * 2.9); line-height: 1; white-space: nowrap; color: var(--tinta); background: #fff; border: calc(var(--u) * .5) solid var(--tinta); box-shadow: inset 0 0 0 calc(var(--u) * .45) #d5dcf5; }
-.premio .icono { width: 1em; height: 1em; vertical-align: 0; color: var(--rosa); }
-.premio.doble { background: var(--oro); box-shadow: inset 0 0 0 calc(var(--u) * .45) #fff0b8; }
-.premio.doble .icono { color: #d0307e; }
-.premio.ladron { color: #fff; background: #23242E; box-shadow: inset 0 0 0 calc(var(--u) * .45) #4d5066; }
-.premio.ladron .antifaz { margin-right: .15em; color: var(--oro); }
-.premio.sale { animation: premio-sale .3s ease-in forwards; }
-.premio.entra { animation: aparece .3s cubic-bezier(.3, 1.7, .5, 1); }
-@keyframes premio-sale { to { transform: translateY(calc(var(--u) * 3)) scale(.4); opacity: 0; } }
-.cinta .ahora { display: flex; padding: calc(var(--u) * .6); border-radius: 99px; background: rgba(16, 27, 71, .93); border: calc(var(--u) * .6) solid var(--oro); box-shadow: 0 calc(var(--u) * .8) 0 var(--tinta); }
-.cinta .ahora .premio { font-size: calc(var(--u) * 5); }
-.cinta.late .ahora { animation: late .9s ease; }
-.cinta.vacia .ahora .premio { visibility: hidden; }
-.cinta.corta .vienen { gap: calc(var(--u) * .6); padding-right: 0; }
-.cinta.corta .va, .cinta.corta .vienen .menos { display: none; }
-.cinta.corta .vienen .premio { padding: 0 .35em; font-size: calc(var(--u) * 2.3); }
-.cinta.corta .ahora { padding: 0; }
-.cinta.corta .ahora .premio { font-size: calc(var(--u) * 3.4); }
-/* el aviso del premio al empezar cada choque: aparece grande en medio de la mesa y vuela a la cinta */
-.anuncio { position: absolute; z-index: 3; transform: translate(-50%, -50%); display: flex; padding: calc(var(--u) * 1); pointer-events: none;
-  border-radius: 99px; background: rgba(16, 27, 71, .95); border: calc(var(--u) * .8) solid var(--oro); box-shadow: 0 calc(var(--u) * 1.1) 0 var(--tinta); }
-.anuncio .premio { font-size: calc(var(--u) * 8); }
-.vuela .premio { font-size: calc(var(--u) * 5); -webkit-text-stroke: 0; }
 
 /* la guía del primer minuto: una flecha que señala lo único que hay que tocar, y la placa de vida que late al cambiar */
 .accion { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3.6); display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 1.6); }
@@ -347,9 +338,13 @@ button.dato.listo b { color: var(--rosa); }
 .reglas .dado.con-premio { grid-template-columns: calc(var(--u) * 10.4 * var(--a, 1)) 1fr; }
 .reglas .con-premio .premio { justify-self: start; font-size: calc(var(--u) * 2.5 * var(--a, 1)); }
 .reglas .ficha { width: calc(var(--u) * 5 * var(--a, 1)); height: calc(var(--u) * 5 * var(--a, 1)); display: grid; place-items: center; border-radius: calc(var(--u) * 1.2); font-size: calc(var(--u) * 3.4 * var(--a, 1)); font-weight: 900; border: calc(var(--u) * .4) solid var(--tinta); }
+.reglas .ficha.pixel { padding: calc(var(--u) * .3); box-sizing: border-box; }
+.reglas .de-objeto { grid-template-columns: calc(var(--u) * 6 * var(--a, 1)) 1fr auto; }
+.reglas .de-objeto .pix { width: calc(var(--u) * 6 * var(--a, 1)); height: calc(var(--u) * 6 * var(--a, 1)); }
 .reglas .jugada { display: flex; align-items: center; gap: calc(var(--u) * 1.2); white-space: nowrap; }
 .reglas .jugada em { margin-left: auto; }
-.reglas .ejemplo { display: inline-flex; gap: calc(var(--u) * .4); min-width: calc(var(--u) * 16.6 * var(--a, 1)); }
+.reglas .ejemplo { display: inline-flex; gap: calc(var(--u) * .3); min-width: calc(var(--u) * 23.5 * var(--a, 1)); }
+.reglas .ejemplo .naipe { font-size: calc(var(--u) * 2.4 * var(--a, 1)); }
 .reglas .valen { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * .8) calc(var(--u) * 2); }
 .reglas .valen span { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); white-space: nowrap; }
 /* una carta en pequeño: su letra o su número y, al lado, su palo */
@@ -384,6 +379,21 @@ button.dato.listo b { color: var(--rosa); }
 .carta.vendida { background: none; border-style: dashed; opacity: .5; }      /* lo que ya se compró deja su sitio vacío */
 .carta[aria-pressed="true"] { background: #fff6d6; border-color: var(--tinta); box-shadow: 0 calc(var(--u) * .9) 0 var(--tinta), 0 0 0 calc(var(--u) * .9) var(--oro); transform: translateY(calc(var(--u) * -.8)); }
 .carta:focus-visible, .dadito:focus-visible { outline: calc(var(--u) * .8) solid var(--celeste); outline-offset: calc(var(--u) * .5); }
+.carta .ficha.pixel { padding: calc(var(--u) * .5); box-sizing: border-box; background: var(--crema); }
+.carta.de-objeto { background: #fff8e0; border-color: #e8cf7a; }
+.precio.rebajado { background: #b9f2cf; }
+/* mis objetos en la tienda: 5 sitios. Al tocar uno se ve lo que hace y aparece el botón para venderlo */
+.tiendaObjetos { display: flex; align-items: center; gap: calc(var(--u) * 1.6); min-height: calc(var(--u) * 8); }
+.tiendaObjetos .sitios { display: flex; gap: calc(var(--u) * .9); }
+.tiendaObjetos .objeto { width: calc(var(--u) * 7.6); height: calc(var(--u) * 7.6); }
+.tiendaObjetos .objeto.vacio { background: none; border: calc(var(--u) * .4) dashed #c9d1ea; }
+.tiendaObjetos .objeto.elegido { background: #fff6d6; box-shadow: 0 0 0 calc(var(--u) * .8) var(--oro); }
+.tiendaObjetos .objeto.nuevo { animation: aparece .45s cubic-bezier(.3, 1.7, .5, 1); box-shadow: 0 0 0 calc(var(--u) * .7) var(--rosa); }
+.nota-objeto { font-size: calc(var(--u) * 2.9 * var(--a, 1)); line-height: 1.2; color: var(--tinta); }
+.nota-objeto b { font-weight: 900; }
+.vender { flex: none; display: inline-flex; align-items: center; gap: .3em; min-height: calc(var(--u) * 7.6); padding: 0 calc(var(--u) * 2.4); font: 900 calc(var(--u) * 3.2) / 1 var(--texto); color: var(--tinta); background: var(--oro);
+  border: calc(var(--u) * .5) solid var(--tinta); border-radius: calc(var(--u) * 2.4); box-shadow: 0 calc(var(--u) * .7) 0 var(--tinta); }
+.vender .icono { width: 1em; height: 1em; vertical-align: 0; color: #a8650a; }
 .misDados { display: grid; gap: calc(var(--u) * .9); justify-items: center; }
 .misDados .palos, .misDados .sumados { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .9) calc(var(--u) * 1.5); }
 .misDados .grupo { display: grid; gap: calc(var(--u) * .8); align-content: start; justify-items: start; }
@@ -404,7 +414,7 @@ button.dato.listo b { color: var(--rosa); }
 .sin3d { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8%; text-align: center; font-weight: 800; font-size: calc(var(--u) * 6); background: var(--noche); }
 .gira { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 8); background: rgba(16, 27, 71, .84); animation: fuera .5s 2.2s forwards; }
 @keyframes fuera { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .chip, .escudos, .dedo, .placa.late, .vidas .rompe, .vidas .cura, button.dato.listo { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .chip, .dedo, .placa.late, .jugadas .rompe, button.dato.listo, .objeto, .amuleto { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -420,8 +430,7 @@ button.dato.listo b { color: var(--rosa); }
   <div class="ui" id="ui">
     <div class="placa de-rival" id="placaRival">
       <div class="quien"><b>IMO</b><span class="kana">イモ</span><span class="nivel" id="suNivel">Nivel 3</span></div>
-      <div class="estado"><span class="vidas" id="vidaRival" role="img"></span><span class="escudos" id="escudoRival" hidden></span></div>
-      <div class="datos"><span class="dato saco" id="sacoRival" title="Dados en su saco"><span class="solo-voz">Saco</span><b id="suSaco">0</b></span><span class="dato" id="suGiro" title="Giros que le quedan"><span class="solo-voz">Giros</span><b id="susGiros">0</b></span><button class="dato habilidad" id="suHabilidad" type="button" hidden></button></div>
+      <div class="objetos suyos" id="susObjetos" hidden></div>
     </div>
     <div class="notas">
       <div class="fila"><span class="nota" id="ronda">Ronda 1/10</span><button class="nota toca" id="como" type="button">Reglas</button></div>
@@ -433,10 +442,9 @@ button.dato.listo b { color: var(--rosa); }
     <div class="total" id="totalYo" hidden></div>
     <div class="total de-rival" id="totalRival" hidden></div>
     <div class="detalle" id="detalleYo"></div>
-    <div class="detalle" id="detalleRival"></div>
     <div class="choque" id="choque" hidden></div>
     <div class="placa mia" id="placaYo">
-      <div class="estado"><b>TÚ</b><span class="vidas" id="vidaYo" role="img"></span><span class="escudos" id="escudoYo" hidden></span></div>
+      <div class="estado"><b>TÚ</b><span class="jugadas" id="misJugadas" role="img"></span></div>
       <div class="datos"><span class="izq"><span class="dato monedas" id="monedasYo" title="Tus monedas"><span class="solo-voz">Monedas</span><b id="misMonedas">0</b></span>
         <span class="dato saco" id="sacoYo" title="Dados en tu saco"><span class="solo-voz">Saco</span><b id="miSaco">0</b></span></span>
         <span class="cambios">
@@ -446,10 +454,7 @@ button.dato.listo b { color: var(--rosa); }
     </div>
     <div class="accion">
       <div class="dedo" id="dedo" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M6 18h20V8l18 16-18 16V30H6z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
-      <button class="cinta" id="cinta" type="button" aria-label="La cinta de premios">
-        <span class="vienen"><span class="premio" id="premio2"></span><i class="va"></i><span class="premio" id="premio1"></span><i class="va baja"></i></span>
-        <span class="ahora"><span class="premio" id="premio0"></span></span>
-      </button>
+      <div class="objetos mios" id="misObjetos" hidden></div>
       <button class="boton" id="lanzar" type="button" disabled>Lanzar</button>
     </div>
     <div class="dedo abajo" id="dedoMano" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M18 6h12v20h10L24 44 8 26h10z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/></svg></div>
@@ -493,6 +498,7 @@ button.dato.listo b { color: var(--rosa); }
     <div class="caja">
       <div class="cabeza"><h2>Tienda</h2><span class="tengo" id="tiendaTengo"></span><span class="monedas" id="tiendaTiene"><b id="tiendaMonedas">0</b></span></div>
       <div class="oferta" id="ofertas"></div>
+      <div class="tiendaObjetos" id="tiendaObjetos"></div>
       <div class="misDados" id="misDados"></div>
       <div class="botones"><button class="boton claro" id="otrasOfertas" type="button" aria-label="Cambiar las ofertas"></button><button class="boton" id="sigRonda" type="button">Ronda 2 ›</button></div>
     </div>
@@ -502,9 +508,9 @@ button.dato.listo b { color: var(--rosa); }
       <div class="pagina" id="reglas1">
         <h2>Cómo se juega</h2>
         <div class="columnas">
-          <div><h3>La partida</h3><ul id="listaPartida"></ul><h3 class="otro">El choque</h3><ul id="listaChoque"></ul></div>
-          <div><h3>Tus cartas</h3><ul id="listaValores"></ul><h3 class="otro">Jugadas</h3><ul id="listaJugadas"></ul></div>
-          <div><h3>Premio</h3><ul id="listaPremios"></ul><h3 class="otro">Cambios</h3><ul id="listaCambios"></ul></div>
+          <div><h3>La partida</h3><ul id="listaPartida"></ul><h3 class="otro">El reto</h3><ul id="listaReto"></ul></div>
+          <div><h3>Tus cartas</h3><ul id="listaValores"></ul><h3 class="otro">Cambios</h3><ul id="listaCambios"></ul></div>
+          <div><h3>Combos (cuenta el mejor)</h3><ul id="listaJugadas"></ul></div>
         </div>
       </div>
       <div class="pagina" id="reglas2" hidden>
@@ -513,6 +519,14 @@ button.dato.listo b { color: var(--rosa); }
           <div><h3>Caras para tus huecos</h3><ul id="tiendaCaras"></ul></div>
           <div><h3>Dados</h3><ul id="tiendaDados"></ul></div>
           <div><h3>Mejoras</h3><ul id="tiendaMejoras"></ul></div>
+        </div>
+      </div>
+      <div class="pagina" id="reglas3" hidden>
+        <h2>Objetos</h2>
+        <div class="columnas">
+          <div><h3>Los tuyos (caben 5)</h3><ul id="objetosA"></ul></div>
+          <div><h3>&nbsp;</h3><ul id="objetosB"></ul></div>
+          <div><h3>Los de Imo</h3><ul id="objetosRival"></ul></div>
         </div>
       </div>
       <div class="botones">

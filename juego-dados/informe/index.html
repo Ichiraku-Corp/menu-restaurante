@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prueba de la mesa 3D</title>
-<meta name="claude:search" content="Resumen de la prueba del juego de dados en 3D de Ichiraku Ramen, Duelo de Dados. Cuenta lo último: el juego completo, con menú de inicio, una partida de 10 rondas cada vez más difíciles, monedas y tienda, la rival Imo con sus dibujos nuevos, música, efectos de sonido y pantalla completa. Trae capturas, los precios de la tienda, lo que trae la rival en cada ronda, qué tan difícil quedó, ideas para la tienda y, más abajo, el historial de la prueba.">
+<meta name="claude:search" content="Resumen para Edgar de la prueba del juego de dados en 3D de Ichiraku Ramen, Duelo de Dados. Cuenta el cambio de reglas: Imo juega primero y pone sus dados en la mesa, el jugador tiene 5 jugadas de hasta 5 dados para alcanzarla y ella suelta un dado más cada vez; los objetos en pixel de la tienda dan las mejoras. Trae capturas, las tablas de objetos, combos y rondas, qué tan difícil quedó, lo que decidió Claude y lo comprobado. Debajo queda el historial de versiones anteriores.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -91,30 +91,122 @@ td.gana { color: var(--bien); }
   <div>
     <h1>Duelo de Dados</h1>
     <span class="kana">サイコロ・バトル</span>
-    <p class="grande">La prueba ya es un juego completo: menú de inicio, una partida de 10 rondas cada vez más difíciles, monedas y tienda entre ronda y ronda, tu música de fondo, sonidos en todo y botón de pantalla completa. Y la Imo nueva que enviaste ya está en la mesa, con una postura para cada momento.</p>
-    <ul class="fichas"><li>Para Edgar · 24/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>10 rondas · tienda · música y sonidos</li></ul>
+    <p class="grande">Cambié las reglas como pediste. Ya no hay cinta ni vidas. Imo juega primero y pone sus dados en la mesa. Tú tienes 5 jugadas de hasta 5 dados para igualar o superar su total, y ella suelta un dado más después de cada jugada. Las mejoras son los objetos en pixel de tu tienda.</p>
+    <ul class="fichas"><li>Para Edgar · 24/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>10 rondas · tienda · objetos</li></ul>
   </div>
-  <figure class="captura"><img src="img/completo-portada.webp" width="1688" height="780" alt="El menú de inicio: a la izquierda, Ichiraku Ramen, Duelo de Dados y los botones Jugar y Cómo se juega; en el centro, la Imo nueva detrás de la mesa, que dice una frase; abajo a la derecha, tres botones redondos: música, sonidos y pantalla completa"><figcaption>El menú de inicio. Imo espera detrás de la mesa.</figcaption></figure>
+  <figure class="captura"><img src="img/reto-portada.webp" width="1688" height="780" alt="El menú de inicio: a la izquierda, Ichiraku Ramen, Duelo de Dados y los botones Jugar y Cómo se juega; en el centro, Imo detrás de la mesa, que dice una frase; abajo a la derecha, tres botones redondos: música, sonidos y pantalla completa"></figure>
 </div></header>
 
 <section class="banda aviso"><div class="dentro">
-  <h2>Lo nuevo: el juego completo</h2>
-  <p class="grande">Pediste empezar desde cero con dados normales, una tienda en cada ronda de 3 de vida, 10 rondas con dificultad que sube, menú de inicio, pantalla completa, tu música y sonidos en todo. Y enviaste la primera prueba de Imo. Todo está puesto.</p>
+  <h2>Lo nuevo: el reto</h2>
+  <p class="grande">El menú, la pausa, la música, los sonidos, la Imo nueva y la partida guardada siguen igual. Lo que cambió es cómo se juega cada ronda.</p>
   <ul>
-    <li><b>Menú de inicio.</b> «Jugar», «Cómo se juega» y tres botones redondos: música, sonidos y pantalla completa. Si dejaste una partida a medias, aparece «Continuar».</li>
-    <li><b>10 rondas.</b> Empiezas desde cero: 12 dados con sus cartas y 20 huecos vacíos. Cada ronda es un duelo a 3 de vida. Si pierdes una ronda, se acaba la partida.</li>
-    <li><b>Dificultad.</b> Imo sube de nivel en cada ronda: trae huecos llenos, dados especiales, giros, escudos y su «−1», y se descuida menos.</li>
-    <li><b>Monedas.</b> Al ganar una ronda cobras 4 monedas y 1 más por cada corazón que te quede.</li>
-    <li><b>Tienda.</b> Caras para tus huecos, dados especiales, duplicador, tijera, más giros, más descartes, más corazones y un escudo para la próxima ronda.</li>
-    <li><b>La Imo nueva.</b> Espera animada, feliz, apenada, pensando, lanzando (con la mano sobre la mesa), victoria y derrotada (se deja caer sobre la mesa).</li>
-    <li><b>Música y sonidos.</b> Tu música suena de fondo y se repite. Hay 48 efectos, hechos por el propio juego: dados, sumas, jugadas, golpes, escudos, monedas, compras, fanfarrias y la «voz» de Imo.</li>
-    <li><b>Pantalla completa.</b> En Android y en computadora, el botón pone el juego a pantalla completa. Un iPhone no deja hacerlo a una página: ahí hay que guardar el juego en la pantalla de inicio, y para eso el juego necesita su propia dirección. Abajo te lo cuento.</li>
-    <li><b>Se guarda solo.</b> La partida a medias y tu récord quedan en el teléfono.</li>
+    <li><b>Imo juega primero.</b> Pone sus dados en la mesa. En la ronda 1 suman entre 80 y 120. En cada ronda pone más.</li>
+    <li><b>5 jugadas de hasta 5 dados.</b> Lo que suma cada jugada se añade a tu total. Girar y descartar siguen igual.</li>
+    <li><b>Ganas en cuanto la alcanzas.</b> Si igualas o superas su total, la ronda es tuya. Cada jugada que te sobra es una moneda más.</li>
+    <li><b>Si no, Imo suelta un dado.</b> Después de cada jugada tuya que no la alcanza, su total sube.</li>
+    <li><b>Sin vidas.</b> Si se acaban tus jugadas, se acaba la partida.</li>
+    <li><b>Objetos.</b> 15 dibujos en pixel de tu tienda, con efectos nuevos. Caben 5, van donde iba la cinta y se pueden vender.</li>
+    <li><b>Imo trae los suyos.</b> Desde la ronda 3 trae su Mando y, más adelante, hasta 3 objetos al azar.</li>
+    <li><b>Los poderes cambiaron.</b> La calavera rompe un dado de Imo, el ladrón le roba uno, el fuego quema su combo y el escudo no la deja soltar su dado.</li>
   </ul>
 </div></section>
 
 <section class="banda"><div class="dentro">
   <h2>Cómo se ve</h2>
+  <ul class="galeria">
+    <li><figure class="captura"><img src="img/reto-imo-juega.webp" width="1688" height="780" alt="Imo pone sus dados en la mesa, en grupos de tres; sobre dos de ellos saltan letreros que dicen Escalera más 10 y Par más 4, y su total va subiendo" loading="lazy"></figure><p><b>Imo juega primero.</b> Pone sus dados en grupos de 3. Los que arman un combo van sobre una placa dorada. Lo que suman es lo que tienes que alcanzar.</p></li>
+    <li><figure class="captura"><img src="img/reto-mano.webp" width="1688" height="780" alt="La primera ronda: en medio de la mesa, tu total en blanco (0) y el de Imo en amarillo (94); abajo, tu mano de cinco dados; a la izquierda, cinco daditos rosa: tus jugadas" loading="lazy"></figure><p><b>Tu turno.</b> En medio, los dos totales: el tuyo y el de Imo. A la izquierda, tus 5 jugadas.</p></li>
+    <li><figure class="captura"><img src="img/reto-elegidos.webp" width="1688" height="780" alt="Los cinco dados de la mano están elegidos; el botón dice Lanzar 5 dados, Par más 4, suman 51" loading="lazy"></figure><p><b>Hasta 5 dados.</b> El botón dice lo que suman y el combo que arman antes de lanzar.</p></li>
+    <li><figure class="captura"><img src="img/reto-cuenta.webp" width="1688" height="780" alt="Los cinco dados cayeron a la izquierda, cada uno con lo que vale encima; un letrero dorado dice Par más 4 y tu total llega a 51, contra 94 de Imo" loading="lazy"></figure><p><b>La cuenta.</b> Cada dado manda lo que vale a tu total. Después, el combo.</p></li>
+    <li><figure class="captura"><img src="img/reto-responde.webp" width="1688" height="780" alt="Imo estira el brazo sobre la mesa y suelta un dado; dice: No tan rápido" loading="lazy"></figure><p><b>Imo responde.</b> No la alcanzaste: suelta un dado más y su total sube.</p></li>
+    <li><figure class="captura"><img src="img/reto-objetos.webp" width="1688" height="780" alt="Ronda 7: sobre el botón de lanzar hay cinco objetos en pixel (Calculabot, El rey de los juegos, El sol, Trébol de packs y Señorita mochi); en la placa de Imo, tres objetos suyos; el primer dado elegido lleva una pegatina que dice por 3" loading="lazy"></figure><p><b>Los objetos.</b> Los tuyos, sobre el botón de lanzar, donde iba la cinta. Los de Imo, junto a su nombre. El primer dado que tocas lleva el «×3» del Calculabot.</p></li>
+    <li><figure class="captura"><img src="img/reto-objetos-cuenta.webp" width="1688" height="780" alt="La cuenta con objetos: el as vale 33 por el Calculabot, la K y la J valen 18 por el rey y el sol" loading="lazy"></figure><p><b>Los objetos cuentan.</b> El as vale 33 (×3). La K y la J valen 18 (rey y sol).</p></li>
+    <li><figure class="captura"><img src="img/reto-calavera.webp" width="1688" height="780" alt="Una calavera rompe el dado más alto de Imo: sale un letrero morado que dice menos 11 y su total baja" loading="lazy"></figure><p><b>La calavera</b> rompe el dado más alto de Imo. Su total baja.</p></li>
+    <li><figure class="captura"><img src="img/reto-ladron.webp" width="1688" height="780" alt="El dado ladrón se trae el dado más bajo de Imo: un letrero dice más 3 y tu total sube" loading="lazy"></figure><p><b>El ladrón</b> le quita su dado más bajo y te lo suma.</p></li>
+    <li><figure class="captura"><img src="img/reto-escudo.webp" width="1688" height="780" alt="Un escudo celeste aparece delante de Imo, que pone cara de pensar y dice: Oye, mi dado" loading="lazy"></figure><p><b>El escudo</b> frena a Imo: en esa jugada no suelta su dado.</p></li>
+    <li><figure class="captura"><img src="img/reto-mochi.webp" width="1688" height="780" alt="La Señorita mochi en uso: un dado tuyo y dos dados de Imo están levantados, y el botón dice Cambiar" loading="lazy"></figure><p><b>Señorita mochi.</b> Tocas su dibujo, eliges 1 dado tuyo y 2 de Imo, y pulsas «Cambiar».</p></li>
+    <li><figure class="captura"><img src="img/reto-mochi-despues.webp" width="1688" height="780" alt="Después del cambio: en tu mano hay seis dados, dos de ellos amarillos con la etiqueta de Imo; tu dado blanco quedó en la fila de Imo y su total bajó de 146 a 124" loading="lazy"></figure><p><b>Después del cambio.</b> Sus dos dados están en tu mano. Tu dado quedó en su fila. Su total bajó.</p></li>
+    <li><figure class="captura"><img src="img/reto-ronda-ganada.webp" width="1688" height="780" alt="El letrero La superaste: tu total, 51, ya pasa el de Imo, 30; Imo está rendida sobre la mesa" loading="lazy"></figure><p><b>Ronda ganada.</b> Tu total alcanza el suyo y ganas en el acto. Las jugadas que te sobran se vuelven monedas.</p></li>
+    <li><figure class="captura"><img src="img/reto-tienda.webp" width="1688" height="780" alt="La tienda después de la primera ronda: cuatro ofertas (estrella, el objeto Despertador, escudo y calavera), cinco sitios vacíos para objetos y tus 12 dados con sus huecos" loading="lazy"></figure><p><b>La tienda.</b> La segunda oferta es siempre un objeto. Debajo, tus 5 sitios para objetos.</p></li>
+    <li><figure class="captura"><img src="img/reto-tienda-vender.webp" width="1688" height="780" alt="En la tienda, el Calculabot está elegido: al lado dice lo que hace y hay un botón Vender más 4" loading="lazy"></figure><p><b>Vender.</b> Tocas un objeto tuyo y lo puedes vender por la mitad.</p></li>
+    <li><figure class="captura"><img src="img/reto-reglas-1.webp" width="1688" height="780" alt="La hoja Cómo se juega: la partida, el reto, tus cartas, los cambios y los ocho combos con su ejemplo" loading="lazy"></figure><p><b>Cómo se juega.</b> Con los 8 combos.</p></li>
+    <li><figure class="captura"><img src="img/reto-reglas-3.webp" width="1688" height="780" alt="La hoja Objetos: los quince tuyos con su precio y los seis de Imo, cada uno con su dibujo en pixel" loading="lazy"></figure><p><b>Los objetos, en la hoja.</b> Los 15 tuyos y los 6 de Imo.</p></li>
+    <li><figure class="captura"><img src="img/reto-perdiste.webp" width="1688" height="780" alt="El cartel Perdiste, ronda 3 de 10, 20 de 142" loading="lazy"></figure><p><b>Perder.</b> Si se acaban tus jugadas sin alcanzarla, se acaba la partida.</p></li>
+    <li><figure class="captura"><img src="img/reto-estrecha.webp" width="1334" height="750" alt="Ronda 9 en una pantalla menos ancha: los dados de Imo van en dos filas, con un hueco en medio para los totales; tu mano tiene seis dados" loading="lazy"></figure><p><b>Rondas altas.</b> Los dados de Imo van en dos filas. Aquí, con la mano de 6.</p></li>
+  </ul>
+  <div class="tabla"><table>
+    <thead><tr><th>Tu objeto</th><th>Qué hace</th><th>Monedas</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Calculabot</td><td>Tu primer dado vale ×3. Lo dijiste tú</td><td class="n">8</td></tr>
+      <tr><td class="n">Trébol de packs</td><td>+1 moneda por cada dado de tréboles que lances. Es tu «dado de la suerte»: en la tienda no hay un objeto con ese nombre</td><td class="n">5</td></tr>
+      <tr><td class="n">Señorita mochi</td><td>Una vez por ronda: cambias 1 dado tuyo por 2 de Imo. Lo dijiste tú</td><td class="n">6</td></tr>
+      <tr><td class="n">Despertador</td><td>Tu primera jugada de la ronda vale ×2</td><td class="n">6</td></tr>
+      <tr><td class="n">El rey de los juegos</td><td>J, Q y K valen 15</td><td class="n">4</td></tr>
+      <tr><td class="n">El sol · La luna</td><td>Corazones y diamantes valen +3 · Picas y tréboles valen +3</td><td class="n">4</td></tr>
+      <tr><td class="n">Dado de pan</td><td>Tus huecos valen 6</td><td class="n">3</td></tr>
+      <tr><td class="n">Par · Trío</td><td>Par y doble par valen ×3 · Trío, full y póker valen ×3</td><td class="n">3</td></tr>
+      <tr><td class="n">Reloj de arena</td><td>+1 jugada en cada ronda</td><td class="n">5</td></tr>
+      <tr><td class="n">Extintor</td><td>Apaga el primer dado que suelta Imo en la ronda</td><td class="n">3</td></tr>
+      <tr><td class="n">Tarro de galletas</td><td>Empiezas cada ronda con 15 puntos</td><td class="n">3</td></tr>
+      <tr><td class="n">Jarra de propinas</td><td>+2 monedas al ganar la ronda</td><td class="n">4</td></tr>
+      <tr><td class="n">Membresía</td><td>Todo en la tienda cuesta 1 menos</td><td class="n">4</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tabla"><table>
+    <thead><tr><th>Objeto de Imo</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Mando de Imo</td><td>Un dado tuyo vale 1 menos en cada jugada. Lo trae siempre desde la ronda 3</td></tr>
+      <tr><td class="n">Control de consola</td><td>Suelta 2 dados después de cada jugada, no 1</td></tr>
+      <tr><td class="n">Pase de arcade</td><td>Sus combos valen el doble</td></tr>
+      <tr><td class="n">Omamori de la suerte</td><td>Su dado más alto no se puede romper, robar ni cambiar</td></tr>
+      <tr><td class="n">Paraguas</td><td>Para tu primer ataque de la ronda</td></tr>
+      <tr><td class="n">Segunda oportunidad</td><td>La primera vez que la alcanzas, suelta 3 dados de golpe</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tabla"><table>
+    <thead><tr><th>Ronda</th><th>Lo que pone Imo</th><th>El dado que suelta</th><th>Sus objetos</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1</td><td>80 a 120</td><td>de 2 a 6</td><td>ninguno</td></tr>
+      <tr><td class="n">2</td><td>95 a 130</td><td>de 2 a 8</td><td>ninguno</td></tr>
+      <tr><td class="n">3</td><td>115 a 150</td><td>cualquiera</td><td>Mando</td></tr>
+      <tr><td class="n">4 a 6</td><td>130 a 205</td><td>de 4, 5 o 6 para arriba</td><td>Mando y 1 al azar</td></tr>
+      <tr><td class="n">7 y 8</td><td>185 a 255</td><td>de 7 u 8 para arriba</td><td>Mando y 2 al azar</td></tr>
+      <tr><td class="n">9 y 10</td><td>230 a 310</td><td>de 9 o 10 para arriba</td><td>Mando y 3 al azar</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tabla"><table>
+    <thead><tr><th>Combo (cuenta el mejor)</th><th>Suma</th><th>Combo</th><th>Suma</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Par</td><td class="n">+4</td><td class="n">Trío</td><td class="n">+14</td></tr>
+      <tr><td class="n">Color (3 del mismo palo)</td><td class="n">+8</td><td class="n">Full</td><td class="n">+24</td></tr>
+      <tr><td class="n">Doble par</td><td class="n">+10</td><td class="n">Escalera de color</td><td class="n">+26</td></tr>
+      <tr><td class="n">Escalera (3 seguidos)</td><td class="n">+10</td><td class="n">Póker</td><td class="n">+36</td></tr>
+    </tbody>
+  </table></div>
+  <div class="consejo">
+    <h3>Qué tan difícil quedó</h3>
+    <p>Medido con robots, en 800 partidas por fila (pueden variar 4 puntos). Quien juega con cabeza y compra bien termina las 10 rondas 26 de cada 100 veces y llega, de media, a la ronda 8. Es la misma dificultad que tenía el juego anterior.</p>
+    <p>Sin comprar objetos nadie llega al final: se quedan en la ronda 5 o 6. Los objetos son los que hacen la partida, como pediste.</p>
+    <p>La ronda 1 la gana 97 de cada 100 veces quien gira sus huecos, y 90 quien lanza su mano sin tocar nada. Para eso, en las rondas 1 y 2 Imo suelta dados bajos. Con dados normales la primera ronda se perdía 1 de cada 5 veces.</p>
+    <p>El Calculabot es el objeto más fuerte: da unos 100 puntos más por ronda. Por eso es el más caro. Dime si lo quieres más suave.</p>
+  </div>
+  <div class="consejo">
+    <h3>Lo que decidí yo al armarlo</h3>
+    <p>Igualar ya es ganar, y se gana en el acto. El escudo ahora frena el dado de Imo. El Calculabot triplica el primer dado que vale algo. El «dado de trébol» es un dado del palo de tréboles. Con la Señorita mochi, tu dado se queda en la fila de Imo y cuenta para ella, así que conviene darle un hueco.</p>
+    <p>Subí lo que suman los combos, porque una jugada de 5 dados suma unos 30 puntos y un par de +2 no se notaba. Añadí doble par, full y póker. Los 12 objetos que no dictaste, sus precios y los 6 de Imo son propuesta mía.</p>
+    <p>De la lista de ideas que elegiste solo entró la «Mano de 6». Subir una carta y cambiar el palo quedan para después.</p>
+  </div>
+  <div class="consejo">
+    <h3>Lo comprobado y lo que no</h3>
+    <p>Las cuentas del juego se revisaron con otra calculadora, escrita aparte: 1.235.952 cuentas, ninguna falló. Un robot jugó 39 partidas enteras tocando la pantalla (677 jugadas, 134 tiendas) y no encontró ningún fallo del juego. A velocidad normal, una ronda dura cerca de 1 minuto.</p>
+    <p>No puedo saber cómo se siente jugarlo, ni oírlo, ni medirlo en un iPhone. En las rondas altas Imo tiene muchos dados y van pequeños: dime si se leen bien en tu teléfono.</p>
+  </div>
+</div></section>
+
+<section class="banda fondo-banda"><div class="dentro">
+  <h2>Antes: el juego completo con choques, vidas y cinta (24/12, por la tarde)</h2>
+  <p class="grande">Así era el juego completo antes del cambio de reglas: cada ronda era un duelo a 3 de vida, los dos lanzaban a la vez y el premio salía de una cinta. El menú, la pausa, el sonido y la Imo nueva vienen de ahí.</p>
   <ul class="galeria">
     <li><figure class="captura"><img src="img/completo-primera-ronda.webp" width="1688" height="780" alt="La primera ronda: Imo, nivel 1, con tres corazones; en la mano del jugador hay dados con cartas y con huecos vacíos dibujados con rayitas" loading="lazy"></figure><p><b>Ronda 1: desde cero.</b> Tus dados traen cartas y huecos vacíos. Imo también empieza así.</p></li>
     <li><figure class="captura"><img src="img/completo-elegidos.webp" width="1688" height="780" alt="Ronda 6: el jugador eligió K, Q y J de picas; el botón dice Lanzar 3 dados, Escalera de color más 20, suman 50; en la mano hay también un dado doble y un dado picante" loading="lazy"></figure><p><b>Ronda 6.</b> En tu mano ya hay dados comprados. El botón te dice la jugada antes de lanzar.</p></li>
@@ -134,63 +226,6 @@ td.gana { color: var(--bien); }
     <li><figure class="captura"><img src="img/completo-reglas-2.webp" width="1688" height="780" alt="La hoja La tienda: las caras para los huecos, los dados especiales y las mejoras, cada cosa con su precio" loading="lazy"></figure><p><b>La tienda, en la hoja.</b> Todo lo que se vende y su precio.</p></li>
     <li><figure class="captura"><img src="img/completo-estrecha.webp" width="1334" height="750" alt="El juego en una pantalla menos ancha: Imo, la mano, los botones y la cinta siguen completos" loading="lazy"></figure><p><b>En pantallas menos anchas</b> todo sigue en su sitio.</p></li>
   </ul>
-  <div class="tabla"><table>
-    <thead><tr><th>En la tienda</th><th>Qué hace</th><th>Monedas</th></tr></thead>
-    <tbody>
-      <tr><td class="n">Trébol</td><td>Cara para un hueco. Relanza tus dados flojos</td><td class="n">1</td></tr>
-      <tr><td class="n">Calavera</td><td>Cara para un hueco. Tu golpe quita 1 más</td><td class="n">2</td></tr>
-      <tr><td class="n">Escudo, estrella o comodín</td><td>Cara para un hueco. Para un golpe, tu suma vale el doble o copia tu mejor dado</td><td class="n">3</td></tr>
-      <tr><td class="n">Dado espejo, crítico o fuego</td><td>Un dado especial más en tu saco</td><td class="n">3</td></tr>
-      <tr><td class="n">Dado picante, doble, ladrón o dulce</td><td>Un dado especial más en tu saco</td><td class="n">4</td></tr>
-      <tr><td class="n">Duplicador</td><td>Copia un dado tuyo, con lo que lleve</td><td class="n">3</td></tr>
-      <tr><td class="n">Tijera</td><td>Saca un dado de tu saco (nunca menos de 8)</td><td class="n">1</td></tr>
-      <tr><td class="n">+1 giro o +1 descarte</td><td>En cada ronda (hasta 4)</td><td class="n">3</td></tr>
-      <tr><td class="n">+1 corazón</td><td>En cada ronda (hasta 5)</td><td class="n">9</td></tr>
-      <tr><td class="n">Escudo de entrada</td><td>Empiezas la próxima ronda con un escudo</td><td class="n">5</td></tr>
-      <tr><td class="n">Cambiar las ofertas</td><td>Salen otras cuatro</td><td class="n">1</td></tr>
-    </tbody>
-  </table></div>
-  <div class="tabla"><table>
-    <thead><tr><th>Ronda</th><th>Lo que trae Imo</th><th>Se descuida</th></tr></thead>
-    <tbody>
-      <tr><td class="n">1 y 2</td><td>Su baraja casi vacía, como la tuya. Sin habilidad</td><td class="n">1 de cada 2</td></tr>
-      <tr><td class="n">3 y 4</td><td>2 o 3 huecos llenos. Ya usa su «−1»</td><td class="n">4 de cada 10</td></tr>
-      <tr><td class="n">5 y 6</td><td>4 a 6 huecos llenos, un dado picante y 1 giro</td><td class="n">3 de cada 10</td></tr>
-      <tr><td class="n">7 y 8</td><td>7 u 8 huecos llenos, picante y doble, y hasta 2 giros</td><td class="n">2 de cada 10</td></tr>
-      <tr><td class="n">9 y 10</td><td>10 a 12 huecos llenos, picante, doble, crítico y (en la 10) espejo, 2 giros y un escudo de entrada</td><td class="n">1 de cada 10</td></tr>
-    </tbody>
-  </table></div>
-  <div class="consejo">
-    <h3>Qué tan difícil quedó</h3>
-    <p>Medido con robots, en 300 partidas por fila (pueden variar 5 puntos). Quien lanza siempre sus dos mejores dados termina las 10 rondas 4 de cada 100 veces y llega, de media, a la ronda 5. Quien sigue tres consejos sencillos, 13 de cada 100, y llega a la ronda 6 o 7. Quien piensa cada choque, 26 de cada 100, y llega a la ronda 7. Sin comprar nada casi nadie pasa: 1 de cada 100.</p>
-    <p>Es un juego difícil a propósito, como el que me contaste: se pierde por jugar mal un choque o por comprar mal, no por una sola mala racha. Una ronda son 3 o 4 choques. El robot, que no se para a pensar, tarda entre 30 y 45 segundos por ronda a velocidad normal. Con lo que una persona tarda en pensar y en comprar, calculo entre 1 minuto y 1 minuto y medio por ronda: de 10 a 15 minutos la partida entera. Esto último es un cálculo mío, no una medida.</p>
-    <p>La dificultad es decisión mía y se cambia con unos pocos números. Dime si la quieres más suave.</p>
-  </div>
-  <div class="consejo">
-    <h3>Lo que decidí yo al armarlo</h3>
-    <p>Leí «dados normales» como los 12 dados de póker con sus huecos vacíos donde iban las caras de habilidad. La vida vuelve a 3 en cada ronda. Perder una ronda acaba la partida. La pantalla de «elige 3 dados» ya no está: los dados especiales se compran. El trébol relanza también los huecos. Lo comprado se queda toda la partida, menos el escudo de entrada, que es para una ronda. «Continuar» vuelve al principio de la ronda en que saliste. El nombre «Duelo de Dados» es provisional.</p>
-    <p>De tu música quité los 7 segundos de silencio del final, para que se repita seguido, y la bajé un poco para que se oigan los efectos. La animación de espera de Imo quedó a 12 dibujos por segundo y recortada a lo que se ve: pesa 2,7 MB en vez de 11. Tu canción quedó en 2,3 MB. Los originales no los toqué.</p>
-  </div>
-  <div class="consejo">
-    <h3>Lo que no pude comprobar</h3>
-    <p>No puedo oír. Comprobé que cada cosa que pasa pide su sonido y que la música arranca con el primer toque, pero cómo suenan en tu teléfono lo dices tú. Tampoco puedo medir los cuadros por segundo en un iPhone ni saber cómo se siente con una persona. Y la pantalla completa en iPhone no depende del juego.</p>
-  </div>
-  <div class="consejo">
-    <h3>Más ideas para la tienda</h3>
-    <p>Pediste ideas. Estas no están hechas; elige en la encuesta las que quieras probar.</p>
-    <ul>
-      <li><b>Amuletos.</b> Un objeto que se queda toda la partida y cambia una regla: «tus pares valen +6», «cada figura suma +1», «empiezas cada ronda con un escudo», «ganas 2 monedas más por ronda».</li>
-      <li><b>Subir una carta.</b> Un 2 pasa a ser un 3, y así. Sirve para armar escaleras y pares a tu gusto.</li>
-      <li><b>Cambiar el palo de un dado.</b> Para armar color con los dados que más te gustan.</li>
-      <li><b>Mano más grande.</b> 6 dados en la mano en vez de 5 (propusiste hasta 7).</li>
-      <li><b>Lanzar 4 dados.</b> Un dado más por choque, una vez por ronda.</li>
-      <li><b>Seguro.</b> Si pierdes una ronda, la repites una vez en lugar de perder la partida.</li>
-      <li><b>Lupa.</b> Ves lo que marca uno de los dados que empujó Imo.</li>
-      <li><b>Saltar el premio.</b> Pasas de largo un premio de la cinta que no te conviene.</li>
-      <li><b>Dado de oro.</b> Vale poco al sumar, pero da 1 moneda cada vez que lo lanzas.</li>
-      <li><b>Vender.</b> Devolver un dado o una cara por la mitad de su precio.</li>
-    </ul>
-  </div>
 </div></section>
 
 <section class="banda fondo-banda"><div class="dentro">

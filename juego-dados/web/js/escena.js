@@ -7,8 +7,9 @@ export const MESA = {
   borde: -0.9,                                  // borde lejano de la mesa (donde se sienta la rival)
   tapete: { x: 1.6, z0: -0.67, z1: -0.33 },     // la franja donde caen los dados
   fila: -0.5,                                   // la línea del choque: mis dados a la izquierda, los de la rival a la derecha
-  filaMano: -0.16, pasoMano: 0.29, mano: 5,     // mi mano: 5 dados en fila, cerca de mí
-  manoRival: { x: 0, z: -0.755, paso: 0.17, escala: 0.58 },      // la mano de la rival: dados pequeños, delante de ella
+  filaMano: -0.16, pasoMano: 0.29, mano: 5,     // mi mano: 5 dados en fila, cerca de mí (con 6 o 7 se aprietan: ver ponerMano)
+  maxMano: 7,                                   // los dados que pueden llegar a estar en mi mano
+  manoRival: { x: 0, z: -0.755, paso: 0.17, escala: 0.58 },      // la zona de los dados de la rival, delante de ella (la usan las plantillas del personaje)
 };
 
 // Tres niveles de calidad. El juego baja solo de nivel si el teléfono no llega a moverlo con soltura.
@@ -34,19 +35,18 @@ export function texturaTapete(aspecto, nombreRival) {
 }
 
 // La bandeja donde descansa una mano de dados, con un hueco marcado para cada uno.
-// ancho y alto: su tamaño en la mesa; paso: la distancia entre un dado y el siguiente.
-function texturaBandeja(aspecto, ancho, alto, paso) {
+// ancho y alto: su tamaño en la mesa; paso: la distancia entre un dado y el siguiente; n: cuántos huecos; escala: su tamaño.
+function texturaBandeja(aspecto, ancho, alto, paso, n = MESA.mano, escala = 1) {
   const b = aspecto.bandeja || { fondo: 'rgba(16,27,71,.62)', borde: 'rgba(255,255,255,.4)', hueco: 'rgba(255,255,255,.1)' };
   return textura(1024, Math.round(1024 * alto / ancho), (g, W, H) => {
     const m = H * 0.042;
     g.fillStyle = b.fondo; g.strokeStyle = b.borde; g.lineWidth = m;
     g.beginPath(); g.roundRect(m, m, W - 2 * m, H - 2 * m, H * 0.29); g.fill(); g.stroke();
     g.fillStyle = b.hueco;
-    for (let i = 0; i < MESA.mano; i++) { g.beginPath(); g.arc(W / 2 + (i - (MESA.mano - 1) / 2) * W * paso / ancho, H / 2, H * 0.3, 0, 7); g.fill(); }
+    for (let i = 0; i < n; i++) { g.beginPath(); g.arc(W / 2 + (i - (n - 1) / 2) * W * paso / ancho, H / 2, H * 0.3 * escala, 0, 7); g.fill(); }
   });
 }
 const BANDEJA = { ancho: 1.59, alto: 0.3 };
-const BANDEJA_RIVAL = { ancho: MESA.manoRival.paso * 4 + 0.2, alto: 0.15 };
 function texturaAro() {
   return textura(128, 128, (g, W) => {
     const k = g.createRadialGradient(W / 2, W / 2, W * 0.2, W / 2, W / 2, W * 0.5);
@@ -97,16 +97,27 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
   // La bandeja de la mano y un aro dorado debajo de cada dado elegido.
   const bandeja = new T.Mesh(new T.PlaneGeometry(BANDEJA.ancho, BANDEJA.alto), new T.MeshLambertMaterial({ transparent: true, depthWrite: false }));
   bandeja.rotation.x = -Math.PI / 2; bandeja.position.set(0, 0.002, MESA.filaMano); bandeja.receiveShadow = true; bandeja.renderOrder = 1;
-  const bandejaRival = new T.Mesh(new T.PlaneGeometry(BANDEJA_RIVAL.ancho, BANDEJA_RIVAL.alto), new T.MeshLambertMaterial({ transparent: true, depthWrite: false }));
-  bandejaRival.rotation.x = -Math.PI / 2; bandejaRival.position.set(MESA.manoRival.x, 0.002, MESA.manoRival.z); bandejaRival.receiveShadow = true; bandejaRival.renderOrder = 1;
   const matAro = new T.MeshBasicMaterial({ map: texturaAro(), transparent: true, depthWrite: false });
-  const aros = Array.from({ length: MESA.mano }, (_, i) => {
+  const aros = Array.from({ length: MESA.maxMano }, (_, i) => {
     const a = new T.Mesh(new T.PlaneGeometry(0.34, 0.34), matAro);
     a.rotation.x = -Math.PI / 2; a.position.set((i - (MESA.mano - 1) / 2) * MESA.pasoMano, 0.004, MESA.filaMano); a.renderOrder = 2; a.visible = false;
     return a;
   });
+  // La mano puede tener 5, 6 o 7 dados: la bandeja mide lo mismo, así que con más dados van más juntos y más pequeños.
+  const mano = { n: MESA.mano, paso: MESA.pasoMano, escala: 1 };
+  function pintarBandeja() {
+    if (!aspecto) return;
+    if (bandeja.material.map) bandeja.material.map.dispose();
+    bandeja.material.map = texturaBandeja(aspecto, BANDEJA.ancho, BANDEJA.alto, mano.paso, mano.n, mano.escala); bandeja.material.needsUpdate = true;
+  }
+  function ponerMano(n, paso = MESA.pasoMano, escala = 1) {
+    if (n === mano.n && paso === mano.paso && escala === mano.escala) return;
+    Object.assign(mano, { n, paso, escala });
+    aros.forEach((a, i) => { a.position.x = (i - (n - 1) / 2) * paso; a.scale.setScalar(escala); if (i >= n) a.visible = false; });
+    pintarBandeja();
+  }
   const adornos = new T.Group();
-  escena.add(cuerpo, sobre, filo, tapete, bandeja, bandejaRival, ...aros, adornos);
+  escena.add(cuerpo, sobre, filo, tapete, bandeja, ...aros, adornos);
 
   let calidad = CALIDADES[0], aspecto = null;
   const tam = { w: 1, h: 1 };
@@ -135,9 +146,8 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
   function ponerAspecto(a) {
     aspecto = a;
     cuerpo.material.color.set(a.canto);
-    for (const malla of [sobre, tapete, bandeja, bandejaRival]) if (malla.material.map) { malla.material.map.dispose(); malla.material.map = null; }
-    bandeja.material.map = texturaBandeja(a, BANDEJA.ancho, BANDEJA.alto, MESA.pasoMano);
-    bandejaRival.material.map = texturaBandeja(a, BANDEJA_RIVAL.ancho, BANDEJA_RIVAL.alto, MESA.manoRival.paso);
+    for (const malla of [sobre, tapete, bandeja]) if (malla.material.map) { malla.material.map.dispose(); malla.material.map = null; }
+    pintarBandeja();
     sobre.material.color.set(a.sobre ? '#ffffff' : a.barra);
     if (a.sobre) {
       const t = textura(1024, 512, a.sobre);
@@ -211,7 +221,7 @@ export function crearEscena(lienzo, lienzoFondo, { nombreRival = 'Imo' } = {}) {
 
   return {
     T, render, escena, camara, ajustar, ponerCalidad, ponerAspecto, aPantalla, alFondoDe, mitadVisible,
-    marcarRanura(i, si) { aros[i].visible = si; },
+    marcarRanura(i, si) { if (aros[i]) aros[i].visible = si && i < mano.n; }, ponerMano,
     get calidad() { return calidad; },
     get aspecto() { return aspecto; },
     dibujar() { render.render(escena, camara); },

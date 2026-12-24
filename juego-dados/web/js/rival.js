@@ -4,50 +4,99 @@
 // (feliz, apenada, pensando, lanzando, victoria, derrotada…). Son la primera entrega de «los jefes» (Edgar, 24/12/2026).
 // Mañana, en este mismo lugar, puede ir un modelo Live2D sin tocar la mesa ni los dados.
 
-import { DADOS, barajaCon } from './reglas.js';
+import { DADOS, OBJETOS_RIVAL, barajaCon, esNumero, dadoDeMesa, cuentaDeGrupo, totalDeTablero, proteger } from './reglas.js';
 import { ARTE_IMO } from './arte-imo.js';
 
-// LA ESCALADA: la rival en cada una de las 10 rondas de la partida. En la ronda 1 empieza como el jugador, desde cero:
-// su baraja con todos los huecos vacíos, sin dados especiales, sin escudo y jugando a veces sin pensar. Ronda a ronda
-// trae más huecos llenos, más dados especiales, giros, escudos y menos descuidos.
-//   llenos      cuántos de los 20 huecos de su baraja trae ya con su cara de habilidad
-//   especiales  los dados especiales que lleva en el saco
-//   escudos     con cuántos escudos empieza la ronda          giros   cuántas veces puede girar sus dados flojos
-//   lag         si usa su habilidad (marcar un dado tuyo con «−1»)
-//   azar        de cada 100 choques, cuántos juega sin pensar (un descuido)
-// Los números se afinan con el laboratorio (herramientas/laboratorio-de-decisiones.mjs corrida).
-// Cuándo pone cada cara, según cuántos dados empujó (1, 2 o 3): confiada si cree que suman eso o más; preocupada si
-// suman eso o menos. Salen de medir lo que suele sumar en cada nivel (laboratorio, «pista»): más o menos 1 de cada 4
-// veces cada cara. Con la baraja llena de huecos suma menos, así que en las primeras rondas los números son más bajos.
-const PISTA_BAJA = { confia: [8, 15, 28], duda: [0, 5, 14] }, PISTA_ALTA = { confia: [8, 18, 32], duda: [0, 9, 20] };
+// LA ESCALADA: lo que juega la rival en cada una de las 10 rondas de la partida. Al empezar la ronda pone en la mesa
+// varios grupos de 3 dados de su baraja (su «tablero»): lo que suman es la puntuación que el jugador tiene que igualar
+// o superar con sus jugadas. Después de cada jugada que no la alcanza, suelta un dado más. Ronda a ronda trae mejores
+// dados, más puntos y más objetos.
+//   grupos      cuántos grupos de 3 dados pone en la mesa, más o menos (si con esos no llega al objetivo, pone otro)
+//   combos      cuántos de esos grupos, como poco, arman un combo (par, color, escalera…)
+//   objetivo    entre cuánto y cuánto suma su tablero al empezar: se sortean sus dados hasta que cae ahí
+//   llenos      cuántos de los 20 huecos de su baraja trae llenos (en su tablero solo actúan la estrella y el comodín)
+//   especiales  los dados especiales que lleva en el saco (en su mesa solo suman: sus poderes no actúan)
+//   suelta      lo menos que vale el dado que suelta después de cada jugada (cada vez suelta mejores dados);
+//               «sueltaHasta»: lo más que vale (solo en las dos primeras rondas: ahí suelta dados bajos)
+//   fijos       los objetos que trae siempre en esa ronda (el suyo: el Mando de Imo, que da el Lag)
+//   alAzar      cuántos objetos más trae, sorteados entre los demás (ver OBJETOS_RIVAL en reglas.js)
+// Los números se afinan con el laboratorio (herramientas/laboratorio-del-reto.mjs).
 export const NIVELES = [
-  { llenos: 0, especiales: [], escudos: 0, giros: 0, lag: false, azar: 0.5, pista: PISTA_BAJA },
-  { llenos: 1, especiales: [], escudos: 0, giros: 0, lag: false, azar: 0.45, pista: PISTA_BAJA },
-  { llenos: 2, especiales: [], escudos: 0, giros: 0, lag: true, azar: 0.4, pista: PISTA_BAJA },
-  { llenos: 3, especiales: [], escudos: 0, giros: 0, lag: true, azar: 0.35, pista: PISTA_BAJA },
-  { llenos: 4, especiales: ['picante'], escudos: 0, giros: 1, lag: true, azar: 0.3, pista: PISTA_ALTA },
-  { llenos: 6, especiales: ['picante'], escudos: 0, giros: 1, lag: true, azar: 0.25, pista: PISTA_ALTA },
-  { llenos: 7, especiales: ['picante', 'doble'], escudos: 0, giros: 1, lag: true, azar: 0.2, pista: PISTA_ALTA },
-  { llenos: 8, especiales: ['picante', 'doble'], escudos: 0, giros: 2, lag: true, azar: 0.15, pista: PISTA_ALTA },
-  { llenos: 10, especiales: ['picante', 'doble', 'critico'], escudos: 1, giros: 2, lag: true, azar: 0.1, pista: PISTA_ALTA },
-  { llenos: 12, especiales: ['picante', 'doble', 'critico', 'espejo'], escudos: 1, giros: 2, lag: true, azar: 0.05, pista: PISTA_ALTA },
+  { grupos: 4, combos: 1, objetivo: [80, 120], llenos: 0, especiales: [], suelta: 2, sueltaHasta: 6, fijos: [], alAzar: 0 },
+  { grupos: 4, combos: 1, objetivo: [95, 130], llenos: 0, especiales: [], suelta: 2, sueltaHasta: 8, fijos: [], alAzar: 0 },
+  { grupos: 5, combos: 1, objetivo: [115, 150], llenos: 4, especiales: [], suelta: 2, fijos: ['mando'], alAzar: 0 },
+  { grupos: 5, combos: 2, objetivo: [130, 165], llenos: 4, especiales: ['picante'], suelta: 4, fijos: ['mando'], alAzar: 1 },
+  { grupos: 5, combos: 2, objetivo: [145, 185], llenos: 8, especiales: ['picante'], suelta: 5, fijos: ['mando'], alAzar: 1 },
+  { grupos: 6, combos: 2, objetivo: [165, 205], llenos: 8, especiales: ['picante', 'doble'], suelta: 6, fijos: ['mando'], alAzar: 1 },
+  { grupos: 6, combos: 2, objetivo: [185, 230], llenos: 12, especiales: ['picante', 'doble'], suelta: 7, fijos: ['mando'], alAzar: 2 },
+  { grupos: 6, combos: 3, objetivo: [205, 255], llenos: 12, especiales: ['picante', 'doble', 'critico'], suelta: 8, fijos: ['mando'], alAzar: 2 },
+  { grupos: 7, combos: 3, objetivo: [230, 280], llenos: 16, especiales: ['picante', 'doble', 'critico'], suelta: 9, fijos: ['mando'], alAzar: 3 },
+  { grupos: 7, combos: 3, objetivo: [255, 310], llenos: 20, especiales: ['picante', 'picante', 'doble', 'critico'], suelta: 10, fijos: ['mando'], alAzar: 3 },
 ];
+export const MAX_GRUPOS = 9;        // los grupos de 3 que caben en su lado de la mesa
 // El saco de la rival en una ronda: su baraja con los huecos que ya trae llenos y sus dados especiales.
-export const sacoDeNivel = ronda => { const n = NIVELES[ronda - 1]; return [...barajaCon(n.llenos), ...n.especiales.map(base => ({ base, caras: [...DADOS[base].caras] }))]; };
+const sacoDe = nivel => [...barajaCon(nivel.llenos), ...nivel.especiales.map(base => ({ base, caras: [...DADOS[base].caras] }))];
+export const sacoDeNivel = ronda => sacoDe(NIVELES[ronda - 1]);
+
+// Lo que la rival pone en la mesa siempre vale algo: de cada dado solo salen sus cartas y sus números (y el rayo); en
+// los grupos del principio, además, la estrella y el comodín si ese dado los trae. Nunca un hueco.
+const enMesa = (c, conPoder) => esNumero(c) || c === 'rayo' || (conPoder && (c === 'estrella' || c === 'comodin'));
+function dadoAlAzar(d, azar, conPoder) {
+  const caras = d.caras.filter(c => enMesa(c, conPoder));
+  return dadoDeMesa(d.base, d.caras, caras[Math.floor(azar() * caras.length)]);
+}
+// Un grupo de su tablero: 3 dados distintos de su saco. El comodín copia su dado más alto del grupo, como los del jugador.
+function grupoAlAzar(saco, azar) {
+  const quedan = [...saco], dados = [];
+  for (let i = 0; i < 3 && quedan.length; i++) dados.push(dadoAlAzar(quedan.splice(Math.floor(azar() * quedan.length), 1)[0], azar, true));
+  const numeros = dados.filter(d => typeof d.vale === 'number' && d.cara !== 'comodin');
+  for (const d of dados) if (d.cara === 'comodin' && numeros.length) { const alto = numeros.reduce((m, x) => (x.vale > m.vale ? x : m)); d.vale = alto.vale; d.rango = alto.rango; d.palo = alto.palo; }
+  return { dados, quemado: false };
+}
+// El tablero de una ronda: se sortean sus grupos hasta que el total cae en el objetivo del nivel y hay los combos que
+// pide. Si con sus grupos no llega (o se pasa), prueba con uno más (o uno menos). «azar()» da un número entre 0 y 1: en
+// el juego real lo sortea el servidor del local. «objetos»: los que trae la rival en esta ronda (cambian la cuenta).
+export function tableroDe(nivel, azar = Math.random, objetos = []) {
+  const s = sacoDe(nivel), [min, max] = nivel.objetivo;
+  let mejor = null, falta = Infinity, grupos = nivel.grupos;
+  for (let vuelta = 0; vuelta < 6 && falta > 0; vuelta++) {
+    let bajo = 0, alto = 0;
+    for (let intento = 0; intento < 200; intento++) {
+      const t = { grupos: Array.from({ length: grupos }, () => grupoAlAzar(s, azar)) }, total = totalDeTablero(t);
+      const combos = t.grupos.filter(g => cuentaDeGrupo(g, t).bono > 0).length;
+      if (total < min) bajo++; else if (total > max) alto++;
+      const lejos = (total < min ? min - total : total > max ? total - max : 0) + Math.max(0, nivel.combos - combos) * 1000;
+      if (lejos < falta) { mejor = t; falta = lejos; }
+      if (!lejos) break;
+    }
+    if (falta > 0) grupos = Math.max(2, Math.min(MAX_GRUPOS, grupos + (bajo > alto ? 1 : -1)));
+  }
+  // sus objetos van encima: el Pase de arcade dobla sus combos (su total sube por encima del objetivo)
+  mejor.pase = objetos.includes('pase'); mejor.paraguas = objetos.includes('paraguas'); mejor.segunda = objetos.includes('segunda');
+  if (objetos.includes('omamori')) proteger(mejor);
+  return mejor;
+}
+// Los objetos que trae la rival en una ronda: los fijos de su nivel y otros tantos al azar.
+export function objetosDeNivel(nivel, azar = Math.random) {
+  const quedan = Object.keys(OBJETOS_RIVAL).filter(o => !nivel.fijos.includes(o)), trae = [...nivel.fijos];
+  for (let i = 0; i < nivel.alAzar && quedan.length; i++) trae.push(quedan.splice(Math.floor(azar() * quedan.length), 1)[0]);
+  return trae;
+}
+// Los dados con los que responde a una jugada: de su saco, cada uno con uno de sus números. Ronda a ronda suelta
+// mejores dados: «suelta» es lo menos que vale el dado que suelta en ese nivel y «sueltaHasta», lo más (en las
+// primeras rondas suelta dados bajos, para que la primera partida no se pierda nada más empezar).
+export function respuestaDe(nivel, azar = Math.random, cuantos = 1) {
+  const s = sacoDe(nivel);
+  return Array.from({ length: cuantos }, () => {
+    for (let i = 0; ; i++) { const d = dadoAlAzar(s[Math.floor(azar() * s.length)], azar, false); if ((d.vale >= (nivel.suelta || 0) && d.vale <= (nivel.sueltaHasta || 99)) || i > 80) return d; }
+  });
+}
 
 export const IMO = {
   nombre: 'Imo', kana: 'イモ', color: '#F5BE14',
   mesa: 'arcade',                                    // cada rival juega en su mesa: la de Imo es la sala de juegos
   habilidad: 'lag',                                  // cada rival tiene una habilidad (ver HABILIDADES en reglas.js)
-  // Su saco, sus escudos, sus giros y sus descuidos cambian con la ronda: están en NIVELES, aquí arriba.
-  // Cómo elige sus dados. De cada 100 choques: «todo» va con sus tres mejores; «suelta» lanza su peor dado (o un escudo) y
-  // guarda los buenos; «azar» juega sin pensar (lo dice su nivel); el resto, sus dos mejores y un tercero solo si suma «tercero» o más.
-  // Mira la cinta: si el premio de ahora es grande (golpe doble) juega «grande»; si el grande es el que viene, «guarda».
-  juega: {
-    normal: { todo: 0.2, suelta: 0.08, azar: 0, tercero: 6 },
-    grande: { todo: 0.45, suelta: 0.04, azar: 0, tercero: 4 },
-    guarda: { todo: 0.08, suelta: 0.3, azar: 0, tercero: 6 },
-  },
+  // Lo que pone en la mesa, sus dados y sus objetos cambian con la ronda: están en NIVELES, aquí arriba.
   // Sus dibujos: cada uno ocupa toda la pantalla (lienzo) y trae dónde va su recorte (arte-imo.js, que escribe
   // herramientas/preparar-arte.py). «cabeza» es dónde va la etiqueta de su gesto y «globo», dónde va lo que dice (en
   // centésimas del alto de la pantalla: cuánto a la derecha del centro y cuánto desde arriba). «animada» es la espera (respira y parpadea; pesa, así que llega después de lo demás) y
@@ -63,31 +112,22 @@ export const IMO = {
     victoria: { ...ARTE_IMO.victoria, lienzo: true, cabeza: [0.725, 0.02], globo: [38, 27] },
     derrotada: { ...ARTE_IMO.derrotada, lienzo: true, cabeza: [0.3, 0.33], globo: [27, 14] },
   },
-  // Cuánto se le nota la mano (de 0 a 1): al elegir sus dados pone cara de confiada o de preocupada, y casi siempre es verdad.
-  sincera: 0.8,
-  // Cuándo pone cada cara (los números de «confiada» y «preocupada») lo dice su nivel: ver NIVELES, arriba.
   frases: {
     menu: ['¿Una partida? Diez rondas, cero piedad.', 'Pulsa «Jugar». Te estoy esperando.', '¿Listo para perder con estilo?'],      // en la portada
     inicio: ['Cargando partida… GG en 3, 2, 1.', 'Nuevo retador detectado. Dificultad: la mía.'],
     ronda: ['Siguiente nivel cargado.', 'Subí de nivel. ¿Y tú?', 'Otra ronda. Ahora voy en serio.', 'Nuevo nivel, nuevos trucos.'],      // al empezar las rondas 2 a 10
     espera: ['Tu turno. Sin presión…', 'Dale, lanza. Yo cuento los cuadros.'],
-    // al elegir sus dados: neutra, confiada (va fuerte) o preocupada (va floja)
-    elige: ['Listo: ya elegí. Te toca.', 'Dados elegidos. Sin mirar, ¿eh?', 'Yo ya estoy. ¿Y tú?'],
-    // lo mismo, cuando el premio de la cinta no es un golpe normal (no dice si va fuerte o floja: eso lo dice su cara)
-    elige_doble: ['Este vale doble. Yo ya elegí.', 'Golpe doble en la cinta. ¿Lo peleas?', 'Premio grande. Piénsalo bien.'],
-    elige_ladron: ['El premio es un dado tuyo. Ya elegí.', 'Hoy se roba. ¿Qué dado me das?'],
-    descarta: ['Re-roll. Está en las reglas.', 'Estos no me sirven. Cambio.'],
-    confia: ['Je, je… esto va a doler.', 'Combo cargado al máximo.', 'Con estos dados no pierdo ni queriendo.'],
-    duda: ['Ehh… tú tranquilo, lanza.', 'No mires mucho estos dados…', 'Mmm. Podría ser peor… creo.'],
-    tira: ['¡Combo!', 'Ejecutando jugada.'],
-    escudo: ['¡Escudo activado!', 'Bloqueado. Sin daño.'],
-    roba: ['Ese dado me lo llevo. Gracias.', 'Inventario +1. No lo vas a extrañar… mucho.'],
-    robada: ['¡Oye, ese dado es mío!', '¡Ladrón! Reportado.'],
-    gana_choque: ['¡Eso es habilidad, no suerte!', 'Resistencia a los dados +1.'],
-    pierde_choque: ['Eso no cuenta… ¿o sí?', 'Ok, eso fue un buen golpe.'],
-    empate_choque: ['Empate. El premio pasa de largo.', 'Empate. Reintentando…'],
-    vida_baja: ['Barra de vida en rojo. Modo serio activado.', '¡Necesito una poción!'],
-    gana: ['GG. Tus dados ahora son de mi colección.'],
+    tira: ['¡Combo!', 'Ejecutando jugada.', 'Mira y aprende.'],                                     // pone sus dados en la mesa
+    reto: ['Ese es mi puntaje. Supéralo… si puedes.', 'Te toca. Tienes pocas jugadas.', 'A ver si llegas, retador.'],      // ya jugó: ahora me toca alcanzarla
+    responde: ['Y sumo uno más.', 'Toma: otro dado.', '+1 para mí. Sigue intentando.', 'No tan rápido.'],      // suelta un dado después de mi jugada
+    buena: ['Ok, eso fue una buena jugada.', 'Eso no cuenta… ¿o sí?', '¡Oye, eso es mucho!'],          // mi jugada sumó mucho
+    floja: ['¿Eso es todo? Je, je.', 'Con eso no me alcanzas.', 'Jugada de tutorial.'],              // mi jugada sumó poco
+    cerca: ['Barra de vida en rojo. Modo serio activado.', '¡Necesito una poción!', 'Me estás alcanzando…'],      // ya casi la alcanzo
+    robada: ['¡Oye, ese dado es mío!', '¡Ladrón! Reportado.', '¡Mi combo no!'],                      // uno de mis poderes le quitó puntos
+    bloquea: ['¡Bloqueado! Sin daño.', 'Paraguas arriba. Sigue intentando.'],                        // su paraguas paró mi ataque
+    frenada: ['¡Oye! Mi dado…', 'Lag… pero para mí.', 'Eso es trampa. Bueno, no. Pero casi.'],      // mi escudo o mi extintor no la dejan soltar su dado
+    segunda: ['¡Segunda oportunidad!', 'Aún no. ¡Continue!'],                                         // la alcancé, pero traía su segunda oportunidad
+    gana: ['GG. Tus dados ahora son de mi colección.', 'Game over. ¿Otra moneda?'],
     pierde: ['GG. Esta ronda es tuya.', 'Ronda perdida… cargando revancha.', 'Bien jugado. La próxima va en serio.'],      // pierde una ronda
     pierde_todo: ['Logro desbloqueado: vencer a Imo. GG, bien jugado.'],                                                     // pierde la última: se acabó la partida
   },
@@ -97,32 +137,21 @@ export const IMO = {
     inicio: { gesto: 'saluda', emote: 'Start', arte: 'feliz', ms: 1500 },
     ronda: { gesto: 'saluda', emote: 'Nivel +1', arte: 'guino', ms: 1300 },
     espera: { gesto: 'asiente', emote: '' },
-    elige: { gesto: 'empuja', emote: 'Listo', arte: 'guino', ms: 1200 },
-    elige_doble: { gesto: 'empuja', emote: '×2', arte: 'guino', ms: 1200 },
-    elige_ladron: { gesto: 'empuja', emote: 'Listo', arte: 'guino', ms: 1200 },
-    descarta: { gesto: 'ladea', emote: 'Re-roll', arte: 'pensando', ms: 1500 },
-    confia: { gesto: 'salta', emote: '¡Je, je!', arte: 'feliz', ms: 2400 },
-    duda: { gesto: 'tiembla', emote: 'Ehh…', arte: 'apenada', ms: 2400, gota: true },
     tira: { gesto: 'empuja', emote: '¡Va!', arte: 'lanza', ms: 1150 },
-    escudo: { gesto: 'salta', emote: '¡Escudo!', arte: 'feliz', ms: 1700 },
-    roba: { gesto: 'salta', emote: '¡Mío!', arte: 'feliz', ms: 1900 },
+    reto: { gesto: 'asiente', emote: 'Tu turno', arte: 'guino', ms: 1400 },
+    responde: { gesto: 'empuja', emote: '+1', arte: 'lanza', ms: 1150 },
+    buena: { gesto: 'tiembla', emote: '¡Ay!', arte: 'apenada', ms: 1700, gota: true },
+    floja: { gesto: 'salta', emote: '¡Je, je!', arte: 'feliz', ms: 1900 },
+    cerca: { gesto: 'tiembla', emote: '¡Poción!', arte: 'apenada', ms: 2000, gota: true },
     robada: { gesto: 'tiembla', emote: '¡Oye!', arte: 'apenada', ms: 1700, gota: true },
-    gana_choque: { gesto: 'salta', emote: 'GG', arte: 'victoria', ms: 2300 },
-    pierde_choque: { gesto: 'tiembla', emote: '¡Ay!', arte: 'apenada', ms: 1700, gota: true },
-    empate_choque: { gesto: 'ladea', emote: 'Igual', arte: 'pensando', ms: 1700 },
-    vida_baja: { gesto: 'tiembla', emote: '¡Poción!', arte: 'apenada', ms: 2000, gota: true },
+    bloquea: { gesto: 'salta', emote: '¡Bloqueo!', arte: 'feliz', ms: 1700 },
+    frenada: { gesto: 'ladea', emote: 'Lag…', arte: 'pensando', ms: 1700 },
+    segunda: { gesto: 'salta', emote: 'Continue', arte: 'feliz', ms: 1900 },
     gana: { gesto: 'salta', emote: 'GG', arte: 'victoria', ms: 600000 },
     pierde: { gesto: 'tiembla', emote: 'GG…', arte: 'derrotada', ms: 600000 },           // se queda rendida sobre la mesa hasta la ronda siguiente
     pierde_todo: { gesto: 'tiembla', emote: 'GG…', arte: 'derrotada', ms: 600000 },
   },
 };
-
-// Cómo elige sus dados en una ronda: lo de siempre (IMO.juega), con los descuidos de su nivel («azar»: con un premio
-// grande en juego se descuida la mitad).
-export function juegaDeNivel(ronda) {
-  const a = NIVELES[ronda - 1].azar, J = IMO.juega;
-  return { normal: { ...J.normal, azar: a }, grande: { ...J.grande, azar: a / 2 }, guarda: { ...J.guarda, azar: a } };
-}
 
 const elegir = a => a[Math.floor(Math.random() * a.length)];
 

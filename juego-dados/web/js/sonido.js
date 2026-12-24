@@ -99,12 +99,12 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
       soplo(t, azar(2100, 3300), 0.035, { vol: 0.34 * fuerza, q: 3 });
       nota(t, azar(380, 460), 0.045, { vol: 0.13 * fuerza, f2: 280 });
     },
-    empuja(t) { soplo(t, 900, 0.14, { vol: 0.13, f2: 500, q: 1.2 }); nota(t + 0.1, 190, 0.07, { tipo: 'sine', vol: 0.15, f2: 130 }); },      // la rival empuja sus dados tapados
+    empuja(t) { soplo(t, 900, 0.14, { vol: 0.13, f2: 500, q: 1.2 }); nota(t + 0.1, 190, 0.07, { tipo: 'sine', vol: 0.15, f2: 130 }); },      // el dado que soltó la rival se va a su fila
     destapa(t) { soplo(t, 2800, 0.06, { vol: 0.1, q: 2 }); nota(t, 700, 0.07, { tipo: 'sine', vol: 0.08, f2: 1050 }); },
     // --- la suma ---
     // cada dado manda lo que vale al total: una nota que sube con cada uno (n = 0, 1, 2…)
     cuenta(t, { n = 0 } = {}) { nota(t, DO5 * SEMI(PENTA[Math.min(n, PENTA.length - 1)]), 0.1, { vol: 0.17 }); soplo(t, 3000, 0.02, { vol: 0.05, q: 2 }); },
-    // una jugada (par, color, escalera, trío, escalera de color): un arpegio más largo cuanto más vale (nivel de 1 a 5)
+    // un combo (del par al póker): un arpegio más largo cuanto más vale (nivel de 1 a 8)
     jugada(t, { nivel = 1 } = {}) {
       const s = [0, 4, 7, 12, 16, 19, 24].slice(0, 2 + nivel);
       melodia(t, s, 0.06, 0.16, { tipo: 'square', vol: 0.08 });
@@ -122,26 +122,24 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
     fuego(t) { soplo(t, 300, 0.45, { vol: 0.2, f2: 3200, q: 0.5 }); for (let i = 0; i < 4; i++) soplo(t + 0.1 + i * 0.07, azar(3000, 5000), 0.02, { vol: 0.1, q: 4 }); },
     menos(t) { nota(t, 330, 0.12, { tipo: 'square', vol: 0.08, f2: 200 }); },                  // un dado vale 1 menos
     lag(t) { [300, 760, 190, 520, 140].forEach((f, i) => nota(t + i * 0.035, f, 0.03, { tipo: 'square', vol: 0.08 })); },      // la habilidad de Imo marca un dado
-    // --- el choque ---
+    // --- la ronda: se gana (alcancé a la rival) o se pierde (se acabaron las jugadas) ---
     gana(t) { melodia(t, [0, 4, 7, 12], 0.07, 0.18, { vol: 0.18 }); melodia(t, [12, 16, 19, 24], 0.07, 0.14, { tipo: 'square', vol: 0.05 }); },
     pierde(t) { melodia(t, [7, 3, 0], 0.11, 0.2, { tipo: 'square', vol: 0.08 }); nota(t + 0.33, DO5 * SEMI(-5), 0.3, { vol: 0.14, f2: DO5 * SEMI(-9) }); },
-    empate(t) { nota(t, DO5 * SEMI(9), 0.1, { vol: 0.14 }); nota(t + 0.13, DO5 * SEMI(9), 0.14, { vol: 0.14 }); },
-    // el golpe que quita vida (fuerza 1 o 2)
+    // el golpe con el que la calavera rompe un dado de la rival (fuerza 1 o 2)
     golpe(t, { fuerza = 1 } = {}) {
       nota(t, 165, 0.3, { tipo: 'sine', vol: 0.5, f2: 44 }); soplo(t, 520, 0.13, { vol: 0.34, tipo: 'lowpass' });
       nota(t, 110, 0.12, { tipo: 'square', vol: 0.07, f2: 50 });
       if (fuerza >= 2) { nota(t + 0.1, 150, 0.34, { tipo: 'sine', vol: 0.5, f2: 38 }); soplo(t + 0.1, 800, 0.16, { vol: 0.3, tipo: 'lowpass' }); nota(t + 0.1, 90, 0.2, { tipo: 'sawtooth', vol: 0.07, f2: 40 }); }
     },
-    corazon(t) { nota(t, 392, 0.2, { tipo: 'square', vol: 0.07, f2: 196 }); soplo(t, 1500, 0.08, { vol: 0.12, q: 2 }); },      // se rompe un corazón
+    corazon(t) { nota(t, 392, 0.2, { tipo: 'square', vol: 0.07, f2: 196 }); soplo(t, 1500, 0.08, { vol: 0.12, q: 2 }); },      // se gasta una jugada
     cura(t) { melodia(t, [12, 16, 19], 0.08, 0.22, { tipo: 'sine', vol: 0.14 }); },
     escudo(t) { nota(t, 1400, 0.18, { tipo: 'sine', vol: 0.12, f2: 1900 }); soplo(t, 5200, 0.14, { vol: 0.1, tipo: 'highpass' }); },                 // gano un escudo
     bloqueo(t) { nota(t, 320, 0.26, { tipo: 'square', vol: 0.09 }); nota(t, 485, 0.26, { tipo: 'square', vol: 0.08 }); nota(t, 1210, 0.3, { tipo: 'sine', vol: 0.08 }); soplo(t, 3800, 0.05, { vol: 0.2, q: 2 }); },   // el escudo para el golpe
     robar(t) { nota(t, 300, 0.18, { tipo: 'sine', vol: 0.15, f2: 1000 }); nota(t + 0.18, 1250, 0.05, { vol: 0.14 }); soplo(t, 1400, 0.16, { vol: 0.07, f2: 3000, q: 1 }); },
-    // --- la cinta de premios ---
+    // --- los objetos: uno que actúa, uno grande (la segunda oportunidad de la rival) y las monedas que vuelan ---
     premio(t) { nota(t, 1320, 0.24, { tipo: 'sine', vol: 0.12 }); nota(t, 1980, 0.2, { tipo: 'sine', vol: 0.05 }); },
     premioGrande(t) { nota(t, 1320, 0.1, { tipo: 'sine', vol: 0.12 }); nota(t + 0.1, 1760, 0.28, { tipo: 'sine', vol: 0.13 }); nota(t + 0.1, 880, 0.28, { tipo: 'square', vol: 0.04 }); },
     vuela(t) { soplo(t, 800, 0.2, { vol: 0.1, f2: 3000, q: 1.2 }); },
-    cinta(t) { soplo(t, 1500, 0.06, { vol: 0.07, q: 2 }); nota(t, 520, 0.05, { tipo: 'sine', vol: 0.06 }); },
     // --- la rival ---
     // su «voz»: unos pitidos cortos, tantos como palabras dice (n)
     habla(t, { n = 4, tono = 1 } = {}) { for (let i = 0; i < Math.min(n, 9); i++) nota(t + i * 0.062, azar(560, 800) * tono, 0.045, { tipo: i % 2 ? 'square' : 'triangle', vol: i % 2 ? 0.045 : 0.085 }); },
