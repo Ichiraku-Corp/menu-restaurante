@@ -69,7 +69,7 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
     ver cuál es más divertida»**. Hay dos versiones para jugar: A (palos mezclados) y B (un dado por palo).
   - Los jefes: **«los cuatro, con Shibu»** (Miso, Dango, Imo y Shibu, la mascota). La mesa de Shibu está por definir.
 - **Edgar eligió el mazo B** (23/12, por la noche): «me gusta el mazo B, por ahora». Y: «jugaremos en el modo de
-  práctica» (lo entendí así: esta prueba, sin puntos ni premios, es el modo de práctica).
+  práctica» (esta prueba, sin puntos ni premios, es el modo de práctica: lo confirmó en la undécima encuesta).
 - **Corrección de Edgar a la baraja:** «si es un d6 con números de póker, la J, Q y K deberían de estar, y todas con el
   valor de 10, y la A con valor de 11». Preguntó cuántos dados de 6 caras hacen falta para la baraja entera: 9 justos
   (54 caras para 52 cartas); con las caras de habilidad que pidió, 12.
@@ -83,6 +83,12 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **Poco texto** (Edgar, después de la décima encuesta): «evita la cantidad excesiva de texto en el juego que cubren la
   pantalla, el juego debe entenderse por sí solo. Los dados visualmente hacen las cosas: si es suma, se suman entre
   ellos; si es rolear, se voltea y cambia el resultado. Todo debe ser más visual que texto».
+- **Undécima encuesta (24/12, de madrugada), con el mazo de 12 dados ya armado:**
+  - Las pantallas nuevas: **«la pruebo y te digo»**. No están aprobadas todavía.
+  - El globo con lo que dice Imo: **«dejarlo así»** (es su personaje y sus frases son cortas).
+  - «Modo de práctica»: **«sí, es esta prueba»**: partidas contra Imo que no dan ni quitan nada.
+  - La página de vista previa de la opción A: **«borrarla»**. Ya está borrada; queda una sola página del juego, «Mesa de
+    dados 3D · Mazo B (12 dados)».
 
 ## Las reglas que se están probando: «Choque a la vez» con la cinta de premios y el mazo de 12 dados de póker (23/12/2026)
 
@@ -454,8 +460,6 @@ a la versión web; su peso apenas cambia.
 - **Que Edgar pruebe el mazo de 12 dados** y diga: si las pantallas con poco texto se entienden solas, si girar y
   descartar se sienten bien con 2 y 2, si la mano se amplía (propuso hasta 7 dados), si los puntos de las jugadas le
   gustan, y la dificultad.
-- La página de vista previa «Opción A (palos mezclados)» quedó con la baraja vieja de 9 dados: Edgar eligió la B. Borrarla
-  o dejarla es decisión suya.
 - Que el laboratorio sepa girar y descartar para buscar un color o una escalera, y volver a medir qué dados conviene elegir.
 - La plantilla de `guia-personaje/` marca las zonas que ocupan los letreros como estaban antes de este cambio: la placa
   del jugador ahora es un poco más alta (dos botones, uno sobre otro) y los botones de la prueba van plegados. No cambia
