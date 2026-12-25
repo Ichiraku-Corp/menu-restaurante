@@ -1,7 +1,8 @@
-// Comprueba miles de tiros de TODOS los dados (normal, calavera, moneda, verde, escudo, el cubo con «?» y los de 4, 8 y 20):
-// cada uno debe terminar mostrando arriba lo decidido, apoyado en la mesa (ni hundido ni flotando) y en el sitio pedido.
-// Prueba las cuatro clases de tiro del juego: desde mi mano, desde la mano de la rival, el relanzamiento corto del trébol
-// y el descarte (el dado se lanza otra vez en su hueco de la mano).
+// Comprueba miles de tiros de TODOS los dados del juego (los normales de 4, 6, 8 y 20 caras de cada palo, los especiales,
+// el dado negativo de la rival y el cubo con «?»): cada uno debe terminar mostrando arriba lo decidido, apoyado en la
+// mesa (ni hundido ni flotando) y en el sitio pedido.
+// Prueba las cuatro clases de tiro del juego: desde mi mano, desde la zona de la rival, el relanzamiento corto del trébol
+// y el giro o el descarte (el dado se lanza otra vez en su hueco de la mano).
 // uso: node comprobar-tiros.js <url de la versión web> [tiros por cada cara = 150]
 const { chromium } = require('playwright');
 (async () => {

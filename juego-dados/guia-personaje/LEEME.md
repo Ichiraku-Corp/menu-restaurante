@@ -1,5 +1,10 @@
 # Plantilla para diseñar a cada jefe (rival) a la medida de la mesa
 
+> **Aviso (25/12/2026): la mesa cambió y esta plantilla todavía no.** Con las reglas nuevas del reto, los dados de la
+> rival ya no van en una fila corta delante de ella: sus combinaciones ocupan **todo el ancho de la mesa, en una o dos
+> filas**, entre ella y el tapete. Antes de encargar más arte hay que volver a medir esa zona y rehacer la plantilla y
+> la hoja de encargo (`hacer-plantillas.js` y `hacer-encargo.js`). El lienzo, las posturas y lo demás siguen valiendo.
+
 **Para enviar a quien dibuje o anime:** `encargo-jefes.pdf` (4 páginas: qué se pide, los jefes y su mesa, el lienzo,
 las once posturas, los momentos del juego, cómo se mueve, qué se entrega y la lista de revisión). Su fuente es
 `encargo-jefes.html`; `node herramientas/hacer-encargo.js` lo pasa a PDF. El paquete que se le entrega es esta carpeta

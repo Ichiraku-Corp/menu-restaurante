@@ -1,4 +1,4 @@
-// Los dados: sus formas (cubo, diamante de 8 caras y los de 4 y 20), lo que lleva cada cara y el tiro.
+// Los dados: sus formas (el de 4 caras, el cubo, el diamante de 8 caras y el de 20), lo que lleva cada cara y el tiro.
 // Qué caras tiene cada dado lo dicen las reglas (reglas.js); aquí solo se les da forma y se dibujan.
 //
 // El resultado NO lo decide la animación. Llega decidido de antemano (en el juego real, por el servidor)
@@ -47,7 +47,7 @@ function hueco(g, x, y, alto, tinta) {
 function marca(g, cara, x, y, alto, tinta) {
   g.fillStyle = tinta;
   if (cara === HUECO) hueco(g, x, y, alto, tinta);
-  else if (typeof cara === 'number' || cara === '?') numero(g, String(cara), x, y, alto);
+  else if (typeof cara === 'number' || cara === '?' || esNumero(cara)) numero(g, String(cara), x, y, alto);
   else if (cara !== 'nada' && !ICONOS[cara]) numero(g, String(cara), x, y, alto * 0.66);      // una marca escrita, como «×2»
   else if (cara === 'nada') { g.globalAlpha = 0.3; g.beginPath(); g.arc(x, y, alto * 0.1, 0, 7); g.fill(); g.globalAlpha = 1; }
   else pintarIcono(g, cara, x, y, alto * 0.94);
@@ -123,7 +123,9 @@ function armarCubo(lado, resultados) {
 const ESQUINAS = [[0.5, 0.92], [0.06, 0.16], [0.94, 0.16]], CENTRO = [0.5, 0.413];
 
 // puntas: en el dado de 4, lo que vale cada punta (si no se dice: 1, 2, 3 y 4).
-function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, pasos, radio, altoNumero, enEsquinas, puntas }) {
+// palo: en un dado normal, su palo: cada cara lleva, pequeño, el símbolo de su palo (en el de 4, en el centro; en los
+// demás, sobre el número), y las caras de habilidad van con su propio color.
+function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, pasos, radio, altoNumero, enEsquinas, puntas, palo = null }) {
   const enPunta = k => (puntas ? puntas[k] : k + 1);
   const pos = [], nor = [], uv = [], lista = [];
   caras.forEach((indices, i) => {
@@ -151,16 +153,21 @@ function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, p
         g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = C * 0.05;            // un filo claro: se leen mejor las aristas
         g.beginPath(); ESQUINAS.forEach((e, j) => { const [x, y] = px(e); const q = [cx + (x - cx) * 0.9, cy + (y - cy) * 0.9]; j ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.stroke();
         g.fillStyle = tinta;
+        const propia = v => (palo && HABILIDADES_DE_CARA[v] ? HABILIDADES_DE_CARA[v].tinta : tinta);      // una cara de habilidad lleva su color
         if (enEsquinas) {                                                          // dado de 4: el número de cada punta, mirando hacia ella
           ESQUINAS.forEach((e, j) => {
-            const [x, y] = px(e), dx = x - cx, dy = y - cy;
+            const [x, y] = px(e), dx = x - cx, dy = y - cy, v = enPunta(cara.ids[j]);
             g.save(); g.translate(cx + dx * 0.5, cy + dy * 0.5); g.rotate(Math.atan2(dx, -dy));
-            const texto = String(enPunta(cara.ids[j]));
-            numero(g, texto, 0, 0, C * altoNumero * (texto.length > 1 ? 0.78 : 1)); g.restore();
+            g.fillStyle = propia(v);
+            if (ICONOS[v]) pintarIcono(g, v, 0, 0, C * altoNumero * 1.05);
+            else { const texto = String(v); numero(g, texto, 0, 0, C * altoNumero * (texto.length > 1 ? 0.78 : 1)); }
+            g.restore();
           });
+          if (palo) { g.fillStyle = tinta; g.globalAlpha = 0.85; pintarIcono(g, PALOS[palo].icono, cx, cy, C * 0.17); g.globalAlpha = 1; }
         } else {
-          const largo = String(valores[i]).length;
-          marca(g, valores[i], cx, cy, C * (typeof valores[i] === 'number' && largo > 1 ? altoNumero * 0.86 : altoNumero), tinta);
+          const v = valores[i], largo = String(v).length;
+          marca(g, v, cx, cy, C * (esNumero(v) && largo > 1 ? altoNumero * 0.86 : altoNumero), propia(v));
+          if (palo && esNumero(v)) { const [x, y] = px([0.5, 0.76]); g.fillStyle = tinta; g.globalAlpha = 0.85; pintarIcono(g, PALOS[palo].icono, x, y, C * 0.15); g.globalAlpha = 1; }
         }
       });
       return c;
@@ -170,15 +177,15 @@ function triangular({ id, vertices, caras, valores, cols, filas, giro, avance, p
 
 // Diamante de 8 caras. valores: lo que lleva cada cara, en el orden en que se arman aquí abajo
 // (la cara 0 y la 7, la 1 y la 6, la 2 y la 5, y la 3 y la 4 quedan una frente a la otra).
-function diamante(id, a, valores) {
+function diamante(id, a, valores, palo = null) {
   const r = a / Math.SQRT2;
   const vertices = [[r, 0, 0], [-r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]], caras = [];
   for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) caras.push([sy > 0 ? 2 : 3, sx > 0 ? 0 : 1, sz > 0 ? 4 : 5]);   // la punta de arriba o de abajo va primero: hacia ahí mira el número
-  return triangular({ id, vertices, caras, valores, cols: 4, filas: 2, giro: 1.231, avance: a / Math.sqrt(3), pasos: 3, radio: 0.68 * a, altoNumero: 0.4 });
+  return triangular({ id, vertices, caras, valores, cols: 4, filas: 2, giro: 1.231, avance: a / Math.sqrt(3), pasos: 3, radio: 0.68 * a, altoNumero: 0.4, palo });
 }
 
 // lleva: lo que lleva cada una de las 20 caras (si no se dice, del 1 al 20, con las caras opuestas sumando 21).
-function dadoDe20(id = 'd20', lleva = null) {
+function dadoDe20(id = 'd20', lleva = null, palo = null) {
   const t = (1 + Math.sqrt(5)) / 2, k = 0.165 / 2;
   const vertices = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(p => por(p, k));
   const ind = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
@@ -192,23 +199,23 @@ function dadoDe20(id = 'd20', lleva = null) {
     valores[i] = v; valores[o] = 21 - v; v++;
   });
   if (lleva) valores.forEach((x, i) => { valores[i] = lleva[x - 1]; });          // con caras propias (el dado crítico): la cara que llevaría el 1 lleva lo primero de la lista, y así
-  return triangular({ id, vertices, caras, valores, cols: 5, filas: 4, giro: 0.7297, avance: 0.165 / Math.sqrt(3), pasos: 5, radio: 0.16, altoNumero: 0.36 });
+  return triangular({ id, vertices, caras, valores, cols: 5, filas: 4, giro: 0.7297, avance: 0.165 / Math.sqrt(3), pasos: 5, radio: 0.16, altoNumero: 0.36, palo });
 }
 
-function dadoDe4(id = 'd4', puntas = null) {
-  const a = 0.31, k = a / (2 * Math.SQRT2);
+function dadoDe4(id = 'd4', puntas = null, palo = null) {
+  const a = 0.25, k = a / (2 * Math.SQRT2);
   const vertices = [[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]].map(p => por(p, k));
   const caras = [0, 1, 2, 3].map(i => [0, 1, 2, 3].filter(j => j !== i));          // cada cara es la de enfrente de una punta
-  return triangular({ id, vertices, caras, cols: 2, filas: 2, giro: 1.9106, avance: a / Math.sqrt(3), pasos: 2, radio: 0.17, altoNumero: 0.27, enEsquinas: true, puntas });
+  return triangular({ id, vertices, caras, cols: 2, filas: 2, giro: 1.9106, avance: a / Math.sqrt(3), pasos: 2, radio: 0.14, altoNumero: 0.27, enEsquinas: true, puntas, palo });
 }
 
 // Una forma por cada dado de las reglas, más el cubo con «?» que tapa los dados que la rival sacó de su saco.
 const FORMAS = {
   cubo: (id, caras, d) => cubo(id, caras, d.icono, d.palo),
-  diamante: (id, caras) => diamante(id, 0.235, caras),
-  d4: (id, caras) => dadoDe4(id, id === 'd4' ? null : caras),
+  diamante: (id, caras, d) => diamante(id, 0.235, caras, d.palo),
+  d4: (id, caras, d) => dadoDe4(id, id === 'd4' ? null : caras, d.palo),
   d8: id => diamante(id, 0.25, [1, 4, 6, 7, 2, 3, 5, 8]),        // las caras opuestas suman 9
-  d20: (id, caras) => dadoDe20(id, id === 'd20' ? null : caras),
+  d20: (id, caras, d) => dadoDe20(id, id === 'd20' ? null : caras, d.palo),
 };
 export const TIPOS = { misterio: cubo('misterio', ['?', '?', '?', '?', '?', '?']) };
 for (const [id, d] of Object.entries(DADOS)) TIPOS[id] = FORMAS[d.forma](id, d.caras, d);

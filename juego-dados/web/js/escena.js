@@ -7,8 +7,8 @@ export const MESA = {
   borde: -0.9,                                  // borde lejano de la mesa (donde se sienta la rival)
   tapete: { x: 1.6, z0: -0.67, z1: -0.33 },     // la franja donde caen los dados
   fila: -0.5,                                   // la línea del choque: mis dados a la izquierda, los de la rival a la derecha
-  filaMano: -0.16, pasoMano: 0.29, mano: 5,     // mi mano: 5 dados en fila, cerca de mí (con 6 o 7 se aprietan: ver ponerMano)
-  maxMano: 7,                                   // los dados que pueden llegar a estar en mi mano
+  filaMano: -0.16, pasoMano: 0.29, mano: 5,     // mi mano: en fila, cerca de mí (hasta 5 dados van a su medida; con más se aprietan: ver ponerMano)
+  maxMano: 9,                                   // los dados que pueden llegar a estar en mi mano (8, y uno más con la Señorita mochi)
   manoRival: { x: 0, z: -0.755, paso: 0.17, escala: 0.58 },      // la zona de los dados de la rival, delante de ella (la usan las plantillas del personaje)
 };
 

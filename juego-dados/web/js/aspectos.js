@@ -35,14 +35,15 @@ function neon(g, trazar, color, grosor) {
   g.shadowBlur = 0; g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = grosor * 0.34;
   trazar(); g.stroke(); g.restore();
 }
-// Marco común del tapete: forma redondeada, borde, raya del medio y los nombres de cada lado.
+// Marco común del tapete: forma redondeada, borde, raya del medio y el letrero de cada lado: a la izquierda caen mis
+// dados; a la derecha, los dados de regalo de un combo (y los dados negativos de la rival).
 function marcoTapete(g, W, H, { borde, raya, letras, nombre, radio = 34, grosor = 5 }) {
   g.lineWidth = grosor; g.strokeStyle = borde;
   g.beginPath(); g.roundRect(14, 14, W - 28, H - 28, radio - 10); g.stroke();
   g.setLineDash([12, 11]); g.lineWidth = 3; g.strokeStyle = raya;
   g.beginPath(); g.moveTo(W / 2, 30); g.lineTo(W / 2, H - 30); g.stroke(); g.setLineDash([]);
   g.fillStyle = letras; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${Math.round(H * 0.3)}px Poppins, sans-serif`;
-  g.fillText('TÚ', W * 0.2, H * 0.53); g.fillText(nombre.toUpperCase(), W * 0.8, H * 0.53);
+  g.fillText('TÚ', W * 0.2, H * 0.53); g.fillText('COMBO', W * 0.8, H * 0.53);
 }
 function recortar(g, W, H, radio = 34) { g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, radio); g.clip(); }
 
@@ -320,7 +321,7 @@ export const ASPECTOS = {
       g.save(); g.shadowColor = C.oro; g.shadowBlur = 10; g.setLineDash([12, 11]); g.lineWidth = 3; g.strokeStyle = C.oro;
       g.beginPath(); g.moveTo(W / 2, 34); g.lineTo(W / 2, H - 34); g.stroke(); g.restore();
       g.save(); g.shadowColor = C.celeste; g.shadowBlur = 12; g.fillStyle = 'rgba(160,230,255,.8)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${Math.round(H * 0.3)}px Poppins, sans-serif`;
-      g.fillText('TÚ', W * 0.2, H * 0.53); g.fillText(nombre.toUpperCase(), W * 0.8, H * 0.53); g.restore();
+      g.fillText('TÚ', W * 0.2, H * 0.53); g.fillText('COMBO', W * 0.8, H * 0.53); g.restore();
     },
     tapeteBrilla: 0.85,
     dado: { cuerpo: '#8E6BFF', tinta: '#ffffff' }, dadoRival: { cuerpo: C.imo, tinta: C.noche },

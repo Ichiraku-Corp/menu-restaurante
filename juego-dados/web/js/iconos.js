@@ -60,6 +60,15 @@ export const ICONOS = {
   // una jugada: un dado con tres puntos · la mano: tres dados en fila y un «+»
   jugada: { huecos: true, d: 'M5.4 3H18.6A2.4 2.4 0 0 1 21 5.4V18.6A2.4 2.4 0 0 1 18.6 21H5.4A2.4 2.4 0 0 1 3 18.6V5.4A2.4 2.4 0 0 1 5.4 3Z' + redondo(8, 8, 1.8) + redondo(12, 12, 1.8) + redondo(16, 16, 1.8) },
   mano: { d: 'M2 12H7.6V17.6H2ZM9.2 12H14.8V17.6H9.2ZM16.4 12H22V17.6H16.4ZM11 3.4H13V5.8H15.4V7.8H13V10.2H11V7.8H8.6V5.8H11Z' },
+  // --- los dados negativos de la rival: un candado (bloquea un dado), una flecha hacia abajo (lo baja a su número
+  //     más bajo) y una equis (lo saca de la mano) ---
+  candado: { huecos: true, d: 'M7.6 10V7.6A4.4 4.4 0 0 1 16.4 7.6V10H14V7.6A2 2 0 0 0 10 7.6V10ZM5.6 10.6H18.4A1.6 1.6 0 0 1 20 12.2V20.4A1.6 1.6 0 0 1 18.4 22H5.6A1.6 1.6 0 0 1 4 20.4V12.2A1.6 1.6 0 0 1 5.6 10.6Z' + redondo(12, 15.2, 1.8) + 'M11.1 16H12.9V19.2H11.1Z' },
+  bajar: { d: 'M9.4 2.2H14.6V10.8H19.4L12 18.8L4.6 10.8H9.4ZM4.4 19.8H19.6V22.4H4.4Z' },
+  fuera: { d: 'M5.4 3L12 9.6L18.6 3L21 5.4L14.4 12L21 18.6L18.6 21L12 14.4L5.4 21L3 18.6L9.6 12L3 5.4Z' },
+  // combinar: un dado que sube de nivel (una flecha hacia arriba sobre un dado con un «+»)
+  subir: { huecos: true, d: 'M12 1.2L17.6 7.4H6.4ZM6.4 9.4H17.6A2 2 0 0 1 19.6 11.4V20.6A2 2 0 0 1 17.6 22.6H6.4A2 2 0 0 1 4.4 20.6V11.4A2 2 0 0 1 6.4 9.4ZM11 12.4H13V15H15.6V17H13V19.6H11V17H8.4V15H11Z' },
+  // la mira: la combinación de la rival que elegí atacar
+  mira: { huecos: true, d: redondo(12, 12, 7.8) + redondo(12, 12, 5.4) + redondo(12, 12, 1.7) + 'M11 0.6H13V3.8H11ZM11 20.2H13V23.4H11ZM0.6 11H3.8V13H0.6ZM20.2 11H23.4V13H20.2Z' },
 };
 
 // En un lienzo: el símbolo centrado en (x, y), de «tam» de ancho, con el color de relleno que ya tenga el lienzo.
