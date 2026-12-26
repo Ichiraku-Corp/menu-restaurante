@@ -1,523 +1,551 @@
-// Un robot juega PARTIDAS ENTERAS de «El reto» (10 rondas, con tienda) tocando dados y botones, y revisa cada cosa con
-// su propia calculadora (calculadora-aparte.mjs, escrita aparte de las reglas del juego):
-//   · el menú: que se abra la portada, que «Jugar» empiece desde cero, y que al salir al menú desde la pausa aparezca
-//     «Continuar» y siga en la misma ronda, con las mismas monedas, los mismos dados y los mismos objetos;
-//   · al empezar cada ronda: que mis dados sean los de la partida, que mis jugadas, giros y descartes sean los que
-//     tocan, que la rival haya puesto las combinaciones de su nivel y que traiga sus objetos;
-//   · la mesa de la rival: que el número de cada combinación sea lo que vale, que haya un dado dibujado por cada dado
-//     suyo y que cada uno muestre arriba la cara que le tocó; que su plan (reforzar o dado negativo) se vea;
-//   · COMBINAR: que dos dados del mismo tamaño den uno del tamaño siguiente, del palo del primero, con las caras de
-//     habilidad de los dos, mostrando su número más alto; que quede en la partida y que solo se pueda una vez por jugada;
-//   · en cada jugada: que cada dado se lance con lo que mostraba y caiga en eso; que el trébol relance solo los flojos;
-//     que la suma, el combo, la estrella y cada objeto den la fuerza correcta (y que el botón la anuncie antes); que
-//     mis poderes le hagan a la combinación que ataco lo que deben (y sus escudos, su Paraguas y su Omamori, lo suyo);
-//     que el golpe la rompa justo cuando mi fuerza iguala o supera lo que vale; que lo que sobra siga con la de al
-//     lado, y que con cada combo salgan los dados de regalo que tocan y se cuenten bien;
-//   · lo que juega la rival después: que refuerce la combinación marcada (1 dado, 2 con su Control) o lance sus dados
-//     negativos, salvo que mi escudo o mi Extintor la frenen o que yo haya roto la que iba a reforzar; y que con su
-//     Segunda oportunidad ponga otra combinación cuando le rompo la última;
-//   · LOS DADOS NEGATIVOS: que un escudo de mi mano los pare (y se gaste), y si no, que resten, pongan el candado, bajen
-//     mi dado más alto o saquen un dado, como dice cada uno; que un dado con candado no se pueda lanzar;
-//   · GIRAR, DESCARTAR y la SEÑORITA MOCHI: que gasten lo que deben, cambien solo lo elegido y el saco no pierda dados;
-//   · al ganar una ronda: que se cobren 4 monedas y 1 más por cada jugada que sobró (y 2 con la Jarra), y la tienda;
-//   · LA TIENDA: que las ofertas sirvan de algo, que cada compra cobre su precio (con la Membresía, 1 menos) y haga
-//     justo lo suyo, que vender un objeto devuelva la mitad y que cambiar las ofertas cueste 1 moneda;
-//   · al perder: «Perdiste · Ronda N de 10»; al ganar la décima: «¡Ganaste!»;
-//   · EL SONIDO: que la música arranque con el primer toque y qué efectos se pidieron.
-// uso: node jugar-solo.mjs <url de la versión web> [partidas=3] [pausa=0] [listo=0.8]
-//      Añade ?vel=6 a la dirección para ir más rápido. «listo» es la parte de las veces (de 0 a 1) que el robot lanza
-//      su mejor jugada en vez de tocar al azar; con 1 juega «con cabeza»: combina cuando puede, gira y descarta solo sus
-//      dados flojos y compra con sentido (sirve para comparar lo que mide el laboratorio con el juego de verdad).
-//      Con ?ronda=7&monedas=12&compras=… empieza ahí (sin pasar por la portada).
+// Un robot juega PARTIDAS ENTERAS de «El duelo» (9 rondas, con premio y tienda) tocando dados y botones, y revisa cada
+// cosa con su propia calculadora (calculadora-aparte.mjs, escrita aparte de las reglas del juego):
+//   · al empezar cada ronda: que mis dados sean los de la partida, que mis jugadas, mis descartes y mi mano sean los que
+//     tocan, que el cuadro de la rival tenga 5 casillas con lo que le cabe, que cada etiqueta diga su defensa y que cada
+//     dado suyo muestre arriba la cara que le tocó;
+//   · en cada jugada: que baje la casilla que toca; que cada dado se lance con lo que mostraba y caiga en eso; que la
+//     suma, el combo, lo que multiplica y cada objeto den la fuerza correcta (y que el botón y la barra de vida lo
+//     anuncien antes); que mis poderes le hagan a la casilla lo que deben; que el daño sea mi fuerza menos su defensa (la
+//     mitad con su escudo); que la vida que se ve sea la de las reglas; y que el oro y los descartes cuadren;
+//   · MI SACO: que lo lanzado y lo descartado no vuelva en la misma ronda, y que no se pierda ni aparezca ningún dado;
+//   · LOS DADOS NEGATIVOS: que un escudo de mi mano los pare (y se gaste), y si no, que pongan el candado, bajen mi dado
+//     más alto o saquen un dado, como dice cada uno; que un dado con candado no se pueda lanzar;
+//   · DESCARTAR, COMBINAR, las FICHAS y la SEÑORITA MOCHI: que gasten lo que deben y hagan justo lo suyo;
+//   · al ganar una ronda: el resumen y que se cobre lo acordado (4 de oro, 8 con la jefa, 1 por cada jugada que sobró…);
+//   · EL PREMIO DE LOS TRES: que cada uno pida sus dados y dé lo que ofrecía, y que el saco no baje de 12;
+//   · LA TIENDA: que cada compra cobre su precio (con la Membresía, 1 menos) y haga justo lo suyo, que vender devuelva lo
+//     acordado y que cambiar las ofertas cueste 1 de oro;
+//   · GUARDAR Y CONTINUAR: a veces cierra el juego y vuelve a entrar con «Continuar»: tiene que volver al mismo sitio (la
+//     ronda, el premio o la tienda), con lo mismo que llevaba, las mismas ofertas y la misma ronda (el mismo cuadro y la
+//     misma mano: salir y entrar no cambia la suerte);
+//   · al perder: que diga por qué (le quedó vida, o me quedé sin dados); al ganar la novena: «¡Ganaste!»;
+//   · LOS LOGROS, el récord, y EL SONIDO: qué efectos se pidieron y que la música se tense con la rival casi vencida.
+// uso: node jugar-solo.mjs <url de la versión web> [partidas=3] [listo=0.85] [cuidado=0.7] [recargas=0.12]
+//      Añade ?vel=6 a la dirección para ir más rápido. «listo»: la parte de las veces (de 0 a 1) que el robot lanza su
+//      mejor jugada en vez de tocar al azar. «cuidado»: la parte de las partidas en las que cuida sus dados (así llega
+//      lejos; en las demás prueba de todo, y suele quedarse sin dados). «recargas»: la parte de las veces que cierra el
+//      juego y continúa. Con ?ronda=7&monedas=12&compras=… la primera partida empieza ahí. Con PARAR=1 se detiene en
+//      el primer fallo.
 import { createRequire } from 'node:module';
-import { PRECIOS, MIS_OBJETOS, RANURAS, CARAS_DE, LADOS, HABILIDADES_APARTE, PALOS_APARTE as PALOS, esCarta, valeAparte, jugadaAparte, grupoAparte, enSuMesaAparte, asaltoAparte, regaloAparte, fusionAparte, altaAparte, bajaAparte, negativoMal } from './calculadora-aparte.mjs';
+import { PRECIOS, MIS_OBJETOS, RANURAS, LADOS, HABILIDADES_APARTE, PARTIDA_APARTE as P, PIDEN, TRATO_APARTE, esCarta, valeAparte, jugadaAparte, casillaAparte, golpeAparte, premioAparte, jugadasAparte, descartesAparte, manoAparte, fusionAparte, altaAparte, bajaAparte, negativoMal } from './calculadora-aparte.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const [url, nPartidas = '3', pausa = '0', listo = '0.8'] = process.argv.slice(2);
-if (!url) { console.log('uso: node jugar-solo.mjs <url> [partidas] [pausa] [listo]'); process.exit(2); }
-const consulta = new URL(url).searchParams, VEL = +consulta.get('vel') || 1, DIRECTO = ['jugar', 'ronda', 'tienda', 'mano', 'dados', 'caras', 'compras', 'imo', 'pone', 'plan', 'neg', 'lag', 'limpio', 're', 'giro', 'llegan', 'monedas', 'oferta'].some(k => consulta.has(k));
-// --- lo que el robot sabe del juego, escrito aparte ---
-const RONDAS = 10, TURNOS = 5, MAX_TIRO = 5, MANO = 8, EN_TIENDA = 4, MAX_OBJETOS = 5, MIN_SACO = 5;
-const GRUPOS = [4, 4, 5, 5, 5, 6, 6, 6, 7, 7];      // cuántas combinaciones pone la rival en cada ronda
-const ESPECIALES = { espejo: ['espejo'], ladron: [1, 2, 3, 4, 5, 6], dulce: [1, 2, 3, 4, 5, 6], fuego: [1, 2, 3, 4, 5, 6], critico: [1, 2, 3, 4, 5, 6, 'rayo'], picante: [3, 4, 5, 6], doble: [2, 4, 6, 8] };
-const DE_LA_RIVAL = ['mando', 'control', 'pase', 'omamori', 'paraguas', 'segunda'];
-const CABEZA = +listo >= 1;      // «listo» = 1: el robot juega con cabeza, como el del laboratorio
-const paloDe = base => PALOS.find(p => base.startsWith(p)) || null;
-const ladosDe = base => (paloDe(base) ? +base.slice(paloDe(base).length) : 0);      // 4, 6, 8 o 20 (0 si es un dado especial)
+const [url, nPartidas = '3', listo = '0.85', cuidado = '0.7', recargas = '0.12'] = process.argv.slice(2);
+if (!url) { console.log('uso: node jugar-solo.mjs <url> [partidas] [listo] [cuidado] [recargas]'); process.exit(2); }
+const LISTO = +listo, CUIDADO = +cuidado, RECARGAS = +recargas, PARAR = !!process.env.PARAR, CURIOSO = process.env.CURIOSO ? 1 : 0.6;
+// La dirección de la portada (sin las cosas de prueba de la dirección): por ahí se vuelve a entrar para «Continuar».
+const PORTADA = (() => { const u = new URL(url); for (const k of [...u.searchParams.keys()]) if (!['vel', 'calidad'].includes(k)) u.searchParams.delete(k); return u.toString(); })();
+const azar = n => Math.floor(Math.random() * n), uno = a => a[azar(a.length)], suerte = p => Math.random() < p;
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const ordenadas = l => [...l].map(String).sort();
-const sinReloj = c => { const { inicio, ...lleva } = c; return lleva; };      // lo que se lleva de una ronda a otra, sin la hora a la que empezó
-const alAzar = l => l[Math.floor(Math.random() * l.length)];
-const floja = (c, pan) => esCarta(c) && valeAparte(c) <= 2 && !(pan && c === 1);
-const habsDe = caras => caras.filter(c => HABILIDADES_APARTE.includes(c));
-const libresDe = d => (ladosDe(d.base) ? RANURAS[ladosDe(d.base)] - habsDe(d.caras).length : 0);
-const ponerAparte = (caras, h) => { const b = bajaAparte(caras), n = [...caras]; if (b !== null) n[n.indexOf(b)] = h; return n; };
-// La mesa de la rival, contada aparte: lo que vale cada dado, su carta y su palo, por lo que muestra (ver enSuMesaAparte).
-const dadoDeMesa = d => ({ ...enSuMesaAparte(d.cara, paloDe(d.base)), fuera: !!d.fuera, protegido: !!d.protegido, mio: !!d.mio });
-const mesaDe = m => ({ grupos: m.grupos.map(g => ({ rota: g.rota, quemado: g.quemado, dados: g.dados.map(dadoDeMesa) })), pase: m.pase, paraguas: m.paraguas, segunda: m.segunda });
-const masAlto = (t, g) => Math.max(0, ...t.grupos[g].dados.filter(d => !d.fuera && typeof d.vale === 'number').map(d => d.vale));
-const enPie = t => t.grupos.map((g, i) => (g.rota ? -1 : i)).filter(i => i >= 0);
-const poderesDe = bases => [...new Set(bases.filter(b => ['ladron', 'fuego', 'dulce'].includes(b)))];
 
-const fallos = [], cuenta = { partidas: 0, rondas: 0, jugadas: 0, tiendas: 0, compras: 0, ventas: 0, giros: 0, descartes: 0, mochis: 0, fusiones: 0, ganadas: 0, poderes: 0, parados: 0, rotas: 0, combos: 0, regalos: 0, fallidas: 0, refuerzos: 0, negativos: 0, escudos: 0, frenadas: 0, tardes: 0, segundas: 0, candados: 0 }, llegadas = [];
-let donde = '';
-const mal = (que, ...datos) => { fallos.push(`${donde} · ${que}`); if (fallos.length <= 25) console.log('  ✗', donde, '·', que, ...datos.map(x => (typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 460))); };
-const debe = (si, que, ...datos) => { if (!si) mal(que, ...datos); return si; };
+// --- lo que el robot sabe de un dado por su nombre, sin preguntar a las reglas ---
+const esNormal = base => /^(picas|corazones|diamantes|treboles)\d+$/.test(base), ladosDe = base => +base.replace(/\D/g, ''), paloDeBase = base => base.replace(/\d/g, '');
+const paloAparte = base => (base === 'neon' ? 'neon' : esNormal(base) ? paloDeBase(base) : null), poderAparte = base => (['dorado', 'ladron', 'dulce'].includes(base) ? base : null);
+const dadoAparte = d => ({ clase: d.clase, cara: d.cara, fuera: !!d.fuera, ...(d.clase === 'normal' ? { vale: valeAparte(d.cara), rango: d.cara, palo: paloDeBase(d.base) } : { vale: null, rango: null, palo: null }) });
+const cuadroAparte = q => ({ casillas: q.casillas.map(c => ({ dados: c.dados.map(dadoAparte) })), vida: q.vida, vidaMax: q.vidaMax, pase: q.pase, segunda: q.segunda });
+const habilidades = caras => caras.filter(x => HABILIDADES_APARTE.includes(x)).length;
 
-const nav = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await nav.newPage({ viewport: { width: 844, height: 390 } });
-const errores = [];
-page.on('console', m => { if (m.type() === 'error') errores.push(m.text()); });
-page.on('pageerror', e => errores.push('PÁGINA: ' + e.message));
-const duerme = ms => page.waitForTimeout(ms / VEL + (+pausa));
-// Todo lo que el robot mira de la pantalla y de la partida, de una vez.
-const est = () => page.evaluate(() => {
-  const j = window.__juego, $ = id => document.getElementById(id), yo = j.J.yo;
-  const dado = d => (d ? { id: d.id, k: d.k === undefined ? null : d.k, tipo: d.tipo, cara: d.cara, menos: d.menos || 0, candado: !!d.candado, prestado: !!d.prestado, ficha: d.ficha ? d.ficha.el.textContent : null, ...j.dado(d.tipo) } : null);
+const cuenta = { partidas: 0, rondas: 0, ganadas: 0, jugadas: 0, descartes: 0, combinados: 0, fichas: {}, mochis: 0, negativos: 0, escudosMios: 0, poderes: 0, brutales: 0, revividas: 0, sinDano: 0, premios: {}, compras: 0, ventas: 0, cambios: 0, finales: {}, previstas: 0, recargas: {}, tensas: 0, masLejos: 0 };
+const fallos = [], avisos = [], sonidos = {};
+let todosLosEfectos = [];
+const falla = (que, ...datos) => { fallos.push(que); console.log('✗', que, ...datos.map(d => (typeof d === 'string' ? d : JSON.stringify(d)))); if (PARAR) throw new Error('parado'); };
+const mira = (bien, que, ...datos) => { if (!bien) falla(que, ...datos); return bien; };
+
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1 });
+const erroresDePagina = [];
+p.on('pageerror', e => erroresDePagina.push('error en la página: ' + e.message + ' · ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
+p.on('console', m => { if (m.type() === 'error') avisos.push('consola: ' + m.text()); });
+await p.goto(url, { waitUntil: 'load' });
+
+const J = (f, x) => p.evaluate(f, x);
+// Dónde está el juego ahora: en una pantalla (resumen, premio, tienda, fin, portada) o esperando a que elija.
+const donde = () => J(() => { const j = window.__juego, v = id => !document.getElementById(id).hidden; return !j ? 'cargando' : v('fin') ? 'fin' : v('tienda') ? 'tienda' : v('premio') ? 'premio' : v('resumen') ? 'resumen' : j.enPortada() ? 'portada' : j.st.fase === 'elige' ? 'elige' : 'corre'; });
+async function hasta(lugares, ms = 150000) {
+  const t0 = Date.now();
+  for (;;) {
+    if (erroresDePagina.length) { const e = erroresDePagina.splice(0); for (const x of e) falla(x); }
+    const d = await donde();
+    if (lugares.includes(d)) return d;
+    if (Date.now() - t0 > ms) {
+      const estado = await J(() => { const j = window.__juego; return j ? { fase: j.st.fase, turno: j.st.turno, hechas: j.st.hechas, jugadas: j.st.jugadas, saco: j.J.yo ? j.saco() : null, vistas: j.M.q ? j.vistas() : null, velocidad: j.velocidad() } : null; }).catch(() => null);
+      fallos.push('parado'); console.log('✗', `el juego se quedó parado esperando ${lugares.join(' o ')} (estaba en «${d}»)`, JSON.stringify(estado));
+      throw new Error('parado');
+    }
+    await p.waitForTimeout(60);
+  }
+}
+// Todo lo que el robot mira de una vez.
+const estado = () => J(() => {
+  const j = window.__juego, c = j.corrida(), st = j.st;
   return {
-    fase: j.st.fase, turno: j.st.turno, jugadas: j.st.jugadas, tope: j.st.tope, hechas: j.st.hechas, usados: { ...j.st.usados }, objetivo: j.st.objetivo, combinadas: j.st.combinadas, fuerza: j.fuerza(),
-    mano: yo ? yo.mano.map(dado) : [], saco: yo ? j.saco() : null, giros: yo ? yo.giros : 0, descartes: yo ? yo.descartes : 0, marcados: yo ? yo.mano.filter(d => d && d.menos).length : 0,
-    mesa: j.mesa(), corrida: j.corrida(), enTienda: j.enTienda(), enPortada: j.enPortada(), fin: !$('fin').hidden, finTitulo: $('finTitulo').textContent, finTexto: $('finTexto').textContent,
-    nHistoria: j.historia.length, tienda: j.tienda(), boton: $('lanzar').textContent, activo: !$('lanzar').disabled, pips: [...$('misJugadas').children].filter(c => !c.classList.contains('gastada')).length,
-    monedasVistas: +$('misMonedas').textContent, misObjetos: [...$('misObjetos').children].map(b => b.dataset.id), susObjetos: [...$('susObjetos').querySelectorAll('.objeto')].map(b => b.dataset.id),
-    planVisto: ($('susObjetos').querySelector('.plan') || { dataset: {} }).dataset.plan || null, marcadas: document.querySelectorAll('.valor.de-grupo.marcada').length, combina: !$('combinar').disabled, quedanCombinar: +$('misCombina').textContent,
-    cartas: [...document.querySelectorAll('#ofertas .carta')].map(c => ({ id: c.dataset.id || null, apagada: !!c.disabled })),
+    st: { fase: st.fase, turno: st.turno, jugadas: st.jugadas, tope: st.tope, hechas: st.hechas, roja: st.roja, combinadas: st.combinadas, usados: { ...st.usados } },
+    mano: j.mano(), caras: j.caras(), llaves: j.llaves(), candados: j.candados(), saco: j.saco(), cuadro: j.cuadro(), vistas: j.vistas(), c,
+    tipos: Object.fromEntries(j.mano().filter(Boolean).map(t => [t, j.dado(t)])), historia: j.historia.length,
+    tension: j.sonido.estado().tension, logros: j.coleccion.datos().logros,
   };
 });
-// Lo último que pasó de una clase, con el dado de origen de cada uno de los que se lanzaron.
-const ultima = que => page.evaluate(q => {
-  const j = window.__juego, h = j.historia.filter(x => x.que === q);
-  if (!h.length) return null;
-  const r = JSON.parse(JSON.stringify(h[h.length - 1])), dado = t => j.dado(t);
-  if (r.tipos && q === 'jugada') r.dados = r.tipos.map(dado);
-  for (const g of r.golpes || []) if (g.regalo) g.regalo.dados = g.regalo.tipos.map(dado);
-  return r;
-}, que);
-const negativosDe = turno => page.evaluate(t => { const j = window.__juego; return JSON.parse(JSON.stringify(j.historia.filter(x => x.que === 'negativo' && x.turno === t))).map(r => ({ ...r, caras: r.tipos.map(x => (x ? j.dado(x).caras : null)) })); }, turno);
-async function hasta(cond, que, arg = null, ms = 120000) {
-  try { await page.waitForFunction(cond, arg, { timeout: ms, polling: 50 }); return true; }
-  catch (e) {
-    // se quedó colgado: se apunta cómo estaba todo, para poder repetirlo
-    const foto = await page.evaluate(() => { const j = window.__juego, y = j.J.yo; return { fase: j.st.fase, turno: j.st.turno, jugadas: j.st.jugadas, objetivo: j.st.objetivo, usados: j.st.usados, mano: y.mano.map(d => d && `${j.dado(d.tipo).base}:${d.cara}${d.prestado ? '(prestado)' : ''}`), saco: j.saco(), mesa: j.mesa().grupos.map(g => (g.rota ? 'rota' : g.dados.map(d => (d.fuera ? '·' : d.cara)).join(','))), objetos: j.mesa().objetos, mios: j.corrida().objetos, historia: j.historia.slice(-3) }; }).catch(x => String(x));
-    mal('SE QUEDÓ ESPERANDO: ' + que, foto); console.log(JSON.stringify(foto));
-    return false;
-  }
+const tocar = k => J(x => window.__juego.tocar(x), k);
+const soltarTodo = () => J(() => { const j = window.__juego; for (let k = 0; k < j.J.yo.mano.length; k++) if (j.J.yo.mano[k] && j.sel.has(j.J.yo.mano[k])) j.tocar(k); });
+const logros = () => J(() => window.__juego.coleccion.datos().logros);
+// Los efectos de sonido pedidos hasta ahora en esta página (se suman antes de cerrarla).
+async function apuntaSonidos() {
+  const s = await J(() => (window.__juego ? { cuenta: window.__juego.sonido.cuenta(), todos: window.__juego.sonido.efectos() } : null)).catch(() => null);
+  if (!s) return;
+  todosLosEfectos = s.todos;
+  for (const [k, n] of Object.entries(s.cuenta)) sonidos[k] = (sonidos[k] || 0) + n;
 }
-const quieto = () => hasta(() => { const j = window.__juego; return j.st.fase === 'elige' || j.enTienda() || !document.getElementById('fin').hidden; }, 'a que me toque, se abra la tienda o termine la partida');
 
-// --- al empezar una ronda ---
-function revisarRonda(s) {
-  const c = s.corrida, tiene = o => c.objetos.includes(o), forzada = cuenta.rondas === 0 && (consulta.has('imo') || consulta.has('pone'));
-  debe(s.jugadas === TURNOS + (tiene('reloj') ? 1 : 0) && s.tope === s.jugadas && s.pips === s.jugadas, 'no empiezo la ronda con mis jugadas', s.jugadas, s.tope, s.pips);
-  debe(s.giros === c.giros && s.descartes === c.descartes && s.combinadas === 0 && s.quedanCombinar === 1, 'no empiezo la ronda con mis giros, mis descartes y mi combinación', s.giros, s.descartes, s.combinadas);
-  debe(s.fuerza.vista === null && s.fuerza.resta === 0, 'la ronda no empieza sin fuerza en la mesa y sin resta', s.fuerza);
-  debe(s.saco.todos === c.dados.length && s.mano.filter(Boolean).length === Math.min(MANO, c.dados.length) && c.mano === MANO, 'mi mano o mi saco no son los de la partida', s.saco, s.mano.filter(Boolean).length);
-  debe(igual(s.misObjetos, c.objetos) && igual(s.susObjetos, s.mesa.objetos), 'los objetos que se ven no son los que hay', s.misObjetos, s.susObjetos, s.mesa.objetos);
-  const m = s.mesa, caras = m.grupos.flatMap(g => g.dados.map(d => d.cara));
-  debe(m.grupos.every(g => !g.rota && g.dados.filter(d => esCarta(d.cara) || d.cara === 'rayo').length >= 3 && g.dados.length <= 7) && caras.every(x => esCarta(x) || ['rayo', 'estrella', 'escudo'].includes(x)), 'la rival puso en la mesa algo que no es una combinación de dados que valen', caras);
-  debe(m.objetos.every(o => DE_LA_RIVAL.includes(o)) && new Set(m.objetos).size === m.objetos.length, 'los objetos de la rival no son de los suyos', m.objetos);
-  if (!forzada) {
-    debe(m.grupos.length === GRUPOS[c.ronda - 1], 'la rival no puso las combinaciones de su nivel', c.ronda, m.grupos.length);
-    debe(c.ronda >= 3 ? m.objetos.includes('mando') : m.objetos.length === 0, 'la rival no trae los objetos de su nivel', c.ronda, m.objetos);
-  }
-  debe(m.grupos.flatMap(g => g.dados).filter(d => d.protegido).length === (m.objetos.includes('omamori') ? 1 : 0) && m.paraguas === m.objetos.includes('paraguas') && m.segunda === m.objetos.includes('segunda') && m.pase === m.objetos.includes('pase'), 'los objetos de la rival no están puestos en su mesa', m.objetos);
-  debe(m.negativo.length === 6 && m.esperan.length === 0, 'su dado negativo no tiene 6 caras (o ya hay alguno esperando)', m.negativo, m.esperan);
+// --- GUARDAR Y CONTINUAR: cierro el juego (cargo la portada) y sigo con «Continuar». Tiene que volver al mismo sitio,
+//     con lo mismo; y si era el principio de una ronda, a la misma ronda: el mismo cuadro y la misma mano ---
+const foto = () => J(() => {
+  const j = window.__juego;
+  return { g: j.guardado(), c: j.corrida(), t: j.tienda(), pr: j.premio(),
+    cuadro: j.M.q ? j.cuadro().casillas.map(c => c.dados.map(d => d.base + ':' + d.cara)) : null, vida: j.M.q ? j.M.q.vida : null,
+    mano: j.J.yo ? j.llaves().map((k, i) => (k === null ? null : k + ':' + j.caras()[i])) : null };
+});
+const loQueLleva = c => { const { inicio, ...r } = c; return r; };
+async function recargar(lugar) {
+  const antes = await foto();
+  if (!mira(!!antes.g && antes.g.donde === (lugar === 'elige' ? 'ronda' : lugar), 'la partida no estaba guardada donde toca', lugar, antes.g && antes.g.donde)) return;
+  mira(igual(loQueLleva(antes.g.corrida), loQueLleva(antes.c)), 'lo guardado no es lo que llevo', lugar, antes.g.corrida, antes.c);
+  await apuntaSonidos();
+  await p.goto(PORTADA, { waitUntil: 'load' });
+  await hasta(['portada']);
+  const boton = await p.$eval('#continuar', x => ({ oculto: x.hidden, texto: x.textContent }));
+  if (!mira(!boton.oculto && boton.texto.includes(`Ronda ${antes.g.corrida.ronda} de`), 'la portada no ofrece continuar la partida guardada', boton, antes.g.corrida.ronda)) return;
+  await p.click('#continuar');
+  const d = await hasta(['elige', 'premio', 'tienda']);
+  const ahora = await foto();
+  mira(d === lugar, 'al continuar no volvió al mismo sitio', lugar, d);
+  mira(igual(loQueLleva(ahora.c), loQueLleva(antes.c)), 'al continuar no volvió con lo mismo que llevaba', lugar, antes.c, ahora.c);
+  if (lugar === 'tienda') mira(igual(ahora.t.ofertas, antes.t.ofertas), 'al continuar, la tienda ofrece otras cosas', antes.t.ofertas, ahora.t.ofertas);
+  if (lugar === 'premio') mira(igual(ahora.pr.ofertas, antes.pr.ofertas), 'al continuar, los tres ofrecen otras cosas', antes.pr.ofertas, ahora.pr.ofertas);
+  if (lugar === 'elige') mira(igual(ahora.cuadro, antes.cuadro) && igual(ahora.mano, antes.mano) && ahora.vida === antes.vida, 'al continuar, la ronda no es la misma (otro cuadro u otra mano)', { cuadro: [antes.cuadro, ahora.cuadro], mano: [antes.mano, ahora.mano] });
+  cuenta.recargas[lugar] = (cuenta.recargas[lugar] || 0) + 1;
 }
-// --- cada vez que me toca ---
-function revisarMesa(s, cuando) {
-  const c = s.corrida, m = s.mesa, t = mesaDe(m);
-  m.grupos.forEach((g, i) => {
-    const vale = grupoAparte(t.grupos[i], t.pase).total;
-    if (g.rota) { debe(g.total === 0 && g.visto === null && g.dibujados === 0, `${cuando}: una combinación rota sigue en la mesa`, i, g.total, g.visto, g.dibujados); return; }
-    debe(g.total === vale && g.visto === vale, `${cuando}: el número de una combinación no es lo que vale`, i, g.dados.map(d => (d.fuera ? '·' : d.cara)), 'vale', vale, 'dice', g.total, 'se ve', g.visto);
-    debe(g.dibujados === g.dados.filter(d => !d.fuera).length, `${cuando}: no hay un dado dibujado por cada dado de la combinación`, i, g.dibujados, g.dados.filter(d => !d.fuera).length);
-  });
-  debe(m.malCaidos === 0, `${cuando}: un dado de la rival no muestra arriba la cara que le tocó`, m.malCaidos);
-  for (const d of s.mano.filter(Boolean)) debe(d.caras.includes(d.cara) && d.ficha !== null, `${cuando}: un dado de mi mano muestra una cara que no tiene (o no lleva su ficha)`, d);
-  const mios = s.mano.filter(d => d && !d.prestado).length, dados = m.grupos.flatMap(g => g.dados).filter(d => d.mio).length;
-  debe(s.saco.dentro + s.saco.usados + mios + dados === c.dados.length && s.saco.todos === c.dados.length, `${cuando}: en el saco, la mano y la mesa no están todos mis dados`, s.saco, mios, dados, c.dados.length);
-  // la marca «−1»: un solo dado al empezar la jugada (si después ese dado se descarta, se combina o se cambia, la marca se va con él)
-  debe(m.objetos.includes('mando') ? (cuando === 'al tocarme' ? s.marcados === 1 || !s.mano.some(Boolean) : s.marcados <= 1) : s.marcados === 0, `${cuando}: la marca «−1» no está en un solo dado (o está sin el Mando)`, s.marcados);
-  debe(s.pips === s.jugadas && s.monedasVistas === c.monedas, `${cuando}: mis jugadas o mis monedas no se ven bien`, s.pips, s.jugadas, s.monedasVistas, c.monedas);
-  debe(s.fuerza.resta === s.fuerza.restaVista, `${cuando}: lo que me resta el dado negativo no se ve bien`, s.fuerza);
-  // el plan de la rival: se ve junto a sus objetos y, si es reforzar, en la combinación marcada (que sigue en pie)
-  const p = m.plan;
-  if (debe(!!p && (p.que === 'negativo' || p.que === 'refuerzo'), `${cuando}: la rival no tiene plan`, p)) {
-    debe(s.planVisto === p.que && s.marcadas === (p.que === 'refuerzo' ? 1 : 0), `${cuando}: el plan de la rival no se ve como es`, p, s.planVisto, s.marcadas);
-    if (p.que === 'refuerzo') debe(m.grupos[p.grupo] && !m.grupos[p.grupo].rota, `${cuando}: va a reforzar una combinación que no está en pie`, p);
-  }
-  const quedan = enPie(t);
-  debe(s.objetivo < 0 || quedan.includes(s.objetivo), `${cuando}: la combinación elegida ya no está en pie`, s.objetivo);
-  if (cuando === 'al tocarme' && quedan.length === 1) debe(s.objetivo === quedan[0], 'queda una sola combinación y no quedó elegida', s.objetivo, quedan);
-}
-const tocar = i => page.evaluate(k => window.__juego.tocar(k), i);
 
-// --- los dados negativos que cayeron sobre mi mano al empezar esta jugada ---
-async function revisarNegativos(s, esperados) {
-  const regs = await negativosDe(s.turno);
-  debe(igual(regs.map(r => r.cara), esperados), 'no cayeron sobre mi mano los dados negativos que lanzó la rival', esperados, regs.map(r => r.cara));
-  let resta = 0;
-  for (const r of regs) {
-    cuenta.negativos++;
-    const mano = r.mano.map((cara, i) => (cara === null ? null : { cara, caras: r.caras[i], candado: r.candados[i] })), m = negativoMal(mano, r.cara, r.res);
-    debe(m === '', 'un dado negativo no hizo lo que debía: ' + m, r.mano, r.cara, r.res);
-    if (r.res.escudo !== undefined) cuenta.escudos++;
-    if (r.res.que === 'resta') resta += r.res.n;
-    if (r.res.que === 'candado') cuenta.candados++;
-  }
-  debe(s.fuerza.resta === resta && s.mesa.esperan.length === 0, 'la resta de los dados negativos no quedó apuntada (o alguno sigue esperando)', s.fuerza, resta, s.mesa.esperan);
-  const ultimo = {};                                 // lo último que le pasó a cada sitio de mi mano
-  for (const r of regs) { const i = r.res.escudo !== undefined ? r.res.escudo : r.res.dado; if (i !== undefined) ultimo[i] = r.res; }
-  for (const [i, res] of Object.entries(ultimo)) {
-    const d = s.mano[i];
-    if (res.escudo !== undefined || res.que === 'fuera') debe(d === null, 'un dado que debía salir de mi mano (el escudo gastado o el que sacó la equis) sigue en ella', i, d);
-    else if (res.que === 'bajar') debe(d && d.cara === res.cara, 'la flecha no dejó mi dado en su número más bajo', i, d, res);
-    else if (res.que === 'candado') debe(d && d.candado, 'el candado no quedó puesto', i, d);
-  }
+// --- la jugada que elige el robot: todas las maneras de lanzar de 1 a 5 dados, contadas con la calculadora aparte ---
+function subconjuntos(lista, max) {
+  const res = [], sigue = (desde, llevo) => { if (llevo.length) res.push([...llevo]); if (llevo.length === max) return; for (let i = desde; i < lista.length; i++) { llevo.push(lista[i]); sigue(i + 1, llevo); llevo.pop(); } };
+  sigue(0, []);
+  return res;
 }
-// --- COMBINAR dos dados de mi mano ---
-async function combinarDados(s) {
-  const mano = s.mano.map((d, i) => ({ ...d, i })).filter(d => d.id && !d.prestado && ladosDe(d.base) && ladosDe(d.base) < 20), porTalla = {};
-  for (const d of mano) (porTalla[ladosDe(d.base)] = porTalla[ladosDe(d.base)] || []).push(d);
-  const pares = Object.values(porTalla).filter(l => l.length >= 2);
-  if (!pares.length || s.combinadas >= 1) return s;
-  const grupo = alAzar(pares).sort((a, b) => (esCarta(a.cara) ? valeAparte(a.cara) : 9) - (esCarta(b.cara) ? valeAparte(b.cara) : 9)), [a, b] = CABEZA ? grupo : [...grupo].sort(() => Math.random() - 0.5);
-  await tocar(a.i); await tocar(b.i);
-  const listo = await est();
-  if (!debe(listo.combina, 'con dos dados del mismo tamaño elegidos no deja combinar', a.base, b.base)) { await tocar(a.i); await tocar(b.i); return listo; }
-  await page.click('#combinar');
-  await hasta(() => window.__juego.st.fase === 'elige', 'a que termine de combinar');
-  await duerme(120);
-  const d = await est(), reg = await ultima('combina'), f = fusionAparte({ lados: ladosDe(a.base), palo: paloDe(a.base), caras: a.caras }, { lados: ladosDe(b.base), palo: paloDe(b.base), caras: b.caras });
-  cuenta.fusiones++;
-  const nuevo = d.mano[a.i], enPartida = nuevo && d.corrida.dados.find(x => x.k === nuevo.k);
-  debe(f && nuevo && nuevo.base === f.palo + f.lados && igual(ordenadas(nuevo.caras), ordenadas(f.caras)) && nuevo.cara === altaAparte(f.caras) && d.mano[b.i] === null, 'combinar no dio el dado que debía (en el sitio del primero, mostrando su número más alto)', a.base, b.base, nuevo, f);
-  debe(enPartida && igual(enPartida.caras, nuevo.caras) && d.corrida.dados.length === s.corrida.dados.length - 1 && !d.corrida.dados.some(x => x.k === a.k || x.k === b.k) && d.saco.todos === d.corrida.dados.length, 'el dado combinado no quedó en la partida (o siguen los dos de antes)', d.corrida.dados.length);
-  debe(d.combinadas === s.combinadas + 1 && d.quedanCombinar === 0 && reg && reg.nuevo.base === nuevo.base, 'combinar no gastó la combinación de esta jugada', d.combinadas, d.quedanCombinar);
-  debe(igual(d.mano.map((x, i) => (i === a.i || i === b.i ? 0 : x && x.id)), s.mano.map((x, i) => (i === a.i || i === b.i ? 0 : x && x.id))), 'al combinar cambió otro dado de mi mano');
-  const g = await page.evaluate(() => { const x = window.__juego.guardado(); return x ? x.corrida.dados.length : null; });
-  debe(g === d.corrida.dados.length, 'el dado combinado no quedó guardado en la partida', g);
-  // con la combinación gastada, otros dos dados iguales ya no se pueden combinar en esta jugada
-  const otros = Object.values(porTalla).map(l => l.filter(x => x !== a && x !== b)).find(l => l.length >= 2);
-  if (otros) { await tocar(otros[0].i); await tocar(otros[1].i); debe(!(await est()).combina, 'se puede combinar dos veces en la misma jugada'); await tocar(otros[0].i); await tocar(otros[1].i); }
-  revisarMesa(d, 'tras combinar');
-  return d;
+const deMano = (e, i) => { const t = e.mano[i], d = e.tipos[t]; return { palo: paloAparte(d.base), cara: e.caras[i], poder: poderAparte(d.base), base: d.base, caras: d.caras }; };
+const copiaDe = e => { const altos = e.cuadro.casillas.flatMap((c, j) => (j < e.cuadro.ahora ? [] : c.dados.filter(d => !d.fuera && d.clase === 'normal').map(d => valeAparte(d.cara)))); return altos.length ? Math.max(...altos) : 0; };
+const contexto = e => ({ objetos: e.c.objetos, copia: copiaDe(e), primera: e.st.hechas === 0, roja: e.st.roja });
+function probar(e, sitios) {
+  const k = jugadaAparte(sitios.map(i => deMano(e, i)), contexto(e)), g = golpeAparte(cuadroAparte(e.cuadro), e.cuadro.ahora, k, e.c.objetos);
+  return { sitios, k, g };
 }
-// --- la Señorita mochi ---
-async function usarMochi(s) {
-  const t = mesaDe(s.mesa), suyos = s.mesa.grupos.flatMap((g, i) => (g.rota ? [] : g.dados.map((d, k) => ({ g: i, k, ...dadoDeMesa(d) })))).filter(d => !d.fuera && !d.protegido && !d.mio && (!CABEZA || typeof d.vale === 'number')).sort((a, b) => (b.vale || 0) - (a.vale || 0));
-  if (suyos.length < 2) return s;
-  const mano = s.mano.map((d, i) => ({ ...d, i })).filter(d => d.id), mio = [...mano].sort((a, b) => (esCarta(a.cara) ? valeAparte(a.cara) : 0) - (esCarta(b.cara) ? valeAparte(b.cara) : 0))[0];
-  const elegidos = CABEZA || Math.random() < 0.6 ? suyos.slice(0, 2) : [alAzar(suyos), null];
-  if (!elegidos[1]) elegidos[1] = alAzar(suyos.filter(x => x !== elegidos[0]));
-  const [a, b] = elegidos, vacia = a.g !== b.g && t.grupos[b.g].dados.filter(d => !d.fuera).length < 2;      // el cambio dejaría vacía la combinación del segundo: no se puede
-  await page.click('#misObjetos [data-id="mochi"]');
-  debe((await est()).fase === 'mochi', 'la Señorita mochi no se puso en marcha');
-  await tocar(mio.i);
-  for (const x of elegidos) await page.evaluate(([g, k]) => window.__juego.tocarRival(g, k), [x.g, x.k]);
-  const listo = await est();
-  if (!debe(listo.boton.startsWith('Cambiar') && listo.activo, 'con 1 dado mío y 2 suyos elegidos no se puede cambiar', listo.boton)) return listo;
-  await page.click('#lanzar');
-  await hasta(() => window.__juego.st.fase === 'elige', 'a que termine el cambio de la Señorita mochi');
-  await duerme(200);
-  const d = await est();
-  if (vacia) { debe(!d.usados.mochi && igual(d.mano.map(x => x && x.id), s.mano.map(x => x && x.id)), 'la Señorita mochi dejó vacía una combinación', a, b); return d; }
-  const reg = await ultima('mochi');
-  cuenta.mochis++;
-  debe(d.usados.mochi && reg && reg.mio.id === mio.id, 'la Señorita mochi no quedó gastada (o no apuntó el cambio)', reg);
-  if (reg && reg.parado) {
-    debe(s.mesa.paraguas && !d.mesa.paraguas && d.mesa.gastados.paraguas && igual(d.mesa.grupos.map(g => g.total), s.mesa.grupos.map(g => g.total)) && igual(d.mano.map(x => x && x.id), s.mano.map(x => x && x.id)), 'el paraguas no paró a la Señorita mochi como debe');
-  } else if (reg) {
-    const enA = d.mesa.grupos[a.g].dados[a.k], enB = d.mesa.grupos[b.g].dados[b.k], prestados = d.mano.filter(x => x && x.prestado);
-    debe(enA.mio && enA.cara === mio.cara && enB.fuera, 'mi dado no ocupó el sitio del suyo (o el segundo no salió de su mesa)', enA, enB);
-    debe(prestados.length === s.mano.filter(x => x && x.prestado).length + 2 && igual(ordenadas(prestados.slice(-2).map(x => x.cara)), ordenadas([a.cara, b.cara])) && d.mano.filter(Boolean).length === mano.length + 1, 'sus dos dados no llegaron a mi mano con lo que mostraban', prestados.map(x => x.cara), [a.cara, b.cara]);
+// «conCuidado»: reparte sus dados entre las jugadas que le quedan (lo lanzado no vuelve hasta la otra ronda), salvo
+// para rematar; y entre dos jugadas parecidas, la que gasta menos dados.
+function mejorJugada(e, conCuidado) {
+  const libres = e.mano.map((t, i) => (t && !e.candados[i] ? i : -1)).filter(i => i >= 0);
+  const mios = e.saco.mano + e.saco.dentro, tope = conCuidado ? Math.max(1, Math.min(P.tiro, Math.ceil(mios / Math.max(1, e.st.jugadas)))) : P.tiro;
+  let m = null;
+  for (const s of subconjuntos(libres, P.tiro)) {
+    // con el Calculabot el primer dado vale el triple: va delante el que más vale
+    const orden = e.c.objetos.includes('calculabot') ? [...s].sort((a, b2) => (esCarta(e.caras[b2]) ? valeAparte(e.caras[b2]) : 0) - (esCarta(e.caras[a]) ? valeAparte(e.caras[a]) : 0)) : s;
+    const x = probar(e, orden);
+    if (conCuidado && s.length > tope && !x.g.vencida && m) continue;
+    const v = Math.min(x.g.dano, e.cuadro.vida) + x.g.oro * 0.5 - s.length * (conCuidado ? 5 : 0.001) - (conCuidado && s.length > tope && !x.g.vencida ? 1000 : 0);
+    if (!m || v > m.v) m = { ...x, v };
   }
-  revisarMesa(d, 'tras la Señorita mochi');
-  return d;
+  return m;
 }
-// --- girar o descartar unos dados ---
-async function cambiarDados(s, que, cuales = null) {
-  const mano = s.mano.map((d, i) => ({ ...d, i })).filter(d => d.id), flojos = mano.filter(d => floja(d.cara, s.corrida.objetos.includes('pan')));
-  const elegidos = cuales || (flojos.length && Math.random() < 0.8 ? flojos : mano.filter(() => Math.random() < 0.4)).slice(0, 1 + Math.floor(Math.random() * 5));
-  if (!elegidos.length) return s;
-  for (const d of elegidos) await tocar(d.i);
-  await page.click(que === 'girar' ? '#girar' : '#descartar');
-  await hasta(() => window.__juego.st.fase === 'elige', `a que termine de ${que}`);
-  await duerme(120);
-  const d = await est(), ids = elegidos.map(x => x.id);
-  if (que === 'girar') {
-    cuenta.giros++;
-    debe(d.giros === s.giros - 1, 'girar no gastó 1 giro', s.giros, d.giros);
-    debe(d.mano.every((x, i) => (x ? x.id : null) === (s.mano[i] ? s.mano[i].id : null)) && d.mano.every((x, i) => !x || ids.includes(x.id) || x.cara === s.mano[i].cara), 'al girar cambió un dado que no se eligió (o cambió la mano)', s.mano.map(x => x && x.cara), d.mano.map(x => x && x.cara));
-  } else {
-    cuenta.descartes++;
-    const llegan = Math.min(elegidos.length, s.saco.dentro);
-    debe(d.descartes === s.descartes - 1, 'descartar no gastó 1 descarte', s.descartes, d.descartes);
-    debe(!d.mano.some(x => x && ids.includes(x.id)) && d.mano.filter(Boolean).length === mano.length - elegidos.length + llegan, 'al descartar no salieron los dados elegidos (o no llegaron otros tantos)', mano.length, elegidos.length, llegan, d.mano.filter(Boolean).length);
-  }
-  revisarMesa(d, `tras ${que}`);
-  return d;
-}
-// La mejor jugada con esta mano, según el robot: qué dados (hasta 5, sin candado) y contra cuál combinación.
-function mejorJugada(s) {
-  const objetos = s.corrida.objetos, primera = s.hechas === 0, t0 = mesaDe(s.mesa), mano = s.mano.map((d, i) => ({ ...d, i })).filter(d => d.id && !d.candado), quedan = enPie(t0);
-  const valor = d => (esCarta(d.cara) ? valeAparte(d.cara) : -1);
-  let mejor = null;
-  for (let m = 1; m < (1 << mano.length); m++) {
-    const g = mano.filter((_, i) => m & (1 << i)).sort((a, b) => valor(b) - valor(a));
-    if (g.length > MAX_TIRO) continue;
-    for (const objetivo of quedan) {
-      const t = JSON.parse(JSON.stringify(t0)), c = jugadaAparte(g.map(d => ({ palo: paloDe(d.base), cara: d.cara, menos: d.menos })), { objetos, primera, copia: masAlto(t, objetivo), resta: s.fuerza.resta });
-      const r = asaltoAparte(t, objetivo, { total: c.total, calaveras: c.calaveras, poderes: poderesDe(g.map(d => d.base)), escudos: c.escudos }, []);
-      const nota = r.rotas.length * 1000 + r.rotas.reduce((x, i) => x + grupoAparte(t0.grupos[i], t0.pase).total, 0) - g.reduce((x, d) => x + Math.max(0, valor(d)), 0) * 0.4 + (r.rotas.length ? 0 : c.total * 0.01);
-      if (!mejor || nota > mejor.nota) mejor = { nota, dados: g, objetivo, rotas: r.rotas.length };
-    }
-  }
-  return mejor;
-}
-// --- una jugada: elegir, lanzar y revisar todo lo que pasó ---
-let negativosPendientes = [];
-async function jugada() {
-  let s = await est();
-  if (s.hechas === 0 && s.turno === 1) { revisarRonda(s); cuenta.rondas++; negativosPendientes = []; }
-  await revisarNegativos(s, negativosPendientes); negativosPendientes = [];
-  revisarMesa(s, 'al tocarme');
-  const tiene = o => s.corrida.objetos.includes(o);
-  if (tiene('mochi') && !s.usados.mochi && (CABEZA || Math.random() < 0.7)) s = await usarMochi(s);
-  // un dado con candado no se puede lanzar: el botón lo dice
-  const cerrado = s.mano.findIndex(d => d && d.candado);
-  if (cerrado >= 0 && Math.random() < 0.6) {
-    await tocar(cerrado); const quedan = enPie(mesaDe(s.mesa)); await page.evaluate(g => window.__juego.apuntar(g), quedan[0]);
-    const b = await est();
-    debe(!b.activo && b.boton.includes('candado'), 'se puede lanzar un dado con candado', b.boton);
-    await tocar(cerrado);
-  }
-  if (CABEZA ? s.corrida.dados.length > MANO : Math.random() < 0.55) s = await combinarDados(s);
-  if (CABEZA) {
-    // con cabeza: si su mejor jugada no rompe nada, gira (o descarta) los dados flojos que no entran en ella
-    for (let i = 0; i < 4; i++) {
-      const m = mejorJugada(s), fuera = s.mano.map((d, k) => ({ ...d, i: k })).filter(d => d.id && !m.dados.some(x => x.i === d.i) && esCarta(d.cara) && valeAparte(d.cara) <= (ladosDe(d.base) || 6) / 2);
-      if (m.rotas || !fuera.length) break;
-      if (s.giros > 0) s = await cambiarDados(s, 'girar', fuera);
-      else if (s.descartes > 0 && s.saco.dentro > 0) s = await cambiarDados(s, 'descartar', fuera);
-      else break;
-    }
-  } else for (let i = 0; i < 2; i++) {
-    if (s.giros > 0 && Math.random() < 0.3) s = await cambiarDados(s, 'girar');
-    if (s.descartes > 0 && s.saco.dentro > 0 && Math.random() < 0.25) s = await cambiarDados(s, 'descartar');
-  }
-  // qué dados lanzo, en qué orden y contra cuál: casi siempre mi mejor jugada; a veces, al azar
-  const objetos = s.corrida.objetos, primera = s.hechas === 0, mesa = mesaDe(s.mesa), libres = s.mano.map((d, i) => ({ ...d, i })).filter(d => d.id && !d.candado);
-  if (!libres.length) { mal('no tengo ningún dado que se pueda lanzar'); return false; }
-  let elegidos, objetivo;
-  if (Math.random() < +listo) { const m = mejorJugada(s); elegidos = m.dados; objetivo = m.objetivo; }
-  else { elegidos = [...libres].sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * Math.min(MAX_TIRO, libres.length))); objetivo = alAzar(enPie(mesa)); }
-  const paraContar = (g, caras) => g.map((d, i) => ({ palo: paloDe(d.base), cara: caras ? caras[i] : d.cara, menos: d.menos }));
-  for (const d of elegidos) await tocar(d.i);
-  const sinObjetivo = await est();
-  if (sinObjetivo.objetivo < 0) debe(!sinObjetivo.activo && sinObjetivo.boton.includes('¿A cuál atacas?'), 'sin elegir combinación el botón deja lanzar', sinObjetivo.boton);
-  await page.evaluate(g => window.__juego.apuntar(g), objetivo);
-  const antes = await est(), previsto = await page.evaluate(() => window.__juego.prever());
-  debe(antes.activo && antes.boton.startsWith(`Lanzar ${elegidos.length} dado`) && antes.objetivo === objetivo, 'con mis dados y mi combinación elegidos el botón no deja lanzar', antes.boton, antes.objetivo);
-  const copia = masAlto(mesa, objetivo), esperado = jugadaAparte(paraContar(elegidos), { objetos, primera, copia, resta: s.fuerza.resta }), relanza = elegidos.some(d => d.cara === 'trebol') ? elegidos.map((d, i) => (floja(d.cara, tiene('pan')) ? i : -1)).filter(i => i >= 0) : [];
-  {                                                                   // lo que el juego anuncia antes de lanzar: la fuerza y las combinaciones que caen seguro
-    const t = JSON.parse(JSON.stringify(mesa)), r = asaltoAparte(t, objetivo, { total: esperado.total, calaveras: esperado.calaveras, poderes: poderesDe(elegidos.map(d => d.base)), escudos: esperado.escudos }, []), ultimo = r.golpes[r.golpes.length - 1];
-    debe(previsto && previsto.total === esperado.total && igual(previsto.caen, r.rotas) && previsto.quiza === (r.rotas.length >= 2 && ultimo && !ultimo.rompe ? ultimo.grupo : -1) && previsto.duda === relanza.length > 0, 'lo que el juego prevé antes de lanzar no cuadra', previsto, esperado.total, r.rotas);
-    if (!relanza.length) debe(antes.boton.includes(`fuerza ${esperado.total}`), 'el botón no anuncia la fuerza de mis dados', antes.boton, esperado.total);
-  }
-  await page.click('#lanzar');
-  if (!await hasta(n => window.__juego.historia.filter(x => x.que === 'jugada').length > n || !document.getElementById('fin').hidden, 'a que se cuente mi jugada', await page.evaluate(() => window.__juego.historia.filter(x => x.que === 'jugada').length) - 0).then(async ok => ok && quieto())) return false;
-  await duerme(150);
-  const reg = await ultima('jugada'), d = await est();
-  cuenta.jugadas++;
-  if (!debe(reg && igual(reg.ids, elegidos.map(x => x.id)) && reg.objetivo === objetivo, 'no se lanzaron los dados que elegí, en el orden en que los elegí, contra la combinación que elegí', reg && reg.ids, elegidos.map(x => x.id), reg && reg.objetivo, objetivo)) return false;
-  // lo que cayó
-  debe(igual(reg.primeras, elegidos.map(x => x.cara)) && igual(reg.relanzados, relanza), 'los dados no salieron con lo que mostraban (o el trébol relanzó lo que no debía)', reg.primeras, reg.relanzados, relanza);
-  debe(reg.finales.every((c, i) => (relanza.includes(i) ? elegidos[i].caras.includes(c) : c === elegidos[i].cara)) && reg.igual && igual(reg.cayo, reg.finales), 'un dado no cayó en lo que estaba decidido', reg.finales, reg.cayo);
-  // la cuenta de mi jugada, con la calculadora aparte
-  const comparar = (c, r, que, datos) => {
-    const sale = { valores: r.valores, suma: r.suma, id: r.jugada ? r.jugada.id : null, bono: r.bono, veces: r.veces, galletas: r.galletas, resta: r.resta, total: r.total, triple: r.triple, monedas: r.monedas, calaveras: r.calaveras, escudos: r.escudos };
-    return debe(igual(c, sale), que, datos, objetos, 'debe', c, 'sale', sale);
-  };
-  const c = jugadaAparte(paraContar(elegidos, reg.finales), { objetos, primera, copia, resta: s.fuerza.resta });
-  comparar(c, reg.cuenta, 'la cuenta de mi jugada no cuadra', elegidos.map((x, i) => `${x.base}:${reg.finales[i]}${x.menos ? '−1' : ''}`));
-  // EL ASALTO: mis poderes, el golpe, la de al lado y los dados de regalo, paso a paso
-  // (de regalo pueden salir todos mis dados que no están ni en mi mano ni en su mesa: los del saco, los ya usados y, si hace falta, los de esta jugada)
-  const vistos = reg.golpes.filter(g => g.regalo).map(g => g.regalo), disponibles = antes.corrida.dados.length - antes.mesa.grupos.flatMap(g => g.dados).filter(x => x.mio).length - (antes.mano.filter(x => x && !x.prestado).length - elegidos.filter(x => !x.prestado).length);
-  let girosDeMas = poderesDe(elegidos.map(x => x.base)).includes('dulce') ? 1 : 0, monedasDeMas = c.monedas, frenaRegalo = false;
-  const esp = asaltoAparte(mesa, objetivo, { total: c.total, calaveras: c.calaveras, poderes: poderesDe(elegidos.map(x => x.base)), escudos: c.escudos }, (n, j, t) => {
-    const r = vistos[n];
-    if (!r) return null;
-    cuenta.regalos++;
-    const toca = regaloAparte(n + 2), bases = r.dados.map(x => x.base), cambia = r.primeras.includes('trebol') ? r.primeras.map((x, i) => (floja(x, tiene('pan')) ? i : -1)).filter(i => i >= 0) : [];
-    debe(r.dados.length === Math.min(toca, disponibles) && new Set(r.ids).size === r.ids.length, 'no salieron los dados de regalo que tocaban (o salió dos veces el mismo dado)', n, toca, disponibles, r.ids);
-    debe(r.primeras.every((x, i) => r.dados[i].caras.includes(x)) && igual(r.relanzados, cambia) && r.finales.every((x, i) => (cambia.includes(i) ? r.dados[i].caras.includes(x) : x === r.primeras[i])) && igual(r.cayo, r.finales), 'un dado de regalo no cayó en lo que estaba decidido', r.primeras, r.finales, r.cayo);
-    const cr = jugadaAparte(r.dados.map((x, i) => ({ palo: paloDe(x.base), cara: r.finales[i], menos: 0 })), { objetos, regalo: true, copia: masAlto(t, j) });
-    comparar(cr, r.cuenta, 'la cuenta de unos dados de regalo no cuadra', r.dados.map((x, i) => `${x.base}:${r.finales[i]}`));
-    if (bases.includes('dulce')) girosDeMas++;
-    monedasDeMas += cr.monedas; frenaRegalo = frenaRegalo || cr.escudos > 0;
-    return { total: cr.total, calaveras: cr.calaveras, poderes: poderesDe(bases), escudos: cr.escudos };
+
+// --- una jugada entera: quizá un cambio antes (descartar, combinar, una ficha, la Señorita mochi), elegir, lanzar y revisar ---
+async function jugada(conCuidado) {
+  let e = await estado();
+  const i = e.cuadro.ahora, enCasilla = i < P.casillas ? e.cuadro.casillas[i] : null;
+  // lo que se ve al empezar la jugada: la defensa de la casilla en su pastilla, sus dados en la línea de juego, las
+  // etiquetas de las casillas que quedan, la vida, y la música (tensa cuando a la rival le queda el 30 % o menos)
+  const esperada = enCasilla ? casillaAparte(enCasilla.dados.map(dadoAparte), e.cuadro.pase) : { defensa: 0, escudos: 0, oro: 0 };
+  mira(e.vistas.defensa === esperada.defensa, 'la pastilla de su defensa no dice lo que vale la casilla', { ve: e.vistas.defensa, es: esperada.defensa, casilla: i });
+  mira(e.vistas.vida === e.cuadro.vida && e.vistas.vidaReal === e.cuadro.vida, 'la vida que se ve no es la de las reglas', e.vistas, e.cuadro.vida);
+  mira(e.cuadro.malCaidos === 0, 'hay dados de la rival que no muestran arriba su cara', e.cuadro.malCaidos);
+  mira(e.saco.mano + e.saco.dentro + e.saco.usados === e.saco.todos, 'la cuenta de mis dados no cuadra (mano + saco + usados)', e.saco);
+  e.cuadro.casillas.forEach((c, j) => {
+    const a = casillaAparte(c.dados.map(dadoAparte), e.cuadro.pase), enPie = c.dados.filter(d => !d.fuera).length;
+    if (j >= i) mira(c.visto === String(j + 1) + (a.defensa ? a.defensa : '') + (a.escudos ? '½' : '') + (a.oro ? a.oro : '') && c.defensa === a.defensa, 'la etiqueta de una casilla no dice lo que vale', j + 1, c.visto, a);
+    mira(j < i ? c.dibujados === 0 : j === i ? e.cuadro.enLinea.length === enPie : c.dibujados === enPie, 'los dados dibujados de una casilla no son los que le quedan', j + 1, { dibujados: c.dibujados, enLinea: e.cuadro.enLinea.length, enPie, ahora: i });
   });
-  const salen = reg.golpes.map(g => ({ grupo: g.grupo, vale: g.vale, fuerza: g.fuerza, rompe: g.rompe, sobra: g.sobra, hechos: (g.poderes || []).map(x => ({ que: x.que, parado: !!x.parado })) }));
-  debe(igual(salen, esp.golpes) && igual(reg.rotas, esp.rotas) && vistos.length === esp.usados, 'mi asalto no cuadra (los poderes, el golpe, lo que sobra o la de al lado)', s.mesa.grupos.map((g, i) => `${i}:${g.rota ? 'rota' : g.total}`), objetivo, c.total, 'debe', esp.golpes, 'sale', salen);
-  debe(reg.combos === Math.max(0, esp.rotas.length - 1) && reg.giros === girosDeMas && reg.monedas === monedasDeMas && reg.frena === (esp.frena || frenaRegalo) && reg.limpia === esp.limpia, 'los combos, los giros, las monedas o el freno de mi jugada no cuadran', reg.combos, reg.giros, girosDeMas, reg.monedas, monedasDeMas, reg.frena);
-  cuenta.rotas += esp.rotas.length; cuenta.combos += Math.max(0, esp.rotas.length - 1); if (!esp.rotas.length) cuenta.fallidas++;
-  for (const g of esp.golpes) { cuenta.poderes += g.hechos.length; cuenta.parados += g.hechos.filter(x => x.parado).length; }
-  // su segunda oportunidad: le rompí la última y pone otra
-  let gano = esp.limpia && !esp.segunda;
-  if (esp.segunda) {
-    cuenta.segundas++;
-    if (debe(reg.segunda && reg.segunda.grupo === mesa.grupos.length && reg.segunda.dados.length >= 3, 'con su segunda oportunidad no puso otra combinación', reg.segunda)) mesa.grupos.push({ rota: false, quemado: false, dados: reg.segunda.dados.map(dadoDeMesa) });
-  } else debe(!reg.segunda, 'puso la combinación de su segunda oportunidad sin que le tocara', reg.segunda);
-  debe(reg.gano === gano, 'la ronda no se ganó (o se ganó) cuando debía', esp.rotas, reg.gano);
-  // lo que juega la rival después de mi jugada
-  const quedan = s.jugadas - 1, plan = s.mesa.plan, n = s.mesa.objetos.includes('control') ? 2 : 1, suya = reg.suya;
-  if (!gano && quedan > 0) {
-    if (esp.frena || frenaRegalo) { cuenta.frenadas++; debe(suya && suya.que === 'frenada', 'mi escudo no frenó a la rival', suya); }
-    else if (plan.que === 'refuerzo' && mesa.grupos[plan.grupo].rota) { cuenta.tardes++; debe(suya && suya.que === 'tarde', 'reforzó (o jugó otra cosa) después de que le rompí la combinación marcada', suya); }
-    else if (tiene('extintor') && !s.usados.extintor) { cuenta.frenadas++; debe(suya && suya.que === 'apagado' && d.usados.extintor, 'mi extintor no apagó su primera jugada', suya); }
-    else if (plan.que === 'refuerzo') {
-      cuenta.refuerzos++;
-      if (debe(suya && suya.que === 'refuerzo' && suya.grupo === plan.grupo && suya.dados.length === n && suya.dados.every(x => typeof x.vale === 'number' && x.vale > 0), `la rival no reforzó la combinación marcada con ${n} dado(s)`, suya)) {
-        const antesVale = grupoAparte(mesa.grupos[plan.grupo], mesa.pase).total;
-        for (const x of suya.dados) mesa.grupos[plan.grupo].dados.push(dadoDeMesa(x));
-        debe(suya.antes === antesVale && suya.despues === grupoAparte(mesa.grupos[plan.grupo], mesa.pase).total, 'el refuerzo no le sumó a su combinación lo que debía', suya, antesVale);
+  const tensa = e.cuadro.vida > 0 && e.cuadro.vida <= e.cuadro.vidaMax * 0.3 ? 1 : 0;
+  mira(e.tension === tensa, 'la música no está como toca (tensa solo con la rival casi vencida)', { tension: e.tension, vida: e.cuadro.vida, de: e.cuadro.vidaMax });
+  if (tensa) cuenta.tensas++;
+  if (!e.mano.some(Boolean)) {                         // sin dados: solo queda la ficha verde
+    const f = e.c.fichas.indexOf('verde');
+    if (!mira(f >= 0, 'me dejó elegir sin dados y sin ficha verde', e.saco)) throw new Error('parado');
+    await J(k => window.__juego.usarFicha(k), f); cuenta.fichas.verde = (cuenta.fichas.verde || 0) + 1;
+    await p.waitForTimeout(200); await hasta(['elige']);
+    e = await estado();
+    mira(e.mano.some(Boolean), 'la ficha verde no trajo dados a mi mano', e.saco);
+  }
+  // 1. a veces, un cambio antes de lanzar
+  for (let vuelta = 0; vuelta < 3; vuelta++) {
+    const libres = e.mano.map((t, k) => (t ? k : -1)).filter(k => k >= 0), mios = e.saco.mano + e.saco.dentro;
+    // una ficha
+    if (e.c.fichas.length && suerte(0.45)) {
+      const f = azar(e.c.fichas.length), cual = e.c.fichas[f];
+      if (cual === 'rosa') { for (const k of libres.slice(0, 1 + azar(3))) await tocar(k); }
+      const antes = e, pudo = await J(k => window.__juego.usarFicha(k), f);
+      if (pudo) {
+        await p.waitForTimeout(250); await hasta(['elige']);
+        e = await estado(); cuenta.fichas[cual] = (cuenta.fichas[cual] || 0) + 1;
+        mira(e.c.fichas.length === antes.c.fichas.length - 1, 'la ficha no se gastó', cual);
+        if (cual === 'azul') mira(e.saco.descartes === antes.saco.descartes + 1, 'la ficha azul no dio un descarte', antes.saco, e.saco);
+        if (cual === 'dorada') mira(e.st.jugadas === antes.st.jugadas + 1 && e.st.tope === antes.st.tope + 1, 'la ficha dorada no dio una jugada', antes.st, e.st);
+        if (cual === 'roja') mira(e.st.roja === true, 'la ficha roja no quedó puesta para esta jugada');
+        if (cual === 'verde') mira(e.saco.usados === 0 && e.saco.todos === antes.saco.todos && e.saco.mano + e.saco.dentro === e.saco.todos, 'la ficha verde no devolvió los dados usados al saco', antes.saco, e.saco);
+        if (cual === 'negra') {
+          const qa = cuadroAparte(antes.cuadro), dados = qa.casillas[i] ? qa.casillas[i].dados : [], ns = dados.filter(x => !x.fuera && x.clase === 'normal'), roto = ns.length ? ns.reduce((m, y) => (y.vale > m.vale ? y : m)) : dados.find(x => !x.fuera && x.clase === 'escudo');
+          if (roto) roto.fuera = true;
+          const queda = casillaAparte(dados, antes.cuadro.pase), ahora = e.cuadro.casillas[i] ? casillaAparte(e.cuadro.casillas[i].dados.map(dadoAparte), e.cuadro.pase) : queda;
+          mira(ahora.defensa === queda.defensa && ahora.escudos === queda.escudos && e.vistas.defensa === queda.defensa, 'la ficha negra no rompió su dado más alto (o su escudo)', { queda, ahora, ve: e.vistas.defensa });
+        }
+        if (cual === 'rosa') mira(igual(e.mano, antes.mano) && e.saco.dentro === antes.saco.dentro, 'la ficha rosa cambió algo más que las caras', antes.mano, e.mano);
+        if (cual !== 'azul') mira(e.saco.descartes === antes.saco.descartes, 'una ficha cambió mis descartes sin deber', cual);
+        if (cual !== 'dorada') mira(e.st.jugadas === antes.st.jugadas, 'una ficha cambió mis jugadas sin deber', cual);
+      } else {
+        // no se pudo: tiene que ser por lo que dicen las reglas de cada ficha
+        const debia = cual === 'roja' ? !e.st.roja : cual === 'verde' ? e.saco.usados > 0 : cual === 'negra' ? (enCasilla ? enCasilla.dados : []).some(d => !d.fuera && (d.clase === 'normal' || d.clase === 'escudo')) : true;
+        mira(!debia, 'no dejó usar una ficha que sí se podía usar', cual, e.saco, e.st);
+        await soltarTodo();
       }
-    } else {
-      if (debe(suya && suya.que === 'negativo' && suya.caras.length === n && suya.caras.every(x => s.mesa.negativo.includes(x)), `la rival no lanzó ${n} dado(s) negativo(s) de los suyos`, suya, s.mesa.negativo)) negativosPendientes = suya.caras;
-    }
-  } else debe(!suya, 'la rival jugó cuando la ronda ya había terminado', suya);
-  // cómo quedó su mesa
-  debe(igual(d.mesa.grupos.map(g => [g.rota, g.quemado, g.dados.map(x => x.fuera)]), mesa.grupos.map(g => [!!g.rota, !!g.quemado, g.dados.map(x => !!x.fuera)])) && d.mesa.paraguas === !!mesa.paraguas && d.mesa.segunda === !!mesa.segunda, 'su mesa no quedó como debía después de mi jugada', d.mesa.grupos.map(g => [g.rota, g.dados.map(x => x.fuera)]), mesa.grupos.map(g => [!!g.rota, g.dados.map(x => !!x.fuera)]));
-  debe(d.mesa.grupos.every((g, i) => g.total === grupoAparte(mesa.grupos[i], mesa.pase).total), 'lo que valen sus combinaciones después de mi jugada no cuadra', d.mesa.grupos.map(g => g.total), mesa.grupos.map(g => grupoAparte(g, mesa.pase).total));
-  // cómo quedó lo mío
-  const cobra = gano && s.corrida.ronda < RONDAS ? 4 + quedan + (tiene('jarra') ? 2 : 0) : 0;
-  debe(d.corrida.monedas === s.corrida.monedas + monedasDeMas + cobra, 'mis monedas no son las que tocan después de la jugada', s.corrida.monedas, monedasDeMas, cobra, d.corrida.monedas);
-  if (gano) {
-    cuenta.ganadas++;
-    if (s.corrida.ronda < RONDAS) debe(d.enTienda && d.corrida.ronda === s.corrida.ronda + 1, 'gané la ronda y no se abrió la tienda de la ronda siguiente', d.enTienda, d.corrida.ronda);
-    else debe(d.fin && d.finTitulo === '¡Ganaste!', 'gané la última ronda y no salió «¡Ganaste!»', d.finTitulo);
-  } else if (quedan === 0) debe(d.fin && d.finTitulo === 'Perdiste' && d.finTexto.includes(`Ronda ${s.corrida.ronda} de ${RONDAS}`), 'me quedé sin jugadas y no salió «Perdiste»', d.finTitulo, d.finTexto);
-  else {
-    debe(d.fase === 'elige' && d.jugadas === quedan && d.giros === s.giros + girosDeMas && d.combinadas === 0 && d.quedanCombinar === 1, 'después de mi jugada no me toca otra vez con una jugada menos (y con mi combinación de vuelta)', d.fase, d.jugadas, quedan, d.giros, d.combinadas);
-    // mi mano se volvió a llenar (menos lo que se llevaron los dados negativos: un escudo gastado o un dado que sacó la equis)
-    // (los sitios son 8, o más si me quedé con más dados; llegan los que quepan de los míos que no están ni en mi mano ni en su mesa)
-    const seFueron = (await negativosDe(d.turno)).filter(r => r.res.escudo !== undefined || r.res.que === 'fuera').length;
-    const quedaron = antes.mano.filter(Boolean).length - elegidos.length, mios = antes.mano.filter(x => x && !x.prestado).length - elegidos.filter(x => !x.prestado).length;
-    const enSuMesa = d.mesa.grupos.flatMap(g => g.dados).filter(x => x.mio).length, llegan = Math.min(Math.max(MANO, quedaron) - quedaron, d.corrida.dados.length - enSuMesa - mios), tengo = d.mano.filter(Boolean).length;
-    debe(tengo === quedaron + llegan - seFueron, 'mi mano no se volvió a llenar como debía', tengo, quedaron, llegan, seFueron);
-    debe(!d.mano.some(x => x && x.candado) || negativosPendientes.includes('candado'), 'quedó un candado puesto de la jugada anterior');
-  }
-  return true;
-}
-// --- la tienda ---
-async function tienda() {
-  let s = await est();
-  cuenta.tiendas++;
-  const precio = (c, id) => Math.max(1, PRECIOS[id] - (c.objetos.includes('membresia') && id !== 'objeto-membresia' ? 1 : 0));
-  const sirve = (c, id) => (id.startsWith('cara-') ? c.dados.some(x => libresDe(x) > 0) : id === 'tijera' ? c.dados.length > MIN_SACO : id === 'giro' ? c.giros < 4 : id === 'descarte' ? c.descartes < 4
-    : id.startsWith('objeto-') ? !c.objetos.includes(id.slice(7)) && c.objetos.length < MAX_OBJETOS && (id !== 'objeto-rey' || c.dados.some(x => ladosDe(x.base) === 20)) : true);
-  const revisarOfertas = (t, c, cuando) => {
-    const o = t.ofertas.filter(Boolean), cabeObjeto = Object.keys(MIS_OBJETOS).some(x => sirve(c, 'objeto-' + x)), cabeCara = c.dados.some(x => libresDe(x) > 0);
-    debe(t.ofertas.length === EN_TIENDA && new Set(o).size === o.length && o.every(id => PRECIOS[id] !== undefined && sirve(c, id)), `${cuando}: las ofertas no son 4 artículos distintos de la tienda que sirvan`, t.ofertas);
-    if (o.length === EN_TIENDA && !(consulta.has('oferta') && cuenta.tiendas === 1 && cuando === 'al abrir')) debe(o[0].startsWith('normal-') && (!cabeObjeto || o[1].startsWith('objeto-')) && (!cabeCara || o[cabeObjeto ? 2 : 1].startsWith('cara-')), `${cuando}: las primeras ofertas no son un dado, un objeto y una cara`, o);
-  };
-  revisarOfertas(s.tienda, s.corrida, 'al abrir');
-  // con cabeza compra con sentido: primero los objetos y las estrellas; después dados, si le quedan pocos
-  const aprecio = (c, id) => (id.startsWith('objeto-') ? 60 : id === 'cara-estrella' ? 40 : id === 'cara-comodin' ? 25 : id.startsWith('normal-') ? (c.dados.length < 11 ? 35 : 5) : id === 'giro' || id === 'descarte' ? 20 : id.startsWith('cara-') ? 12 : id === 'tijera' ? 0 : 10);
-  for (let paso = 0; paso < 8; paso++) {
-    const c = s.corrida, ofertas = s.tienda.ofertas.map((id, i) => ({ id, i })).filter(x => x.id);
-    for (const x of ofertas) debe(s.cartas[x.i].apagada === !(sirve(c, x.id) && c.monedas >= precio(c, x.id)), 'una oferta está apagada (o encendida) cuando no debe', x.id, c.monedas, precio(c, x.id));
-    const puedo = ofertas.filter(x => sirve(c, x.id) && c.monedas >= precio(c, x.id)), azar = Math.random();
-    if (!CABEZA && azar < 0.12 && c.objetos.length) {                  // vender un objeto: devuelve la mitad
-      const o = alAzar(c.objetos);
-      await page.click(`#tiendaObjetos [data-id="${o}"]`); await page.click('#vender'); await duerme(80);
-      const d = await est(); cuenta.ventas++;
-      debe(d.corrida.monedas === c.monedas + Math.floor(MIS_OBJETOS[o] / 2) && !d.corrida.objetos.includes(o) && d.corrida.objetos.length === c.objetos.length - 1, 'vender un objeto no devolvió la mitad (o no lo quitó)', o, c.monedas, d.corrida.monedas);
-      s = d; continue;
-    }
-    if (!CABEZA && azar < 0.3 && c.monedas >= 1) {                     // cambiar las ofertas: cuesta 1
-      await page.click('#otrasOfertas'); await duerme(80);
-      const d = await est();
-      debe(d.corrida.monedas === c.monedas - 1, 'cambiar las ofertas no costó 1 moneda', c.monedas, d.corrida.monedas);
-      revisarOfertas(d.tienda, d.corrida, 'al cambiar las ofertas');
-      s = d; continue;
-    }
-    const buenas = CABEZA ? puedo.filter(x => aprecio(c, x.id) > 0).sort((a, b) => aprecio(c, b.id) / precio(c, b.id) - aprecio(c, a.id) / precio(c, a.id)) : puedo;
-    if (!buenas.length || (!CABEZA && azar > 0.9)) break;
-    const x = CABEZA ? buenas[0] : alAzar(buenas), id = x.id, m = JSON.parse(JSON.stringify(c)), cuesta = precio(c, id);
-    const pide = id.startsWith('cara-') ? m.dados.filter(y => libresDe(y) > 0) : id === 'tijera' ? m.dados : null;
-    const k = pide ? (CABEZA && id.startsWith('cara-') ? [...pide].sort((a, b) => ladosDe(a.base) - ladosDe(b.base))[0] : CABEZA ? [...pide].sort((a, b) => ladosDe(a.base) - ladosDe(b.base))[0] : alAzar(pide)).k : null, dado = m.dados.find(y => y.k === k);
-    // lo que debe hacer la compra, según el robot
-    if (id.startsWith('cara-')) dado.caras = ponerAparte(dado.caras, id.slice(5));
-    else if (id.startsWith('normal-')) m.dados.push({ k: m.n++, base: id.slice(7), caras: 'normal' });
-    else if (id.startsWith('dado-')) m.dados.push({ k: m.n++, base: id.slice(5), caras: null });
-    else if (id === 'tijera') m.dados.splice(m.dados.indexOf(dado), 1);
-    else if (id.startsWith('objeto-')) m.objetos.push(id.slice(7));
-    else m[{ giro: 'giros', descarte: 'descartes' }[id]]++;
-    m.monedas -= cuesta;
-    await page.click(`#ofertas .carta[data-i="${x.i}"]`);
-    if (pide) await page.click(`#misDados .dadito[data-k="${k}"]`);
-    await duerme(80);
-    const d = await est(); cuenta.compras++;
-    for (const y of d.corrida.dados) {
-      const z = m.dados.find(w => w.k === y.k);
-      if (z && z.caras === null) { debe(igual(ordenadas(new Set(y.caras)), ordenadas(ESPECIALES[y.base])), 'un dado especial comprado no trae sus caras', y); z.caras = y.caras; }
-      if (z && z.caras === 'normal') { debe(igual(ordenadas(y.caras), ordenadas(CARAS_DE[ladosDe(y.base)])), 'un dado normal comprado no trae sus caras', y); z.caras = y.caras; }
-    }
-    debe(igual(sinReloj(d.corrida), sinReloj(m)), 'una compra no hizo lo suyo (o no cobró su precio)', id, k, 'debe', m, 'sale', d.corrida);
-    debe(d.tienda.ofertas[x.i] === null, 'lo comprado sigue en oferta', id);
-    s = d;
-  }
-  const antes = s.corrida;
-  await page.click('#sigRonda');
-  await quieto(); await duerme(150);
-  const d = await est();
-  debe(igual({ ...sinReloj(d.corrida), monedas: 0 }, { ...sinReloj(antes), monedas: 0 }) && d.corrida.monedas >= antes.monedas, 'al salir de la tienda cambió lo que llevo', antes, d.corrida);
-}
-
-// --- las partidas ---
-await page.goto(url);
-await page.waitForFunction(() => window.__juego && window.__listo, null, { timeout: 60000 });
-let probadoElMenu = DIRECTO;
-for (let p = 1; p <= +nPartidas; p++) {
-  donde = `partida ${p}`;
-  if (p === 1 && !DIRECTO) {
-    const s = await est();
-    debe(s.enPortada, 'el juego no abrió en la portada');
-    await page.click('#jugar');
-    debe(await page.evaluate(() => { const e = window.__juego.sonido.estado(); return !!e; }), 'el sonido no responde');
-  }
-  await quieto();
-  cuenta.partidas++;
-  for (let seguro = 0; seguro < 400; seguro++) {
-    const s = await est();
-    donde = `partida ${p}, ronda ${s.corrida.ronda}, jugada ${s.hechas + 1}`;
-    if (s.fin) { llegadas.push(`${s.finTitulo} (${s.finTexto})`); debe(s.finTitulo === '¡Ganaste!' ? s.corrida.ronda === RONDAS : s.finTitulo === 'Perdiste', 'la pantalla del final no dice lo que pasó', s.finTitulo); break; }
-    if (s.enTienda) { donde = `partida ${p}, tienda antes de la ronda ${s.corrida.ronda}`; await tienda(); continue; }
-    // una vez, al empezar una ronda: salir al menú desde la pausa y continuar la partida
-    if (!probadoElMenu && s.corrida.ronda >= 2 && s.hechas === 0) {
-      probadoElMenu = true;
-      await page.click('#pausa'); await page.click('#salir'); await duerme(300);
-      const m = await page.evaluate(() => ({ portada: window.__juego.enPortada(), continuar: !document.getElementById('continuar').hidden, texto: document.getElementById('continuar').textContent, guardada: window.__juego.guardado() }));
-      debe(m.portada && m.continuar && m.texto.includes(`Ronda ${s.corrida.ronda}`) && m.guardada && igual(sinReloj(m.guardada.corrida), sinReloj(s.corrida)), 'al salir al menú no quedó la partida para continuar', m.texto, m.guardada && m.guardada.corrida, s.corrida);
-      await page.click('#continuar'); await quieto(); await duerme(200);
-      const d = await est();
-      debe(igual(sinReloj(d.corrida), sinReloj(s.corrida)) && d.hechas === 0 && d.fase === 'elige', 'al continuar no se volvió al principio de la misma ronda con lo mismo', d.corrida, s.corrida);
       continue;
     }
-    if (!await jugada()) break;
+    // la Señorita mochi (una vez por ronda): lanza otra vez los dados elegidos
+    if (e.c.objetos.includes('mochi') && !e.st.usados.mochi && suerte(0.4)) {
+      const antes = e;
+      for (const k of libres.slice(0, 1 + azar(3))) await tocar(k);
+      mira(await J(() => window.__juego.usarMochi()), 'no dejó usar la Señorita mochi con dados elegidos');
+      await p.waitForTimeout(250); await hasta(['elige']);
+      e = await estado(); cuenta.mochis++;
+      mira(e.st.usados.mochi === true && igual(e.mano, antes.mano) && e.saco.dentro === antes.saco.dentro, 'la Señorita mochi cambió algo más que las caras', antes.mano, e.mano);
+      for (const k of libres.slice(0, 1)) await tocar(k);
+      mira(!(await J(() => window.__juego.usarMochi())), 'dejó usar la Señorita mochi dos veces en la misma ronda');
+      await soltarTodo();
+      continue;
+    }
+    // combinar dos dados normales del mismo tamaño (con cuidado: solo si me sobran dados)
+    if (suerte(0.35) && e.st.combinadas === 0 && e.c.dados.length > (conCuidado ? 17 : P.minSaco)) {
+      const pares = [];
+      for (const a of libres) for (const c of libres) if (a < c) { const da = e.tipos[e.mano[a]], dc = e.tipos[e.mano[c]]; if (esNormal(da.base) && esNormal(dc.base) && ladosDe(da.base) === ladosDe(dc.base) && ladosDe(da.base) < 20) pares.push([a, c]); }
+      if (pares.length) {
+        const [a, c] = uno(pares), antes = e, da = e.tipos[e.mano[a]], dc = e.tipos[e.mano[c]];
+        await tocar(a); await tocar(c);
+        mira(await J(() => window.__juego.sePuedenFundir()), 'no dejó combinar dos dados del mismo tamaño', da.base, dc.base);
+        await p.click('#combinar');
+        await p.waitForTimeout(250); await hasta(['elige']);
+        e = await estado(); cuenta.combinados++;
+        const esperado = fusionAparte({ lados: ladosDe(da.base), palo: paloDeBase(da.base), caras: da.caras }, { lados: ladosDe(dc.base), palo: paloDeBase(dc.base), caras: dc.caras }), nuevo = e.mano[a] ? e.tipos[e.mano[a]] : null;
+        mira(!!nuevo && nuevo.base === esperado.palo + esperado.lados && igual(nuevo.caras.map(String).sort(), esperado.caras.map(String).sort()), 'combinar no dio el dado acordado', nuevo, esperado);
+        mira(e.caras[a] === altaAparte(esperado.caras) && e.mano[c] === null, 'el dado combinado no llegó mostrando su cara más alta (o no dejó libre el otro sitio)', e.caras[a], altaAparte(esperado.caras));
+        mira(e.c.dados.length === antes.c.dados.length - 1 && e.saco.todos === antes.saco.todos - 1 && e.st.combinadas === 1, 'combinar no dejó un dado menos en la partida', antes.c.dados.length, e.c.dados.length);
+        // una sola combinación por jugada
+        const otros = e.mano.map((t, k) => (t ? k : -1)).filter(k => k >= 0), otra = otros.flatMap(x => otros.filter(y => y > x && esNormal(e.tipos[e.mano[x]].base) && e.tipos[e.mano[x]].base.replace(/\D/g, '') === e.tipos[e.mano[y]].base.replace(/\D/g, '') && esNormal(e.tipos[e.mano[y]].base) && ladosDe(e.tipos[e.mano[x]].base) < 20).map(y => [x, y]))[0];
+        if (otra) { await tocar(otra[0]); await tocar(otra[1]); mira(!(await J(() => window.__juego.sePuedenFundir())), 'dejó combinar dos veces en la misma jugada'); await soltarTodo(); }
+        continue;
+      }
+    }
+    // descartar los dados más flojos (con cuidado: solo si después me quedan dados para todas mis jugadas)
+    if (e.saco.descartes > 0 && e.saco.dentro > 0 && suerte(0.4)) {
+      const flojos = libres.filter(k => esCarta(e.caras[k]) && valeAparte(e.caras[k]) <= 3).slice(0, 1 + azar(3));
+      if (flojos.length && (!conCuidado || mios - flojos.length >= e.st.jugadas * 3)) {
+        const antes = e;
+        for (const k of flojos) await tocar(k);
+        await p.click('#descartar');
+        await p.waitForTimeout(250); await hasta(['elige']);
+        e = await estado(); cuenta.descartes++;
+        const llegan = Math.min(flojos.length, antes.saco.dentro);
+        mira(e.saco.descartes === antes.saco.descartes - 1 && e.saco.dentro === antes.saco.dentro - llegan && e.saco.usados === antes.saco.usados + flojos.length && e.saco.mano === antes.saco.mano - flojos.length + llegan,
+          'descartar no hizo lo acordado (lo descartado no vuelve; llegan otros tantos del saco)', antes.saco, e.saco, flojos.length);
+        mira(antes.mano.every((t, k) => flojos.includes(k) || t === null || e.mano[k] === t), 'descartar movió dados que no eran', antes.mano, e.mano);
+        continue;
+      }
+    }
+    break;
   }
-  if (p < +nPartidas) { const s = await est(); if (s.fin) { await page.click('#otraVez'); await quieto(); } else break; }
+  // sin descartes, el botón de descartar no hace nada
+  if (e.saco.descartes === 0 && e.saco.dentro > 0 && suerte(0.3)) {
+    const k = e.mano.findIndex(Boolean);
+    await tocar(k);
+    mira(await J(() => document.getElementById('descartar').disabled), 'dejó descartar sin descartes');
+    await soltarTodo();
+  }
+  // 2. elijo: mi mejor jugada (o una cualquiera, para probar de todo)
+  const libres = e.mano.map((t, k) => (t && !e.candados[k] ? k : -1)).filter(k => k >= 0);
+  if (!mira(libres.length > 0, 'no me queda ningún dado que pueda lanzar', e.mano, e.candados)) throw new Error('parado');
+  await soltarTodo();
+  let m = suerte(LISTO) ? mejorJugada(e, conCuidado) : probar(e, [...libres].sort(() => Math.random() - 0.5).slice(0, 1 + azar(Math.min(conCuidado ? 3 : P.tiro, libres.length))));
+  // por curiosidad: si tengo un trébol en la mano y cabe, lo lanzo también (lo que relanza no se puede saber antes)
+  const trebol = libres.find(k => e.caras[k] === 'trebol' && !m.sitios.includes(k));
+  if (trebol !== undefined && m.sitios.length < P.tiro && suerte(CURIOSO)) m = probar(e, [...m.sitios, trebol]);
+  // un dado con candado no se puede lanzar; y más de 5 dados, tampoco
+  const cerrado = e.candados.findIndex(Boolean);
+  if (cerrado >= 0 && suerte(0.5)) { await tocar(cerrado); mira(await J(() => document.getElementById('lanzar').disabled), 'dejó lanzar un dado con candado'); await tocar(cerrado); }
+  if (libres.length > P.tiro && suerte(0.15)) { for (const k of libres.slice(0, P.tiro + 1)) await tocar(k); mira(await J(() => document.getElementById('lanzar').disabled), 'dejó lanzar más de 5 dados'); await soltarTodo(); }
+  for (const k of m.sitios) await tocar(k);
+  // lo que anuncia el juego antes de lanzar: la fuerza y el daño (si un trébol va a relanzar, todavía no se sabe)
+  const visto = await J(() => ({ prever: window.__juego.prever(), vida: document.getElementById('vidaNumero').textContent, boton: document.getElementById('lanzar').textContent }));
+  if (mira(!!visto.prever, 'el juego no anuncia la jugada elegida', m.sitios) && !visto.prever.duda) {
+    cuenta.previstas++;
+    mira(visto.prever.total === m.k.total && visto.prever.jugada === m.k.id && visto.prever.dano === m.g.dano && visto.prever.vencida === m.g.vencida, 'lo que anuncia el juego antes de lanzar no es lo que cuenta la calculadora', visto.prever, { total: m.k.total, jugada: m.k.id, dano: m.g.dano });
+    mira(visto.boton.includes('fuerza ' + m.k.total), 'el botón no dice la fuerza de la jugada', visto.boton, m.k.total);
+    const quita = Math.min(e.cuadro.vida, m.g.dano);
+    mira(quita ? visto.vida.replace(/\s/g, '') === `${e.cuadro.vida}−${quita}` : visto.vida.trim() === String(e.cuadro.vida), 'la barra de vida no anuncia el daño de la jugada', visto.vida, quita);
+  }
+  const antes = await estado();
+  await p.click('#lanzar');
+  await p.waitForTimeout(300);
+  if (suerte(0.3)) await p.mouse.click(420, 60);       // a veces toca la mesa para apurar la animación
+  const sigue = await hasta(['elige', 'resumen', 'fin']);
+  // 3. reviso lo que pasó
+  const h = await J(n => window.__juego.historia.slice(n), antes.historia), jug = h.find(x => x.que === 'jugada');
+  if (!mira(!!jug, 'la jugada no quedó apuntada', h.map(x => x.que))) return sigue;
+  cuenta.jugadas++;
+  const dados = m.sitios.map(k => deMano(antes, k));
+  mira(jug.casilla === i, 'la jugada no fue contra la casilla que tocaba', jug.casilla, i);
+  mira(igual(jug.primeras, dados.map(d => d.cara)) && jug.igual === true, 'los dados no se lanzaron con lo que mostraban (o no cayeron en eso)', jug.primeras, dados.map(d => d.cara), jug.cayo);
+  // el trébol solo relanza los flojos (1 y 2; con el Dado de pan, el 1 ya no es flojo)
+  const hayTrebol = jug.primeras.includes('trebol'), pan = antes.c.objetos.includes('pan');
+  const flojos = hayTrebol ? jug.primeras.map((c, k) => (esCarta(c) && valeAparte(c) <= 2 && !(pan && c === 1) ? k : -1)).filter(k => k >= 0) : [];
+  mira(igual(jug.relanzados, flojos) && jug.finales.every((c, k) => (flojos.includes(k) ? dados[k].caras.includes(c) : c === jug.primeras[k])), 'el trébol no relanzó justo los dados flojos', jug.primeras, jug.relanzados, jug.finales);
+  // la cuenta, con las caras finales
+  const k = jugadaAparte(dados.map((d, n) => ({ ...d, cara: jug.finales[n] })), contexto(antes)), c = jug.cuenta;
+  mira(c.total === k.total && c.suma === k.suma && c.bono === k.bono && (c.jugada ? c.jugada.id : null) === k.id && c.veces === k.veces && c.galletas === k.galletas && c.monedas === k.monedas && igual(c.valores, k.valores),
+    'la jugada no cuenta lo que dice la calculadora', dados.map((d, n) => d.base + ':' + jug.finales[n]), antes.c.objetos, { juego: [c.total, c.suma, c.bono, c.jugada && c.jugada.id, c.veces], aparte: [k.total, k.suma, k.bono, k.id, k.veces] });
+  // el golpe: mis poderes, el choque y el daño
+  const qa = cuadroAparte(antes.cuadro), g = golpeAparte(qa, i, k, antes.c.objetos), r = jug.res;
+  mira(r.fuerza === g.fuerza && r.defensa === g.defensa && r.pasa === g.pasa && r.escudo === g.escudo && r.dano === g.dano && r.oro === g.oro && r.vida === g.vida && r.vencida === g.vencida && r.revive === g.revive && igual(r.poderes.map(x => [x.que, x.clase]), g.hechos.map(x => [x.que, x.clase])),
+    'el golpe no da lo que dice la calculadora', { juego: [r.fuerza, r.defensa, r.pasa, r.escudo, r.dano, r.oro, r.vida, r.revive], aparte: [g.fuerza, g.defensa, g.pasa, g.escudo, g.dano, g.oro, g.vida, g.revive] });
+  mira(jug.vistas.vida === r.vida, 'la vida que quedó a la vista no es la que queda', jug.vistas, r.vida);
+  mira(jug.vistas.fuerza === r.dano, 'el número del choque no terminó en el daño', jug.vistas, r.dano);
+  mira(r.monedas === k.monedas + g.oro && jug.monedas === antes.c.monedas + r.monedas, 'el oro de la jugada no cuadra', { antes: antes.c.monedas, despues: jug.monedas, deMisDados: k.monedas, deSuDorado: g.oro });
+  mira(r.brutal === (g.dano > 0 && g.dano >= antes.cuadro.vidaMax * 0.5), 'el golpe brutal no es cuando quita media vida de una vez', r.dano, antes.cuadro.vidaMax, r.brutal);
+  if (r.poderes.length) cuenta.poderes++;
+  if (r.brutal) cuenta.brutales++;
+  if (r.revive) cuenta.revividas++;
+  if (!r.dano) cuenta.sinDano++;
+  // los logros de la jugada
+  const tengo = await logros();
+  if (k.total >= 100) mira(tengo.includes('cien'), 'no dio el logro de la jugada de 100');
+  if (r.brutal) mira(tengo.includes('brutal'), 'no dio el logro del golpe brutal');
+  if (k.id === 'escaleraColor') mira(tengo.includes('color'), 'no dio el logro de la escalera de color');
+  if (k.id === 'poker') mira(tengo.includes('poker'), 'no dio el logro del póker');
+  // lo que pasó después: llegan dados a mi mano, baja la casilla siguiente y saltan sus dados negativos
+  if (sigue === 'elige') {
+    const e2 = await estado(), h2 = await J(n => window.__juego.historia.slice(n), antes.historia);
+    for (const x of h2.filter(y => y.que === 'negativo')) {
+      cuenta.negativos++; if (x.res.escudo !== undefined) cuenta.escudosMios++;
+      const mano = x.mano.map((cara, n) => (cara === null ? null : { cara, candado: x.candados[n], caras: (antes.tipos[x.tipos[n]] || e2.tipos[x.tipos[n]] || {}).caras || [] }));
+      if (mano.every(d => !d || d.caras.length)) { const queja = negativoMal(mano, x.cara, x.res); mira(!queja, 'un dado negativo no hizo lo acordado: ' + queja, x.cara, x.mano, x.res); }
+    }
+    mira(e2.st.hechas === antes.st.hechas + 1 && e2.st.jugadas === antes.st.jugadas - 1, 'no se gastó justo una jugada', antes.st, e2.st);
+    mira(e2.saco.descartes === antes.saco.descartes + (k.dulce ? 1 : 0), 'los descartes no cuadran después de la jugada', antes.saco, e2.saco, k.dulce);
+    mira(e2.saco.todos === antes.saco.todos && e2.saco.mano + e2.saco.dentro + e2.saco.usados === e2.saco.todos, 'se perdió o apareció un dado', antes.saco, e2.saco);
+    // lo lanzado no vuelve al saco: lo que falta en mi mano llega del saco, y nada más
+    const negsFuera = h2.filter(y => y.que === 'negativo' && !y.res.nada && (y.res.que === 'fuera' || y.res.escudo !== undefined)).length;
+    const faltaban = manoAparte(antes.c.objetos) - (antes.saco.mano - m.sitios.length), llegan = Math.min(faltaban, antes.saco.dentro);
+    mira(e2.saco.dentro === antes.saco.dentro - llegan && e2.saco.usados === antes.saco.usados + m.sitios.length + negsFuera, 'mi saco no quedó como debía (lo lanzado no vuelve hasta la otra ronda)', antes.saco, e2.saco, { lanzados: m.sitios.length, llegan, negsFuera });
+    mira(e2.candados.filter(Boolean).length <= h2.filter(y => y.que === 'negativo' && y.res.que === 'candado' && !y.res.nada).length, 'hay candados que no son de esta jugada (duran una sola)', e2.candados, h2.filter(y => y.que === 'negativo').map(y => y.res));
+  }
+  return sigue;
 }
-const sonido = await page.evaluate(() => { const s = window.__juego.sonido; return { pedidos: s.cuenta(), todos: s.efectos(), estado: s.estado() }; });
-const sinPedir = sonido.todos.filter(e => !sonido.pedidos[e]);
-console.log(`\nEl robot jugó ${cuenta.partidas} partidas: ${cuenta.rondas} rondas (${cuenta.ganadas} ganadas), ${cuenta.jugadas} jugadas (${cuenta.fallidas} no rompieron nada), ${cuenta.rotas} combinaciones rotas, ${cuenta.combos} combos con ${cuenta.regalos} tiros de regalo,`);
-console.log(`  ${cuenta.poderes} poderes míos (${cuenta.parados} parados), ${cuenta.refuerzos} refuerzos, ${cuenta.negativos} dados negativos (${cuenta.escudos} parados por mi escudo, ${cuenta.candados} candados), ${cuenta.frenadas} frenadas, ${cuenta.tardes} veces rompí la marcada, ${cuenta.segundas} segundas oportunidades,`);
-console.log(`  ${cuenta.fusiones} dados combinados, ${cuenta.giros} giros, ${cuenta.descartes} descartes, ${cuenta.mochis} cambios de la Señorita mochi, ${cuenta.tiendas} tiendas, ${cuenta.compras} compras y ${cuenta.ventas} ventas.`);
-console.log(`  Cómo terminaron: ${llegadas.join(' · ') || '(sin terminar)'}`);
-console.log(`  Sonido: ${Object.keys(sonido.pedidos).length} de ${sonido.todos.length} efectos pedidos${sinPedir.length ? ` (sin pedir: ${sinPedir.join(', ')})` : ''} · estado: ${JSON.stringify(sonido.estado)}`);
-console.log(`  Errores de la página: ${errores.length}${errores.length ? '\n    ' + errores.slice(0, 6).join('\n    ') : ''}`);
-console.log(fallos.length ? `  FALLOS: ${fallos.length}` : '  Sin fallos.');
-await nav.close();
-process.exit(fallos.length || errores.length ? 1 : 0);
+
+// --- el resumen de la ronda ganada: lo que se cobra ---
+async function resumen() {
+  const e = await J(() => ({ c: window.__juego.corrida(), st: { jugadas: window.__juego.st.jugadas, hechas: window.__juego.st.hechas }, suma: document.querySelector('#resCobro .suma').textContent.trim(), titulo: document.getElementById('resTitulo').textContent, sub: document.getElementById('resSub').textContent, logros: window.__juego.coleccion.datos().logros }));
+  const esperado = premioAparte(e.st.jugadas, e.c.ronda, e.c.objetos, e.c.monedas), jefa = e.c.ronda % P.jefaCada === 0;
+  mira(e.suma === '+' + esperado, 'el resumen no anuncia el oro acordado', e.suma, esperado);
+  mira(e.titulo === (jefa ? '¡Jefa vencida!' : `¡Ronda ${e.c.ronda} ganada!`) && e.sub.startsWith(`Con ${e.st.hechas} jugada`), 'el resumen no dice la ronda ganada ni con cuántas jugadas', e.titulo, e.sub, e.st);
+  mira(e.logros.includes('primera') && (!jefa || e.logros.includes('jefa')) && (e.st.hechas !== 1 || e.logros.includes('unaMano')), 'faltan logros al ganar la ronda', e.logros, e.st, e.c.ronda);
+  await p.click('#resSeguir');
+  await hasta(['premio']);
+  const c = await J(() => window.__juego.corrida());
+  mira(c.monedas === e.c.monedas + esperado && c.ronda === e.c.ronda + 1, 'al ganar la ronda no se cobró lo acordado', { antes: e.c.monedas, despues: c.monedas, esperado, sobran: e.st.jugadas, ronda: e.c.ronda, objetos: e.c.objetos });
+  cuenta.ganadas++; cuenta.masLejos = Math.max(cuenta.masLejos, e.c.ronda);
+}
+// --- el premio de los tres: a veces paso; si no, elijo a uno que pueda pagar, le doy sus dados y miro lo que da ---
+async function premio(conCuidado) {
+  if (suerte(RECARGAS)) await recargar('premio');
+  const e = await J(() => ({ c: window.__juego.corrida(), o: window.__juego.premio(), g: window.__juego.guardado() }));
+  mira(!!e.g && e.g.donde === 'premio' && igual(e.g.premios, e.o.ofertas), 'el premio no quedó guardado', e.g && e.g.donde);
+  for (const q of ['angel', 'johnny', 'diablo']) mira(await p.$eval(`#tratos button[data-quien="${q}"]`, x => !x.disabled) === (e.c.dados.length - PIDEN[q] >= P.minSaco), 'un premio se ofrece (o no) cuando no toca', q, e.c.dados.length);
+  const piden = await p.$$eval('#tratos .trato', els => Object.fromEntries(els.map(el => [el.querySelector('button[data-quien]').dataset.quien, el.querySelector('.pide').textContent])));
+  for (const q of ['angel', 'johnny', 'diablo']) mira(String(piden[q]).includes(`Te pide ${PIDEN[q]} dado`), 'un trato no pide los dados acordados', q, piden[q]);
+  // lo que ofrece cada uno tiene que ser algo que exista y que sirva
+  const o = e.o.ofertas;
+  mira(['cara', 'nivel', 'oro'].includes(o.angel.que) && ['fichas', 'dado'].includes(o.johnny.que) && ['objeto', 'dado'].includes(o.diablo.que) && (o.diablo.que !== 'objeto' || (o.diablo.objeto in MIS_OBJETOS && !e.c.objetos.includes(o.diablo.objeto) && e.c.objetos.length < P.objetos))
+    && (o.johnny.que !== 'fichas' || o.johnny.oro === TRATO_APARTE.oro) && (o.angel.que !== 'oro' || o.angel.oro === TRATO_APARTE.angel), 'los tres ofrecen algo raro', o);
+  const pueden = ['angel', 'johnny', 'diablo'].filter(q => e.c.dados.length - PIDEN[q] >= (conCuidado ? 17 : P.minSaco));
+  if (!pueden.length || suerte(conCuidado ? 0.1 : 0.25)) { await p.click('#premioPaso'); await hasta(['tienda']); cuenta.premios.paso = (cuenta.premios.paso || 0) + 1; const c = await J(() => window.__juego.corrida()); mira(igual(c.dados, e.c.dados) && c.monedas === e.c.monedas && igual(c.fichas, e.c.fichas) && igual(c.objetos, e.c.objetos), 'pasar del premio cambió algo'); return; }
+  const quien = uno(pueden), of = o[quien], pide = PIDEN[quien];
+  await p.click(`#tratos button[data-quien="${quien}"]`);
+  // doy mis dados más sencillos: los normales de 6 sin caras de habilidad primero
+  const peso = d => (esNormal(d.base) ? ladosDe(d.base) : 30) + habilidades(d.caras) * 10, pago = [...e.c.dados].sort((a, c) => peso(a) - peso(c)).slice(0, pide).map(d => d.k);
+  mira(await p.$eval('#pagoDar', x => x.disabled), 'dejó aceptar el premio sin dar los dados');
+  for (const k of pago) await p.click(`#pagoDados .dadito[data-k="${k}"]`);
+  let mejora = null;
+  if (quien === 'angel' && of.que !== 'oro') {
+    // los dados que brillan (a los que les cabe la mejora): entre los normales, justo los que dice la calculadora
+    const brillan = await p.$$eval('#pagoDados .dadito.valido:not(.marcado)', els => els.map(el => +el.dataset.k));
+    const normales = e.c.dados.filter(d => !pago.includes(d.k) && esNormal(d.base)), sirven = normales.filter(d => (of.que === 'cara' ? habilidades(d.caras) < RANURAS[ladosDe(d.base)] : ladosDe(d.base) < 20));
+    mira(igual(normales.filter(d => brillan.includes(d.k)).map(d => d.k).sort(), sirven.map(d => d.k).sort()), 'el ángel no deja mejorar justo los dados a los que les cabe', of, brillan, sirven.map(d => d.k));
+    if (!mira(brillan.length > 0, 'el ángel ofrece una mejora que no le cabe a ningún dado', of)) { await p.click('#pagoVolver'); await p.click('#premioPaso'); await hasta(['tienda']); return; }
+    const elegido = uno(brillan);
+    mejora = e.c.dados.find(d => d.k === elegido);
+    mira(await p.$eval('#pagoDar', x => x.disabled), 'dejó aceptar al ángel sin elegir el dado que mejora');
+    await p.click(`#pagoDados .dadito[data-k="${mejora.k}"]`);
+  }
+  await p.click('#pagoDar');
+  await hasta(['tienda']);
+  const c = await J(() => window.__juego.corrida());
+  cuenta.premios[quien] = (cuenta.premios[quien] || 0) + 1;
+  const fichasQueDa = of.que === 'fichas' ? of.fichas : of.que === 'dado' && of.ficha ? [of.ficha] : [], caben = Math.max(0, P.fichas - e.c.fichas.length), oro = (of.oro || 0) + Math.max(0, fichasQueDa.length - caben) * TRATO_APARTE.porFicha;
+  mira(c.dados.length === e.c.dados.length - pide + (of.que === 'dado' ? 1 : 0) && !c.dados.some(d => pago.includes(d.k)) && c.dados.length >= P.minSaco, 'el premio no cobró los dados acordados', quien, e.c.dados.length, c.dados.length);
+  mira(c.monedas === e.c.monedas + oro && igual(c.fichas, [...e.c.fichas, ...fichasQueDa.slice(0, caben)]), 'el premio no dio el oro o las fichas acordadas', quien, of, { oro: [e.c.monedas, c.monedas], fichas: [e.c.fichas, c.fichas] });
+  mira(of.que === 'objeto' ? c.objetos.length === e.c.objetos.length + 1 && c.objetos.includes(of.objeto) : igual(c.objetos, e.c.objetos), 'el premio no dejó mis objetos como debía', of, c.objetos);
+  if (of.que === 'dado') mira(c.dados[c.dados.length - 1].base === of.dado, 'no llegó el dado del trato', of, c.dados[c.dados.length - 1]);
+  if (mejora) {
+    const d = c.dados.find(x => x.k === mejora.k);
+    if (of.que === 'cara') { const y = [...mejora.caras]; y[y.indexOf(bajaAparte(mejora.caras))] = of.cara; mira(igual(d.caras, y) && d.base === mejora.base, 'el ángel no puso la cara en el número más bajo del dado', mejora, d); }
+    else mira(ladosDe(d.base) === LADOS[LADOS.indexOf(ladosDe(mejora.base)) + 1] && paloDeBase(d.base) === paloDeBase(mejora.base) && habilidades(d.caras) === habilidades(mejora.caras), 'el ángel no subió el dado de nivel', mejora, d);
+  }
+  // los demás dados, intactos
+  mira(c.dados.filter(d => !mejora || d.k !== mejora.k).every(d => { const era = e.c.dados.find(x => x.k === d.k); return !era || igual(era, d); }), 'el premio cambió dados que no eran');
+}
+// --- la tienda: compro algo de lo que alcance, a veces vendo o cambio las ofertas, y sigo ---
+async function tienda(conCuidado) {
+  if (suerte(RECARGAS)) await recargar('tienda');
+  for (let vuelta = 0; vuelta < 7; vuelta++) {
+    const e = await J(() => ({ c: window.__juego.corrida(), t: window.__juego.tienda(), g: window.__juego.guardado(), oro: document.getElementById('tiendaMonedas').textContent }));
+    const en = e.t.ofertas.map((id, i) => ({ id, i })).filter(x => x.id), precio = id => Math.max(1, PRECIOS[id] - (e.c.objetos.includes('membresia') && id !== 'objeto-membresia' ? 1 : 0));
+    mira(e.t.ofertas.length === 7 && new Set(en.map(x => x.id)).size === en.length && en.every(x => x.id in PRECIOS), 'la tienda ofrece algo raro', e.t.ofertas);
+    mira(!!e.g && e.g.donde === 'tienda' && igual(e.g.ofertas, e.t.ofertas) && igual(loQueLleva(e.g.corrida), loQueLleva(e.c)), 'la tienda no quedó guardada como está', e.g && e.g.donde);
+    mira(+e.oro === e.c.monedas, 'la tienda no enseña mi oro', e.oro, e.c.monedas);
+    // el precio de cada tablilla es el acordado
+    const precios = await p.$$eval('#mostrador .tabla[data-i]', els => els.map(el => [el.dataset.id, parseInt(el.querySelector('.precio').textContent.replace(/\D/g, ''), 10)]));
+    mira(precios.every(([id, n]) => n === precio(id)), 'una tablilla no enseña su precio', precios.filter(([id, n]) => n !== precio(id)));
+    let alcanza = en.filter(x => precio(x.id) <= e.c.monedas);
+    if (conCuidado) {                                  // cuida sus dados: no los corta, y si le faltan compra dados normales antes que nada
+      alcanza = alcanza.filter(x => x.id !== 'tijera');
+      const dados = alcanza.filter(x => x.id.startsWith('normal-') || x.id.startsWith('dado-'));
+      if (e.c.dados.length < 19 && dados.length) alcanza = dados;
+    }
+    if (alcanza.length && suerte(0.85)) {
+      const x = uno(alcanza), cuesta = precio(x.id);
+      await p.click(`#mostrador .tabla[data-i="${x.i}"]`);
+      const validos = await p.$$eval('#misDados .dadito.valido', els => els.map(el => +el.dataset.k));
+      let k = null;
+      if (validos.length) { k = uno(validos); await p.click(`#misDados .dadito[data-k="${k}"]`); }
+      else if (await p.$('#comprar:not([disabled])')) await p.click('#comprar');
+      else { await p.click(`#mostrador .tabla[data-i="${x.i}"]`); continue; }      // (ya no se puede: p. ej. no caben más objetos)
+      const c = await J(() => window.__juego.corrida()), era = k !== null ? e.c.dados.find(d => d.k === k) : null, d = k !== null ? c.dados.find(y => y.k === k) : null, tipo = x.id.split('-')[0], cosa = x.id.slice(x.id.indexOf('-') + 1);
+      cuenta.compras++;
+      mira(c.monedas === e.c.monedas - cuesta, 'la compra no cobró su precio', x.id, { antes: e.c.monedas, despues: c.monedas, cuesta });
+      const efecto = tipo === 'objeto' ? c.objetos.length === e.c.objetos.length + 1 && c.objetos.includes(cosa) && c.objetos.length <= P.objetos
+        : tipo === 'ficha' ? c.fichas.length === e.c.fichas.length + 1 && c.fichas[c.fichas.length - 1] === cosa && c.fichas.length <= P.fichas
+          : tipo === 'dado' || tipo === 'normal' ? c.dados.length === e.c.dados.length + 1 && c.dados[c.dados.length - 1].base === cosa
+            : tipo === 'cara' ? !!d && igual(d.caras, (y => { const z = [...y]; z[z.indexOf(bajaAparte(y))] = cosa; return z; })(era.caras))
+              : x.id === 'tijera' ? c.dados.length === e.c.dados.length - 1 && !d && c.dados.length >= P.minSaco
+                : tipo === 'tinte' ? !!d && d.base === cosa + ladosDe(era.base) && igual(d.caras, era.caras)
+                  : x.id === 'descarte' ? c.descartes === e.c.descartes + 1 : false;
+      mira(efecto, 'la compra no hizo lo suyo', x.id, k);
+      mira((await J(() => window.__juego.tienda().ofertas))[x.i] === null, 'lo comprado sigue colgado en el mostrador', x.id);
+      continue;
+    }
+    if (e.c.objetos.length && suerte(conCuidado ? 0.04 : 0.12)) {
+      const o = uno(e.c.objetos);
+      await p.click(`#tiendaObjetos .sitio[data-objeto="${o}"]`); await p.click('#vender');
+      const c = await J(() => window.__juego.corrida()); cuenta.ventas++;
+      mira(c.monedas === e.c.monedas + Math.floor(MIS_OBJETOS[o] / 2) && !c.objetos.includes(o), 'vender un objeto no devolvió la mitad', o, e.c.monedas, c.monedas);
+      continue;
+    }
+    if (e.c.fichas.length && suerte(0.08)) {
+      await p.click('#tiendaFichas .sitio[data-ficha="0"]'); await p.click('#vender');
+      const c = await J(() => window.__juego.corrida()); cuenta.ventas++;
+      mira(c.monedas === e.c.monedas + 1 && c.fichas.length === e.c.fichas.length - 1, 'vender una ficha no dio 1 de oro', e.c.fichas, c.fichas);
+      continue;
+    }
+    if (e.c.monedas >= 1 && suerte(0.2)) {
+      await p.click('#otrasOfertas');
+      const c = await J(() => window.__juego.corrida()); cuenta.cambios++;
+      mira(c.monedas === e.c.monedas - 1, 'cambiar las ofertas no costó 1 de oro', e.c.monedas, c.monedas);
+      continue;
+    }
+    if (e.c.monedas < 1) mira(await p.$eval('#otrasOfertas', x => x.disabled), 'deja cambiar las ofertas sin oro');
+    break;
+  }
+  await p.click('#sigRonda');
+}
+// --- al empezar una ronda: que todo sea lo que toca ---
+async function empiezaRonda() {
+  const e = await estado(), jefa = e.c.ronda % P.jefaCada === 0, g = await J(() => window.__juego.guardado());
+  cuenta.rondas++;
+  mira(e.st.tope === jugadasAparte(e.c.objetos) && e.st.jugadas === e.st.tope && e.st.hechas === 0, 'las jugadas de la ronda no son las que tocan', e.st, e.c.objetos);
+  mira(e.saco.descartes === descartesAparte(e.c.objetos, e.c.descartes - P.descartes), 'los descartes de la ronda no son los que tocan', e.saco, e.c.descartes, e.c.objetos);
+  mira(e.saco.todos === e.c.dados.length && e.saco.usados === 0 && e.saco.mano === Math.min(manoAparte(e.c.objetos), e.c.dados.length) && e.saco.dentro === e.saco.todos - e.saco.mano, 'mi saco no empieza con todos mis dados', e.saco, e.c.dados.length);
+  mira(e.cuadro.casillas.length === P.casillas && e.cuadro.casillas.every(c => c.dados.length <= P.porCasilla * (jefa ? 2 : 1)) && e.cuadro.jefa === jefa && e.cuadro.vida === e.cuadro.vidaMax, 'el cuadro de la rival no es como toca', e.c.ronda, e.cuadro.casillas.map(c => c.dados.length));
+  mira(!e.cuadro.casillas[0].dados.some(d => d.clase === 'negativo'), 'un dado negativo en la primera casilla', e.cuadro.casillas[0].dados);
+  if (e.c.objetos.includes('extintor')) mira(e.cuadro.casillas[0].dados.length === 0, 'el Extintor no dejó vacía la primera casilla');
+  // mis dados en la mano son dados de mi partida, con sus caras, y muestran una de ellas
+  const llaves = new Set(e.llaves.filter(k => k !== null));
+  mira(llaves.size === e.saco.mano && e.mano.every((t, i) => !t || (e.c.dados.some(d => d.k === e.llaves[i] && d.base === e.tipos[t].base && igual(d.caras, e.tipos[t].caras)) && e.tipos[t].caras.includes(e.caras[i]))), 'un dado de mi mano no es de mi partida (o muestra una cara que no tiene)', e.mano, e.llaves);
+  mira(e.c.fichas.length <= P.fichas && e.c.objetos.length <= P.objetos && e.c.dados.length >= P.minSaco, 'llevo más de lo que cabe (o menos dados de los que debe quedar)', e.c.fichas, e.c.objetos, e.c.dados.length);
+  mira(!!g && g.v === 5 && g.donde === 'ronda' && g.corrida.ronda === e.c.ronda, 'la ronda no quedó guardada para continuar', g && [g.v, g.donde, g.corrida.ronda]);
+  mira(e.tension === 0, 'la música empieza tensa');
+}
+
+// ================================================================ las partidas
+try {
+  for (let n = 0; n < +nPartidas; n++) {
+    let d = await hasta(['portada', 'elige', 'premio', 'tienda']);
+    if (d === 'portada') { await p.click('#jugar'); d = await hasta(['elige', 'premio', 'tienda']); }
+    cuenta.partidas++;
+    const conCuidado = suerte(CUIDADO);
+    let ronda = 0;
+    for (;;) {
+      d = await hasta(['elige', 'resumen', 'premio', 'tienda', 'fin']);
+      if (d === 'elige') {
+        const r = await J(() => window.__juego.corrida().ronda);
+        if (r !== ronda && (await J(() => window.__juego.st.hechas)) === 0) {
+          ronda = r; await empiezaRonda();
+          if (suerte(RECARGAS)) { await recargar('elige'); await empiezaRonda(); cuenta.rondas--; }
+        }
+        await jugada(conCuidado);
+      } else if (d === 'resumen') await resumen();
+      else if (d === 'premio') await premio(conCuidado);
+      else if (d === 'tienda') await tienda(conCuidado);
+      else {
+        const f = await J(() => ({ titulo: document.getElementById('finTitulo').textContent, texto: document.getElementById('finTexto').textContent, consejo: document.getElementById('finConsejo').hidden ? '' : document.getElementById('finConsejo').textContent, r: window.__juego.st.resultado, c: window.__juego.corrida(), saco: window.__juego.saco(), guardado: window.__juego.guardado(), record: window.__juego.record(), logros: window.__juego.coleccion.datos().logros, tension: window.__juego.sonido.estado().tension }));
+        const gano = f.r.gano && f.c.ronda === P.rondas, como = gano ? 'ganó' : f.r.motivo === 'dados' ? 'sin dados' : 'le quedó vida';
+        cuenta.finales[como] = (cuenta.finales[como] || 0) + 1;
+        mira(f.titulo === (gano ? '¡Ganaste!' : 'Fin de la partida'), 'el final no dice lo que pasó', f.titulo, f.r);
+        if (!gano) {
+          mira(f.texto.includes('Ronda ' + f.c.ronda) && (f.r.motivo === 'dados' ? f.texto.includes('sin dados') && f.saco.mano === 0 && f.saco.dentro === 0 : f.texto.includes(String(f.r.vida)) && f.r.vida > 0), 'el final no explica bien por qué se perdió', f.texto, f.r, f.saco);
+          mira(f.consejo.startsWith('Consejo: '), 'al perder no da un consejo', f.consejo);
+        } else { mira(f.logros.includes('campeon'), 'no dio el logro de ganar la partida'); cuenta.masLejos = P.rondas; }
+        mira(f.guardado === null, 'quedó una partida guardada después de terminar');
+        mira(!!f.record && (f.record.gano || f.record.ronda >= f.c.ronda), 'el récord no recuerda hasta dónde se llegó', f.record, f.c.ronda);
+        mira(f.tension === 0, 'la música sigue tensa en el final');
+        console.log(`  partida ${n + 1}${conCuidado ? ' (con cuidado)' : ''}: ${gano ? 'GANÓ las 9 rondas' : `perdió en la ronda ${f.c.ronda} (${f.r.motivo === 'dados' ? 'sin dados' : `le quedaron ${f.r.vida} de vida`})`} · ${f.c.objetos.length} objetos · ${f.c.dados.length} dados · ${f.c.monedas} de oro`);
+        if (n + 1 < +nPartidas) await p.click('#otraVez');
+        break;
+      }
+    }
+  }
+} catch (e) { if (e.message !== 'parado') { fallos.push('roto'); console.log('✗ el robot se rompió: ' + e.message, (e.stack || '').split('\n').slice(1, 4).join(' | ')); } }
+for (const x of erroresDePagina.splice(0)) { fallos.push(x); console.log('✗', x); }
+
+await apuntaSonidos();
+await b.close();
+const nunca = todosLosEfectos.filter(x => !sonidos[x]);
+console.log(`\n${cuenta.partidas} partidas · ${cuenta.rondas} rondas (${cuenta.ganadas} ganadas; la más lejana, la ${cuenta.masLejos}) · ${cuenta.jugadas} jugadas (${cuenta.previstas} anunciadas antes de lanzar) · ${cuenta.poderes} con algún poder · ${cuenta.brutales} golpes brutales · ${cuenta.sinDano} sin daño · ${cuenta.revividas} segundas oportunidades · ${cuenta.tensas} jugadas con la música tensa`);
+console.log(`${cuenta.descartes} descartes · ${cuenta.combinados} dados combinados · fichas ${JSON.stringify(cuenta.fichas)} · ${cuenta.mochis} mochi · ${cuenta.negativos} dados negativos (${cuenta.escudosMios} parados con mi escudo)`);
+console.log(`premios ${JSON.stringify(cuenta.premios)} · ${cuenta.compras} compras · ${cuenta.ventas} ventas · ${cuenta.cambios} cambios de ofertas · salir y continuar ${JSON.stringify(cuenta.recargas)} · finales ${JSON.stringify(cuenta.finales)}`);
+console.log(`efectos de sonido pedidos: ${Object.keys(sonidos).length} distintos de ${todosLosEfectos.length} (${Object.values(sonidos).reduce((s, x) => s + x, 0)} veces)${nunca.length ? ' · sin pedir: ' + nunca.join(', ') : ''}`);
+for (const a of [...new Set(avisos)].slice(0, 10)) console.log('aviso:', a);
+console.log(fallos.length ? `\n✗ ${fallos.length} fallos` : '\n✓ sin fallos');
+process.exit(fallos.length ? 1 : 0);

@@ -1,9 +1,11 @@
 # Plantilla para diseñar a cada jefe (rival) a la medida de la mesa
 
-> **Aviso (25/12/2026): la mesa cambió y esta plantilla todavía no.** Con las reglas nuevas del reto, los dados de la
-> rival ya no van en una fila corta delante de ella: sus combinaciones ocupan **todo el ancho de la mesa, en una o dos
-> filas**, entre ella y el tapete. Antes de encargar más arte hay que volver a medir esa zona y rehacer la plantilla y
-> la hoja de encargo (`hacer-plantillas.js` y `hacer-encargo.js`). El lienzo, las posturas y lo demás siguen valiendo.
+> **Aviso (26/12/2026): la mesa cambió y esta plantilla todavía no.** Con «El duelo», los dados de la rival ya no van
+> en una fila corta delante de ella: su **cuadro de 5 casillas ocupa todo el ancho de la mesa** (con la jefa, en dos
+> filas), entre ella y el tapete, cada casilla con su etiqueta detrás; y los dados de la casilla de cada jugada **bajan
+> a la línea de juego**, a la derecha del centro. Además hay una jefa cada 3 rondas (por ahora es la misma rival, con
+> el letrero «JEFA»). Antes de encargar más arte hay que volver a medir esa zona y rehacer la plantilla y la hoja de
+> encargo (`hacer-plantillas.js` y `hacer-encargo.js`). El lienzo, las posturas y lo demás siguen valiendo.
 
 **Para enviar a quien dibuje o anime:** `encargo-jefes.pdf` (4 páginas: qué se pide, los jefes y su mesa, el lienzo,
 las once posturas, los momentos del juego, cómo se mueve, qué se entrega y la lista de revisión). Su fuente es

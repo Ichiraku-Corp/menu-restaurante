@@ -67,8 +67,11 @@ export const ICONOS = {
   fuera: { d: 'M5.4 3L12 9.6L18.6 3L21 5.4L14.4 12L21 18.6L18.6 21L12 14.4L5.4 21L3 18.6L9.6 12L3 5.4Z' },
   // combinar: un dado que sube de nivel (una flecha hacia arriba sobre un dado con un «+»)
   subir: { huecos: true, d: 'M12 1.2L17.6 7.4H6.4ZM6.4 9.4H17.6A2 2 0 0 1 19.6 11.4V20.6A2 2 0 0 1 17.6 22.6H6.4A2 2 0 0 1 4.4 20.6V11.4A2 2 0 0 1 6.4 9.4ZM11 12.4H13V15H15.6V17H13V19.6H11V17H8.4V15H11Z' },
-  // la mira: la combinación de la rival que elegí atacar
+  // la mira: la casilla de la rival contra la que va mi jugada
   mira: { huecos: true, d: redondo(12, 12, 7.8) + redondo(12, 12, 5.4) + redondo(12, 12, 1.7) + 'M11 0.6H13V3.8H11ZM11 20.2H13V23.4H11ZM0.6 11H3.8V13H0.6ZM20.2 11H23.4V13H20.2Z' },
+  // --- el duelo: el dado neón (un aro que brilla), las animaciones rápidas (dos flechas) y la colección (una vitrina) ---
+  neon: { huecos: true, d: redondo(12, 12, 6.2) + redondo(12, 12, 3.4) + 'M11 0.8H13V4H11ZM11 20H13V23.2H11ZM0.8 11H4V13H0.8ZM20 11H23.2V13H20ZM4.1 5.5L5.5 4.1L7.6 6.2L6.2 7.6ZM16.4 17.8L17.8 16.4L19.9 18.5L18.5 19.9ZM18.5 4.1L19.9 5.5L17.8 7.6L16.4 6.2ZM4.1 18.5L6.2 16.4L7.6 17.8L5.5 19.9Z' },
+  rapido: { d: 'M2.5 4.5L11.5 12L2.5 19.5ZM12.5 4.5L21.5 12L12.5 19.5Z' },
 };
 
 // En un lienzo: el símbolo centrado en (x, y), de «tam» de ancho, con el color de relleno que ya tenga el lienzo.

@@ -7,3 +7,7 @@ juego-dados/godot/.godot/
 juego-dados/export/
 # la música de fondo del juego de dados: no va en el repositorio (es público) hasta que Edgar diga si puede estar
 juego-dados/web/audio/musica.mp3
+# La ilustración del tío Johnny es de Edgar: se queda fuera del repositorio (que es público) hasta que él diga otra cosa.
+juego-dados/web/arte/johnny.webp
+# Las capturas de la página de resumen (algunas enseñan la ilustración del tío Johnny): van solo en la página de vista previa.
+juego-dados/informe/img/

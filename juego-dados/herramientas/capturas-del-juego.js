@@ -1,12 +1,13 @@
-// Saca las capturas del juego («El reto») para enseñarlas: la portada, una ronda paso a paso (la rival pone sus
-// combinaciones, mi mano, a cuál ataco, la cuenta, el golpe, el combo con su dado de regalo y lo que ella juega después),
-// combinar dos dados, sus dados negativos (y mi escudo), los objetos, los poderes, la Señorita mochi, la ronda ganada,
-// la tienda, las reglas y los finales. Usa las direcciones «?…» que solo existen para esto (ver main.js).
-// uso: node capturas-del-juego.js <url de la versión web> <carpeta> [todo|portada|ronda|combinar|negativos|objetos|ataques|mochi|tienda|finales|reglas|estrecha]
+// Saca las capturas del juego («El duelo») para enseñarlas: la portada, las reglas y la colección; la primera ronda paso
+// a paso (mi mano, los dados elegidos con lo que anuncia el botón, el choque, el golpe); el resumen, el premio de los
+// tres con su pago, la tienda y la ronda 2; una ronda con escudo, dado dorado y dados negativos (con fichas, objetos,
+// combinar y descartar); la jefa (su entrada, su cuadro y la pausa) y la jefa final; y los tres finales (le quedó vida,
+// sin dados y «¡Ganaste!»). Usa las direcciones «?…» que solo existen para esto (ver main.js).
+// uso: node capturas-del-juego.js <url de la versión web> <carpeta> [todo|fijas|ronda|especial|jefa|finales|estrecha] [escala=2]
 const { chromium } = require('playwright');
 const fs = require('fs');
-const [url, carpeta = 'capturas', cual = 'todo'] = process.argv.slice(2);
-if (!url) { console.log('uso: node capturas-del-juego.js <url> <carpeta> [qué]'); process.exit(2); }
+const [url, carpeta = 'capturas', cual = 'todo', escala = '2'] = process.argv.slice(2);
+if (!url) { console.log('uso: node capturas-del-juego.js <url> <carpeta> [qué] [escala]'); process.exit(2); }
 const quiere = x => cual === 'todo' || cual.split(',').includes(x);
 fs.mkdirSync(carpeta, { recursive: true });
 
@@ -14,194 +15,151 @@ fs.mkdirSync(carpeta, { recursive: true });
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errores = [];
   const abrir = async (consulta, ancho = 844, alto = 390) => {
-    const c = await b.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 }), p = await c.newPage();
-    p.on('pageerror', e => errores.push(e.message)); p.on('console', m => { if (m.type() === 'error') errores.push(m.text()); });
-    await p.goto(url + (consulta ? '?' + consulta : ''));
-    await p.waitForFunction(() => window.__juego && window.__listo, null, { timeout: 60000 });
+    const c = await b.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: +escala }), p = await c.newPage();
+    p.on('pageerror', e => errores.push('ERROR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errores.push('consola: ' + m.text()); });
+    await p.goto(url + (consulta ? '?' + consulta : ''), { waitUntil: 'load' });
+    await p.waitForFunction(() => window.__juego && window.__listo, null, { timeout: 90000 });
     return p;
   };
   // la foto se saca justo después de que la mesa 3D se haya dibujado (si no, con el navegador ocupado puede salir en blanco)
-  const foto = async (p, nombre) => { await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await p.screenshot({ path: `${carpeta}/${nombre}.png` }); console.log('  ' + nombre); };
-  const fase = (p, f, ms = 300000) => p.waitForFunction(x => window.__juego.st.fase === x, f, { timeout: ms });
-  const elegir = async (p, cuales) => { for (const i of cuales) await p.evaluate(k => window.__juego.tocar(k), i); await p.waitForTimeout(350); };
-  const apuntar = async (p, g) => { await p.evaluate(k => window.__juego.apuntar(k), g); await p.waitForTimeout(350); };
-  // la combinación de la rival que vale más (o menos) de las que siguen en pie
-  const grupo = (p, cual = 'menor') => p.evaluate(c => { const g = window.__juego.mesa().grupos.map((x, i) => ({ i, total: x.total, rota: x.rota })).filter(x => !x.rota).sort((a, z) => a.total - z.total); return (c === 'mayor' ? g[g.length - 1] : g[0]).i; }, cual);
-  // una tira de fotos mientras pasa algo: cada «cada» ms, «n» fotos
-  const tira = async (p, nombre, n, cada) => { for (let i = 0; i < n; i++) { await p.waitForTimeout(cada); await foto(p, `${nombre}-${String(i).padStart(2, '0')}`); } };
-  // la foto de un momento: cuando aparece el letrero grande de esa clase (el combo, la calavera, el ladrón, el fuego, el escudo…)
-  // (esas páginas se abren a cámara lenta, «vel=0.35», para que el letrero siga en pantalla cuando sale la foto)
-  const LENTA = '&vel=0.35';
-  const alSalir = async (p, clase, nombre, ms = 1300) => { try { await p.waitForSelector('.cartelon.' + clase, { timeout: 60000 }); await p.waitForTimeout(ms); await foto(p, nombre); } catch (e) { console.log('  (no salió el letrero «' + clase + '» para ' + nombre + ')'); } };
-  // mis 12 dados del principio: los 8 primeros de «mano» son mi primera mano («#k» = mi dado número k)
-  const MIS_8 = 'mano=%230,%231,%232,%233,%234,%236,%237,%239';        // picas, picas, picas, corazones, corazones, diamantes, diamantes, tréboles
+  const foto = async (p, nombre, ms = 0) => { if (ms) await p.waitForTimeout(ms); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await p.screenshot({ path: `${carpeta}/${nombre}.png` }); console.log('  ' + nombre); };
+  const fase = (p, f, ms = 240000) => p.waitForFunction(x => window.__juego.st.fase === x, f, { timeout: ms });
+  const visible = (p, id, ms = 240000) => p.waitForFunction(x => { const el = document.getElementById(x); return el && !el.hidden; }, id, { timeout: ms });
+  const elegir = async (p, cuales) => { for (const i of cuales) await p.evaluate(k => window.__juego.tocar(k), i); await p.waitForTimeout(300); };
+  // una tira de fotos mientras pasa algo: «n» fotos, una cada «cada» ms
+  const tira = async (p, nombre, n, cada) => { for (let i = 1; i <= n; i++) await foto(p, `${nombre}-${i}`, cada); };
+  const paso = async (nombre, f) => { if (!quiere(nombre)) return; console.log(nombre); try { await f(); } catch (e) { errores.push(`«${nombre}» se paró: ${e.message.split('\n')[0]}`); } };
 
-  if (quiere('portada')) {
+  // --- las pantallas fijas: la portada, las cuatro hojas de reglas y la colección ---
+  await paso('fijas', async () => {
     const p = await abrir('');
-    await p.waitForTimeout(2600); await foto(p, 'portada');
+    await p.waitForFunction(() => window.__juego.enPortada());
+    await foto(p, '01-portada', 2500);
+    await p.click('#comoInicio'); await foto(p, '02-reglas-1', 500);
+    for (const n of [2, 3, 4]) { await p.click('#otraHoja'); await foto(p, '02-reglas-' + n, 500); }
+    await p.click('#cerrarReglas');
+    await p.click('#verColeccion'); await foto(p, '03-coleccion', 500);
+    const logro = await p.$('#colLogros .insignia'); if (logro) { await logro.click(); await foto(p, '03-coleccion-logro', 250); }
     await p.context().close();
-  }
-  if (quiere('ronda')) {
-    // la primera ronda: la rival pone sus combinaciones; elijo 5 dados (un full) y a cuál ataco; el golpe la rompe, sobra
-    // fuerza para la de al lado (combo) y sale un dado de regalo; después ella refuerza la que tenía marcada
-    const p = await abrir(`jugar=1&${MIS_8}&caras=4.4.4.3.3.2.1.1&plan=refuerzo,refuerzo` + LENTA);
-    await p.waitForSelector('.cartelon.imo', { timeout: 90000 }).catch(() => {}); await p.waitForTimeout(700); await foto(p, 'ronda1-imo');
-    await fase(p, 'elige'); await p.waitForTimeout(1200); await foto(p, 'ronda1-mano');
-    await elegir(p, [0, 1, 2, 3, 4]); await foto(p, 'ronda1-elegidos');
-    // se ataca la combinación que va justo después de la que Imo tiene marcada: así la marcada es la última de la cadena y, si sigue en pie, se ve cómo la refuerza
-    const objetivo = await p.evaluate(() => { const m = window.__juego.mesa(), n = m.grupos.length, de = m.plan && m.plan.que === 'refuerzo' ? m.plan.grupo : 0; for (let k = 1; k <= n; k++) if (!m.grupos[(de + k) % n].rota) return (de + k) % n; return de; });
-    await apuntar(p, objetivo); await p.waitForTimeout(500); await foto(p, 'ronda1-apunta');
-    await p.click('#lanzar'); await alSalir(p, 'oro', 'ronda1-combo');
-    await alSalir(p, 'rosa', 'ronda1-golpe', 900);
-    await tira(p, 'ronda1-sigue', 20, 1500);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'ronda1-otra-jugada');
-    await p.context().close();
-  }
-  if (quiere('combinar')) {
-    // dos dados de 4 caras que muestran 1 se combinan en uno de 6 caras (que aparece mostrando su 6)
-    const p = await abrir(`jugar=1&${MIS_8}&caras=1.1.4.3.3.2.4.2` + LENTA);
-    await fase(p, 'elige'); await p.waitForTimeout(900);
-    await elegir(p, [0, 1]); await p.waitForTimeout(300); await foto(p, 'combinar-elegidos');
-    await p.click('#combinar'); await tira(p, 'combinar', 5, 700);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'combinar-despues');
-    await p.context().close();
-  }
-  if (quiere('negativos')) {
-    // después de mi jugada la rival lanza dos dados negativos (con su Control son dos): un candado, que para mi escudo, y un «−3»
-    const DADOS8 = 'dados=picas8,picas8,corazones8,corazones8,diamantes8,diamantes8,treboles8,treboles8,picas6,corazones6,diamantes6,treboles6';
-    let p = await abrir(`ronda=6&imo=mando,control&plan=negativo,refuerzo&neg=c.3&compras=cara-escudo:0&${DADOS8}&mano=%230,%231,%232,%233,%234,%235,%236,%237&caras=s.8.7.6.5.4.3.2&lag=7` + LENTA);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'negativos-plan');
-    await elegir(p, [6, 7]); await apuntar(p, await grupo(p, 'menor')); await p.click('#lanzar');
-    await p.waitForFunction(() => window.__juego.mesa().esperan.length > 0, null, { timeout: 120000 }); await tira(p, 'negativos-lanza', 4, 900);
-    await p.waitForFunction(() => window.__juego.historia.some(x => x.que === 'negativo'), null, { timeout: 120000 }); await tira(p, 'negativos-escudo', 8, 800);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'negativos-despues');
-    await p.context().close();
-    // el candado (ese dado no se puede lanzar), la flecha (mi dado más alto baja a su 1) y la equis (un dado vuelve al saco)
-    p = await abrir(`ronda=6&imo=mando,control&plan=negativo,negativo,refuerzo&neg=c.b.f.4&${DADOS8}&mano=%230,%231,%232,%233,%234,%235,%236,%237&caras=8.8.7.6.5.4.3.2&lag=6` + LENTA);
-    await fase(p, 'elige'); await p.waitForTimeout(600);
-    await elegir(p, [6, 7]); await apuntar(p, await grupo(p, 'menor')); await p.click('#lanzar');
-    await p.waitForFunction(() => window.__juego.historia.some(x => x.que === 'negativo'), null, { timeout: 120000 }); await tira(p, 'negativos-candado', 8, 800);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'negativos-candado-puesto');
-    const libres = await p.evaluate(() => window.__juego.candados().map((c, i) => (c ? -1 : i)).filter(i => i >= 0 && window.__juego.caras()[i] !== null));
-    await elegir(p, libres.slice(-1)); await apuntar(p, await grupo(p, 'menor')); await p.click('#lanzar');
-    await p.waitForFunction(() => window.__juego.historia.filter(x => x.que === 'negativo').length >= 1 && window.__juego.st.turno >= 3, null, { timeout: 150000 }).catch(() => {}); await tira(p, 'negativos-equis', 8, 800);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'negativos-resta');
-    await p.context().close();
-  }
-  if (quiere('objetos')) {
-    // una ronda avanzada: mis objetos sobre el botón (Calculabot, rey, sol, Dado de la suerte y mochi) y los de la rival junto a su nombre
-    const p = await abrir('ronda=7&monedas=6&compras=objeto-calculabot,objeto-rey,objeto-sol,objeto-trebol,objeto-mochi&dados=picas20,corazones20,diamantes20,treboles20,picas8,corazones8,diamantes8,treboles8,picas6,corazones6,diamantes6,treboles6&mano=%230,%231,%232,%233,%234,%235,%236,%237&caras=k.k.q.a.8.7.6.5&imo=mando,pase,omamori&lag=6' + LENTA);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'objetos-mano');
-    await p.click('#misObjetos [data-id="rey"]'); await p.waitForTimeout(400); await foto(p, 'objetos-tocado');
-    await elegir(p, [0, 1, 2, 3, 4]); await apuntar(p, await grupo(p, 'mayor')); await foto(p, 'objetos-elegidos');
-    await p.click('#lanzar'); await tira(p, 'objetos-cuenta', 10, 1400);
-    // (con estos objetos la jugada a veces rompe todas las combinaciones y gana la ronda: entonces no hay otro turno, sino la tienda)
-    await p.waitForFunction(() => window.__juego.st.fase === 'elige' || window.__juego.enTienda(), null, { timeout: 300000 }); await p.waitForTimeout(700); await foto(p, 'objetos-despues');
-    await p.context().close();
-  }
-  if (quiere('ataques')) {
-    // la calavera rompe su dado más alto, el ladrón le roba el más bajo y el fuego quema su combo; el escudo la frena después
-    const p = await abrir('ronda=5&compras=cara-calavera:0,cara-escudo:1,dado-ladron,dado-fuego&dados=picas8,picas8,corazones8,corazones8,diamantes8,diamantes8,treboles8,treboles8,picas6,corazones6,diamantes6,treboles6&mano=%230,ladron,fuego,%231,%232,%233,%234,%235&caras=c.5.6.s.8.7.3.2&imo=mando&lag=7' + LENTA);
-    await fase(p, 'elige'); await p.waitForTimeout(700);
-    const conCombo = await p.evaluate(() => { const g = window.__juego.mesa().grupos.map((x, i) => ({ i, total: x.total, bono: x.bono, rota: x.rota })).filter(x => !x.rota).sort((a, z) => z.bono - a.bono || z.total - a.total); return g[0].i; });
-    await elegir(p, [0, 1, 2, 3, 4]); await apuntar(p, conCombo); await foto(p, 'ataques-elegidos');
+  });
+
+  // --- la primera ronda, de un golpe; y lo que viene entre ronda y ronda: el resumen, el premio (con el ángel), la tienda ---
+  const RONDA1 = 'vel=1&mano=picas6,corazones6,diamantes6,picas6,treboles6,corazones6,diamantes6&caras=6.6.6.5.5.2.3&cuadro=3,2/4//2/o2&monedas=9&oferta=objeto-calculabot,ficha-roja,dado-neon,cara-estrella&trato=angel:cara-estrella,johnny:fichas-roja-verde,diablo:objeto-par';
+  await paso('ronda', async () => {
+    const p = await abrir(RONDA1);
+    await fase(p, 'elige'); await foto(p, '04-ronda1-mano', 900);
+    await elegir(p, [0, 1, 2, 3, 4]); await foto(p, '05-ronda1-elegidos', 300);
     await p.click('#lanzar');
-    // (cada letrero se espera por su cuenta: si un poder no llega a salir, por ejemplo el fuego cuando ya no queda combo que quemar, los demás no se pierden)
-    let turno = Promise.resolve();
-    await Promise.all([['morado', 'ataques-calavera'], ['noche', 'ataques-ladron'], ['fuego', 'ataques-fuego'], ['celeste', 'ataques-escudo']].map(async ([clase, nombre]) => {
-      try { await p.waitForSelector('.cartelon.' + clase, { timeout: 45000 }); await p.waitForTimeout(1000); await (turno = turno.then(() => foto(p, nombre))); } catch (e) { console.log('  (no salió el letrero «' + clase + '» para ' + nombre + ')'); }
-    }));
-    await fase(p, 'elige'); await p.waitForTimeout(700); await foto(p, 'ataques-despues');
+    await tira(p, '06-ronda1-golpe', 9, 520);
+    await visible(p, 'resumen'); await foto(p, '07-resumen', 1500);
+    await p.click('#resSeguir');
+    await visible(p, 'premio'); await foto(p, '08-premio', 700);
+    await p.click('#tratos button[data-quien="angel"]'); await foto(p, '09-premio-pago', 400);
+    await (await p.$$('#pagoDados .dadito'))[0].click();
+    const brillan = await p.$$('#pagoDados .dadito.valido:not(.marcado)'); await brillan[Math.min(1, brillan.length - 1)].click();
+    await foto(p, '09-premio-pago-listo', 400);
+    await p.click('#pagoDar');
+    await visible(p, 'tienda'); await foto(p, '10-tienda', 700);
+    await p.click('#mostrador .tabla[data-i="0"]'); await foto(p, '10-tienda-objeto', 350);
+    await p.click('#comprar'); await foto(p, '10-tienda-comprado', 500);
+    const cara = await p.$('#mostrador .tabla[data-id^="cara-"]'); if (cara) { await cara.click(); await foto(p, '10-tienda-cara', 350); }
+    await p.click('#sigRonda');
+    await p.waitForFunction(() => window.__juego.st.fase === 'elige' && window.__juego.corrida().ronda === 2, null, { timeout: 240000 });
+    await foto(p, '11-ronda2', 700);
     await p.context().close();
-  }
-  if (quiere('mochi')) {
-    const p = await abrir(`ronda=4&compras=objeto-mochi,objeto-galletas&${MIS_8}&caras=1.4.4.3.3.2.4.2&imo=mando&lag=2`);
-    await fase(p, 'elige'); await p.waitForTimeout(800); await foto(p, 'mochi-antes');
-    await p.click('#misObjetos [data-id="mochi"]'); await p.evaluate(() => window.__juego.tocar(0));
-    const mejores = await p.evaluate(() => window.__juego.mesa().grupos.flatMap((g, i) => (g.rota ? [] : g.dados.map((d, k) => ({ g: i, k, vale: d.vale, no: d.fuera || d.protegido })))).filter(d => typeof d.vale === 'number' && !d.no).sort((a, b) => b.vale - a.vale).slice(0, 2));
-    for (const x of mejores) await p.evaluate(([g, k]) => window.__juego.tocarRival(g, k), [x.g, x.k]);
-    await p.waitForTimeout(500); await foto(p, 'mochi-eligiendo');
-    await p.click('#lanzar'); await tira(p, 'mochi', 5, 500);
-    await fase(p, 'elige'); await p.waitForTimeout(600); await foto(p, 'mochi-despues');
+  });
+
+  // --- una ronda con de todo: su escudo, su dado dorado y sus dados negativos; mis fichas, mis objetos y mis dados especiales ---
+  await paso('especial', async () => {
+    const p = await abrir('ronda=5&vel=1&vida=140&cuadro=6,4/s,5/o2,3/nc,6/nf&dados=picas8,picas8,corazones6,corazones6,diamantes6,diamantes6,treboles6,treboles6,picas6,corazones8,diamantes8,treboles8,neon,ladron,dorado,electro&compras=objeto-calculabot,objeto-mochi,objeto-jarra,ficha-negra,ficha-roja,ficha-verde,cara-calavera:0,cara-escudo:2,cara-trebol:4&mano=%230,%232,picas8,corazones6,diamantes6,ladron,neon&caras=c.s.8.6.6.5.4');
+    await fase(p, 'elige'); await foto(p, '12-especial-mano', 900);
+    // jugada 1: la ficha negra rompe su dado más alto; después, la calavera y tres dados
+    await p.evaluate(() => window.__juego.usarFicha(0)); await foto(p, '13-ficha-negra', 900);
+    await fase(p, 'elige'); await p.waitForTimeout(300);
+    await elegir(p, [0, 2, 3, 4]); await foto(p, '14-jugada1-elegidos', 300);
+    await p.click('#lanzar'); await tira(p, '14-jugada1-golpe', 6, 600);
+    // jugada 2: contra su escudo (solo llega la mitad), con el ladrón
+    await fase(p, 'elige'); await foto(p, '15-escudo-mano', 700);
+    const mano2 = await p.evaluate(() => window.__juego.caras());
+    await elegir(p, mano2.map((c, i) => (c !== null && c !== 'escudo' ? i : -1)).filter(i => i >= 0).slice(0, 3)); await foto(p, '15-escudo-elegidos', 300);
+    await p.click('#lanzar'); await tira(p, '15-escudo-golpe', 7, 600);
+    // jugada 3: su dado dorado; antes combino dos dados iguales, si los tengo, o descarto
+    await fase(p, 'elige'); await p.waitForTimeout(400);
+    const par = await p.evaluate(() => { const j = window.__juego, m = j.mano().map((t, i) => (t ? { i, base: j.dado(t).base } : null)).filter(Boolean); for (const a of m) for (const z of m) if (a.i < z.i && a.base === z.base && /6$|8$/.test(a.base) && /^(picas|corazones|diamantes|treboles)/.test(a.base)) return [a.i, z.i]; return null; });
+    if (par) { await elegir(p, par); await foto(p, '16-combinar-elegidos', 300); await p.click('#combinar'); await foto(p, '16-combinar', 700); await fase(p, 'elige'); await p.waitForTimeout(300); }
+    const mano3 = await p.evaluate(() => window.__juego.caras());
+    await elegir(p, mano3.map((c, i) => (c !== null && c !== 'escudo' ? i : -1)).filter(i => i >= 0).slice(0, 3)); await foto(p, '17-dorado-elegidos', 300);
+    await p.click('#lanzar'); await tira(p, '17-dorado-golpe', 6, 600);
+    // al bajar la casilla 4 salta su dado negativo (el candado): mi escudo lo para si lo tengo en la mano
+    await p.waitForFunction(() => window.__juego.st.fase === 'imo' && window.__juego.st.hechas === 3, null, { timeout: 240000 }).catch(() => {});
+    await tira(p, '18-negativo', 6, 450);
+    await fase(p, 'elige'); await foto(p, '19-despues-del-negativo', 600);
     await p.context().close();
-  }
-  if (quiere('tienda')) {
-    // gano la ronda 1 (la rival pone poco) y se abre la tienda
-    let p = await abrir(`jugar=1&pone=24-30&${MIS_8}&caras=4.4.4.3.3.2.1.1`);
-    for (let i = 0; i < 5; i++) {
-      await p.waitForFunction(() => window.__juego.st.fase === 'elige' || window.__juego.st.fase === 'fin' || window.__juego.enTienda(), null, { timeout: 90000 });
-      if (await p.evaluate(() => window.__juego.st.fase !== 'elige')) break;
-      await p.waitForTimeout(400);
-      const mano = await p.evaluate(() => window.__juego.caras().map((c, k) => ({ c, k })).filter(x => typeof x.c === 'number').sort((a, z) => z.c - a.c).slice(0, 5).map(x => x.k));
-      await elegir(p, mano); await apuntar(p, await grupo(p, 'menor')); await p.click('#lanzar');
-      await p.waitForFunction(() => window.__juego.st.fase !== 'elige', null, { timeout: 30000 });
-    }
-    await fase(p, 'fin'); await tira(p, 'ronda-ganada', 4, 500);
-    await p.waitForFunction(() => window.__juego.enTienda(), null, { timeout: 30000 }); await p.waitForTimeout(700); await foto(p, 'tienda-primera');
+  });
+
+  // --- la jefa: su entrada, su cuadro (el doble de dados) y la pausa; y la jefa final ---
+  await paso('jefa', async () => {
+    let p = await abrir('ronda=3&vel=1');
+    await p.waitForFunction(() => !document.getElementById('entrada').hidden, null, { timeout: 90000 });
+    await foto(p, '20-jefa-entrada', 250);
+    await fase(p, 'elige'); await foto(p, '21-jefa', 700);
+    await p.click('#pausa'); await foto(p, '22-pausa', 500);
     await p.context().close();
-    // una tienda avanzada: con objetos (uno elegido para vender), una cara elegida y sus dados marcados
-    p = await abrir('tienda=1&ronda=6&monedas=13&compras=objeto-calculabot,objeto-sol,objeto-jarra,normal-picas6,normal-corazones8,cara-estrella:0,cara-escudo:12,cara-comodin:13,dado-doble,dado-picante&oferta=normal-diamantes8,objeto-mochi,cara-calavera,dado-ladron');
-    await p.waitForTimeout(900); await foto(p, 'tienda-avanzada');
-    await p.click('#tiendaObjetos [data-id="calculabot"]'); await p.waitForTimeout(350); await foto(p, 'tienda-vender');
-    await p.click('#ofertas .carta[data-i="2"]'); await p.waitForTimeout(350); await foto(p, 'tienda-elige-dado');
+    p = await abrir('ronda=9&vel=2&dados=picas20,corazones20,diamantes8,treboles8,picas8,corazones8,diamantes6,treboles6,picas6,corazones6,diamantes6,treboles6,neon,dorado,electro,doble&compras=objeto-calculabot,objeto-trio,objeto-reloj,ficha-roja,ficha-dorada,ficha-rosa');
+    await fase(p, 'elige'); await foto(p, '23-jefa-final', 700);
     await p.context().close();
-  }
-  if (quiere('finales')) {
-    // perder: jugadas flojas (un dado cada vez) contra la rival de la ronda 3
-    let p = await abrir(`ronda=3&${MIS_8}&caras=1.1.2.2.1.1.2.2&imo=mando&plan=refuerzo,refuerzo,refuerzo,refuerzo,refuerzo`);
-    for (let i = 0; i < 7; i++) {
-      await p.waitForFunction(() => window.__juego.st.fase === 'elige' || !document.getElementById('fin').hidden, null, { timeout: 90000 });
-      if (await p.evaluate(() => !document.getElementById('fin').hidden)) break;
-      await p.waitForTimeout(300);
-      const k = await p.evaluate(() => { const j = window.__juego, c = j.candados(); return j.caras().findIndex((x, i) => x !== null && !c[i]); });
-      await elegir(p, [k]); await apuntar(p, await grupo(p, 'mayor')); await p.click('#lanzar');
-      await p.waitForFunction(() => window.__juego.st.fase !== 'elige', null, { timeout: 30000 });
-    }
-    await p.waitForFunction(() => !document.getElementById('fin').hidden, null, { timeout: 90000 }); await p.waitForTimeout(700); await foto(p, 'perdiste');
+  });
+
+  // --- los tres finales: le quedó vida, me quedé sin dados y gané la partida ---
+  await paso('finales', async () => {
+    const hastaElFin = async (p, cuantos = 5) => {
+      for (let n = 0; n < 9; n++) {
+        await p.waitForFunction(() => window.__juego.st.fase === 'elige' || window.__juego.st.fase === 'fin', null, { timeout: 240000 });
+        if (await p.evaluate(() => window.__juego.st.fase) === 'fin') break;
+        const cuales = await p.evaluate(n => window.__juego.mano().map((t, i) => (t ? i : -1)).filter(i => i >= 0).slice(0, n), cuantos);
+        await elegir(p, cuales); await p.click('#lanzar'); await p.waitForTimeout(400);
+      }
+      await visible(p, 'fin');
+    };
+    let p = await abrir('vel=5&vida=900&cuadro=6,6/6,6/s,6/6,6/6,6');
+    await hastaElFin(p, 2); await foto(p, '24-final-le-quedo-vida', 900);      // de 2 en 2 dados: se acaban las jugadas antes que los dados
     await p.context().close();
-    // ganar la partida: la última ronda, con la rival poniendo poco
-    p = await abrir('ronda=10&pone=60-70&imo=&dados=picas20,corazones20,diamantes20,treboles20,picas20,corazones20,diamantes20,treboles20,picas8,corazones8,diamantes8,treboles8&compras=objeto-calculabot,objeto-despertador,cara-estrella:8&mano=%230,%231,%232,%233,%238,%234,%235,%236&caras=a.a.k.k.e.q.j.10');
-    for (let i = 0; i < 6; i++) {
-      await p.waitForFunction(() => window.__juego.st.fase === 'elige' || !document.getElementById('fin').hidden, null, { timeout: 90000 });
-      if (await p.evaluate(() => !document.getElementById('fin').hidden)) break;
-      await p.waitForTimeout(300);
-      const mano = await p.evaluate(() => { const j = window.__juego, c = j.candados(), v = x => (typeof x === 'number' ? x : x === 'A' ? 11 : ['J', 'Q', 'K'].includes(x) ? 10 : x === 'estrella' ? 99 : -1); return j.caras().map((x, k) => ({ x, k })).filter(d => d.x !== null && !c[d.k] && v(d.x) > 0).sort((a, z) => v(z.x) - v(a.x)).slice(0, 5).map(d => d.k); });
-      await elegir(p, mano); await apuntar(p, await grupo(p, 'menor')); await p.click('#lanzar');
-      await p.waitForFunction(() => window.__juego.st.fase !== 'elige', null, { timeout: 30000 });
-    }
-    await p.waitForFunction(() => !document.getElementById('fin').hidden, null, { timeout: 90000 }); await p.waitForTimeout(800); await foto(p, 'ganaste');
+    p = await abrir('vel=5&vida=900&cuadro=6,6/6,6/6,6/6,6/6,6&dados=picas6,picas6,picas6,corazones6,corazones6,corazones6,diamantes6,diamantes6,diamantes6,treboles6,treboles6,treboles6');
+    await hastaElFin(p); await foto(p, '25-final-sin-dados', 900);
     await p.context().close();
-    // la pausa
-    p = await abrir('jugar=1');
-    await fase(p, 'elige'); await p.click('#pausa'); await p.waitForTimeout(500); await foto(p, 'pausa');
+    p = await abrir('ronda=9&vel=3&vida=20&cuadro=////&mano=picas6,corazones6,diamantes6,picas6,treboles6&caras=6.6.6.5.5');
+    await fase(p, 'elige'); await elegir(p, [0, 1, 2, 3, 4]); await p.click('#lanzar'); await p.waitForTimeout(400);
+    await hastaElFin(p); await foto(p, '26-final-ganaste', 900);      // (la jefa final revive una vez: hace falta otra jugada)
     await p.context().close();
-  }
-  if (quiere('reglas')) {
-    const p = await abrir('');
-    await p.waitForTimeout(1500); await p.click('#comoInicio'); await p.waitForTimeout(500); await foto(p, 'reglas-1');
-    await p.click('#otraHoja'); await p.waitForTimeout(400); await foto(p, 'reglas-2');
-    await p.click('#otraHoja'); await p.waitForTimeout(400); await foto(p, 'reglas-3');
-    await p.click('#otraHoja'); await p.waitForTimeout(400); await foto(p, 'reglas-4');
-    await p.context().close();
-  }
-  if (quiere('estrecha')) {
+  });
+
+  // --- en una pantalla más estrecha (667 × 375): la portada, la mesa, el premio y la tienda ---
+  await paso('estrecha', async () => {
     let p = await abrir('', 667, 375);
-    await p.waitForTimeout(3000); await foto(p, 'estrecha-portada');
+    await p.waitForFunction(() => window.__juego.enPortada());
+    await foto(p, '30-estrecha-portada', 2500);
     await p.context().close();
-    const MUCHO = 'dados=picas20,corazones20,diamantes20,treboles20,picas8,corazones8,diamantes8,treboles8,picas6,corazones6,diamantes6,treboles6';
-    p = await abrir(`ronda=9&monedas=5&compras=objeto-calculabot,objeto-rey,objeto-sol,objeto-despertador,objeto-mochi,cara-estrella:0,dado-doble&${MUCHO}&imo=mando,control,pase,segunda`, 667, 375);
-    await fase(p, 'elige'); await p.waitForTimeout(900); await foto(p, 'estrecha-juego');
-    const mano = await p.evaluate(() => window.__juego.caras().map((c, k) => ({ c, k })).filter(x => x.c !== null).slice(0, 5).map(x => x.k));
-    await elegir(p, mano); await apuntar(p, await grupo(p, 'menor')); await foto(p, 'estrecha-apunta');
+    p = await abrir(RONDA1.replace('vel=1', 'vel=3'), 667, 375);
+    await fase(p, 'elige'); await foto(p, '31-estrecha-mano', 700);
+    await elegir(p, [0, 1, 2, 3, 4]); await foto(p, '31-estrecha-elegidos', 300);
+    await p.click('#lanzar');
+    await visible(p, 'resumen'); await foto(p, '32-estrecha-resumen', 800);
+    await p.click('#resSeguir');
+    await visible(p, 'premio'); await foto(p, '33-estrecha-premio', 600);
+    await p.click('#tratos button[data-quien="johnny"]'); await foto(p, '33-estrecha-pago', 400);
+    for (let n = 0; n < 2; n++) await p.click('#pagoDados .dadito:not(.marcado)');      // (la pantalla se vuelve a pintar con cada toque)
+    await p.click('#pagoDar');
+    await visible(p, 'tienda'); await foto(p, '34-estrecha-tienda', 600);
+    await p.click('#sigRonda');
+    await p.waitForFunction(() => window.__juego.st.fase === 'elige' && window.__juego.corrida().ronda === 2, null, { timeout: 240000 });
+    await foto(p, '35-estrecha-ronda2', 600);
     await p.context().close();
-    p = await abrir(`tienda=1&ronda=9&monedas=13&compras=objeto-calculabot,objeto-sol,objeto-jarra,objeto-rey,cara-estrella:0,cara-escudo:3,cara-comodin:6,dado-doble,dado-picante,dado-ladron,normal-picas8,normal-corazones8&${MUCHO}`, 667, 375);
-    await p.waitForTimeout(900); await foto(p, 'estrecha-tienda');
-    await p.click('#tiendaObjetos [data-id="calculabot"]'); await p.waitForTimeout(350); await foto(p, 'estrecha-tienda-vender');
+    p = await abrir('ronda=6&vel=3&compras=objeto-calculabot,objeto-par,objeto-trio,objeto-reloj,objeto-bolso,ficha-roja,ficha-dorada,ficha-rosa', 667, 375);
+    await fase(p, 'elige'); await foto(p, '36-estrecha-jefa-con-todo', 700);
     await p.context().close();
-    p = await abrir('', 390, 844);          // el teléfono de pie: el juego se dibuja de lado
-    await p.waitForTimeout(3000); await foto(p, 'vertical-portada');
-    await p.context().close();
-  }
-  console.log(errores.length ? `ERRORES DE LA PÁGINA: ${errores.length}\n  ${errores.slice(0, 5).join('\n  ')}` : 'sin errores de la página');
+  });
+
+  for (const e of [...new Set(errores)]) console.log(e);
   await b.close();
+  process.exit(errores.length ? 1 : 0);
 })();

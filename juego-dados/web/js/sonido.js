@@ -3,6 +3,7 @@
 //    nada antes) y se calla sola cuando se sale de la página.
 //  · Los EFECTOS se fabrican aquí mismo, con osciladores y ruido: no hay archivos de efectos. Pesan cero, son nuestros
 //    y suenan a sala de juegos, que es la mesa de Imo. Cada cosa que pasa en el juego tiene el suyo (ver EFECTOS).
+//  · LA TENSIÓN: cuando a la rival le queda poca vida, la música va un poco más deprisa y debajo suena un latido.
 // Música y efectos se apagan por separado, y lo elegido se recuerda en el teléfono.
 
 const SEMI = n => Math.pow(2, n / 12);
@@ -21,7 +22,7 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
   // ---------------------------------------------------------------- la música
   function sonarMusica() {
     if (!conMusica || !despierto || oculto) return;
-    if (!pista) { pista = new Audio(); pista.loop = true; pista.preload = 'auto'; pista.src = musica; pista.volume = volumenMusica; }
+    if (!pista) { pista = new Audio(); pista.loop = true; pista.preload = 'auto'; pista.src = musica; pista.volume = volumenMusica; if (tension) { try { pista.playbackRate = 1.07; } catch (e) {} } }
     const p = pista.play(); if (p && p.catch) p.catch(() => {});
   }
   const callarMusica = () => { if (pista) pista.pause(); };
@@ -168,6 +169,39 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
       melodia(t + 0.9, [24, 28, 31, 36, 31, 36], 0.07, 0.22, { tipo: 'sine', vol: 0.08 });
       soplo(t + 0.85, 6000, 0.6, { vol: 0.06, tipo: 'highpass' });
     },
+    // --- el duelo: la vida de la rival, las fichas, la jefa, los tres que dan premio y los logros ---
+    // una ficha de póker que se usa: dos chasquidos de plástico
+    ficha(t) { soplo(t, 3600, 0.03, { vol: 0.14, q: 3 }); nota(t, 1245, 0.05, { tipo: 'sine', vol: 0.12 }); soplo(t + 0.07, 2600, 0.04, { vol: 0.1, q: 2 }); nota(t + 0.06, 1660, 0.14, { vol: 0.11 }); },
+    // el golpe llega a su vida (fuerza de 0 a 1): un impacto grave con un chasquido arriba; cuanto más daño, más grave y más largo
+    golpeVida(t, { fuerza = 0.5 } = {}) {
+      nota(t, 190 - 70 * fuerza, 0.22 + 0.25 * fuerza, { tipo: 'sine', vol: 0.36 + 0.2 * fuerza, f2: 46 });
+      soplo(t, 900, 0.1 + 0.08 * fuerza, { vol: 0.26 + 0.14 * fuerza, tipo: 'lowpass', f2: 240 });
+      nota(t, 620, 0.07, { tipo: 'square', vol: 0.08, f2: 180 });
+      soplo(t + 0.01, 3600, 0.03, { vol: 0.16, q: 2 });
+    },
+    // un golpe brutal (media vida de una vez): tres impactos que bajan y una fanfarria corta
+    brutal(t) {
+      [0, 0.09, 0.18].forEach((d, i) => { nota(t + d, 150 - i * 25, 0.3, { tipo: 'sine', vol: 0.45, f2: 38 }); soplo(t + d, 700, 0.14, { vol: 0.28, tipo: 'lowpass' }); });
+      melodia(t + 0.26, [0, 7, 12, 19, 24], 0.055, 0.22, { tipo: 'square', vol: 0.09 });
+      melodia(t + 0.26, [0, 7, 12, 19, 24], 0.055, 0.26, { vol: 0.14 });
+      soplo(t + 0.26, 6000, 0.5, { vol: 0.07, tipo: 'highpass' });
+    },
+    // la jefa revive con su segunda oportunidad: algo que sube desde abajo y una melodía de «continue»
+    revive(t) { nota(t, 110, 0.5, { tipo: 'sawtooth', vol: 0.08, f2: 440 }); melodia(t + 0.3, [0, 5, 7, 12, 17], 0.07, 0.2, { tipo: 'square', vol: 0.08 }); melodia(t + 0.3, [0, 5, 7, 12, 17], 0.07, 0.24, { vol: 0.13 }); },
+    // llega la jefa: una alarma grave de tres toques y un trueno
+    jefa(t) {
+      for (let i = 0; i < 3; i++) { nota(t + i * 0.24, 196, 0.2, { tipo: 'sawtooth', vol: 0.11, f2: 147 }); nota(t + i * 0.24, 98, 0.22, { tipo: 'square', vol: 0.09, f2: 73 }); }
+      soplo(t, 120, 0.9, { vol: 0.22, tipo: 'lowpass' });
+      nota(t + 0.74, 73.4, 0.7, { tipo: 'sine', vol: 0.4, f2: 49 }); nota(t + 0.74, 440, 0.5, { tipo: 'square', vol: 0.06, f2: 330 });
+    },
+    // los tres: el ángel (un arpa que sube), el diablo (un gruñido grave) y el tío Johnny (un compás de blues)
+    angel(t) { melodia(t, [12, 16, 19, 24, 28, 31], 0.06, 0.5, { tipo: 'sine', vol: 0.09 }); soplo(t, 7000, 0.6, { vol: 0.04, tipo: 'highpass' }); },
+    diablo(t) { nota(t, 98, 0.5, { tipo: 'sawtooth', vol: 0.1, f2: 92 }); nota(t, 138.6, 0.5, { tipo: 'sawtooth', vol: 0.08, f2: 131 }); melodia(t + 0.1, [-12, -6, -12, -6], 0.09, 0.14, { tipo: 'square', vol: 0.06 }); soplo(t, 200, 0.5, { vol: 0.12, tipo: 'lowpass' }); },
+    johnny(t) { melodia(t, [0, 3, 5, 6, 7, 10, 12], 0.07, 0.13, { tipo: 'sawtooth', vol: 0.05 }); melodia(t, [0, 3, 5, 6, 7, 10, 12], 0.07, 0.16, { vol: 0.11 }); nota(t + 0.5, DO5 * SEMI(12), 0.3, { vol: 0.12 }); },
+    // un logro nuevo
+    logro(t) { melodia(t, [7, 12, 16, 19], 0.08, 0.2, { tipo: 'square', vol: 0.07 }); melodia(t, [7, 12, 16, 19], 0.08, 0.26, { vol: 0.13 }); nota(t + 0.34, DO5 * SEMI(24), 0.5, { tipo: 'sine', vol: 0.1 }); soplo(t + 0.3, 6500, 0.4, { vol: 0.05, tipo: 'highpass' }); },
+    // la tensión, cuando a la rival le queda poca vida: dos golpes de corazón
+    latido(t) { nota(t, 72, 0.14, { tipo: 'sine', vol: 0.34, f2: 46 }); nota(t + 0.17, 66, 0.16, { tipo: 'sine', vol: 0.26, f2: 42 }); },
   };
 
   // Hace sonar un efecto. «en» lo retrasa (segundos). Si el mismo acaba de sonar hace nada, no se repite.
@@ -183,11 +217,21 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
     return true;
   }
 
+  // LA TENSIÓN: cuando a la rival le queda poca vida, la música va un poco más deprisa y debajo suena un latido.
+  // (0 = normal; 1 = con tensión.)
+  let tension = 0, tLatido = 0;
+  function ponerTension(nivel) {
+    tension = nivel ? 1 : 0;
+    if (pista) { try { pista.playbackRate = tension ? 1.07 : 1; } catch (e) {} }
+    clearInterval(tLatido); tLatido = 0;
+    if (tension) tLatido = setInterval(() => { if (!oculto) tocar('latido'); }, 660);
+  }
+
   return {
-    despertar, tocar,
+    despertar, tocar, tension: ponerTension,
     efectos: () => Object.keys(EFECTOS),
     cuenta: () => ({ ...cuenta }),
-    estado: () => ({ musica: conMusica, efectos: conEfectos, despierto, contexto: ctx ? ctx.state : 'sin audio', sonando: !!(pista && !pista.paused) }),
+    estado: () => ({ musica: conMusica, efectos: conEfectos, despierto, contexto: ctx ? ctx.state : 'sin audio', sonando: !!(pista && !pista.paused), tension, ritmo: pista ? pista.playbackRate : 1 }),
     conMusica: () => conMusica, conEfectos: () => conEfectos,
     ponerMusica(si) { conMusica = !!si; recordar(); if (conMusica) sonarMusica(); else callarMusica(); },
     ponerEfectos(si) { conEfectos = !!si; recordar(); },

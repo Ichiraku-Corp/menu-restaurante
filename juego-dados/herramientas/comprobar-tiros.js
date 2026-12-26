@@ -1,8 +1,9 @@
-// Comprueba miles de tiros de TODOS los dados del juego (los normales de 4, 6, 8 y 20 caras de cada palo, los especiales,
-// el dado negativo de la rival y el cubo con «?»): cada uno debe terminar mostrando arriba lo decidido, apoyado en la
-// mesa (ni hundido ni flotando) y en el sitio pedido.
-// Prueba las cuatro clases de tiro del juego: desde mi mano, desde la zona de la rival, el relanzamiento corto del trébol
-// y el giro o el descarte (el dado se lanza otra vez en su hueco de la mano).
+// Comprueba miles de tiros de TODOS los dados del juego (los normales de 4, 6, 8 y 20 caras de cada palo, los especiales
+// del jugador, y el escudo, el dado dorado y el dado negativo de la rival): cada uno debe terminar mostrando arriba lo
+// decidido, apoyado en la mesa (ni hundido ni flotando) y en el sitio pedido.
+// Prueba las cuatro clases de tiro del juego: desde mi mano a la línea de juego, los dados de la rival que caen en su
+// cuadro, el relanzamiento corto del trébol y el dado que se lanza otra vez en su hueco de la mano (la ficha rosa, la
+// Señorita mochi, la flecha de un dado negativo).
 // uso: node comprobar-tiros.js <url de la versión web> [tiros por cada cara = 150]
 const { chromium } = require('playwright');
 (async () => {
@@ -17,14 +18,15 @@ const { chromium } = require('playwright');
     let tiros = 0, fallos = 0, hundidos = 0, lejos = 0, cuadros = 0, raros = 0, masBajo = 9;
     const hueco = () => Math.floor(Math.random() * 5) - 2;
     for (const [id, def] of Object.entries(d.TIPOS)) {
+      if (/^(yo|su)\d+$/.test(id)) continue;                          // (copias de los de arriba, hechas para una partida)
       const caras = [...new Set(def.resultados.map(c => c.v))];
       porDado[id] = { caras: caras.join(' '), tiros: 0, fallos: 0 };
       for (const cara of caras) for (let i = 0; i < n; i++) {
-        const clase = i % 4, lado = clase === 1 ? 1 : -1;
+        const clase = i % 4, lado = -1;
         const hasta = { x: lado * (0.5 + Math.floor(Math.random() * 5) * 0.235) + (Math.random() - 0.5) * 0.02, z: MESA.fila + (Math.random() - 0.5) * 0.06 };
         const giroInicial = d.orientacionFinal(def, caras[Math.floor(Math.random() * caras.length)]);
         const opciones = clase === 0 ? { desde: { x: hueco() * MESA.pasoMano, z: MESA.filaMano }, hasta, valor: cara, alto0: Math.random() < 0.5 ? 0.075 : 0, arco: 0.3, giroInicial }
-          : clase === 1 ? { desde: { x: MESA.manoRival.x + hueco() * MESA.manoRival.paso, z: MESA.manoRival.z }, hasta, valor: cara, alto0: 0, arco: 0.24, giroInicial }
+          : clase === 1 ? { desde: { x: (hasta.x = (Math.floor(Math.random() * 5) - 2) * 0.36 + (Math.random() - 0.5) * 0.15) * 0.3, z: MESA.borde + 0.04 }, hasta: (hasta.z = -0.79 + (Math.random() - 0.5) * 0.1, hasta), valor: cara, alto0: 0.22, arco: 0.12 }      // cae en su casilla del cuadro
           : clase === 2 ? { desde: { x: hasta.x, z: hasta.z + (Math.random() < 0.5 ? 0.2 : -0.17) }, hasta, valor: cara, alto0: 0.3, arco: 0.08, giroInicial }
           : { desde: { x: (hasta.x = hueco() * MESA.pasoMano), z: (hasta.z = MESA.filaMano) + 0.17 }, hasta, valor: cara, alto0: 0.3, arco: 0.06, giroInicial };      // descartar: se lanza otra vez en su hueco de la mano
         const plan = d.planearTiro(def, opciones);

@@ -5,7 +5,7 @@
 // y el tiro se calcula "hacia atrás": se parte de cómo debe quedar el dado y se arma un recorrido
 // (vuelo, dos rebotes y unas vueltas rodando) que termina exactamente ahí.
 import * as T from '../lib/three.ichiraku.min.js';
-import { DADOS, PALOS, HABILIDADES_DE_CARA, HUECO, esNumero } from './reglas.js';
+import { DADOS, PALOS, HABILIDADES_DE_CARA, esNumero } from './reglas.js';
 import { pintarIcono, ICONOS } from './iconos.js';
 
 const ARRIBA = new T.Vector3(0, 1, 0);
@@ -32,22 +32,10 @@ function numero(g, texto, x, y, alto) {
   g.fillText(texto, x, base);
   if (sube) g.fillRect(x - m.width * 0.42, base + alto * 0.1, m.width * 0.84, alto * 0.1);
 }
-// Un hueco: una cara vacía, con un recuadro de rayitas y un «+» suave. Ahí va la habilidad que se compre en la tienda.
-function hueco(g, x, y, alto, tinta) {
-  const m = alto * 0.42;
-  g.save();
-  g.strokeStyle = tinta; g.fillStyle = tinta; g.globalAlpha = 0.34; g.lineWidth = alto * 0.07; g.lineCap = 'round';
-  g.setLineDash([alto * 0.13, alto * 0.13]);
-  g.strokeRect(x - m, y - m, m * 2, m * 2);
-  g.setLineDash([]);
-  g.fillRect(x - alto * 0.15, y - alto * 0.03, alto * 0.3, alto * 0.06); g.fillRect(x - alto * 0.03, y - alto * 0.15, alto * 0.06, alto * 0.3);
-  g.restore();
-}
-// Lo que lleva una cara: un número, un símbolo (calavera, estrella, trébol, escudo, espejo, rayo…), un «?», un hueco o nada.
+// Lo que lleva una cara: un número, un símbolo (calavera, estrella, trébol, escudo, espejo, rayo…), un «?» o nada.
 function marca(g, cara, x, y, alto, tinta) {
   g.fillStyle = tinta;
-  if (cara === HUECO) hueco(g, x, y, alto, tinta);
-  else if (typeof cara === 'number' || cara === '?' || esNumero(cara)) numero(g, String(cara), x, y, alto);
+  if (typeof cara === 'number' || cara === '?' || esNumero(cara)) numero(g, String(cara), x, y, alto);
   else if (cara !== 'nada' && !ICONOS[cara]) numero(g, String(cara), x, y, alto * 0.66);      // una marca escrita, como «×2»
   else if (cara === 'nada') { g.globalAlpha = 0.3; g.beginPath(); g.arc(x, y, alto * 0.1, 0, 7); g.fill(); g.globalAlpha = 1; }
   else pintarIcono(g, cara, x, y, alto * 0.94);
@@ -80,8 +68,7 @@ function cubo(id, caras, icono = null, palo = null) {
           if (String(texto).length > 1) { numero(g, String(texto), x - C * 0.08, y + C * 0.12, C * 0.5); pintarIcono(g, marcaDeEsquina, x + C * 0.29, y - C * 0.29, C * 0.3); }
           else { numero(g, String(texto), x - C * 0.07, y + C * 0.07, C * 0.64); pintarIcono(g, marcaDeEsquina, x + C * 0.25, y - C * 0.25, C * 0.36); }
         };
-        if (r.v === HUECO) hueco(g, x, y, C * 0.74, tinta);                                                // un hueco, para la tienda
-        else if (palo && esNumero(r.v)) conEsquina(r.v, PALOS[palo].icono, tinta);                         // una carta: su número o su letra, y su palo
+        if (palo && esNumero(r.v)) conEsquina(r.v, PALOS[palo].icono, tinta);                              // una carta: su número o su letra, y su palo
         else if (palo && HABILIDADES_DE_CARA[r.v]) marca(g, r.v, x, y, C * 0.74, HABILIDADES_DE_CARA[r.v].tinta);      // una cara de habilidad, con su color
         else if (icono && typeof r.v === 'number') conEsquina(r.v, icono, tinta);
         else marca(g, r.v, x, y, C * (typeof r.v === 'number' && r.v > 9 ? 0.6 : 0.74), tinta);
@@ -214,7 +201,6 @@ const FORMAS = {
   cubo: (id, caras, d) => cubo(id, caras, d.icono, d.palo),
   diamante: (id, caras, d) => diamante(id, 0.235, caras, d.palo),
   d4: (id, caras, d) => dadoDe4(id, id === 'd4' ? null : caras, d.palo),
-  d8: id => diamante(id, 0.25, [1, 4, 6, 7, 2, 3, 5, 8]),        // las caras opuestas suman 9
   d20: (id, caras, d) => dadoDe20(id, id === 'd20' ? null : caras, d.palo),
 };
 export const TIPOS = { misterio: cubo('misterio', ['?', '?', '?', '?', '?', '?']) };
