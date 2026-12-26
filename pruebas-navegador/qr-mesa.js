@@ -190,7 +190,9 @@ const SOLS = [
     await q.click("#evEnviar"); await esperar(q, () => !document.querySelector("#evListo").hidden);
     ok(envios.length === 1 && envios[0].p_mesa === "T4" && envios[0].p_nombre === "Luz", "el pedido se manda con la mesa del QR (p_mesa = T4)");
     ok(/con tu mesa: Tokio 4\. Ella lo confirma y te lo lleva a la mesa/.test(await q.textContent("#evTxt")), "y al final: «Tu pedido le llegó a la mesera con tu mesa: Tokio 4»");
-    await q.waitForTimeout(900); if (CAPTURAS) await q.screenshot({ path: path.join(CAPTURAS, "qr-mesa-carta-listo.png") });
+    await esperar(q, () => document.querySelector("#pa1Dice").textContent === "Quédate en tu mesa: la mesera te lo lleva a Tokio 4.", null, 6000);
+    ok(true, "e Imo le dice «Quédate en tu mesa: la mesera te lo lleva a Tokio 4.»");
+    await q.waitForTimeout(500); if (CAPTURAS) await q.screenshot({ path: path.join(CAPTURAS, "qr-mesa-carta-listo.png") });
     ok(err.length === 0, "sin errores en la carta" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
 
