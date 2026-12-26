@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Cambios de ingredientes entre maids (Edgar, 21/12). En su mochila, una maid toca un ingrediente, «Cambiar», elige a una
--- compañera y uno de los ingredientes de ella: 1 por 1, de la misma rareza (y el mismo brillo: neón por neón, dorado por
--- dorado, especial por especial). Manda la propuesta con su PIN y su carta queda reservada: no se vende, no se cocina, no
+-- compañera y uno de los ingredientes de ella: 1 por 1, de la misma rareza. Una carta con brillo se cambia por otra con el
+-- mismo brillo o por una normal (Edgar, 26/12: «También por normal»): neón por neón o por normal, pero no neón por dorado. Manda la propuesta con su PIN y su carta queda reservada: no se vende, no se cocina, no
 -- se usa ni se ofrece otra vez. La compañera la ve en Mi perfil y la acepta con su PIN o la rechaza; la que propuso la puede
 -- cancelar. Al aceptar se cambian las dos cartas de una vez; si se rechaza, se cancela o termina el día de turno (6 a. m.),
 -- la carta vuelve a la mochila. Hasta 3 cambios hechos por día cada una (un cambio aceptado cuenta para las dos) y hasta 3
@@ -19,8 +19,8 @@ language sql stable security definer set search_path = public as $$
                             'esperando', greatest(coalesce((r ->> 'esperando')::int, 3), 0))
   from (select '{"activo": true, "por_dia": 3, "esperando": 3}'::jsonb || coalesce((select value from public.pos_kv where key = 'trueques'), '{}'::jsonb) as r) z $$;
 
--- Una fila por propuesta. «de» propone y ofrece su carta (carta_de, que queda reservada); a «para» le pide una carta de item_para
--- con el mismo brillo. Al aceptar se guarda qué carta de ella se fue (carta_para) y las dos que llegaron (nueva_de, la que
+-- Una fila por propuesta. «de» propone y ofrece su carta (carta_de, con el brillo «acabado», que queda reservada); a «para» le
+-- pide una carta de item_para con el brillo «acabado_para» (el mismo o normal, o al revés si la suya es normal). Al aceptar se guarda qué carta de ella se fue (carta_para) y las dos que llegaron (nueva_de, la que
 -- recibe «de»; nueva_para, la que recibe «para»). fecha: el día de turno en que se propuso (vence al empezar el siguiente);
 -- dia: el día de turno en que se aceptó (el tope de cada día).
 create table if not exists public.drp_trueques (
@@ -33,6 +33,7 @@ create table if not exists public.drp_trueques (
   acabado     text not null default '' check (acabado in ('', 'neon', 'dorado', 'especial')),
   rareza      text not null check (rareza in ('comun', 'poco', 'raro', 'leg')),
   item_para   text not null references public.drp_items(id),
+  acabado_para text not null default '' check (acabado_para in ('', 'neon', 'dorado', 'especial')),
   estado      text not null default 'pendiente' check (estado in ('pendiente', 'aceptado', 'rechazado', 'cancelado', 'vencido')),
   motivo      text,                                  -- (cancelado sin que nadie lo pidiera: «sin_carta», la comanda de la carta se anuló)
   carta_para  bigint references public.drp_cartas(id) on delete set null,
@@ -49,6 +50,7 @@ create index if not exists drp_trueques_de_pend on public.drp_trueques (de) wher
 create unique index if not exists drp_trueques_carta_pend on public.drp_trueques (carta_de) where estado = 'pendiente';
 create index if not exists drp_trueques_dia on public.drp_trueques (dia) where estado = 'aceptado';
 create index if not exists drp_trueques_fecha on public.drp_trueques (fecha);
+alter table public.drp_trueques add column if not exists acabado_para text not null default '';   -- (bases de prueba de antes del 26/12)
 alter table public.drp_trueques enable row level security;   -- sin políticas: solo a través de las funciones
 revoke all on public.drp_trueques from anon, authenticated;
 
@@ -61,6 +63,10 @@ create or replace function public.drp_trueque_nombre(p_item text, p_acabado text
 language sql stable security definer set search_path = public as $$
   select i.nombre || case coalesce(p_acabado, '') when 'neon' then ' neón' when 'dorado' then ' dorado' when 'especial' then ' especial' else '' end
   from public.drp_items i where i.id = p_item $$;
+-- ¿Se pueden cambiar dos cartas con estos brillos? El mismo brillo, o una de las dos normal (neón por dorado, no)
+create or replace function public.drp_trueque_brillo_ok(a text, b text) returns boolean
+language sql immutable set search_path = public as $$
+  select coalesce(a, '') = coalesce(b, '') or coalesce(a, '') = '' or coalesce(b, '') = '' $$;
 -- Un ingrediente como lo dibuja la tablet (su pixel art sale de «item» y «acabado»)
 create or replace function public.drp_trueque_cosa(p_item text, p_acabado text) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -73,7 +79,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object('id', t.id, 'estado', case when t.estado = 'pendiente' and t.fecha < public.mis_hoy() then 'vencido' else t.estado end,
     'motivo', t.motivo, 'fecha', t.fecha, 'dia', t.dia, 'at', t.at, 'cerrado_at', t.cerrado_at,
     'de', jsonb_build_object('id', t.de, 'nombre', public.pos_emp_name(t.de)), 'para', jsonb_build_object('id', t.para, 'nombre', public.pos_emp_name(t.para)),
-    'da', public.drp_trueque_cosa(t.item_de, t.acabado) || jsonb_build_object('carta', t.carta_de), 'pide', public.drp_trueque_cosa(t.item_para, t.acabado)) $$;
+    'da', public.drp_trueque_cosa(t.item_de, t.acabado) || jsonb_build_object('carta', t.carta_de), 'pide', public.drp_trueque_cosa(t.item_para, t.acabado_para)) $$;
 -- Los cambios hechos (aceptados) de una maid en un día de turno: los que propuso y los que aceptó
 create or replace function public.drp_trueques_hechos(p_emp bigint, p_dia date) returns int
 language sql stable security definer set search_path = public as $$
@@ -113,7 +119,8 @@ begin
   perform public.drp_trueques_vencer();
   return jsonb_build_object('activo', true,
     'llegan', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'de', public.pos_emp_name(t.de), 'da', public.drp_trueque_nombre(t.item_de, t.acabado),
-                          'da_item', t.item_de, 'pide', public.drp_trueque_nombre(t.item_para, t.acabado), 'pide_item', t.item_para, 'acabado', t.acabado) order by t.id)
+                          'da_item', t.item_de, 'pide', public.drp_trueque_nombre(t.item_para, t.acabado_para), 'pide_item', t.item_para, 'acabado', t.acabado,
+                          'acabado_para', t.acabado_para) order by t.id)
                         from public.drp_trueques t where t.para = p_emp and t.estado = 'pendiente' and t.fecha = f), '[]'::jsonb));
 end $$;
 
@@ -132,7 +139,7 @@ begin
     'mias', coalesce((select jsonb_agg(public.drp_trueque_json(t) order by t.id) from public.drp_trueques t where t.de = p_emp and t.estado = 'pendiente'), '[]'::jsonb),
     'llegan', coalesce((select jsonb_agg(public.drp_trueque_json(t) || jsonb_build_object(
                           'tiene', (select count(*) from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila' and c.item_id = t.item_para
-                                      and c.acabado = t.acabado),
+                                      and c.acabado = t.acabado_para),
                           'hoy_de', public.drp_trueques_hechos(t.de, f)) order by t.id)
                         from public.drp_trueques t where t.para = p_emp and t.estado = 'pendiente'), '[]'::jsonb),
     'cerrados', coalesce((select jsonb_agg(public.drp_trueque_json(t) order by t.cerrado_at desc, t.id desc) from (
@@ -140,8 +147,9 @@ begin
                             and x.cerrado_at >= public.mis_turno_ini(f) order by x.cerrado_at desc, x.id desc limit 6) t), '[]'::jsonb));
 end $$;
 
--- Para elegir: las compañeras que juegan (activas, meseras y cajeras) y, de cada una, sus ingredientes de la misma rareza y el
--- mismo brillo que la carta que ofrece (sin el mismo ingrediente: cambiarlo por otro igual no sirve), con cuántas tiene
+-- Para elegir: las compañeras que juegan (activas, meseras y cajeras) y, de cada una, sus ingredientes de la misma rareza con
+-- un brillo que se pueda cambiar por el de la carta que ofrece (el mismo o normal; si la suya es normal, cualquiera), cada
+-- brillo aparte y sin el mismo ingrediente (cambiarlo por otro igual no sirve), con cuántas tiene
 create or replace function public.drp_trueque_opciones(p_emp bigint, p_pin text, p_carta bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare f date := public.mis_hoy(); r jsonb := public.drp_trueque_reglas(); c public.drp_cartas; it public.drp_items; rz text;
@@ -158,21 +166,26 @@ begin
   return jsonb_build_object('carta', public.drp_trueque_cosa(it.id, c.acabado) || jsonb_build_object('id', c.id, 'rareza', rz),
     'hoy', public.drp_trueques_hechos(p_emp, f), 'por_dia', r -> 'por_dia', 'esperando', public.drp_trueques_esperando(p_emp), 'esperando_max', r -> 'esperando',
     'companeras', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nombre', public.pos_emp_name(e.id), 'hoy', public.drp_trueques_hechos(e.id, f),
-                     'ingredientes', coalesce((select jsonb_agg(public.drp_trueque_cosa(z.item_id, c.acabado) || jsonb_build_object('n', z.n) order by i.orden, i.id)
-                                               from (select x.item_id, count(*)::int as n from public.drp_cartas x join public.drp_items y on y.id = x.item_id
-                                                     where x.employee_id = e.id and x.estado = 'mochila' and y.tipo = 'ingrediente' and x.acabado = c.acabado
+                     'ingredientes', coalesce((select jsonb_agg(public.drp_trueque_cosa(z.item_id, z.acabado) || jsonb_build_object('n', z.n)
+                                                                 order by i.orden, i.id, array_position(array['', 'neon', 'dorado', 'especial'], z.acabado))
+                                               from (select x.item_id, x.acabado, count(*)::int as n from public.drp_cartas x join public.drp_items y on y.id = x.item_id
+                                                     where x.employee_id = e.id and x.estado = 'mochila' and y.tipo = 'ingrediente'
+                                                       and public.drp_trueque_brillo_ok(c.acabado, x.acabado)
                                                        and coalesce(x.datos ->> 'rareza', y.rareza) = rz and x.item_id <> c.item_id
-                                                     group by x.item_id) z
+                                                     group by x.item_id, x.acabado) z
                                                join public.drp_items i on i.id = z.item_id), '[]'::jsonb))
                      order by public.pos_emp_name(e.id), e.id)
                    from public.employees e where e.id <> p_emp and public.mis_juega(e.id)), '[]'::jsonb));
 end $$;
 
--- Proponer: ofrece su carta p_carta a p_para y le pide una de p_item (con el mismo brillo). Su carta queda reservada.
-create or replace function public.drp_trueque_proponer(p_emp bigint, p_pin text, p_carta bigint, p_para bigint, p_item text) returns jsonb
+-- Proponer: ofrece su carta p_carta a p_para y le pide una de p_item con el brillo p_acabado (sin decirlo: el mismo de la suya,
+-- como las tablets de antes del 26/12). Su carta queda reservada.
+drop function if exists public.drp_trueque_proponer(bigint, text, bigint, bigint, text);
+create or replace function public.drp_trueque_proponer(p_emp bigint, p_pin text, p_carta bigint, p_para bigint, p_item text,
+                                                        p_acabado text default null) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare f date := public.mis_hoy(); r jsonb := public.drp_trueque_reglas(); c public.drp_cartas; it public.drp_items; pi public.drp_items;
-  rz text; nom text; tid bigint;
+  rz text; nom text; tid bigint; ap text;
 begin
   perform public.pos_auth(p_emp, p_pin);
   perform public.drp_puede(p_emp);
@@ -192,17 +205,22 @@ begin
   rz := coalesce(c.datos ->> 'rareza', it.rareza);
   if pi.rareza <> rz then
     raise exception 'Solo se cambia por un ingrediente de la misma rareza: tu % es %', it.nombre, public.drp_trueque_rareza(rz); end if;
+  ap := coalesce(p_acabado, c.acabado);
+  if ap not in ('', 'neon', 'dorado', 'especial') then raise exception 'Elige uno de los ingredientes de %', nom; end if;
+  if not public.drp_trueque_brillo_ok(c.acabado, ap) then
+    raise exception 'Una carta con brillo se cambia por otra con el mismo brillo o por una normal: % por % no', public.drp_trueque_nombre(it.id, c.acabado),
+      public.drp_trueque_nombre(pi.id, ap); end if;
   if not exists (select 1 from public.drp_cartas x where x.employee_id = p_para and x.estado = 'mochila' and x.item_id = pi.id
-                   and x.acabado = c.acabado and coalesce(x.datos ->> 'rareza', pi.rareza) = rz) then
-    raise exception '% ya no tiene %', nom, public.drp_trueque_nombre(pi.id, c.acabado); end if;
+                   and x.acabado = ap and coalesce(x.datos ->> 'rareza', pi.rareza) = rz) then
+    raise exception '% ya no tiene %', nom, public.drp_trueque_nombre(pi.id, ap); end if;
   if public.drp_trueques_esperando(p_emp) >= (r ->> 'esperando')::int then
     raise exception 'Ya tienes % propuestas esperando: cancela una o espera a que te respondan', r ->> 'esperando'; end if;
   if public.drp_trueques_hechos(p_emp, f) >= (r ->> 'por_dia')::int then
     raise exception 'Ya hiciste tus % cambios de hoy: mañana puedes cambiar otra vez', r ->> 'por_dia'; end if;
   if public.drp_trueques_hechos(p_para, f) >= (r ->> 'por_dia')::int then
     raise exception '% ya hizo sus % cambios de hoy: prueba mañana', nom, r ->> 'por_dia'; end if;
-  insert into public.drp_trueques (de, para, fecha, carta_de, item_de, acabado, rareza, item_para)
-  values (p_emp, p_para, f, c.id, it.id, c.acabado, rz, pi.id) returning id into tid;
+  insert into public.drp_trueques (de, para, fecha, carta_de, item_de, acabado, rareza, item_para, acabado_para)
+  values (p_emp, p_para, f, c.id, it.id, c.acabado, rz, pi.id, ap) returning id into tid;
   update public.drp_cartas set estado = 'reservada', visto = true, avisado = true where id = c.id;
   return (select public.drp_trueque_json(t) from public.drp_trueques t where t.id = tid)
          || jsonb_build_object('esperando', public.drp_trueques_esperando(p_emp), 'esperando_max', r -> 'esperando');
@@ -231,16 +249,18 @@ begin
   if t.estado = 'rechazado' then raise exception 'Ya rechazaste ese cambio'; end if;
   if t.estado = 'cancelado' then raise exception '% canceló ese cambio', nom; end if;
   if t.estado = 'vencido' or t.fecha < f then raise exception 'Ese cambio venció: las propuestas duran hasta que termina el día'; end if;
-  da := public.drp_trueque_nombre(t.item_de, t.acabado); pide := public.drp_trueque_nombre(t.item_para, t.acabado);
+  da := public.drp_trueque_nombre(t.item_de, t.acabado); pide := public.drp_trueque_nombre(t.item_para, t.acabado_para);
   select * into cd from public.drp_cartas where id = t.carta_de for update;
   if cd.id is null or cd.estado <> 'reservada' or cd.employee_id <> t.de then
     raise exception 'La carta de % ya no está: este cambio no se puede hacer', nom; end if;
-  select c.* into cp from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila' and c.item_id = t.item_para and c.acabado = t.acabado
+  select c.* into cp from public.drp_cartas c where c.employee_id = p_emp and c.estado = 'mochila' and c.item_id = t.item_para and c.acabado = t.acabado_para
   order by c.id limit 1 for update;
   if cp.id is null then raise exception 'Ya no tienes % para este cambio: puedes rechazarlo', pide; end if;
   if coalesce(cd.datos ->> 'rareza', (select i.rareza from public.drp_items i where i.id = cd.item_id))
      is distinct from coalesce(cp.datos ->> 'rareza', (select i.rareza from public.drp_items i where i.id = cp.item_id)) then
     raise exception 'Solo se cambian ingredientes de la misma rareza'; end if;
+  if not public.drp_trueque_brillo_ok(cd.acabado, cp.acabado) then
+    raise exception 'Una carta con brillo se cambia por otra con el mismo brillo o por una normal'; end if;
   lim := (r ->> 'por_dia')::int;
   if public.drp_trueques_hechos(p_emp, f) >= lim then raise exception 'Ya hiciste tus % cambios de hoy: mañana puedes cambiar otra vez', lim; end if;
   if public.drp_trueques_hechos(t.de, f) >= lim then raise exception '% ya hizo sus % cambios de hoy: este cambio no se puede hacer', nom, lim; end if;
@@ -301,7 +321,7 @@ begin
 end $$;
 
 revoke execute on function public.drp_trueque_reglas(), public.drp_trueque_rareza(text), public.drp_trueque_nombre(text, text),
-  public.drp_trueque_cosa(text, text), public.drp_trueque_json(public.drp_trueques), public.drp_trueques_hechos(bigint, date),
+  public.drp_trueque_brillo_ok(text, text), public.drp_trueque_cosa(text, text), public.drp_trueque_json(public.drp_trueques), public.drp_trueques_hechos(bigint, date),
   public.drp_trueques_esperando(bigint), public.drp_trueques_vencer(), public.drp_trueques_aviso(bigint),
   public.drp_trueque_cerrar(bigint, bigint, text)
   from anon, public, authenticated;
@@ -309,7 +329,7 @@ do $$
 declare f text;
 begin
   foreach f in array array['drp_trueques(bigint, text)', 'drp_trueque_opciones(bigint, text, bigint)',
-                           'drp_trueque_proponer(bigint, text, bigint, bigint, text)', 'drp_trueque_aceptar(bigint, text, bigint)',
+                           'drp_trueque_proponer(bigint, text, bigint, bigint, text, text)', 'drp_trueque_aceptar(bigint, text, bigint)',
                            'drp_trueque_rechazar(bigint, text, bigint)', 'drp_trueque_cancelar(bigint, text, bigint)', 'gestion_trueques(date)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);

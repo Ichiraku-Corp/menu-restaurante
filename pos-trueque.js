@@ -30,7 +30,8 @@ function trqPide() {
 }
 // Una propuesta completa, como la manda el aviso liviano
 function trqAviso(t) {
-  return { id: t.id, de: (t.de || {}).nombre, da: trqNom(t.da), da_item: (t.da || {}).item, pide: trqNom(t.pide), pide_item: (t.pide || {}).item, acabado: (t.da || {}).acabado || "" };
+  return { id: t.id, de: (t.de || {}).nombre, da: trqNom(t.da), da_item: (t.da || {}).item, pide: trqNom(t.pide), pide_item: (t.pide || {}).item, acabado: (t.da || {}).acabado || "",
+    acabado_para: (t.pide || {}).acabado || "" };
 }
 // Lo que se ve de Mi perfil se pone al día: la chapita, las secciones y la abierta
 function trqAlDia() {
@@ -56,6 +57,11 @@ function trqRareza(r) { return String((DRP_RAREZA[r] || "Común")).toLowerCase()
 function trqRarezaPl(r) { return { comun: "comunes", poco: "poco comunes", raro: "raros", leg: "legendarios" }[r] || "comunes"; }
 // La clase de lo que se puede pedir: la rareza y el brillo de su carta («comunes», «raros dorados»; en singular, «común neón»)
 var TRQ_BRILLO_PL = { neon: "neón", dorado: "dorados", especial: "especiales" };
+// Lo que se puede pedir por esta carta (Edgar, 26/12): si tiene brillo, el mismo brillo o normal; si es normal, de cualquier brillo
+function trqClasePide(c, uno) {
+  var base = trqClase(Object.assign({}, c, { acabado: "" }), uno), a = c && c.acabado;
+  return TRQ_BRILLO[a] ? base + " " + (uno ? TRQ_BRILLO[a] + " o normal" : (TRQ_BRILLO_PL[a] || TRQ_BRILLO[a]) + " o normales") : base;
+}
 function trqClase(c, uno) { var a = c && c.acabado; return uno ? trqRareza(c.rareza) + (TRQ_BRILLO[a] ? " " + TRQ_BRILLO[a] : "") : trqRarezaPl(c.rareza) + (TRQ_BRILLO_PL[a] ? " " + TRQ_BRILLO_PL[a] : ""); }
 // El dibujo chico de un ingrediente (el mismo pixel art de la mochila)
 function trqArte(c) {
@@ -145,7 +151,8 @@ function trqMochilaHtml() {
 // En «Hoy»: las propuestas que le llegaron (del aviso de mis_estado, sin pedir nada más)
 function trqHoyHtml(e) {
   return trqLlegan(e).map(function (x) {
-    var a = { item: x.da_item, acabado: x.acabado, rareza: null }, b = { item: x.pide_item, acabado: x.acabado, rareza: null };
+    // (lo que pide puede tener otro brillo que lo que da: un neón por uno normal; sin «acabado_para», el aviso de antes del 26/12)
+    var a = { item: x.da_item, acabado: x.acabado, rareza: null }, b = { item: x.pide_item, acabado: x.acabado_para != null ? x.acabado_para : x.acabado, rareza: null };
     return '<div class="tq-hoy">' + '<span class="tq-par">' + trqArteSolo(a) + TRQ_FLECHAS + trqArteSolo(b) + "</span>" +
       '<span class="tq-txt"><b>' + esc(x.de + " te propone un cambio") + "</b><small>" + esc((trqPlural(x.da) ? "Sus " : "Su ") + x.da + " por " + (trqPlural(x.pide) ? "tus " : "tu ") + x.pide + ".") + "</small></span>" +
       '<button type="button" class="si" data-tqver="' + esc(x.id) + '">Ver</button></div>';
@@ -193,11 +200,11 @@ function trqPinta() {
   } else if (o.paso === "companera") {
     var op = o.datos, hoy = Number(op.hoy) || 0, max = Number(op.por_dia) || 3;
     h = TRQ_X + '<h2 id="trqTit">' + esc("Cambiar " + trqNom(op.carta)) + '</h2><p class="dd-sub">' +
-      esc("1 por 1: elige a una compañera y uno de sus ingredientes " + trqClase(op.carta) + ".") + "</p>" +
+      esc("1 por 1: elige a una compañera y uno de sus ingredientes " + trqClasePide(op.carta) + ".") + "</p>" +
       '<div class="tq-comps">' + (op.companeras || []).map(function (x, i) {
         var n = (x.ingredientes || []).length, lleno = Number(x.hoy) >= max;
-        var sub = lleno ? "Ya hizo sus " + max + " cambios de hoy" : n ? trqS(n, "ingrediente " + trqClase(op.carta, true), "ingredientes " + trqClase(op.carta))
-          : "No tiene " + trqClase(op.carta) + " para cambiar";
+        var sub = lleno ? "Ya hizo sus " + max + " cambios de hoy" : n ? trqS(n, "ingrediente " + trqClasePide(op.carta, true), "ingredientes " + trqClasePide(op.carta))
+          : "No tiene " + trqClasePide(op.carta) + " para cambiar";
         return '<button type="button" class="tq-comp" data-tqcomp="' + esc(x.id) + '"' + (lleno || !n ? " disabled" : "") + ">" + trqAvatar(x.nombre, i) +
           "<span><b>" + esc(x.nombre) + "</b><small>" + esc(sub) + "</small></span></button>";
       }).join("") + "</div>" +
@@ -206,10 +213,10 @@ function trqPinta() {
     bot = '<button type="button" data-tqcerrar="1">Cerrar</button>';
   } else if (o.paso === "ingrediente") {
     var cp = o.comp;
-    h = TRQ_X + '<h2 id="trqTit">' + esc("Los " + trqClase(o.datos.carta) + " de " + cp.nombre) + '</h2><p class="dd-sub">' +
+    h = TRQ_X + '<h2 id="trqTit">' + esc("Los " + trqClasePide(o.datos.carta) + " de " + cp.nombre) + '</h2><p class="dd-sub">' +
       esc("¿Qué quieres por " + trqTu(o.datos.carta) + "? Toca uno.") + "</p>" +
       '<div class="drp-cartas tq-ings">' + (cp.ingredientes || []).map(function (x) {
-        return drpCarta(Object.assign({ tipo: "ingrediente", linea: x.n === 1 ? "Tiene 1" : "Tiene " + x.n }, x), { n: x.n, boton: true, clave: "tq:" + x.item });
+        return drpCarta(Object.assign({ tipo: "ingrediente", linea: x.n === 1 ? "Tiene 1" : "Tiene " + x.n }, x), { n: x.n, boton: true, clave: "tq:" + x.item + "|" + (x.acabado || "") });
       }).join("") + "</div>";
     bot = '<button type="button" data-tqatras="1">Atrás</button>';
   } else if (o.paso === "pin") {
@@ -265,7 +272,7 @@ function trqMandar() {
   var o = TRQ.op; if (!U || !o || o.ocupada || o.pin.length < 4) return;
   var quien = U.id;
   o.ocupada = true; o.error = ""; trqPinta();
-  rpc("drp_trueque_proponer", { p_carta: Number(o.carta), p_para: Number(o.comp.id), p_item: o.item.item, p_pin: o.pin }).then(function (r) {
+  rpc("drp_trueque_proponer", { p_carta: Number(o.carta), p_para: Number(o.comp.id), p_item: o.item.item, p_acabado: o.item.acabado || "", p_pin: o.pin }).then(function (r) {
     if (!U || U.id !== quien) return;
     o.ocupada = false; o.pin = ""; o.paso = "listo"; o.titulo = "¡Propuesta enviada!";
     o.sub = o.comp.nombre + " la ve en su Mi perfil. Si la acepta, " + trqNom(o.item) + " llega a tu mochila; mientras, " + trqTu(o.datos.carta) + " queda guardado.";
@@ -365,8 +372,9 @@ document.addEventListener("click", function (ev) {
     }
     var ig = t.closest('.drp-carta[data-dclave^="tq:"]');
     if (ig && o.paso === "ingrediente" && o.comp) {
-      var item = ig.dataset.dclave.slice(3);
-      o.item = (o.comp.ingredientes || []).find(function (x) { return x.item === item; });
+      // («tq:item|brillo»: de un mismo ingrediente puede tener uno normal y uno con brillo)
+      var k = ig.dataset.dclave.slice(3), bar = k.lastIndexOf("|"), item = bar >= 0 ? k.slice(0, bar) : k, br = bar >= 0 ? k.slice(bar + 1) : null;
+      o.item = (o.comp.ingredientes || []).find(function (x) { return x.item === item && (br === null || (x.acabado || "") === br); });
       if (o.item) { o.paso = "pin"; o.pin = ""; o.error = ""; trqPinta(); }
       return;
     }

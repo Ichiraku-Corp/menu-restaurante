@@ -86,8 +86,10 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     if (c.tipo !== 'ingrediente') throw { message: 'Solo se cambian ingredientes' };
     return { carta: Object.assign(cosa(c.item, c.acabado), { id: c.id }), hoy: hechos(a.p_emp), por_dia: 3, esperando: Q.lista.filter(function (t) { return t.de.id === a.p_emp && t.estado === 'pendiente'; }).length, esperando_max: 3,
       companeras: S.staff.filter(function (x) { return x.id !== a.p_emp; }).sort(function (x, y) { return x.name.localeCompare(y.name); }).map(function (x) {
-        var m = {}; (Q.cartas[x.id] || []).forEach(function (y) { if (y.tipo === 'ingrediente' && y.rareza === c.rareza && (y.acabado || '') === (c.acabado || '') && y.item !== c.item) m[y.item] = (m[y.item] || 0) + 1; });
-        return { id: x.id, nombre: x.name, hoy: hechos(x.id), ingredientes: Object.keys(m).map(function (k) { return Object.assign(cosa(k, c.acabado), { n: m[k] }); }) }; }) }; };
+        // (como drp_trueque_brillo_ok: el mismo brillo o una de las dos normal; cada brillo aparte)
+        var m = {}; (Q.cartas[x.id] || []).forEach(function (y) { var a = y.acabado || '', b = c.acabado || '';
+          if (y.tipo === 'ingrediente' && y.rareza === c.rareza && (a === b || !a || !b) && y.item !== c.item) m[y.item + '|' + a] = (m[y.item + '|' + a] || 0) + 1; });
+        return { id: x.id, nombre: x.name, hoy: hechos(x.id), ingredientes: Object.keys(m).map(function (k) { var i = k.split('|'); return Object.assign(cosa(i[0], i[1]), { n: m[k] }); }) }; }) }; };
   R.drp_trueque_proponer = function (a) { quien(a); Q.llamadas.push(['drp_trueque_proponer', a]);
     var mis = Q.cartas[a.p_emp], c = mis.find(function (x) { return x.id === a.p_carta; });
     if (!c) throw { message: 'Esa carta ya no está en tu mochila' };
@@ -97,7 +99,7 @@ const EXTRA = `(function () { var R = window.__R, S = window.__S, M = window.__M
     Q.cartas[a.p_emp] = mis.filter(function (x) { return x !== c; }); D.cartas = Q.cartas[a.p_emp];
     var t = { id: ++Q.seq, estado: 'pendiente', fecha: '2026-12-21', at: new Date().toISOString(), cerrado_at: null, motivo: null,
       de: { id: a.p_emp, nombre: nombre(a.p_emp) }, para: { id: a.p_para, nombre: nombre(a.p_para) },
-      da: Object.assign(cosa(c.item, c.acabado), { carta: c.id }), pide: cosa(a.p_item, c.acabado), _carta: c };
+      da: Object.assign(cosa(c.item, c.acabado), { carta: c.id }), pide: cosa(a.p_item, a.p_acabado != null ? a.p_acabado : c.acabado), _carta: c };
     Q.lista.push(t); return Object.assign(json(t), { esperando: 1, esperando_max: 3 }); };
   R.drp_trueque_aceptar = function (a) { quien(a); Q.llamadas.push(['drp_trueque_aceptar', a]);
     var t = Q.lista.find(function (x) { return x.id === a.p_trueque; });
@@ -213,7 +215,7 @@ const PORT = 8987, URL = "http://localhost:" + PORT;
       ok(d2.h === "Los comunes de Nami" && ings.join(",") === "Nori:Tiene 2,Arroz:Tiene 1,Salsas:Tiene 1,Té:Tiene 1" && /tu Maíz/.test(d2.sub),
          "i2 (" + cual + "): solo los comunes de Nami, con cuántas tiene (sin el Camarón poco común ni el Chashu raro) (" + ings.join(",") + ")");
       await foto("2-elegir-ingrediente");
-      await enDlg('.drp-carta[data-dclave="tq:nori"]'); await p.waitForSelector("#trqDlg[open].paso-pin"); await p.waitForTimeout(300); await letras();
+      await enDlg('.drp-carta[data-dclave="tq:nori|"]'); await p.waitForSelector("#trqDlg[open].paso-pin"); await p.waitForTimeout(300); await letras();
       const d3 = await dlg();
       ok(d3.h === "Tu propuesta para Nami" && /Das/.test(await p.evaluate(() => document.querySelector("#trqDlg .tq-lados").textContent)) && /Mandar propuesta\(apagado\)/.test(d3.bot)
          && /Tu Maíz queda guardado/.test(d3.nota) && d3.cabe,
@@ -226,8 +228,8 @@ const PORT = 8987, URL = "http://localhost:" + PORT;
       await p.waitForSelector("#trqDlg[open].paso-listo"); await p.waitForTimeout(300);
       const d5 = await dlg();
       const prop = await p.evaluate(() => window.__TRQ.llamadas.filter((x) => x[0] === "drp_trueque_proponer").map((x) => x[1]));
-      ok(d5.h === "¡Propuesta enviada!" && /Nami la ve en su Mi perfil/.test(d5.sub) && prop.length === 1 && prop[0].p_para === 4 && prop[0].p_item === "nori" && prop[0].p_pin === "1111",
-         "i2 (" + cual + "): la propuesta sale con su PIN (Maíz por el Nori de Nami) (" + d5.sub + ")");
+      ok(d5.h === "¡Propuesta enviada!" && /Nami la ve en su Mi perfil/.test(d5.sub) && prop.length === 1 && prop[0].p_para === 4 && prop[0].p_item === "nori" && prop[0].p_acabado === "" && prop[0].p_pin === "1111",
+         "i2 (" + cual + "): la propuesta sale con su PIN (Maíz por el Nori de Nami, normal) (" + d5.sub + ")");
       await foto("4-propuesta-enviada");
       await enDlg("[data-tqcerrar]"); await p.waitForTimeout(900); await letras();
 

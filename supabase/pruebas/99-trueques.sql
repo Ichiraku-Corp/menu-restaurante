@@ -1,4 +1,5 @@
--- Cambios de ingredientes entre maids (Edgar, 21/12; trueques.sql): 1 por 1, de la misma rareza y el mismo brillo, las dos
+-- Cambios de ingredientes entre maids (Edgar, 21/12; trueques.sql): 1 por 1, de la misma rareza, una con brillo por el mismo
+-- brillo o por una normal (Edgar, 26/12: «También por normal»; neón por dorado no), las dos
 -- con su PIN, hasta 3 cambios hechos por día cada una (el aceptado cuenta para las dos) y hasta 3 propuestas esperando. La
 -- carta ofrecida queda reservada (no se vende, no se cocina, no se usa ni se ofrece otra vez) hasta que se acepta, se rechaza,
 -- se cancela o vence al terminar el día. Solo ingredientes. Gestión ve la lista. (Dos tablets aceptando a la vez:
@@ -43,10 +44,10 @@ reset role;
 select prueba.ok((select jsonb_agg(c ->> 'nombre' order by c ->> 'nombre') from jsonb_array_elements(:'op'::jsonb -> 'companeras') c
                   where (c ->> 'id')::bigint in (:mei, :nami, :luz, :kai)) = '["Luz", "Nami"]'::jsonb
   and (select c -> 'ingredientes' from jsonb_array_elements(:'op'::jsonb -> 'companeras') c where (c ->> 'id')::bigint = :nami)
-      = jsonb_build_array(public.drp_trueque_cosa('fideos', '') || '{"n": 2}'::jsonb)
+      = jsonb_build_array(public.drp_trueque_cosa('fideos', '') || '{"n": 2}'::jsonb, public.drp_trueque_cosa('fideos', 'neon') || '{"n": 1}'::jsonb)
   and (select c -> 'ingredientes' from jsonb_array_elements(:'op'::jsonb -> 'companeras') c where (c ->> 'id')::bigint = :luz) = '[]'::jsonb
   and :'op'::jsonb -> 'carta' ->> 'rareza' = 'comun' and (:'op'::jsonb ->> 'hoy')::int = 0 and (:'op'::jsonb ->> 'por_dia')::int = 3,
-  '1: para elegir salen las compañeras que juegan (sin ella ni el cocinero) y, de Nami, sus Fideos comunes sin brillo (2), no el Caldo ni el neón');
+  '1: para elegir salen las compañeras que juegan (sin ella ni el cocinero) y, de Nami, sus Fideos comunes: los 2 normales y el neón aparte (por una normal también se pide una con brillo), no el Caldo');
 set role authenticated;
 select public.drp_trueque_proponer(:mei, '8401', :m1, :nami, 'fideos') p1 \gset
 reset role;
@@ -91,17 +92,36 @@ reset role;
 -- ---------------------------------------------------------------- 2) Lo que no se puede proponer
 select pg_temp.carta(:mei, 'caldo') m2, pg_temp.carta(:mei, 'arroz', 'neon') m3, pg_temp.carta(:mei, 'pack-tokio') mpk,
        pg_temp.carta(:mei, 'receta-onigiri') mrc, pg_temp.carta(:mei, 'ficha-roja') mfi, pg_temp.carta(:mei, 'plato-onigiri') mpl,
-       pg_temp.carta(:mei, 'cebollin') m4, pg_temp.carta(:nami, 'huevo') n5 \gset
+       pg_temp.carta(:mei, 'cebollin') m4, pg_temp.carta(:nami, 'huevo') n5, pg_temp.carta(:nami, 'huevo', 'dorado') n6 \gset
 set role authenticated;
 select prueba.falla(format('select public.drp_trueque_proponer(%s, %L, %s, %s, %L)', :mei, '8401', :m2, :nami, 'fideos'), 'misma rareza: tu Caldo es poco común',
   '2: un poco común no se cambia por un común');
 select prueba.falla(format('select public.drp_trueque_proponer(%s, %L, %s, %s, %L)', :mei, '8401', :m3, :nami, 'huevo'), 'Nami ya no tiene Huevo neón',
-  '2: un neón se cambia solo por un neón (Nami tiene Huevo, pero sin brillo)');
+  '2: sin decir el brillo se pide el mismo, como las tablets de antes (Nami tiene Huevo, pero normal y dorado)');
+select prueba.falla(format('select public.drp_trueque_proponer(%s, %L, %s, %s, %L, %L)', :mei, '8401', :m3, :nami, 'huevo', 'dorado'),
+  'mismo brillo o por una normal', '2: un neón no se cambia por un dorado (Edgar, 26/12)');
+select prueba.falla(format('select public.drp_trueque_proponer(%s, %L, %s, %s, %L, %L)', :mei, '8401', :m3, :nami, 'huevo', 'oro'),
+  'Elige uno de los ingredientes de Nami', '2: ni con un brillo que no existe');
 select public.drp_trueque_opciones(:mei, '8401', :m3) op2 \gset
 reset role;
-select prueba.ok((select c -> 'ingredientes' from jsonb_array_elements(:'op2'::jsonb -> 'companeras') c where (c ->> 'id')::bigint = :nami)
-                 = jsonb_build_array(public.drp_trueque_cosa('fideos', 'neon') || '{"n": 1}'::jsonb),
-  '2: para su Arroz neón, de Nami sale solo su Fideos neón');
+select (select c -> 'ingredientes' from jsonb_array_elements(:'op2'::jsonb -> 'companeras') c where (c ->> 'id')::bigint = :nami) ing2 \gset
+select prueba.ok((select bool_and(public.drp_trueque_brillo_ok('neon', x ->> 'acabado')) from jsonb_array_elements(:'ing2'::jsonb) x)
+  and :'ing2'::jsonb @> jsonb_build_array(public.drp_trueque_cosa('fideos', 'neon') || '{"n": 1}'::jsonb, public.drp_trueque_cosa('huevo', '') || '{"n": 1}'::jsonb)
+  and not (:'ing2'::jsonb @> '[{"item": "huevo", "acabado": "dorado"}]'::jsonb),
+  '2: para su Arroz neón, de Nami salen su Fideos neón y su Huevo normal, pero no el Huevo dorado');
+set role authenticated;
+select public.drp_trueque_proponer(:mei, '8401', :m3, :nami, 'huevo', '') p3 \gset
+reset role;
+select prueba.ok(:'p3'::jsonb -> 'da' ->> 'acabado' = 'neon' and :'p3'::jsonb -> 'pide' ->> 'acabado' = '' and :'p3'::jsonb -> 'pide' ->> 'nombre' = 'Huevo'
+  and pg_temp.estado(:m3) = 'reservada' and (select acabado_para from public.drp_trueques where id = (:'p3'::jsonb ->> 'id')::bigint) = '',
+  '2: pero sí por uno normal: su Arroz neón por el Huevo de Nami (Edgar, 26/12: «También por normal»)');
+select public.drp_trueques_aviso(:nami) -> 'llegan' -> 0 av3 \gset
+select prueba.ok(:'av3'::jsonb ->> 'da' = 'Arroz neón' and :'av3'::jsonb ->> 'pide' = 'Huevo' and :'av3'::jsonb ->> 'acabado_para' = '',
+  '2: el aviso de Nami dice «Arroz neón» por «Huevo» (lo que pide va con su propio brillo)');
+set role authenticated;
+select public.drp_trueque_cancelar(:mei, '8401', (:'p3'::jsonb ->> 'id')::bigint) is not null as x3 \gset
+reset role;
+delete from public.drp_cartas where id = :n6;   -- (el Huevo dorado era solo para esta parte)
 set role authenticated;
 select prueba.falla(format('select public.drp_trueque_proponer(%s, %L, %s, %s, %L)', :mei, '8401', :m4, :nami, 'maiz'), 'Nami ya no tiene Maíz',
   '2: no se pide lo que la compañera no tiene');
@@ -356,7 +376,9 @@ select prueba.falla(format('select public.drp_trueque_proponer(%s, %L, %s, %s, %
 reset role;
 select prueba.ok(public.drp_trueques_aviso(:nami) = '{"activo": false}'::jsonb, '11: y la tablet no muestra «Cambiar»');
 delete from public.pos_kv where key = 'trueques';
-select prueba.ok(has_function_privilege('authenticated', 'public.drp_trueque_proponer(bigint, text, bigint, bigint, text)', 'execute')
+select prueba.ok(has_function_privilege('authenticated', 'public.drp_trueque_proponer(bigint, text, bigint, bigint, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.drp_trueque_brillo_ok(text, text)', 'execute')
+  and to_regprocedure('public.drp_trueque_proponer(bigint, text, bigint, bigint, text)') is null
   and has_function_privilege('authenticated', 'public.drp_trueque_aceptar(bigint, text, bigint)', 'execute')
   and has_function_privilege('authenticated', 'public.drp_trueques(bigint, text)', 'execute')
   and has_function_privilege('authenticated', 'public.gestion_trueques(date)', 'execute')
