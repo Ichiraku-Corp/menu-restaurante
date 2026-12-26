@@ -363,7 +363,32 @@ function doPay(partial) {
     // K2: número de la operación: si la respuesta se pierde y llega otra vez lo mismo, la base no lo anota dos veces
     p_op: opId("cobro", [cur.order, payPerson, num(t0.paid), list, partial, changeCur]) };
   if (sinDatos) args.p_sin_datos = sinDatos;
-  rpc("pos_pay", args).then(function (r) {
+  cuentaRepetida(partial, ordenId).then(function (seguir) { return seguir ? cobrarCuenta(args, ordenId) : null; })
+    .then(function () { paying = false; if (cur.data) updatePaySums(); });
+}
+// Cuenta repetida (Edgar, 22/12: el 21/12 la cuenta de Tokio 3 se volvió a montar en Feria 1 y se cobró dos veces). Antes de cerrar
+// toda la cuenta se pregunta si hace poco se cobró otra con los mismos platos (la base decide cuál: pos_cuenta_parecida, desde Ref 10
+// con 2 platos distintos o desde Ref 20, en los últimos 45 minutos). Sin internet, con error o si la base tarda, se cobra sin
+// preguntar: nunca frena el cobro. Responde true = cobrar, false = no cobrar.
+function cuentaRepetida(partial, ordenId) {
+  if (partial || payPerson || (typeof SR !== "undefined" && SR.on)) return Promise.resolve(true);
+  var espera = new Promise(function (res) { setTimeout(function () { res(null); }, 2500); });
+  return Promise.race([rpc("pos_cuenta_parecida", { p_order: ordenId }).catch(function () { return null; }), espera]).then(function (p) {
+    if (!p || !p.id || cur.order !== ordenId || !$("payDlg").open) return true;
+    var hace = num(p.minutos) < 1 ? "Hace un momento" : "Hace " + num(p.minutos) + " min";
+    return ask({ title: "¿Es otra cuenta?",
+      help: hace + " se cobró " + p.label + " con los mismos platos (" + ref(num(p.total)) + "). Si es la misma cuenta, no la cobres otra vez: toca «Cancelar».",
+      botones: [["si", "Sí, es otra cuenta", "sec"]] }).then(function (v) {
+      if (v === "si") return true;
+      $("payErr").style.color = "var(--danger)";
+      $("payErr").textContent = "No se cobró. Revisa si esta cuenta ya se cobró en " + p.label + ".";
+      return false;
+    });
+  });
+}
+// El cobro en sí (después de la pregunta de la cuenta repetida)
+function cobrarCuenta(args, ordenId) {
+  return rpc("pos_pay", args).then(function (r) {
     opListo("cobro");
     if (r && r.repetido) toast("Ese cobro ya estaba anotado (se había perdido la respuesta): no se cobró dos veces");
     if (r && r.closed !== false) { delete PARTES[ordenId]; partesGuardar(); }
@@ -383,7 +408,7 @@ function doPay(partial) {
   }).catch(function (e) {
     $("payErr").textContent = errMsg(e); if (/PIN incorrecto/.test(errMsg(e))) { lock(); return; }
     return cobroRecargar(errMsg(e));
-  }).then(function () { paying = false; if (cur.data) updatePaySums(); });
+  });
 }
 // Después de un error al cobrar (revisión del 25/11) se vuelve a leer la cuenta y la tasa: la respuesta pudo perderse con el cobro
 // ya hecho, otra tablet cobró o cambió la cuenta a la vez, o cambió la tasa. Los pagos escritos se vacían (auditoría del 30/11,

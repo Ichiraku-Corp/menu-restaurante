@@ -78,8 +78,18 @@ const CAP = process.env.CAPTURAS;
       "5 estrellas: «¡Umai! Excelente» y la barra llena");
     ok(!(await visible("error")), "al elegir estrellas se quita el aviso");
     ok((await texto("comentarioL")) === "¿Qué fue lo que más te gustó?", "con buena nota pregunta qué le gustó");
+    // Sin «maxlength» (hay teclados que con ese límite no escriben nada; Edgar, 16/12 y 21/12): se puede escribir de más, el
+    // contador lo avisa en rojo y se envían las primeras 500 letras
+    ok(await p.evaluate(() => ["comentario", "nombre", "tel"].every((id) => !document.getElementById(id).hasAttribute("maxlength"))),
+      "el comentario, el nombre y el WhatsApp no limitan el teclado (sin «maxlength»)");
+    await p.click("#comentario"); await p.keyboard.type("Muy rico. ");
+    ok((await p.inputValue("#comentario")) === "Muy rico. " && (await texto("cuenta")) === "10 / 500", "lo escrito con el teclado se ve y se cuenta (" + (await texto("cuenta")) + ")");
+    await p.fill("#comentario", "x".repeat(505));
+    ok((await texto("cuenta")) === "505 / 500 · se guardan las primeras 500" && await p.evaluate(() => document.getElementById("cuenta").classList.contains("pasa")),
+      "si se pasa de 500, el contador lo avisa en rojo (" + (await texto("cuenta")) + ")");
     const c1 = "El ramen de cerdo, ¡buenísimo! Y la atención de Dango.";
     await p.fill("#comentario", c1);
+    ok(!(await p.evaluate(() => document.getElementById("cuenta").classList.contains("pasa"))), "al acortarlo, el contador vuelve a su color");
     ok((await texto("cuenta")) === c1.length + " / 500", "cuenta las letras del comentario (" + (await texto("cuenta")) + ")");
     await foto("1-opinion-5-estrellas");
     respuesta = { body: { ok: true, cambios: 3, google: "https://g.page/r/ichiraku-prueba/review" } };

@@ -224,6 +224,25 @@ async function escena(browser, nombre, vp, puerto) {
     await page.click("#askInput"); await page.keyboard.type("bien frío");
     await page.click("#askCancel"); await page.waitForTimeout(150);
     ok(await S(() => window.__sentry.length === 1), "H · si las letras entran, no se avisa");
+    // Los demás campos de las ventanas avisan igual, contando solo las teclas tocadas con ese campo elegido (Edgar, 21/12: «una
+    // mesa a la que no pude poner número porque aunque escribía, no salía nada»)
+    ok(await S(() => ["cFeriaNum", "solNum"].every((id) => { var e = document.getElementById(id); return e && e.type === "text" && !e.hasAttribute("maxlength"); })),
+      "H · el número de la Feria y el carnet al aceptar son campos de texto sin «maxlength»");
+    await S(() => { const d = document.getElementById("cliDlg"); document.getElementById("cFeriaRow").classList.remove("hidden"); d.showModal();
+      const i = document.getElementById("cFeriaNum"); i.value = ""; i.focus();
+      for (let n = 0; n < 4; n++) i.dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", bubbles: true })); d.close(); });
+    await page.waitForTimeout(150);
+    const h2 = await S(() => window.__sentry.slice());
+    ok(h2.length === 2 && /^Campo: el teclado no escribe · cFeriaNum · teclas 4 .* tipo text/.test(h2[1]), "H · también avisa el número de la Feria (" + (h2[1] || "nada") + ")");
+    await S(() => { const d = document.getElementById("cliDlg"); d.showModal(); const i = document.getElementById("cFeriaNum"); i.value = ""; i.focus();
+      for (const key of ["Backspace", "Backspace", "Enter", "ArrowLeft", "Tab"]) i.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      document.getElementById("cQ").focus();
+      for (let n = 0; n < 4; n++) document.getElementById("cQ").dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", bubbles: true }));
+      d.close(); document.getElementById("cFeriaRow").classList.add("hidden"); });
+    await page.waitForTimeout(150);
+    const h3 = await S(() => window.__sentry.slice());
+    ok(h3.length === 3 && /^Campo: el teclado no escribe · cQ · teclas 4 .* tipo search/.test(h3[2]),
+      "H · borrar, Enter o las flechas no cuentan, y cada campo cuenta solo sus teclas (" + (h3.slice(2).join(" | ") || "nada") + ")");
     ok(errores.length === 0, "sin errores de JavaScript" + (errores.length ? ": " + errores.join(" | ") : ""));
   } catch (e) { fallos++; console.log("FALLÓ (excepción): " + e.message); await cap("excepcion"); }
   await ctx.close();

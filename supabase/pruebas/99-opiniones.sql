@@ -76,7 +76,7 @@ select prueba.ok(public.opinion_atendio(:o3) = array[public.pos_emp_name(:mesera
                  and :'recibo3' not like '%Gracias por tu visita%' and :'recibo3' not like '%Como te fue%',
   'si atendieron dos, salen las dos: primero quien abrió la mesa (aunque anotó menos), y sin «Gracias por tu visita»');
 update public.pos_items set status = 'anulado' where order_id = :o3 and created_by = :caja;
-delete from public.pos_reports where data ->> 'clave' like 'anulados-%';  -- esas anulaciones de prueba avisan al correo; no son de esta prueba
+delete from public.pos_reports where data ->> 'clave' like 'anulados-%' or data ->> 'clave' like 'repetida-%';  -- esas anulaciones y cuentas iguales de prueba avisan al correo; no son de esta prueba
 select prueba.ok(public.opinion_atendio(:o3) = array[public.pos_emp_name(:mesera)], 'quien solo anotó platos anulados no sale como que atendió');
 create temp table cargo_antes as select id, job_title from public.employees where id = :mesera;
 update public.employees set job_title = 'Mesonera · Ana|Bea' where id = :mesera;

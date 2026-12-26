@@ -6,6 +6,7 @@
 --  · Descuentos grandes: Ref 15 o más, o más del 25 % de la cuenta.
 --  · La laptop de caja sin conectarse 15 minutos con la caja abierta.
 --  · Más de 2 canjes de la tarjeta de puntos en un turno (cada uno de más vuelve a avisar).
+--  · Una cuenta cobrada igual a otra cobrada hace menos de 45 minutos (la caja además pregunta antes de cobrarla).
 --  · Lo que las tablets le dejaron a la laptop sin internet y la laptop no subió (sinred.sql, pos_offline_revisar).
 --  Van por la misma cola de correos del cierre (pos_reports): las envía el servidor (función «correo») y,
 --  de respaldo, la laptop. La de «laptop sin conexión» solo la puede enviar el servidor (necesita las
@@ -236,3 +237,74 @@ begin
     perform cron.schedule('ichiraku-impresion', '* * * * *', 'select public.pos_impresion_vigilar()');
   end if;
 end $$;
+
+-- 7) Cuenta repetida (Edgar, 22/12: «Hacer la alerta»). El 21/12 la cuenta de Tokio 3 se volvió a montar en Feria 1 y se cobró
+--    dos veces (el cierre quedó con Ref 27,50 de más en lo esperado). «Igual» = los mismos platos y cantidades (sin los anulados),
+--    cobrada hace menos de 45 minutos. Solo cuentas desde Ref 10 con 2 platos distintos o más, o desde Ref 20: en el último mes
+--    hubo 34 pares de cuentas iguales en 30 minutos y casi todas eran de un plato barato (2 Rengoku) de clientes distintos; con
+--    esta regla solo salía la repetida del 21/12. La caja pregunta antes de cobrar (pos_cuenta_parecida, pos-cobro.js); si igual
+--    se cobra, avisa al correo de alertas.
+create or replace function public.pos_firma_cuenta(p_order bigint)
+returns table (firma text, platos int, subtotal numeric)
+language sql stable security definer set search_path = public as $$
+  select string_agg(x.k || '=' || trim_scale(x.q)::text, ';' order by x.k), count(*)::int, coalesce(sum(x.a), 0)
+  from (select coalesce(i.dish_id::text, i.name) || '|' || coalesce(i.variant, '') k, sum(i.qty) q, sum(i.qty * i.unit_price) a
+        from public.pos_items i where i.order_id = p_order and i.status <> 'anulado' group by 1) x
+$$;
+revoke execute on function public.pos_firma_cuenta(bigint) from anon, public, authenticated;
+
+-- La cuenta cobrada más reciente igual a p_order en los 45 minutos antes de p_hasta (o null)
+create or replace function public.pos_cuenta_igual(p_order bigint, p_hasta timestamptz default now())
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare f record; r jsonb;
+begin
+  select * into f from public.pos_firma_cuenta(p_order);
+  if f.firma is null or f.subtotal < 10 or (f.platos < 2 and f.subtotal < 20) then return null; end if;
+  select jsonb_build_object('id', o.id, 'label', public.pos_order_label(o.id),
+                            'minutos', greatest(0, floor(extract(epoch from p_hasta - o.closed_at) / 60))::int,
+                            'total', (select t.total from public.pos_totals(o.id) t), 'cobro', public.pos_emp_name(o.closed_by))
+    into r
+  from public.pos_orders o
+  where o.closed_at >= p_hasta - interval '45 minutes' and o.closed_at <= p_hasta and o.id <> p_order
+    and o.status = 'cobrada' and not o.premio
+    and (select g.firma from public.pos_firma_cuenta(o.id) g) = f.firma
+  order by o.closed_at desc limit 1;
+  return r;
+end $$;
+revoke execute on function public.pos_cuenta_igual(bigint, timestamptz) from anon, public, authenticated;
+
+-- Para la caja, antes de cobrar toda la cuenta
+create or replace function public.pos_cuenta_parecida(p_emp bigint, p_pin text, p_order bigint)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  return public.pos_cuenta_igual(p_order);
+end $$;
+revoke execute on function public.pos_cuenta_parecida(bigint, text, bigint) from anon, public;
+grant execute on function public.pos_cuenta_parecida(bigint, text, bigint) to authenticated, service_role;
+
+-- Si igual se cobró, aviso al correo (nunca frena el cobro)
+create or replace function public.alerta_repetida() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  begin
+    r := public.pos_cuenta_igual(new.id, coalesce(new.closed_at, now()));
+    if r is not null then
+      perform public.pos_alerta('repetida-' || new.id,
+        'Se cobró una cuenta igual a otra de hace ' || (r ->> 'minutos') || ' min',
+        array[public.pos_order_label(new.id) || ' · Ref ' || public.pos_dinero((select t.total from public.pos_totals(new.id) t)) ||
+                ' · cobró ' || coalesce(public.pos_emp_name(new.closed_by), '—') || ' · ' || public.pos_hora(coalesce(new.closed_at, now())),
+              'Igual a ' || coalesce(r ->> 'label', '—') || ' · Ref ' || public.pos_dinero((r ->> 'total')::numeric) || ' · cobró ' || coalesce(r ->> 'cobro', '—'),
+              'Los mismos platos. Si era la misma cuenta, hay que anular una de las dos.']);
+    end if;
+  exception when others then raise warning 'alerta de cuenta repetida: %', sqlerrm;
+  end;
+  return null;
+end $$;
+drop trigger if exists alerta_repetida on public.pos_orders;
+create trigger alerta_repetida after update of status on public.pos_orders for each row
+  when (new.status = 'cobrada' and old.status is distinct from 'cobrada') execute function public.alerta_repetida();
+revoke execute on function public.alerta_repetida() from anon, public, authenticated;

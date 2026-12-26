@@ -467,30 +467,41 @@ $("dishNote").addEventListener("keydown", function (e) { if (e.key === "Enter") 
 $("pendNote").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); $("pendOk").click(); } });
 // Si en una nota se tocan teclas y no entra ninguna letra, se avisa a Sentry con lo que llegó, para ver la causa en esa
 // tablet (Edgar, 16/12, en una Fire: «si deja escribir las frases frecuentes, pero no lo que yo pongo con el teclado»)
-function vigilarTeclas(input) {
+// conFoco: en las ventanas con varios campos solo cuentan las teclas tocadas con ESE campo elegido (Edgar, 21/12: «una mesa a la
+// que no pude poner número porque aunque escribía, no salía nada»), y el aviso dice «Campo» en vez de «Nota»
+function vigilarTeclas(input, conFoco) {
   var dlg = input.closest("dialog"), r = null;
   if (!dlg) return;
   var nuevo = function () { r = { teclas: 0, cods: [], antes: [], comp: 0, inp: 0, foco: "" }; };
   nuevo();
   document.addEventListener("keydown", function (e) {
     if (!dlg.open) return;
+    var a = document.activeElement;
+    if (conFoco && a !== input) return;
+    // Solo las teclas que escriben (letras, números, signos o las «sin nombre» de los teclados de pantalla); borrar, Enter o las
+    // flechas no cuentan
+    var k = e.key || "";
+    if (!(k.length === 1 || k === "Unidentified" || k === "Process" || e.keyCode === 229)) return;
     r.teclas++; if (r.cods.length < 6) r.cods.push((e.key || "?") + ":" + (e.keyCode || 0) + (e.defaultPrevented ? "!" : ""));
-    var a = document.activeElement; r.foco = a ? (a.id || a.tagName) : "";
+    r.foco = a ? (a.id || a.tagName) : "";
   }, true);
   input.addEventListener("beforeinput", function (e) { if (r.antes.length < 6) r.antes.push((e.inputType || "?") + (e.defaultPrevented ? "!" : "")); });
   input.addEventListener("compositionstart", function () { r.comp++; });
   input.addEventListener("input", function () { r.inp++; });
   dlg.addEventListener("close", function () {
     var x = r, vv = window.visualViewport; nuevo();
-    if (x.teclas < 3 || x.inp > 0 || dlg.querySelector("input:not(.hidden)") !== input) return;
+    if (x.teclas < 3 || x.inp > 0 || (!conFoco && dlg.querySelector("input:not(.hidden)") !== input)) return;
     try {
-      if (window.Sentry && window.Sentry.captureMessage) window.Sentry.captureMessage("Nota: el teclado no escribe · " + input.id + " · teclas " + x.teclas +
+      if (window.Sentry && window.Sentry.captureMessage) window.Sentry.captureMessage((conFoco ? "Campo" : "Nota") + ": el teclado no escribe · " + input.id + " · teclas " + x.teclas +
         " [" + x.cods.join(" ") + "] · beforeinput [" + x.antes.join(" ") + "] · composición " + x.comp + " · foco " + x.foco +
-        " · maxlength " + (input.getAttribute("maxlength") || "no") + (vv ? " · " + Math.round(vv.height) + "/" + window.innerHeight : ""), "warning");
+        " · tipo " + (input.type || "?") + " · maxlength " + (input.getAttribute("maxlength") || "no") + (vv ? " · " + Math.round(vv.height) + "/" + window.innerHeight : ""), "warning");
     } catch (e) { /* sin registro */ }
   });
 }
 ["dishNote", "pendNote", "askInput"].forEach(function (id) { var i = $(id); if (i) vigilarTeclas(i); });
+// Los demás campos de las ventanas de la tablet: número de la Feria, carnet al aceptar, cliente, delivery, para llevar y cuentas
+["cFeriaNum", "solNum", "cQ", "cPhone", "cName", "cDoc", "cEmail", "tgPhone", "dPhone", "dName", "dAddr", "dFee", "tabAmt"]
+  .forEach(function (id) { var i = $(id); if (i) vigilarTeclas(i, true); });
 function addToCart(p) {
   var same = cur.cart.find(function (c) { return !c.para && c.dish.id === p.dish.id && c.variant === p.variant && c.option === p.option && c.notes === p.notes && !p.notes && sameExtras(c.extras, p.extras); });
   if (same) same.qty += p.qty; else cur.cart.push({ dish: p.dish, variant: p.variant, option: p.option, qty: p.qty, notes: p.notes || "", extras: (p.extras || []).slice() });
@@ -882,11 +893,15 @@ function cliModo(m) {
 // Feria (Edgar, 14/12): junto al teléfono y el nombre, el número del 1 al 30 que se le da al cliente para ubicarlo (se puede
 // dejar vacío y cambiarlo después con «Cliente»). La base no deja darle el mismo número a dos pedidos abiertos.
 function esPedidoFeria(d) { var t = d && d.kind === "mesa" && d.table_id ? tableById(d.table_id) : null; return !!t && t.area === "Feria"; }
-// null = vacío; NaN = no es un número del 1 al 30
+// null = vacío; NaN = no es un número del 1 al 30. Se leen solo los números, como en el carnet de «Aceptar»: «07», «#7» o «7 »
+// son el 7 (también los números anchos de algunos teclados)
 function feriaNumLeido() {
   if ($("cFeriaRow").classList.contains("hidden")) return null;
-  var v = String($("cFeriaNum").value || "").trim(); if (!v) return null;
-  var n = Number(v); return n >= 1 && n <= 30 && Math.floor(n) === n ? n : NaN;
+  var t = String($("cFeriaNum").value || "").trim(); if (!t) return null;
+  var v = t.replace(/[\uFF10-\uFF19]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/\D+/g, "").replace(/^0+(?=\d)/, "");
+  var n = v.length >= 1 && v.length <= 2 ? Number(v) : NaN;
+  return n >= 1 && n <= 30 ? n : NaN;
 }
 // Guarda el número si cambió (promesa). Con un número que no va, avisa en la ventana y no sigue.
 function feriaNumGuardar(id) {
@@ -907,8 +922,9 @@ function clientForm(paraCobrar) {
   $("cOk").textContent = CLI.cobro ? "Guardar y cobrar" : CLI.feria ? "Guardar y seguir" : "Guardar en el pedido";
   show("cSkipBox", CLI.cobro || CLI.feria); show("cSkip", CLI.cobro); show("cSkipYummy", CLI.cobro);
   // Lo que ya trae el pedido: el teléfono del delivery o de WhatsApp, el nombre de «para llevar»
-  // (y el nombre que el cliente escribió en la carta, en los pedidos de la Feria que llegaron desde el QR: modo evento, 19/12)
-  CLI.sugerido = { phone: d.phone || "", name: d.kind && (d.kind !== "mesa" || esPedidoFeria(d)) && d.customer ? String(d.customer) : "" };
+  // (y el nombre que el cliente escribió en la carta, en los pedidos que llegaron desde el QR: modo evento, en la Feria desde el
+  // 19/12 y en las mesas de adentro desde el 21/12; las demás mesas no traen nombre)
+  CLI.sugerido = { phone: d.phone || "", name: d.kind && d.customer ? String(d.customer) : "" };
   $("cliDlg").showModal();
   if (c.id) {   // el pedido ya tiene cliente: se abre su ficha
     cliModo("elegido"); $("cFicha").innerHTML = '<p class="muted" style="margin:0">Cargando su ficha…</p>';

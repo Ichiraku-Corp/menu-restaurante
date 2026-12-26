@@ -244,7 +244,15 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
     await q.evaluate(() => window.scrollTo(0, 0));
     await q.evaluate(() => document.querySelector('.dish[data-id="1"] .add').click()); await q.waitForSelector("#dishSheet[open]");
     const xFicha = await med("#dishSheet .close");
-    await q.click("#dsAdd"); await q.evaluate(() => document.querySelector('.dish[data-id="4"] .add').click());
+    // Sin «maxlength» en la nota ni en la mesa: con ese límite hay teclados de tablet que no escriben nada (Edgar, 16/12 y 21/12);
+    // el largo se corta al leerla (nota: 80)
+    ok(await q.evaluate(() => ["dsNote", "mesa"].every((id) => { const e = document.getElementById(id); return e && !e.hasAttribute("maxlength"); })),
+      "D3: la nota del plato y el número de mesa no limitan el teclado (sin «maxlength»)");
+    await q.click("#dsNote"); await q.keyboard.type("sin cebolla " + "x".repeat(80));
+    await q.click("#dsAdd");
+    const nota = await q.evaluate(() => { try { return ((JSON.parse(localStorage.getItem("menu-order-v2")) || {}).lineas || []).map((l) => l.n || ""); } catch (e) { return ["?"]; } });
+    ok(nota.length === 1 && nota[0].length === 80 && nota[0].startsWith("sin cebolla x"), "D3: lo escrito en la nota se ve y se guarda cortado a 80 letras (" + nota.map((n) => n.length).join(",") + ")");
+    await q.evaluate(() => document.querySelector('.dish[data-id="4"] .add').click());
     await q.click("#orderbar"); await q.waitForSelector("#orderSheet[open]");
     const xPedido = await med("#orderSheet .close"), pasos = await med("#osLines .stepper button"), vaciar = await med("#osClear");
     ok(cuadrado(xFicha) && cuadrado(xPedido), "D3: la × de la ficha y de «Mi pedido» mide 44×44 (" + xFicha + " · " + xPedido + ")");
