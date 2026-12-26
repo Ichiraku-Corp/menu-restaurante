@@ -494,6 +494,9 @@ const CLIS = [
     ok((await q.textContent("#pa1Dice")) === "¡Listo, Dani! La mesera ya tiene tu pedido.", "e Imo le dice «¡Listo, Dani! La mesera ya tiene tu pedido.»");
     ok(/Tonkotsu/.test(await q.textContent("#evLineas")) && /Taro/.test(await q.textContent("#evLineas")), "y le muestra lo que mandó");
     ok(await q.evaluate(() => !document.body.classList.contains("has-order") && !localStorage.getItem("menu-order-v2")), "el carrito queda vacío (no se manda dos veces)");
+    ok(await q.evaluate(() => { const y = JSON.parse(localStorage.getItem("menu-ev-yo") || "null"); return !!y && y.n === "Dani" && y.t === "0414 1234567" &&
+      y.d === new Date(Date.now() - 9 * 36e5).toISOString().slice(0, 10) && localStorage.getItem("menu-ev-nombre") === null && localStorage.getItem("menu-ev-tel") === null; }),
+      "este teléfono recuerda su nombre y su teléfono, con la fecha de hoy (solo vale ese día)");
     await q.waitForTimeout(450); await foto(q, "evento-carta-listo.png");
     await esperar(q, () => document.querySelector("#pa1Dice").textContent === "Quédate cerca: te va a llamar por tu nombre.", null, 6000);
     ok(true, "y después Imo le va diciendo lo que sigue («Quédate cerca: te va a llamar por tu nombre.»)");
@@ -506,10 +509,12 @@ const CLIS = [
 
     // el nombre queda recordado en ese teléfono; el servidor frena y la carta lo dice; sin red también
     ({ c, q, err, envios } = await carta({ evento: true, resp: (n) => n === 1 ? { status: 400, body: { message: "Hay muchos pedidos en este momento: intenta en un minuto o pídelo con la mesera" } } : "red" }));
-    await q.evaluate(() => { localStorage.setItem("menu-ev-nombre", "Dani"); localStorage.setItem("menu-ev-tel", ""); });
+    await q.evaluate(() => localStorage.setItem("menu-ev-yo", JSON.stringify({ n: "Dani", t: "", d: new Date(Date.now() - 9 * 36e5).toISOString().slice(0, 10) })));
     await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
     ok((await q.inputValue("#evNombre")) === "Dani", "en el mismo teléfono, su nombre ya viene escrito");
+    ok(await q.evaluate(() => !document.querySelector("#evNoSoy").hidden && getComputedStyle(document.querySelector("#evNoSoy")).display !== "none" &&
+      document.querySelector("#paGlobo").textContent === "¡Hola otra vez, Dani! ¿Lo enviamos?"), "con el nombre del mismo día: «¡Hola otra vez, Dani!» y el botón «No soy yo»");
     await q.click("#evEnviar"); await esperar(q, () => document.querySelector("#evErr").textContent !== "");
     ok(/Hay muchos pedidos/.test(await q.textContent("#evErr")) && await q.evaluate(() => document.body.classList.contains("has-order")), "si el servidor frena, lo dice y el pedido sigue en el carrito");
     ok(await q.evaluate(() => document.querySelector("#paGlobo").textContent === "¡Cuánta gente! Probemos en un minuto." && !document.querySelector(".pa-asoma").classList.contains("agacha") &&
@@ -517,6 +522,41 @@ const CLIS = [
     await q.click("#evEnviar"); await esperar(q, () => /conexión/.test(document.querySelector("#evErr").textContent));
     ok((await q.textContent("#paGlobo")) === "Uy, no salió. ¿Probamos otra vez?", "sin internet: «No se pudo enviar: revisa tu conexión» (e Imo: «Uy, no salió. ¿Probamos otra vez?»)");
     ok(err.length === 0, "sin errores en la carta (con fallas)" + (err.length ? ": " + err.join(" | ") : ""));
+    await c.close();
+
+    // (26/12) lo recordado vale solo ese día (Edgar, WhatsApp #745: en un teléfono que usan varios salían los datos del anterior)
+    // · lo guardado antes, sin fecha, no aparece y se borra
+    ({ c, q, err, envios } = await carta({ evento: true }));
+    await q.evaluate(() => { localStorage.setItem("menu-ev-nombre", "Sol"); localStorage.setItem("menu-ev-tel", "0414 7654321"); });
+    await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
+    await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
+    ok(await q.evaluate(() => document.querySelector("#evNombre").value === "" && document.querySelector("#evTel").value === "" && document.querySelector("#evNoSoy").hidden &&
+      localStorage.getItem("menu-ev-nombre") === null && localStorage.getItem("menu-ev-tel") === null && /^¡Hola! ¿Cómo te llamo\?$/.test(document.querySelector("#paGlobo").textContent)),
+      "lo guardado antes (sin fecha) no aparece y se borra; Imo pregunta «¡Hola! ¿Cómo te llamo?»");
+    ok(err.length === 0, "sin errores en la carta (lo de antes)" + (err.length ? ": " + err.join(" | ") : ""));
+    await c.close();
+    // · lo de otro día tampoco
+    ({ c, q, err, envios } = await carta({ evento: true }));
+    await q.evaluate(() => localStorage.setItem("menu-ev-yo", JSON.stringify({ n: "Sol", t: "0414 7654321", d: new Date(Date.now() - 33 * 36e5).toISOString().slice(0, 10) })));
+    await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
+    await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
+    ok(await q.evaluate(() => document.querySelector("#evNombre").value === "" && document.querySelector("#evTel").value === "" && document.querySelector("#evNoSoy").hidden &&
+      localStorage.getItem("menu-ev-yo") === null), "lo recordado de otro día no aparece y se borra");
+    await c.close();
+    // · «No soy yo» lo borra al momento y deja el formulario en blanco
+    ({ c, q, err, envios } = await carta({ evento: true }));
+    await q.evaluate(() => localStorage.setItem("menu-ev-yo", JSON.stringify({ n: "Sol", t: "0414 7654321", d: new Date(Date.now() - 9 * 36e5).toISOString().slice(0, 10) })));
+    await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
+    await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
+    ok((await q.inputValue("#evNombre")) === "Sol" && (await q.inputValue("#evTel")) === "0414 7654321", "lo del mismo día sí viene escrito (nombre y teléfono)");
+    await q.waitForTimeout(450); await foto(q, "evento-carta-no-soy-yo.png");
+    await q.click("#evNoSoy");
+    ok(await q.evaluate(() => document.querySelector("#evNombre").value === "" && document.querySelector("#evTel").value === "" && document.querySelector("#evNoSoy").hidden &&
+      localStorage.getItem("menu-ev-yo") === null && /^¡Hola! ¿Cómo te llamo\?$/.test(document.querySelector("#paGlobo").textContent) &&
+      document.activeElement && document.activeElement.id === "evNombre"), "«No soy yo» borra el nombre y el teléfono, Imo pregunta «¡Hola! ¿Cómo te llamo?» y el cursor va a «Tu nombre»");
+    await q.fill("#evNombre", "Rin");
+    ok(await q.evaluate(() => document.querySelector("#evNoSoy").hidden), "al escribir, «No soy yo» no vuelve");
+    ok(err.length === 0, "sin errores en la carta («No soy yo»)" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
 
     // apagado en la caja mientras el cliente arma su pedido: lo dice y el botón se va
