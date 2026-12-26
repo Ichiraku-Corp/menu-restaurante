@@ -494,6 +494,9 @@ const CLIS = [
     ok((await q.textContent("#pa1Dice")) === "¡Listo, Dani! La mesera ya tiene tu pedido.", "e Imo le dice «¡Listo, Dani! La mesera ya tiene tu pedido.»");
     ok(/Tonkotsu/.test(await q.textContent("#evLineas")) && /Taro/.test(await q.textContent("#evLineas")), "y le muestra lo que mandó");
     ok(await q.evaluate(() => !document.body.classList.contains("has-order") && !localStorage.getItem("menu-order-v2")), "el carrito queda vacío (no se manda dos veces)");
+    ok(await q.evaluate(() => document.querySelector("#evNombre").value === "" && document.querySelector("#evTel").value === "" &&
+      localStorage.getItem("menu-ev-nombre") === null && localStorage.getItem("menu-ev-tel") === null),
+      "después de enviar no queda nada: ni el nombre ni el teléfono en las casillas ni guardados en el teléfono");
     await q.waitForTimeout(450); await foto(q, "evento-carta-listo.png");
     await esperar(q, () => document.querySelector("#pa1Dice").textContent === "Quédate cerca: te va a llamar por tu nombre.", null, 6000);
     ok(true, "y después Imo le va diciendo lo que sigue («Quédate cerca: te va a llamar por tu nombre.»)");
@@ -504,12 +507,18 @@ const CLIS = [
     ok(err.length === 0, "sin errores en la carta" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
 
-    // el nombre queda recordado en ese teléfono; el servidor frena y la carta lo dice; sin red también
+    // (26/12) la carta no recuerda a nadie (Edgar, WhatsApp #753 «No recordar nada»): lo que se guardaba antes se borra al abrir;
+    // el servidor frena y la carta lo dice; sin red también
     ({ c, q, err, envios } = await carta({ evento: true, resp: (n) => n === 1 ? { status: 400, body: { message: "Hay muchos pedidos en este momento: intenta en un minuto o pídelo con la mesera" } } : "red" }));
-    await q.evaluate(() => { localStorage.setItem("menu-ev-nombre", "Dani"); localStorage.setItem("menu-ev-tel", ""); });
+    await q.evaluate(() => { localStorage.setItem("menu-ev-nombre", "Sol"); localStorage.setItem("menu-ev-tel", "0414 7654321"); localStorage.setItem("menu-ev-yo", "{\"n\":\"Sol\"}"); });
+    await q.reload(); await esperar(q, () => document.body.classList.contains("has-order"));
+    ok(await q.evaluate(() => ["menu-ev-nombre", "menu-ev-tel", "menu-ev-yo"].every((k) => localStorage.getItem(k) === null)),
+      "lo que se guardaba antes (nombre y teléfono de quien pidió) se borra al abrir la carta");
     await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
-    ok((await q.inputValue("#evNombre")) === "Dani", "en el mismo teléfono, su nombre ya viene escrito");
+    ok((await q.inputValue("#evNombre")) === "" && (await q.inputValue("#evTel")) === "" && /^¡Hola! ¿Cómo te llamo\?$/.test(await q.textContent("#paGlobo")),
+      "el formulario viene en blanco: la carta no recuerda a nadie (Imo: «¡Hola! ¿Cómo te llamo?»)");
+    await q.fill("#evNombre", "Dani");
     await q.click("#evEnviar"); await esperar(q, () => document.querySelector("#evErr").textContent !== "");
     ok(/Hay muchos pedidos/.test(await q.textContent("#evErr")) && await q.evaluate(() => document.body.classList.contains("has-order")), "si el servidor frena, lo dice y el pedido sigue en el carrito");
     ok(await q.evaluate(() => document.querySelector("#paGlobo").textContent === "¡Cuánta gente! Probemos en un minuto." && !document.querySelector(".pa-asoma").classList.contains("agacha") &&

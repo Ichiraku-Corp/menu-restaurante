@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-fHp6s6pdluuR60RU4EvQsLNUCY78t7JClIB9nwV1Zu4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hTMJ3aIlS3ye6R2EfJ1BtrHNLtFRPgmg0rFSJl2DJ34='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -1156,6 +1156,9 @@
   // Feria; la mesera lo llama por su nombre, le da su número y lo acepta. Los precios y los agotados los revisa el servidor.
   // Solo con el modo evento encendido en la caja (si no, el carrito queda como siempre).
   var EVENTO = false, eventoAt = 0, EV_NOMBRE = "menu-ev-nombre", EV_TEL = "menu-ev-tel";
+  // La carta no recuerda a nadie (Edgar, 26/12: «No recordar nada»): un teléfono a veces lo usan varias personas. Lo que se
+  // guardaba antes (nombre y teléfono de quien pidió) se borra al abrir la carta.
+  try { localStorage.removeItem(EV_NOMBRE); localStorage.removeItem(EV_TEL); localStorage.removeItem("menu-ev-yo"); } catch (e) {}
   // Imo en «Enviar a la mesera» (Edgar, 19/12: el modo juego). Se pide recién al abrir «Enviar» (la carta no pesa más) y, si el
   // teléfono pide menos movimiento, quieta.
   var QUIETO = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -1300,7 +1303,7 @@
     $("evResumen").textContent = n + (n === 1 ? " producto · " : " productos · ") + fmt(orderTotal());
     var mq = mesaQR();
     $("evMesa").hidden = !mq; $("evMesa").textContent = mq ? "Tu mesa: " + mq.nombre : "";
-    try { $("evNombre").value = localStorage.getItem(EV_NOMBRE) || ""; $("evTel").value = localStorage.getItem(EV_TEL) || ""; } catch (e) {}
+    // (no se trae nada guardado: solo queda lo que escribió en esta visita mientras no lo envíe)
     proAbrir();
     openSheet($("evSheet"));
     // (en el mismo toque: así el teléfono abre el teclado)
@@ -1336,7 +1339,7 @@
       throw e;
     }).then(function (j) {
       if (!j || !j.codigo) throw new Error("No se pudo enviar");
-      try { localStorage.setItem(EV_NOMBRE, nom); localStorage.setItem(EV_TEL, dig ? tel : ""); } catch (e) {}
+      $("evNombre").value = ""; $("evTel").value = "";   // enviado: no queda nada escrito para quien use el teléfono después
       $("evListoTit").textContent = "¡Bien jugado, " + String(j.nombre || nom).split(" ")[0] + "!";
       $("evCodigo").textContent = j.codigo;
       $("evTxt").textContent = j.mesa ? "Tu pedido le llegó a la mesera con tu mesa: " + j.mesa + ". Ella lo confirma y te lo lleva a la mesa."
