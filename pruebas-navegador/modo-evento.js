@@ -1,6 +1,7 @@
 // Modo evento (Edgar, 19/12): en las akibas el cliente manda su pedido desde el QR de la carta con su nombre; en la tablet sale
-// arriba en la Feria («fila 1, por aceptar»); la mesera le da su carnet y lo acepta, y su pedido queda copiado sin enviar para
-// ofrecerle algo más. En caja lo buscan por el carnet o el nombre en «Clientes» y «Ir a cobrar».
+// arriba en la Feria («fila 1, por aceptar»); la mesera le da su carnet y lo acepta, y su pedido queda copiado y sale a cocina (si
+// ya se sentó adentro, elige «Mesa adentro» y toca su mesa: Edgar, 21/12). En caja lo buscan por el carnet o el nombre en
+// «Clientes» y «Ir a cobrar».
 // Nombres y teléfonos inventados. Uso: node pruebas-navegador/modo-evento.js [carpeta para capturas]
 "use strict";
 const fs = require("fs"), path = require("path"), http = require("http");
@@ -56,6 +57,17 @@ const CLIS = [
     "   var o={id:9000+a.p_id,kind:'mesa',table_id:libres[0],label:s.nombre,phone:s.telefono,status:'abierta',service_pct:10,opened_at:new Date().toISOString(),opened_by_id:a.p_emp,feria_num:a.p_num};" +
     "   window.__S.orders.push(o); s.items.forEach(function(x,i){window.__S.items.push({id:9500+a.p_id*10+i,order_id:o.id,dish_id:x.dish_id,name:x.name,variant:x.variant,option:x.option,notes:x.notes,qty:x.qty,unit_price:5,list_price:5,promo:'',status:'pendiente',extra_de:null,envio:null});});" +
     "   window.__SOL.lista=window.__SOL.lista.filter(function(x){return x.id!==a.p_id}); window.__acept=a; return o.id; }" +
+    // Mesa adentro (Edgar, 21/12): como pos_solicitud_aceptar_mesa, sin carnet, en la mesa que tocó y ya enviado a cocina.
+    // (las mesas de la base falsa: Feria 101–120, Tokio 121–128, Edo 129–133; __ocupar: otra tablet abre esa mesa justo antes)
+    " if(n==='pos_solicitud_aceptar_mesa'){ emp(a); window.__aceptMesaN=(window.__aceptMesaN||0)+1; var sm=window.__SOL.lista.find(function(x){return x.id===a.p_id});" +
+    "   if(!sm||window.__yaAtendida===a.p_id){window.__SOL.lista=window.__SOL.lista.filter(function(x){return x.id!==a.p_id});throw{message:'Esta solicitud ya la atendió otra persona'};}" +
+    "   var tm=a.p_table>=101&&a.p_table<=120?['Feria',a.p_table-100]:a.p_table>=121&&a.p_table<=128?['Tokio',a.p_table-120]:a.p_table>=129&&a.p_table<=133?['Edo',a.p_table-128]:null;" +
+    "   if(!tm)throw{message:'Esa mesa no existe o ya no se usa: elige otra'}; if(tm[0]==='Feria')throw{message:'Ese lugar es de la Feria: en la Feria se acepta con el número del carnet'};" +
+    "   if(window.__ocupar===a.p_table){window.__ocupar=null;window.__S.orders.push({id:8800+a.p_table,kind:'mesa',table_id:a.p_table,label:'',status:'abierta',service_pct:10,opened_at:new Date().toISOString(),feria_num:null});}" +
+    "   if(window.__S.orders.some(function(o){return o.status==='abierta'&&o.table_id===a.p_table}))throw{message:'La mesa '+tm[0]+' '+tm[1]+' ya está ocupada: elige otra'};" +
+    "   var om={id:9100+a.p_id,kind:'mesa',table_id:a.p_table,label:sm.nombre,phone:sm.telefono,status:'abierta',service_pct:10,opened_at:new Date().toISOString(),opened_by_id:a.p_emp,feria_num:null};" +
+    "   window.__S.orders.push(om); sm.items.forEach(function(x,i){window.__S.items.push({id:9700+a.p_id*10+i,order_id:om.id,dish_id:x.dish_id,name:x.name,variant:x.variant,option:x.option,notes:x.notes,qty:x.qty,unit_price:5,list_price:5,promo:'',status:'enviado',sent_at:new Date().toISOString(),extra_de:null,envio:null});});" +
+    "   window.__SOL.lista=window.__SOL.lista.filter(function(x){return x.id!==a.p_id}); window.__aceptMesa=a; return om.id; }" +
     " if(n==='pos_solicitud_descartar'){ emp(a); window.__desc=a; window.__SOL.lista=window.__SOL.lista.filter(function(x){return x.id!==a.p_id}); return null; }" +
     " if(n==='pos_modo_evento'){ var e=emp(a); if(!e.cc)throw{message:'No tienes permiso para cobrar. Pídele a una cajera autorizada.'}; window.__SOL.on=!!a.p_on; window.__modo=a; return !!a.p_on; }" +
     " if(n==='pos_clientes_hoy'){ var e2=emp(a); if(!e2.cc)throw{message:'No tienes permiso para cobrar.'}; return JSON.parse(JSON.stringify(window.__CLIS)); }" +
@@ -69,6 +81,8 @@ const CLIS = [
   const page = await ctx.newPage(), errores = []; page.on("pageerror", (e) => errores.push(e.message));
   const dialogos = []; page.on("dialog", (d) => { dialogos.push(d.message()); d.accept(); });
   const foto = async (pg, nombre) => { if (CAPTURAS) await pg.screenshot({ path: path.join(CAPTURAS, nombre) }); };
+  // (las de «Mesa adentro»: después del brillo del botón que se tocó)
+  const fotoQuieta = async (pg, nombre) => { if (CAPTURAS) { await pg.waitForTimeout(700); await foto(pg, nombre); } };
   const entrar = async (pin) => {
     for (const k of pin) await page.click(`#pad [data-k="${k}"]`);
     await page.waitForSelector("#tablesView:not(.hidden)", { timeout: 6000 });
@@ -156,6 +170,106 @@ const CLIS = [
     await page.evaluate(() => { document.querySelector("#cliDlg").close(); goTables(); });
     await page.waitForSelector("#tablesView:not(.hidden)");
 
+    // ---------------------------------------------------------------- 3b) Mesa adentro (Edgar, 21/12): el cliente ya se sentó en Tokio o en Edo
+    // Arriba de la ventana la mesera elige dónde está: «Feria (carnet)», como siempre, o «Mesa adentro» y toca su mesa (sin carnet).
+    // Se abre ahí, ya enviado a cocina, y paga en su mesa. Nombres y teléfonos inventados.
+    await page.evaluate(() => {
+      window.__S.orders.push({ id: 8891, kind: "mesa", table_id: 123, label: "", status: "abierta", service_pct: 10, opened_at: new Date().toISOString(), feria_num: null });   // Tokio 3, ocupada
+      window.__SOL.lista.push({ id: 6, codigo: "MEI6", nombre: "Mei", tel: true, telefono: "04240000000", subtotal: 12, at: new Date().toISOString(),
+        items: [{ dish_id: 11, name: "Tonkotsu", variant: "Gr", option: "", notes: "sin cebollín", qty: 1 }, { dish_id: 33, name: "Té Verde", variant: "", option: "", notes: "", qty: 2 }] });
+      return refreshState();
+    });
+    await pedirYa();
+    ok(/dale su carnet o, si ya se sentó adentro, elige su mesa/.test(await page.textContent(".sol-card")), "la tarjeta de la Feria dice que también se puede aceptar en una mesa de adentro");
+    await page.click('.sol [data-sol-ok="6"]'); await page.waitForSelector("#solDlg[open]");
+    const d0 = await page.evaluate(() => {
+      const bs = Array.from(document.querySelectorAll(".sol-donde button"));
+      return { txt: bs.map((b) => b.textContent.trim()).join(" | "), feria: document.querySelector("#solDondeFeria").getAttribute("aria-checked"), mesa: document.querySelector("#solDondeMesa").getAttribute("aria-checked"),
+        num: !document.querySelector("#solFeria").hidden && document.querySelector("#solMesa").hidden, foco: document.activeElement && document.activeElement.id,
+        alto: Math.min.apply(null, bs.map((b) => b.getBoundingClientRect().height)), arriba: document.querySelector(".sol-donde").getBoundingClientRect().bottom <= document.querySelector("#solNum").getBoundingClientRect().top,
+        ayuda: document.querySelector(".sol-ayuda").textContent };
+    });
+    ok(d0.txt === "Feria (carnet) | Mesa adentro" && d0.feria === "true" && d0.mesa === "false" && d0.num && d0.foco === "solNum",
+      "arriba se elige dónde está el cliente: empieza en «Feria (carnet)», con el número del carnet listo para escribir, como siempre");
+    ok(d0.alto >= 52 && d0.arriba, "los dos botones son grandes y van arriba de todo (" + Math.round(d0.alto) + " px de alto)");
+    ok(d0.ayuda === "Al aceptar, su pedido sale a cocina. Si pide algo más, agrégalo y toca «Enviar».", "la ayuda ya no dice que se abre sin enviar («" + d0.ayuda + "»)");
+    await fotoQuieta(page, "mesas-1-feria.png");
+    await page.click("#solDondeMesa");
+    const d1 = await page.evaluate(() => ({ feria: document.querySelector("#solFeria").hidden, mesa: !document.querySelector("#solMesa").hidden, foco: document.activeElement && document.activeElement.id,
+      checked: document.querySelector("#solDondeMesa").getAttribute("aria-checked") + "/" + document.querySelector("#solDondeFeria").getAttribute("aria-checked"),
+      zonas: Array.from(document.querySelectorAll("#solMesas .sol-zona")).map((z) => z.querySelector(":scope > b").textContent + ":" +
+        Array.from(z.querySelectorAll("button")).map((b) => b.querySelector("b").textContent + (b.disabled ? "x" : "")).join(",")).join(" / "),
+      t3: document.querySelector('#solMesas [data-sol-mesa="123"]').textContent }));
+    ok(d1.feria && d1.mesa && d1.checked === "true/false" && d1.foco !== "solNum", "con «Mesa adentro» se va el número del carnet (y el teclado) y salen las mesas");
+    ok(d1.zonas === "Tokio:1,2,3x,4,5,6,7,8 / Edo:1,2,3,4,5", "salen las mesas de adentro por zona, Tokio y Edo, sin los lugares de la Feria (" + d1.zonas + ")");
+    ok(/ocupada/.test(d1.t3), "la que tiene un pedido abierto sale «ocupada» y no se puede tocar (Tokio 3: «" + d1.t3 + "»)");
+    const mesaN = () => page.evaluate(() => window.__aceptMesaN || 0), antesMesa = await mesaN();
+    await page.click("#solOk");
+    ok(/Toca la mesa donde se sentó el cliente/.test(await page.textContent("#solErr")) && (await mesaN()) === antesMesa, "sin tocar una mesa no acepta: lo pide");
+    await page.click('#solMesas [data-sol-mesa="123"]', { force: true });
+    ok((await page.evaluate(() => SOL.mesa)) === null, "tocar la ocupada no la elige");
+    await page.click('#solMesas [data-sol-mesa="122"]');
+    const d2 = await page.evaluate(() => {
+      const b = document.querySelector('#solMesas [data-sol-mesa="122"]'), bs = Array.from(document.querySelectorAll("#solMesas button")), dl = document.querySelector("#solDlg");
+      return { on: b.classList.contains("on") && b.getAttribute("aria-pressed") === "true", txt: b.textContent, err: document.querySelector("#solErr").textContent,
+        alto: Math.min.apply(null, bs.map((x) => x.getBoundingClientRect().height)), ancho: Math.min.apply(null, bs.map((x) => x.getBoundingClientRect().width)),
+        cabe: dl.scrollHeight <= dl.clientHeight + 1 && dl.scrollWidth <= dl.clientWidth + 1,
+        corta: bs.filter((x) => { const t = x.querySelector("small").getBoundingClientRect(), r = x.getBoundingClientRect(); return t.left < r.left + 2 || t.right > r.right - 2; })
+          .map((x) => x.getAttribute("aria-label") + " (" + Math.round(x.querySelector("small").getBoundingClientRect().width) + "/" + Math.round(x.getBoundingClientRect().width) + " px)") };
+    });
+    ok(d2.on && /elegida/.test(d2.txt) && d2.err === "", "al tocar Tokio 2 queda marcada («elegida») y se borra el aviso");
+    ok(d2.alto >= 52 && d2.ancho >= 48, "las mesas se tocan fácil con el dedo (" + Math.round(d2.ancho) + "×" + Math.round(d2.alto) + " px)");
+    ok(d2.cabe, "la ventana cabe entera en la tablet (1280×800), sin desplazarse");
+    ok(d2.corta.length === 0, "«libre», «ocupada» y «elegida» se leen enteros dentro de cada mesa" + (d2.corta.length ? ": se cortan " + d2.corta.join(", ") : ""));
+    await fotoQuieta(page, "mesas-2-adentro.png");
+    await page.click("#solOk");
+    await page.waitForSelector("#orderView:not(.hidden)", { timeout: 6000 }); await page.waitForTimeout(400);
+    const am = await page.evaluate(() => window.__aceptMesa);
+    ok(am && am.p_id === 6 && am.p_table === 122 && am.p_emp === 1 && am.p_pin === "1111" && !("p_num" in am),
+      "llama a pos_solicitud_aceptar_mesa con Tokio 2 (la mesa que tocó), sin carnet, a nombre de quien lo aceptó");
+    const om = await page.evaluate(() => ({ id: cur.order, mesa: cur.data && cur.data.table_id, n: cur.data && cur.data.feria_num, tit: document.querySelector("#orderTitle").textContent,
+      items: document.querySelector("#orderView").innerText, cli: document.querySelector("#cliDlg").open, toast: document.querySelector("#toast").textContent }));
+    ok(om.id === 9106 && om.mesa === 122 && !om.n && /^Tokio 2/.test(om.tit) && /Tonkotsu/.test(om.items) && /Té Verde/.test(om.items), "se abre su pedido en Tokio 2 con lo que pidió («" + om.tit + "»)");
+    ok(om.toast === "Tokio 2: ya salió a cocina. Si pide algo más, agrégalo y toca «Enviar»", "y avisa que ya salió a cocina («" + om.toast + "»)");
+    ok(!om.cli, "adentro no se piden sus datos al aceptar: como en cualquier mesa de adentro, se piden al cobrar");
+    await page.evaluate(() => goTables()); await page.waitForSelector("#tablesView:not(.hidden)");
+    await page.click('#areas [data-area="Tokio"]'); await page.waitForTimeout(300);
+    const t2 = await page.evaluate(() => { const b = document.querySelector('#areaBody [data-table="122"]'); return b && { cls: b.className, nom: (b.querySelector(".tnom") || {}).textContent, num: b.querySelector(".num").textContent }; });
+    ok(t2 && /busy/.test(t2.cls) && t2.nom === "Mei" && t2.num === "2", "en el mapa de Tokio, la mesa 2 sale ocupada y con el nombre del cliente (Mei)");
+    ok(!(await page.$('#areaBody [data-table="123"] .tnom')), "una mesa de siempre no lleva nombre");
+    await page.evaluate(() => { document.querySelectorAll("#toast, #notice").forEach((n) => n.classList.remove("show")); });
+    await fotoQuieta(page, "mesas-3-tokio.png");
+    await page.click('#areas [data-area="Feria"]');
+
+    // otra tablet abrió esa mesa justo antes: lo dice ahí, la mesa queda «ocupada» y se elige otra
+    await page.evaluate(() => { window.__SOL.lista.push({ id: 8, codigo: "NAM8", nombre: "Nami", tel: false, telefono: "", subtotal: 5, at: new Date().toISOString(), items: [{ dish_id: 4, name: "Gyozas", variant: "", option: "", notes: "", qty: 1 }] }); window.__ocupar = 124; });
+    await pedirYa();
+    await page.click('.sol [data-sol-ok="8"]'); await page.waitForSelector("#solDlg[open]");
+    ok((await page.evaluate(() => document.querySelector("#solDondeFeria").getAttribute("aria-checked") === "true" && !document.querySelector("#solFeria").hidden)),
+      "la ventana siguiente vuelve a empezar en «Feria (carnet)»");
+    await page.click("#solDondeMesa");
+    ok(await page.evaluate(() => document.querySelector('#solMesas [data-sol-mesa="122"]').disabled), "Tokio 2, donde está Mei, ya sale ocupada");
+    await page.click("#solDondeFeria");
+    ok(await page.evaluate(() => !document.querySelector("#solFeria").hidden && document.querySelector("#solMesa").hidden && document.activeElement.id === "solNum"), "al volver a «Feria (carnet)», el cursor vuelve al número");
+    await page.click("#solDondeMesa"); await page.click('#solMesas [data-sol-mesa="124"]'); await page.click("#solOk"); await page.waitForTimeout(500);
+    const oc = await page.evaluate(() => ({ open: document.querySelector("#solDlg").open, err: document.querySelector("#solErr").textContent, sel: SOL.mesa,
+      b4: document.querySelector('#solMesas [data-sol-mesa="124"]').disabled && /ocupada/.test(document.querySelector('#solMesas [data-sol-mesa="124"]').textContent) }));
+    ok(oc.open && oc.err === "La mesa Tokio 4 ya está ocupada: elige otra" && oc.sel === null, "si otra tablet la abrió justo antes, lo dice ahí y la ventana sigue abierta («" + oc.err + "»)");
+    ok(oc.b4, "y Tokio 4 ya sale «ocupada» para elegir otra");
+    await page.click('#solMesas [data-sol-mesa="129"]'); await page.click("#solOk");
+    await page.waitForSelector("#orderView:not(.hidden)", { timeout: 6000 }); await page.waitForTimeout(300);
+    ok((await page.evaluate(() => window.__aceptMesa.p_table)) === 129 && /^Edo 1: ya salió a cocina/.test(await page.textContent("#toast")), "con otra mesa (Edo 1) se acepta");
+    await page.evaluate(() => goTables()); await page.waitForSelector("#tablesView:not(.hidden)");
+    // otra tablet ya lo aceptó: la ventana se cierra y lo avisa
+    await page.evaluate(() => { window.__SOL.lista.push({ id: 9, codigo: "RIN9", nombre: "Rin", tel: false, telefono: "", subtotal: 1, at: new Date().toISOString(), items: [{ dish_id: 33, name: "Té Verde", variant: "", option: "", notes: "", qty: 1 }] }); window.__yaAtendida = 9; });
+    await pedirYa();
+    await page.click('.sol [data-sol-ok="9"]'); await page.waitForSelector("#solDlg[open]");
+    await page.click("#solDondeMesa"); await page.click('#solMesas [data-sol-mesa="125"]'); await page.click("#solOk"); await page.waitForTimeout(500);
+    ok(!(await page.evaluate(() => document.querySelector("#solDlg").open)) && /ya la atendió otra persona/.test(await page.evaluate(() => document.body.innerText)),
+      "en «Mesa adentro» también: si otra tablet ya lo aceptó, la ventana se cierra y lo avisa");
+    // (el aviso se quita para que la prueba de la Feria de más abajo vea el suyo)
+    await page.evaluate(() => { const n = document.querySelector("#notice"); if (n) { n.classList.remove("show"); n.innerHTML = ""; n._msg = null; } });
+
     // ---------------------------------------------------------------- 4) Descartar y «ya la atendió otra persona»
     await pedirYa();
     await page.click('.sol [data-sol-no="3"]'); await page.waitForTimeout(300);
@@ -240,6 +354,30 @@ const CLIS = [
         if (w === 390) { await page.evaluate(() => window.scrollTo(0, 0)); await foto(page, "evento-" + zona.toLowerCase() + "-telefono.png"); }
       }
     }
+    // «Mesa adentro» en el teléfono (Caja 3): la ventana sale como hoja desde abajo y las mesas caben sin salirse
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click('#areas [data-area="Feria"]');
+    await page.evaluate(() => { window.__SOL.lista = [{ id: 10, codigo: "LUZ1", nombre: "Luz", tel: true, telefono: "04240000000", subtotal: 9, at: new Date().toISOString(),
+      items: [{ dish_id: 11, name: "Tonkotsu", variant: "Peq", option: "", notes: "", qty: 1 }, { dish_id: 31, name: "Bubble Tea", variant: "", option: "Taro", notes: "", qty: 1 }] }]; });
+    await pedirYa();
+    await page.click('.sol [data-sol-ok="10"]'); await page.waitForSelector("#solDlg[open]");
+    await page.click("#solDondeMesa"); await page.click('#solMesas [data-sol-mesa="125"]');
+    const telf = await page.evaluate(() => {
+      const dl = document.querySelector("#solDlg"), r = dl.getBoundingClientRect(), malos = [];
+      if (dl.scrollWidth > dl.clientWidth + 1) malos.push("la ventana se sale a lo ancho");
+      if (r.top < 0 || r.bottom > window.innerHeight + 1) malos.push("la ventana no cabe en la pantalla");
+      dl.querySelectorAll(".sol-donde button, #solMesas button, #solOk, #solCancel").forEach((b) => {
+        const e = b.getBoundingClientRect();
+        if (e.right > r.right + 1 || e.left < r.left - 1) malos.push("se sale «" + b.textContent.trim().slice(0, 14) + "»");
+        if (e.height < 44) malos.push("«" + b.textContent.trim().slice(0, 14) + "» muy chico para tocarlo");
+        const t = b.matches("#solMesas button") && b.querySelector("small").getBoundingClientRect();
+        if (t && (t.left < e.left + 2 || t.right > e.right - 2)) malos.push("se corta «" + b.textContent.trim() + "» (" + Math.round(t.width) + "/" + Math.round(e.width) + " px)");
+      });
+      return malos;
+    });
+    ok(telf.length === 0, "en el iPhone (390×844), «Mesa adentro» cabe y las mesas se tocan fácil" + (telf.length ? ": " + Array.from(new Set(telf)).join(" | ") : ""));
+    await fotoQuieta(page, "mesas-4-telefono.png");
+    await page.click("#solCancel");
     // ---------------------------------------------------------------- 7b) Lo que escribe el cliente nunca se ejecuta en la tablet
     await page.setViewportSize({ width: 1280, height: 800 });
     const malo = '<img src=x onerror="window.__xss=1">Eve';
