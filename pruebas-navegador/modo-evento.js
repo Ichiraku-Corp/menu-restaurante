@@ -445,36 +445,62 @@ const CLIS = [
     await q.waitForTimeout(450); await foto(q, "evento-carta-carrito.png");
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
     ok(/^4 productos · Ref /.test(await q.textContent("#evResumen")), "la ventana dice cuántos productos y el total (" + await q.textContent("#evResumen") + ")");
-    // (19/12) modo juego con Imo: su carita en el botón del carrito (quieta) y su retrato en la ventana (se piden al abrir)
-    const imos = await q.evaluate(() => ({ boton: document.querySelector("#osEvEnviar img").getAttribute("src"), retrato: document.querySelector("#evForm .ev-retrato img").getAttribute("src"),
-      carta: document.querySelector("#evListo .ev-fiesta img").getAttribute("src") }));
-    ok(imos.boton === "assets/imo/imo-cara-quieta.webp" && imos.retrato === "assets/imo/imo-cara.webp" && imos.carta === "assets/imo/imo-bandeja.webp",
-      "Imo: su carita quieta en el botón, y en la ventana su retrato y la carta animados (" + JSON.stringify(imos) + ")");
-    ok(/La gamer profesional/i.test(await q.textContent("#evForm .ev-jugador")) && /tu nombre/.test(await q.textContent("#evForm .ev-dialogo")), "Imo, la gamer, le dice que escriba su nombre");
+    // (26/12) A1 · Imo conversa (Edgar, WhatsApp #726): su carita quieta en el botón del carrito; en la ventana se asoma saludando y
+    // celebra con su bandeja (se piden al abrir); el retrato, la barra y la carta de la ventana de juego de antes ya no se piden
+    const imos = await q.evaluate(() => ({ prop: document.body.getAttribute("data-prop"), boton: document.querySelector("#osEvEnviar img").getAttribute("src"),
+      asoma: document.querySelector(".pa-asoma img").getAttribute("src"), espera: document.querySelector(".pa-espera img").getAttribute("src"),
+      fiesta: document.querySelector(".pa-fiesta img").getAttribute("src"),
+      viejas: Array.from(document.querySelectorAll(".ev-jugador img, #evCarga .ev-retrato img, #evListo > .ev-fiesta img")).filter((i) => i.getAttribute("src")).length }));
+    ok(imos.prop === "a1" && imos.boton === "assets/imo/imo-cara-quieta.webp" && imos.asoma === "assets/imo/imo-saludo.webp" && imos.espera === "assets/imo/imo-bandeja.webp" &&
+      imos.fiesta === "assets/imo/imo-bandeja.webp" && imos.viejas === 0,
+      "Imo: su carita quieta en el botón; en la ventana se asoma saludando y celebra con su bandeja; lo de antes no se pide (" + JSON.stringify(imos) + ")");
+    ok(await q.evaluate(() => getComputedStyle(document.querySelector(".pa-asoma")).display === "block" && /^¡Hola! ¿Cómo te llamo\?$/.test(document.querySelector("#paGlobo").textContent) &&
+      getComputedStyle(document.querySelector("#evForm .ev-jugador")).display === "none" && getComputedStyle(document.querySelector(".ev-barra-juego")).display === "none"),
+      "Imo se asoma por el borde y pregunta «¡Hola! ¿Cómo te llamo?» (sin la barra ni el retrato de la ventana de juego)");
     ok(await q.evaluate(() => document.activeElement && document.activeElement.id === "evNombre"), "el cursor queda en «Tu nombre»");
     await q.waitForTimeout(450); await foto(q, "evento-carta-nombre.png");
     await q.click("#evEnviar");
-    ok(/Escribe tu nombre/.test(await q.textContent("#evErr")) && envios.length === 0, "sin nombre no se envía (lo pide)");
-    await q.fill("#evNombre", "  Dani  "); await q.fill("#evTel", "0414 12"); await q.click("#evEnviar");
+    ok(/Escribe tu nombre/.test(await q.textContent("#evErr")) && envios.length === 0 && /me falta tu nombre/.test(await q.textContent("#paGlobo")),
+      "sin nombre no se envía (lo pide, e Imo: «Psst… me falta tu nombre»)");
+    await q.fill("#evNombre", "  Dani  "); await esperar(q, () => /^¡Mucho gusto, Dani! ✦$/.test(document.querySelector("#paGlobo").textContent));
+    ok(true, "al escribir su nombre, Imo le contesta «¡Mucho gusto, Dani! ✦»");
+    await q.fill("#evTel", "0414 12"); await q.click("#evEnviar");
     ok(/incompleto/.test(await q.textContent("#evErr")) && envios.length === 0, "un teléfono incompleto tampoco");
+    await q.waitForTimeout(700);
+    ok((await q.textContent("#paGlobo")) === "Revisa tu número, porfa.", "e Imo dice «Revisa tu número, porfa.» (lo que iba a contestar al teclear no lo tapa)");
     await q.fill("#evTel", "0414 1234567");
     ok((await q.textContent("#evErr")) === "", "al corregir se borra el aviso");
-    await q.click("#evEnviar");
-    ok(await q.evaluate(() => !document.querySelector("#evCarga").hidden && document.querySelector("#evForm").hidden && /Enviando a la mesera/.test(document.querySelector("#evCarga").textContent)),
-      "al enviar sale la barra «Enviando a la mesera…»");
+    await esperar(q, () => /^¡Anotado! Te escribo por WhatsApp/.test(document.querySelector("#paGlobo").textContent));
+    ok(true, "con el teléfono completo, Imo dice «¡Anotado! Te escribo por WhatsApp cuando esté listo.»");
+    await q.waitForTimeout(450); await foto(q, "evento-carta-imo-contesta.png");
+    await q.fill("#evTel", "0414 1234567 "); await q.click("#evEnviar");
+    ok((await q.textContent("#paGlobo")) === "¡Voy volando con la mesera!", "al enviar, Imo dice «¡Voy volando con la mesera!»");
+    await esperar(q, () => !document.querySelector("#evCarga").hidden);
+    ok(await q.evaluate(() => document.querySelector("#evForm").hidden && document.querySelector("#paEsperaTxt").textContent === "Imo va volando con la mesera…" &&
+      document.querySelector(".pa-asoma").classList.contains("agacha") && getComputedStyle(document.querySelector("#evCarga .ev-barra")).display === "none" &&
+      getComputedStyle(document.querySelector(".pa-espera")).display === "block"),
+      "se agacha y sale la tarjetita «Imo va volando con la mesera…» (sin la barra de antes)");
+    await foto(q, "evento-carta-imo-enviando.png");
     await esperar(q, () => !document.querySelector("#evListo").hidden);
-    ok(await q.evaluate(() => { const i = document.querySelector("#evListo .ev-fiesta img"); return i.complete && i.naturalWidth > 0 && document.querySelector("#evCarga").hidden; }),
-      "y después la carta «¡Pedido entregado!» con Imo y su bandeja");
+    ok(await q.evaluate(() => { const i = document.querySelector(".pa-fiesta img"); return i.complete && i.naturalWidth > 0 && document.querySelector("#evCarga").hidden &&
+      getComputedStyle(document.querySelector("#evListo .ev-cinta")).display === "none" && (document.querySelector("#paGlobo").textContent === "¡Voy volando con la mesera!"); }),
+      "y después Imo celebra con su bandeja (sin la cinta «¡Pedido entregado!» de antes; lo que iba a contestar al teclear no la tapó)");
     const e0 = envios[0] || {};
     ok(envios.length === 1 && e0.p_nombre === "Dani" && e0.p_telefono === "0414 1234567" &&
       JSON.stringify(e0.p_items) === JSON.stringify([{ dish_id: 11, variant: "Gr", option: "", notes: "sin cebollín", qty: 1 }, { dish_id: 31, variant: "", option: "Taro", notes: "", qty: 2 }, { dish_id: 4, variant: "", option: "", notes: "", qty: 1 }]),
       "manda el pedido con el plato, el tamaño, el sabor, la nota y la cantidad, el nombre y el teléfono");
-    ok((await q.textContent("#evListoTit")) === "¡Bien jugado, Dani!" && (await q.textContent("#evCodigo")) === "K7MX", "confirma con su nombre y su código («¡Bien jugado, Dani!»)");
+    ok((await q.textContent("#evListoTit")) === "¡Listo, Dani!" && (await q.textContent("#evCodigo")) === "K7MX" && (await q.textContent("#evListo .ev-cod-txt")) === "Tu código",
+      "confirma con su nombre y su código («¡Listo, Dani!» · «Tu código»)");
+    ok((await q.textContent("#pa1Dice")) === "¡Listo, Dani! La mesera ya tiene tu pedido.", "e Imo le dice «¡Listo, Dani! La mesera ya tiene tu pedido.»");
     ok(/Tonkotsu/.test(await q.textContent("#evLineas")) && /Taro/.test(await q.textContent("#evLineas")), "y le muestra lo que mandó");
     ok(await q.evaluate(() => !document.body.classList.contains("has-order") && !localStorage.getItem("menu-order-v2")), "el carrito queda vacío (no se manda dos veces)");
     await q.waitForTimeout(450); await foto(q, "evento-carta-listo.png");
+    await esperar(q, () => document.querySelector("#pa1Dice").textContent === "Quédate cerca: te va a llamar por tu nombre.", null, 6000);
+    ok(true, "y después Imo le va diciendo lo que sigue («Quédate cerca: te va a llamar por tu nombre.»)");
     await q.click("#evEnviar");
     ok(await q.evaluate(() => !document.querySelector("#evSheet").open), "«Volver a la carta» cierra");
+    const dice = await q.textContent("#pa1Dice"); await q.waitForTimeout(4200);
+    ok((await q.textContent("#pa1Dice")) === dice, "con la ventana cerrada, Imo deja de cambiar lo que dice");
     ok(err.length === 0, "sin errores en la carta" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
 
@@ -486,8 +512,10 @@ const CLIS = [
     ok((await q.inputValue("#evNombre")) === "Dani", "en el mismo teléfono, su nombre ya viene escrito");
     await q.click("#evEnviar"); await esperar(q, () => document.querySelector("#evErr").textContent !== "");
     ok(/Hay muchos pedidos/.test(await q.textContent("#evErr")) && await q.evaluate(() => document.body.classList.contains("has-order")), "si el servidor frena, lo dice y el pedido sigue en el carrito");
+    ok(await q.evaluate(() => document.querySelector("#paGlobo").textContent === "¡Cuánta gente! Probemos en un minuto." && !document.querySelector(".pa-asoma").classList.contains("agacha") &&
+      !document.querySelector("#paGlobo").classList.contains("fuera") && !document.querySelector("#evForm").hidden), "e Imo sigue asomada: «¡Cuánta gente! Probemos en un minuto.»");
     await q.click("#evEnviar"); await esperar(q, () => /conexión/.test(document.querySelector("#evErr").textContent));
-    ok(true, "sin internet: «No se pudo enviar: revisa tu conexión»");
+    ok((await q.textContent("#paGlobo")) === "Uy, no salió. ¿Probamos otra vez?", "sin internet: «No se pudo enviar: revisa tu conexión» (e Imo: «Uy, no salió. ¿Probamos otra vez?»)");
     ok(err.length === 0, "sin errores en la carta (con fallas)" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
 
@@ -497,6 +525,7 @@ const CLIS = [
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
     await q.fill("#evNombre", "Dani"); await q.click("#evEnviar"); await esperar(q, () => document.querySelector("#evErr").textContent !== "");
     ok(/se hace con la mesera/.test(await q.textContent("#evErr")) && await q.evaluate(() => document.querySelector("#osEvento").hidden), "si lo apagaron, lo dice y el carrito vuelve a ser como siempre");
+    ok((await q.textContent("#paGlobo")) === "¡Llama a la mesera! Ella te lo anota.", "e Imo: «¡Llama a la mesera! Ella te lo anota.»");
     await c.close();
 
     // un nombre muy largo no da error: se manda hasta la palabra que cabe (como lo guarda la base, 40 letras)
@@ -515,8 +544,9 @@ const CLIS = [
     await q.evaluate(() => { const st = window.setTimeout; window.setTimeout = function (f, ms) { return st.call(window, f, ms === 25000 ? 400 : ms); }; });
     await q.fill("#evNombre", "Dani"); await q.click("#evEnviar");
     await esperar(q, () => /conexión/.test(document.querySelector("#evErr").textContent), null, 6000);
-    ok(await q.evaluate(() => { const b = document.querySelector("#evEnviar"); return !b.disabled && b.textContent === "Enviar pedido" && document.body.classList.contains("has-order"); }),
-      "si la red se cuelga, avisa «revisa tu conexión», el botón vuelve y el pedido sigue en el carrito");
+    ok(await q.evaluate(() => { const b = document.querySelector("#evEnviar"); return !b.disabled && b.textContent === "Enviar pedido" && document.body.classList.contains("has-order") &&
+      !document.querySelector("#evForm").hidden && !document.querySelector(".pa-asoma").classList.contains("agacha"); }),
+      "si la red se cuelga, avisa «revisa tu conexión», el botón vuelve, Imo se vuelve a asomar y el pedido sigue en el carrito");
     ok(err.length === 0, "sin errores en la carta (nombre largo y red colgada)" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
 
@@ -531,7 +561,7 @@ const CLIS = [
     await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
     await q.fill("#evNombre", "Dani"); await q.click("#evEnviar"); await esperar(q, () => !document.querySelector("#evListo").hidden);
-    const quietas = await q.evaluate(() => Array.from(document.querySelectorAll("#evSheet img[data-imo]")).map((i) => i.getAttribute("src")));
+    const quietas = await q.evaluate(() => Array.from(document.querySelectorAll("#evSheet img[data-imo]")).map((i) => i.getAttribute("src")).filter(Boolean));
     ok(quietas.length === 3 && quietas.every((s) => /-quieta\.webp$/.test(s)) && envios.length === 1, "con «menos movimiento» Imo sale quieta y el pedido llega (" + quietas.join(", ") + ")");
     ok(err.length === 0, "sin errores en la carta (menos movimiento)" + (err.length ? ": " + err.join(" | ") : ""));
     await c.close();
@@ -540,12 +570,15 @@ const CLIS = [
     ({ c, q, err, envios } = await carta({ evento: true, ctx: { colorScheme: "dark" } }));
     await q.click("#orderbar"); await esperar(q, () => !document.querySelector("#osEvento").hidden);
     await q.click("#osEvEnviar"); await esperar(q, () => document.querySelector("#evSheet").open);
-    const oscuro = await q.evaluate(() => { const i = document.querySelector("#evNombre"), s = getComputedStyle(i); return [s.backgroundColor, s.color]; });
-    ok(oscuro[0] !== "rgb(255, 255, 255)" && /^rgb\(2[0-9]{2}/.test(oscuro[1]), "en modo oscuro la casilla del nombre es oscura con letra clara (" + oscuro.join(" / ") + ")");
+    const oscuro = await q.evaluate(() => { const i = document.querySelector("#evNombre"), s = getComputedStyle(i); return [s.backgroundColor, s.color, getComputedStyle(document.querySelector("#evTitle")).color]; });
+    ok(oscuro[0] !== "rgb(255, 255, 255)" && /^rgb\(2[0-9]{2}/.test(oscuro[1]) && oscuro[2] === "rgb(243, 240, 255)",
+      "en modo oscuro la casilla del nombre es oscura con letra clara, y el título también se lee (" + oscuro.join(" / ") + ")");
     await q.waitForTimeout(450); await foto(q, "evento-carta-oscuro.png");
     await q.fill("#evNombre", "Dani"); await q.click("#evEnviar"); await esperar(q, () => !document.querySelector("#evListo").hidden);
-    const tit = await q.evaluate(() => [getComputedStyle(document.querySelector("#evListoTit")).color, getComputedStyle(document.querySelector("#evListo")).backgroundColor]);
-    ok(tit[0] === "rgb(27, 45, 107)" && tit[1] === "rgb(255, 255, 255)", "de noche la carta «¡Pedido entregado!» sigue blanca con letra azul (" + tit.join(" / ") + ")");
+    const tit = await q.evaluate(() => [getComputedStyle(document.querySelector("#evListoTit")).color, getComputedStyle(document.querySelector("#evTxt")).color,
+      getComputedStyle(document.querySelector("#evSheet")).backgroundColor, getComputedStyle(document.querySelector("#pa1Dice")).backgroundColor]);
+    ok(tit[0] === "rgb(243, 240, 255)" && tit[1] === "rgb(243, 240, 255)" && tit[2] === "rgb(18, 28, 69)" && tit[3] === "rgb(255, 255, 255)",
+      "de noche la confirmación va en letra clara sobre la hoja azul noche, y el globo de Imo sigue blanco (" + tit.join(" / ") + ")");
     await q.waitForTimeout(1200); await foto(q, "evento-carta-oscuro-listo.png");
     await c.close();
   } catch (e) { fallos++; console.log("FALLÓ (error): " + (e && e.stack || e)); }
