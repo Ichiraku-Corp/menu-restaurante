@@ -119,7 +119,9 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
   más abajo.
 - **El duelo con dados de 20 caras** (Edgar, 28/12, después de probar «El duelo»): todos los dados pasan a ser de 20
   caras, con las 13 cartas del póker y caras vacías para las habilidades; ya no hay descartes, solo dar la vuelta y
-  jugar; y la escala se ajusta para que sea retador. Dio libertad para ajustar lo demás. Ver la sección siguiente.
+  jugar; y la escala se ajusta para que sea retador. Dio libertad para ajustar lo demás. Encuesta 17: las pantallas, «la
+  pruebo y te digo»; cada habilidad ocupa 3 caras vacías; la dificultad, como está; y la versión de dados de 6 caras,
+  en otra página para comparar. Ver la sección siguiente.
 
 ## El duelo con dados de 20 caras: 13 cartas, 7 caras vacías y «Dar la vuelta» (28/12/2026)
 
@@ -134,6 +136,16 @@ Lo demás de «El duelo» sigue igual: Imo con vida, su cuadro de 5 casillas, la
 gasta, el premio de los tres, la tienda, las fichas, los objetos y la jefa cada 3 rondas. **La versión anterior, con
 dados de 6 caras, quedó guardada en el commit `5ce8515`**, por si Edgar quiere volver a ella o comparar; su explicación
 está en la sección siguiente.
+
+### Lo que respondió Edgar (encuesta 17, 28/12/2026)
+
+- **Las pantallas:** «la pruebo y te digo». Siguen sin aprobar.
+- **Las habilidades:** 3 caras vacías cada una, como está.
+- **La dificultad:** como está, hasta que la pruebe.
+- **Comparar:** sí. La versión de dados de 6 caras está en su propia página privada de vista previa («Duelo de Dados ·
+  dados de 6 caras (versión anterior)»). Son los archivos de `5ce8515`, con la música y la ilustración del tío Johnny,
+  y con dos cambios para que no se pise con la versión nueva si comparten navegador: la partida se guarda como
+  `dados-partida-d6` y la colección como `dados-coleccion-d6`. Esos dos cambios no están en el repositorio.
 
 ### Lo que cambió
 
@@ -270,7 +282,7 @@ El saco nunca baja de 12 dados.
 
 - **Cada habilidad ocupa 3 de las 7 caras vacías.** Si ocupara una sola, saldría 1 de cada 20 tiros y casi no se
   vería. Con 3 sale más o menos igual de seguido que antes (cuando era 1 cara de un dado de 6). La otra manera posible:
-  que ocupe 1 cara, cueste menos y quepan 7 por dado.
+  que ocupe 1 cara, cueste menos y quepan 7 por dado. *(Encuesta 17: Edgar eligió dejarlo en 3.)*
 - **3 vueltas por ronda**, como los 3 descartes de antes. Con cada vuelta se pueden voltear todos los dados que se
   quiera.
 - **Las caras vacías cuentan como dados:** si las lanzo, se gastan igual. Sirven para «quemar» una casilla con escudo
