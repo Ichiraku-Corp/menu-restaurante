@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Láminas de las propuestas de juegos</title>
+<style>
+/* Cada lámina es una pantalla de teléfono en horizontal (844 × 390): así se vería cada juego propuesto.
+   Usa solo arte que ya existe: las mesas del juego, Imo, Miso, Dango, Shibu y los dibujos en pixel del local. */
+@font-face { font-family: Poppins; font-weight: 600; src: url("../../juego-dados/web/fuentes/poppins-600.woff2") format("woff2"); }
+@font-face { font-family: Poppins; font-weight: 800; src: url("../../juego-dados/web/fuentes/poppins-800.woff2") format("woff2"); }
+@font-face { font-family: Poppins; font-weight: 900; src: url("../../juego-dados/web/fuentes/poppins-900.woff2") format("woff2"); }
+:root { --noche: #1B2D6B; --tinta: #18244f; --rosa: #EA5BA6; --celeste: #2FB2E8; --oro: #FFC928; --crema: #FAF6F0; --miso: #F38C32; --dango: #EC6EA0; --imo: #F5BE14; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b1233; font: 600 13px/1.25 Poppins, sans-serif; color: var(--tinta); }
+.pantalla { position: relative; width: 844px; height: 390px; overflow: hidden; margin: 20px; background: var(--noche) center / cover no-repeat; }
+.pantalla > * { position: absolute; }
+.px { image-rendering: pixelated; }
+/* la rival, detrás de la mesa: se corta en el borde de la mesa */
+.detras { left: 0; top: 0; width: 844px; height: 238px; overflow: hidden; }
+.detras img { position: absolute; }
+/* letreros */
+.globo { max-width: 236px; padding: 9px 13px; border-radius: 14px; background: #fff; border: 2.5px solid var(--tinta); box-shadow: 4px 4px 0 var(--rosa); font-weight: 800; font-size: 14.5px; line-height: 1.2; }
+.placa { padding: 6px 11px; border-radius: 13px; background: rgba(14, 22, 62, .86); border: 1.5px solid rgba(255, 255, 255, .22); color: #fff; font-weight: 800; }
+.pildora { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-weight: 800; font-size: 12.5px; white-space: nowrap; }
+.pildora.rosa { background: var(--rosa); color: #fff; } .pildora.oro { background: var(--oro); color: var(--tinta); } .pildora.celeste { background: var(--celeste); color: var(--tinta); } .pildora.blanca { background: #fff; color: var(--tinta); }
+.boton { display: grid; place-items: center; text-align: center; border-radius: 16px; background: var(--rosa); color: #fff; font-weight: 900; font-size: 17px; line-height: 1.05; border: 2.5px solid var(--tinta); box-shadow: 0 5px 0 var(--tinta); }
+.boton small { display: block; font-weight: 800; font-size: 10.5px; margin-top: 2px; }
+.boton.celeste { background: var(--celeste); color: var(--tinta); } .boton.oro { background: var(--oro); color: var(--tinta); } .boton.blanco { background: #fff; color: var(--tinta); }
+.icono { width: 1.1em; height: 1.1em; vertical-align: -.18em; }
+.sombra { border-radius: 50%; background: rgba(5, 10, 35, .35); filter: blur(3px); }
+.carta { border-radius: 10px; background: #fff; border: 2px solid var(--tinta); box-shadow: 0 3px 0 var(--tinta); display: grid; justify-items: center; align-content: center; gap: 1px; }
+.carta.usada { opacity: .38; box-shadow: none; }
+.carta.elegida { background: #FFF3C4; border-color: #a8650a; box-shadow: 0 0 0 3px var(--oro), 0 3px 0 #a8650a; }
+.da { display: flex; gap: 1px; height: 13px; align-items: center; }
+.da svg { width: 12px; height: 12px; }
+h4 { margin: 0; font-size: 10.5px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="gyoza" viewBox="0 0 100 62"><path d="M6 46C9 17 33 4 53 6c23 2 39 17 41 40-14 9-74 9-88 0z" fill="#F7E3B5" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/><path d="M15 31c4-4 6-2 8 2M27 21c4-4 7-2 8 3M41 14c4-3 7-1 8 4M56 13c4-2 7 0 7 5M70 18c4-1 6 2 6 6M82 27c3 0 5 3 4 6" fill="none" stroke="#c39a5a" stroke-width="3.4" stroke-linecap="round"/><path d="M12 45c14 7 62 7 76 0" fill="none" stroke="#dcb777" stroke-width="5" stroke-linecap="round"/></symbol>
+    <symbol id="gyoza-oro" viewBox="0 0 100 62"><path d="M6 46C9 17 33 4 53 6c23 2 39 17 41 40-14 9-74 9-88 0z" fill="#FFC928" stroke="#18244f" stroke-width="4" stroke-linejoin="round"/><path d="M15 31c4-4 6-2 8 2M27 21c4-4 7-2 8 3M41 14c4-3 7-1 8 4M56 13c4-2 7 0 7 5M70 18c4-1 6 2 6 6M82 27c3 0 5 3 4 6" fill="none" stroke="#a8650a" stroke-width="3.4" stroke-linecap="round"/><path d="M12 45c14 7 62 7 76 0" fill="none" stroke="#fff3b0" stroke-width="5" stroke-linecap="round"/></symbol>
+    <symbol id="chile" viewBox="0 0 24 24"><path d="M13.5 6.5c4.5.5 7 4 6.500 8.500C19.300 20 14 22.500 6 21.500c-2-.3-2.200-2 0-2.300 4.500-.700 6-3.200 6-6.200 0-2.500-.5-5 1.500-6.500z" fill="#E5392B" stroke="#18244f" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 6.800c.4-2 1.800-3.400 4-3.800" fill="none" stroke="#2FA866" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="carne" viewBox="0 0 24 24"><ellipse cx="13" cy="11" rx="8.500" ry="6.500" transform="rotate(-25 13 11)" fill="#F08A8A" stroke="#18244f" stroke-width="1.6"/><path d="M8.500 12.500c3 .5 6.500-1 8.500-3.500" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><path d="M6.500 16.500l-3 3" stroke="#18244f" stroke-width="4.200" stroke-linecap="round"/><path d="M6.500 16.500l-3 3" stroke="#FAF6F0" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="hoja" viewBox="0 0 24 24"><path d="M4 20C4 10 11 4 21 4c0 10-6 16-15 16z" fill="#58B95B" stroke="#18244f" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 19L17 8" stroke="#18244f" stroke-width="1.600"/></symbol>
+    <symbol id="dulce" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.500" fill="#EC6EA0" stroke="#18244f" stroke-width="1.6"/><path d="M5.500 12L1.500 8.500v7zM18.500 12l4-3.500v7z" fill="#EC6EA0" stroke="#18244f" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.500 10c1.500-1.500 3.500-1.500 5 0" fill="none" stroke="#fff" stroke-width="1.600" stroke-linecap="round"/></symbol>
+    <symbol id="corazon" viewBox="0 0 24 24"><path d="M12 21C5 16 2 12.500 2 8.500 2 5.500 4.300 3.500 7 3.500c2 0 3.800 1 5 3 1.200-2 3-3 5-3 2.700 0 5 2 5 5 0 4-3 7.500-10 12.500z" fill="#EA5BA6" stroke="#18244f" stroke-width="1.800" stroke-linejoin="round"/></symbol>
+    <symbol id="corazon-vacio" viewBox="0 0 24 24"><path d="M12 21C5 16 2 12.500 2 8.500 2 5.500 4.300 3.500 7 3.500c2 0 3.800 1 5 3 1.200-2 3-3 5-3 2.700 0 5 2 5 5 0 4-3 7.500-10 12.500z" fill="rgba(255,255,255,.18)" stroke="rgba(255,255,255,.6)" stroke-width="1.800" stroke-linejoin="round"/></symbol>
+    <symbol id="moneda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#FFC928" stroke="#18244f" stroke-width="1.800"/><circle cx="12" cy="12" r="5.500" fill="none" stroke="#a8650a" stroke-width="1.800"/></symbol>
+    <symbol id="estrella" viewBox="0 0 24 24"><path d="M12 2.500l2.900 6 6.600.900-4.800 4.600 1.200 6.500L12 17.400l-5.900 3.100 1.200-6.500L2.500 9.400l6.600-.900z" fill="#FFC928" stroke="#18244f" stroke-width="1.600" stroke-linejoin="round"/></symbol>
+    <symbol id="visto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#2FA866" stroke="#18244f" stroke-width="1.600"/><path d="M7 12.500l3.500 3.500L17.500 9" fill="none" stroke="#fff" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="fuego" viewBox="0 0 24 24"><path d="M12 22c-4.500 0-7.500-3-7.500-7 0-3 2-5 3-7.500.500 1.500 1.500 2.500 2.500 3C10 7 11.500 4 14 2c0 3.500 5.500 6.500 5.500 12.500 0 4.500-3 7.500-7.500 7.500z" fill="#F38C32" stroke="#18244f" stroke-width="1.600" stroke-linejoin="round"/><path d="M12 19.500c-2 0-3.300-1.300-3.300-3.200 0-1.500 1.300-2.300 2.300-4.300 1.800 1.500 4.300 2.500 4.300 4.800 0 1.700-1.300 2.700-3.300 2.700z" fill="#FFC928"/></symbol>
+    <symbol id="mano" viewBox="0 0 24 24"><path d="M8 11V4.500a1.700 1.700 0 0 1 3.400 0V10h.6V3.200a1.700 1.700 0 0 1 3.400 0V10h.6V4.800a1.700 1.700 0 0 1 3.400 0V15c0 4-2.800 7-7 7-3 0-4.800-1.400-6.200-3.800L3.300 13c-.8-1.500 1-2.900 2.300-1.700z" fill="#fff" stroke="#18244f" stroke-width="1.600" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<!-- ============ 1 · ¿Pica o no pica? (Imo, sala de juegos) ============ -->
+<div class="pantalla" id="pica" style="background-image:url(fondos/fondo-arcade.webp)">
+  <div class="detras"><img src="../../juego-dados/web/arte/imo/pensando.webp" style="left:331px;top:2.5px;width:253.9px;height:264.7px" alt=""></div>
+  <!-- tapa la franja de los dados de la mesa de antes -->
+  <div style="left:0;top:241px;width:844px;height:149px;background:repeating-linear-gradient(90deg,rgba(47,178,232,.17) 0 1px,transparent 1px 42px),repeating-linear-gradient(0deg,rgba(47,178,232,.14) 0 1px,transparent 1px 30px),linear-gradient(#141b4c,#10173f)"></div>
+  <div class="placa" style="left:14px;top:12px;display:grid;gap:5px;min-width:166px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="font-weight:900;font-size:17px">TÚ <b style="color:var(--oro)">3</b></span><span style="font-weight:900;font-size:17px">IMO <b style="color:var(--oro)">2</b></span></div>
+    <div style="display:flex;gap:3px;align-items:center;font-size:19px"><svg class="icono"><use href="#corazon"/></svg><svg class="icono"><use href="#corazon"/></svg><svg class="icono"><use href="#corazon-vacio"/></svg><span style="font-size:10.5px;margin-left:6px;opacity:.8">tus corazones</span></div>
+  </div>
+  <div style="left:14px;top:84px;display:flex;gap:6px"><span class="pildora rosa">Plato 2 de 3</span><span class="pildora oro">Quedan <svg class="icono"><use href="#chile"/></svg> 1 de 2</span></div>
+  <div class="globo" style="left:596px;top:66px">Esta no pica. Palabra de gamer.</div>
+  <!-- el plato con las 5 gyozas -->
+  <div class="sombra" style="left:232px;top:300px;width:380px;height:40px"></div>
+  <div style="left:222px;top:262px;width:400px;height:66px;border-radius:50%;background:#fff;border:3px solid var(--tinta);box-shadow:inset 0 -9px 0 #dfe6f5"></div>
+  <div style="left:268px;top:278px;width:308px;height:34px;border-radius:50%;border:2px solid #cfd8ee"></div>
+  <!-- 1: comida (buena) · 2: pasada (picaba) · 3: la que ofrece · 4 y 5: esperan -->
+  <span style="left:262px;top:268px;font-size:21px"><svg class="icono"><use href="#visto"/></svg></span>
+  <span style="left:323px;top:264px;font-size:25px"><svg class="icono"><use href="#fuego"/></svg></span>
+  <svg style="left:454px;top:268px;width:62px;height:39px"><use href="#gyoza"/></svg>
+  <svg style="left:522px;top:271px;width:62px;height:39px"><use href="#gyoza"/></svg>
+  <!-- la gyoza ofrecida, con sus palillos -->
+  <div style="left:383px;top:226px;width:78px;height:78px;border-radius:50%;background:radial-gradient(rgba(255,201,40,.75),rgba(255,201,40,0) 68%)"></div>
+  <svg style="left:386px;top:238px;width:72px;height:45px"><use href="#gyoza"/></svg>
+  <div class="pildora blanca" style="left:381px;top:212px;border:2px solid var(--tinta);font-size:11.5px">esta: ¿pica?</div>
+  <div class="boton" style="left:54px;top:316px;width:226px;height:58px">Me la como<small>buena +1 · si pica, pierdo un corazón</small></div>
+  <div class="boton oro" style="left:356px;top:336px;width:132px;height:40px;font-size:14px;border-radius:13px">¿Segura?<small>1 vez por plato</small></div>
+  <div class="boton celeste" style="left:564px;top:316px;width:226px;height:58px">Para ti, Imo<small>si pica, se quema ella: +2</small></div>
+</div>
+
+<!-- ============ 2 · El tazón perfecto (Miso, barra de ramen) ============ -->
+<div class="pantalla" id="tazon" style="background-image:url(fondos/fondo-ramen.webp)">
+  <div class="detras"><img src="../../assets/maids/miso.webp" style="left:76px;top:-6px;width:262px;height:529px" alt=""></div>
+  <div style="left:0;top:241px;width:844px;height:149px;background:repeating-linear-gradient(90deg,rgba(110,55,15,.17) 0 1.5px,transparent 1.5px 141px),linear-gradient(#d47f38 0 45%,#c16e2b)"></div>
+  <div class="globo" style="left:312px;top:14px;max-width:214px">Quiere algo <b style="color:#c2281b">picante</b> y con <b style="color:#b0443f">mucha carne</b>.</div>
+  <!-- el antojo del cliente -->
+  <div class="placa" style="left:640px;top:12px;width:190px;display:grid;gap:5px">
+    <h4 style="color:var(--oro)">El antojo · cliente 3 de 5</h4>
+    <div style="display:flex;align-items:center;gap:10px;font-size:22px"><span><svg class="icono"><use href="#chile"/></svg><svg class="icono"><use href="#chile"/></svg></span><span><svg class="icono"><use href="#carne"/></svg><svg class="icono"><use href="#carne"/></svg></span></div>
+    <div style="display:flex;justify-content:space-between;font-size:12px"><span>Sabor</span><b style="font-size:17px;color:var(--oro)">14 × 3 = 42</b></div>
+  </div>
+  <!-- el tazón y lo elegido -->
+  <div class="sombra" style="left:362px;top:226px;width:150px;height:22px"></div>
+  <img class="px" src="../../assets/drops/plato-ramen-tonkotsu.png" style="left:372px;top:96px;width:132px;height:132px" alt="">
+  <div class="pildora oro" style="left:345px;top:76px;font-size:13.5px;padding:4px 12px;border:2px solid var(--tinta);box-shadow:0 3px 0 var(--tinta)"><svg class="icono"><use href="#estrella"/></svg> ¡Receta de la carta: Tonkotsu! ×3</div>
+  <div style="left:540px;top:108px;display:grid;grid-template-columns:repeat(5,46px);gap:6px">
+    <div class="carta" style="height:52px"><img class="px" src="../../assets/drops/ing-caldo.png" width="36" height="36" alt=""></div>
+    <div class="carta" style="height:52px"><img class="px" src="../../assets/drops/ing-fideos.png" width="36" height="36" alt=""></div>
+    <div class="carta" style="height:52px"><img class="px" src="../../assets/drops/ing-chashu.png" width="36" height="36" alt=""></div>
+    <div class="carta" style="height:52px"><img class="px" src="../../assets/drops/ing-huevo-marinado.png" width="36" height="36" alt=""></div>
+    <div class="carta" style="height:52px;background:rgba(255,255,255,.3);border-style:dashed;box-shadow:none;font-weight:900;font-size:22px;color:#fff">+</div>
+  </div>
+  <div class="placa" style="left:540px;top:170px;font-size:11.5px;width:254px">Tu tazón: 4 de 5 · te falta <b style="color:var(--oro)">1 ingrediente</b></div>
+  <!-- los 8 ingredientes que llegaron -->
+  <div style="left:22px;top:262px;display:grid;grid-template-columns:repeat(8,72px);gap:8px">
+    <div class="carta usada" style="height:84px"><img class="px" src="../../assets/drops/ing-caldo.png" width="44" height="44" alt=""><div class="da"><svg><use href="#hoja"/></svg></div></div>
+    <div class="carta usada" style="height:84px"><img class="px" src="../../assets/drops/ing-fideos.png" width="44" height="44" alt=""><div class="da"><svg><use href="#hoja"/></svg></div></div>
+    <div class="carta usada" style="height:84px"><img class="px" src="../../assets/drops/ing-chashu.png" width="44" height="44" alt=""><div class="da"><svg><use href="#carne"/></svg><svg><use href="#carne"/></svg></div></div>
+    <div class="carta usada" style="height:84px"><img class="px" src="../../assets/drops/ing-huevo-marinado.png" width="44" height="44" alt=""><div class="da"><svg><use href="#carne"/></svg></div></div>
+    <div class="carta elegida" style="height:84px;transform:translateY(-8px)"><img class="px" src="../../assets/drops/ing-salsas.png" width="44" height="44" alt=""><div class="da"><svg><use href="#chile"/></svg><svg><use href="#chile"/></svg></div></div>
+    <div class="carta" style="height:84px"><img class="px" src="../../assets/drops/ing-maiz.png" width="44" height="44" alt=""><div class="da"><svg><use href="#dulce"/></svg></div></div>
+    <div class="carta" style="height:84px"><img class="px" src="../../assets/drops/ing-tocineta.png" width="44" height="44" alt=""><div class="da"><svg><use href="#carne"/></svg><svg><use href="#carne"/></svg></div></div>
+    <div class="carta" style="height:84px"><img class="px" src="../../assets/drops/ing-nori.png" width="44" height="44" alt=""><div class="da"><svg><use href="#hoja"/></svg></div></div>
+  </div>
+  <div class="boton" style="left:680px;top:272px;width:148px;height:60px">Servir<small>sabor 42</small></div>
+  <div class="pildora blanca" style="left:680px;top:346px;border:2px solid var(--tinta)">Recetas: 3 de 12</div>
+</div>
+
+<!-- ============ 3 · ¡Marcha! (Miso, barra de ramen) ============ -->
+<div class="pantalla" id="marcha" style="background-image:url(fondos/fondo-ramen.webp)">
+  <div class="detras"><img src="../../assets/maids/miso.webp" style="left:36px;top:26px;width:236px;height:477px" alt=""></div>
+  <div style="left:0;top:241px;width:844px;height:149px;background:repeating-linear-gradient(90deg,rgba(110,55,15,.17) 0 1.5px,transparent 1.5px 141px),linear-gradient(#d47f38 0 45%,#c16e2b)"></div>
+  <div class="globo" style="left:214px;top:150px;max-width:190px;font-size:15.5px">¡Marcha un tonkotsu!</div>
+  <!-- los pedidos colgados -->
+  <div style="left:286px;top:8px;width:540px;height:5px;border-radius:3px;background:#3a2313"></div>
+  <div style="left:296px;top:12px;display:grid;grid-template-columns:repeat(3,166px);gap:14px">
+    <div class="carta" style="height:112px;padding:6px 8px;justify-items:stretch;gap:4px;border-radius:8px;background:#FFF3C4;box-shadow:0 0 0 3px var(--oro),0 4px 0 var(--tinta)">
+      <div style="display:flex;align-items:center;gap:6px"><img class="px" src="../../assets/drops/plato-ramen-tonkotsu.png" width="40" height="40" alt=""><b style="font-weight:900;font-size:13px">Tonkotsu<br><span style="font-weight:600;font-size:10px">mesa 4</span></b></div>
+      <div style="display:flex;gap:3px;align-items:center"><img class="px" src="../../assets/drops/ing-caldo.png" width="26" height="26" alt="" style="opacity:.35"><img class="px" src="../../assets/drops/ing-fideos.png" width="26" height="26" alt="" style="opacity:.35"><img class="px" src="../../assets/drops/ing-chashu.png" width="26" height="26" alt="" style="outline:2px solid var(--rosa);border-radius:4px"><img class="px" src="../../assets/drops/ing-huevo-marinado.png" width="26" height="26" alt=""></div>
+      <div style="height:9px;border-radius:5px;background:#e9e2cf;overflow:hidden;border:1.5px solid var(--tinta)"><i style="display:block;width:62%;height:100%;background:#2FA866"></i></div>
+    </div>
+    <div class="carta" style="height:112px;padding:6px 8px;justify-items:stretch;gap:4px;border-radius:8px">
+      <div style="display:flex;align-items:center;gap:6px"><img class="px" src="../../assets/drops/plato-gyozas.png" width="40" height="40" alt=""><b style="font-weight:900;font-size:13px">Gyozas<br><span style="font-weight:600;font-size:10px">mesa 7</span></b></div>
+      <div style="display:flex;gap:3px;align-items:center"><img class="px" src="../../assets/drops/ing-masa-gyoza.png" width="26" height="26" alt=""><img class="px" src="../../assets/drops/ing-cerdo.png" width="26" height="26" alt=""><img class="px" src="../../assets/drops/ing-cebollin.png" width="26" height="26" alt=""></div>
+      <div style="height:9px;border-radius:5px;background:#e9e2cf;overflow:hidden;border:1.5px solid var(--tinta)"><i style="display:block;width:38%;height:100%;background:var(--oro)"></i></div>
+    </div>
+    <div class="carta" style="height:112px;padding:6px 8px;justify-items:stretch;gap:4px;border-radius:8px">
+      <div style="display:flex;align-items:center;gap:6px"><img class="px" src="../../assets/drops/plato-bubble-tea.png" width="40" height="40" alt=""><b style="font-weight:900;font-size:13px">Bubble tea<br><span style="font-weight:600;font-size:10px">mesa 2</span></b></div>
+      <div style="display:flex;gap:3px;align-items:center"><img class="px" src="../../assets/drops/ing-te.png" width="26" height="26" alt=""><img class="px" src="../../assets/drops/ing-leche.png" width="26" height="26" alt=""><img class="px" src="../../assets/drops/ing-tapioca.png" width="26" height="26" alt=""></div>
+      <div style="height:9px;border-radius:5px;background:#e9e2cf;overflow:hidden;border:1.5px solid var(--tinta)"><i style="display:block;width:16%;height:100%;background:#E5392B"></i></div>
+    </div>
+  </div>
+  <!-- el tazón a medio armar -->
+  <div class="sombra" style="left:424px;top:232px;width:132px;height:20px"></div>
+  <img class="px" src="../../assets/drops/plato-ramen-tonkotsu.png" style="left:434px;top:134px;width:112px;height:112px;filter:saturate(.55) brightness(1.08)" alt="">
+  <div class="pildora blanca" style="left:560px;top:168px;border:2px solid var(--tinta)">2 de 4</div>
+  <div class="placa" style="left:650px;top:140px;display:grid;gap:4px;width:176px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span><svg class="icono"><use href="#moneda"/></svg> Propinas</span><b style="color:var(--oro);font-size:16px">12</b></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><span>Pedidos seguidos</span><b style="color:var(--oro);font-size:16px">×3</b></div>
+    <div style="font-size:10px;opacity:.85">Turno de la noche</div>
+    <div style="height:7px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden"><i style="display:block;width:58%;height:100%;background:var(--celeste)"></i></div>
+  </div>
+  <!-- la bandeja de ingredientes -->
+  <div style="left:30px;top:262px;display:grid;grid-template-columns:repeat(8,84px);gap:14px">
+    <div class="carta" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-caldo.png" width="60" height="60" alt=""></div>
+    <div class="carta" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-fideos.png" width="60" height="60" alt=""></div>
+    <div class="carta elegida" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-chashu.png" width="60" height="60" alt=""></div>
+    <div class="carta" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-huevo-marinado.png" width="60" height="60" alt=""></div>
+    <div class="carta" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-cebollin.png" width="60" height="60" alt=""></div>
+    <div class="carta" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-cerdo.png" width="60" height="60" alt=""></div>
+    <div class="carta" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-masa-gyoza.png" width="60" height="60" alt=""></div>
+    <div class="carta" style="height:98px;border-radius:50%"><img class="px" src="../../assets/drops/ing-te.png" width="60" height="60" alt=""></div>
+  </div>
+</div>
+
+<!-- ============ 4 · Palillos (Shibu de árbitro, para dos) ============ -->
+<div class="pantalla" id="palillos" style="background:#141c52">
+  <div style="left:0;top:0;width:422px;height:390px;background:linear-gradient(90deg,#2FB2E8,#7fd2f3)"></div>
+  <div style="left:422px;top:0;width:422px;height:390px;background:linear-gradient(270deg,#EA5BA6,#f39bc7)"></div>
+  <div style="left:0;top:0;width:844px;height:390px;background-image:radial-gradient(rgba(255,255,255,.22) 1.5px,transparent 1.6px);background-size:18px 18px"></div>
+  <!-- el lado de cada jugador: el letrero mira hacia quien juega ahí -->
+  <div style="left:20px;top:26px;width:156px;height:338px;border-radius:28px;background:rgba(255,255,255,.26);border:3px dashed #fff;display:grid;place-items:center;padding-right:38px"><svg style="width:84px;height:84px;transform:rotate(90deg)"><use href="#mano"/></svg></div>
+  <div style="left:668px;top:26px;width:156px;height:338px;border-radius:28px;background:rgba(255,255,255,.26);border:3px dashed #fff;display:grid;place-items:center;padding-left:38px"><svg style="width:84px;height:84px;transform:rotate(-90deg)"><use href="#mano"/></svg></div>
+  <div class="pildora blanca" style="left:65px;top:176px;width:170px;justify-content:center;transform:rotate(90deg);border:2.5px solid var(--tinta);font-size:20px;font-weight:900;padding:3px 0">TÚ <span style="color:#1697d1;letter-spacing:1px">●●●</span><span style="color:#c9d1ea;letter-spacing:1px">●●</span></div>
+  <div class="pildora blanca" style="left:609px;top:176px;width:170px;justify-content:center;transform:rotate(-90deg);border:2.5px solid var(--tinta);font-size:20px;font-weight:900;padding:3px 0">MEI <span style="color:var(--rosa);letter-spacing:1px">●●</span><span style="color:#c9d1ea;letter-spacing:1px">●●●</span></div>
+  <!-- el plato del centro -->
+  <div class="sombra" style="left:312px;top:112px;width:226px;height:226px;opacity:.6"></div>
+  <div style="left:308px;top:92px;width:228px;height:228px;border-radius:50%;background:#fff;border:4px solid var(--tinta);box-shadow:inset 0 0 0 16px #eef2fb,inset 0 0 0 18px #cfd8ee"></div>
+  <div style="left:352px;top:136px;width:140px;height:140px;border-radius:50%;background:radial-gradient(rgba(255,201,40,.9),rgba(255,201,40,0) 70%)"></div>
+  <svg style="left:366px;top:174px;width:112px;height:70px"><use href="#gyoza-oro"/></svg>
+  <!-- Shibu, el árbitro, y la regla de esta ronda -->
+  <img src="../../assets/shibu/pequeno-04-senalando.webp" style="left:196px;top:8px;width:84px;height:149px" alt="">
+  <div class="globo" style="left:278px;top:10px;max-width:290px;font-size:15px;box-shadow:4px 4px 0 var(--oro)">Regla de esta ronda: ¡solo la <b style="color:#a8650a">DORADA</b>!</div>
+  <div class="pildora blanca" style="left:330px;top:340px;border:2.5px solid var(--tinta);font-size:13px;padding:5px 14px">Ronda 6 · gana quien llegue a 5</div>
+</div>
+
+<!-- ============ 5 · La mesa 7 (Dango, café dulce) ============ -->
+<div class="pantalla" id="mesa7" style="background-image:url(fondos/fondo-cafe.webp)">
+  <div class="detras"><img src="../../assets/maids/dango-moto.webp" style="left:-14px;top:-14px;width:400px;height:705px" alt=""></div>
+  <div style="left:0;top:241px;width:844px;height:149px;background-color:#ffd4ec;background-image:linear-gradient(90deg,rgba(250,140,200,.34) 50%,transparent 50%),linear-gradient(rgba(250,140,200,.34) 50%,transparent 50%);background-size:20px 20px"></div>
+  <div class="globo" style="left:384px;top:156px;max-width:190px;font-size:15px;box-shadow:4px 4px 0 var(--celeste)">¿Quién pidió el taiyaki?</div>
+  <div class="placa" style="left:14px;top:12px;display:flex;gap:10px;align-items:center"><span style="font-weight:900;font-size:15px">Mesa 7 · ronda 3</span><span style="font-size:17px"><svg class="icono"><use href="#corazon"/></svg><svg class="icono"><use href="#corazon"/></svg><svg class="icono"><use href="#corazon"/></svg></span></div>
+  <!-- los cuatro puestos de la mesa: dos ya servidos, dos esperan -->
+  <div style="left:384px;top:18px;display:grid;grid-template-columns:repeat(4,104px);gap:10px">
+    <div style="display:grid;justify-items:center;gap:5px"><div class="carta" style="width:92px;height:84px;border-radius:18px"><img class="px" src="../../assets/drops/plato-ramen-miso.png" width="60" height="60" alt=""></div><span class="pildora celeste" style="border:2px solid var(--tinta)">Puesto 1 <svg class="icono"><use href="#visto"/></svg></span></div>
+    <div style="display:grid;justify-items:center;gap:5px"><div class="carta" style="width:92px;height:84px;border-radius:18px;background:#fff7d6;font-weight:900;font-size:40px;color:#a8650a">?</div><span class="pildora blanca" style="border:2px solid var(--tinta)">Puesto 2</span></div>
+    <div style="display:grid;justify-items:center;gap:5px"><div class="carta" style="width:92px;height:84px;border-radius:18px;background:#fff7d6;font-weight:900;font-size:40px;color:#a8650a;box-shadow:0 0 0 4px var(--rosa),0 3px 0 var(--tinta)">?</div><span class="pildora rosa" style="border:2px solid var(--tinta)">Puesto 3</span></div>
+    <div style="display:grid;justify-items:center;gap:5px"><div class="carta" style="width:92px;height:84px;border-radius:18px"><img class="px" src="../../assets/drops/plato-bubble-tea.png" width="60" height="60" alt=""></div><span class="pildora celeste" style="border:2px solid var(--tinta)">Puesto 4 <svg class="icono"><use href="#visto"/></svg></span></div>
+  </div>
+  <!-- la bandeja con los platos que faltan por llevar -->
+  <div style="left:368px;top:262px;width:462px;height:112px;border-radius:22px;background:#fff;border:3px solid var(--tinta);box-shadow:0 5px 0 var(--tinta)"></div>
+  <h4 style="left:388px;top:270px;color:#b03a78">Tu bandeja · arrastra cada plato a quien lo pidió</h4>
+  <div style="left:386px;top:290px;display:grid;grid-template-columns:repeat(4,100px);gap:9px">
+    <div class="carta usada" style="height:74px;border-radius:14px"><img class="px" src="../../assets/drops/plato-ramen-miso.png" width="54" height="54" alt=""></div>
+    <div class="carta" style="height:74px;border-radius:14px"><img class="px" src="../../assets/drops/plato-gyozas.png" width="54" height="54" alt=""></div>
+    <div class="carta usada" style="height:74px;border-radius:14px"><img class="px" src="../../assets/drops/plato-bubble-tea.png" width="54" height="54" alt=""></div>
+    <div class="carta" style="height:74px;border-radius:14px;opacity:.3"></div>
+  </div>
+  <!-- el taiyaki, en camino al puesto 3 -->
+  <svg style="left:640px;top:126px;width:48px;height:56px" viewBox="0 0 48 56"><path d="M24 54V26" fill="none" stroke="#18244f" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 12"/><path d="M24 4l13 19H11z" fill="#EA5BA6" stroke="#18244f" stroke-width="3" stroke-linejoin="round"/></svg>
+  <div class="carta elegida" style="left:616px;top:178px;width:96px;height:78px;border-radius:14px;transform:rotate(-6deg)"><img class="px" src="../../assets/drops/plato-taiyaki.png" width="56" height="56" alt=""></div>
+</div>
+</body>
+</html>

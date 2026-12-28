@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juegos para tus clientes · propuestas</title>
+<meta name="claude:search" content="Propuestas de juegos para los clientes de Ichiraku Ramen, para Edgar (28/12/2026). Presenta cinco juegos cortos para el teléfono, cada uno con un dibujo de cómo se vería: ¿Pica o no pica? (leer la cara de Imo), El tazón perfecto (combinar ingredientes), ¡Marcha! (pedidos con prisa), Palillos (reflejos para dos) y La mesa 7 (memoria). Trae una tabla que los compara, la recomendación de Claude para empezar y las ideas en reserva. Son propuestas: ningún juego está hecho todavía.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Página de propuestas, de una columna: portada azul noche y una tarjeta por juego. Colores de la marca Ichiraku. */
+  color-scheme: light;
+  --fondo: #FAF6F0; --tarjeta: #ffffff; --tinta: #18244f; --suave: #4a5578; --linea: #e6dfd2; --banda: #eef7fc;
+  --noche: #1B2D6B; --rosa: #EA5BA6; --rosa-texto: #c2337f; --celeste: #2FB2E8; --oro: #FFC928; --bien: #0f7a4a;
+  --miso: #F38C32; --dango: #EC6EA0; --imo: #F5BE14;
+  --titulo: Poppins, "Segoe UI", system-ui, sans-serif; --cuerpo: Poppins, "Segoe UI", system-ui, sans-serif; --jp: "Noto Sans JP", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; --fondo: #0E1531; --tarjeta: #172150; --tinta: #F3EFE7; --suave: #b9c0dc; --linea: #2a3670; --banda: #121b44; --rosa-texto: #ff8cc6; --bien: #6fe0a8; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --fondo: #0E1531; --tarjeta: #172150; --tinta: #F3EFE7; --suave: #b9c0dc; --linea: #2a3670; --banda: #121b44; --rosa-texto: #ff8cc6; --bien: #6fe0a8; }
+
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 16px/1.6 var(--cuerpo); overflow-x: clip; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--rosa-texto); font-weight: 700; }
+.banda { padding: clamp(28px, 5vw, 60px) max(5vw, 16px); }
+.dentro { max-width: 1080px; margin: 0 auto; display: grid; gap: 18px; }
+h1, h2, h3 { margin: 0; line-height: 1.1; text-wrap: balance; font-family: var(--titulo); }
+h2 { font-size: clamp(26px, 4vw, 38px); font-weight: 900; }
+h3 { font-size: clamp(24px, 3.4vw, 32px); font-weight: 900; }
+p { margin: 0; max-width: 68ch; }
+ol, ul { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; max-width: 68ch; }
+li b { color: var(--rosa-texto); }
+.grande { font-size: clamp(16px, 1.7vw, 19px); }
+.nota { font-size: 14px; color: var(--suave); }
+
+.portada { background: var(--noche); color: #fff; background-image: radial-gradient(rgba(255, 255, 255, .09) 1.5px, transparent 1.6px); background-size: 18px 18px; }
+.portada .dentro { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(20px, 4vw, 48px); align-items: center; }
+.portada h1 { font-size: clamp(36px, 6vw, 60px); font-weight: 900; text-shadow: 0 3px 0 var(--rosa); }
+.portada .kana { display: block; margin: .35em 0 .6em; font-family: var(--jp); font-weight: 900; font-size: clamp(17px, 2.2vw, 23px); color: var(--celeste); }
+.portada p { color: #e9ecf8; }
+.fichas { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+.fichas li { padding: 5px 12px; border: 1.5px solid rgba(255, 255, 255, .28); border-radius: 999px; font-size: 14px; background: rgba(255, 255, 255, .1); }
+.captura { margin: 0; display: grid; gap: 8px; }
+.captura img { width: 100%; border-radius: 16px; border: 3px solid var(--noche); background: var(--noche); }
+.portada .captura img { border-color: #0b1233; box-shadow: 0 16px 36px rgba(5, 10, 35, .5); }
+.captura figcaption { font-size: 13.5px; color: var(--suave); }
+
+.aviso { background: var(--oro); color: #18244f; }
+.aviso p, .aviso li { color: #18244f; } .aviso li b { color: #18244f; }
+.busque { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; list-style: none; max-width: none; }
+.busque li { padding: 9px 16px; border-radius: 999px; background: var(--tarjeta); border: 2px solid var(--linea); font-weight: 700; }
+
+/* una tarjeta por juego: el dibujo arriba y, debajo, lo que hay que saber */
+.juego { display: grid; gap: 16px; padding: clamp(14px, 2.6vw, 24px); border-radius: 22px; border: 2px solid var(--linea); background: var(--tarjeta); border-top: 8px solid var(--quien, var(--rosa)); }
+.juego.recomendado { box-shadow: 0 0 0 4px var(--oro); }
+.sobre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 800; color: var(--suave); }
+.num { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; font-weight: 900; font-size: 19px; color: #18244f; background: var(--quien, var(--oro)); }
+.sello { padding: 2px 12px; border-radius: 999px; background: var(--oro); color: #18244f; font-weight: 900; font-size: 14px; }
+.marcas { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; max-width: none; }
+.marcas li { padding: 3px 11px; border-radius: 999px; font-size: 13.5px; font-weight: 700; background: var(--banda); border: 1.5px solid var(--linea); }
+.pasos { counter-reset: paso; padding: 0; list-style: none; }
+.pasos li { counter-increment: paso; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+.pasos li::before { content: counter(paso); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 900; font-size: 15px; color: #fff; background: var(--rosa); }
+.datos { display: grid; gap: 10px; margin: 0; }
+.datos div { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 4px 14px; padding-top: 10px; border-top: 1px solid var(--linea); }
+.datos dt { font-weight: 800; color: var(--rosa-texto); }
+.datos dd { margin: 0; }
+
+.tabla { overflow-x: auto; border: 2px solid var(--linea); border-radius: 18px; background: var(--tarjeta); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14.5px; }
+th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--linea); }
+tr:last-child td { border-bottom: 0; }
+thead th { font-size: 13px; color: var(--suave); font-weight: 700; }
+td.n { font-weight: 800; white-space: nowrap; }
+.si { color: var(--bien); font-weight: 800; }
+.medio { color: #a8650a; font-weight: 800; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .medio { color: var(--oro); } }
+:root[data-theme="dark"] .medio { color: var(--oro); }
+
+.cierre { background: var(--rosa); color: #fff; }
+.cierre p, .cierre li { color: #fff; } .cierre li b { color: #fff; }
+.orden { counter-reset: orden; padding: 0; list-style: none; max-width: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.orden li { counter-increment: orden; padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, .16); border: 1.5px solid rgba(255, 255, 255, .4); }
+.orden li::before { content: counter(orden) "."; font-weight: 900; font-size: 22px; margin-right: 6px; }
+.fondo-banda { background: var(--banda); }
+.dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.caja { padding: 18px 20px; border-radius: 18px; border: 2px solid var(--linea); background: var(--tarjeta); display: grid; gap: 8px; align-content: start; }
+.caja h3 { font-size: 20px; font-weight: 800; color: var(--rosa-texto); }
+.desliza { display: none; }
+@media (max-width: 760px) { .portada .dentro { grid-template-columns: 1fr; } .desliza { display: block; } }
+@media (max-width: 560px) { .datos div { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="banda portada"><div class="dentro">
+  <div>
+    <h1>Juegos para tus clientes</h1>
+    <span class="kana">あそぼう！</span>
+    <p class="grande">Me pediste que te presente juegos que podamos hacer. Aquí van cinco. Cada uno es una clase distinta de diversión, se entiende en diez segundos y tiene que ver con Ichiraku. Al final te digo con cuál empezaría yo.</p>
+    <ul class="fichas"><li>Para Edgar · 28/12/2026</li><li>Son propuestas: ningún juego está hecho todavía</li><li>No toca la caja, la base ni los puntos</li></ul>
+  </div>
+  <figure class="captura"><img src="img/anfitriones.webp" width="1600" height="720" alt="Miso, Dango en su moto rosa, Imo con su consola y su té de burbujas, y Shibu con el pulgar arriba, en fila sobre azul noche"></figure>
+</div></header>
+
+<section class="banda aviso"><div class="dentro">
+  <h2>Por qué creo que los dados no cuajaron</h2>
+  <p class="grande">Es lo que pienso yo después de la semana de pruebas. Si me equivoco, me lo dices en la encuesta.</p>
+  <ul>
+    <li><b>Había que leer para entenderlo.</b> Combos, habilidades, fichas, 24 objetos. Un cliente que espera su ramen no va a estudiar reglas.</li>
+    <li><b>Una partida era larga.</b> Nueve rondas con tienda. La comida llega antes.</li>
+    <li><b>No era de Ichiraku.</b> Dados y póker se pueden jugar en cualquier parte. Nada hablaba del ramen ni del local.</li>
+  </ul>
+</div></section>
+
+<section class="banda"><div class="dentro">
+  <h2>Lo que busqué en cada juego</h2>
+  <ul class="busque">
+    <li>Se entiende sin leer</li><li>Dura de 1 a 3 minutos</li><li>Es de Ichiraku: ramen, maids y Shibu</li><li>Ganas por jugar bien, no por suerte</li><li>Sirve solo y con la mesa</li>
+  </ul>
+  <p class="nota">Las imágenes son dibujos de cómo se vería cada juego, hechos con el arte que ya tienes. No son capturas: ninguno existe todavía.</p>
+</div></section>
+
+<section class="banda" style="padding-top:0"><div class="dentro">
+
+  <article class="juego recomendado" style="--quien: var(--imo)">
+    <figure class="captura"><img src="img/pica.webp" width="1688" height="780" alt="Dibujo del juego: Imo, pensativa detrás de la mesa, dice «Esta no pica. Palabra de gamer». En el plato hay cinco gyozas; una está señalada. Abajo, dos botones grandes: «Me la como» y «Para ti, Imo», y uno pequeño: «¿Segura?». Arriba, el marcador, tus corazones y cuántas gyozas que pican quedan"></figure>
+    <p class="sobre"><span class="num">1</span> Con Imo · sala de juegos <span class="sello">Mi recomendación</span></p>
+    <h3>¿Pica o no pica?</h3>
+    <ul class="marcas"><li>Leer la cara</li><li>2 minutos</li><li>Sin prisa</li><li>Tamaño: pequeño</li></ul>
+    <p class="grande">Imo te sirve gyozas. Algunas llevan wasabi. Ella te dice si pican… y a veces miente.</p>
+    <ol class="pasos">
+      <li>Imo te ofrece una gyoza y dice «pica» o «no pica».</li>
+      <li>Le miras la cara y decides: te la comes, o se la pasas a ella.</li>
+      <li>Si te comes una buena, ganas 1. Si pica, pierdes un corazón. Si le pasas una que pica, se quema ella y ganas 2.</li>
+    </ol>
+    <dl class="datos">
+      <div><dt>La gracia</dt><dd>Cada plato trae 5 gyozas y exactamente 2 pican: puedes llevar la cuenta. Y cada rival miente a su manera. Se aprende a leerla.</dd></div>
+      <div><dt>Por qué en tu local</dt><dd>Se entiende al instante y no hay prisa. La mesa entera opina: «¡te está mintiendo!». Y el picante es de la casa.</dd></div>
+      <div><dt>Ya lo tenemos</dt><dd>La Imo de pantalla completa con sus 8 caras y su globo, su mesa, los sonidos y la música.</dd></div>
+      <div><dt>Falta</dt><dd>Las gyozas y el plato (los dibujo por código), las reglas y la manera de mentir de Imo.</dd></div>
+      <div><dt>El riesgo</dt><dd>Que leerle la cara se sienta como adivinar. Lo mido con robots: quien lee las señales tiene que ganar mucho más que quien adivina.</dd></div>
+    </dl>
+  </article>
+
+  <article class="juego" style="--quien: var(--miso)">
+    <figure class="captura"><img src="img/tazon.webp" width="1688" height="780" alt="Dibujo del juego: Miso, detrás de la barra, dice «Quiere algo picante y con mucha carne». Arriba a la derecha, el antojo del cliente con dos chiles y dos carnes. En el centro, un tazón de ramen y un letrero dorado: «Receta de la carta: Tonkotsu, por 3». Abajo, ocho ingredientes en tarjetas; cuatro ya están en el tazón. A la derecha, el botón «Servir»"></figure>
+    <p class="sobre"><span class="num">2</span> Con Miso · barra de ramen</p>
+    <h3>El tazón perfecto</h3>
+    <ul class="marcas"><li>Pensar y combinar</li><li>3 minutos</li><li>Sin prisa</li><li>Tamaño: mediano</li></ul>
+    <p class="grande">Llega un cliente con un antojo. De 8 ingredientes eliges 5 y le armas su ramen.</p>
+    <ol class="pasos">
+      <li>Miso te dice el antojo: picante, mucha carne, algo suave…</li>
+      <li>Eliges 5 ingredientes. Cada uno suma a un antojo.</li>
+      <li>Si juntas los ingredientes de un plato de tu carta, aparece la receta y multiplica.</li>
+    </ol>
+    <dl class="datos">
+      <div><dt>La gracia</dt><dd>Descubrir las recetas. Cada una queda guardada en tu libro, y el libro es la carta de Ichiraku.</dd></div>
+      <div><dt>Por qué en tu local</dt><dd>El cliente aprende tus platos jugando y le dan ganas de probarlos. Sirve para cualquier edad.</dd></div>
+      <div><dt>Ya lo tenemos</dt><dd>Los dibujos en pixel de 41 ingredientes y 47 platos (los del juego de tu personal) y la barra de Miso.</dd></div>
+      <div><dt>Falta</dt><dd>Las recetas del juego, sacadas de la carta pública y no de tus recetas reales. Los antojos. Y más dibujos de Miso: hoy hay una sola ilustración.</dd></div>
+      <div><dt>El riesgo</dt><dd>Que se complique como los dados. Regla fija: al principio, nada de tienda ni de objetos.</dd></div>
+    </dl>
+  </article>
+
+  <article class="juego" style="--quien: var(--miso)">
+    <figure class="captura"><img src="img/marcha.webp" width="1688" height="780" alt="Dibujo del juego: arriba cuelgan tres pedidos, Tonkotsu, Gyozas y Bubble tea, cada uno con sus ingredientes y una barra de paciencia verde, amarilla o roja. Miso dice «¡Marcha un tonkotsu!». En el centro, un tazón a medio armar: 2 de 4. Abajo, ocho ingredientes en botones redondos. A la derecha, las propinas y los pedidos seguidos"></figure>
+    <p class="sobre"><span class="num">3</span> Con Miso · barra de ramen</p>
+    <h3>¡Marcha!</h3>
+    <ul class="marcas"><li>Rapidez</li><li>90 segundos por turno</li><li>Con prisa</li><li>Tamaño: mediano</li></ul>
+    <p class="grande">Entran pedidos a la barra. Armas cada plato tocando sus ingredientes antes de que el cliente se canse.</p>
+    <ol class="pasos">
+      <li>Cuelga un pedido con su plato y sus ingredientes.</li>
+      <li>Tocas los ingredientes en orden y el plato sale.</li>
+      <li>Los pedidos seguidos dan propina. Un error quema el plato.</li>
+    </ol>
+    <dl class="datos">
+      <div><dt>La gracia</dt><dd>Decidir cuál sale primero cuando hay tres pedidos a la vez.</dd></div>
+      <div><dt>Por qué en tu local</dt><dd>Es el juego de cocina de toda la vida: todo el mundo lo entiende. Y los pedidos son tus platos.</dd></div>
+      <div><dt>Ya lo tenemos</dt><dd>Lo mismo que «El tazón perfecto»: comparten los dibujos y la barra.</dd></div>
+      <div><dt>Falta</dt><dd>Los pedidos, los turnos y afinar qué tan rápido va.</dd></div>
+      <div><dt>El riesgo</dt><dd>Tiene prisa: a quien solo quiere relajarse le puede cansar. Y cómo se sienten los toques hay que probarlo en un teléfono de verdad; eso yo no lo puedo comprobar.</dd></div>
+    </dl>
+  </article>
+
+  <article class="juego" style="--quien: var(--celeste)">
+    <figure class="captura"><img src="img/palillos.webp" width="1688" height="780" alt="Dibujo del juego: la pantalla partida en dos, celeste a la izquierda y rosa a la derecha, con una zona para el dedo de cada jugador y su marcador girado hacia él. En el centro, un plato con una gyoza dorada. Shibu señala y dice: «Regla de esta ronda: solo la dorada»"></figure>
+    <p class="sobre"><span class="num">4</span> Con Shibu de árbitro · para dos</p>
+    <h3>Palillos</h3>
+    <ul class="marcas"><li>Reflejos</li><li>1 minuto</li><li>Para dos en un teléfono</li><li>Tamaño: pequeño</li></ul>
+    <p class="grande">El teléfono va en el centro de la mesa. Cae una gyoza: quien toque primero se la lleva.</p>
+    <ol class="pasos">
+      <li>Cada uno pone un dedo en su lado.</li>
+      <li>Shibu da la señal… o pone una trampa: «solo la dorada», «la de wasabi no».</li>
+      <li>Quien toca antes de tiempo, la pierde. Gana quien llegue a 5.</li>
+    </ol>
+    <dl class="datos">
+      <div><dt>La gracia</dt><dd>Las trampas de Shibu: hay que mirar antes de tocar.</dd></div>
+      <div><dt>Por qué en tu local</dt><dd>A tu local se va acompañado. Dura un minuto, hace reír a la mesa y sale bien en video.</dd></div>
+      <div><dt>Ya lo tenemos</dt><dd>Las 18 poses de Shibu, la pantalla horizontal y los sonidos.</dd></div>
+      <div><dt>Falta</dt><dd>Unas 10 rondas distintas y el modo de un solo jugador, contra Shibu.</dd></div>
+      <div><dt>El riesgo</dt><dd>Solo se disfruta de verdad entre dos. Y los reflejos también hay que sentirlos en un teléfono de verdad.</dd></div>
+    </dl>
+  </article>
+
+  <article class="juego" style="--quien: var(--dango)">
+    <figure class="captura"><img src="img/mesa7.webp" width="1688" height="780" alt="Dibujo del juego: Dango pregunta «¿Quién pidió el taiyaki?». Arriba, los cuatro puestos de la mesa: dos ya tienen su plato y dos muestran un signo de pregunta. Abajo, tu bandeja con los platos que faltan; el taiyaki va en camino al puesto 3"></figure>
+    <p class="sobre"><span class="num">5</span> Con Dango · café dulce</p>
+    <h3>La mesa 7</h3>
+    <ul class="marcas"><li>Memoria</li><li>2 minutos</li><li>Sin prisa</li><li>Tamaño: pequeño</li></ul>
+    <p class="grande">Dango toma el pedido de una mesa. Tú lo llevas: ¿quién pidió qué?</p>
+    <ol class="pasos">
+      <li>Cada cliente muestra su plato unos segundos.</li>
+      <li>Los platos se esconden.</li>
+      <li>Arrastras cada plato a quien lo pidió. En cada ronda hay más clientes… y a veces se cambian de puesto.</li>
+    </ol>
+    <dl class="datos">
+      <div><dt>La gracia</dt><dd>Subir de mesa en mesa sin fallar. Es el trabajo de las maids.</dd></div>
+      <div><dt>Por qué en tu local</dt><dd>Tranquilo y para cualquier edad. En pareja se pasan el teléfono: «a ver quién recuerda más».</dd></div>
+      <div><dt>Ya lo tenemos</dt><dd>Los 47 platos en pixel y la mesa de Dango.</dd></div>
+      <div><dt>Falta</dt><dd>Las rondas y más dibujos de Dango: hoy hay una sola ilustración, la de la moto.</dd></div>
+      <div><dt>El riesgo</dt><dd>Es el menos novedoso de los cinco.</dd></div>
+    </dl>
+  </article>
+
+</div></section>
+
+<section class="banda fondo-banda"><div class="dentro">
+  <h2>Los cinco, lado a lado</h2>
+  <p class="nota desliza">En el teléfono, desliza la tabla hacia los lados para verla entera.</p>
+  <div class="tabla"><table>
+    <thead><tr><th>Juego</th><th>Clase de diversión</th><th>Dura</th><th>¿Solo o con la mesa?</th><th>¿Enseña tu carta?</th><th>Dibujos nuevos</th><th>Tamaño</th><th>¿Lo puedo comprobar sin teléfono?</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1 · ¿Pica o no pica?</td><td>Leer la cara</td><td>2 min</td><td>Solo; la mesa opina</td><td>No</td><td>Ninguno</td><td class="n">Pequeño</td><td class="si">Sí: son reglas</td></tr>
+      <tr><td class="n">2 · El tazón perfecto</td><td>Pensar y combinar</td><td>3 min</td><td>Solo</td><td class="si">Sí, mucho</td><td>Más de Miso</td><td class="n">Mediano</td><td class="si">Sí: son reglas</td></tr>
+      <tr><td class="n">3 · ¡Marcha!</td><td>Rapidez</td><td>90 s</td><td>Solo</td><td class="si">Sí</td><td>Más de Miso</td><td class="n">Mediano</td><td class="medio">A medias: la prisa se siente</td></tr>
+      <tr><td class="n">4 · Palillos</td><td>Reflejos</td><td>1 min</td><td>Dos en un teléfono</td><td>No</td><td>Ninguno</td><td class="n">Pequeño</td><td class="medio">A medias: los reflejos se sienten</td></tr>
+      <tr><td class="n">5 · La mesa 7</td><td>Memoria</td><td>2 min</td><td>Solo, o pasándose el teléfono</td><td class="si">Sí</td><td>Más de Dango</td><td class="n">Pequeño</td><td class="si">Sí: son reglas</td></tr>
+    </tbody>
+  </table></div>
+  <p class="nota">«Tamaño» es cuánto trabajo hay hasta tener algo que se pueda jugar. Pequeño: mucho menos que el juego de dados. Mediano: más o menos como su primera versión. No son plazos.</p>
+</div></section>
+
+<section class="banda cierre"><div class="dentro">
+  <h2>Con cuál empezaría yo</h2>
+  <p class="grande">Con <b>«¿Pica o no pica?»</b>. Es el más pequeño y usa lo mejor que ya tenemos: Imo y sus caras. Tiene algo propio: aquí se gana leyendo a tu personaje. Lo puedo comprobar con robots antes de dártelo. Y en poco tiempo lo puedes poner delante de un cliente y ver si se ríe.</p>
+  <ol class="orden">
+    <li><b>¿Pica o no pica?</b> Para ver pronto si a tus clientes les gusta jugar con Imo.</li>
+    <li><b>Palillos.</b> Para las mesas de dos. También es pequeño.</li>
+    <li><b>El tazón perfecto.</b> El juego grande, el que enseña tu carta.</li>
+  </ol>
+  <p>Todos caben bajo un mismo techo: <b>la sala de juegos de Ichiraku</b>. Una sola entrada, y dentro cada maid con su juego. Se empieza con uno y se van sumando.</p>
+</div></section>
+
+<section class="banda"><div class="dentro">
+  <h2>Lo demás que debes saber</h2>
+  <div class="dos">
+    <div class="caja">
+      <h3>Ideas en reserva</h3>
+      <p><b>La bandeja.</b> Llevas una torre de tazones a la mesa sin que se caiga. Depende de cómo se siente en el dedo, y eso yo no lo puedo probar.</p>
+      <p><b>Reparto en moto.</b> Dango reparte ramen sin derramar el caldo. Necesita muchos dibujos nuevos de Dango.</p>
+      <p><b>Shibu pregunta.</b> Preguntas para toda la mesa. Hay que escribir muchas preguntas y revisarlas.</p>
+      <p><b>El álbum de la carta.</b> No es un juego: cada plato que el cliente pide le da su figurita. Sirve para que prueben platos nuevos. Toca tu sistema, así que iría después y con tu aprobación.</p>
+      <p><b>Un juego de cartas de estrategia,</b> como los que te gustan a ti. Lo dejé fuera a propósito: es largo de aprender para quien espera su comida.</p>
+    </div>
+    <div class="caja">
+      <h3>Lo que no se pierde de los dados</h3>
+      <p>Las tres mesas (la barra de Miso, el café de Dango y la sala de Imo). La Imo de pantalla completa, con sus caras y su globo. El sonido y tu música. La portada, la pausa y la pantalla completa. Guardar la partida, los logros y la colección. Los robots que prueban el juego. Y la hoja para encargar el arte de los jefes.</p>
+      <p>El juego de dados queda guardado como está, en sus páginas privadas. No lo borro.</p>
+    </div>
+    <div class="caja">
+      <h3>Lo que sigo respetando</h3>
+      <p>Sin dinero real, sin premios pagados y sin presionar a nadie para que vuelva. «¡Marcha!» tiene prisa, pero es parte del juego, no un truco.</p>
+      <p>Solo tu arte: Miso, Dango, Imo, Shibu y los dibujos en pixel del local. Ningún personaje ajeno. Ningún juego copiado.</p>
+      <p>Nada se conecta a la caja, a la base ni a los puntos sin tu aprobación.</p>
+      <p>Todos son en horizontal, como pediste al principio. Si los prefieres en vertical, como la carta, «¿Pica o no pica?» y «La mesa 7» se pueden hacer así.</p>
+    </div>
+    <div class="caja">
+      <h3>Lo que no sé</h3>
+      <p>No sé cuál les va a gustar a tus clientes. Eso solo se sabe poniéndoles uno delante. Por eso propongo empezar por el más pequeño.</p>
+      <p>No puedo sentir un juego en la mano ni oírlo. Los juegos de reglas los compruebo bien con robots. Los de pulso y reflejos dependen más de tus pruebas.</p>
+      <p>Los dibujos en pixel de ingredientes y platos son del juego de tu personal. Si prefieres que el de los clientes no los comparta, se cambian.</p>
+    </div>
+  </div>
+</div></section>
+
+</body>
+</html>
