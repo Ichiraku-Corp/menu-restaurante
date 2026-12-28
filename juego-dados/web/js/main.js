@@ -1,23 +1,26 @@
 // Mesa de dados 3D · prueba jugable: EL DUELO, una partida de 9 rondas contra Imo, con premio y tienda entre ronda y ronda.
-// (Ideas de Edgar, 26/12/2026: «Empezamos con una mano de dados… con un total de 5 jugadas y 3 descartes… esta nueva
-// cinta ahora se verá como un cuadro de dados, con un total de 5 espacios, en donde a ella le pueden caer o no. Una vez
-// superemos la jugada de estos dados, la diferencia se resta de los puntos de Imo, hasta vencerla… unos 20 dados d6 al
-// empezar, unos 7 en mano… Antes de entrar en una nueva ronda se nos permite mejorar un dado con una habilidad, o nuevos
-// ítems para el inventario gratis: el ángel, el diablo y tío Johnny… ítems en mano como fichas de póker de distintos
-// colores… cada 3 partidas, un boss que lanza el doble de dados y que se resiste más a ser derrotado».)
+// (Ideas de Edgar, 26/12/2026: «Empezamos con una mano de dados… con un total de 5 jugadas… esta nueva cinta ahora se
+// verá como un cuadro de dados, con un total de 5 espacios, en donde a ella le pueden caer o no. Una vez superemos la
+// jugada de estos dados, la diferencia se resta de los puntos de Imo, hasta vencerla… unos 20 dados al empezar, unos 7
+// en mano… Antes de entrar en una nueva ronda se nos permite mejorar un dado con una habilidad, o nuevos ítems para el
+// inventario gratis: el ángel, el diablo y tío Johnny… ítems en mano como fichas de póker de distintos colores… cada 3
+// partidas, un boss que lanza el doble de dados y que se resiste más a ser derrotado». Y del 28/12/2026: «probemos el
+// mismo juego, pero con dados D20. Todas las caras del póker en el dado. Después de la J, Q, K, A serán espacios vacíos
+// para meterle las habilidades… Ya no hay descarte de dados, solo dar la vuelta y jugar».)
 //   · Imo tiene VIDA y un CUADRO de cinco casillas, una por cada jugada mía, que se ve entero desde el principio: en
 //     cada casilla le cayeron dados que la defienden, un escudo, un dado dorado, un dado negativo… o nada.
 //   · Yo tengo 5 JUGADAS de hasta 5 dados de mi mano de 7. Cada jugada va contra la casilla que toca: el DAÑO es mi
 //     fuerza menos su defensa, y se le resta a su vida.
-//   · Mi saco son 20 dados de 6 caras. Lo que lanzo y lo que descarto no vuelve hasta la ronda siguiente.
+//   · Mi saco son 20 dados de 20 caras: cada uno trae las 13 cartas de su palo y 7 caras vacías, que no valen nada (ahí
+//     van las habilidades). Lo que lanzo no vuelve hasta la ronda siguiente.
 //   · Si la dejo sin vida, gano la ronda: cobro oro (más cuantas más jugadas me sobren), elijo mi PREMIO (el ángel, el
 //     tío Johnny o el diablo, que piden dados a cambio) y paso por la TIENDA. Si se me acaban las jugadas o los dados,
 //     se acaba la partida. Las rondas 3, 6 y 9 son contra la jefa.
 // Una jugada, por dentro:
 //   0. Los dados de la casilla que toca bajan a la línea de juego (a la derecha) y se ve su defensa. Si traía un dado
 //      negativo, salta sobre mi mano (un escudo en mi mano lo para).
-//   1. Elijo mis dados (el orden importa: el primero es «el primer dado lanzado»). Antes puedo «Descartar» (salen y
-//      llegan otros del saco), «Combinar» (dos dados iguales de tamaño se funden en uno más grande) o usar una ficha.
+//   1. Elijo mis dados (el orden importa: el primero es «el primer dado lanzado»). Antes puedo «Dar la vuelta» (los
+//      dados que elija se lanzan otra vez ahí mismo, en mi mano, y cambia lo que muestran) o usar una ficha.
 //   2. Lanzo: los dados caen con lo que ya mostraban. Se suman, dado por dado: esa es mi fuerza; el combo multiplica sus dados.
 //   3. Mis poderes actúan sobre la casilla (la calavera rompe su dado más alto, el ladrón le roba, mi escudo rompe el
 //      suyo) y después va el choque: mi fuerza menos su defensa; con su escudo, la mitad. Eso es el daño.
@@ -32,10 +35,10 @@ import { crearEscena, MESA, CALIDADES } from './escena.js';
 import { TIPOS, formar, texturaDado, planearTiro, caraArriba, orientacionFinal, apoyo } from './dados.js';
 import { IMO, NIVELES, crearRival, cabenEn } from './rival.js';
 import { ASPECTOS, ORDEN_ASPECTOS } from './aspectos.js';
-import { DADOS, BARAJA, JUGADAS, HABILIDADES_DE_CARA, PALOS, OBJETOS, OBJETOS_RIVAL, FICHAS, PERSONAJES, TIENDA, MOSTRADOR, MAX_OBJETOS, MAX_FICHAS, RONDAS, TURNOS, CASILLAS, MANO, MAX_TIRO, DESCARTES, COMBINA, MIN_SACO, RAYO, OTRAS_OFERTAS, CALCULABOT,
+import { DADOS, BARAJA, JUGADAS, HABILIDADES_DE_CARA, PALOS, OBJETOS, OBJETOS_RIVAL, FICHAS, PERSONAJES, TIENDA, MOSTRADOR, MAX_OBJETOS, MAX_FICHAS, RONDAS, TURNOS, CASILLAS, MANO, MAX_TIRO, VUELTAS, MIN_SACO, RAYO, VACIO, HUECOS, POR_HABILIDAD, PRECIO_DE_DADO, NEON, OTRAS_OFERTAS, CALCULABOT,
   MONEDAS, VENTA_DE_FICHA, REVIVE, DADOS_CON_PODER, TRATO,
-  esJefa, esNumero, valorDe, sitios, paloDe, infoDePalo, aRelanzar, decir, definir, caraAlta, habilidadesDe, libresDe, nuevaCorrida, comprar, puedeComprar, precioDe, ventaDe, vender, venderFicha, objetivos, premioDeRonda, jugadasDe, descartesDe, manoDe,
-  cuentaDeJugada, cuentaDeCasilla, defensaDe, escudosDe, oroDe, negativosDe, masAltoDeCuadro, prever as preverGolpe, seCombinan, combinar, puedePagar, mejorables, aceptarPremio } from './reglas.js';
+  esJefa, esNumero, valorDe, sitios, paloDe, infoDePalo, aRelanzar, decir, definir, caraAlta, habilidadesDe, libresDe, nuevaCorrida, comprar, puedeComprar, precioDe, ventaDe, vender, venderFicha, objetivos, premioDeRonda, jugadasDe, vueltasDe, manoDe,
+  cuentaDeJugada, cuentaDeCasilla, defensaDe, escudosDe, oroDe, negativosDe, masAltoDeCuadro, prever as preverGolpe, puedePagar, mejorables, aceptarPremio } from './reglas.js';
 import { svgIcono, ICONOS } from './iconos.js';
 import { sortear, lanzar as lanzarEnServidor, mezclar, cuadroDeLaRival, golpeNegativo, golpe as golpeEnServidor, fichaNegra, premios as premiosDelServidor, fichaAlAzar, ofertas as ofertasDelServidor, sembrar, nuevaSemilla } from './servidor-de-prueba.js';
 import { MANIQUI } from './maniqui.js';
@@ -68,13 +71,12 @@ async function arrancar() {
 
   // Solo para sacar capturas de una jugada concreta (en el juego normal no se usa nada de esto):
   //   ?limpio=1               esconde los datos de la prueba
-  //   ?mano=picas6,espejo,#6  el orden de mi saco en la primera ronda (los 7 primeros son mi mano); «#6» = mi dado número 6
-  //   ?dados=picas6,picas20,… los dados con los que empiezo, en lugar de los 20 de 6 caras
-  //   ?caras=4.k.2.c.e        lo que muestra mi primera mano (un número; a, j, q, k = esas cartas; c = calavera,
-  //                           e = estrella, t = trébol, s = escudo, w = comodín, m = espejo, r = rayo)
+  //   ?mano=picas20,espejo,#6 el orden de mi saco en la primera ronda (los 7 primeros son mi mano); «#6» = mi dado número 6
+  //   ?dados=picas20,doble,…  los dados con los que empiezo, en lugar de los 20 de la baraja
+  //   ?caras=4.k.2.c.e.v      lo que muestra mi primera mano (un número; a, j, q, k = esas cartas; v = una cara vacía;
+  //                           c = calavera, e = estrella, t = trébol, s = escudo, w = comodín, m = espejo, r = rayo)
   //   ?re=6.6                 lo que sale al relanzar por el trébol en mi primera jugada
-  //   ?giro=6.k               lo que sale la primera vez que lanzo otra vez dados de mi mano (ficha rosa o Señorita mochi)
-  //   ?llegan=5.a             lo que muestran los dados que llegan en mi primer descarte
+  //   ?giro=6.k               lo que sale la primera vez que doy la vuelta a dados de mi mano
   //   ?cuadro=4,2/s/o2//nc,6d el cuadro de Imo en la primera ronda, casilla por casilla (ver cuadroEscrito en rival.js)
   //   ?vida=40                la vida de Imo en la primera ronda
   //   ?ronda=5                la ronda (y el nivel de Imo) en que empieza la partida; ?monedas=12  con cuánto oro
@@ -83,12 +85,12 @@ async function arrancar() {
   //   ?tienda=1               abre la tienda nada más empezar; ?oferta=cara-estrella,objeto-mochi,…  lo que ofrece la primera tienda
   const consulta = new URLSearchParams(location.search);
   // Si la dirección pide algo de esto (o «?jugar=1»), se entra directo a jugar, sin pasar por la portada: lo usan las pruebas.
-  const DIRECTO = ['jugar', 'ronda', 'tienda', 'premio', 'mano', 'dados', 'caras', 'compras', 'cuadro', 'vida', 'pose', 'plantilla', 'limpio', 're', 'giro', 'llegan', 'monedas', 'oferta', 'trato'].some(k => consulta.has(k));
+  const DIRECTO = ['jugar', 'ronda', 'tienda', 'premio', 'mano', 'dados', 'caras', 'compras', 'cuadro', 'vida', 'pose', 'plantilla', 'limpio', 're', 'giro', 'monedas', 'oferta', 'trato'].some(k => consulta.has(k));
   $('juego').classList.toggle('limpio', consulta.has('limpio'));
-  const LETRA = { c: 'calavera', e: 'estrella', t: 'trebol', s: 'escudo', n: 'nada', m: 'espejo', r: 'rayo', w: 'comodin', a: 'A', j: 'J', q: 'Q', k: 'K' };
+  const LETRA = { c: 'calavera', e: 'estrella', t: 'trebol', s: 'escudo', v: VACIO, m: 'espejo', r: 'rayo', w: 'comodin', a: 'A', j: 'J', q: 'Q', k: 'K' };
   const leer = s => (s || '').split('.').filter(Boolean).map(p => LETRA[p] || +p);
   const guion = {
-    caras: leer(consulta.get('caras')), re: leer(consulta.get('re')), giro: leer(consulta.get('giro')), llegan: leer(consulta.get('llegan')),
+    caras: leer(consulta.get('caras')), re: leer(consulta.get('re')), giro: leer(consulta.get('giro')),
     cuadro: consulta.has('cuadro') ? consulta.get('cuadro') : null, vida: +consulta.get('vida') || 0, usado: {},
   };
   const pedido = clave => (consulta.get(clave) || '').split(',').filter(t => DADOS[t]);
@@ -118,7 +120,7 @@ async function arrancar() {
   // todos los botones suenan al tocarlos; los que tienen su propio sonido (lanzar, comprar, elegir…) lo ponen ellos
   $('juego').addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (b && !b.disabled && !b.matches('.tabla, .dadito, .sitio, .una-ficha, .hacer, .trato .boton, #lanzar, #descartar, #combinar, #jugar, #continuar, #otrasOfertas, #otraHoja, #cerrarReglas, #seguir, #resSeguir, #pagoDar, #premioPaso, #sigRonda, #verColeccion, #cerrarColeccion')) son('toque');
+    if (b && !b.disabled && !b.matches('.tabla, .dadito, .sitio, .una-ficha, .hacer, .trato .boton, #lanzar, #vuelta, #jugar, #continuar, #otrasOfertas, #otraHoja, #cerrarReglas, #seguir, #resSeguir, #pagoDar, #premioPaso, #sigRonda, #verColeccion, #cerrarColeccion')) son('toque');
   }, true);
   // Lo que dice la rival suena: unos pitidos cortos, tantos como palabras. (Es su «voz».)
   const reacciona = (momento, ms, fraseFija) => {
@@ -139,11 +141,25 @@ async function arrancar() {
     if (!materiales[lado][id]) { materiales[lado][id] = new T.MeshStandardMaterial({ roughness: 0.36, metalness: 0 }); pintarMaterial(lado, id); }
     return materiales[lado][id];
   }
-  // Un dado con sus propias caras: se apunta en las reglas, se le da forma y, si ya estaba dibujado, se vuelve a pintar.
-  function fabricar(lado, id, base, caras) {
-    definir(id, base, caras); formar(id);
-    if (materiales[lado][id]) pintarMaterial(lado, id);
-    return id;
+  // Un dado con sus propias caras: se apunta en las reglas y se le da forma. Los dados que son iguales (el mismo dado
+  // de origen con las mismas caras) comparten forma y dibujo: al empezar, mis 20 dados son solo 4 dibujos (uno por
+  // palo), y cada dado que cambia en la tienda estrena el suyo. Los míos se llaman «yo0», «yo1»…; los de la rival, «su0»…
+  const tipos = { yo: new Map(), rival: new Map() };
+  let serieDeTipos = 0;
+  function tipoDe(lado, base, caras) {
+    const clave = base + '|' + caras.join(',');
+    if (!tipos[lado].has(clave)) { const id = (lado === 'yo' ? 'yo' : 'su') + serieDeTipos++; definir(id, base, caras); formar(id); tipos[lado].set(clave, id); }
+    return tipos[lado].get(clave);
+  }
+  // Los dibujos de mis dados que ya no hacen falta (los de dados que cambiaron o que ya no tengo) se sueltan al empezar
+  // cada ronda, para que no se acumulen en la memoria del teléfono. «usados»: los tipos de los dados de esta ronda.
+  function soltarTipos(usados) {
+    for (const [clave, id] of [...tipos.yo]) {
+      if (usados.has(id)) continue;
+      const m = materiales.yo[id];
+      if (m) { if (m.map) m.map.dispose(); m.dispose(); delete materiales.yo[id]; }
+      delete TIPOS[id]; delete DADOS[id]; tipos.yo.delete(clave);
+    }
   }
   let serie = 0;
   function crearDado(lado, tipo) {
@@ -151,8 +167,15 @@ async function arrancar() {
     malla.castShadow = true; malla.visible = false; mundo.escena.add(malla);
     return posar({ id: ++serie, lado, tipo, def: TIPOS[tipo], regla: DADOS[tipo], malla, ranura: -1, cara: DADOS[tipo].muestra, menos: 0, e: 1 });
   }
-  // Cómo descansa un dado en la mano: con la cara que le tocó hacia arriba.
-  function posar(d) { d.q = orientacionFinal(d.def, d.cara); d.y0 = apoyo(d.def, d.q); return d; }
+  // Cómo descansa un dado en la mesa: con la cara que le tocó hacia arriba («q» y, a esa postura, la altura de su
+  // centro: «y0»). En mi mano, además, va inclinado hacia mí («qMano», «yMano»): en un dado de 20 caras, las caras de
+  // alrededor se ven casi tan bien como la de arriba, y así la que cuenta queda de frente y las demás se apartan.
+  const HACIA_MI = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 33 * Math.PI / 180);
+  function posar(d) {
+    d.q = orientacionFinal(d.def, d.cara); d.y0 = apoyo(d.def, d.q);
+    if (d.lado === 'yo') { d.qMano = HACIA_MI.clone().multiply(d.q); d.yMano = apoyo(d.def, d.qMano); }
+    return d;
+  }
 
   // --- el aspecto de la mesa: cada rival trae la suya; para probar se cambia con el botón o con #ramen, #cafe, #arcade o #prueba ---
   const pedidoPorDireccion = ORDEN_ASPECTOS.indexOf(location.hash.slice(1));
@@ -186,7 +209,7 @@ async function arrancar() {
 
   // --- letreros fijos: los símbolos de los botones y la hoja de «Reglas» ---
   $('sacoYo').insertAdjacentHTML('afterbegin', svgIcono('saco'));
-  for (const [id, icono] of [['descartar', 'cambio'], ['combinar', 'subir']]) $(id).firstElementChild.insertAdjacentHTML('afterbegin', svgIcono(icono));
+  $('vuelta').firstElementChild.insertAdjacentHTML('afterbegin', svgIcono('giro'));
   for (const id of ['misMonedas', 'tiendaMonedas']) $(id).insertAdjacentHTML('beforebegin', svgIcono('moneda'));
   $('otrasOfertas').innerHTML = `${svgIcono('giro')}<span>${svgIcono('moneda')}${OTRAS_OFERTAS}</span>`;
   // Un objeto se dibuja con su dibujo en pixel (el mismo de la tienda del local). Lo que hace, con el nombre de la rival.
@@ -195,7 +218,8 @@ async function arrancar() {
   const breveDe = o => conNombre(o.breve);
   // Un dado especial en una tarjeta: su nombre sin «Dado», y sus caras en fila.
   const nombreCorto = d => { const n = d.nombre.replace('Dado ', ''); return n[0].toUpperCase() + n.slice(1); };
-  const carasDe = d => [...new Set(d.caras)].sort((a, b) => (typeof a === 'number' ? a : 99) - (typeof b === 'number' ? b : 99)).map(x => `<i>${marcaHtml(x)}</i>`).join('');
+  // (del 2 al 10 se enseña «2–10», para que quepa: lo que importa son las letras, los símbolos y las caras vacías)
+  const carasDe = d => { const u = [...new Set(d.caras)], n = u.filter(x => typeof x === 'number'); return `${n.length ? `<i class="tramo">${Math.min(...n)}–${Math.max(...n)}</i>` : ''}${u.filter(x => typeof x !== 'number').map(x => `<i${x === VACIO ? ' class="vacia"' : ''}>${marcaHtml(x)}${x === VACIO ? `<small>×${d.caras.filter(y => y === VACIO).length}</small>` : ''}</i>`).join('')}`; };
   // Una ficha de póker dibujada, y su nombre corto («Ficha roja» → «Roja»).
   const dibujoFicha = id => `<span class="dibujo-ficha">${svgFicha(id)}</span>`;
   const nombreFicha = id => { const n = FICHAS[id].nombre.replace('Ficha ', ''); return n[0].toUpperCase() + n.slice(1); };
@@ -204,17 +228,17 @@ async function arrancar() {
   const sello = (marca, fondo = '#FAF6F0', tinta = '#18244f') => `<span class="ficha" style="background:${fondo};color:${tinta}">${marca}</span>`;
   const fila = (marca, texto, extra = '', clase = '') => `<li class="dado${clase ? ' ' + clase : ''}">${marca}<span>${texto}</span>${extra ? `<em>${extra}</em>` : ''}</li>`;
   const EJEMPLO = {
-    par: [[3, 'picas'], [3, 'corazones']], doblePar: [[2, 'picas'], [2, 'corazones'], [4, 'diamantes'], [4, 'treboles']], color: [[1, 'corazones'], [3, 'corazones'], [4, 'corazones']],
-    escalera: [[2, 'picas'], [3, 'corazones'], [4, 'diamantes']], trio: [[4, 'picas'], [4, 'corazones'], [4, 'diamantes']], full: [[6, 'picas'], [6, 'corazones'], [6, 'diamantes'], [2, 'picas'], [2, 'treboles']],
-    escaleraColor: [[5, 'picas'], [6, 'picas'], [7, 'picas']], poker: [[3, 'picas'], [3, 'corazones'], [3, 'diamantes'], [3, 'treboles']],
+    par: [['K', 'picas'], ['K', 'corazones']], doblePar: [[2, 'picas'], [2, 'corazones'], [9, 'diamantes'], [9, 'treboles']], color: [[2, 'corazones'], [7, 'corazones'], ['Q', 'corazones']],
+    escalera: [[9, 'picas'], [10, 'corazones'], ['J', 'diamantes']], trio: [[7, 'picas'], [7, 'corazones'], [7, 'diamantes']], full: [[6, 'picas'], [6, 'corazones'], [6, 'diamantes'], ['A', 'picas'], ['A', 'treboles']],
+    escaleraColor: [['Q', 'picas'], ['K', 'picas'], ['A', 'picas']], poker: [[3, 'picas'], [3, 'corazones'], [3, 'diamantes'], [3, 'treboles']],
   };
   const NEGRO = ['#2A1038', '#FF7AC0'];        // los colores del dado negativo
   const precio = n => `${svgIcono('moneda')}${n}`;
   const marcaDeDado = d => sello(d.emblema && !ICONOS[d.emblema] ? d.emblema : marcaHtml(d.icono || d.muestra), d.color.cuerpo, d.color.tinta);
   $('listaDuelo').innerHTML = fila(sello(svgIcono('corazon'), '#EA5BA6', '#fff'), `${IMO.nombre} tiene <b>vida</b>: déjala en cero`) + fila(sello(svgIcono('jugada'), '#fff', '#EA5BA6'), `<b>${TURNOS} jugadas</b> de hasta ${MAX_TIRO} dados`)
     + fila(sello('−', '#F5BE14'), '<b>Daño</b> = tu fuerza − su defensa') + fila(sello('1·5', '#18244f', '#fff'), 'Cada jugada va contra una casilla de su cuadro, en orden');
-  $('listaSaco').innerHTML = fila(sello(svgIcono('saco')), `${BARAJA.length} dados de 6 caras; ${MANO} en tu mano`) + fila(sello(svgIcono('fuera'), '#fff', '#b0204a'), 'Lo que lanzas o descartas <b>no vuelve</b> hasta la otra ronda')
-    + fila(sello(svgIcono('cambio')), '<b>Descartar.</b> Trae otros dados', '×' + DESCARTES) + fila(sello(svgIcono('subir'), '#FFC928'), '<b>Combinar.</b> 2 del mismo tamaño → 1 más grande, para siempre');
+  $('listaSaco').innerHTML = fila(sello(svgIcono('saco')), `${BARAJA.length} dados de 20 caras; ${MANO} en tu mano`) + fila(sello(svgIcono('vacio'), '#FAF6F0', '#8a93b8'), `Cada dado: 13 cartas y <b>${HUECOS} caras vacías</b>, que no valen nada`)
+    + fila(sello(svgIcono('giro')), '<b>Dar la vuelta.</b> Lanza otra vez, en tu mano, los dados que elijas', '×' + VUELTAS) + fila(sello(svgIcono('fuera'), '#fff', '#b0204a'), 'Lo que lanzas <b>no vuelve</b> hasta la otra ronda');
   $('tituloCuadro').textContent = `El cuadro de ${IMO.nombre}`;
   $('listaCuadro').innerHTML = fila(sello('5', '#FFE28A'), '<b>Dado normal.</b> La defiende') + fila(sello(svgIcono('escudo'), '#2FB2E8', '#fff'), '<b>Escudo.</b> Solo le llega la mitad')
     + fila(sello(svgIcono('moneda'), '#FFC928', '#6E4300'), '<b>Dorado.</b> Te da oro si le haces daño') + fila(sello(svgIcono('candado'), ...NEGRO), '<b>Negativo.</b> Altera tu mano; un escudo tuyo lo para')
@@ -223,18 +247,18 @@ async function arrancar() {
   $('listaJugadas').innerHTML = [...JUGADAS].reverse().map(j => `<li class="jugada"><span class="ejemplo">${EJEMPLO[j.id].map(([c, palo]) => naipe(c, palo)).join('')}</span><b>${j.nombre}</b><em>${j.id === 'full' ? '×3 y ×2' : '×' + j.por}</em></li>`).join('');
   // La segunda página: dados, caras y fichas. La tercera: los objetos. La cuarta: el premio de los tres, la jefa y el oro.
   $('listaCaras').innerHTML = Object.entries(HABILIDADES_DE_CARA).map(([cara, h]) => fila(sello(svgIcono(cara), '#FAF6F0', h.tinta), `<b>${h.nombre}.</b> ${conNombre(h.corto)}`, precio(TIENDA['cara-' + cara].precio))).join('')
-    + fila(sello('1', '#FAF6F0', '#8a93b8'), 'Reemplaza el número más bajo del dado');
-  $('listaValores').innerHTML = `<li class="valen"><span><b>De 6:</b> 1–6</span><span><b>De 8:</b> 1–8</span></li>`
-    + `<li class="valen"><span><b>De 20:</b> ${naipe(2)}–${naipe(10)}</span><span>${naipe('J')}${naipe('Q')}${naipe('K')} <b>= 10</b></span><span>${naipe('A')} <b>= 11</b></span></li>`;
+    + fila(sello(svgIcono('hueco'), '#FAF6F0', '#8a93b8'), `Cada una ocupa ${POR_HABILIDAD} caras vacías; en un dado caben ${Math.floor(HUECOS / POR_HABILIDAD)}`);
+  $('listaValores').innerHTML = `<li class="valen"><span>${naipe(2)}–${naipe(10)} <b>su número</b></span><span>${naipe('J')}${naipe('Q')}${naipe('K')} <b>= 10</b></span></li>`
+    + `<li class="valen"><span>${naipe('A')} <b>= 11</b></span><span><i class="naipe vacia">${svgIcono('vacio')}</i> <b>vacía = 0</b></span></li>`;
   $('listaEspeciales').innerHTML = DADOS_CON_PODER.map(id => fila(marcaDeDado(DADOS[id]), `<b>${nombreCorto(DADOS[id])}.</b> ${conNombre(DADOS[id].corto)}`, precio(TIENDA['dado-' + id].precio))).join('');
   $('listaFichas').innerHTML = Object.entries(FICHAS).map(([id, f]) => `<li class="dado de-ficha">${dibujoFicha(id)}<span><b>${nombreFicha(id)}.</b> ${conNombre(f.breve)}</span><em>${precio(f.precio)}</em></li>`).join('');
-  $('listaMejoras').innerHTML = fila(sello(`6${svgIcono('pica', 'icono palito')}`), '<b>Dados normales.</b> De 6 o de 8', precio('2–4'))
+  $('listaMejoras').innerHTML = fila(sello(`20${svgIcono('pica', 'icono palito')}`), '<b>Dado de póker.</b> Uno más para tu saco', precio(PRECIO_DE_DADO))
     + fila(sello(svgIcono('corazon'), '#FAF6F0', PALOS.corazones.tinta), '<b>Tinte.</b> Pinta un dado de otro palo', precio(TIENDA['tinte-picas'].precio))
-    + fila(sello(svgIcono('tijera')), '<b>Tijera.</b> Saca un dado del saco', precio(TIENDA.tijera.precio)) + fila(sello(svgIcono('cambio')), '<b>+1 descarte</b> en cada ronda', precio(TIENDA.descarte.precio));
+    + fila(sello(svgIcono('tijera')), '<b>Tijera.</b> Saca un dado del saco', precio(TIENDA.tijera.precio)) + fila(sello(svgIcono('giro')), '<b>+1 vuelta</b> en cada ronda', precio(TIENDA.vuelta.precio));
   const filaObjeto = (o, extra = '') => `<li class="dado de-objeto">${pix(o)}<span><b>${o.nombre}.</b> ${breveDe(o)}</span>${extra ? `<em>${extra}</em>` : ''}</li>`;
   const todos = Object.values(OBJETOS), tercio = Math.ceil(todos.length / 3);
   ['objetosA', 'objetosB', 'objetosC'].forEach((id, k) => { $(id).innerHTML = todos.slice(k * tercio, (k + 1) * tercio).map(o => filaObjeto(o, precio(o.precio))).join(''); });
-  const QUE_DA = { angel: 'Mejora un dado tuyo: una cara de habilidad o un nivel más', johnny: 'Un trato: fichas y oro, o un dado especial y una ficha', diablo: 'Un objeto (o un dado de 20 caras)' };
+  const QUE_DA = { angel: 'Pone una habilidad en un dado tuyo', johnny: 'Un trato: fichas y oro, o un dado especial y una ficha', diablo: 'Un objeto' };
   const pintarLosTres = () => {
     $('listaTres').innerHTML = Object.entries(PERSONAJES).map(([q, p]) => `<li class="dado de-tres"><span class="retrato">${retrato(q)}</span><span><b>${p.nombre}.</b> Pide ${plural(p.pide, 'dado', 'dados')}. ${QUE_DA[q]}</span></li>`).join('')
       + fila(sello('›', '#fff'), '<b>Paso.</b> No pierdes nada') + fila(sello(MIN_SACO, '#fff', '#b0204a'), `Tu saco nunca baja de ${MIN_SACO} dados`);
@@ -307,12 +331,12 @@ async function arrancar() {
     leer(clave) { try { return JSON.parse(localStorage.getItem(clave) || 'null'); } catch (e) { return null; } },
     poner(clave, v) { try { if (v === null) localStorage.removeItem(clave); else localStorage.setItem(clave, JSON.stringify(v)); } catch (e) {} },
   };
-  const PARTIDA = 'dados-partida', RECORD = 'dados-record-duelo';      // el récord es de estas reglas: el de las reglas anteriores (otra clave) ya no cuenta
+  const PARTIDA = 'dados-partida', RECORD = 'dados-record-d20';      // el récord es de estas reglas: el de las reglas anteriores (otra clave) ya no cuenta
   const coleccion = crearColeccion();
   // Una partida guardada solo sirve si está entera y es de esta versión del juego.
   function partidaGuardada() {
     const g = guardado.leer(PARTIDA), c = g && g.corrida;
-    const bien = g && g.v === 5 && c && c.ronda >= 1 && c.ronda <= RONDAS && Array.isArray(c.dados) && c.dados.length >= MANO && Array.isArray(c.objetos) && c.objetos.every(o => OBJETOS[o]) && Array.isArray(c.fichas) && c.fichas.every(f => FICHAS[f]) && c.mano === MANO
+    const bien = g && g.v === 6 && c && c.ronda >= 1 && c.ronda <= RONDAS && Array.isArray(c.dados) && c.dados.length >= MANO && Array.isArray(c.objetos) && c.objetos.every(o => OBJETOS[o]) && Array.isArray(c.fichas) && c.fichas.every(f => FICHAS[f]) && c.mano === MANO && c.vueltas >= VUELTAS
       && c.dados.every(d => d && DADOS[d.base] && Array.isArray(d.caras) && d.caras.length === DADOS[d.base].caras.length) && ['ronda', 'premio', 'tienda'].includes(g.donde);
     return bien ? g : null;
   }
@@ -323,9 +347,9 @@ async function arrancar() {
   // Detrás queda su cuadro. En pantallas menos anchas los dados se juntan un poco para que quepan 5 por lado.
   const FILA = -0.5;
   const PRIMERO = 0.32, paso = () => Math.max(0.224, Math.min(0.235, (mundo.mitadVisible(0.22, FILA) - 0.13 - PRIMERO) / 4));
-  // A qué tamaño quedan los dados en la línea de juego: los de 6, 8 y 20 caras, un poco más pequeños que en su medida
-  // natural, para que no tapen el cuadro de la rival (que con la jefa ocupa dos filas, la de delante muy cerca).
-  const EN_LINEA = { d4: 1, cubo: 0.82, diamante: 0.78, d20: 0.74 }, enLinea = d => EN_LINEA[d.regla.forma] || 0.82;
+  // A qué tamaño quedan los dados en la línea de juego: un poco más pequeños que en su medida natural, para que no
+  // tapen el cuadro de la rival (que con la jefa ocupa dos filas, la de delante muy cerca).
+  const EN_LINEA = { cubo: 0.82, d20: 0.76 }, enLinea = d => EN_LINEA[d.regla.forma] || 0.82;
   const ANCLA = { x: -0.12, y: 0.08, z: FILA }, ANCLA_SUYA = { x: 0.12, y: 0.08, z: FILA };      // mi fuerza y su defensa: en medio de la línea de juego, un poco levantadas (para no tapar las fichas de mi mano)
   const marcas = { totalYo: null, totalRival: null, detalleYo: ANCLA, choque: null, dedoMano: null };
   const etiquetas = [];                        // lo que vale cada dado lanzado, las fichas de los dados de mi mano y la etiqueta de cada casilla de la rival
@@ -342,13 +366,18 @@ async function arrancar() {
   if (pantalla.est.girado) { $('gira').hidden = false; setTimeout(() => { $('gira').hidden = true; }, 2800); }
 
   // --- movimiento: tiros (recorrido calculado) y traslados sencillos (entrar a la mano, levantarse al elegir) ---
-  const tiros = [], movs = [];
-  const soltar = malla => { for (let i = movs.length - 1; i >= 0; i--) if (movs[i].malla === malla) movs.splice(i, 1); };
+  const tiros = [], movs = [], giros = [];
+  const soltar = malla => { for (const lista of [movs, giros]) for (let i = lista.length - 1; i >= 0; i--) if (lista[i].malla === malla) lista.splice(i, 1); };
   // «fin»: lo que se hace al llegar (si antes se suelta el dado para otra cosa, ya no se hace). «retraso»: cuánto espera para
   // salir (ms). «arco»: cuánto se levanta a mitad de camino (para pasar por encima de los otros dados, no a través).
   function mover(malla, a, dur = 0.25, escala = malla.scale.x, fin = null, retraso = 0, arco = 0) {
     soltar(malla);
     movs.push({ malla, de: malla.position.clone(), a: new T.Vector3(a.x, a.y, a.z), e0: malla.scale.x, e1: escala, t0: performance.now() + retraso / VEL, dur: dur * 1000, fin, arco });
+  }
+  // Un dado gira despacio hasta quedar en la postura «q» (sin moverse de su sitio).
+  function girar(malla, q, ms = 170) {
+    for (let i = giros.length - 1; i >= 0; i--) if (giros[i].malla === malla) giros.splice(i, 1);
+    giros.push({ malla, de: malla.quaternion.clone(), a: q.clone(), t0: performance.now(), dur: ms });
   }
   // Lanza un dado por el aire hasta «hasta», para que caiga mostrando su cara (que ya está decidida).
   // «e»: su tamaño al caer; «e0»: al salir; «cuando»: en qué momento sale; «lejos»: suena más flojo (los de la rival).
@@ -368,6 +397,11 @@ async function arrancar() {
       m.malla.position.lerpVectors(m.de, m.a, k); m.malla.scale.setScalar(m.e0 + (m.e1 - m.e0) * k);
       if (m.arco) m.malla.position.y += m.arco * 4 * k * (1 - k);
       if (s >= 1) { movs.splice(i, 1); if (m.fin) m.fin(); }
+    }
+    for (let i = giros.length - 1; i >= 0; i--) {
+      const g = giros[i], s = Math.min(1, Math.max(0, (ahora - g.t0) * VEL / g.dur));
+      g.malla.quaternion.copy(g.de).slerp(g.a, s * s * (3 - 2 * s));
+      if (s >= 1) giros.splice(i, 1);
     }
     for (let i = tiros.length - 1; i >= 0; i--) {
       const o = tiros[i], t = (ahora - o.t0) * VEL / 1000;
@@ -406,10 +440,9 @@ async function arrancar() {
 
   // ================================================================ la partida
   // st: cómo va la ronda. «jugadas»: las que me quedan (de «tope»); «hechas»: las que ya hice (la casilla de ahora es
-  // la número «hechas»); «combinadas»: las veces que combiné en esta jugada; «roja»: gasté una ficha roja para esta
-  // jugada; «usados»: mis objetos de una vez por ronda que ya gasté; «fichaElegida»: la ficha que toqué una vez (falta
+  // la número «hechas»); «roja»: gasté una ficha roja para esta jugada; «usados»: mis objetos de una vez por ronda que ya gasté; «fichaElegida»: la ficha que toqué una vez (falta
   // tocarla otra para usarla); «cuenta»: lo que llevo hecho en la ronda (para el resumen).
-  const st = { fase: 'espera', turno: 0, partidas: 0, jugadas: 0, tope: 0, hechas: 0, combinadas: 0, roja: false, usados: {}, sigue: false, fichaElegida: -1, cuenta: null, resultado: null };
+  const st = { fase: 'espera', turno: 0, partidas: 0, jugadas: 0, tope: 0, hechas: 0, roja: false, usados: {}, sigue: false, fichaElegida: -1, cuenta: null, resultado: null };
   const J = { yo: null };
   // El cuadro de la rival: el de las reglas («q»), sus objetos, sus dados dibujados, el sitio de cada casilla, el
   // tamaño de sus dados, los que bajaron a la línea de juego en esta jugada y la vida que se ve en su barra (la de
@@ -425,7 +458,7 @@ async function arrancar() {
   const responder = que => { if (resolverAccion) { const r = resolverAccion; resolverAccion = null; r(que); } };
   // Lo que se dice de un dado de mi mano al tocarlo: casi nada. Un número se explica solo; de una cara de habilidad o de
   // un dado especial, cuatro o cinco palabras (Edgar pidió poco texto).
-  const textoDe = d => conNombre(d.candado ? 'Con candado: no se puede lanzar en esta jugada' : HABILIDADES_DE_CARA[d.cara] ? `${HABILIDADES_DE_CARA[d.cara].nombre}: ${HABILIDADES_DE_CARA[d.cara].corto.toLowerCase()}`
+  const textoDe = d => conNombre(d.candado ? 'Con candado: no se puede lanzar en esta jugada' : d.cara === VACIO ? 'Cara vacía: no vale nada. Dale la vuelta' : HABILIDADES_DE_CARA[d.cara] ? `${HABILIDADES_DE_CARA[d.cara].nombre}: ${HABILIDADES_DE_CARA[d.cara].corto.toLowerCase()}`
     : d.regla.carta ? '' : d.regla.breve ? `${nombreCorto(d.regla)}: ${d.regla.breve.toLowerCase()}` : '');
   // Lo que las reglas necesitan saber de mi jugada: mis objetos, lo que copiaría un espejo (el dado más alto que le
   // queda a la rival en su cuadro), si es la primera de la ronda y si gasté una ficha roja para ella.
@@ -440,38 +473,38 @@ async function arrancar() {
   const formaMano = n => ({ paso: n <= 1 ? 0 : Math.min(MESA.pasoMano, anchoMano / (n - 1)), e: n <= MESA.mano ? 1 : [0.88, 0.78, 0.68, 0.62][Math.min(3, n - MESA.mano - 1)] });
   const hueco = i => { const n = J.yo ? J.yo.mano.length : MANO, f = formaMano(n); return { x: (i - (n - 1) / 2) * f.paso, z: MESA.filaMano, e: f.e }; };
 
-  // --- lo que se ve: mis jugadas, mi saco, descartes, combinaciones, oro, los objetos, las fichas, los botones y las flechas de la guía ---
+  // --- lo que se ve: mis jugadas, mi saco, mis vueltas, mi oro, los objetos, las fichas, los botones y las flechas de la guía ---
   function pintarEstado() {
     const el = $('misJugadas'), antes = [...el.children].filter(c => !c.classList.contains('gastada')).length;
     el.innerHTML = Array.from({ length: st.tope }, (_, i) => `<i${i < st.jugadas ? '' : ' class="gastada"'}>${svgIcono('jugada')}</i>`).join('');
     if (antes > st.jugadas && el.children[st.jugadas] && st.hechas > 0) el.children[st.jugadas].classList.add('rompe');      // la jugada que se acaba de gastar
     el.setAttribute('aria-label', `Te quedan ${plural(st.jugadas, 'jugada', 'jugadas')}`);
     pintarSaco();
-    $('misDescartes').textContent = J.yo.descartes; $('misCombina').textContent = Math.max(0, COMBINA - st.combinadas);
+    $('misVueltas').textContent = J.yo.vueltas;
     $('misMonedas').textContent = corrida.monedas;
   }
-  // El saco: los dados que quedan dentro (los que todavía pueden llegar a mi mano en esta ronda). Lo lanzado y lo
-  // descartado no vuelve hasta la ronda siguiente. Cuando quedan pocos, se pone rojo; cuando cambia, late.
+  // El saco: los dados que quedan dentro (los que todavía pueden llegar a mi mano en esta ronda). Lo lanzado no
+  // vuelve hasta la ronda siguiente. Cuando quedan pocos, se pone rojo; cuando cambia, late.
   function pintarSaco() {
     const n = String(J.yo.saco.length);
     $('sacoYo').classList.toggle('poco', J.yo.saco.length <= 2);
     if ($('miSaco').textContent !== n) { $('miSaco').textContent = n; if (st.turno > 0) latir('sacoYo'); }
   }
-  $('sacoYo').addEventListener('click', () => { if (J.yo) ayuda(`Quedan ${plural(J.yo.saco.length, 'dado', 'dados')} en tu saco. Lo que lanzas o descartas vuelve en la próxima ronda (${J.yo.usados.length} fuera)`); });
+  $('sacoYo').addEventListener('click', () => { if (J.yo) ayuda(`Quedan ${plural(J.yo.saco.length, 'dado', 'dados')} en tu saco. Lo que lanzas vuelve en la próxima ronda (${J.yo.usados.length} fuera)`); });
   // Dónde está mi saco: detrás de su letrero. Los dados salen de ahí al llegar a la mano.
   function saco3D() {
     const r = $('sacoYo').getBoundingClientRect(), c = pantalla.aLocal(r.left + r.width / 2, r.top + r.height / 2);
     return mundo.alFondoDe(c.x, c.y, 0, 0.1, MESA.filaMano);
   }
   const EN_SACO = 0.22;                        // lo pequeño que se ve un dado al salir del saco
-  // Un dado usado o descartado se va de la mesa (no vuelve al saco hasta la otra ronda): sale deslizándose por la izquierda.
+  // Un dado usado se va de la mesa (no vuelve al saco hasta la otra ronda): sale deslizándose por la izquierda.
   function seVa(d, retraso = 0) {
     const p = d.malla.position;
     mover(d.malla, { x: -(mundo.mitadVisible(0.1, p.z) + 0.35), y: 0.12, z: p.z + 0.04 }, 0.42, d.malla.scale.x * 0.7, () => { d.malla.visible = false; }, retraso, 0.1);
   }
-  // Un dado que desaparece donde está (uno que se fundió con otro, uno de la rival que ya pasó): se encoge.
+  // Un dado que desaparece donde está (uno de la rival que ya pasó): se encoge.
   function esfumar(d, retraso = 0) { const p = d.malla.position; mover(d.malla, { x: p.x, y: p.y + 0.12, z: p.z }, 0.3, 0.01, () => { d.malla.visible = false; }, retraso); }
-  // Un dado de mi mano sale de ella (lo lancé, lo descarté, se gastó o me lo quitaron): deja libre su sitio.
+  // Un dado de mi mano sale de ella (lo lancé, se gastó o me lo quitaron): deja libre su sitio.
   function sacarDeMano(d) {
     if (d.ranura >= 0 && J.yo.mano[d.ranura] === d) { J.yo.mano[d.ranura] = null; mundo.marcarRanura(d.ranura, false); }
     sinFicha(d); d.candado = false; d.elegido = false; d.ranura = -1; sel.delete(d);
@@ -499,7 +532,8 @@ async function arrancar() {
     if (!b || !J.yo) return;
     const id = b.dataset.id, o = OBJETOS[id];
     if (id === 'mochi' && !st.usados.mochi && st.fase === 'elige') {
-      if (sel.size) responder('mochi'); else { ayuda('Señorita mochi: elige primero los dados que quieres lanzar otra vez'); son('soltar'); }
+      const no = noCambia('Señorita mochi');
+      if (!no) responder('mochi'); else { ayuda(no); son('soltar'); }
       return;
     }
     ayuda(`${o.nombre}: ${breveDe(o)}`);
@@ -515,10 +549,17 @@ async function arrancar() {
     el.innerHTML = corrida.fichas.map((f, i) => `<button class="una-ficha${st.fichaElegida === i ? ' elegida' : ''}${st.fase === 'elige' ? '' : ' apagada'}" type="button" data-i="${i}" data-ficha="${f}" aria-label="${FICHAS[f].nombre}: ${conNombre(FICHAS[f].breve)}">${svgFicha(f)}</button>`).join('');
     el.hidden = !corrida.fichas.length;
   }
+  // La ficha rosa y la Señorita mochi hacen que UN dado de mi mano muestre su cara más alta (la A; en el dado electro,
+  // el rayo). Por qué no se puede ahora ('' si se puede): hay que elegir un solo dado, y que le sirva de algo.
+  function noCambia(quien) {
+    if (sel.size !== 1) return `${quien}: elige un solo dado de tu mano`;
+    const d = [...sel][0], alta = caraAlta(d.regla.caras);
+    return alta === null ? `${quien}: ese dado no tiene cartas` : d.cara === alta ? `${quien}: ese dado ya muestra su cara más alta` : '';
+  }
   // Por qué no se puede usar ahora una ficha ('' si se puede).
   function noSePuede(f) {
     if (f === 'roja') return st.roja ? 'Ya hay una ficha roja en esta jugada' : '';
-    if (f === 'rosa') return sel.size ? '' : 'Ficha rosa: elige primero los dados que quieres lanzar otra vez';
+    if (f === 'rosa') return noCambia('Ficha rosa');
     if (f === 'verde') return J.yo.usados.length ? '' : 'Ficha verde: todavía no has usado ningún dado';
     if (f === 'negra') return M.enLinea.some(x => !x.ido && (x.d.clase === 'normal' || x.d.clase === 'escudo')) ? '' : 'Ficha negra: en esta casilla no hay nada que romper';
     return '';
@@ -541,13 +582,14 @@ async function arrancar() {
     if (d) { marcas.dedoMano = { x: hueco(d.ranura).x, y: 0.42, z: MESA.filaMano }; colocar(); }
   }
   // Lo que haría mi jugada de ahora contra la casilla que toca, sin lanzar nada: lo que vale y el daño que haría.
-  // «duda»: un trébol va a relanzar dados, así que la cuenta puede cambiar.
+  // «duda»: un trébol va a relanzar mis caras vacías, así que la cuenta puede cambiar.
   function previsto() {
     const g = [...sel];
     if (st.fase !== 'elige' || !M.q || !g.length || g.length > MAX_TIRO || g.some(d => d.candado)) return null;
-    const cuenta = cuentaDeJugada(datosDe(g), contexto()), duda = aRelanzar(g.map(d => d.cara), tengo('pan')).length > 0;
+    const cuenta = cuentaDeJugada(datosDe(g), contexto()), duda = aRelanzar(g.map(d => d.cara)).length > 0;
     return { cuenta, duda, p: preverGolpe(M.q, st.hechas, cuenta, { objetos: corrida.objetos }) };
   }
+  const NOMBRE_CORTO = { escaleraColor: 'Esc. color' };
   function pintarBoton() {
     const n = sel.size, eligiendo = st.fase === 'elige', g = [...sel], candado = g.some(d => d.candado);
     let texto = '¡Dados al aire!', activo = false, bajo = '';
@@ -563,28 +605,28 @@ async function arrancar() {
       bajo = `${c.jugada ? `${c.jugada.nombre} ×${por} · ` : ''}fuerza ${c.total}${p.duda ? '?' : ''}`;
       if (p.p.vencida && !p.duda) texto = '¡Remata!';
     }
-    else if (st.fase === 'gira') texto = 'Lanzando otra vez…';
-    else if (st.fase === 'descarta') texto = 'Descartando…';
-    else if (st.fase === 'combina') texto = 'Combinando…';
+    else if (st.fase === 'gira') texto = 'Dando la vuelta…';
     else if (st.fase === 'roba') texto = 'Llegan dados…';
     else if (st.fase === 'imo') texto = `Juega ${IMO.nombre}…`;
     else if (st.fase === 'fin') texto = st.sigue ? '¡Ronda ganada!' : 'Fin de la partida';
     $('lanzar').textContent = texto; $('lanzar').disabled = !activo;
-    if (bajo) { const s = document.createElement('small'); s.textContent = bajo; $('lanzar').append(s); }
-    // los dos cambios: descartar (salen y llegan otros del saco) y combinar (dos dados normales del mismo tamaño se
-    // funden en uno más grande, para siempre)
-    const cambia = eligiendo && n > 0 && J.yo.descartes > 0 && J.yo.saco.length > 0, funde = eligiendo && sePuedenFundir();
-    $('descartar').disabled = !cambia; $('descartar').classList.toggle('listo', cambia);
-    $('combinar').disabled = !funde; $('combinar').classList.toggle('listo', funde);
+    if (bajo) {
+      // en las pantallas menos anchas el combo de nombre más largo se escribe corto, para que el botón no tape la mano
+      const s = document.createElement('small'), largo = p.cuenta.jugada && NOMBRE_CORTO[p.cuenta.jugada.id] ? p.cuenta.jugada.nombre : null;
+      if (largo) {
+        const a = document.createElement('span'), b = document.createElement('span');
+        a.className = 'largo'; a.textContent = largo; b.className = 'corto'; b.textContent = NOMBRE_CORTO[p.cuenta.jugada.id];
+        s.append(a, b, bajo.slice(largo.length));
+      } else s.textContent = bajo;
+      $('lanzar').append(s);
+    }
+    // dar la vuelta: los dados elegidos se lanzan otra vez en la mano. Si no hay ninguno elegido y en la mano hay caras
+    // vacías, el botón late para avisar: al tocarlo, las elige todas de una vez.
+    const gira = eligiendo && J.yo.vueltas > 0 && (n > 0 || vaciasEnMano().length > 0);
+    $('vuelta').disabled = !gira; $('vuelta').classList.toggle('listo', gira && n > 0); $('vuelta').classList.toggle('pide', gira && !n);
     pintarVida(p ? p.p.dano : 0);
   }
-  // ¿Se pueden combinar los dos dados elegidos? (dos dados normales míos, del mismo tamaño, me queda una combinación en
-  // esta jugada y mi saco no se queda con menos de MIN_SACO dados)
-  const deCorrida = d => (d && d.k !== undefined ? corrida.dados.find(x => x.k === d.k) : null);
-  function sePuedenFundir() {
-    const g = [...sel];
-    return g.length === 2 && st.combinadas < COMBINA && corrida.dados.length > MIN_SACO && seCombinan(deCorrida(g[0]), deCorrida(g[1]));
-  }
+  const vaciasEnMano = () => (J.yo ? enMano().filter(d => d.cara === VACIO) : []);
   function ayuda(texto) {                      // la nota de la izquierda: una línea corta con lo que hace un dado, una cara o un objeto
     const el = $('ayudaDado');
     clearTimeout(tAyuda);
@@ -631,7 +673,7 @@ async function arrancar() {
       { transform: 'translate(-50%, -50%) scale(1) rotate(-2deg)', opacity: 1, offset: 0.4 }, { transform: 'translate(-50%, -50%) scale(1) rotate(-2deg)', opacity: 1, offset: 0.8 },
       { transform: 'translate(-50%, -110%) scale(.9) rotate(-2deg)', opacity: 0 }], { duration: dura(ms), easing: 'ease-out' }).onfinish = () => el.remove();
   }
-  // Rayos que estallan detrás de algo (la fuerza que se duplica, una combinación que se rompe).
+  // Rayos que estallan detrás de algo (la fuerza que se duplica, un dado que se rompe).
   function rayos(p, clase, ms = 800) {
     if (calma) return;
     const el = nuevo('rayos ' + clase, '', p);
@@ -695,16 +737,17 @@ async function arrancar() {
     d.etiqueta = { el, p: { x: d.malla.position.x, y: d.malla.position.y + (d.def.radio * 0.66 + 0.02) * d.e, z: d.malla.position.z } };
     etiquetas.push(d.etiqueta); colocar();
   }
-  // LA FICHA de un dado de mi mano, encima de él: lo que muestra (con el color y el símbolo de su palo) y lo que le
+  // LA ETIQUETA de un dado de mi mano, encima de él: lo que muestra (con el color y el símbolo de su palo) y lo que le
   // pasa: «×3» = es el que triplica el Calculabot; un candado = no se puede lanzar en esta jugada.
   function ficha(d) {
     if (d.ranura < 0) return;
     if (!d.ficha) { const el = document.createElement('div'); $('ui').appendChild(el); d.ficha = { el, p: { x: 0, y: 0, z: 0 } }; etiquetas.push(d.ficha); }
-    const h = hueco(d.ranura), palo = infoDePalo(paloDe(d.tipo, d.cara)), hab = HABILIDADES_DE_CARA[d.cara];
-    d.ficha.el.className = 'valor de-mano' + (d.candado ? ' con-candado' : '') + (d.elegido ? ' elegida' : '');
+    // (una cara vacía enseña su aro de trazos y, pequeño, el palo del dado: para saber a cuál conviene dar la vuelta)
+    const vacia = d.cara === VACIO, h = hueco(d.ranura), palo = infoDePalo(vacia ? d.regla.palo || (d.regla.neon ? NEON : null) : paloDe(d.tipo, d.cara)), hab = HABILIDADES_DE_CARA[d.cara];
+    d.ficha.el.className = 'valor de-mano' + (vacia ? ' vacia' : '') + (d.candado ? ' con-candado' : '') + (d.elegido ? ' elegida' : '');
     d.ficha.el.style.color = palo ? palo.tinta : hab ? hab.tinta : '';
     d.ficha.el.innerHTML = `${marcaHtml(d.cara)}${palo ? svgIcono(palo.icono) : ''}${d.triple ? `<i class="x3">×${CALCULABOT}</i>` : ''}${d.candado ? `<i class="cerrado">${svgIcono('candado')}</i>` : ''}`;
-    d.ficha.p = { x: h.x, y: (d.y0 + d.def.radio * 0.84 + (d.elegido ? 0.085 : 0)) * h.e + 0.03, z: h.z };
+    d.ficha.p = { x: h.x, y: (d.yMano + d.def.radio * 0.62 + (d.elegido ? 0.06 : 0)) * h.e + 0.03, z: h.z };      // (el dado va inclinado: su punta de arriba no es la cara que cuenta, y la etiqueta puede taparla un poco)
   }
   function sinFicha(d) { if (d.ficha) { quitarEtiqueta(d.ficha); d.ficha = null; } d.triple = false; }
   function pintarFichas() { for (const d of enMano()) ficha(d); colocar(); }
@@ -722,11 +765,11 @@ async function arrancar() {
 
   // --- mi mano: cada dado ya muestra lo que vale ---
   function alHueco(d, i, tarda) {
-    const h = hueco(i), y = d.y0 * h.e;
+    const h = hueco(i), y = d.yMano * h.e;
     J.yo.mano[i] = d; d.ranura = i; d.elegido = false; d.e = h.e;
     soltar(d.malla);
     for (let k = tiros.length - 1; k >= 0; k--) if (tiros[k].malla === d.malla) tiros.splice(k, 1);      // por si todavía se estaba recogiendo de la mesa
-    d.malla.quaternion.copy(d.q);
+    d.malla.quaternion.copy(d.qMano);
     const de = saco3D();                                              // sale de mi saco
     d.malla.visible = true; d.malla.scale.setScalar(EN_SACO); d.malla.position.set(de.x, de.y, de.z);
     mover(d.malla, { x: h.x, y, z: h.z }, tarda + 0.1, h.e, () => { if (J.yo && J.yo.mano[d.ranura] === d) { ficha(d); colocar(); } }, 0, 0.26);
@@ -744,7 +787,7 @@ async function arrancar() {
     nuevos.forEach(([d, i], k) => { d.cara = caras[k]; d.candado = false; posar(d); alHueco(d, i, 0.3 + k * 0.05); });
     return nuevos.map(([d]) => d);
   }
-  // La ficha verde: todo lo usado y lo descartado vuelve al saco, barajado.
+  // La ficha verde: todo lo usado vuelve al saco, barajado.
   function volverAlSaco() { const j = J.yo; if (j.usados.length) { j.saco = mezclar([...j.saco, ...j.usados]); j.usados = []; } }      // ← lo baraja el servidor
   // El dado que triplica el Calculabot lleva su «×3»: es el primero que elegí que vale algo.
   function marcarTriple() {
@@ -762,7 +805,7 @@ async function arrancar() {
       if (!d || d.elegido === si) return;
       d.elegido = si;
       const h = hueco(i);
-      mover(d.malla, { x: h.x, y: (d.y0 + (si ? 0.075 : 0)) * h.e, z: h.z }, 0.14, h.e * (si ? 1.12 : 1));
+      mover(d.malla, { x: h.x, y: (d.yMano + (si ? 0.075 : 0)) * h.e, z: h.z }, 0.14, h.e * (si ? 1.12 : 1));
       ficha(d);
     });
     marcarTriple(); colocar();
@@ -771,12 +814,12 @@ async function arrancar() {
     if (!d || st.fase !== 'elige') return;
     if (sel.has(d)) sel.delete(d); else sel.add(d);
     son(sel.has(d) ? 'elegir' : 'soltar');
-    ayuda(sel.has(d) ? textoDe(d) : '');       // se pueden elegir todos para descartar, pero se lanzan 5 como mucho (lo dice el botón)
+    ayuda(sel.has(d) ? textoDe(d) : '');       // se pueden elegir todos para darles la vuelta, pero se lanzan 5 como mucho (lo dice el botón)
     pintarSeleccion(); pintarBoton();
     senalar(!sel.size ? 'mano' : 'boton');
   }
   // Tocar un dado de la rival (en su cuadro o ya en la línea de juego): da un salto y dice lo que es.
-  const DICE_NEGATIVO = { candado: 'Candado: en esa jugada, un dado tuyo no se podrá lanzar', bajar: 'Flecha: tu dado más alto bajará a su número más bajo', fuera: 'Equis: un dado saldrá de tu mano' };
+  const DICE_NEGATIVO = { candado: 'Candado: en esa jugada, un dado tuyo no se podrá lanzar', bajar: 'Flecha: tu dado más alto bajará a su carta más baja', fuera: 'Equis: un dado saldrá de tu mano' };
   function tocarSuyo(x) {
     const d = x.d, c = cuentaDeCasilla(M.q, x.c);
     latirDado(x, 1.25, 260); son('elegir');
@@ -785,14 +828,14 @@ async function arrancar() {
   }
   // Tocar la mesa: un dado de mi mano, para elegirlo; un dado de la rival, para saber lo que es. Mientras corre una
   // animación, tocar la mesa la apura (hasta que me vuelve a tocar elegir).
-  const CORRIENDO = ['lanzando', 'cuenta', 'imo', 'roba', 'gira', 'descarta', 'combina'];
+  const CORRIENDO = ['lanzando', 'cuenta', 'imo', 'roba', 'gira'];
   $('juego').addEventListener('pointerdown', e => {
     if (!J.yo || e.target.closest('button, .fin, .portada')) return;
     if (CORRIENDO.includes(st.fase)) { if (!apurado) { apurado = true; ponerVelocidad(); } return; }
     const p = pantalla.aLocal(e.clientX, e.clientY);
     let mio = null, min = pantalla.est.h * 0.075;
     for (const d of enMano()) {
-      const h = hueco(d.ranura), s = mundo.aPantalla(h.x, d.y0 * h.e, h.z), dist = Math.hypot(s.x - p.x, (s.y - p.y) * 0.7);      // el dedo acierta también un poco por encima y por debajo del dado
+      const h = hueco(d.ranura), s = mundo.aPantalla(h.x, d.yMano * h.e, h.z), dist = Math.hypot(s.x - p.x, (s.y - p.y) * 0.7);      // el dedo acierta también un poco por encima y por debajo del dado
       if (dist < min) { min = dist; mio = d; }
     }
     if (mio) { if (st.fase === 'elige') alternar(mio); else ayuda(textoDe(mio)); return; }
@@ -806,18 +849,22 @@ async function arrancar() {
     if (suyo) tocarSuyo(suyo);
   });
   $('lanzar').addEventListener('click', () => { if (st.fase === 'elige' && sel.size && sel.size <= MAX_TIRO && ![...sel].some(d => d.candado)) responder('lanzar'); });
-  $('descartar').addEventListener('click', () => { if (st.fase === 'elige' && sel.size && J.yo.descartes > 0 && J.yo.saco.length) responder('descartar'); });
-  $('combinar').addEventListener('click', () => { if (st.fase === 'elige' && sePuedenFundir()) responder('combinar'); });
+  // «Dar la vuelta»: con dados elegidos, les da la vuelta. Sin ninguno, elige de una vez todas las caras vacías de mi
+  // mano (y con otro toque les da la vuelta).
+  $('vuelta').addEventListener('click', () => {
+    if (st.fase !== 'elige' || !J.yo || J.yo.vueltas < 1) return;
+    if (sel.size) { responder('vuelta'); return; }
+    const vacias = vaciasEnMano();
+    if (!vacias.length) return;
+    for (const d of vacias) sel.add(d);
+    son('elegir'); ayuda('Tus caras vacías: toca otra vez para darles la vuelta'); pintarSeleccion(); pintarBoton(); senalar(null);
+  });
 
-  // --- lanzar otra vez en la mano (la ficha rosa o la Señorita mochi): los dados elegidos se voltean y cambia lo que muestran ---
-  async function relanzarEnMano(porQue) {
-    const grupo = [...sel].sort((a, b) => a.ranura - b.ranura), fase = st.fase, antes = grupo.map(d => d.cara);
-    if (!grupo.length) return;
-    st.fase = 'gira'; sel.clear(); pintarSeleccion(); pintarBoton(); pintarEstado(); pintarObjetos(); senalar(null); ayuda('');
-    const caras = sortear(grupo.map(d => d.tipo), unaVez('giro') && st.partidas === 1 ? guion.giro : null);     // ← el servidor decide
-    historia.push({ turno: st.turno, que: 'gira', porQue, ids: grupo.map(d => d.id), antes, despues: caras });
+  // --- LOS DADOS SE VOLTEAN EN LA MANO: se levantan, giran en el aire y caen en su sitio mostrando otra cara. Aquí
+  //     solo se anima: lo que muestra cada uno al caer («caras») ya viene decidido ---
+  async function voltear(grupo, caras) {
     son('girar');
-    for (const d of grupo) { const h = hueco(d.ranura); sinFicha(d); mover(d.malla, { x: h.x, y: (d.y0 + 0.3) * h.e, z: h.z + 0.17 }, 0.2); }
+    for (const d of grupo) { const h = hueco(d.ranura); sinFicha(d); mover(d.malla, { x: h.x, y: (d.yMano + 0.3) * h.e, z: h.z + 0.17 }, 0.2); }
     await espera(230);
     const ahora = performance.now();
     await Promise.all(grupo.map((d, i) => {
@@ -825,58 +872,35 @@ async function arrancar() {
       d.cara = caras[i]; posar(d);
       return tirar(d, { desde: { x: p.x, z: p.z }, hasta: { x: h.x, z: h.z }, alto0: 0.3, arco: 0.06, cuando: ahora + i * 60 / VEL, e: h.e, giroInicial: d.malla.quaternion.clone() });
     }));
-    for (const d of grupo) { const h = hueco(d.ranura); d.malla.quaternion.copy(d.q); d.malla.position.set(h.x, d.y0 * h.e, h.z); ficha(d); }      // queda derecho en su hueco
+    for (const d of grupo) { alzar(d); ficha(d); }
+    await espera(190);
+  }
+  // Un dado que acaba de caer plano en su hueco de mi mano se inclina hacia mí, como los demás.
+  function alzar(d) { const h = hueco(d.ranura); mover(d.malla, { x: h.x, y: d.yMano * h.e, z: h.z }, 0.17, h.e); girar(d.malla, d.qMano, 170); }
+  // --- DAR LA VUELTA (Edgar: «ya no hay descarte de dados, solo dar la vuelta y jugar»): los dados elegidos se lanzan
+  //     otra vez ahí mismo, en la mano, y cambia lo que muestran. Gasta 1 vuelta, sean 1 o 7 dados ---
+  async function darLaVuelta() {
+    const grupo = [...sel].sort((a, b) => a.ranura - b.ranura), fase = st.fase, antes = grupo.map(d => d.cara);
+    if (!grupo.length || J.yo.vueltas < 1) return;
+    J.yo.vueltas--; st.cuenta.vueltas++; st.fase = 'gira'; sel.clear(); pintarSeleccion(); pintarBoton(); pintarEstado(); pintarObjetos(); senalar(null); ayuda('');
+    latir('vuelta');
+    const caras = sortear(grupo.map(d => d.tipo), unaVez('giro') && st.partidas === 1 ? guion.giro : null);     // ← el servidor decide
+    historia.push({ turno: st.turno, que: 'vuelta', ids: grupo.map(d => d.id), tipos: grupo.map(d => d.tipo), antes, despues: caras, quedan: J.yo.vueltas });
+    await voltear(grupo, caras);
     st.fase = fase; pintarSeleccion(); pintarBoton(); pintarObjetos(); senalar('mano');
   }
-  // --- descartar: los dados elegidos salen de la mano (no vuelven al saco hasta la otra ronda) y llegan otros tantos
-  //     del saco. Gasta 1 descarte, sean 1 o 5 dados ---
-  async function descartar() {
-    const grupo = [...sel].sort((a, b) => a.ranura - b.ranura), fase = st.fase;
-    if (!grupo.length || J.yo.descartes < 1 || !J.yo.saco.length) return;
-    J.yo.descartes--; st.cuenta.descartes++; st.fase = 'descarta'; sel.clear(); pintarSeleccion(); pintarBoton(); pintarEstado(); pintarObjetos(); senalar(null); ayuda('');
-    latir('placaYo'); son('descartar');
-    grupo.forEach((d, i) => { sacarDeMano(d); J.yo.usados.push(d); seVa(d, i * 50); });
-    await espera(460 + grupo.length * 50);
-    const nuevos = llegar(unaVez('llegan') && st.partidas === 1 ? guion.llegan : null, grupo.length);
-    historia.push({ turno: st.turno, que: 'descarta', ids: grupo.map(d => d.id), llegan: nuevos.map(d => d.id), caras: nuevos.map(d => d.cara), quedan: J.yo.descartes, saco: J.yo.saco.length });
-    pintarEstado();
-    await espera(480 + nuevos.length * 50);                            // hasta que el último dado llega a su sitio
-    pintarFichas();                                                    // (por si algún dado todavía no tenía su ficha)
-    st.fase = fase; pintarSeleccion(); pintarBoton(); pintarObjetos(); senalar('mano');
-  }
-  // --- COMBINAR (Edgar: «los dados pueden subirse de nivel desde la mano, combinándose… se quedan así para siempre»):
-  //     los dos dados elegidos, normales y del mismo tamaño, se funden en uno del tamaño siguiente (6 → 8 → 20). El
-  //     nuevo queda en el sitio del primero, mostrando su número más alto; el otro sitio se queda vacío hasta la próxima
-  //     jugada. Una vez por jugada ---
-  async function combinarDados() {
-    const [a, b] = [...sel], fase = st.fase, da = deCorrida(a), db = deCorrida(b);
-    if (!sePuedenFundir()) return;
-    const antes = { tipos: [a.tipo, b.tipo], bases: [da.base, db.base], caras: [a.cara, b.cara], ids: [a.id, b.id] };
-    const dado = combinar(corrida, da.k, db.k);                        // ← lo resuelve el servidor: queda así para toda la partida
-    if (!dado) return;
-    st.combinadas++; st.cuenta.combinados++; st.fase = 'combina'; sel.clear(); pintarBoton(); pintarEstado(); pintarObjetos(); senalar(null); ayuda('');
-    const ranura = a.ranura, h = hueco(ranura), centro = { x: h.x, y: 0.34, z: h.z - 0.02 };
-    for (const d of [a, b]) {
-      sacarDeMano(d);
-      J.yo.todos.splice(J.yo.todos.indexOf(d), 1);
-      mover(d.malla, centro, 0.3, h.e * 0.9, () => { d.malla.visible = false; }, 0, 0.12);
-    }
-    son('vuela');
-    await espera(330);
-    // el dado nuevo aparece donde se fundieron, mostrando su cara más alta
-    const x = crearDado('yo', fabricar('yo', 'yo' + dado.k, dado.base, dado.caras));
-    x.k = dado.k; creados.push(x); J.yo.todos.push(x);
-    x.cara = caraAlta(dado.caras); posar(x);
-    J.yo.mano[ranura] = x; x.ranura = ranura; x.elegido = false; x.e = h.e;
-    x.malla.quaternion.copy(x.q); x.malla.position.set(centro.x, centro.y, centro.z); x.malla.scale.setScalar(0.05); x.malla.visible = true;
-    mover(x.malla, { x: h.x, y: x.y0 * h.e, z: h.z }, 0.34, h.e, null, 0, 0.1);
-    const p = mundo.aPantalla(h.x, 0.3, h.z);
-    cartelon(`${svgIcono('subir')} <b>${DADOS[dado.base].lados}</b>`, 'oro chico', 1000, p); rayos(p, 'oro', 700); son('premioGrande');
-    historia.push({ turno: st.turno, que: 'combina', ...antes, nuevo: { id: x.id, base: dado.base, caras: [...dado.caras], cara: x.cara }, dados: corrida.dados.length });
-    if (DADOS[dado.base].lados === 20) lograr('veinte');
-    guardarPartida('ronda');                                           // el dado nuevo ya es de la partida
-    await espera(520);
-    ficha(x); colocar(); pintarEstado();
+  // --- LA CARA MÁS ALTA (la ficha rosa y la Señorita mochi): el dado elegido se voltea y queda mostrando su cara más
+  //     alta (la A; en el dado electro, el rayo). Aquí no se sortea nada ---
+  async function mostrarAlta(porQue) {
+    const d = [...sel][0], fase = st.fase, alta = d ? caraAlta(d.regla.caras) : null;
+    if (!d || alta === null || d.cara === alta) return;
+    const antes = d.cara;
+    st.fase = 'gira'; sel.clear(); pintarSeleccion(); pintarBoton(); pintarObjetos(); senalar(null); ayuda('');
+    historia.push({ turno: st.turno, que: 'alta', porQue, id: d.id, tipo: d.tipo, antes, despues: alta });
+    await voltear([d], [alta]);
+    const h = hueco(d.ranura);
+    rayos(mundo.aPantalla(h.x, 0.2, h.z), 'rosa', 600); son('estrella');
+    await espera(300);
     st.fase = fase; pintarSeleccion(); pintarBoton(); pintarObjetos(); senalar('mano');
   }
   // --- USAR UNA FICHA: vuela a donde actúa, hace lo suyo y se gasta ---
@@ -893,13 +917,13 @@ async function arrancar() {
       va(puntoFuerza()); await espera(440);
       st.roja = true; cartelon(`${dibujoFicha(f)} <b>×2</b>`, 'rosa', 1000, puntoFuerza()); son('estrella');
       await espera(380);
-    } else if (f === 'azul') {                                         // un descarte más
-      va(centroDe('descartar')); await espera(440);
-      J.yo.descartes++; pintarEstado(); latir('descartar'); son('cura');
+    } else if (f === 'azul') {                                         // una vuelta más
+      va(centroDe('vuelta')); await espera(440);
+      J.yo.vueltas++; pintarEstado(); latir('vuelta'); son('cura');
       await espera(220);
     } else if (f === 'dorada') {                                       // una jugada más en esta ronda
       va(centroDe('misJugadas')); await espera(440);
-      st.jugadas++; st.tope++; pintarEstado(); latir('placaYo'); son('cura');
+      st.jugadas++; st.tope++; pintarEstado(); latir('placaYo'); son('cura'); pintarUltima();
       await espera(220);
     } else if (f === 'verde') {                                        // lo usado vuelve al saco (y, si a mi mano le faltan dados, llegan)
       va(centroDe('sacoYo')); await espera(440);
@@ -920,17 +944,16 @@ async function arrancar() {
         ponerDefensa(defensaDe(M.q, st.hechas)); pintarCasillas(); reacciona('robada', 2000);
         await espera(300);
       }
-    } else if (f === 'rosa') { st.fase = fase; await relanzarEnMano('rosa'); }
+    } else if (f === 'rosa') { st.fase = fase; await mostrarAlta('rosa'); }
     guardarPartida('ronda');                                           // la ficha ya se gastó
     st.fase = fase; pintarSeleccion(); pintarBoton(); pintarObjetos(); senalar(sel.size ? 'boton' : 'mano');
   }
-  // Espera a que yo pulse «Lanzar». Si descarto, combino, uso una ficha o la Señorita mochi, la mesa cambia y sigo decidiendo.
+  // Espera a que yo pulse «Lanzar». Si doy la vuelta, uso una ficha o la Señorita mochi, la mesa cambia y sigo decidiendo.
   async function decidir() {
     for (;;) {
       const que = await accion();
-      if (que === 'descartar') await descartar();
-      else if (que === 'combinar') await combinarDados();
-      else if (que === 'mochi') { st.usados.mochi = true; actua('mochi'); await relanzarEnMano('mochi'); }
+      if (que === 'vuelta') await darLaVuelta();
+      else if (que === 'mochi') { st.usados.mochi = true; actua('mochi'); await mostrarAlta('mochi'); }
       else if (String(que).startsWith('ficha:')) await usarFicha(+que.slice(6));
       else return que;
     }
@@ -940,15 +963,9 @@ async function arrancar() {
   // Sus cinco casillas van en su lado de la mesa, en fila, una por cada jugada mía. Cada casilla es una placa con sus
   // dados encima (dos en una fila; a la jefa le caben cuatro, en dos filas) y, detrás, su etiqueta: el número de la
   // jugada, su defensa y lo que trae. La casilla de la jugada de ahora va en rosa, y sus dados bajan a la línea de juego.
-  const tiposRival = new Map();
-  function tipoDeRival(base, caras) {
-    const clave = base + '|' + caras.join(',');
-    if (!tiposRival.has(clave)) tiposRival.set(clave, fabricar('rival', 'su' + tiposRival.size, base, caras));
-    return tiposRival.get(clave);
-  }
   // El dibujo de un dado de su cuadro. «d» es el dado de las reglas (M.q.casillas[c].dados[k]).
   function dadoDeCuadro3D(d, c, k) {
-    const x = crearDado('rival', tipoDeRival(d.base, d.caras));
+    const x = crearDado('rival', tipoDe('rival', d.base, d.caras));
     x.cara = d.cara; posar(x); x.d = d; x.c = c; x.k = k; x.e = M.e;
     M.dados.push(x); creados.push(x);
     return x;
@@ -1071,8 +1088,8 @@ async function arrancar() {
     }
   }
   // UN DADO NEGATIVO SALTA SOBRE MI MANO: si tengo un escudo en la mano, salta, lo para y se gasta; si no, el dado hace
-  // lo que muestra: el candado cierra un dado (no se lanza en esta jugada), la flecha baja mi dado más alto a su número
-  // más bajo y la equis saca un dado de mi mano.
+  // lo que muestra: el candado cierra un dado (no se lanza en esta jugada), la flecha baja mi dado más alto a su carta
+  // más baja y la equis saca un dado de mi mano.
   async function caeNegativo(x) {
     const mano = J.yo.mano.map(d => (d ? { tipo: d.tipo, cara: d.cara, candado: !!d.candado } : null));
     const res = golpeNegativo(mano, x.d.cara);                          // ← lo resuelve el servidor
@@ -1096,14 +1113,14 @@ async function arrancar() {
       await espera(440);
       velo('morado', 380);
       if (res.que === 'candado') { d.candado = true; ficha(d); latirDado(d, 0.82, 300); son('encaja'); }       // el candado: ese dado no se lanza en esta jugada
-      else if (res.que === 'bajar') {                                 // la flecha: mi dado más alto se voltea a su número más bajo
+      else if (res.que === 'bajar') {                                 // la flecha: mi dado más alto se voltea a su carta más baja
         sinFicha(d); son('menos');
-        mover(d.malla, { x: h.x, y: (d.y0 + 0.3) * h.e, z: h.z + 0.17 }, 0.2);
+        mover(d.malla, { x: h.x, y: (d.yMano + 0.3) * h.e, z: h.z + 0.17 }, 0.2);
         await espera(220);
         d.cara = res.cara; posar(d);
         const q = d.malla.position;
         await tirar(d, { desde: { x: q.x, z: q.z }, hasta: { x: h.x, z: h.z }, alto0: 0.3, arco: 0.06, e: h.e, giroInicial: d.malla.quaternion.clone() });
-        d.malla.quaternion.copy(d.q); d.malla.position.set(h.x, d.y0 * h.e, h.z); ficha(d);
+        alzar(d); ficha(d);
       } else { sacarDeMano(d); J.yo.usados.push(d); seVa(d); son('descartar'); }      // la equis: ese dado sale de mi mano
       seEsfuma(); colocar();
       await espera(460);
@@ -1136,9 +1153,9 @@ async function arrancar() {
       d.sitio = { x: -(PRIMERO + (n - 1 - i) * separa), z: FILA + (Math.random() - 0.5) * 0.04 };
       enMesa.push(d);
       return tirar(d, { desde: { x: p.x, z: p.z }, hasta: d.sitio, alto0: Math.max(0, p.y - d.y0), arco: 0.3, cuando: ahora + i * 70 / VEL, e: enLinea(d), e0, giroInicial: d.malla.quaternion.clone() });
-    })).then(() => { for (const d of grupo) { d.cayo = caraArriba(d.def, d.malla.quaternion); etiquetar(d); } colocar(); });
+    })).then(() => { for (const d of grupo) { d.cayo = caraArriba(d.def, d.malla.quaternion); etiquetar(d, d.cara, d.cara === VACIO ? 'vacia' : ''); } colocar(); });
   }
-  // El trébol: los dados flojos se levantan, vuelven hacia mí y se lanzan otra vez al mismo sitio.
+  // El trébol: mis caras vacías se levantan, vuelven hacia mí y se lanzan otra vez al mismo sitio.
   async function relanzar(pares) {
     for (const [d] of pares) {
       quitarEtiqueta(d.etiqueta); d.etiqueta = null;
@@ -1151,7 +1168,7 @@ async function arrancar() {
       const p = d.malla.position;
       return tirar(d, { desde: { x: p.x, z: p.z }, hasta: d.sitio, alto0: 0.3, arco: 0.08, cuando: ahora + i * 60 / VEL, e: enLinea(d), giroInicial: d.malla.quaternion.clone() });
     }));
-    for (const [d] of pares) { d.cayo = caraArriba(d.def, d.malla.quaternion); etiquetar(d, d.cara, 'suerte'); }
+    for (const [d] of pares) { d.cayo = caraArriba(d.def, d.malla.quaternion); etiquetar(d, d.cara, d.cara === VACIO ? 'vacia' : 'suerte'); }
     colocar();
   }
   // LA CUENTA, dado por dado: cada uno salta y manda lo que vale a mi fuerza, que crece. Después el combo (sus dados se
@@ -1166,13 +1183,24 @@ async function arrancar() {
     if (fuerzaVista() === null) ponerFuerza(0);
     await espera(180);
     // mis objetos que cambian lo que vale un dado (el rey, el sol, la luna y el pan): dan un salto, y el dado enseña lo que vale ahora
-    const tocan = { rey: d => ['J', 'Q', 'K'].includes(d.rango), sol: d => d.palo === 'corazones' || d.palo === 'diamantes', luna: d => d.palo === 'picas' || d.palo === 'treboles', pan: d => d.rango === 1 };
+    const tocan = { rey: d => ['J', 'Q', 'K'].includes(d.rango), sol: d => d.palo === 'corazones' || d.palo === 'diamantes', luna: d => d.palo === 'picas' || d.palo === 'treboles', pan: d => d.cara === VACIO };
     const suben = Object.keys(tocan).filter(id => tengo(id) && grupo.some((d, i) => c.mas[i] > 0 && tocan[id](d)));
+    // lo que vale un dado antes de que lo doble el dado doble y lo triplique el Calculabot
+    const esDoble = d => !!d.regla.doble && esNumero(d.cara), sinTriple = (d, i) => (i === c.triple ? d.vale / CALCULABOT : d.vale);
     if (suben.length) {
       for (const id of suben) actua(id);
       son('premio');
-      grupo.forEach((d, i) => { if (c.mas[i] > 0) { etiquetar(d, i === c.triple ? d.vale / CALCULABOT : d.vale, 'mas'); latirDado(d, 1.2, 260); } });
+      grupo.forEach((d, i) => { if (c.mas[i] > 0) { etiquetar(d, sinTriple(d, i) / (esDoble(d) ? 2 : 1), 'mas'); latirDado(d, 1.2, 260); } });
       await espera(520);
+    }
+    // el dado doble: su carta vale el doble
+    for (const [i, d] of grupo.entries()) {
+      if (!esDoble(d)) continue;
+      latirDado(d, 1.5, 420, 0.12); son('comodin');
+      cartelon('<b>×2</b>', 'oro chico', 900, puntoDado(d));
+      await espera(300);
+      etiquetar(d, sinTriple(d, i), 'triple');
+      await espera(300);
     }
     // el Calculabot: mi primer dado vale el triple
     if (c.triple >= 0) {
@@ -1365,15 +1393,22 @@ async function arrancar() {
       await espera(500);
     }
     const queda = M.vidaVista;
-    if (queda > 0 && queda <= M.q.vidaMax * 0.3 && !M.cerca) { M.cerca = true; sonido.tension(1); if (!res.brutal && !res.revive) reacciona('cerca', 2000); }
-    else if (queda > M.q.vidaMax * 0.3 && M.cerca) { M.cerca = false; sonido.tension(0); }
+    if (queda > 0 && queda <= M.q.vidaMax * 0.3 && !M.cerca) { M.cerca = true; if (!res.brutal && !res.revive) reacciona('cerca', 2000); }
+    else if (queda > M.q.vidaMax * 0.3 && M.cerca) M.cerca = false;
+    ponerTension();
   }
+  // LA TENSIÓN: en mi ÚLTIMA JUGADA (si no la dejo sin vida ahora, se acaba la partida) la música aprieta, el corazón
+  // late más rápido y mi última jugada late en rojo; cuando a ella le queda poca vida, un poco menos. No hay ningún
+  // reloj: se puede pensar la jugada el tiempo que haga falta.
+  const esLaUltima = () => !!M.q && M.q.vida > 0 && st.jugadas === 1 && st.fase !== 'fin';
+  function ponerTension() { sonido.tension(!M.q || st.fase === 'fin' ? 0 : esLaUltima() ? 2 : M.cerca ? 1 : 0); }
+  function pintarUltima() { $('juego').classList.toggle('ultima', esLaUltima()); ponerTension(); }
 
 
   // --- una jugada: baja la casilla que toca, elijo mis dados, lanzo, se cuenta, mis poderes, el choque y el golpe a su vida ---
-  const GUIA = 'Déjame sin vida en 5 jugadas. Elige tus dados y lanza.';        // la guía de la primera jugada: una sola frase corta; lo demás lo enseñan las flechas
+  const GUIA = 'Déjame sin vida en 5 jugadas. Las caras vacías no valen nada: dales la vuelta.';        // la guía de la primera jugada: corta; lo demás lo enseñan las flechas y el botón que late
   async function turno() {
-    st.turno++; st.combinadas = 0; st.roja = false; st.fichaElegida = -1;
+    st.turno++; st.roja = false; st.fichaElegida = -1;
     $('ronda').textContent = `Ronda ${corrida.ronda}/${RONDAS}`;
     st.fase = 'imo'; pintarEstado(); pintarBoton(); pintarObjetos();
     // 0. la casilla de esta jugada baja a la mesa (y sus dados negativos saltan sobre mi mano)
@@ -1381,7 +1416,10 @@ async function arrancar() {
     // ¿me quedé sin dados? (ni en la mano ni en el saco): solo una ficha verde me puede salvar
     const conVerde = J.yo.usados.length > 0 && corrida.fichas.includes('verde');
     if (!enMano().length && !conVerde) return fin(false, 'dados');
-    // 1. elijo de 1 a 5 dados (antes puedo descartar, combinar, usar una ficha o la Señorita mochi)
+    // mi última jugada: se nota (y la primera vez, la rival lo explica)
+    pintarUltima();
+    if (esLaUltima() && st.hechas > 0) { son('ultima'); if (!leccion('ultima', 'Última jugada. Si no me dejas sin vida ahora, gano yo.')) reacciona('ultima', 2200); }
+    // 1. elijo de 1 a 5 dados (antes puedo dar la vuelta, usar una ficha o la Señorita mochi)
     apurado = false; ponerVelocidad();
     st.fase = 'elige'; sel.clear(); pintarSeleccion(); pintarFichas(); pintarBoton(); pintarObjetos(); pintarCasillas(); senalar('mano');
     if (!enMano().length) ayuda('Sin dados: usa tu ficha verde para traerlos de vuelta');
@@ -1389,7 +1427,7 @@ async function arrancar() {
     await decidir();
     senalar(null);
     const mios = [...sel], i = st.hechas, con = contexto();           // en el orden en que los elegí: el primero es «el primer dado lanzado»
-    sel.clear(); st.fase = 'lanzando'; st.jugadas--; pintarBoton(); pintarObjetos(); pintarEstado(); son('corazon', { en: 0.1 });      // una jugada menos
+    sel.clear(); st.fase = 'lanzando'; st.jugadas--; $('juego').classList.remove('ultima'); pintarBoton(); pintarObjetos(); pintarEstado(); son('corazon', { en: 0.1 });      // una jugada menos
     if (guiando()) rival.callar();
     // 2. lanzo: el servidor resuelve la cuenta (y lo que relanza el trébol); aquí solo se anima
     const t = lanzarEnServidor(datosDe(mios), con, st.partidas === 1 && unaVez('re') ? guion.re : null);      // ← la cuenta la hace el servidor
@@ -1412,7 +1450,7 @@ async function arrancar() {
     let fuerza = await sumar(mios, c);
     if (res.poderes.length) fuerza = await poderes(res, mios, fuerza);
     await choque(res);
-    // 4. el oro de la jugada (su dado dorado, mis dados dorados y, con el Dado de la suerte, mis tréboles) y el descarte del dulce
+    // 4. el oro de la jugada (su dado dorado, mis dados dorados y, con el Dado de la suerte, mis tréboles) y la vuelta del dulce
     if (res.oro > 0) {
       for (const x of M.enLinea) if (!x.ido && x.d.clase === 'dorado') { latirDado(x, 1.5, 420, 0.12); volar(`${svgIcono('moneda')} +${x.d.cara}`, 'suma', puntoDado(x), centroDe('monedasYo'), 560); }
       await espera(520);
@@ -1428,12 +1466,12 @@ async function arrancar() {
       corrida.monedas += mias; pintarEstado(); latir('monedasYo'); son('moneda');
       await espera(220);
     }
-    if (res.descartes) {
+    if (res.vueltas) {
       const d = enMesa.find(x => x.regla.poder === 'dulce');
       await espera(160);
-      if (d && d.malla.visible) { latirDado(d, 1.5, 460, 0.12); volar(svgIcono('cambio'), 'rosa grande', puntoDado(d), centroDe('descartar'), 560); }
+      if (d && d.malla.visible) { latirDado(d, 1.5, 460, 0.12); volar(svgIcono('giro'), 'rosa grande', puntoDado(d), centroDe('vuelta'), 560); }
       await espera(500);
-      J.yo.descartes += res.descartes; pintarEstado(); son('cura'); latir('descartar');
+      J.yo.vueltas += res.vueltas; pintarEstado(); son('cura'); latir('vuelta');
       await espera(220);
     }
     st.hechas++;
@@ -1482,7 +1520,7 @@ async function arrancar() {
   // Si la pierdo, se acaba la partida, y se dice por qué. «motivo»: 'vida' (le quedó vida) o 'dados' (me quedé sin dados).
   function fin(gano, motivo = '') {
     st.sigue = gano && corrida.ronda < RONDAS;                         // gané la ronda y quedan más: la partida sigue
-    st.fase = 'fin'; apurado = false; ponerVelocidad(); sonido.tension(0);
+    st.fase = 'fin'; apurado = false; ponerVelocidad(); sonido.tension(0); $('juego').classList.remove('ultima');
     sembrar(null);                                                     // la ronda terminó: el premio y la tienda se sortean de verdad
     pintarBoton(); pintarObjetos(); pintarCasillas(); senalar(null);
     const k = st.cuenta, m = corrida.marcas;
@@ -1529,7 +1567,8 @@ async function arrancar() {
   $('resSeguir').addEventListener('click', () => { if (!salirDelResumen) return; $('resumen').hidden = true; son('comprar'); const s = salirDelResumen; salirDelResumen = null; s(); });
   // SE ACABÓ LA PARTIDA: por qué terminó, lo que logré, un consejo (si perdí) y si es un récord.
   const CONSEJOS = {
-    dados: 'Cada dado que lanzas o descartas no vuelve hasta la otra ronda: cuenta tu saco antes de descartar.',
+    dados: 'Cada dado que lanzas no vuelve hasta la otra ronda: no gastes los buenos contra una defensa alta.',
+    vueltas: 'Te sobraron vueltas: dale la vuelta a tus caras vacías antes de lanzar.',
     escudo: 'Contra un escudo solo llega la mitad: gasta ahí tus dados flojos y guarda los buenos.',
     defensa: 'Mira su cuadro antes de lanzar: tus mejores jugadas, contra las casillas con menos defensa.',
     combos: 'Los combos multiplican: junta pares, tríos, colores o escaleras antes de lanzar.',
@@ -1547,7 +1586,7 @@ async function arrancar() {
     $('finCifras').innerHTML = cifra(`${gano ? RONDAS : corrida.ronda - 1}/${RONDAS}`, 'Rondas ganadas') + cifra(m.mejor, 'Mejor jugada', coleccion.datos().jugada === m.mejor && m.mejor > 0) + cifra(m.golpe, 'Golpe más fuerte', coleccion.datos().golpe === m.golpe && m.golpe > 0) + cifra(duro, 'Tiempo');
     // el consejo: según cómo se perdió
     const quedaban = M.q.casillas.slice(Math.min(CASILLAS, st.hechas)), pasadas = historia.filter(h => h.que === 'jugada');
-    const consejo = gano ? '' : motivo === 'dados' ? CONSEJOS.dados : pasadas.some(h => h.res.escudo && h.cuenta.total >= k_medio(pasadas)) ? CONSEJOS.escudo : pasadas.some(h => h.res.falta > 0 || h.res.defensa > h.cuenta.total * 0.5) ? CONSEJOS.defensa : CONSEJOS.combos;
+    const consejo = gano ? '' : motivo === 'dados' ? CONSEJOS.dados : J.yo.vueltas > 0 ? CONSEJOS.vueltas : pasadas.some(h => h.res.escudo && h.cuenta.total >= k_medio(pasadas)) ? CONSEJOS.escudo : pasadas.some(h => h.res.falta > 0 || h.res.defensa > h.cuenta.total * 0.5) ? CONSEJOS.defensa : CONSEJOS.combos;
     $('finConsejo').hidden = !consejo; $('finConsejo').textContent = consejo ? `Consejo: ${consejo}` : '';
     $('finRecord').hidden = !(mejor && (gano || corrida.ronda > 1)); $('finRecord').innerHTML = `${svgIcono('trofeo')}¡Nuevo récord!`;
     void quedaban;
@@ -1559,25 +1598,25 @@ async function arrancar() {
 
 
   // ================================================================ mis dados, en fichas pequeñas (para el premio y la tienda)
-  // Un dado mío: su palo y su tamaño (o la marca de un dado especial), sus caras de habilidad y, en un recuadro de
-  // rayitas, cuántas más le caben. «clases»: cómo se ve ahora (valido, marcado, nuevo…).
+  // Un dado mío: su palo (o la marca de un dado especial), sus habilidades y, en un recuadro de rayitas, cuántas más
+  // le caben. «clases»: cómo se ve ahora (valido, marcado, nuevo…).
   const dadito = (d, clases = '', toca = true) => {
     const def = DADOS[d.base], c = def.color || { cuerpo: '#ffffff', tinta: '#18244f' }, libres = libresDe(d);
-    const cabeza = def.carta ? `<b>${svgIcono(PALOS[def.palo].icono)}</b><b class="lados">${def.lados}</b>` : `<b>${def.emblema && !ICONOS[def.emblema] ? def.emblema : marcaHtml(def.icono || def.muestra)}</b>`;
+    const cabeza = def.carta ? `<b>${svgIcono(PALOS[def.palo].icono)}</b>` : `<b>${def.emblema && !ICONOS[def.emblema] ? def.emblema : marcaHtml(def.icono || def.muestra)}</b>`;
     return `<button class="dadito${clases ? ' ' + clases : ''}" type="button" data-k="${d.k}" style="background:${c.cuerpo};color:${c.tinta}" aria-label="${def.nombre}${def.palo ? ' de ' + PALOS[def.palo].nombre : ''}"${toca ? '' : ' tabindex="-1"'}>${cabeza}`
       + `${habilidadesDe(d.caras).map(x => `<i class="hab" style="color:${HABILIDADES_DE_CARA[x].tinta}">${svgIcono(x)}</i>`).join('')}${libres ? `<i class="hueco">${libres}</i>` : ''}</button>`;
   };
-  // Todos mis dados: los normales van por palo (de cada palo, del más grande al más pequeño); los especiales, en una fila debajo.
+  // Todos mis dados: los normales van por palo (de cada palo, primero los que llevan habilidades); los especiales, en una fila debajo.
   function misDadosHtml(clasesDe) {
     const mio = d => dadito(d, clasesDe(d)), normales = corrida.dados.filter(d => DADOS[d.base].carta), sumados = corrida.dados.filter(d => !DADOS[d.base].carta);
-    const grupos = Object.keys(PALOS).map(palo => normales.filter(d => DADOS[d.base].palo === palo).sort((a, b) => DADOS[b.base].talla - DADOS[a.base].talla)).filter(g => g.length);
+    const grupos = Object.keys(PALOS).map(palo => normales.filter(d => DADOS[d.base].palo === palo).sort((a, b) => habilidadesDe(b.caras).length - habilidadesDe(a.caras).length)).filter(g => g.length);
     return `<div class="palos">${grupos.map(g => `<div class="grupo">${g.map(mio).join('')}</div>`).join('')}</div>${sumados.length ? `<div class="sumados">${sumados.map(mio).join('')}</div>` : ''}`;
   }
   // Lo que se apunta en la colección cuando algo llega a mis manos (y los logros que salen de ahí).
   function descubrir() {
     for (const o of corrida.objetos) coleccion.visto('objetos', o);
     for (const f of corrida.fichas) coleccion.visto('fichas', f);
-    for (const d of corrida.dados) { if (DADOS_CON_PODER.includes(d.base)) coleccion.visto('dados', d.base); if (DADOS[d.base].lados === 20 && DADOS[d.base].carta) lograr('veinte'); }
+    for (const d of corrida.dados) { if (DADOS_CON_PODER.includes(d.base)) coleccion.visto('dados', d.base); if (habilidadesDe(d.caras).length >= 2) lograr('cargado'); }
     if (corrida.objetos.length >= MAX_OBJETOS) lograr('cinco');
     if (corrida.monedas >= 20) lograr('ahorro');
   }
@@ -1595,14 +1634,12 @@ async function arrancar() {
   };
   // Lo que da cada uno, con su dibujo y pocas palabras.
   function loQueDa(quien, o) {
-    if (o.que === 'cara') { const h = HABILIDADES_DE_CARA[o.cara]; return `${sello(svgIcono(o.cara), '#FAF6F0', h.tinta)}<span><b>Cara de ${h.nombre.toLowerCase()}</b> para el dado que elijas. ${conNombre(h.breve)}.</span>`; }
-    if (o.que === 'nivel') return `${sello(svgIcono('subir'), '#FFC928')}<span><b>Sube de nivel</b> el dado que elijas: de 6 a 8 caras, o de 8 a 20.</span>`;
+    if (o.que === 'cara') { const h = HABILIDADES_DE_CARA[o.cara]; return `${sello(svgIcono(o.cara), '#FAF6F0', h.tinta)}<span><b>${h.nombre}</b> en el dado que elijas. ${conNombre(h.breve)}.</span>`; }
     if (o.que === 'oro') return `${sello(svgIcono('moneda'), '#FFC928', '#6E4300')}<span><b>+${o.oro} de oro.</b></span>`;
     if (o.que === 'fichas') return `<span class="regalos">${o.fichas.map(dibujoFicha).join('')}</span><span>${o.fichas.map(f => `<b>${nombreFicha(f)}:</b> ${conNombre(FICHAS[f].breve).toLowerCase()}`).join(' · ')} · <b>+${o.oro} de oro</b></span>`;
     if (o.que === 'objeto') { const x = OBJETOS[o.objeto]; return `<span class="ficha pixel">${pix(x)}</span><span><b>${x.nombre}.</b> ${breveDe(x)}.</span>`; }
     const d = DADOS[o.dado];
-    if (quien === 'johnny') return `<span class="regalos">${marcaDeDado(d)}${dibujoFicha(o.ficha)}</span><span><b>Dado ${nombreCorto(d).toLowerCase()}:</b> ${conNombre(d.breve).toLowerCase()} · <b>${nombreFicha(o.ficha)}:</b> ${conNombre(FICHAS[o.ficha].breve).toLowerCase()}</span>`;
-    return `${sello(`20${svgIcono(PALOS[d.palo].icono, 'icono palito')}`, '#FAF6F0', PALOS[d.palo].tinta)}<span><b>Un dado de 20 caras</b> de ${PALOS[d.palo].nombre}: 2 al 10, J, Q, K y A.</span>`;
+    return `<span class="regalos">${marcaDeDado(d)}${dibujoFicha(o.ficha)}</span><span><b>Dado ${nombreCorto(d).toLowerCase()}:</b> ${conNombre(d.breve).toLowerCase()} · <b>${nombreFicha(o.ficha)}:</b> ${conNombre(FICHAS[o.ficha].breve).toLowerCase()}</span>`;
   }
   function pintarPremio() {
     const t = enPremio, c = corrida, eligiendo = !!t.quien;
@@ -1620,7 +1657,7 @@ async function arrancar() {
     }
     // el pago: primero toco los dados que le doy; con el ángel, después toco el dado que mejora
     const p = PERSONAJES[t.quien], o = t.ofertas[t.quien], faltan = p.pide - t.pago.length, sirven = mejorables(c, o, t.pago), mejora = !faltan && !!sirven;
-    $('pagoTitulo').innerHTML = `<span class="retrato">${retrato(t.quien)}</span>${mejora ? (o.que === 'cara' ? `¿A qué dado le pone la cara de ${HABILIDADES_DE_CARA[o.cara].nombre.toLowerCase()}?` : '¿Qué dado sube de nivel?') : `Elige ${plural(p.pide, 'dado', 'dados')} para ${p.nombre}`}`;
+    $('pagoTitulo').innerHTML = `<span class="retrato">${retrato(t.quien)}</span>${mejora ? `¿A qué dado le pone ${o.cara === 'estrella' || o.cara === 'calavera' ? 'la' : 'el'} ${HABILIDADES_DE_CARA[o.cara].nombre.toLowerCase()}?` : `Elige ${plural(p.pide, 'dado', 'dados')} para ${p.nombre}`}`;
     $('pagoPista').textContent = mejora ? (t.k === null ? 'Toca uno de los dados que brillan.' : 'Listo. Puedes tocar otro para cambiar.') : faltan ? `Toca ${faltan === 1 ? 'el dado que le das' : `los ${faltan} dados que le das`}. No vuelven.` : 'Listo.';
     $('pagoDados').innerHTML = misDadosHtml(d => (t.pago.includes(d.k) ? 'marcado valido' : mejora ? (sirven.includes(d.k) ? (t.k === d.k ? 'valido mejora' : 'valido') : '') : 'valido'));
     $('pagoDados').classList.toggle('eligiendo', mejora);
@@ -1676,7 +1713,7 @@ async function arrancar() {
   // dados o mejoras de dados), cada una con su precio: se toca una para ver lo que hace, y se compra con el botón (o,
   // si pide un dado mío, tocando el dado). Debajo, mi mochila: mis objetos y mis fichas (se tocan para venderlos) y mi saco.
   let enTienda = null;                         // lo que se ofrece ahora, la tablilla elegida, lo mío elegido y cómo se sale
-  const TITULO = { objeto: 'Objetos', ficha: 'Fichas', dado: 'Dados y caras' };
+  const TITULO = { objeto: 'Objetos', ficha: 'Fichas', dado: 'Dados y habilidades' };
   const nombreDeArticulo = id => (TIENDA[id].clase === 'dado' ? nombreCorto(DADOS[TIENDA[id].dado]) : TIENDA[id].clase === 'ficha' ? nombreFicha(TIENDA[id].ficha) : TIENDA[id].nombre);
   const breveDeArticulo = id => (TIENDA[id].clase === 'objeto' ? breveDe(OBJETOS[TIENDA[id].objeto]) : conNombre(TIENDA[id].breve));
   function pintarTienda(nuevo = null) {
@@ -1793,7 +1830,7 @@ async function arrancar() {
   // Se guarda al empezar cada ronda, en el premio y en la tienda: «Continuar» vuelve a ese punto.
   function guardarPartida(donde) {
     const { inicio, ...lleva } = corrida;
-    guardado.poner(PARTIDA, { v: 5, donde, corrida: lleva, seg: segundos(), ofertas: donde === 'tienda' && enTienda ? enTienda.ofertas : null, premios: donde === 'premio' && enPremio ? enPremio.ofertas : null });
+    guardado.poner(PARTIDA, { v: 6, donde, corrida: lleva, seg: segundos(), ofertas: donde === 'tienda' && enTienda ? enTienda.ofertas : null, premios: donde === 'premio' && enPremio ? enPremio.ofertas : null });
   }
   // Empieza una partida desde cero. (La primera vez se pueden pedir cosas por la dirección, para pruebas y capturas.)
   // «g»: una partida guardada, para continuarla donde quedó (su ronda, su oro, sus dados y lo que lleva).
@@ -1802,7 +1839,7 @@ async function arrancar() {
     if (g) { Object.assign(corrida, g.corrida); corrida.marcas = { ...marcasNuevas(), ...(g.corrida.marcas || {}) }; corrida.inicio = performance.now() - (g.seg || 0) * 1000; return; }
     if (st.partidas === 0 && DIRECTO) {
       corrida.ronda = Math.max(1, Math.min(RONDAS, +consulta.get('ronda') || 1));
-      // ?dados=picas6,picas6,corazones20…  cambia los dados con los que se empieza (solo para capturas y pruebas)
+      // ?dados=picas20,corazones20,doble…  cambia los dados con los que se empieza (solo para capturas y pruebas)
       const pedidos = pedido('dados');
       if (pedidos.length) { corrida.dados = pedidos.map((base, k) => ({ k, base, caras: [...DADOS[base].caras] })); corrida.n = pedidos.length; }
       corrida.monedas = 9999;
@@ -1813,7 +1850,7 @@ async function arrancar() {
   }
   // Deja la mesa sin dados y sin letreros (entre ronda y ronda, o al salir al menú).
   function quitarTodo() {
-    tiros.length = 0; movs.length = 0;
+    tiros.length = 0; movs.length = 0; giros.length = 0;
     for (const d of creados) mundo.escena.remove(d.malla);
     for (let i = 0; i < M.placas.length; i++) quitarPlaca(i);
     creados = []; M.placas = []; M.dados = []; M.casillas = []; M.enLinea = []; enMesa = []; sel.clear();
@@ -1823,7 +1860,7 @@ async function arrancar() {
     pintarDetalle('');
     for (const el of [...$('ui').querySelectorAll('.vuela, .cartelon, .rayos, .velo, .valor')]) el.remove();
     for (const id of ['dedo', 'dedoMano', 'ayudaDado']) $(id).hidden = true;
-    $('entrada').hidden = true; sonido.tension(0);
+    $('entrada').hidden = true; sonido.tension(0); $('juego').classList.remove('ultima');
   }
   // LA ENTRADA de la ronda: un letrero grande que pasa («Ronda 2», o «¡Jefa!» en las rondas 3, 6 y 9).
   async function entrada(ronda) {
@@ -1837,11 +1874,11 @@ async function arrancar() {
     await espera(1500);
     el.hidden = true;
   }
-  // Empieza una ronda: mis dados son los de la partida (con lo comprado y lo combinado); a la rival le cae su cuadro.
+  // Empieza una ronda: mis dados son los de la partida (con lo comprado); a la rival le cae su cuadro.
   async function nuevaRonda() {
     quitarTodo();
     const primera = st.partidas === 0, ronda = corrida.ronda, jefa = esJefa(ronda);
-    Object.assign(st, { fase: 'imo', turno: 0, hechas: 0, combinadas: 0, roja: false, usados: {}, sigue: false, resultado: null, fichaElegida: -1, cuenta: { mejor: 0, golpe: 0, dano: 0, oro: 0, dados: 0, brutales: 0, descartes: 0, combinados: 0, fichas: 0 } });
+    Object.assign(st, { fase: 'imo', turno: 0, hechas: 0, roja: false, usados: {}, sigue: false, resultado: null, fichaElegida: -1, cuenta: { mejor: 0, golpe: 0, dano: 0, oro: 0, dados: 0, brutales: 0, vueltas: 0, fichas: 0 } });
     st.tope = st.jugadas = jugadasDe(corrida);
     // LA SUERTE DE LA RONDA sale de una semilla que se guarda con la partida: si se cierra el juego y se pulsa
     // «Continuar», la ronda es la misma (el mismo cuadro, el saco barajado igual y las mismas caras). Así no sirve
@@ -1854,9 +1891,11 @@ async function arrancar() {
     if (sorteada) corrida.libroDe = ronda;
     if (regalo) corrida.fichas.push(regalo);
     descubrir();
-    // mis dados: cada uno con sus propias caras. Con ?mano=… (por el nombre de su dado de origen) se fija el orden
-    const mios = corrida.dados.map(d => ({ tipo: fabricar('yo', 'yo' + d.k, d.base, d.caras), k: d.k }));
-    const enOrden = pedidos => {                                        // «picas6» = un dado de ese tipo; «#6» = mi dado número 6
+    // mis dados: cada uno con sus propias caras (los que son iguales comparten dibujo). Con ?mano=… (por el nombre de
+    // su dado de origen) se fija el orden
+    const mios = corrida.dados.map(d => ({ tipo: tipoDe('yo', d.base, d.caras), k: d.k }));
+    soltarTipos(new Set(mios.map(x => x.tipo)));
+    const enOrden = pedidos => {                                        // «picas20» = un dado de ese tipo; «#6» = mi dado número 6
       const quedan = mezclar([...mios]), delante = [];                  // ← el saco lo baraja el servidor
       for (const b of pedidos) { const k = quedan.findIndex(x => (b[0] === '#' ? x.k === +b.slice(1) : DADOS[x.tipo].base === b)); if (k >= 0) delante.push(quedan.splice(k, 1)[0]); }
       return [...delante, ...quedan];
@@ -1864,7 +1903,7 @@ async function arrancar() {
     const todos = enOrden(primera ? (consulta.get('mano') || '').split(',').filter(Boolean) : []).map(x => { const d = crearDado('yo', x.tipo); d.k = x.k; creados.push(d); return d; });
     medirMano();
     const tope = manoDe(corrida), f = formaMano(tope);
-    J.yo = { saco: [...todos], usados: [], mano: Array(tope).fill(null), todos, descartes: descartesDe(corrida) };
+    J.yo = { saco: [...todos], usados: [], mano: Array(tope).fill(null), todos, vueltas: vueltasDe(corrida) };
     mundo.ponerMano(tope, f.paso, f.e);
     // la rival de esta ronda: su vida, su cuadro (lo decide el servidor) y, si es la jefa, sus objetos
     const pedidoCuadro = primera && (guion.cuadro !== null || guion.vida) ? { texto: guion.cuadro, vida: guion.vida } : null;
@@ -1965,20 +2004,21 @@ async function arrancar() {
     st, J, M, sel, mundo, rival, historia, coleccion,
     tocar: i => alternar(J.yo.mano[i]),
     usarFicha: i => { if (st.fase !== 'elige' || !corrida.fichas[i] || noSePuede(corrida.fichas[i])) return false; st.fichaElegida = -1; responder('ficha:' + i); return true; },
-    usarMochi: () => { if (st.fase !== 'elige' || !tengo('mochi') || st.usados.mochi || !sel.size) return false; responder('mochi'); return true; },
-    noSePuede: f => noSePuede(f),
+    usarMochi: () => { if (st.fase !== 'elige' || !tengo('mochi') || st.usados.mochi || noCambia('Señorita mochi')) return false; responder('mochi'); return true; },
+    darLaVuelta: () => { if (st.fase !== 'elige' || !sel.size || J.yo.vueltas < 1) return false; responder('vuelta'); return true; },
+    noSePuede: f => noSePuede(f), noCambia: () => noCambia('Ese dado'),
     mano: () => J.yo.mano.map(d => (d ? d.tipo : null)),
     caras: () => J.yo.mano.map(d => (d ? d.cara : null)),
     ids: () => J.yo.mano.map(d => (d ? d.id : null)),
     llaves: () => J.yo.mano.map(d => (d && d.k !== undefined ? d.k : null)),
     candados: () => J.yo.mano.map(d => !!(d && d.candado)),
     fichas: () => J.yo.mano.map(d => (d && d.ficha ? d.ficha.el.textContent : null)),
-    saco: () => ({ dentro: J.yo.saco.length, usados: J.yo.usados.length, mano: enMano().length, todos: J.yo.todos.length, descartes: J.yo.descartes }),
+    saco: () => ({ dentro: J.yo.saco.length, usados: J.yo.usados.length, mano: enMano().length, todos: J.yo.todos.length, vueltas: J.yo.vueltas }),
     // mi fuerza y su defensa (lo que se ve en la mesa), y su vida (la de las reglas y la que se ve en la barra)
     vistas: () => ({ fuerza: fuerzaVista(), defensa: $('totalRival').hidden ? null : parseInt($('totalRival').textContent, 10), vida: M.vidaVista, vidaTexto: $('vidaNumero').textContent, vidaReal: M.q ? M.q.vida : null }),
     // lo que haría mi jugada de ahora: su fuerza y el daño
     prever: () => { const p = previsto(); return p ? { total: p.cuenta.total, jugada: p.cuenta.jugada ? p.cuenta.jugada.id : null, dano: p.p.dano, vencida: p.p.vencida, duda: p.duda } : null; },
-    sePuedenFundir: () => sePuedenFundir(),
+    ultima: () => ({ es: esLaUltima(), clase: $('juego').classList.contains('ultima') }),
     // el cuadro de la rival: lo que dicen las reglas, lo que se ve en cada etiqueta y cuántos dados suyos hay dibujados
     cuadro: () => (M.q ? {
       vida: M.q.vida, vidaMax: M.q.vidaMax, jefa: !!M.q.jefa, pase: !!M.q.pase, segunda: !!M.q.segunda, ahora: st.hechas, objetos: [...M.objetos],

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Duelo de Dados · Ichiraku Ramen</title>
-<meta name="claude:search" content="Duelo de Dados es un juego de dados de póker en 3D, en horizontal, contra Imo, una rival dibujada que hace gestos y habla. Imo tiene vida y un cuadro de cinco casillas con sus dados: defensa, escudos, dados dorados y negativos. Con 5 jugadas de hasta 5 dados hay que dejarla sin vida: el daño es tu fuerza menos su defensa. Tu saco tiene 20 dados que no vuelven hasta la otra ronda. Son 9 rondas con una jefa cada 3; entre rondas, el ángel, el diablo y el tío Johnny ofrecen premios a cambio de dados, y hay tienda de objetos, fichas y dados.">
+<meta name="claude:search" content="Duelo de Dados es un juego de dados de póker en 3D, en horizontal, contra Imo, una rival dibujada que hace gestos y habla. Todos los dados son de 20 caras: las 13 cartas de un palo y 7 caras vacías, donde van las habilidades. Imo tiene vida y un cuadro de cinco casillas con sus dados. Con 5 jugadas de hasta 5 dados hay que dejarla sin vida: el daño es tu fuerza menos su defensa. Se puede dar la vuelta a los dados de la mano 3 veces por ronda. Son 9 rondas con una jefa cada 3; entre rondas hay premios del ángel, el diablo y el tío Johnny, y tienda de objetos, fichas y dados.">
 <!-- Para guardarlo en la pantalla de inicio del teléfono: desde ahí se abre a pantalla completa y en horizontal. -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101B47">
@@ -81,7 +81,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .placa .kana { font-family: var(--jp); font-size: calc(var(--u) * 3.3); color: var(--imo); }
 .placa .nivel { margin-left: auto; padding: 0 calc(var(--u) * 1.9); border-radius: 99px; font-weight: 800; font-size: calc(var(--u) * 3.1); color: var(--tinta); background: var(--imo); }
 /* LO MÍO, abajo a la izquierda, bajito para no tapar los dados lanzados: arriba, mis jugadas, mis monedas y mi saco;
-   debajo, mis tres cambios (descartar, girar y combinar), cada uno con las veces que me quedan */
+   debajo, «Dar la vuelta», con las veces que me quedan */
 .mis-cosas { position: absolute; left: calc(var(--u) * 3); bottom: calc(var(--u) * 3); display: grid; gap: calc(var(--u) * 1.1); justify-items: start; }
 .mis-cosas .linea { display: flex; align-items: center; gap: calc(var(--u) * 1.2 * var(--a, 1)); padding: calc(var(--u) * .5) calc(var(--u) * 1.4); border-radius: 99px; background: rgba(16, 27, 71, .9); border: calc(var(--u) * .4) solid rgba(255, 255, 255, .2); }
 .mis-cosas.late .linea { animation: late .9s ease; }
@@ -89,7 +89,7 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .mis-cosas .dato b { font-size: calc(var(--u) * 3.6 * var(--a, 1)); }
 .mis-cosas .dato .icono { width: 1.2em; height: 1.2em; }
 .cambios { display: flex; gap: calc(var(--u) * 1.3); }
-.cambio { position: relative; width: calc(var(--u) * 11.8 * var(--a, 1)); height: calc(var(--u) * 10.2); padding: 0; display: grid; place-items: center; pointer-events: auto;
+.cambio { position: relative; width: calc(var(--u) * 17.5 * var(--a, 1)); height: calc(var(--u) * 10.2); padding: 0; display: grid; place-items: center; pointer-events: auto;
   font: 800 calc(var(--u) * 2.15 * var(--a, 1)) / 1.1 var(--texto); color: #dbe3ff; background: rgba(16, 27, 71, .9); border: calc(var(--u) * .45) solid rgba(255, 255, 255, .22); border-radius: calc(var(--u) * 2.6); }
 .cambio::after { content: ""; position: absolute; inset: calc(var(--u) * -1.2) calc(var(--u) * -.5); }      /* el dedo acierta aunque el botón sea pequeño */
 .cambio .que { display: grid; justify-items: center; gap: calc(var(--u) * .5); }
@@ -99,6 +99,9 @@ body { color: var(--crema); font-family: var(--texto); -webkit-user-select: none
 .cambio:disabled { opacity: .75; }
 .cambio.listo { color: var(--tinta); background: #fff; border-color: var(--tinta); box-shadow: 0 calc(var(--u) * .7) 0 var(--tinta); animation: listo 1s ease-in-out infinite alternate; }
 .cambio.listo b { color: #fff; background: var(--rosa); }
+/* hay caras vacías en mi mano y me quedan vueltas: el botón late despacio, para que se note que sirve para eso */
+.cambio.pide { color: #fff; border-color: var(--oro); animation: pide 1.5s ease-in-out infinite; }
+@keyframes pide { 50% { box-shadow: 0 0 0 calc(var(--u) * 1.2) rgba(255, 201, 40, .5); background: rgba(60, 52, 20, .92); } }
 .cambio:focus-visible { outline: calc(var(--u) * .7) solid var(--oro); outline-offset: calc(var(--u) * .5); }
 /* mis jugadas: un dadito por cada una; las gastadas se apagan */
 .jugadas { display: flex; gap: calc(var(--u) * .5); font-size: calc(var(--u) * 3.6 * var(--a, 1)); line-height: 1; color: var(--rosa); }
@@ -235,6 +238,7 @@ button.dato.listo b { color: var(--rosa); }
   border: calc(var(--u) * .5) solid var(--tinta); border-radius: calc(var(--u) * 2); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }      /* se queda a la vista hasta que el dado se recoge */
 .valor.de-rival { background: var(--imo); }
 .valor.suerte { color: #fff; background: #2FA866; }
+.valor.vacia { color: #8a93b8; background: rgba(255, 255, 255, .78); border-color: #8a93b8; }      /* una cara vacía: no vale nada */
 .valor.espejo { color: #1f5f8b; background: #E3ECF7; animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor.comodin { color: #fff; background: var(--rosa); animation: valor .25s cubic-bezier(.3, 1.7, .5, 1); }
 .valor .icono { width: .8em; height: .8em; vertical-align: -0.06em; }
@@ -252,6 +256,9 @@ button.dato.listo b { color: var(--rosa); }
 .valor.de-mano.elegida { background: #fff6d6; border-color: var(--tinta); box-shadow: 0 0 0 calc(var(--u) * .5) var(--oro); }
 .valor.de-mano.prestado { background: var(--imo); }
 .valor.de-mano.con-candado { color: #8089a8 !important; background: #dfe3f0; }
+.valor.de-mano.vacia { background: rgba(255, 255, 255, .8); border-style: dashed; }
+.valor.de-mano.vacia > .icono:first-child { color: #9aa2c4; }      /* el aro de la cara vacía, en gris; el palo del dado, con su color */
+.valor.de-mano.vacia.elegida { background: #fff6d6; border-style: solid; }
 .valor.de-mano i { font-style: normal; font-size: .82em; font-weight: 900; padding: 0 calc(var(--u) * .5); border-radius: 99px; color: #fff; }
 .valor.de-mano .x3 { background: var(--celeste); }
 .valor.de-mano .cerrado { display: inline-flex; padding: calc(var(--u) * .3); color: #FF7AC0; background: #2A1038; }
@@ -271,6 +278,8 @@ button.dato.listo b { color: var(--rosa); }
 .accion { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3); display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * .9); }
 .accion .boton { position: static; min-width: calc(var(--u) * 38); min-height: calc(var(--u) * 10.8); font-size: calc(var(--u) * 4.1); box-shadow: 0 calc(var(--u) * .9) 0 var(--tinta); }
 .accion .boton small { margin-top: calc(var(--u) * .7); font-size: calc(var(--u) * 2.6); }
+.accion .boton small .corto, .justo .accion .boton small .largo { display: none; }      /* en pantallas menos anchas, el combo más largo va en corto: así el botón no tapa la mano */
+.justo .accion .boton small .corto { display: inline; }
 .accion .dedo { position: absolute; right: 100%; bottom: calc(var(--u) * 1.5); margin-right: calc(var(--u) * 2); }
 .accion .dedo.arriba { bottom: calc(var(--u) * 12.6); }
 .fin .boton { min-width: calc(var(--u) * 34); }
@@ -423,6 +432,12 @@ button.dato.listo b { color: var(--rosa); }
 .dato.saco.poco { color: #fff; background: #b0204a; }
 .dato.saco.poco b { color: #fff; }
 .jugadas .ahora { animation: listo-jugada .8s ease-in-out infinite alternate; }
+/* MI ÚLTIMA JUGADA: si no dejo a la rival sin vida ahora, se acaba la partida. La jugada que me queda late en rojo y
+   mi placa lleva un borde rojo que respira. (No hay reloj: se puede pensar lo que haga falta.) */
+.ultima .jugadas i:not(.gastada) { color: #ff5a6e; animation: ultima-jugada .5s ease-in-out infinite alternate; }
+.ultima .mis-cosas .linea { border-color: #ff5a6e; animation: ultima-placa 1s ease-in-out infinite alternate; }
+@keyframes ultima-jugada { to { transform: scale(1.35); color: #fff; } }
+@keyframes ultima-placa { to { box-shadow: 0 0 0 calc(var(--u) * .9) rgba(255, 90, 110, .5); } }
 @keyframes listo-jugada { to { transform: scale(1.25); color: #fff; } }
 /* LAS FICHAS: de póker, cada color con su efecto. Se toca una vez para ver lo que hace y otra para usarla */
 .fichas { display: flex; gap: calc(var(--u) * 1); align-self: flex-end; pointer-events: auto; }
@@ -575,6 +590,10 @@ button.dato.listo b { color: var(--rosa); }
 .sitio.nuevo { animation: aparece .45s cubic-bezier(.3, 1.7, .5, 1); box-shadow: 0 0 0 calc(var(--u) * .7) var(--rosa); }
 .caras { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .5); padding: calc(var(--u) * .5) calc(var(--u) * .9); border-radius: calc(var(--u) * 1.4); border: calc(var(--u) * .3) solid var(--tinta); font-weight: 900; font-size: calc(var(--u) * 2.9); line-height: 1.15; }
 .caras i { font-style: normal; min-width: 1.1em; text-align: center; }
+.caras i.tramo { letter-spacing: -.02em; }
+.caras i.vacia { display: inline-flex; align-items: center; opacity: .75; }
+.caras i.vacia small { font-size: .7em; margin-left: .1em; }
+.naipe.vacia { color: #9aa2c4; border-style: dashed; }
 .misDados { display: grid; gap: calc(var(--u) * .9); justify-items: center; }
 .mochila .misDados { justify-items: start; }
 .misDados .palos, .misDados .sumados { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .8) calc(var(--u) * 1.4); }
@@ -582,7 +601,6 @@ button.dato.listo b { color: var(--rosa); }
 .misDados .grupo { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1.1); align-content: flex-start; max-width: calc(var(--u) * 49); }
 .dadito { display: inline-flex; align-items: center; gap: calc(var(--u) * .4); padding: calc(var(--u) * .45) calc(var(--u) * .9); font: 900 calc(var(--u) * 3) / 1 var(--texto); border: calc(var(--u) * .45) solid var(--tinta); border-radius: calc(var(--u) * 1.6); transition: opacity .15s, transform .12s; }
 .dadito b { display: grid; place-items: center; width: 1.25em; height: 1.4em; }
-.dadito .lados { width: auto; min-width: 1.1em; padding-right: .15em; }
 .dadito i { display: grid; place-items: center; box-sizing: border-box; min-width: 1.45em; height: 1.4em; font-style: normal; }
 .dadito .icono { width: .95em; height: .95em; vertical-align: 0; }
 .dadito i.hueco { width: 1.3em; min-width: 1.3em; height: 1.3em; margin: 0 .075em; font-size: .8em; border: calc(var(--u) * .35) dashed currentColor; border-radius: calc(var(--u) * .7); opacity: .5; }
@@ -631,7 +649,7 @@ button.dato.listo b { color: var(--rosa); }
 .sin3d { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8%; text-align: center; font-weight: 800; font-size: calc(var(--u) * 6); background: var(--noche); }
 .gira { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 8); background: rgba(16, 27, 71, .84); animation: fuera .5s 2.2s forwards; }
 @keyframes fuera { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .valor i, .chip, .dedo, .placa.late, .mis-cosas .linea, .jugadas .rompe, .cambio.listo, .objeto { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rival .cuerpo, .emote, .globo, .total, .choque, .valor, .valor i, .chip, .dedo, .placa.late, .mis-cosas .linea, .jugadas .rompe, .cambio.listo, .cambio.pide, .ultima .jugadas i, .ultima .mis-cosas .linea, .objeto { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -666,8 +684,7 @@ button.dato.listo b { color: var(--rosa); }
         <span class="dato monedas" id="monedasYo" title="Tu oro"><span class="solo-voz">Oro</span><b id="misMonedas">0</b></span>
         <button class="dato saco" id="sacoYo" type="button" title="Dados que quedan en tu saco"><span class="solo-voz">Saco</span><b id="miSaco">0</b></button></div>
       <div class="cambios">
-        <button class="cambio" id="descartar" type="button" disabled title="Saca de tu mano los dados elegidos y trae otros del saco"><span class="que">Descartar</span><b id="misDescartes">3</b></button>
-        <button class="cambio" id="combinar" type="button" disabled title="Funde dos dados del mismo tamaño en uno más grande, para toda la partida"><span class="que">Combinar</span><b id="misCombina">1</b></button>
+        <button class="cambio" id="vuelta" type="button" disabled title="Lanza otra vez, en tu mano, los dados elegidos: cambia lo que muestran"><span class="que">Dar la vuelta</span><b id="misVueltas">3</b></button>
       </div>
     </div>
     <div class="accion">
@@ -773,9 +790,9 @@ button.dato.listo b { color: var(--rosa); }
         </div>
       </div>
       <div class="pagina" id="reglas2" hidden>
-        <h2>Dados, caras y fichas</h2>
+        <h2>Dados, habilidades y fichas</h2>
         <div class="columnas">
-          <div><h3>Caras de habilidad</h3><ul id="listaCaras"></ul><h3 class="otro">Tus dados normales</h3><ul id="listaValores"></ul></div>
+          <div><h3>Habilidades: van en las caras vacías</h3><ul id="listaCaras"></ul><h3 class="otro">Lo que vale cada cara</h3><ul id="listaValores"></ul></div>
           <div><h3>Dados especiales</h3><ul id="listaEspeciales"></ul></div>
           <div><h3>Fichas: se gastan al usarlas</h3><ul id="listaFichas"></ul><h3 class="otro">También en la tienda</h3><ul id="listaMejoras"></ul></div>
         </div>

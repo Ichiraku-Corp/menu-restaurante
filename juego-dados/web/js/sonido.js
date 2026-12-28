@@ -3,7 +3,8 @@
 //    nada antes) y se calla sola cuando se sale de la página.
 //  · Los EFECTOS se fabrican aquí mismo, con osciladores y ruido: no hay archivos de efectos. Pesan cero, son nuestros
 //    y suenan a sala de juegos, que es la mesa de Imo. Cada cosa que pasa en el juego tiene el suyo (ver EFECTOS).
-//  · LA TENSIÓN: cuando a la rival le queda poca vida, la música va un poco más deprisa y debajo suena un latido.
+//  · LA TENSIÓN: cuando a la rival le queda poca vida, la música va un poco más deprisa y debajo suena un latido; en mi
+//    última jugada (si fallo, se acaba la partida), más deprisa todavía.
 // Música y efectos se apagan por separado, y lo elegido se recuerda en el teléfono.
 
 const SEMI = n => Math.pow(2, n / 12);
@@ -11,6 +12,8 @@ const DO5 = 523.25;
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];      // la escala con la que «cuenta» la suma: siempre suena bien
 
 export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 } = {}) {
+  const RITMO = [1, 1.07, 1.13], LATIDO = [0, 660, 450];      // la tensión: a qué ritmo va la música y cada cuánto late (ms)
+  let tension = 0, tLatido = 0;
   const AC = window.AudioContext || window.webkitAudioContext;
   let ctx = null, salida = null, ruido = null, pista = null, despierto = false, oculto = false;
   let conMusica = true, conEfectos = true;
@@ -22,7 +25,7 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
   // ---------------------------------------------------------------- la música
   function sonarMusica() {
     if (!conMusica || !despierto || oculto) return;
-    if (!pista) { pista = new Audio(); pista.loop = true; pista.preload = 'auto'; pista.src = musica; pista.volume = volumenMusica; if (tension) { try { pista.playbackRate = 1.07; } catch (e) {} } }
+    if (!pista) { pista = new Audio(); pista.loop = true; pista.preload = 'auto'; pista.src = musica; pista.volume = volumenMusica; if (tension) { try { pista.playbackRate = RITMO[tension]; } catch (e) {} } }
     const p = pista.play(); if (p && p.catch) p.catch(() => {});
   }
   const callarMusica = () => { if (pista) pista.pause(); };
@@ -201,6 +204,7 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
     // un logro nuevo
     logro(t) { melodia(t, [7, 12, 16, 19], 0.08, 0.2, { tipo: 'square', vol: 0.07 }); melodia(t, [7, 12, 16, 19], 0.08, 0.26, { vol: 0.13 }); nota(t + 0.34, DO5 * SEMI(24), 0.5, { tipo: 'sine', vol: 0.1 }); soplo(t + 0.3, 6500, 0.4, { vol: 0.05, tipo: 'highpass' }); },
     // la tensión, cuando a la rival le queda poca vida: dos golpes de corazón
+    ultima(t) { nota(t, 196, 0.15, { tipo: 'square', vol: 0.09 }); nota(t + 0.19, 196, 0.15, { tipo: 'square', vol: 0.09 }); nota(t + 0.38, 233, 0.42, { tipo: 'sawtooth', vol: 0.07, f2: 208 }); soplo(t + 0.38, 900, 0.32, { vol: 0.07, f2: 300, q: 1 }); },      // empieza mi última jugada
     latido(t) { nota(t, 72, 0.14, { tipo: 'sine', vol: 0.34, f2: 46 }); nota(t + 0.17, 66, 0.16, { tipo: 'sine', vol: 0.26, f2: 42 }); },
   };
 
@@ -217,14 +221,15 @@ export function crearSonido({ musica = 'audio/musica.mp3', volumenMusica = 0.75 
     return true;
   }
 
-  // LA TENSIÓN: cuando a la rival le queda poca vida, la música va un poco más deprisa y debajo suena un latido.
-  // (0 = normal; 1 = con tensión.)
-  let tension = 0, tLatido = 0;
+  // LA TENSIÓN: la música va más deprisa y debajo suena un latido.
+  // (0 = normal; 1 = a la rival le queda poca vida; 2 = es mi última jugada: el latido va más rápido.)
   function ponerTension(nivel) {
-    tension = nivel ? 1 : 0;
-    if (pista) { try { pista.playbackRate = tension ? 1.07 : 1; } catch (e) {} }
+    const antes = tension;
+    tension = Math.max(0, Math.min(2, nivel | 0));
+    if (pista) { try { pista.playbackRate = RITMO[tension]; } catch (e) {} }
+    if (tension === antes && (tLatido || !tension)) return;
     clearInterval(tLatido); tLatido = 0;
-    if (tension) tLatido = setInterval(() => { if (!oculto) tocar('latido'); }, 660);
+    if (tension) tLatido = setInterval(() => { if (!oculto) tocar('latido'); }, LATIDO[tension]);
   }
 
   return {

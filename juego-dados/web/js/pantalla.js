@@ -22,6 +22,7 @@ export function crearPantalla(caja) {
     caja.style.setProperty('--a', Math.max(0.8, Math.min(1, w / h / 2.05)).toFixed(3));      // en pantallas menos anchas, la hoja de reglas achica la letra para caber
     caja.classList.toggle('girado', girado);
     caja.classList.toggle('estrecho', w / h < 1.65);
+    caja.classList.toggle('justo', w / h < 2);      // pantallas menos anchas (16:9 y parecidas): el botón de lanzar escribe corto el combo más largo
     for (const f of oyentes) f(est);
   }
 

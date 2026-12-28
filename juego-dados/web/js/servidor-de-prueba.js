@@ -1,8 +1,8 @@
 // Servidor de mentira, solo para esta prueba.
 // En el juego real este paso lo hace el servidor del local: decide lo que muestra cada dado cuando llega a la mano
-// (o cuando se lanza otra vez), el cuadro de la rival, lo que ofrecen los tres y la tienda, lo guarda, y al lanzar
+// (o cuando se le da la vuelta), el cuadro de la rival, lo que ofrecen los tres y la tienda, lo guarda, y al lanzar
 // hace la cuenta; el teléfono solo lo enseña y lo anima. Así nadie puede hacer trampa.
-import { DADOS, TIENDA, FICHAS, HABILIDADES_DE_CARA, OBJETOS, DADOS_CON_PODER, aRelanzar, cuentaDeJugada, asaltar, romper, ofertasDeTienda, ofertasDePremio, seOfrece, negativoEnMano } from './reglas.js';
+import { DADOS, TIENDA, FICHAS, HABILIDADES_DE_CARA, OBJETOS, DADOS_CON_PODER, TRATO, MOSTRADOR, aRelanzar, cuentaDeJugada, asaltar, romper, ofertasDeTienda, ofertasDePremio, seOfrece, negativoEnMano } from './reglas.js';
 import { cuadroDe, cuadroEscrito } from './rival.js';
 
 // LA SEMILLA DE LA RONDA. Todo lo que se sortea dentro de una ronda (cómo queda barajado el saco, lo que muestra cada
@@ -34,7 +34,7 @@ const entre0y1 = () => crudo() / 0x100000000;
 const caraDe = tipo => { const c = DADOS[tipo].caras; return c[azar(c.length)]; };
 const vale = (tipo, cara) => cara !== undefined && cara !== null && DADOS[tipo].caras.includes(cara);
 
-// Lo que muestra cada dado al llegar a la mano o al lanzarlo otra vez. tipos: por ejemplo ['yo3', 'yo7', 'yo12'].
+// Lo que muestra cada dado al llegar a la mano o al darle la vuelta. tipos: por ejemplo ['yo3', 'yo7', 'yo12'].
 // «forzar» solo existe para sacar capturas de una jugada concreta.
 export function sortear(tipos, forzar) {
   return tipos.map((t, i) => (forzar && vale(t, forzar[i]) ? forzar[i] : caraDe(t)));
@@ -62,11 +62,11 @@ export const golpeNegativo = (mano, cara) => negativoEnMano(mano, cara, entre0y1
 // MI JUGADA: los dados salen con lo que ya mostraban. dados: [{ tipo, cara }], en el orden en que se eligieron.
 // «con»: { objetos, copia, primera, roja } (ver cuentaDeJugada en reglas.js). Devuelve:
 //   primeras   lo que mostraban al salir de la mano
-//   relanzados qué dados se lanzan otra vez por el trébol (los flojos)
+//   relanzados qué dados se lanzan otra vez por el trébol (los que mostraban una cara vacía)
 //   finales    la cara de cada dado al final
 //   cuenta     lo que vale cada dado, la suma, el combo, por cuánto se multiplica, la fuerza y los efectos
 export function lanzar(dados, con = {}, forzar = null) {
-  const primeras = dados.map(d => d.cara), relanzados = aRelanzar(primeras, (con.objetos || []).includes('pan')), finales = [...primeras];
+  const primeras = dados.map(d => d.cara), relanzados = aRelanzar(primeras), finales = [...primeras];
   relanzados.forEach((i, k) => { finales[i] = forzar && vale(dados[i].tipo, forzar[k]) ? forzar[k] : caraDe(dados[i].tipo); });
   return { primeras, relanzados, finales, cuenta: cuentaDeJugada(dados.map((d, i) => ({ tipo: d.tipo, cara: finales[i] })), con) };
 }
@@ -76,18 +76,18 @@ export const golpe = (cuadro, casilla, cuenta, con = {}) => asaltar(cuadro, casi
 export const fichaNegra = (cuadro, casilla) => romper(cuadro, casilla);
 
 // EL PREMIO DE LOS TRES, antes de cada ronda: lo que ofrecen el ángel, el tío Johnny y el diablo. «forzar» solo existe
-// para las capturas: 'angel:cara-estrella,johnny:fichas-roja-verde,diablo:objeto-calculabot' (o 'angel:nivel',
-// 'johnny:dado-neon-roja', 'diablo:dado-picas20').
+// para las capturas: 'angel:cara-estrella,johnny:fichas-roja-verde,diablo:objeto-calculabot' (o 'angel:oro',
+// 'johnny:dado-neon-roja', 'diablo:oro').
 export function premios(corrida, forzar = null) {
   const o = ofertasDePremio(corrida, entre0y1);
   for (const parte of (forzar || '').split(',').filter(Boolean)) {
     const [quien, que] = parte.split(':'), [tipo, a, b] = (que || '').split('-');
     if (quien === 'angel' && tipo === 'cara' && HABILIDADES_DE_CARA[a]) o.angel = { que: 'cara', cara: a };
-    else if (quien === 'angel' && tipo === 'nivel') o.angel = { que: 'nivel' };
+    else if (quien === 'angel' && tipo === 'oro') o.angel = { que: 'oro', oro: TRATO.angel };
     else if (quien === 'johnny' && tipo === 'fichas' && FICHAS[a] && FICHAS[b]) o.johnny = { que: 'fichas', fichas: [a, b], oro: o.johnny.oro || 2 };
     else if (quien === 'johnny' && tipo === 'dado' && DADOS_CON_PODER.includes(a) && FICHAS[b]) o.johnny = { que: 'dado', dado: a, ficha: b };
     else if (quien === 'diablo' && tipo === 'objeto' && OBJETOS[a] && !corrida.objetos.includes(a)) o.diablo = { que: 'objeto', objeto: a };
-    else if (quien === 'diablo' && tipo === 'dado' && DADOS[a]) o.diablo = { que: 'dado', dado: a };
+    else if (quien === 'diablo' && tipo === 'oro') o.diablo = { que: 'oro', oro: TRATO.diablo };
   }
   return o;
 }
@@ -102,7 +102,7 @@ export function ofertas(corrida, forzar) {
   for (const id of pedidas) {
     if (lista.includes(id)) { puestos.add(lista.indexOf(id)); continue; }
     let i = 0, sitio = -1;
-    for (const [seccion, cuantos] of [['objeto', 2], ['ficha', 2], ['dado', 3]]) { for (let k = 0; k < cuantos; k++, i++) if (sitio < 0 && TIENDA[id].seccion === seccion && !puestos.has(i)) sitio = i; }
+    for (const [seccion, cuantos] of MOSTRADOR) { for (let k = 0; k < cuantos; k++, i++) if (sitio < 0 && TIENDA[id].seccion === seccion && !puestos.has(i)) sitio = i; }
     if (sitio >= 0) { lista[sitio] = id; puestos.add(sitio); }
   }
   return lista;

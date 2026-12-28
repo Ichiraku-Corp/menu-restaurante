@@ -1,6 +1,16 @@
 // Los símbolos de los dados, dibujados por código en una cuadrícula de 24 × 24.
 // El mismo trazo sirve para pintar la cara del dado 3D y para los letreros de la pantalla.
 const redondo = (x, y, r) => `M${x - r} ${y}A${r} ${r} 0 1 0 ${x + r} ${y}A${r} ${r} 0 1 0 ${x - r} ${y}Z`;
+// Un aro hecho de «n» trazos (entre el radio de fuera y el de dentro), con un hueco entre trazo y trazo.
+function aroDeTrazos(x, y, fuera, dentro, n, lleno = 0.6) {
+  const en = (r, a) => `${(x + r * Math.cos(a)).toFixed(2)} ${(y + r * Math.sin(a)).toFixed(2)}`;
+  let d = '';
+  for (let k = 0; k < n; k++) {
+    const a = ((k + (1 - lleno) / 2) / n) * 2 * Math.PI - Math.PI / 2, b = a + lleno * 2 * Math.PI / n;
+    d += `M${en(fuera, a)}A${fuera} ${fuera} 0 0 1 ${en(fuera, b)}L${en(dentro, b)}A${dentro} ${dentro} 0 0 0 ${en(dentro, a)}Z`;
+  }
+  return d;
+}
 
 export const ICONOS = {
   // cráneo con los huecos de los ojos, la nariz y los dientes (se rellena «par-impar» para que queden vacíos)
@@ -35,12 +45,12 @@ export const ICONOS = {
   // --- los símbolos de los botones y de los letreros (para decir las cosas sin palabras) ---
   // el saco de dados: una bolsa atada
   saco: { d: 'M8.2 2.2C9.6 3.2 10.8 3.2 12 2.4C13.2 3.2 14.4 3.2 15.8 2.2L14.4 6.2H9.6ZM9.2 7.6H14.8C18.6 10.2 20.8 13.9 20.8 17.3C20.8 20.4 18.6 22.2 15.6 22.2H8.4C5.4 22.2 3.2 20.4 3.2 17.3C3.2 13.9 5.4 10.2 9.2 7.6Z' },
-  // girar: una flecha que da la vuelta
+  // dar la vuelta: una flecha que gira
   giro: { d: 'M12 5V1L7 6L12 11V7A6 6 0 1 1 6 13H4A8 8 0 1 0 12 5Z' },
-  // descartar: dos flechas que se cruzan (salen unos dados y entran otros)
-  cambio: { d: 'M7 3.5L2 8.5L7 13.5V10.2H15.5V6.8H7ZM17 10.5L22 15.5L17 20.5V17.2H8.5V13.8H17Z' },
-  // --- la partida de 10 rondas y la tienda ---
-  // un hueco: una cara vacía de un dado, a la que se le puede poner una habilidad (cuatro esquinas y un «+»)
+  // --- la partida y la tienda ---
+  // una cara vacía de un dado de 20: un aro de trazos (no vale nada; ahí cabe una habilidad)
+  vacio: { d: aroDeTrazos(12, 12, 9.8, 6.9, 6) },
+  // un hueco: el sitio que le queda a un dado para otra habilidad (cuatro esquinas y un «+»)
   hueco: { d: 'M3 3H9V5.4H5.4V9H3ZM15 3H21V9H18.6V5.4H15ZM3 15H5.4V18.6H9V21H3ZM18.6 15H21V21H15V18.6H18.6ZM10.8 8H13.2V10.8H16V13.2H13.2V16H10.8V13.2H8V10.8H10.8Z' },
   // una moneda
   moneda: { huecos: true, d: redondo(12, 12, 10.2) + redondo(12, 12, 7.4) + redondo(12, 12, 4.2) },
@@ -65,8 +75,6 @@ export const ICONOS = {
   candado: { huecos: true, d: 'M7.6 10V7.6A4.4 4.4 0 0 1 16.4 7.6V10H14V7.6A2 2 0 0 0 10 7.6V10ZM5.6 10.6H18.4A1.6 1.6 0 0 1 20 12.2V20.4A1.6 1.6 0 0 1 18.4 22H5.6A1.6 1.6 0 0 1 4 20.4V12.2A1.6 1.6 0 0 1 5.6 10.6Z' + redondo(12, 15.2, 1.8) + 'M11.1 16H12.9V19.2H11.1Z' },
   bajar: { d: 'M9.4 2.2H14.6V10.8H19.4L12 18.8L4.6 10.8H9.4ZM4.4 19.8H19.6V22.4H4.4Z' },
   fuera: { d: 'M5.4 3L12 9.6L18.6 3L21 5.4L14.4 12L21 18.6L18.6 21L12 14.4L5.4 21L3 18.6L9.6 12L3 5.4Z' },
-  // combinar: un dado que sube de nivel (una flecha hacia arriba sobre un dado con un «+»)
-  subir: { huecos: true, d: 'M12 1.2L17.6 7.4H6.4ZM6.4 9.4H17.6A2 2 0 0 1 19.6 11.4V20.6A2 2 0 0 1 17.6 22.6H6.4A2 2 0 0 1 4.4 20.6V11.4A2 2 0 0 1 6.4 9.4ZM11 12.4H13V15H15.6V17H13V19.6H11V17H8.4V15H11Z' },
   // la mira: la casilla de la rival contra la que va mi jugada
   mira: { huecos: true, d: redondo(12, 12, 7.8) + redondo(12, 12, 5.4) + redondo(12, 12, 1.7) + 'M11 0.6H13V3.8H11ZM11 20.2H13V23.4H11ZM0.6 11H3.8V13H0.6ZM20.2 11H23.4V13H20.2Z' },
   // --- el duelo: el dado neón (un aro que brilla), las animaciones rápidas (dos flechas) y la colección (una vitrina) ---

@@ -8,7 +8,7 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 
 | Carpeta | Qué es |
 | --- | --- |
-| `web/` | **El juego completo**, hecho directo para el navegador (three.js recortado): menú de inicio, una partida de 9 rondas de «El duelo» (Imo tiene vida y un cuadro de 5 casillas con sus dados; 5 jugadas de hasta 5 dados, de una mano de 7 y un saco de 20 que se gasta; una jefa cada 3 rondas) con el premio de los tres (el ángel, el tío Johnny y el diablo) y la tienda entre ronda y ronda, fichas, objetos en pixel, logros y colección, la Imo nueva (lienzo de pantalla completa), música de fondo, efectos de sonido propios, pausa, pantalla completa y partida guardada. Pesa poco y abre rápido. |
+| `web/` | **El juego completo**, hecho directo para el navegador (three.js recortado): menú de inicio, una partida de 9 rondas de «El duelo» con dados de 20 caras (Imo tiene vida y un cuadro de 5 casillas con sus dados; 5 jugadas de hasta 5 dados, de una mano de 7 y un saco de 20 que se gasta; 3 vueltas por ronda para lanzar otra vez los dados de la mano; una jefa cada 3 rondas) con el premio de los tres (el ángel, el tío Johnny y el diablo) y la tienda entre ronda y ronda, fichas, objetos en pixel, logros y colección, la Imo nueva (lienzo de pantalla completa), música de fondo, efectos de sonido propios, pausa, pantalla completa y partida guardada. Pesa poco y abre rápido. |
 | `godot/` | La primera mesa de prueba hecha en Godot 4.6 (renderizador Compatibility, export web de un solo hilo), para comparar peso y fluidez. **No tiene las reglas nuevas.** |
 | `herramientas/` | Servidor local, el robot que juega solo (partidas enteras: rondas, premio, tienda, salir y continuar), el repaso de las reglas con otra calculadora, el laboratorio del duelo (robots sin pantalla que miden la dificultad), las capturas y los pasos para rehacer texturas, plantillas, el arte de una rival (`preparar-arte.py`) y el icono. |
 | `guia-personaje/` | La plantilla de pantalla completa para dibujar a cada jefe (rival) a la medida de la mesa, con un maniquí de medidas, la mesa limpia de Miso, Dango e Imo y la hoja de encargo para el diseñador, `encargo-jefes.pdf` (ver su `LEEME.md`). |
@@ -115,9 +115,309 @@ conectada a la carta, a la caja, a la base ni a los puntos reales.
 - **El duelo** (Edgar, 26/12): un juego nuevo sobre la misma mesa: Imo con vida, su cuadro de 5 casillas, un saco de 20
   dados que se gasta, 5 jugadas y 3 descartes, el premio de los tres (el ángel, el diablo y el tío Johnny), fichas,
   una tienda nueva y una jefa cada 3 rondas. Encuesta 16: 9 rondas con jefa cada 3; una casilla por jugada; lo lanzado
-  no vuelve hasta la otra ronda; las tres elecciones, antes de cada ronda. Ver la sección siguiente.
+  no vuelve hasta la otra ronda; las tres elecciones, antes de cada ronda. Ver «Antes: el duelo con dados de 6 caras»,
+  más abajo.
+- **El duelo con dados de 20 caras** (Edgar, 28/12, después de probar «El duelo»): todos los dados pasan a ser de 20
+  caras, con las 13 cartas del póker y caras vacías para las habilidades; ya no hay descartes, solo dar la vuelta y
+  jugar; y la escala se ajusta para que sea retador. Dio libertad para ajustar lo demás. Ver la sección siguiente.
 
-## El duelo: Imo con vida, su cuadro de 5 casillas y un saco que se gasta (26/12/2026)
+## El duelo con dados de 20 caras: 13 cartas, 7 caras vacías y «Dar la vuelta» (28/12/2026)
+
+Edgar probó «El duelo» y pidió otra versión del mismo juego. Su mensaje, entero:
+
+> «Probemos el mismo juego, pero con dados D20. Todas las caras del póker en el dado. Después de la J, Q, K, A serán
+> espacios vacíos para meterle las habilidades. Solo el tope de 20 está en el dado. Ya no hay descarte de dados, solo
+> dar la vuelta y jugar. Ajusta la escala para que sea retador. Tienes libertad para ajustar este juego según los
+> parámetros que te entregué antes, para que sea un buen juego.»
+
+Lo demás de «El duelo» sigue igual: Imo con vida, su cuadro de 5 casillas, las 5 jugadas, el saco de 20 dados que se
+gasta, el premio de los tres, la tienda, las fichas, los objetos y la jefa cada 3 rondas. **La versión anterior, con
+dados de 6 caras, quedó guardada en el commit `5ce8515`**, por si Edgar quiere volver a ella o comparar; su explicación
+está en la sección siguiente.
+
+### Lo que cambió
+
+1. **Todos los dados son de 20 caras.** Cada dado trae las **13 cartas de su palo** (2 al 10, J, Q, K y A) y **7 caras
+   vacías**. Una cara vacía no vale nada. El saco sigue siendo de 20 dados, 5 de cada palo, y la mano, de 7.
+2. **Las habilidades van en las caras vacías.** Cada habilidad ocupa **3 caras vacías** del dado que se elija, así que
+   en un dado caben **2** (y le queda 1 cara vacía). Ya no reemplazan ninguna carta.
+3. **«Dar la vuelta» en lugar de descartar** (3 por ronda): los dados que elija de mi mano se lanzan otra vez ahí
+   mismo y cambia lo que muestran. Gasta 1 vuelta, sean 1 o 7 dados. Si toco el botón sin elegir nada, **elige él solo
+   todas las caras vacías** de mi mano; otro toque les da la vuelta. Cuando hay caras vacías y me quedan vueltas, el
+   botón late.
+4. **Ya no se combinan dados** ni hay dados de otros tamaños: el de 20 es el único.
+5. **Los dados de Imo también son de 20 caras** y muestran una carta. En las primeras rondas, cartas bajas (2 al 5); en
+   las últimas, altas (del 7 a la A). Su escudo, su dado dorado y sus dados negativos siguen en cubo, con su símbolo
+   grande, para reconocerlos de un vistazo.
+6. **Los 8 dados especiales** pasaron a 20 caras (ver la tabla). No tienen palo, salvo el neón, que vale para
+   cualquiera.
+7. **Lo que daba descartes ahora da vueltas** (la ficha azul, «Ensayo y error», el dado dulce y la mejora de la
+   tienda). **La ficha rosa y la Señorita mochi** cambiaron: un dado de mi mano queda mostrando **su cara más alta**
+   (la A; en el dado electro, el rayo). **El trébol** relanza mis caras vacías lanzadas. **El «Dado de pan»**: mis
+   caras vacías valen 5.
+8. **El ángel** ya no «sube de nivel» un dado: le pone una habilidad (o da 3 de oro si a ninguno le cabe otra).
+   **El diablo**, si ya no me caben objetos, da 6 de oro.
+9. **La última jugada se nota** (era lo que faltaba de la lista de ideas del 26/12: que se note la tensión cuando
+   quedan pocas jugadas). Cuando me queda una sola jugada y a Imo le queda vida, la música aprieta, el latido va más
+   rápido, mi última jugada late en rojo e Imo lo dice. **No hay ningún reloj**: se puede pensar el tiempo que haga
+   falta.
+10. **Los dados de la mano van inclinados hacia el jugador.** En un dado de 20 caras, las caras de alrededor se ven
+    casi tan bien como la de arriba; inclinado, la cara que cuenta queda de frente. Encima de cada dado sigue su
+    etiqueta con lo que muestra (una cara vacía enseña un aro de trazos y, pequeño, el palo del dado).
+
+### Cómo se juega ahora
+
+1. **Imo tiene vida.** Gano la ronda si la dejo sin vida en mis **5 jugadas**.
+2. **Su cuadro:** 5 casillas, una por cada jugada mía, a la vista desde el principio. En cada una, hasta 2 dados (a la
+   jefa, 4) o ninguno. Una casilla puede traer además un **escudo** (en esa jugada solo le llega la mitad del daño), un
+   **dado dorado** (si le hago daño en esa jugada, gano el oro que muestra) o, desde la ronda 5, un **dado negativo**
+   (salta sobre mi mano: el candado cierra un dado por esa jugada, la flecha baja mi dado más alto a su carta más baja
+   y la equis saca un dado de mi mano; un escudo en mi mano lo para, y se gasta).
+3. **Mi mano:** 7 dados de mi saco de 20. Cada uno ya muestra lo que le tocó: una carta, una cara vacía o una
+   habilidad.
+4. **Dar la vuelta** (3 por ronda) a los dados que no me sirven.
+5. **Mi jugada:** elijo de 1 a 5 dados y los lanzo: caen con lo que mostraban. Se suman (J, Q y K valen 10; la A, 11; la
+   cara vacía, 0) y, si arman un combo de póker, ese combo se multiplica (par, doble par, color y escalera ×2; trío,
+   full, póker y escalera de color ×3). Eso es mi **fuerza**. Antes de lanzar, el botón dice el combo y la fuerza, y la
+   barra de vida marca lo que le voy a quitar.
+6. **El choque:** mi fuerza menos la **defensa** de la casilla es el **daño**.
+7. **Lo lanzado no vuelve** hasta la otra ronda. Mi mano se llena otra vez desde el saco. Si me quedo sin dados en la
+   mano y en el saco, pierdo.
+8. **Si la venzo**, cobro oro (4 por la ronda, 8 si era la jefa, y 1 por cada jugada que sobra), elijo mi premio y paso
+   por la tienda. **Si se acaban las jugadas o los dados**, se acaba la partida, y la pantalla dice por qué y da un
+   consejo (por ejemplo, si sobraron vueltas: que se les dé la vuelta a las caras vacías antes de lanzar).
+9. **Cada 3 rondas, la jefa:** el doble de dados por casilla y más vida. La de la ronda 6 lleva el «Pase de arcade»
+   (sus combos valen el doble) y la de la ronda 9, la «Segunda oportunidad» (al quedarse sin vida, revive con el 30 %).
+
+### Las habilidades, los dados, las fichas y los objetos
+
+**Habilidades** (cada una ocupa 3 caras vacías de un dado: sale 3 de cada 20 tiros; caben 2 por dado):
+
+| Habilidad | Lo que hace | Precio |
+| --- | --- | --- |
+| Escudo | Lanzado, rompe el escudo de la rival. En mi mano, para un dado negativo | 1 |
+| Trébol | Mis caras vacías lanzadas se lanzan otra vez | 1 |
+| Calavera | Rompe el dado más alto de la casilla (o su escudo) | 1 |
+| Comodín | Copia mi dado más alto | 2 |
+| Estrella | Mi jugada vale el doble | 3 |
+
+**Dados especiales** (8; de 20 caras; van al saco):
+
+| Dado | Sus caras | Lo que hace | Precio |
+| --- | --- | --- | --- |
+| Dorado | 13 cartas y 7 vacías | +1 de oro cada vez que lo lanzo | 3 |
+| Neón | 13 cartas y 7 vacías | Para el color, cuenta como del palo que más convenga | 3 |
+| Electro | 13 cartas, 3 rayos y 4 vacías | El rayo vale 20 | 3 |
+| Dulce | 13 cartas y 7 vacías | Al lanzarlo gano 1 vuelta | 3 |
+| Espejo | 20 espejos | Vale lo que el dado más alto que le quede a la rival en su cuadro | 4 |
+| Ladrón | 13 cartas y 7 vacías | Roba el dado más bajo de la casilla: se le resta a ella y se me suma a mí | 3 |
+| Picante | 13 cartas, y otra vez del 8 a la A | No tiene caras vacías | 4 |
+| Doble | 13 cartas y 7 vacías | La carta que saca vale el doble | 4 |
+
+**Fichas** (caben 3; pasan de una ronda a otra; cada una se gasta al usarla, antes de lanzar):
+
+| Ficha | Lo que hace | Precio |
+| --- | --- | --- |
+| Roja | Esta jugada vale el doble | 3 |
+| Azul | +1 vuelta | 1 |
+| Verde | Mis dados usados vuelven al saco | 2 |
+| Negra | Rompe el dado más alto de la casilla (o su escudo) | 2 |
+| Dorada | +1 jugada en esta ronda | 3 |
+| Rosa | Un dado de mi mano muestra su cara más alta | 2 |
+
+**Objetos** (24; caben 5; los dibujos en pixel de la tienda del local):
+
+| Camino | Objetos (precio) |
+| --- | --- |
+| Iguales | Par: mis pares ×3 (3) · Trío: mis tríos y pókers ×4 (3) |
+| Color y escalera | Familia: mis colores ×3 (4) · Número 3: mis escaleras ×3 (3) · El sol: corazones y diamantes +2 (4) · La luna: picas y tréboles +2 (4) |
+| Un solo golpe | Calculabot: mi primer dado ×3 (8) · Despertador: mi primera jugada de la ronda ×2 (6) · Tarro de galletas: mi primera jugada, 25 más (3) · Número 2: las jugadas de 1 o 2 dados ×2 (5) · Guantelete de maid: si es mi único objeto, mis jugadas ×1,5 (5) |
+| Oro | Dado de la suerte: +1 de oro por cada dado de tréboles que lance (5) · Jarra de propinas: +2 al ganar la ronda (4) · Gallina dorada: al ganar la ronda, +1 por cada 5 de oro guardados, hasta 3 (4) · Membresía: todo cuesta 1 menos (4) |
+| Contra su cuadro | Extintor: su primera casilla queda vacía (3) · Guantes mágicos: su escudo no me quita daño (3) |
+| Utilidad | Reloj de arena: +1 jugada por ronda (4) · Ensayo y error: +1 vuelta por ronda (3) · Bolso de otra dimensión: +1 dado en la mano (5) · Señorita mochi: una vez por ronda, un dado de mi mano muestra su cara más alta (4) · Libro de magia: una ficha al azar al empezar cada ronda (5) · Dado de pan: mis caras vacías valen 5 (3) · El rey de los juegos: J, Q y K valen 15 (4) |
+
+**En la tienda** también se venden: un dado de póker de cualquier palo (3), el tinte (pinta un dado de otro palo, 1),
+la tijera (saca un dado del saco, 1) y «+1 vuelta en cada ronda» (3, hasta 5 vueltas). El mostrador sigue igual: dos
+objetos, dos fichas y tres dados o mejoras; cambiar las ofertas cuesta 1 de oro.
+
+### El premio de los tres
+
+| Quién | Pide | Da |
+| --- | --- | --- |
+| El ángel | 1 dado | Pone una habilidad en un dado mío (si a ninguno le cabe otra, 3 de oro) |
+| El tío Johnny | 2 dados | Un trato: dos fichas y 2 de oro, o un dado especial y una ficha |
+| El diablo | 3 dados | Un objeto (si ya no me caben, 6 de oro) |
+
+El saco nunca baja de 12 dados.
+
+### Lo que pone Imo en cada ronda (`NIVELES` en `web/js/rival.js`)
+
+| Ronda | Vida | Sus cartas | Casillas con dados | Dados por casilla | Defensa de todo el cuadro | Escudos | Dorados | Negativos | Objeto |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 100 | 2 al 5 | 3 | 1 | 9 a 12 | 0 | 0 | 0 | |
+| 2 | 140 | 2 al 7 | 4 | 1 o 2 | 22 a 32 | 0 | 1 | 0 | |
+| **3 · jefa** | 165 | 2 al 6 | 5 | 2 a 4 | 73 a 104 | 1 | 1 | 0 | |
+| 4 | 210 | 3 al 9 | 4 | 1 o 2 | 27 a 39 | 1 | 1 | 0 | |
+| 5 | 245 | 4 al 10 | 5 | 1 o 2 | 35 a 48 | 1 | 1 | 1 | |
+| **6 · jefa** | 280 | 4 al 10 | 5 | 2 a 4 | 125 a 190 | 2 | 1 | 1 | Pase de arcade |
+| 7 | 300 | 6 a la Q | 4 | 2 | 51 a 67 | 1 | 1 | 1 | |
+| 8 | 325 | 8 a la A | 5 | 2 | 56 a 66 | 2 | 1 | 1 | |
+| **9 · jefa** | 330 | 7 a la K | 5 | 2 o 3 | 110 a 150 | 1 | 1 | 2 | Segunda oportunidad |
+
+(En una casilla caben 2 dados, y 4 a la jefa, contando el escudo, el dorado y el negativo.)
+
+### Lo que decidí yo (Edgar puede cambiarlo)
+
+- **Cada habilidad ocupa 3 de las 7 caras vacías.** Si ocupara una sola, saldría 1 de cada 20 tiros y casi no se
+  vería. Con 3 sale más o menos igual de seguido que antes (cuando era 1 cara de un dado de 6). La otra manera posible:
+  que ocupe 1 cara, cueste menos y quepan 7 por dado.
+- **3 vueltas por ronda**, como los 3 descartes de antes. Con cada vuelta se pueden voltear todos los dados que se
+  quiera.
+- **Las caras vacías cuentan como dados:** si las lanzo, se gastan igual. Sirven para «quemar» una casilla con escudo
+  sin gastar cartas.
+- **Quité «Combinar»** y el logro del dado de 20. El logro nuevo es «Dado cargado» (2 habilidades en un mismo dado).
+- **La escala nueva:** con dados de 20 una jugada normal vale unos 50 puntos (con los de 6 valía unos 30), así que
+  subí la vida de Imo (de 60–200 a 100–330) y su defensa. La jefa final lleva un solo escudo (antes, dos) para que su
+  vida pueda ser la más alta de la partida.
+- **Precios:** el dado de póker cuesta 3; el picante y el doble, 4; la ficha rosa, 2; la ficha dorada, 3 (antes 4); la
+  calavera, 1 (antes 2); el Trío y el Número 3, 3 (antes 4); el Reloj de arena, 4 (antes 5). El Tarro de galletas da
+  25 (antes 15).
+- **Las partidas guardadas y el récord de la versión anterior no sirven** con estas reglas: el juego los ignora.
+- **La cuenta regresiva no existe:** la tensión de la última jugada es música, latido y color, sin límite de tiempo.
+
+### Qué tan difícil queda (`node herramientas/laboratorio-del-duelo.mjs`)
+
+Robots sin pantalla que juegan con las reglas de verdad. Los porcentajes pueden variar unos 4 o 5 puntos.
+
+**La primera ronda** (`primera n=500`). La idea de Edgar: «bien planificado, en un inicio se pueda ganar con una sola mano
+o 2».
+
+| Cómo juega | Con 1 jugada | Con 2 | Con 3 | Con 4 o 5 | La pierde |
+| --- | --- | --- | --- | --- | --- |
+| Piensa (da la vuelta y planea) | 5 % | 81 % | 12 % | 1 % | 0 % |
+| Casual que da la vuelta a sus caras vacías | 6 % | 78 % | 15 % | 1 % | 0 % |
+| Casual que nunca da la vuelta | 2 % | 19 % | 16 % | 10 % | 54 % |
+
+Una jugada del que piensa vale 52 de media (la mitad de las veces, entre 38 y 66). **Quien no da la vuelta pierde la
+primera ronda la mitad de las veces**: su mano se llena de caras vacías. Por eso lo primero que dice Imo es que se les
+dé la vuelta, el botón late cuando hay caras vacías y, al perder con vueltas sin usar, el consejo lo recuerda.
+
+**La partida entera** (`partidas n=400`):
+
+| Cómo juega | Gana las 9 rondas | Llega a la ronda | Gana cada ronda, de la 1 a la 9 (%) |
+| --- | --- | --- | --- |
+| Piensa: da la vuelta, planea y compra | 18 % | 6,2 | 100 · 94 · 83 · 93 · 84 · 73 · 92 · 84 · 54 |
+| Piensa, pero solo da la vuelta a las caras vacías | 8 % | 5,4 | 100 · 94 · 72 · 88 · 80 · 64 · 82 · 70 · 45 |
+| Piensa, pero nunca da la vuelta | 0 % | 1,9 | 55 · 37 · 39 · … |
+| Piensa, siempre con el diablo | 17 % | 6,1 | 100 · 93 · 81 · 94 · 84 · 68 · 93 · 85 · 54 |
+| Piensa, siempre con el ángel | 15 % | 5,8 | 100 · 94 · 77 · 91 · 82 · 64 · 86 · 84 · 58 |
+| Piensa, siempre con Johnny | 28 % | 7,2 | 100 · 97 · 94 · 97 · 93 · 72 · 91 · 90 · 59 |
+| Piensa, pasa de los tres | 18 % | 6,0 | 100 · 93 · 78 · 93 · 91 · 64 · 91 · 92 · 55 |
+| Piensa, sin objetos | 0 % | 4,5 | 100 · 93 · 74 · 80 · 50 · 24 · 42 · 27 · 0 |
+| Compra al azar, juega bien | 5 % | 5,7 | 99 · 96 · 87 · 90 · 75 · 54 · 71 · 68 · 36 |
+| No compra nada ni elige premio | 0 % | 3,1 | 100 · 84 · 31 · 19 · 0 |
+| Casual que da la vuelta a sus caras vacías | 2 % | 4,7 | 100 · 95 · 67 · 82 · 70 · 32 · 72 · 68 · 30 |
+| Casual que nunca da la vuelta | 0 % | 1,6 | 46 · 22 · 15 · … |
+
+Lo que se ve:
+
+- **Jugando con cabeza se gana más o menos 1 de cada 5 partidas** (con la versión anterior era 1 de cada 4 o 5). Las
+  tres jefas son los muros: 83, 73 y 54 % para quien piensa; la ronda que sigue a cada una es más suave (93 y 92 %).
+- **Dar la vuelta decide.** Darles la vuelta solo a las caras vacías ya permite jugar; pensar a qué más dársela (para
+  buscar el color o el par) dobla las partidas ganadas (de 8 a 18 %).
+- **Los objetos deciden**: sin objetos no se gana nunca, y comprar al azar gana 1 de cada 20.
+- **El tío Johnny rinde más** (28 %) que ir siempre con el ángel (15 %) o con el diablo (17 %), y que pasar (18 %): sus
+  fichas valen mucho y pide menos dados que el diablo. No lo toqué: lo que ofrece cada uno cambia en cada ronda y la
+  decisión es del jugador. Si Edgar lo quiere más parejo, lo más fácil es quitarle a Johnny sus 2 de oro.
+
+**Ronda por ronda** (`rondas n=500`, el que piensa):
+
+| Ronda | Vida | La gana | Con cuántas jugadas | Su mejor jugada | Vueltas que usa | Habilidades que lleva | Se queda sin dados |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 100 | 100 % | 2,0 | 71 | 1,6 | 0 | 0 % |
+| 2 | 140 | 94 % | 2,2 | 101 | 1,9 | 1 | 2 % |
+| 3 · jefa | 165 | 81 % | 2,4 | 129 | 2,2 | 3 | 10 % |
+| 4 | 210 | 93 % | 2,4 | 163 | 2,0 | 5 | 5 % |
+| 5 | 245 | 85 % | 2,3 | 188 | 2,1 | 7 | 13 % |
+| 6 · jefa | 280 | 73 % | 3,0 | 218 | 2,7 | 9 | 15 % |
+| 7 | 300 | 91 % | 2,4 | 241 | 2,0 | 12 | 7 % |
+| 8 | 325 | 84 % | 2,9 | 240 | 2,1 | 15 | 13 % |
+| 9 · jefa | 330 | 55 % | 3,8 | 274 | 2,6 | 17 | 35 % |
+
+Las rondas se ganan con 2 o 3 jugadas (la jefa final, con casi 4): el saco de 20 dados da para unas 3 jugadas llenas,
+así que **lo que aprieta no son las 5 jugadas sino los dados**.
+
+**Lo que aporta cada objeto** (`objetos n=250`: el jugador piensa pero no compra objetos; lleva uno desde el
+principio). Sin objetos llega a la ronda 4,6. Con cada uno: Calculabot 8,1 (y gana el 18 % de las partidas él solo) ·
+Guantelete de maid 7,5 (10 %) · Despertador 6,6 · Par y El rey de los juegos 5,7 · El sol 5,6 · Membresía 5,5 ·
+Familia, La luna, Bolso y Señorita mochi 5,4 · Número 3 y Tarro de galletas 5,3 · Número 2, Dado de la suerte y Jarra
+de propinas 5,2 · Extintor, Ensayo y error y Libro de magia 5,1 · Reloj de arena y Dado de pan 5,0 · Trío 4,9 ·
+Guantes mágicos 4,8 · Gallina dorada 4,7. El Calculabot sigue siendo el más fuerte, y por eso el más caro (8). Los
+objetos de oro valen por lo que dejan comprar, y esta medida no lo ve, porque aquí el jugador no compra objetos.
+
+**Lo que aportan los dados, las habilidades y las fichas** (`dados n=250`: el jugador piensa pero no compra nada; sin
+nada llega a la ronda 3,1). Con 4 dados especiales iguales: dulce y doble 4,1 · ladrón 3,9 · neón 3,8 · espejo y
+picante 3,7 · electro 3,6 · dorado 3,4 (4 dados normales más: 3,4). Con una habilidad en 4 dados: estrella 3,6 ·
+comodín 3,5 · escudo, trébol y calavera 3,1 (por eso cuestan 1). Con 3 fichas iguales: rosa 3,8 · roja y azul 3,7 ·
+verde 3,4 · negra y dorada 3,2. Con 2 vueltas más por ronda: 3,7. **Con 4 dados menos (16 en el saco): 2,7**: dar dados
+a los tres cuesta de verdad.
+
+### Lo comprobado (28/12/2026) y lo que no
+
+- **Las cuentas, contra otra calculadora** (`comprobar-reglas.mjs 120000`): **665.078 comprobaciones y ninguna
+  diferencia**. La calculadora aparte se escribió de nuevo para los dados de 20 caras. Revisa las definiciones y los
+  precios, 120.000 jugadas (42.655 con alguna cara vacía y 23.164 con alguna habilidad; combos vistos: par 18.850,
+  escalera 4.093, color 3.253, trío 1.434, doble par 1.294, escalera de color 143, full 112 y póker 78), el trébol y
+  las habilidades, 9.000 cuadros de la rival, 30.000 golpes enteros (11.482 con algún poder, 876 golpes brutales y 407
+  segundas oportunidades), 40.000 dados negativos, las vueltas y el oro de cada ronda, 14.335 compras y 10.977 premios
+  aceptados.
+- **¿Sirve ese repaso?** Sembré 36 errores, uno por uno, en copias de las reglas (una habilidad que ocupa 2 caras, la
+  cara vacía que vale sin el Dado de pan, el dado doble que no dobla, empezar con 4 vueltas, el dado dulce que no da
+  vuelta, la cara «más alta» que es la más baja, el electro con 2 rayos, Imo con cartas más altas que las de su nivel,
+  un precio cambiado…). **Cazó los 36.**
+- **El robot** (`jugar-solo.mjs`) juega partidas enteras tocando dados y botones, y revisa cada jugada, cada golpe, el
+  saco, dar la vuelta (que el botón elija justo las caras vacías, que cueste 1 y que solo cambien los dados elegidos),
+  las fichas, la Señorita mochi, los dados negativos, la última jugada (el color y la música), el resumen, el premio,
+  la tienda, los logros, el récord y **salir y continuar**. Tres tandas de tres robots a la vez (uno desde la ronda 1,
+  otro desde la 5 con objetos, habilidades y dados especiales, y otro desde la 8 con un saco fuerte). **La mayor, con
+  el juego ya terminado: 17 partidas, 56 rondas, 205 jugadas, 159 vueltas (352 dados volteados), 43 fichas, 101
+  compras, 31 premios aceptados y 19 veces salir y continuar, sin un solo fallo.** Después del último retoque (el
+  nombre corto del combo en el botón, ver «Las pantallas») corrió otra tanda corta: 6 partidas y 52 jugadas, también
+  sin fallos. Entre las tres: 39 partidas, 122 rondas y 439 jugadas sin fallos; en cada tanda un robot ganó las 9
+  rondas (la jefa final revivió con su «Segunda oportunidad» y volvió a caer).
+- **¿Sirve el robot?** Sembré 43 errores en copias del juego (24 en las reglas y 19 en la pantalla: lo lanzado que
+  vuelve al saco, dar la vuelta gratis, la vuelta que cambia otro dado, el botón que elige dados de más, el botón que
+  anuncia otra fuerza, la vida desfasada, la ronda que cambia al continuar, la tienda que no se guarda, la última
+  jugada que no se nota, la ficha rosa que no sube el dado, la mochi que sirve dos veces, el consejo de las vueltas
+  que no sale…). A la primera detectó 39. Los otros 4 enseñaron huecos del propio robot, ya cerrados: nunca lanzaba un
+  trébol junto a caras vacías, no llevaba su propia cuenta de las vueltas compradas y usaba pocas fichas. **Ahora
+  detecta los 43.**
+- **Los tiros** (`comprobar-tiros.js … 150`): 24.300 tiros de los 15 dados (150 por cada cara distinta); todos cayeron
+  mostrando lo decidido y en su sitio; 2,3 millones de cuadros revisados y ninguno hundido en la mesa.
+- **Las pantallas**: 87 capturas, a 844 × 390 y a 667 × 375, revisadas una por una. De ahí salieron tres arreglos:
+  los dados de la mano inclinados hacia el jugador (antes costaba saber qué cara contaba); la etiqueta de un dado
+  elegido, que tapaba la defensa de la casilla; y, en pantallas menos anchas (16:9), el botón de lanzar, que con el
+  combo de nombre más largo tapaba medio dado de la mano: ahí escribe «Esc. color» en lugar de «Escalera de color».
+
+Lo que **no** está comprobado:
+
+- **Cómo se siente en un teléfono de verdad**: los toques, la fluidez, el sonido y la música (aquí todo se probó en un
+  navegador sin tarjeta gráfica, y nadie lo oyó). Tampoco en iPhone. Los dados de 20 caras son más pesados de dibujar
+  que los de 6: **no sé si un teléfono modesto los mueve con soltura**.
+- **Si los dados de 20 caras se leen bien en una pantalla pequeña.** En las capturas se leen por la etiqueta de cada
+  dado; la carta pintada en el dado es pequeña.
+- **Cuánto dura una partida** a velocidad normal: no está medido. El robot juega acelerado.
+- **La dificultad para una persona**: el laboratorio usa robots con reglas fijas. El robot de la pantalla juega peor
+  que el del laboratorio: su papel es revisar, no medir.
+- **Repetir una ronda sabiendo lo que viene**: al «Continuar» la ronda vuelve a empezar igual, y quien ya la jugó sabe
+  lo que le toca. Lo impedirá el servidor del local, cuando lleve las partidas.
+- **La hoja para encargar el arte de los jefes** (`guia-personaje/`) sigue marcando la zona de los dados de la rival
+  como estaba antes de «El duelo». Hay que rehacerla antes de encargar más arte.
+- Las pantallas **no están aprobadas por Edgar** todavía.
+
+## Antes: el duelo con dados de 6 caras: Imo con vida, su cuadro de 5 casillas y un saco que se gasta (26/12/2026) · *sus dados cambiaron el 28/12: ver la sección de arriba; el cuadro, la vida, el premio de los tres, la tienda, las fichas y la jefa vienen de aquí*
+
+*(Esta versión está en el commit `5ce8515`. Lo que sigue se cuenta como estaba el 26/12.)*
 
 Edgar mandó un juego nuevo sobre la misma mesa. Lo demás —el menú, la pausa, la Imo nueva, la música, los objetos en
 pixel— sigue, puesto al día. Su mensaje, entero:
@@ -422,7 +722,7 @@ Lo que **no** está comprobado:
 - No hay captura nueva de «Combinar» (el robot lo usó 61 veces en la última tanda).
 - Las pantallas **no están aprobadas por Edgar** todavía.
 
-## Antes: el reto, segunda vuelta: elegir a cuál atacar, combos con dados de regalo, dados que suben de nivel y dados negativos (25/12/2026) · *sus reglas cambiaron el 26/12: ver «El duelo», arriba; combinar, los dados negativos, los objetos en pixel y el menú vienen de aquí*
+## Antes: el reto, segunda vuelta: elegir a cuál atacar, combos con dados de regalo, dados que suben de nivel y dados negativos (25/12/2026) · *sus reglas cambiaron el 26/12: ver «El duelo con dados de 6 caras», arriba; combinar, los dados negativos, los objetos en pixel y el menú vienen de aquí*
 
 Edgar probó «El reto» y pidió dos cambios seguidos. Lo demás —menú, pausa, sonido, la Imo nueva, guardar la partida,
 los objetos en pixel— sigue igual, y está contado más abajo.
@@ -1298,36 +1598,40 @@ y un maniquí de prueba están en `guia-personaje/` (once posturas); el maniquí
 node herramientas/servidor.js web 8082          # y abrir http://localhost:8082
 ```
 
-Los dados normales se llaman por su palo y su tamaño: `picas4`, `picas6`, `picas8`, `picas20`, `corazones4`…
-`treboles20`. Se empieza con 20 de 6 caras (cinco de cada palo); los de 8 se compran o salen de combinar, los de 20
-salen de combinar (o los da el diablo) y los de 4 solo los lleva la rival.
+Los dados normales se llaman por su palo: `picas20`, `corazones20`, `diamantes20` y `treboles20` (todos son de 20
+caras). Se empieza con 20, cinco de cada palo. Los especiales: `dorado`, `neon`, `electro`, `dulce`, `espejo`, `ladron`,
+`picante` y `doble`.
 
 Direcciones útiles: el juego abre en la portada, con la mesa de la rival (Imo: sala de juegos); `#ramen`, `#cafe`,
 `#arcade` o `#prueba` al final eligen otra mesa; `?calidad=0`, `1` o `2` fija la calidad (2 es el modo liviano).
 `?jugar=1` entra directo a jugar, sin portada. Para empezar más adelante: `?ronda=6`, `?monedas=12` y
-`?compras=cara-escudo:0,dado-picante,objeto-calculabot,ficha-roja` (lo ya comprado; tras «:», a qué dado propio se
-aplica). `?premio=1` y `?tienda=1` abren el premio de los tres o la tienda nada más empezar; `?trato=angel:cara-estrella,johnny:fichas-roja-verde,diablo:objeto-par`
-y `?oferta=objeto-calculabot,ficha-roja` fijan lo que ofrecen la primera vez. Para sacar capturas de una jugada concreta
-están `?dados=picas6,picas20,…` (los dados con los que se empieza), `?mano=` (`#6` = mi dado número 6), `?caras=6.6.k.c.s`
-(lo que muestra mi primera mano: un número; a, j, q, k; c = calavera, e = estrella, t = trébol, s = escudo, w = comodín,
-m = espejo, r = rayo), `?re=`, `?giro=`, `?llegan=`, `?vida=40` (la vida de Imo en la primera ronda) y
-`?cuadro=4,2/s,5/o2//nc,6` (su cuadro, casilla por casilla: números = dados normales, `s` = escudo, `o2` = dado dorado de 2,
+`?compras=cara-escudo:0,dado-picante,objeto-calculabot,ficha-roja,vuelta` (lo ya comprado; tras «:», a qué dado propio
+se aplica; `vuelta` = una vuelta más por ronda). `?premio=1` y `?tienda=1` abren el premio de los tres o la tienda nada más empezar; `?trato=angel:cara-estrella,johnny:fichas-roja-verde,diablo:objeto-par`
+(también `angel:oro`, `johnny:dado-neon-roja` y `diablo:oro`) y `?oferta=objeto-calculabot,ficha-roja` fijan lo que
+ofrecen la primera vez. Para sacar capturas de una jugada concreta
+están `?dados=picas20,doble,…` (los dados con los que se empieza), `?mano=` (`#6` = mi dado número 6), `?caras=10.j.q.v.9`
+(lo que muestra mi primera mano: un número; a, j, q, k; v = una cara vacía; c = calavera, e = estrella, t = trébol,
+s = escudo, w = comodín, m = espejo, r = rayo), `?re=` (lo que sale al relanzar por el trébol), `?giro=k.9` (lo que sale
+la primera vez que doy la vuelta), `?vida=40` (la vida de Imo en la primera ronda) y `?cuadro=4,2/s,5/o2//nc,K` (su
+cuadro, casilla por casilla: una carta del 2 al 10, J, Q, K o A = un dado normal; `s` = escudo, `o2` = dado dorado de 2,
 `nc`, `nb`, `nf` = dado negativo con candado, flecha o equis), explicados al principio de `web/js/main.js`. `?limpio=1`
 esconde el botón de pausa y `?vel=6` lo acelera todo. Cualquiera de estos entra directo a jugar.
 
 Comprobaciones:
 
 ```bash
-node herramientas/comprobar-reglas.mjs                 # las reglas contra otra calculadora (calculadora-aparte.mjs): dados, combos, objetos, el trébol, el cuadro de cada ronda, golpes enteros, dados negativos, combinar, el premio de los tres y la tienda
+node herramientas/comprobar-reglas.mjs                 # las reglas contra otra calculadora (calculadora-aparte.mjs): dados, combos, objetos, el trébol, las habilidades, el cuadro de cada ronda, golpes enteros, dados negativos, las vueltas, el premio de los tres y la tienda
 node herramientas/comprobar-tiros.js <url>             # miles de tiros de todos los dados: caen en lo decidido y no se hunden
 node herramientas/jugar-solo.mjs "<url>?jugar=1&vel=6" 8 0.85 0.7 0.15   # un robot juega 8 partidas enteras tocando la pantalla y revisa cada cosa. Los números: partidas; cuántas veces lanza su mejor jugada; en cuántas partidas cuida sus dados (así llega lejos); y cuántas veces cierra el juego y pulsa «Continuar»
 node herramientas/jugar-solo.mjs "<url>?jugar=1&vel=6&ronda=8&monedas=15&dados=picas20,…&compras=objeto-calculabot,cara-estrella:0,…" 5   # lo mismo, empezando en una ronda alta con lo que se quiera probar
 PARAR=1 node herramientas/jugar-solo.mjs "<url>?jugar=1&vel=6" 3          # se detiene en el primer fallo
 node herramientas/capturas-del-juego.js <url> <carpeta> [todo|fijas|ronda|especial|jefa|finales|estrecha] [escala=2]   # las capturas del juego
-node herramientas/laboratorio-del-duelo.mjs partidas n=500   # robots sin pantalla: cuántas partidas gana y hasta qué ronda llega cada manera de jugar y de comprar
-node herramientas/laboratorio-del-duelo.mjs rondas n=400     # ronda por ronda: cuántas veces se gana, con cuántas jugadas y cuánta vida le sobra
-node herramientas/laboratorio-del-duelo.mjs primera n=600    # la primera ronda: con cuántas jugadas se gana
+node herramientas/laboratorio-del-duelo.mjs partidas n=400   # robots sin pantalla: cuántas partidas gana y hasta qué ronda llega cada manera de jugar y de comprar
+node herramientas/laboratorio-del-duelo.mjs rondas n=500     # ronda por ronda: cuántas veces se gana, con cuántas jugadas, cuántas vueltas usa y cuánta vida le sobra
+node herramientas/laboratorio-del-duelo.mjs primera n=500    # la primera ronda: con cuántas jugadas se gana
 node herramientas/laboratorio-del-duelo.mjs objetos n=250    # lo que aporta cada objeto si se tiene desde el principio
+node herramientas/laboratorio-del-duelo.mjs dados n=250      # lo que aportan los dados especiales, las habilidades, las fichas y las vueltas
+node herramientas/laboratorio-del-duelo.mjs calibrar objetivo=100,94,83,…   # busca la vida de Imo en cada ronda para que quien piensa gane lo que se le pide
 python3 herramientas/preparar-arte.py <carpeta entregada> imo   # recorta y aligera los dibujos de una rival y escribe web/js/arte-imo.js
 python3 herramientas/hacer-icono.py <imo-feliz.png> web          # el icono del juego
 node herramientas/hacer-plantillas.js <url> guia-personaje   # rehace la plantilla, el maniquí y las medidas
@@ -1374,6 +1678,8 @@ a la versión web; su peso apenas cambia.
 ## Anotado para después
 
 - Iniciar sesión con Google para el cliente que ya pidió, y un QR aparte para jugar sin haber pedido.
+- **Que Edgar pruebe el duelo con dados de 20 caras** y diga: si prefiere esta versión o la de dados de 6 (commit
+  `5ce8515`), si las habilidades ocupan 3 caras vacías o 1, si los dados se leen bien en su teléfono y la dificultad.
 - **Que Edgar pruebe el mazo de 12 dados** y diga: si las pantallas con poco texto se entienden solas, si girar y
   descartar se sienten bien con 2 y 2, si la mano se amplía (propuso hasta 7 dados), si los puntos de las jugadas le
   gustan, y la dificultad.

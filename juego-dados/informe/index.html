@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prueba de la mesa 3D</title>
-<meta name="claude:search" content="Resumen para Edgar de la prueba del juego de dados en 3D de Ichiraku Ramen, Duelo de Dados (26/12/2026). Cuenta el juego nuevo: Imo con vida y un cuadro de 5 casillas, un saco de 20 dados que se gasta, el premio de los tres (el ángel, el tío Johnny y el diablo), fichas de póker, la tienda nueva y una jefa cada 3 rondas. Trae capturas, tablas de combos, fichas, dados, objetos y rondas, qué tan difícil quedó, lo que decidió Claude y lo comprobado. Debajo queda el historial.">
+<meta name="claude:search" content="Resumen para Edgar de la prueba del juego de dados en 3D de Ichiraku Ramen, Duelo de Dados (28/12/2026). Cuenta la versión con dados de 20 caras: cada dado trae las 13 cartas de su palo y 7 caras vacías para las habilidades; ya no se descarta, se da la vuelta a los dados de la mano; y la vida de Imo sube para que sea un reto. Trae capturas, tablas de habilidades, fichas, dados, objetos y rondas, qué tan difícil quedó, lo que decidió Claude y lo comprobado. Debajo queda el historial, con el duelo de dados de 6 caras.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Poppins:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -82,7 +82,11 @@ td.gana { color: var(--bien); }
 .cierre { background: var(--rosa); color: #fff; }
 .cierre p, .cierre li { color: #fff; } .cierre li b { color: #fff; }
 @media (max-width: 760px) { .portada .dentro, .dos, .aspecto { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { table { table-layout: fixed; font-size: 13.5px; } th, td { padding: 9px 8px; } th:first-child { width: 38%; } td.n { white-space: normal; font-size: 15px; } }
+@media (max-width: 560px) { table { table-layout: fixed; font-size: 13.5px; } th, td { padding: 9px 8px; } th:first-child { width: 38%; } td.n { white-space: normal; font-size: 15px; }
+  .precio th:first-child { width: 27%; } .precio th:last-child { width: 14%; }
+  .dados th:first-child { width: 22%; } .dados th:nth-child(2) { width: 27%; } .dados th:last-child { width: 13%; }
+  .pares th:first-child { width: 27%; } .pares th:nth-child(2) { width: 21%; } .pares th:nth-child(3) { width: 30%; }
+  .rondas th:first-child { width: 21%; } .rondas th:nth-child(2) { width: 19%; } .quien th:first-child { width: 29%; } .quien th:nth-child(2) { width: 21%; } }
 </style>
 </head>
 <body>
@@ -91,63 +95,75 @@ td.gana { color: var(--bien); }
   <div>
     <h1>Duelo de Dados</h1>
     <span class="kana">サイコロ・バトル</span>
-    <p class="grande">Armé el juego nuevo que pediste. Imo ahora tiene vida y un cuadro de 5 casillas con sus dados. En cada jugada superas la casilla que toca, y la diferencia le quita vida. Tu saco tiene 20 dados y se gasta. Entre ronda y ronda eliges un premio del ángel, del tío Johnny o del diablo, y pasas por la tienda. Cada 3 rondas llega una jefa.</p>
-    <ul class="fichas"><li>Para Edgar · 26/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>9 rondas · jefa cada 3 · premio · tienda</li></ul>
+    <p class="grande">Armé la versión con dados de 20 caras que pediste. Cada dado trae las 13 cartas de su palo y 7 caras vacías, que es donde van las habilidades. Ya no se descarta: eliges los dados que no te sirven y les das la vuelta. Subí la vida y la defensa de Imo para que siga siendo un reto. Lo demás del duelo sigue igual.</p>
+    <ul class="fichas"><li>Para Edgar · 28/12/2026</li><li>No toca la caja, la base ni los puntos</li><li>Dados de 20 caras · 3 vueltas por ronda</li></ul>
   </div>
-  <figure class="captura"><img src="img/duelo-elegidos.webp" width="1688" height="780" alt="La primera ronda: arriba, la barra de vida de Imo marca con rayas que la jugada le quitaría sus 60 de vida; detrás, su cuadro de cinco casillas con sus dados; cinco dados de tu mano están elegidos y el botón dice Remata, Full por 3, fuerza 74"></figure>
+  <figure class="captura"><img src="img/d20-elegidos.webp" width="1688" height="780" alt="La primera ronda con dados de 20 caras: cinco dados de tu mano están elegidos, 10, J, Q y K de picas y 9 de corazones; el botón dice Remata, Escalera de color por 3, fuerza 129, y la barra de vida de Imo marca con rayas que la jugada le quitaría sus 100 de vida"></figure>
 </div></header>
 
 <section class="banda aviso"><div class="dentro">
   <h2>Lo nuevo</h2>
-  <p class="grande">Es un juego nuevo sobre la misma mesa. Siguen la portada, la pausa, la música, la Imo nueva y los objetos en pixel.</p>
+  <p class="grande">Es el mismo duelo, con otros dados. Siguen la vida de Imo, su cuadro de 5 casillas, las 5 jugadas, el saco que se gasta, el premio de los tres, la tienda, las fichas y la jefa.</p>
   <ul>
-    <li><b>Imo tiene vida.</b> Ganas la ronda si la dejas en cero con tus 5 jugadas.</li>
-    <li><b>Su cuadro.</b> Al empezar le caen sus dados en 5 casillas, una por cada jugada tuya, y se quedan a la vista. Puedes planear las cinco jugadas antes de lanzar.</li>
-    <li><b>El choque.</b> Tu fuerza menos la defensa de la casilla es el daño. Si no la pasas, el juego te dice por cuánto: «Te faltaron 4».</li>
-    <li><b>El saco se gasta.</b> Empiezas con 20 dados de 6 caras y 7 en la mano. Lo que lanzas o descartas no vuelve hasta la otra ronda. Si te quedas sin dados, pierdes.</li>
-    <li><b>Lo que puede traer una casilla:</b> un escudo (solo le llega la mitad), un dado dorado (oro para ti si le haces daño) o un dado negativo (salta sobre tu mano).</li>
-    <li><b>El premio de los tres,</b> antes de cada ronda. El ángel pide 1 dado y mejora otro. El tío Johnny pide 2 y da fichas u otro dado. El diablo pide 3 y da un objeto. Puedes pasar.</li>
-    <li><b>Fichas de póker.</b> Seis colores, cada una con su efecto. Se gastan al usarlas.</li>
-    <li><b>La tienda nueva.</b> Un puesto con su toldo: dos objetos, dos fichas y tres dados o caras, cada cosa con su precio. Puedes comprar, vender y cambiar las ofertas.</li>
-    <li><b>La jefa,</b> en las rondas 3, 6 y 9: el doble de dados por casilla y mucha más vida. La ronda siguiente es más suave.</li>
-    <li><b>Para que enganche:</b> resumen de cada ronda, récord, 12 logros, una colección, y la música que se acelera cuando a Imo le queda poca vida.</li>
+    <li><b>Todos los dados son de 20 caras.</b> Cada uno trae las 13 cartas de su palo (del 2 al 10, J, Q, K y A) y 7 caras vacías. Una cara vacía no vale nada.</li>
+    <li><b>Las habilidades van en las caras vacías.</b> Cada habilidad ocupa 3 caras vacías del dado que elijas. En un dado caben 2.</li>
+    <li><b>«Dar la vuelta» en lugar de descartar.</b> Tienes 3 por ronda. Los dados que elijas se lanzan otra vez ahí mismo, en tu mano. Gasta 1 vuelta, sean 1 o 7 dados.</li>
+    <li><b>Un atajo.</b> Si tocas «Dar la vuelta» sin elegir nada, el botón elige todas tus caras vacías. Otro toque y les da la vuelta.</li>
+    <li><b>Ya no se combinan dados.</b> El de 20 caras es el único tamaño.</li>
+    <li><b>Los dados de Imo también son de 20 caras.</b> En las primeras rondas muestran cartas bajas; en las últimas, altas.</li>
+    <li><b>Los 8 dados especiales</b> pasaron a 20 caras. El picante no tiene caras vacías y el electro lleva 3 rayos.</li>
+    <li><b>Lo que daba descartes ahora da vueltas:</b> la ficha azul, «Ensayo y error», el dado dulce y la mejora de la tienda. La ficha rosa y la Señorita mochi dejan un dado tuyo en su cara más alta. El trébol lanza otra vez tus caras vacías. Con el «Dado de pan», tus caras vacías valen 5.</li>
+    <li><b>La última jugada se nota.</b> Cuando te queda una sola jugada y a Imo le queda vida, la música aprieta, el latido va más rápido y tu última jugada late en rojo. No hay reloj: piensas el tiempo que quieras.</li>
+    <li><b>Los dados de tu mano van inclinados hacia ti,</b> para que la cara que cuenta quede de frente. Encima de cada dado sigue su etiqueta.</li>
+    <li><b>La versión de dados de 6 caras quedó guardada.</b> Si quieres compararlas, la pongo en otra página.</li>
   </ul>
 </div></section>
 
 <section class="banda"><div class="dentro">
   <h2>Cómo se ve</h2>
   <ul class="galeria">
-    <li><figure class="captura"><img src="img/duelo-portada.webp" width="1688" height="780" alt="La portada: el título Duelo de Dados, Imo detrás de la mesa y los botones Jugar, Cómo se juega y Colección" loading="lazy"></figure><p><b>La portada.</b> «Jugar», «Cómo se juega» y «Colección». Si dejaste una partida a medias, aparece «Continuar».</p></li>
-    <li><figure class="captura"><img src="img/duelo-mano.webp" width="1688" height="780" alt="Ronda 1: Imo tiene 60 de vida; detrás, su cuadro de cinco casillas, cada una con su número y su defensa; los dos dados de la primera casilla bajaron a la mesa y suman 5; abajo, tu mano de siete dados" loading="lazy"></figure><p><b>Ronda 1.</b> Su cuadro, con la defensa de cada casilla. Los dados de la casilla 1 ya bajaron: defienden 5. Abajo, tu mano.</p></li>
-    <li><figure class="captura"><img src="img/duelo-elegidos.webp" width="1688" height="780" alt="Cinco dados elegidos; el botón dice Remata, Full por 3, fuerza 74, y la barra de vida aparece rayada con 60 menos 60" loading="lazy"></figure><p><b>Antes de lanzar ya lo sabes.</b> El botón dice el combo y la fuerza. La barra de vida marca con rayas lo que le vas a quitar.</p></li>
-    <li><figure class="captura"><img src="img/duelo-cuenta.webp" width="1688" height="780" alt="Tus cinco dados lanzados, cada uno con lo que vale encima: tres valen 18 y dos valen 10; en medio, tu fuerza, 74, junto a su defensa, 5" loading="lazy"></figure><p><b>La cuenta.</b> Los dados del combo se multiplican uno por uno. En medio queda tu fuerza, al lado de su defensa.</p></li>
-    <li><figure class="captura"><img src="img/duelo-brutal.webp" width="1688" height="780" alt="Un letrero rosa grande dice Golpe brutal; la barra de vida de Imo está en cero y ella protesta: crítico, eso es trampa" loading="lazy"></figure><p><b>¡Golpe brutal!</b> Cuando le quitas media vida de una vez: letrero, sonido y temblor.</p></li>
-    <li><figure class="captura"><img src="img/duelo-resumen.webp" width="1688" height="780" alt="El resumen: Ronda 1 ganada con 1 jugada, te sobraron 4; mejor jugada 74, golpe más fuerte 69, 5 dados lanzados; cobras 4 por la ronda y 4 por las jugadas que sobraron" loading="lazy"></figure><p><b>El resumen.</b> Con cuántas jugadas ganaste, tu mejor jugada, tu golpe más fuerte y el oro que cobras, parte por parte.</p></li>
-    <li><figure class="captura"><img src="img/duelo-premio.webp" width="1688" height="780" alt="Elige tu premio: tres tarjetas, el ángel pide 1 dado y da una cara de estrella, el tío Johnny pide 2 dados y da dos fichas y oro, el diablo pide 3 dados y da un objeto; abajo, el botón Paso" loading="lazy"></figure><p><b>El premio de los tres.</b> Cada tarjeta dice lo que pide y lo que da. El tío Johnny lleva tu ilustración.</p></li>
-    <li><figure class="captura"><img src="img/duelo-pago.webp" width="1688" height="780" alt="El pago al ángel: todos tus dados en fichas pequeñas; uno lleva una equis rosa, es el que das, y otro un borde celeste, es el que recibe la cara de estrella" loading="lazy"></figure><p><b>Tú eliges qué dados das.</b> Con el ángel, después tocas el dado que mejora.</p></li>
-    <li><figure class="captura"><img src="img/duelo-tienda.webp" width="1688" height="780" alt="La tienda: un toldo azul con el título, siete tablillas colgadas con su precio (dos objetos, dos fichas y tres dados o caras), una franja que explica el Calculabot con el botón Comprar, y abajo tu mochila con tus objetos, tus fichas y tu saco" loading="lazy"></figure><p><b>La tienda.</b> Tocas una tablilla y abajo dice lo que hace. Debajo, tu mochila: objetos, fichas y tu saco, dado por dado.</p></li>
-    <li><figure class="captura"><img src="img/duelo-tienda-cara.webp" width="1688" height="780" alt="En la tienda está elegida la cara de estrella y se encienden en dorado los dados de tu saco que pueden recibirla" loading="lazy"></figure><p><b>Una cara de habilidad.</b> Se encienden los dados que pueden recibirla. Tocas uno y entra.</p></li>
-    <li><figure class="captura"><img src="img/duelo-especial.webp" width="1688" height="780" alt="Ronda 5: las casillas de Imo traen un escudo, un dado dorado, un candado y una equis; en tu mano hay una calavera, un escudo y dados especiales; a la derecha, tres fichas de póker y tres objetos" loading="lazy"></figure><p><b>Ronda 5, con de todo.</b> Su escudo (½), su dado dorado y sus dados negativos. A la derecha, tus fichas y tus objetos.</p></li>
-    <li><figure class="captura"><img src="img/duelo-negra.webp" width="1688" height="780" alt="La ficha negra rompe el dado más alto de la casilla: una calavera y menos 6; Imo protesta: oye, ese dado es mío" loading="lazy"></figure><p><b>Una ficha.</b> La negra rompe su dado más alto. Imo protesta.</p></li>
-    <li><figure class="captura"><img src="img/duelo-escudo.webp" width="1688" height="780" alt="Una jugada contra la casilla con escudo: tu fuerza es 32, su defensa 5 y lleva la marca de la mitad" loading="lazy"></figure><p><b>Contra su escudo</b> solo llega la mitad. Se ve partirse el número.</p></li>
-    <li><figure class="captura"><img src="img/duelo-negativo.webp" width="1688" height="780" alt="Un escudo celeste grande aparece sobre el dado negativo de Imo, que pone cara de fastidio y dice: bloqueado, por esta vez" loading="lazy"></figure><p><b>Su dado negativo salta…</b> y tu escudo lo para. El escudo se gasta.</p></li>
-    <li><figure class="captura"><img src="img/duelo-jefa-entrada.webp" width="1688" height="780" alt="Un letrero grande cruza la pantalla: Ronda 3 de 9, Jefa" loading="lazy"></figure><p><b>La entrada de la jefa.</b> Con su propio sonido.</p></li>
-    <li><figure class="captura"><img src="img/duelo-jefa.webp" width="1688" height="780" alt="La jefa de la ronda 3: 100 de vida y hasta cuatro dados en cada casilla; Imo dice: soy la jefa, me caben cuatro dados por casilla y tengo mucha más vida" loading="lazy"></figure><p><b>La jefa.</b> Imo explica cada cosa nueva la primera vez que aparece, una sola vez.</p></li>
-    <li><figure class="captura"><img src="img/duelo-jefa-final.webp" width="1688" height="780" alt="La jefa final, ronda 9: 200 de vida, su objeto Segunda oportunidad junto a su nombre y sus casillas llenas; tu mano tiene dados de 20 caras y dados especiales" loading="lazy"></figure><p><b>La jefa final.</b> 200 de vida y su «Segunda oportunidad». Tus dados ya son otros.</p></li>
-    <li><figure class="captura"><img src="img/duelo-final.webp" width="1688" height="780" alt="Fin de la partida: dice la ronda y cuánta vida le quedó a Imo, las rondas ganadas, tu mejor jugada, tu golpe más fuerte, el tiempo y un consejo" loading="lazy"></figure><p><b>Si pierdes, dice por qué</b> y te da un consejo según cómo perdiste.</p></li>
-    <li><figure class="captura"><img src="img/duelo-ganaste.webp" width="1688" height="780" alt="El cartel Ganaste: venciste a Imo en las 9 rondas, con tus marcas y un aviso de nuevo récord" loading="lazy"></figure><p><b>¡Ganaste!</b> Las 9 rondas. El récord guarda tu mejor tiempo.</p></li>
-    <li><figure class="captura"><img src="img/duelo-coleccion.webp" width="1688" height="780" alt="La colección: los 24 objetos y los 14 dados y fichas en sombra, los 12 logros y tus marcas" loading="lazy"></figure><p><b>La colección.</b> Lo que ya descubriste, tus 12 logros y tus marcas.</p></li>
-    <li><figure class="captura"><img src="img/duelo-reglas.webp" width="1688" height="780" alt="La hoja Cómo se juega: el duelo, tu saco, el cuadro de Imo, la partida y los combos, con dibujos" loading="lazy"></figure><p><b>Cómo se juega.</b> Cuatro hojas con dibujos y poco texto.</p></li>
-    <li><figure class="captura"><img src="img/duelo-estrecha.webp" width="1334" height="750" alt="El juego en una pantalla menos ancha, en la ronda 6, con ocho dados en la mano, cinco objetos y tres fichas: todo cabe" loading="lazy"></figure><p><b>Pantallas menos anchas.</b> Con 8 dados en la mano, 5 objetos y 3 fichas, todo sigue cabiendo.</p></li>
+    <li><figure class="captura"><img src="img/d20-mano.webp" width="1688" height="780" alt="Ronda 1: Imo tiene 100 de vida; detrás, su cuadro de cinco casillas; abajo, tu mano de siete dados de 20 caras inclinados hacia ti, cada uno con su etiqueta: 10, J y Q de picas, una cara vacía, 9 de corazones, otra cara vacía y 4 de tréboles; el botón Dar la vuelta está encendido" loading="lazy"></figure><p><b>Ronda 1.</b> Tu mano: cinco cartas y dos caras vacías (el aro de trazos). Imo te lo dice al empezar: «Las caras vacías no valen nada: dales la vuelta».</p></li>
+    <li><figure class="captura"><img src="img/d20-vacias.webp" width="1688" height="780" alt="Tras tocar Dar la vuelta, las dos caras vacías quedan elegidas con un aro dorado y un letrero dice: tus caras vacías, toca otra vez para darles la vuelta" loading="lazy"></figure><p><b>Un toque elige tus caras vacías.</b> Otro toque y les da la vuelta. También puedes elegir tú los dados que quieras.</p></li>
+    <li><figure class="captura"><img src="img/d20-vuelta.webp" width="1688" height="780" alt="Los dos dados elegidos giran en su sitio de la mano; el botón grande dice Dando la vuelta" loading="lazy"></figure><p><b>Dan la vuelta en tu mano.</b> Los demás dados no se mueven.</p></li>
+    <li><figure class="captura"><img src="img/d20-tras-la-vuelta.webp" width="1688" height="780" alt="Después de la vuelta, los dos dados muestran K de picas y 9 de diamantes, y el contador de vueltas bajó a 2" loading="lazy"></figure><p><b>Lo que salió.</b> Ahora son una K y un 9. Te quedan 2 vueltas.</p></li>
+    <li><figure class="captura"><img src="img/d20-elegidos.webp" width="1688" height="780" alt="Cinco dados elegidos; el botón dice Remata, Escalera de color por 3, fuerza 129, y la barra de vida aparece rayada con 100 menos 100" loading="lazy"></figure><p><b>Antes de lanzar ya lo sabes.</b> El botón dice el combo y la fuerza. La barra de vida marca con rayas lo que le vas a quitar.</p></li>
+    <li><figure class="captura"><img src="img/d20-cuenta.webp" width="1688" height="780" alt="Tus cinco dados lanzados; un letrero dice Escalera de color por 3; en medio, tu fuerza, 129, que sale de 49 más 80, junto a su defensa, 5" loading="lazy"></figure><p><b>La cuenta.</b> Tus dados suman 49 y la escalera de color multiplica los suyos por 3: fuerza 129, al lado de su defensa.</p></li>
+    <li><figure class="captura"><img src="img/d20-resumen.webp" width="1688" height="780" alt="El resumen: Ronda 1 ganada con 1 jugada, te sobraron 4; mejor jugada 129, golpe más fuerte 124, 5 dados lanzados; cobras 4 por la ronda y 4 por las jugadas que sobraron" loading="lazy"></figure><p><b>El resumen.</b> Con cuántas jugadas ganaste, tu mejor jugada, tu golpe más fuerte y el oro que cobras.</p></li>
+    <li><figure class="captura"><img src="img/d20-premio.webp" width="1688" height="780" alt="Elige tu premio: el ángel pide 1 dado y pone una estrella en el dado que elijas, el tío Johnny pide 2 dados y da dos fichas y oro, el diablo pide 3 dados y da un objeto; abajo, el botón Paso" loading="lazy"></figure><p><b>El premio de los tres.</b> El ángel ahora pone una habilidad en un dado tuyo.</p></li>
+    <li><figure class="captura"><img src="img/d20-pago.webp" width="1688" height="780" alt="El pago al ángel: todos tus dados en fichas pequeñas, cada una con su palo y un 2, que son las habilidades que le caben; una lleva una equis rosa, es el dado que das, y otra un borde celeste, es el que recibe la estrella" loading="lazy"></figure><p><b>Tú eliges qué dado das y cuál mejora.</b> El número de cada dado dice cuántas habilidades le caben todavía.</p></li>
+    <li><figure class="captura"><img src="img/d20-tienda.webp" width="1688" height="780" alt="La tienda: las tablillas con su precio; está elegido el dado neón y abajo dice que vale para cualquier color y enseña sus caras: del 2 al 10, J, Q, K, A y 7 caras vacías; el botón dice Comprar, 3" loading="lazy"></figure><p><b>La tienda.</b> Al tocar un dado enseña sus caras: las 13 cartas y cuántas vacías trae.</p></li>
+    <li><figure class="captura"><img src="img/d20-tienda-habilidad.webp" width="1688" height="780" alt="En la tienda está elegida la estrella y se encienden en dorado los dados de tu saco a los que todavía les cabe una habilidad" loading="lazy"></figure><p><b>Una habilidad.</b> Se encienden los dados a los que les cabe. Tocas uno y ocupa 3 de sus caras vacías.</p></li>
+    <li><figure class="captura"><img src="img/d20-especial.webp" width="1688" height="780" alt="Ronda 5: Imo tiene 300 de vida y sus casillas traen un escudo, un dado dorado, un candado y una equis; en tu mano hay una calavera, un escudo, cartas, una cara vacía y dos dados especiales; a la derecha, tres fichas de póker y tres objetos" loading="lazy"></figure><p><b>Ronda 5, con de todo.</b> En tu mano ya salen habilidades (calavera y escudo) y dados especiales.</p></li>
+    <li><figure class="captura"><img src="img/d20-escudo.webp" width="1688" height="780" alt="Una jugada contra la casilla con escudo: tu fuerza de 42 menos su defensa de 5 da 37, y el escudo lo parte por la mitad" loading="lazy"></figure><p><b>Contra su escudo</b> solo llega la mitad. Se ve partirse el número.</p></li>
+    <li><figure class="captura"><img src="img/d20-negativo.webp" width="1688" height="780" alt="Un escudo celeste grande aparece sobre el dado negativo de Imo, que pone cara de fastidio y dice: bloqueado, por esta vez" loading="lazy"></figure><p><b>Su dado negativo salta…</b> y tu escudo lo para. El escudo se gasta.</p></li>
+    <li><figure class="captura"><img src="img/d20-jefa.webp" width="1688" height="780" alt="La jefa de la ronda 3: 165 de vida y hasta cuatro dados de 20 caras en cada casilla; en tu mano, tres doses, un 7 y tres caras vacías" loading="lazy"></figure><p><b>La jefa de la ronda 3.</b> 165 de vida y hasta 4 dados por casilla.</p></li>
+    <li><figure class="captura"><img src="img/d20-jefa-final.webp" width="1688" height="780" alt="La jefa final, ronda 9: 330 de vida, su objeto Segunda oportunidad junto a su nombre y sus cinco casillas llenas, con un escudo, un dado dorado y dos dados negativos" loading="lazy"></figure><p><b>La jefa final.</b> 330 de vida y su «Segunda oportunidad».</p></li>
+    <li><figure class="captura"><img src="img/d20-ultima.webp" width="1688" height="780" alt="La última jugada: Imo dice: última jugada, si no me dejas sin vida ahora, gano yo; tu placa de jugadas tiene el borde rojo y solo queda una jugada encendida" loading="lazy"></figure><p><b>La última jugada.</b> Imo lo avisa, tu placa se pone roja y la música aprieta. Es una captura de prueba: ahí Imo llevaba 900 de vida.</p></li>
+    <li><figure class="captura"><img src="img/d20-final.webp" width="1688" height="780" alt="Fin de la partida: dice la ronda y cuánta vida le quedó a Imo, las rondas ganadas, tu mejor jugada, tu golpe más fuerte, el tiempo y un consejo: te sobraron vueltas, dale la vuelta a tus caras vacías antes de lanzar" loading="lazy"></figure><p><b>Si pierdes, dice por qué.</b> Y si te sobraron vueltas, el consejo te lo recuerda. También es una captura de prueba.</p></li>
+    <li><figure class="captura"><img src="img/d20-reglas.webp" width="1688" height="780" alt="La hoja Cómo se juega: el duelo, tu saco de 20 dados de 20 caras con 13 cartas y 7 caras vacías cada uno, dar la vuelta, el cuadro de Imo, la partida y los combos" loading="lazy"></figure><p><b>Cómo se juega.</b> La primera hoja, con los dados de 20 caras y «Dar la vuelta».</p></li>
+    <li><figure class="captura"><img src="img/d20-reglas-2.webp" width="1688" height="780" alt="La hoja Dados, habilidades y fichas: las cinco habilidades con su precio, lo que vale cada cara, los ocho dados especiales, las seis fichas y lo demás que vende la tienda" loading="lazy"></figure><p><b>Dados, habilidades y fichas.</b> Todo con su precio.</p></li>
+    <li><figure class="captura"><img src="img/d20-coleccion.webp" width="1688" height="780" alt="La colección: los 24 objetos y los 14 dados y fichas en sombra, los 12 logros, entre ellos el nuevo, Dado cargado, y tus marcas" loading="lazy"></figure><p><b>La colección.</b> El logro nuevo es «Dado cargado»: 2 habilidades en un mismo dado.</p></li>
+    <li><figure class="captura"><img src="img/d20-estrecha.webp" width="1334" height="750" alt="El juego en una pantalla menos ancha, en la ronda 6, con ocho dados de 20 caras en la mano, cinco objetos y tres fichas: todo cabe" loading="lazy"></figure><p><b>Pantallas menos anchas.</b> Con 8 dados en la mano, 5 objetos y 3 fichas, todo sigue cabiendo.</p></li>
   </ul>
 
-  <div class="tabla"><table>
-    <thead><tr><th>Combo (cuenta el mejor)</th><th>Sus dados valen</th><th>Combo</th><th>Sus dados valen</th></tr></thead>
+  <div class="tabla pares"><table>
+    <thead><tr><th>Lo que muestra un dado</th><th>Vale</th><th>Combo (cuenta el mejor)</th><th>Sus dados valen</th></tr></thead>
     <tbody>
-      <tr><td class="n">Par</td><td class="n">×2</td><td class="n">Trío</td><td class="n">×3</td></tr>
-      <tr><td class="n">Doble par</td><td class="n">×2</td><td class="n">Full</td><td class="n">trío ×3 y par ×2</td></tr>
-      <tr><td class="n">Color (3 o más del mismo palo)</td><td class="n">×2</td><td class="n">Póker (4 o más iguales)</td><td class="n">×3</td></tr>
-      <tr><td class="n">Escalera (3 o más seguidos)</td><td class="n">×2</td><td class="n">Escalera de color</td><td class="n">×3</td></tr>
+      <tr><td class="n">Del 2 al 10</td><td class="n">su número</td><td class="n">Par, doble par</td><td class="n">×2</td></tr>
+      <tr><td class="n">J, Q y K</td><td class="n">10</td><td class="n">Color y escalera (3 o más)</td><td class="n">×2</td></tr>
+      <tr><td class="n">A</td><td class="n">11</td><td class="n">Trío y póker</td><td class="n">×3</td></tr>
+      <tr><td class="n">Cara vacía</td><td class="n">0</td><td class="n">Full</td><td class="n">trío ×3 y par ×2</td></tr>
+      <tr><td class="n">Una habilidad</td><td class="n">hace lo suyo</td><td class="n">Escalera de color</td><td class="n">×3</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tabla precio"><table>
+    <thead><tr><th>Habilidad (ocupa 3 caras vacías)</th><th>Lo que hace</th><th>Oro</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Escudo</td><td>Lanzado, rompe el escudo de Imo. En tu mano, para un dado negativo</td><td class="n">1</td></tr>
+      <tr><td class="n">Trébol</td><td>Tus caras vacías lanzadas se lanzan otra vez</td><td class="n">1</td></tr>
+      <tr><td class="n">Calavera</td><td>Rompe el dado más alto de la casilla, o su escudo</td><td class="n">1</td></tr>
+      <tr><td class="n">Comodín</td><td>Copia tu dado más alto</td><td class="n">2</td></tr>
+      <tr><td class="n">Estrella</td><td>Tu jugada vale el doble</td><td class="n">3</td></tr>
     </tbody>
   </table></div>
   <div class="tabla"><table>
@@ -156,118 +172,124 @@ td.gana { color: var(--bien); }
       <tr><td class="n">Dados normales</td><td>Son su defensa. Si arman un combo, también se multiplica</td></tr>
       <tr><td class="n">Escudo</td><td>En esa jugada solo le llega la mitad del daño</td></tr>
       <tr><td class="n">Dado dorado</td><td>Si le haces daño en esa jugada, ganas el oro que muestra: 1, 2 o 3</td></tr>
-      <tr><td class="n">Dado negativo</td><td>Salta sobre tu mano: el candado cierra un dado por esa jugada, la flecha baja tu dado más alto y la equis te saca un dado. Un escudo en tu mano lo para. Aparece desde la ronda 5</td></tr>
+      <tr><td class="n">Dado negativo</td><td>Salta sobre tu mano: el candado cierra un dado por esa jugada, la flecha baja tu dado más alto a su carta más baja y la equis te saca un dado. Un escudo en tu mano lo para. Aparece desde la ronda 5</td></tr>
       <tr><td class="n">Nada</td><td>Casilla vacía: sin defensa</td></tr>
     </tbody>
   </table></div>
-  <div class="tabla"><table>
+  <div class="tabla quien"><table>
     <thead><tr><th>Quién</th><th>Te pide</th><th>Te da</th></tr></thead>
     <tbody>
-      <tr><td class="n">El ángel</td><td class="n">1 dado</td><td>Mejora un dado tuyo: le pone una cara de habilidad o lo sube de nivel (de 6 a 8 caras, o de 8 a 20)</td></tr>
+      <tr><td class="n">El ángel</td><td class="n">1 dado</td><td>Pone una habilidad en un dado tuyo. Si a ninguno le cabe otra, 3 de oro</td></tr>
       <tr><td class="n">El tío Johnny</td><td class="n">2 dados</td><td>Un trato: dos fichas y 2 de oro, o un dado especial y una ficha</td></tr>
-      <tr><td class="n">El diablo</td><td class="n">3 dados</td><td>Un objeto. Si ya no te caben, un dado de 20 caras</td></tr>
+      <tr><td class="n">El diablo</td><td class="n">3 dados</td><td>Un objeto. Si ya no te caben, 6 de oro</td></tr>
     </tbody>
   </table></div>
-  <div class="tabla"><table>
+  <div class="tabla precio"><table>
     <thead><tr><th>Ficha</th><th>Lo que hace</th><th>Oro</th></tr></thead>
     <tbody>
       <tr><td class="n">Roja</td><td>Esta jugada vale el doble</td><td class="n">3</td></tr>
-      <tr><td class="n">Azul</td><td>+1 descarte</td><td class="n">1</td></tr>
+      <tr><td class="n">Azul</td><td>+1 vuelta</td><td class="n">1</td></tr>
       <tr><td class="n">Verde</td><td>Tus dados usados vuelven al saco</td><td class="n">2</td></tr>
       <tr><td class="n">Negra</td><td>Rompe el dado más alto de la casilla, o su escudo</td><td class="n">2</td></tr>
-      <tr><td class="n">Dorada</td><td>+1 jugada en esta ronda</td><td class="n">4</td></tr>
-      <tr><td class="n">Rosa</td><td>Lanza otra vez los dados que elijas de tu mano</td><td class="n">1</td></tr>
+      <tr><td class="n">Dorada</td><td>+1 jugada en esta ronda</td><td class="n">3</td></tr>
+      <tr><td class="n">Rosa</td><td>Un dado de tu mano muestra su cara más alta</td><td class="n">2</td></tr>
     </tbody>
   </table></div>
-  <div class="tabla"><table>
-    <thead><tr><th>Dado especial</th><th>Lo que hace</th><th>Oro</th></tr></thead>
+  <div class="tabla dados"><table>
+    <thead><tr><th>Dado especial</th><th>Sus 20 caras</th><th>Lo que hace</th><th>Oro</th></tr></thead>
     <tbody>
-      <tr><td class="n">Dorado</td><td>+1 de oro cada vez que lo lanzas</td><td class="n">3</td></tr>
-      <tr><td class="n">Neón</td><td>Para el color, cuenta como del palo que más te convenga</td><td class="n">3</td></tr>
-      <tr><td class="n">Electro</td><td>Casi siempre saca del 1 al 6; el rayo vale 20</td><td class="n">3</td></tr>
-      <tr><td class="n">Dulce</td><td>Al lanzarlo ganas 1 descarte</td><td class="n">3</td></tr>
-      <tr><td class="n">Espejo</td><td>Vale lo que el dado más alto que le quede a Imo en su cuadro</td><td class="n">4</td></tr>
-      <tr><td class="n">Ladrón</td><td>Roba el dado más bajo de la casilla: se le resta a ella y se te suma a ti</td><td class="n">3</td></tr>
-      <tr><td class="n">Picante</td><td>Nunca saca menos de 3</td><td class="n">3</td></tr>
-      <tr><td class="n">Doble</td><td>Números dobles: 2, 4, 6 y 8</td><td class="n">3</td></tr>
+      <tr><td class="n">Dorado</td><td>13 cartas y 7 vacías</td><td>+1 de oro cada vez que lo lanzas</td><td class="n">3</td></tr>
+      <tr><td class="n">Neón</td><td>13 cartas y 7 vacías</td><td>Para el color, cuenta como del palo que más te convenga</td><td class="n">3</td></tr>
+      <tr><td class="n">Electro</td><td>13 cartas, 3 rayos y 4 vacías</td><td>El rayo vale 20</td><td class="n">3</td></tr>
+      <tr><td class="n">Dulce</td><td>13 cartas y 7 vacías</td><td>Al lanzarlo ganas 1 vuelta</td><td class="n">3</td></tr>
+      <tr><td class="n">Espejo</td><td>20 espejos</td><td>Vale lo que el dado más alto que le quede a Imo en su cuadro</td><td class="n">4</td></tr>
+      <tr><td class="n">Ladrón</td><td>13 cartas y 7 vacías</td><td>Roba el dado más bajo de la casilla: se le resta a ella y se te suma a ti</td><td class="n">3</td></tr>
+      <tr><td class="n">Picante</td><td>13 cartas, y otra vez del 8 a la A</td><td>No tiene caras vacías</td><td class="n">4</td></tr>
+      <tr><td class="n">Doble</td><td>13 cartas y 7 vacías</td><td>La carta que saca vale el doble</td><td class="n">4</td></tr>
     </tbody>
   </table></div>
-  <p>Los 24 objetos están pensados para que haya maneras distintas de ganar. Entre paréntesis, su precio.</p>
+  <p>Los 24 objetos siguen pensados para que haya maneras distintas de ganar. Entre paréntesis, su precio. La tienda vende además un dado de póker de cualquier palo (3), el tinte (1), la tijera (1) y «+1 vuelta en cada ronda» (3, hasta 5 vueltas).</p>
   <div class="tabla"><table>
     <thead><tr><th>Manera de ganar</th><th>Objetos</th></tr></thead>
     <tbody>
-      <tr><td class="n">Dados iguales</td><td>Par: tus pares ×3 (3) · Trío: tus tríos y pókers ×4 (4)</td></tr>
-      <tr><td class="n">Color y escalera</td><td>Familia: tus colores ×3 (4) · Número 3: tus escaleras ×3 (4) · El sol: corazones y diamantes +2 (4) · La luna: picas y tréboles +2 (4)</td></tr>
-      <tr><td class="n">Un solo golpe</td><td>Calculabot: tu primer dado ×3 (8) · Despertador: tu primera jugada de la ronda ×2 (6) · Tarro de galletas: tu primera jugada, 15 más (3) · Número 2: las jugadas de 1 o 2 dados ×2 (5) · Guantelete de maid: si es tu único objeto, tus jugadas ×1,5 (5)</td></tr>
+      <tr><td class="n">Dados iguales</td><td>Par: tus pares ×3 (3) · Trío: tus tríos y pókers ×4 (3)</td></tr>
+      <tr><td class="n">Color y escalera</td><td>Familia: tus colores ×3 (4) · Número 3: tus escaleras ×3 (3) · El sol: corazones y diamantes +2 (4) · La luna: picas y tréboles +2 (4)</td></tr>
+      <tr><td class="n">Un solo golpe</td><td>Calculabot: tu primer dado ×3 (8) · Despertador: tu primera jugada de la ronda ×2 (6) · Tarro de galletas: tu primera jugada, 25 más (3) · Número 2: las jugadas de 1 o 2 dados ×2 (5) · Guantelete de maid: si es tu único objeto, tus jugadas ×1,5 (5)</td></tr>
       <tr><td class="n">Oro</td><td>Dado de la suerte: +1 de oro por cada dado de tréboles que lances (5) · Jarra de propinas: +2 al ganar la ronda (4) · Gallina dorada: +1 por cada 5 de oro que guardes, hasta 3 (4) · Membresía: todo cuesta 1 menos (4)</td></tr>
       <tr><td class="n">Contra su cuadro</td><td>Extintor: su primera casilla queda vacía (3) · Guantes mágicos: su escudo no te quita daño (3)</td></tr>
-      <tr><td class="n">Utilidad</td><td>Reloj de arena: +1 jugada por ronda (5) · Ensayo y error: +1 descarte por ronda (3) · Bolso de otra dimensión: +1 dado en la mano (5) · Señorita mochi: una vez por ronda, lanza otra vez los dados que elijas (4) · Libro de magia: una ficha al azar al empezar cada ronda (5) · Dado de pan: tus 1 valen 5 (3) · El rey de los juegos: J, Q y K valen 15 (4)</td></tr>
+      <tr><td class="n">Utilidad</td><td>Reloj de arena: +1 jugada por ronda (4) · Ensayo y error: +1 vuelta por ronda (3) · Bolso de otra dimensión: +1 dado en la mano (5) · Señorita mochi: una vez por ronda, un dado de tu mano muestra su cara más alta (4) · Libro de magia: una ficha al azar al empezar cada ronda (5) · Dado de pan: tus caras vacías valen 5 (3) · El rey de los juegos: J, Q y K valen 15 (4)</td></tr>
     </tbody>
   </table></div>
-  <div class="tabla"><table>
+  <div class="tabla rondas"><table>
     <thead><tr><th>Ronda</th><th>Vida de Imo</th><th>Lo que trae su cuadro</th></tr></thead>
     <tbody>
-      <tr><td class="n">1</td><td class="n">60</td><td>Dados de 4 caras en 3 casillas. Defensa de todo el cuadro: de 5 a 9</td></tr>
-      <tr><td class="n">2</td><td class="n">85</td><td>Dados de 4 y de 6 en 4 casillas: de 10 a 16. Un dado dorado</td></tr>
-      <tr><td class="n">3 · jefa</td><td class="n">100</td><td>Hasta 4 dados por casilla: de 30 a 40. Un escudo y un dado dorado</td></tr>
-      <tr><td class="n">4</td><td class="n">110</td><td>Dados de 6: de 16 a 24. Un escudo y un dado dorado</td></tr>
-      <tr><td class="n">5</td><td class="n">130</td><td>De 24 a 32. Un escudo, un dado dorado y el primer dado negativo</td></tr>
-      <tr><td class="n">6 · jefa</td><td class="n">160</td><td>De 56 a 72. Dos escudos, un dorado y un negativo. Lleva el «Pase de arcade»: sus combos valen el doble</td></tr>
-      <tr><td class="n">7</td><td class="n">170</td><td>Dados de 6 y de 8: de 28 a 38. Un escudo, un dorado y un negativo</td></tr>
-      <tr><td class="n">8</td><td class="n">190</td><td>Dados de 8: de 36 a 48. Dos escudos, un dorado y un negativo</td></tr>
-      <tr><td class="n">9 · jefa</td><td class="n">200</td><td>De 64 a 84. Dos escudos, un dorado y dos negativos. Lleva la «Segunda oportunidad»: revive una vez con el 30 % de su vida</td></tr>
+      <tr><td class="n">1</td><td class="n">100</td><td>Cartas del 2 al 5 en 3 casillas, un dado en cada una. Defensa de todo el cuadro: de 9 a 12</td></tr>
+      <tr><td class="n">2</td><td class="n">140</td><td>Cartas del 2 al 7 en 4 casillas: de 22 a 32. Un dado dorado</td></tr>
+      <tr><td class="n">3 · jefa</td><td class="n">165</td><td>Cartas del 2 al 6, hasta 4 dados por casilla: de 73 a 104. Un escudo y un dado dorado</td></tr>
+      <tr><td class="n">4</td><td class="n">210</td><td>Cartas del 3 al 9: de 27 a 39. Un escudo y un dado dorado</td></tr>
+      <tr><td class="n">5</td><td class="n">245</td><td>Cartas del 4 al 10: de 35 a 48. Un escudo, un dado dorado y el primer dado negativo</td></tr>
+      <tr><td class="n">6 · jefa</td><td class="n">280</td><td>Cartas del 4 al 10: de 125 a 190. Dos escudos, un dorado y un negativo. Lleva el «Pase de arcade»: sus combos valen el doble</td></tr>
+      <tr><td class="n">7</td><td class="n">300</td><td>Cartas del 6 a la Q: de 51 a 67. Un escudo, un dorado y un negativo</td></tr>
+      <tr><td class="n">8</td><td class="n">325</td><td>Cartas del 8 a la A: de 56 a 66. Dos escudos, un dorado y un negativo</td></tr>
+      <tr><td class="n">9 · jefa</td><td class="n">330</td><td>Cartas del 7 a la K: de 110 a 150. Un escudo, un dorado y dos negativos. Lleva la «Segunda oportunidad»: revive una vez con el 30 % de su vida</td></tr>
     </tbody>
   </table></div>
 
   <div class="consejo">
-    <h3>Para que enganche, sin trampas</h3>
-    <p>Tomé las ideas de los tres videos y las convertí en cosas del juego.</p>
-    <p><b>El reto va a tu medida.</b> La primera ronda se gana casi siempre con 1 o 2 jugadas. La vida de Imo sube cuando tus dados mejoran. Después de cada jefa viene una ronda más suave.</p>
-    <p><b>Cuando fallas, sabes por qué.</b> «Te faltaron 4». La mitad que se lleva su escudo se ve partirse. Al perder, la pantalla dice el motivo y da un consejo.</p>
-    <p><b>Ves que mejoras.</b> El resumen de cada ronda, tus marcas, el récord, 12 logros y la colección.</p>
-    <p><b>Se entiende sin leer.</b> Imo explica cada cosa nueva una sola vez. El botón anuncia la jugada y la barra anuncia el daño.</p>
-    <p><b>Sin tiempos muertos.</b> Tocas la mesa para apurar una jugada. En la pausa hay un botón de animaciones rápidas.</p>
-    <p>A propósito no tiene dinero real, cajas de premio pagadas, cuentas regresivas ni castigos por no entrar.</p>
-  </div>
-  <div class="consejo">
     <h3>Qué tan difícil quedó</h3>
-    <p>Lo medí con robots sin pantalla que juegan con las reglas de verdad: 500 partidas por fila. Puede variar 4 o 5 puntos.</p>
-    <p><b>La primera ronda</b> se gana casi siempre con 1 o 2 jugadas, como pediste: quien piensa la gana con 1 jugada 13 de cada 100 veces, con 2 jugadas 78 y con 3 jugadas 9. Nadie la pierde.</p>
-    <p><b>Quien juega pensando</b> (planea, descarta y compra objetos) gana las 9 rondas entre 20 y 31 de cada 100 partidas, y llega de media a la ronda 7.</p>
-    <p><b>Quien lanza sin pensar</b> gana 2 de cada 100, pero llega a la ronda 5.</p>
-    <p><b>Las tres jefas se notan.</b> Quien piensa gana la primera 80 de cada 100 veces, la segunda 80 y la última 50. La ronda que sigue a cada jefa es más suave.</p>
-    <p><b>Los objetos deciden.</b> Sin objetos nadie pasa de la ronda 6. El Calculabot es el más fuerte, por eso cuesta 8.</p>
-    <p><b>Los tres están parejos.</b> Ir siempre con el ángel, con Johnny o con el diablo da entre 20 y 26 de cada 100. Pasar de ellos, 23.</p>
-    <p>Bajé dos precios después de medir: el Reloj de arena, de 6 a 5, y los Guantes mágicos, de 4 a 3.</p>
+    <p>Lo medí con robots sin pantalla que juegan con las reglas de verdad: entre 400 y 500 partidas por fila. Puede variar 4 o 5 puntos.</p>
+    <p><b>La primera ronda</b> se gana casi siempre con 2 jugadas. Quien piensa la gana con 1 jugada 5 de cada 100 veces, con 2 jugadas 81 y con 3 jugadas 12. No la pierde.</p>
+    <p><b>Dar la vuelta es lo primero que hay que aprender.</b> Quien nunca da la vuelta pierde la primera ronda la mitad de las veces, porque su mano se llena de caras vacías. Por eso Imo lo dice al empezar, el botón late y, si pierdes con vueltas sin usar, el consejo te lo recuerda.</p>
+    <p><b>Quien juega pensando</b> (da la vuelta, planea y compra objetos) gana las 9 rondas 18 de cada 100 partidas, y llega de media a la ronda 6. Con los dados de 6 caras ganaba entre 20 y 31.</p>
+    <p><b>Quien solo da la vuelta a sus caras vacías y lanza su mejor jugada</b> gana 2 de cada 100 y llega a la ronda 5.</p>
+    <p><b>Las tres jefas son los muros.</b> Quien piensa gana la primera 83 de cada 100 veces, la segunda 73 y la última 54. La ronda que sigue a cada jefa es más suave.</p>
+    <p><b>Lo que aprieta son los dados, no las jugadas.</b> Las rondas se ganan con 2 o 3 jugadas. El saco de 20 da para unas 3 jugadas llenas.</p>
+    <p><b>Los objetos deciden.</b> Sin objetos no se gana nunca. El Calculabot es el más fuerte, por eso cuesta 8.</p>
+    <p><b>El tío Johnny rinde más que los otros dos.</b> Ir siempre con él da 28 de cada 100. Con el ángel, 15; con el diablo, 17; pasando, 18. No lo toqué, porque lo que ofrece cada uno cambia en cada ronda. Si lo quieres más parejo, lo más fácil es quitarle a Johnny sus 2 de oro.</p>
   </div>
   <div class="consejo">
     <h3>Lo que decidí yo al armarlo</h3>
-    <p><b>El saco nunca baja de 12 dados.</b> Ni dándoselos a los tres, ni con la tijera, ni combinando. Con menos, las partidas se perdían por quedarse sin dados y no por jugar mal.</p>
-    <p><b>El oro:</b> 4 por ronda, 8 por la jefa y 1 por cada jugada que te sobra, como pediste.</p>
-    <p><b>Dejé dos ideas tuyas de antes,</b> porque encajan con el saco que se gasta: combinar dos dados para hacer uno más grande (6 → 8 → 20 caras), y los dados negativos con el escudo que los para.</p>
-    <p><b>Las jefas:</b> la de la ronda 3 no lleva objeto. La de la 6 lleva el «Pase de arcade» y la de la 9, la «Segunda oportunidad». Por ahora la jefa es la propia Imo.</p>
-    <p><b>Salir y volver a entrar no cambia la suerte.</b> Si cierras el juego y pulsas «Continuar», la ronda empieza otra vez igual: el mismo cuadro y la misma mano.</p>
-    <p><b>La tienda</b> toma de los juegos de ese estilo solo la idea general: cosas en sus sitios con su precio, comprar, vender y cambiar las ofertas. El dibujo es propio: un puesto nocturno con su toldo y tablillas colgadas.</p>
-    <p><b>Tu ilustración del tío Johnny</b> va solo en tu página privada del juego. No la subí al repositorio, que es público. El ángel y el diablo son dos dados con cara, dibujados en el propio programa. El texto «Capitulo 2 - Johnny» de tu Drive no describe a Johnny, así que no lo usé.</p>
+    <p><b>Cada habilidad ocupa 3 de las 7 caras vacías.</b> Con una sola cara saldría 1 de cada 20 tiros y casi no se vería. Con 3 sale más o menos igual de seguido que antes. La otra manera: que ocupe 1 cara, cueste menos y quepan 7 por dado. Tú decides.</p>
+    <p><b>3 vueltas por ronda,</b> como los 3 descartes de antes. Con cada vuelta volteas todos los dados que quieras.</p>
+    <p><b>Las caras vacías cuentan como dados.</b> Si las lanzas, se gastan. Sirven para pasar una casilla con escudo sin gastar cartas.</p>
+    <p><b>Quité «Combinar»</b> y el logro del dado de 20. El logro nuevo es «Dado cargado».</p>
+    <p><b>La escala nueva.</b> Con dados de 20 una jugada normal vale unos 50 puntos; con los de 6 valía unos 30. Subí la vida de Imo de 60–200 a 100–330, y su defensa. La jefa final lleva un solo escudo.</p>
+    <p><b>Precios.</b> El dado de póker cuesta 3. El picante y el doble, 4. La ficha rosa, 2, y la dorada, 3. La calavera, 1. El Trío y el Número 3, 3. El Reloj de arena, 4. El Tarro de galletas ahora da 25.</p>
+    <p><b>El ángel</b> pone una habilidad, porque ya no hay dados que subir de tamaño. Si a ninguno de tus dados le cabe otra, da 3 de oro. <b>El diablo,</b> si no te caben más objetos, da 6 de oro.</p>
+    <p><b>Tu partida guardada y tu récord de la versión anterior</b> no sirven con estas reglas: el juego empieza de cero.</p>
+    <p><b>Sigue igual:</b> el saco nunca baja de 12 dados; el oro (4 por ronda, 8 por la jefa y 1 por cada jugada que sobra); salir y volver a entrar no cambia la suerte; y tu ilustración del tío Johnny va solo en tu página privada.</p>
+    <p>A propósito sigue sin tener dinero real, cajas de premio pagadas, cuentas regresivas ni castigos por no entrar.</p>
   </div>
   <div class="consejo">
     <h3>Lo comprobado y lo que no</h3>
-    <p>Las cuentas del juego se revisaron con otra calculadora, escrita aparte: 606.728 comprobaciones, ninguna diferencia. Para saber que esa revisión sirve, puse 22 errores a propósito en copias de las reglas. Encontró 19 a la primera. Los otros 3 me enseñaron huecos de la propia revisión, que ya cerré. Ahora encuentra los 22.</p>
-    <p>Un robot jugó partidas enteras tocando la pantalla y revisó cada jugada, el saco, las fichas, el premio, la tienda y «salir y continuar». En la última tanda, con el juego ya terminado: 20 partidas, 226 jugadas, 142 compras y 24 veces salir y continuar, sin un solo fallo. En total fueron 58 partidas y 653 jugadas sin fallos. También puse 25 errores a propósito en copias del juego, y el robot detectó los 25.</p>
-    <p>Probé 25.800 tiros de los 28 dados: todos cayeron en lo que estaba decidido.</p>
-    <p>Revisé 75 capturas una por una y arreglé lo que se veía mal: fichas de dados que se montaban, una marca que se salía de su recuadro y la mano, que en pantallas menos anchas quedaba debajo de los botones.</p>
-    <p>No puedo saber cómo se siente jugarlo, ni oírlo, ni medirlo en un iPhone. Tampoco medí cuánto dura una partida a velocidad normal. Y las pantallas todavía no las aprobaste: te las mando con la encuesta.</p>
+    <p>Las cuentas del juego se revisaron con otra calculadora, escrita aparte y hecha de nuevo para los dados de 20 caras: 665.078 comprobaciones, ninguna diferencia. Para saber que esa revisión sirve, puse 36 errores a propósito en copias de las reglas. Encontró los 36.</p>
+    <p>Un robot jugó partidas enteras tocando la pantalla y revisó cada jugada, dar la vuelta, las fichas, el premio, la tienda, la última jugada y «salir y continuar». En la tanda mayor, con el juego ya terminado: 17 partidas, 205 jugadas, 159 vueltas, 101 compras y 19 veces salir y continuar, sin un solo fallo. En total fueron 39 partidas y 439 jugadas sin fallos.</p>
+    <p>También puse 43 errores a propósito en copias del juego. El robot detectó 39 a la primera. Los otros 4 me enseñaron huecos del propio robot, que ya cerré. Ahora detecta los 43.</p>
+    <p>Probé 24.300 tiros de los 15 dados: todos cayeron en lo que estaba decidido.</p>
+    <p>Revisé 87 capturas una por una y arreglé tres cosas. Los dados de la mano ahora van inclinados hacia ti, porque antes costaba saber qué cara contaba. La etiqueta de un dado elegido tapaba la defensa de la casilla. Y en pantallas menos anchas el botón de lanzar tapaba medio dado.</p>
+    <p>No puedo saber cómo se siente jugarlo, ni oírlo, ni medirlo en un iPhone. Los dados de 20 caras son más pesados de dibujar que los de 6: no sé si un teléfono modesto los mueve con soltura. Tampoco sé si se leen bien en una pantalla pequeña; en las capturas se leen por la etiqueta de cada dado. No medí cuánto dura una partida. Y las pantallas todavía no las aprobaste: te las mando con la encuesta.</p>
     <p>La hoja para encargar el arte de los jefes marca la zona de los dados de la rival como estaba antes. Hay que rehacerla antes de encargar más arte.</p>
   </div>
 </div></section>
 
 <section class="banda fondo-banda"><div class="dentro">
+  <h2>Antes: el duelo con dados de 6 caras (26/12)</h2>
+  <p class="grande">La versión anterior del duelo: dados de 6 caras, 3 descartes por ronda y «Combinar» dos dados para hacer uno más grande. De ahí vienen la vida de Imo, su cuadro de 5 casillas, el premio de los tres, la tienda, las fichas y la jefa. La cambiaste el 28/12 por los dados de 20 caras. Está guardada: si quieres compararlas, la pongo en otra página.</p>
+  <ul class="galeria">
+    <li><figure class="captura"><img src="img/duelo-elegidos.webp" width="1688" height="780" alt="La versión anterior: cinco dados de 6 caras elegidos; el botón dice Remata, Full por 3, fuerza 74, y la barra de vida aparece rayada con 60 menos 60" loading="lazy"></figure><p><b>Dados de 6 caras.</b> Imo empezaba con 60 de vida.</p></li>
+    <li><figure class="captura"><img src="img/duelo-cuenta.webp" width="1688" height="780" alt="La versión anterior: cinco dados de 6 caras lanzados, cada uno con lo que vale encima, y en medio la fuerza, 74, junto a la defensa, 5" loading="lazy"></figure><p><b>La cuenta.</b> Igual que ahora, con números más bajos.</p></li>
+    <li><figure class="captura"><img src="img/duelo-tienda-cara.webp" width="1688" height="780" alt="La versión anterior: en la tienda está elegida la cara de estrella y se encienden los dados que pueden recibirla" loading="lazy"></figure><p><b>Las caras de habilidad</b> reemplazaban el número más bajo del dado.</p></li>
+    <li><figure class="captura"><img src="img/duelo-jefa-final.webp" width="1688" height="780" alt="La versión anterior: la jefa final con 200 de vida; en tu mano hay dados de 20 caras y dados especiales" loading="lazy"></figure><p><b>La jefa final de antes.</b> 200 de vida.</p></li>
+  </ul>
+</div></section>
+
+<section class="banda fondo-banda"><div class="dentro">
   <h2>Antes: el reto, segunda vuelta (25/12)</h2>
-  <p class="grande">La versión anterior: Imo ponía varias combinaciones de dados y había que romperlas todas eligiendo a cuál atacar, con combos, dados de regalo y una mano de 8. De ahí vienen combinar dados y los dados negativos. La cambiaste el 26/12 por el duelo de arriba.</p>
+  <p class="grande">La versión anterior: Imo ponía varias combinaciones de dados y había que romperlas todas eligiendo a cuál atacar, con combos, dados de regalo y una mano de 8. De ahí vienen los dados negativos. La cambiaste el 26/12 por el duelo.</p>
   <ul class="galeria">
     <li><figure class="captura"><img src="img/v2-apunta.webp" width="1688" height="780" alt="La versión anterior: cinco dados elegidos y una combinación de Imo con una mira" loading="lazy"></figure><p><b>Elegir a cuál atacar.</b> Cada combinación llevaba su número delante.</p></li>
     <li><figure class="captura"><img src="img/v2-combo.webp" width="1688" height="780" alt="La versión anterior: un letrero rosa grande dice Combo por 2" loading="lazy"></figure><p><b>Combo.</b> Lo que sobraba seguía con la combinación de al lado.</p></li>
-    <li><figure class="captura"><img src="img/v2-combinar-despues.webp" width="1688" height="780" alt="La versión anterior: dos dados de 4 caras combinados en uno de 6" loading="lazy"></figure><p><b>Combinar dados.</b> Esto sigue en el juego nuevo.</p></li>
+    <li><figure class="captura"><img src="img/v2-combinar-despues.webp" width="1688" height="780" alt="La versión anterior: dos dados de 4 caras combinados en uno de 6" loading="lazy"></figure><p><b>Combinar dados.</b> Siguió en el duelo con dados de 6 caras. Con los de 20 ya no está.</p></li>
     <li><figure class="captura"><img src="img/v2-tienda.webp" width="1688" height="780" alt="La tienda de la versión anterior: cuatro ofertas con su precio" loading="lazy"></figure><p><b>La tienda de antes.</b> Cuatro ofertas en fila.</p></li>
   </ul>
 </div></section>

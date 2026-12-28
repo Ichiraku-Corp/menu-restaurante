@@ -4,7 +4,7 @@
 // (feliz, apenada, pensando, lanzando, victoria, derrotada…). Son la primera entrega de «los jefes» (Edgar, 24/12/2026).
 // Mañana, en este mismo lugar, puede ir un modelo Live2D sin tocar la mesa ni los dados.
 
-import { DADOS, PALOS, TALLAS, CASILLAS, POR_CASILLA, NEGATIVOS, esNumero, esJefa, dadoDeCuadro, defensaDe } from './reglas.js';
+import { DADOS, PALOS, CARTAS, CASILLAS, POR_CASILLA, NEGATIVOS, esJefa, dadoDeCuadro, defensaDe } from './reglas.js';
 import { ARTE_IMO } from './arte-imo.js';
 
 // LA ESCALADA: la rival en cada una de las 9 rondas de la partida. En cada ronda trae su VIDA y su CUADRO: cinco
@@ -12,7 +12,8 @@ import { ARTE_IMO } from './arte-imo.js';
 // siguiente ronda, con mejores dados»; las rondas 3, 6 y 9 son contra LA JEFA («lanza el doble de dados y se resiste
 // más a ser derrotada») y la que sigue a cada jefa es un poco más suave.
 //   vida        la vida con la que empieza la ronda
-//   tallas      el tamaño de sus dados normales (0 = de 4 caras, 1 = de 6, 2 = de 8, 3 = de 20)
+//   cartas      entre qué cartas salen sus dados normales (son de 20 caras, como los míos): la primera y la última,
+//               contando 0 = el 2, 1 = el 3… 8 = el 10, 9 = la J, 10 = la Q, 11 = la K y 12 = la A
 //   llenas      en cuántas de las 5 casillas le caen dados normales (los que la defienden)
 //   dados       entre cuántos y cuántos dados normales le caen en cada una de esas casillas
 //   defensa     entre cuánto y cuánto suma la defensa de todas sus casillas (se sortea el cuadro hasta que cae ahí)
@@ -21,17 +22,18 @@ import { ARTE_IMO } from './arte-imo.js';
 //   negativos   cuántos dados negativos (alteran mi mano al empezar esa jugada; nunca van en la primera casilla)
 //   objetos     los que trae la jefa (ver OBJETOS_RIVAL en reglas.js)
 // En una casilla caben 2 dados (a la jefa, 4), contando los escudos, los dorados y los negativos.
-// Los números se afinan con el laboratorio (herramientas/laboratorio-del-duelo.mjs).
+// Los números se afinan con el laboratorio (herramientas/laboratorio-del-duelo.mjs): con dados de 20 caras mis jugadas
+// valen bastante más que con los de 6, y la vida y la defensa de la rival subieron con ellas.
 export const NIVELES = [
-  { vida: 60, tallas: [0], llenas: 3, dados: [1, 1], defensa: [5, 9], escudos: 0, dorados: 0, negativos: 0, objetos: [] },
-  { vida: 85, tallas: [0, 1], llenas: 4, dados: [1, 2], defensa: [10, 16], escudos: 0, dorados: 1, negativos: 0, objetos: [] },
-  { vida: 100, tallas: [0], llenas: 5, dados: [2, 4], defensa: [30, 40], escudos: 1, dorados: 1, negativos: 0, objetos: [] },
-  { vida: 110, tallas: [1], llenas: 4, dados: [1, 2], defensa: [16, 24], escudos: 1, dorados: 1, negativos: 0, objetos: [] },
-  { vida: 130, tallas: [1], llenas: 5, dados: [1, 2], defensa: [24, 32], escudos: 1, dorados: 1, negativos: 1, objetos: [] },
-  { vida: 160, tallas: [1], llenas: 5, dados: [2, 4], defensa: [56, 72], escudos: 2, dorados: 1, negativos: 1, objetos: ['pase'] },
-  { vida: 170, tallas: [1, 2], llenas: 4, dados: [1, 2], defensa: [28, 38], escudos: 1, dorados: 1, negativos: 1, objetos: [] },
-  { vida: 190, tallas: [2], llenas: 5, dados: [1, 2], defensa: [36, 48], escudos: 2, dorados: 1, negativos: 1, objetos: [] },
-  { vida: 200, tallas: [2], llenas: 5, dados: [2, 4], defensa: [64, 84], escudos: 2, dorados: 1, negativos: 2, objetos: ['segunda'] },
+  { vida: 100, cartas: [0, 3], llenas: 3, dados: [1, 1], defensa: [9, 12], escudos: 0, dorados: 0, negativos: 0, objetos: [] },
+  { vida: 140, cartas: [0, 5], llenas: 4, dados: [1, 2], defensa: [22, 32], escudos: 0, dorados: 1, negativos: 0, objetos: [] },
+  { vida: 165, cartas: [0, 4], llenas: 5, dados: [2, 4], defensa: [73, 104], escudos: 1, dorados: 1, negativos: 0, objetos: [] },
+  { vida: 210, cartas: [1, 7], llenas: 4, dados: [1, 2], defensa: [27, 39], escudos: 1, dorados: 1, negativos: 0, objetos: [] },
+  { vida: 245, cartas: [2, 8], llenas: 5, dados: [1, 2], defensa: [35, 48], escudos: 1, dorados: 1, negativos: 1, objetos: [] },
+  { vida: 280, cartas: [2, 8], llenas: 5, dados: [2, 4], defensa: [125, 190], escudos: 2, dorados: 1, negativos: 1, objetos: ['pase'] },
+  { vida: 300, cartas: [4, 10], llenas: 4, dados: [2, 2], defensa: [51, 67], escudos: 1, dorados: 1, negativos: 1, objetos: [] },
+  { vida: 325, cartas: [6, 12], llenas: 5, dados: [2, 2], defensa: [56, 66], escudos: 2, dorados: 1, negativos: 1, objetos: [] },
+  { vida: 330, cartas: [5, 11], llenas: 5, dados: [2, 3], defensa: [110, 150], escudos: 1, dorados: 1, negativos: 2, objetos: ['segunda'] },
 ];
 // Cuántos dados le caben en una casilla en esa ronda (a la jefa, el doble).
 export const cabenEn = ronda => POR_CASILLA * (esJefa(ronda) ? 2 : 1);
@@ -42,10 +44,10 @@ function mezcla(lista, azar) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.min(i, Math.floor(azar() * (i + 1))); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-// Un dado normal suyo: de un palo cualquiera, de uno de los tamaños de su nivel, mostrando uno de sus números o letras.
+// Un dado normal suyo: de 20 caras, de un palo cualquiera, mostrando una de las cartas de su nivel.
 function dadoNormal(nivel, azar) {
-  const base = alAzar(Object.keys(PALOS), azar) + TALLAS[alAzar(nivel.tallas, azar)].lados, caras = DADOS[base].caras;
-  return dadoDeCuadro('normal', base, [...caras], alAzar(caras.filter(esNumero), azar));
+  const base = alAzar(Object.keys(PALOS), azar) + 20, [desde, hasta] = nivel.cartas;
+  return dadoDeCuadro('normal', base, [...DADOS[base].caras], alAzar(CARTAS.slice(desde, hasta + 1), azar));
 }
 // Los dados que solo lleva ella: el escudo, el dorado (muestra el oro que da: 1, 2 o 3) y el negativo (candado, flecha o equis).
 const dadoEscudo = () => dadoDeCuadro('escudo', 'escudoRival', [...DADOS.escudoRival.caras], 'escudo');
@@ -81,7 +83,7 @@ export function cuadroDe(ronda, azar = Math.random, con = {}) {
 // Un cuadro hecho a mano (para las capturas y las pruebas): «texto» dice lo que hay en cada casilla, separadas por
 // «/»: un número o una letra = un dado normal con esa cara (de picas; con «c», «d» o «t» detrás, de corazones, diamantes
 // o tréboles); «s» = escudo; «o1», «o2», «o3» = dado dorado; «nc», «nb», «nf» = dado negativo (candado, flecha, equis);
-// nada = casilla vacía. Por ejemplo: «4,2/s/o2//nc,6d».
+// nada = casilla vacía. Por ejemplo: «4,2/s/o2//nc,6d». Las cartas van del 2 al 10, y J, Q, K y A.
 export function cuadroEscrito(ronda, texto, vida = null) {
   const nivel = NIVELES[ronda - 1], PALO = { c: 'corazones', d: 'diamantes', t: 'treboles', p: 'picas' }, NEG = { c: 'candado', b: 'bajar', f: 'fuera' };
   const casillas = Array.from({ length: CASILLAS }, (_, i) => ({ dados: (texto.split('/')[i] || '').split(',').map(x => x.trim()).filter(Boolean).map(x => {
@@ -91,8 +93,8 @@ export function cuadroEscrito(ronda, texto, vida = null) {
     const m = /^(\d+|[ajqk])([pcdt]?)$/i.exec(x);
     if (!m) return null;
     const cara = /\d/.test(m[1]) ? +m[1] : m[1].toUpperCase(), palo = PALO[(m[2] || 'p').toLowerCase()];
-    const talla = TALLAS.find(t => t.caras.includes(cara)) || TALLAS[3];
-    return dadoDeCuadro('normal', palo + talla.lados, [...talla.caras], cara);
+    if (!CARTAS.includes(cara)) return null;
+    return dadoDeCuadro('normal', palo + 20, [...DADOS[palo + 20].caras], cara);
   }).filter(Boolean) }));
   return { casillas, vida: vida || nivel.vida, vidaMax: vida || nivel.vida, jefa: esJefa(ronda), pase: nivel.objetos.includes('pase'), segunda: nivel.objetos.includes('segunda') };
 }
@@ -130,6 +132,7 @@ export const IMO = {
     floja: ['¿Eso es todo? Je, je.', 'Ni un rasguño.', 'Daño: cero. Jugada de tutorial.'],           // mi jugada no pasó su defensa
     escudo: ['¡Escudo arriba! Solo la mitad.', 'Bloqueo perfecto. Bueno, medio.'],                   // su escudo se comió la mitad del daño
     cerca: ['Barra de vida en rojo. Modo serio activado.', '¡Necesito una poción!', 'No, no, no… ¡aguanta!'],      // le queda poca vida
+    ultima: ['Última jugada. Sin presión, ¿eh?', 'Te queda una sola jugada…', 'Si fallas esta, gano yo.', 'Última vida, jugador.'],      // empieza mi última jugada y a ella le queda vida
     robada: ['¡Oye, ese dado es mío!', '¡Ladrón! Reportado.', '¡Mi defensa no!'],                    // uno de mis poderes le quitó un dado
     oro: ['¡Mi oro!', 'Ese dado dorado era para mí…'],                                              // cobré su dado dorado
     negativo: ['Toma: dado negativo.', '¡Debuff para ti!', 'Lag incoming…'],                         // su dado negativo cae sobre mi mano
@@ -154,6 +157,7 @@ export const IMO = {
     floja: { gesto: 'salta', emote: '¡Je, je!', arte: 'feliz', ms: 1700 },
     escudo: { gesto: 'salta', emote: '¡Bloqueo!', arte: 'feliz', ms: 1600 },
     cerca: { gesto: 'tiembla', emote: '¡Poción!', arte: 'apenada', ms: 2000, gota: true },
+    ultima: { gesto: 'asiente', emote: '¡Última!', arte: 'guino', ms: 1700 },
     robada: { gesto: 'tiembla', emote: '¡Oye!', arte: 'apenada', ms: 1600, gota: true },
     oro: { gesto: 'ladea', emote: '¡Mi oro!', arte: 'apenada', ms: 1500 },
     negativo: { gesto: 'empuja', emote: '−', arte: 'lanza', ms: 1150 },

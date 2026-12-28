@@ -71,7 +71,7 @@ export const LOGROS = {
   cinco: { nombre: 'Mochila llena', como: 'Lleva 5 objetos a la vez' },
   ahorro: { nombre: 'Ahorrador', como: 'Junta 20 de oro' },
   tres: { nombre: 'Un trato es un trato', como: 'Acepta un premio de cada uno de los tres' },
-  veinte: { nombre: 'Dado de póker', como: 'Consigue un dado de 20 caras' },
+  cargado: { nombre: 'Dado cargado', como: 'Pon 2 habilidades en un mismo dado' },
   campeon: { nombre: 'GG', como: 'Gana la partida entera' },
 };
 // Lo que el jugador lleva descubierto, guardado en su teléfono: los objetos, los dados especiales y las fichas que ya

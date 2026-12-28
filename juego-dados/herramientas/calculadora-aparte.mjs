@@ -2,45 +2,51 @@
 // web/js/reglas.js. La usan el repaso de las reglas (comprobar-reglas.mjs) y el robot que juega partidas enteras
 // (jugar-solo.mjs) para comprobar que el juego cuenta lo que se acordó.
 
-// Lo acordado. LOS DADOS NORMALES: de 4 caras (1 al 4; solo los lleva la rival), de 6 (1 al 6), de 8 (1 al 8) y de 20
-// (2 al 10, J, Q, K y A, y otra vez 8, 9, 10, J, Q, K y A). Cuántas caras de habilidad le caben a cada uno y lo que
-// cuesta en la tienda (se venden el de 6 y el de 8).
-export const LADOS = [4, 6, 8, 20];
+// Lo acordado. TODOS LOS DADOS SON DE 20 CARAS (Edgar, 28/12/2026). Un dado normal trae las 13 cartas de su palo (2 al
+// 10, J, Q, K y A) y 7 caras vacías, que no valen nada. Una habilidad ocupa 3 caras vacías: en un dado caben 2.
+export const CARTAS_APARTE = [2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K', 'A'];
+export const VACIA = 'vacio', VACIAS = 7, POR_HABILIDAD_APARTE = 3;
+const veces = (n, x) => Array(n).fill(x);
+// Las caras de cada dado: el normal (y los especiales que son como él: dorado, neón, dulce, ladrón y doble), el electro
+// (3 de sus caras vacías son rayos), el espejo (las 20 son espejos) y el picante (sin caras vacías: repite del 8 a la A).
 export const CARAS_DE = {
-  4: [1, 2, 3, 4], 6: [1, 2, 3, 4, 5, 6], 8: [1, 2, 3, 4, 5, 6, 7, 8],
-  20: [2, 3, 4, 5, 6, 7, 8, 8, 9, 9, 10, 10, 'J', 'J', 'Q', 'Q', 'K', 'K', 'A', 'A'],
+  normal: [...CARTAS_APARTE, ...veces(VACIAS, VACIA)],
+  electro: [...CARTAS_APARTE, ...veces(3, 'rayo'), ...veces(VACIAS - 3, VACIA)],
+  espejo: veces(20, 'espejo'),
+  picante: [...CARTAS_APARTE, 8, 9, 10, 'J', 'Q', 'K', 'A'],
 };
-export const RANURAS = { 4: 1, 6: 2, 8: 4, 20: 8 }, PRECIO_DE_DADO = { 6: 2, 8: 4 };
+export const carasDeDado = base => CARAS_DE[base] || CARAS_DE.normal;
+export const PRECIO_DE_DADO = 3;
 export const PALOS_APARTE = ['picas', 'corazones', 'diamantes', 'treboles'], HABILIDADES_APARTE = ['escudo', 'trebol', 'estrella', 'calavera', 'comodin'];
-// La partida: 9 rondas (la jefa, cada 3), 5 jugadas, 5 casillas, mano de 7, 3 descartes, 20 dados de 6 caras (5 por
-// palo), y el saco nunca baja de 12.
-export const PARTIDA_APARTE = { rondas: 9, jefaCada: 3, jugadas: 5, casillas: 5, mano: 7, tiro: 5, descartes: 3, porPalo: 5, minSaco: 12, objetos: 5, fichas: 3, porCasilla: 2 };
+// La partida: 9 rondas (la jefa, cada 3), 5 jugadas, 5 casillas, mano de 7, 3 vueltas por ronda (se pueden comprar
+// hasta 5), 20 dados de 20 caras (5 por palo), y el saco nunca baja de 12.
+export const PARTIDA_APARTE = { rondas: 9, jefaCada: 3, jugadas: 5, casillas: 5, mano: 7, tiro: 5, vueltas: 3, maxVueltas: 5, porPalo: 5, minSaco: 12, objetos: 5, fichas: 3, porCasilla: 2 };
 // LOS COMBOS: por cuánto multiplica cada uno los dados que lo forman (cuenta solo uno: el que más suma). El full es un
 // trío (×3) y un par (×2). El orden es del mejor al más sencillo: con el mismo resultado, gana el que va antes.
 export const COMBOS = { escaleraColor: 3, poker: 3, full: 3, trio: 3, escalera: 2, color: 2, doblePar: 2, par: 2 };
 // Los objetos del jugador y lo que cuestan; las fichas; los dados especiales; y los precios de toda la tienda.
 export const MIS_OBJETOS = {
-  par: 3, trio: 4, familia: 4, numero3: 4, sol: 4, luna: 4, calculabot: 8, despertador: 6, galletas: 3, numero2: 5, guantelete: 5, trebol: 5, jarra: 4, gallina: 4, membresia: 4,
-  extintor: 3, guantes: 3, reloj: 5, ensayo: 3, bolso: 5, mochi: 4, libro: 5, pan: 3, rey: 4,
+  par: 3, trio: 3, familia: 4, numero3: 3, sol: 4, luna: 4, calculabot: 8, despertador: 6, galletas: 3, numero2: 5, guantelete: 5, trebol: 5, jarra: 4, gallina: 4, membresia: 4,
+  extintor: 3, guantes: 3, reloj: 4, ensayo: 3, bolso: 5, mochi: 4, libro: 5, pan: 3, rey: 4,
 };
-export const MIS_FICHAS = { roja: 3, azul: 1, verde: 2, negra: 2, dorada: 4, rosa: 1 };
-export const ESPECIALES = { dorado: 3, neon: 3, electro: 3, dulce: 3, espejo: 4, ladron: 3, picante: 3, doble: 3 };
+export const MIS_FICHAS = { roja: 3, azul: 1, verde: 2, negra: 2, dorada: 3, rosa: 2 };
+export const ESPECIALES = { dorado: 3, neon: 3, electro: 3, dulce: 3, espejo: 4, ladron: 3, picante: 4, doble: 4 };
 export const PRECIOS = {
-  'cara-escudo': 1, 'cara-trebol': 1, 'cara-calavera': 2, 'cara-comodin': 2, 'cara-estrella': 3, tijera: 1, descarte: 3,
-  ...Object.fromEntries(PALOS_APARTE.flatMap(p => [6, 8].map(n => [`normal-${p}${n}`, PRECIO_DE_DADO[n]]))),
+  'cara-escudo': 1, 'cara-trebol': 1, 'cara-calavera': 1, 'cara-comodin': 2, 'cara-estrella': 3, tijera: 1, vuelta: 3,
+  ...Object.fromEntries(PALOS_APARTE.map(p => [`normal-${p}20`, PRECIO_DE_DADO])),
   ...Object.fromEntries(PALOS_APARTE.map(p => ['tinte-' + p, 1])),
   ...Object.fromEntries(Object.entries(ESPECIALES).map(([id, p]) => ['dado-' + id, p])),
   ...Object.fromEntries(Object.entries(MIS_FICHAS).map(([id, p]) => ['ficha-' + id, p])),
   ...Object.fromEntries(Object.entries(MIS_OBJETOS).map(([id, p]) => ['objeto-' + id, p])),
 };
-// Los números de los objetos: el Tarro de galletas, lo que suman el sol y la luna, lo que vale un 1 con el Dado de pan,
-// lo que valen J, Q y K con el rey, por cuánto multiplica el Guantelete y lo que da la Gallina dorada.
-export const GALLETAS_APARTE = 15, ASTRO_APARTE = 2, PAN_APARTE = 5, REY_APARTE = 15, GUANTELETE_APARTE = 1.5, GALLINA_APARTE = { cada: 5, tope: 3 };
+// Los números de los objetos: el Tarro de galletas, lo que suman el sol y la luna, lo que vale una cara vacía con el
+// Dado de pan, lo que valen J, Q y K con el rey, por cuánto multiplica el Guantelete y lo que da la Gallina dorada.
+export const GALLETAS_APARTE = 25, ASTRO_APARTE = 2, PAN_APARTE = 5, REY_APARTE = 15, GUANTELETE_APARTE = 1.5, GALLINA_APARTE = { cada: 5, tope: 3 };
 // El oro por ganar una ronda (el doble si era la jefa) y por cada jugada que sobra; y lo que cobra cada uno de los tres.
 export const ORO_APARTE = { ronda: 4, jefa: 8, jugada: 1, jarra: 2 }, PIDEN = { angel: 1, johnny: 2, diablo: 3 };
-// Lo que dan los tres en oro: el trato de Johnny con dos fichas trae 2 de oro; por cada ficha que no me quepa, 2 más; y
-// el ángel, si ya no le queda nada que mejorar en mis dados, da 3.
-export const TRATO_APARTE = { oro: 2, porFicha: 2, angel: 3 };
+// Lo que dan los tres en oro: el trato de Johnny con dos fichas trae 2 de oro; por cada ficha que no me quepa, 2 más;
+// el ángel, si a ninguno de mis dados le cabe otra habilidad, da 3; y el diablo, si ya no me caben objetos, da 6.
+export const TRATO_APARTE = { oro: 2, porFicha: 2, angel: 3, diablo: 6 };
 
 export const esCarta = c => typeof c === 'number' || ['A', 'J', 'Q', 'K'].includes(c);
 // Lo que vale una carta en la suma, y los puestos que puede ocupar en una escalera (la A, el primero o el último).
@@ -76,32 +82,35 @@ export function mejorAparte(cs, por = {}) {
     if (enFila) apunta('escalera', suma * ((por.escalera || COMBOS.escalera) - 1));
     if (enFila && unPalo) apunta('escaleraColor', suma * ((por.escaleraColor || COMBOS.escaleraColor) - 1));
     if (n === 4 || n === 5) {                       // dos grupos de cartas iguales, de cartas distintas: 2 + 2 (doble par) o 3 + 2 (full)
-      const veces = {}; for (const c of cartas) veces[c] = (veces[c] || 0) + 1;
-      const v = Object.values(veces).sort((a, b) => b - a);
+      const cuantas = {}; for (const c of cartas) cuantas[c] = (cuantas[c] || 0) + 1;
+      const v = Object.values(cuantas).sort((a, b) => b - a);
       if (n === 4 && v.length === 2 && v[0] === 2) apunta('doblePar', suma * (dePar - 1));
-      if (n === 5 && v.length === 2 && v[0] === 3) apunta('full', g.reduce((s, x) => s + x[2] * ((veces[x[0]] === 3 ? deTrio : dePar) - 1), 0));
+      if (n === 5 && v.length === 2 && v[0] === 3) apunta('full', g.reduce((s, x) => s + x[2] * ((cuantas[x[0]] === 3 ? deTrio : dePar) - 1), 0));
     }
   }
   return mejor;
 }
 // MI JUGADA, contada paso a paso, como se le explicaría a alguien. dados: [{ palo: el palo de su dado ('neon' si es el
-// dado neón, null si no tiene), cara, poder: 'dorado', 'ladron', 'dulce' o nada }], en el orden en que se eligieron.
+// dado neón, null si no tiene), cara, poder: 'dorado', 'ladron', 'dulce' o nada, doble: si es el dado doble }], en el
+// orden en que se eligieron.
 // «o»: { objetos, primera: si es mi primera jugada de la ronda, copia: lo que vale el dado más alto que le queda a la
 // rival en su cuadro (para el espejo), roja: gasté una ficha roja para esta jugada }.
 const ROJOS = ['corazones', 'diamantes'], NEGROS = ['picas', 'treboles'];
 export function jugadaAparte(dados, o = {}) {
   const lista = o.objetos || [], tiene = Object.fromEntries(lista.map(x => [x, true])), copia = o.copia || 0;
-  // 1. lo que vale cada dado
+  // 1. lo que vale cada dado: una carta, lo suyo (más lo que le suman el rey, el sol y la luna; en el dado doble, todo
+  //    eso por 2); una cara vacía, nada (con el Dado de pan, 5, pero no es ninguna carta); el rayo, 20; el espejo, lo que copia
   const v = dados.map(d => {
     if (esCarta(d.cara)) {
       const palo = d.palo || null;
       let n = valeAparte(d.cara);
       if (tiene.rey && ['J', 'Q', 'K'].includes(d.cara)) n += REY_APARTE - 10;
-      if (tiene.pan && d.cara === 1) n += PAN_APARTE - 1;
       if (tiene.sol && ROJOS.includes(palo)) n += ASTRO_APARTE;
       if (tiene.luna && NEGROS.includes(palo)) n += ASTRO_APARTE;
+      if (d.doble) n *= 2;
       return { n, carta: d.cara, palo };
     }
+    if (d.cara === VACIA) return tiene.pan ? { n: PAN_APARTE, carta: null, palo: null } : { n: null, carta: null, palo: null, cara: VACIA };
     if (d.cara === 'rayo') return { n: 20, carta: 20, palo: null };
     if (d.cara === 'espejo') return copia > 0 ? { n: copia, carta: copia, palo: null } : { n: null, carta: null, palo: null, cara: 'nada' };
     return { n: null, carta: null, palo: null, cara: d.cara };
@@ -120,18 +129,20 @@ export function jugadaAparte(dados, o = {}) {
   const m = mejorAparte(v.filter(x => x.n !== null && x.carta !== null).map(x => [x.carta, x.palo, x.n]), por), bono = m ? m.bono : 0;
   // 5. lo que multiplica todo: la estrella, el Despertador (en la primera jugada de la ronda), el Número 2 (1 o 2 dados),
   //    el Guantelete (si es mi único objeto) y la ficha roja. Al final se suman las galletas (en la primera jugada).
-  let veces = 1;
-  if (dados.some(d => d.cara === 'estrella')) veces *= 2;
-  if (tiene.despertador && o.primera) veces *= 2;
-  if (tiene.numero2 && dados.length <= 2) veces *= 2;
-  if (tiene.guantelete && lista.length === 1) veces *= GUANTELETE_APARTE;
-  if (o.roja) veces *= 2;
+  let por2 = 1;
+  if (dados.some(d => d.cara === 'estrella')) por2 *= 2;
+  if (tiene.despertador && o.primera) por2 *= 2;
+  if (tiene.numero2 && dados.length <= 2) por2 *= 2;
+  if (tiene.guantelete && lista.length === 1) por2 *= GUANTELETE_APARTE;
+  if (o.roja) por2 *= 2;
   const galletas = tiene.galletas && o.primera ? GALLETAS_APARTE : 0;
-  return { valores: v.map(x => (x.n === null ? x.cara : x.n)), suma, id: m ? m.id : null, bono, veces, galletas, total: Math.ceil((suma + bono) * veces) + galletas, triple: tiene.calculabot ? primero : -1,
-    // el oro de mis dados: 1 por cada dado dorado y, con el Dado de la suerte, 1 por cada dado de tréboles que salió con número
+  return { valores: v.map(x => (x.n === null ? x.cara : x.n)), suma, id: m ? m.id : null, bono, veces: por2, galletas, total: Math.ceil((suma + bono) * por2) + galletas, triple: tiene.calculabot ? primero : -1,
+    // el oro de mis dados: 1 por cada dado dorado y, con el Dado de la suerte, 1 por cada dado de tréboles que salió con carta
     monedas: dados.filter(d => d.poder === 'dorado').length + (tiene.trebol ? v.filter(x => x.palo === 'treboles').length : 0),
     calaveras: dados.filter(d => d.cara === 'calavera').length, escudos: dados.filter(d => d.cara === 'escudo').length, ladron: dados.some(d => d.poder === 'ladron'), dulce: dados.some(d => d.poder === 'dulce') };
 }
+// EL TRÉBOL: con un trébol entre los dados lanzados, las caras vacías se lanzan otra vez (una sola vez). Devuelve cuáles.
+export const trebolAparte = caras => (caras.includes('trebol') ? caras.map((c, i) => (c === VACIA ? i : -1)).filter(i => i >= 0) : []);
 // UNA CASILLA DE SU CUADRO: su defensa es lo que suman sus dados normales que siguen ahí, más su combo (con su Pase de
 // arcade, el combo vale el doble). Cada dado: { clase: 'normal' | 'escudo' | 'dorado' | 'negativo', cara, vale, palo, rango, fuera }.
 export function casillaAparte(dados, pase = false) {
@@ -172,23 +183,26 @@ export function premioAparte(sobran, ronda, objetos = [], monedas = 0) {
   return (ronda % PARTIDA_APARTE.jefaCada === 0 ? ORO_APARTE.jefa : ORO_APARTE.ronda) + ORO_APARTE.jugada * Math.max(0, sobran) + (objetos.includes('jarra') ? ORO_APARTE.jarra : 0)
     + (objetos.includes('gallina') ? Math.min(GALLINA_APARTE.tope, Math.floor(monedas / GALLINA_APARTE.cada)) : 0);
 }
-// Cuántas jugadas, descartes y dados en la mano da cada ronda (con el Reloj de arena, Ensayo y error y el Bolso).
+// Cuántas jugadas, vueltas y dados en la mano da cada ronda (con el Reloj de arena, Ensayo y error y el Bolso).
+// «compradas»: las vueltas de más que se compraron en la tienda.
 export const jugadasAparte = objetos => PARTIDA_APARTE.jugadas + (objetos.includes('reloj') ? 1 : 0);
-export const descartesAparte = (objetos, comprados = 0) => PARTIDA_APARTE.descartes + comprados + (objetos.includes('ensayo') ? 1 : 0);
+export const vueltasAparte = (objetos, compradas = 0) => PARTIDA_APARTE.vueltas + compradas + (objetos.includes('ensayo') ? 1 : 0);
 export const manoAparte = objetos => PARTIDA_APARTE.mano + (objetos.includes('bolso') ? 1 : 0);
-// LO QUE SALE DE COMBINAR dos dados normales del mismo tamaño: uno del tamaño siguiente, del palo del primero, con las
-// caras de habilidad de los dos en lugar de sus números más bajos. a, b: { lados, palo, caras }. Devuelve { lados, palo, caras } o null.
-export function fusionAparte(a, b) {
-  const i = LADOS.indexOf(a.lados);
-  if (i < 0 || i === LADOS.length - 1 || a.lados !== b.lados) return null;
-  const lados = LADOS[i + 1], caras = [...CARAS_DE[lados]], habs = [...a.caras, ...b.caras].filter(c => HABILIDADES_APARTE.includes(c)).slice(0, RANURAS[lados]);
-  const peso = c => valeAparte(c) * 100 + Math.max(0, ...puestos(c));
-  for (const h of habs) { const numeros = caras.filter(esCarta); if (!numeros.length) break; const baja = numeros.reduce((m, c) => (peso(c) < peso(m) ? c : m)); caras[caras.indexOf(baja)] = h; }
-  return { lados, palo: a.palo, caras };
+// LAS HABILIDADES DE UN DADO: cuántas más le caben (una por cada 3 caras vacías que le queden), cómo queda al ponerle
+// una (ocupa sus 3 primeras caras vacías) y cuáles lleva (una por cada 3 caras iguales).
+export const libresAparte = caras => Math.floor(caras.filter(c => c === VACIA).length / POR_HABILIDAD_APARTE);
+export function ponerAparte(caras, habilidad) {
+  const nuevas = [...caras];
+  let puestas = 0;
+  for (let i = 0; i < nuevas.length && puestas < POR_HABILIDAD_APARTE; i++) if (nuevas[i] === VACIA) { nuevas[i] = habilidad; puestas++; }
+  return nuevas;
 }
-// La cara más alta y la más baja (con número) de un dado.
-export const altaAparte = caras => { const n = caras.filter(esCarta), peso = c => valeAparte(c) * 100 + Math.max(0, ...puestos(c)); return n.length ? n.reduce((m, c) => (peso(c) > peso(m) ? c : m)) : null; };
-export const bajaAparte = caras => { const n = caras.filter(esCarta), peso = c => valeAparte(c) * 100 + Math.max(0, ...puestos(c)); return n.length ? n.reduce((m, c) => (peso(c) < peso(m) ? c : m)) : null; };
+export const habilidadesAparte = caras => HABILIDADES_APARTE.flatMap(h => veces(Math.ceil(caras.filter(c => c === h).length / POR_HABILIDAD_APARTE), h));
+// La cara más alta de un dado (la que enseñan la ficha rosa y la Señorita mochi: la A; en el dado electro, el rayo, que
+// vale 20; ninguna si el dado no tiene caras con número, como el espejo) y su carta más baja.
+const valeLaCara = c => (esCarta(c) ? valeAparte(c) : c === 'rayo' ? 20 : null), pesoDeCara = c => valeLaCara(c) * 100 + Math.max(0, ...puestos(c));
+export const altaAparte = caras => { const n = caras.filter(c => valeLaCara(c) !== null); return n.length ? n.reduce((m, c) => (pesoDeCara(c) > pesoDeCara(m) ? c : m)) : null; };
+export const bajaAparte = caras => { const n = caras.filter(esCarta); return n.length ? n.reduce((m, c) => (pesoDeCara(c) < pesoDeCara(m) ? c : m)) : null; };
 // UN DADO NEGATIVO cae sobre mi mano: ¿lo que pasó («res») es lo que debía? mano: [{ cara, caras, candado } o null].
 // (El candado nunca cierra mi último dado libre, y la equis nunca se lleva mi último dado.)
 // Devuelve '' si está bien, o qué está mal.
@@ -202,7 +216,7 @@ export function negativoMal(mano, cara, res) {
     const puede = en.filter(i => esCarta(mano[i].cara) && bajaAparte(mano[i].caras) !== null && valeAparte(bajaAparte(mano[i].caras)) < valeAparte(mano[i].cara));
     if (!puede.length) return res.nada ? '' : 'no había a quién bajar y pasó algo';
     const alto = Math.max(...puede.map(i => valeAparte(mano[i].cara))), primero = puede.find(i => valeAparte(mano[i].cara) === alto);
-    return res.que === 'bajar' && res.dado === primero && res.cara === bajaAparte(mano[primero].caras) ? '' : 'la flecha no bajó mi dado más alto a su número más bajo';
+    return res.que === 'bajar' && res.dado === primero && res.cara === bajaAparte(mano[primero].caras) ? '' : 'la flecha no bajó mi dado más alto a su carta más baja';
   }
   return 'el dado negativo mostraba algo que no existe';
 }
