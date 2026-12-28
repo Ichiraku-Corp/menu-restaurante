@@ -11,6 +11,16 @@ una **prueba jugable** corta de cada uno, todas en una misma página: la «sala 
 **Son pruebas para sentir cada idea, no juegos terminados.** Nada toca la carta, la caja, la base ni los puntos, y
 nada se guarda.
 
+## Lo que dijo Edgar al probarlas
+
+El 28/12/2026, después de jugarlas: **«La mesa 7 y Marcha están divertidos. Gracias por eso. Luego retomamos.»**
+
+- De las otras tres («¿Pica o no pica?», «El tazón perfecto» y «Palillos») no dijo nada: no se sabe si no le gustaron
+  o si solo no las comentó.
+- Todavía no decidió cuál se hace. Cuando retome, toca preguntárselo con una encuesta.
+- Nota de Claude: las dos que le gustaron son las de Miso y Dango, y de cada una hay una sola ilustración. Un juego
+  completo con ellas pediría más dibujos.
+
 ## Qué hay aquí
 
 | Carpeta | Qué es |
