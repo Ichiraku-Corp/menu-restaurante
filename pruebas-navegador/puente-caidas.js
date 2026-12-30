@@ -223,7 +223,10 @@ function cpu(pid) { try { const f = fs.readFileSync("/proc/" + pid + "/stat", "u
       "con la impresora de cocina apagada, la comanda queda por reimprimir y las tablets lo ven (" + JSON.stringify(est1.body.reimprimir) + ")");
     await new Promise((r) => cocina.srv.listen(cocina.puerto, "127.0.0.1", r));
     for (let i = 0; i < 60 && !cocina.recibido.some((t) => t.includes(eImp.order.label)); i++) await espera(100);
-    const est2 = await lan("/api/sinred/estado");
+    // La impresora recibe el papel un momento antes de que el puente anote la reimpresión como hecha (30/12: 1 de 3 corridas
+    // miraba justo en medio): se espera a que lo anote, hasta 3 s
+    let est2 = await lan("/api/sinred/estado");
+    for (let i = 0; i < 30 && est2.body.reimprimir && est2.body.reimprimir.pendientes !== 0; i++) { await espera(100); est2 = await lan("/api/sinred/estado"); }
     ok(cocina.recibido.filter((t) => t.includes(eImp.order.label)).length === 1 && est2.body.reimprimir.pendientes === 0,
       "al volver la impresora, la comanda sale sola una vez (" + JSON.stringify(est2.body.reimprimir) + ")");
     ok(registro().filter((l) => /No se pudo leer la tasa del BCV, se reintenta en 5 min/.test(l)).length >= 3, "la tasa del BCV se siguió reintentando cada 5 min durante toda la caída");
