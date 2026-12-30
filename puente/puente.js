@@ -180,8 +180,8 @@ let token = null, refresh = null, expires = 0;
 // si se pasa, la próxima vuelta lo intenta otra vez. Es un corte de red como cualquier otro: queda en puente.log y, si dura
 // 3 minutos, colaFalla avisa una vez (RED_CAIDA reconoce «no respondió a tiempo»).
 const BASE_MS = Number(process.env.PUENTE_BASE_MS) || 20e3;
-function sinRespuesta(e, que) {
-  if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return new Error(`${que}: la base no respondió a tiempo (${BASE_MS / 1000} s)`);
+function sinRespuesta(e, que, ms) {
+  if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return new Error(`${que}: la base no respondió a tiempo (${(ms || BASE_MS) / 1000} s)`);
   // Se cortó a mitad de la respuesta: fetch solo dice «terminated» (sin qué se pedía, e iba a Sentry); es un corte de red más (30/12)
   if (e && e.message === "terminated") return new Error(`${que}: se cortó la conexión con la base (${(e.cause && e.cause.code) || "ECONNRESET"})`);
   return e;
@@ -198,16 +198,17 @@ async function auth() {
   if (!r.ok) { refresh = null; throw new Error("No se pudo entrar con la cuenta impresora: " + (j.error_description || j.msg || r.status)); }
   token = j.access_token; refresh = j.refresh_token; expires = Date.now() + (j.expires_in || 3600) * 1000;
 }
-async function rpc(name, args) {
+// ms: otro tiempo límite (la actualización trae los archivos dentro de la respuesta y con internet lento tarda más)
+async function rpc(name, args, ms) {
   if (!token || Date.now() > expires - 120e3) await auth();
   const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, {
     method: "POST",
     headers: { apikey: cfg.anon_key, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(args || {}),
-    signal: AbortSignal.timeout(BASE_MS),
-  }).catch((e) => { throw sinRespuesta(e, name); });
+    signal: AbortSignal.timeout(ms || BASE_MS),
+  }).catch((e) => { throw sinRespuesta(e, name, ms); });
   if (r.status === 401) { token = null; throw new Error("Sesión vencida, se renovará"); }
-  const text = await r.text().catch((e) => { throw sinRespuesta(e, name); });
+  const text = await r.text().catch((e) => { throw sinRespuesta(e, name, ms); });
   if (!r.ok) throw new Error(`${name}: ${r.status} ${text.slice(0, 200)}`);
   return text ? JSON.parse(text) : null;
 }
@@ -1144,7 +1145,9 @@ async function checkUpdate() {
     // qr: esta versión sabe imprimir códigos QR; resena: y el bloque «¿Te gusta Ichiraku?» con quién atendió
     // (el servidor solo los pone en el recibo si la laptop sabe)
     // config: "ok", o qué tiene config.json (solo la línea del error, nunca su texto)
-    const rel = await rpc("pos_bridge_check", { p_version: from, p_info: { node: process.version, host: os.hostname(), ips: localIps(), app: appState, qr: true, resena: true, config: cfgError || "ok" } });
+    // Los archivos vienen dentro de la respuesta (en base64): con internet lento no alcanzan los 20 s de lo demás y se cortaba
+    // siempre, bajándose entera otra vez cada 10 min (30/12). Se le dan 9 veces más (3 min).
+    const rel = await rpc("pos_bridge_check", { p_version: from, p_info: { node: process.version, host: os.hostname(), ips: localIps(), app: appState, qr: true, resena: true, config: cfgError || "ok" } }, BASE_MS * 9);
     if (!rel || !rel.version) return;
     let failed = 0; try { failed = parseInt(fs.readFileSync(path.join(DIR, "version-fallida.txt"), "utf8"), 10) || 0; } catch (e) { /* nada */ }
     if (rel.version <= failed) return; // esa versión ya falló aquí
