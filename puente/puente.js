@@ -936,7 +936,21 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
   ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".ico": "image/x-icon" };
 // Estado del servidor de las tablets: se informa a Supabase para ver desde Gestión/soporte si las tablets pueden entrar
 const appState = { state: "apagado", port: null, error: "" };
-function localIps() { return Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address); }
+// Por dónde sale la laptop a internet (30/12): esa es la red de las tablets (la otra suele ser el cable al router de la
+// impresora). Va primero en la lista que se informa a la base, para que el botón «Seguir por la laptop» apunte ahí.
+let ipSalida = "";
+function medirIpSalida() {
+  let s = null;
+  try {
+    s = require("dgram").createSocket("udp4");
+    s.on("error", () => { try { s.close(); } catch (e) { /* ya cerrado */ } });
+    s.connect(53, "1.1.1.1", () => { try { ipSalida = s.address().address || ipSalida; } catch (e) { /* sin ruta */ } try { s.close(); } catch (e) { /* ya cerrado */ } });
+  } catch (e) { /* sin red: queda la anterior */ }
+}
+function localIps() {
+  const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
+  return ips.sort((a, b) => (b === ipSalida) - (a === ipSalida));
+}
 function serveApp() {
   const root = path.join(DIR, "app");
   if (cfg.app_port === false || !fs.existsSync(path.join(root, "pos.html"))) return;
@@ -1630,6 +1644,7 @@ function startBridge() {
     if (fs.existsSync(TRIAL_FILE)) setTimeout(() => { try { fs.unlinkSync(TRIAL_FILE); log("Actualización confirmada: funciona bien"); } catch (e) { /* nada */ } }, 120e3);
     setTimeout(checkUpdate, 20e3); setInterval(checkUpdate, 10 * 60e3);
     srRefreshToken(); setInterval(srRefreshToken, 10 * 60e3);
+    medirIpSalida(); setInterval(medirIpSalida, 60e3);   // la red de las tablets va primero en la lista de direcciones (30/12)
     setInterval(srSync, 15e3);
     setTimeout(sentryVaciar, 200e3); setInterval(sentryVaciar, 5 * 60e3);   // avisos que no salieron sin internet
     if (srPending().length) log(`Hay ${srPending().length} envío(s) hechos sin internet por subir`);
@@ -1639,4 +1654,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { localIps, medirIpSalida, ipSalidaPrueba: (v) => { if (v !== undefined) ipSalida = v; return ipSalida; }, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };

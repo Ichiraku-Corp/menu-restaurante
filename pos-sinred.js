@@ -80,7 +80,8 @@ function srGoOffline() {
   SR.checking = true; SR.lastTry = Date.now();
   if (!SR_LOCAL) {
     SR.checking = false;
-    srShow("<b>Sin internet.</b> " + (SR.url ? 'Para seguir tomando pedidos abre la caja por la laptop: <a href="' + esc(SR.url) + '">' + esc(SR.url.replace(/^https?:\/\//, "")) + "</a> (con la tablet en el wifi del local)." : "Revisa el wifi de la tablet."));
+    if (SR.traspasado) srShow("<b>Sigue en la pestaña de la laptop.</b> Esta pestaña queda en pausa hasta que vuelva el servidor.");
+    else srBotonLaptop("<b>Sin conexión con el servidor.</b> Para seguir tomando pedidos y cobrando:", "Seguir por la laptop");
     return Promise.resolve(false);
   }
   return srBridge("/api/sinred/estado").then(function () {
@@ -100,6 +101,10 @@ setInterval(function () {
   if (!SR.on && !document.body.classList.contains("sinred")) { srPasarPendientes(); srLibroEntregar(); return; }
   srRealRpc("pos_staff").then(function (r) {
     if (srNetErr(r)) return;
+    // Pestaña de la laptop abierta por traspaso (sin la cuenta de sala): el servidor volvió, pero aquí no se puede entrar a él.
+    // Se sigue por la laptop (ella sube todo) y el libro de esta pestaña vuelve a la pestaña de siempre, que lo entrega.
+    if (SR.sinSesion) { srDevolverLibro(); srShow("<b>Volvió el servidor.</b> Lo hecho aquí ya lo sube la laptop. Vuelve a la pestaña de siempre y cierra esta."); return; }
+    SR.traspasado = false;
     if (!r.error && r.data) { srSet("staff", r.data); srPinsPrune(r.data); }
     var was = SR.on; SR.on = false; srShow("");
     // Lo anotado sin enviar en una cuenta hecha sin internet que estaba abierta en pantalla tampoco se pierde
@@ -608,7 +613,7 @@ function srLanToken() {
   srRealRpc("pos_lan_token").then(function (r) {
     if (!r || r.error || !r.data) return;
     SR.token = r.data.token; srSet("token", SR.token);
-    var ips = r.data.ips || [], ip = ips.find(function (x) { return /^192\.168\.0\./.test(x); }) || ips[0];
+    var ips = r.data.ips || [], ip = ips[0];   // el puente pone primero la dirección por donde sale a internet: la red de las tablets
     if (ip) { SR.url = "http://" + ip + ":" + (r.data.port || 8080) + "/pos.html"; srSet("url", SR.url); }
   });
 }
@@ -621,3 +626,103 @@ loadMenu = function () {
     function (e) { var m = srGet("menu"); if (!m) throw e; if (!(MENU.dishes || []).length) { MENU.cats = m.cats; MENU.dishes = m.dishes; } })
     .then(function () { if (!cur.cat && MENU.cats[0]) cur.cat = MENU.cats[0].id; if (cur.order) drawMenu(); }).catch(fail);
 };
+
+// ---------------------------------------------------------------- Traspaso a la laptop (30/12)
+// Con el servidor caído, una tablet abierta desde internet (https) no puede hablarle a la laptop (http en la red local).
+// Con un toque se abre la caja de la laptop en otra pestaña y se le pasa, de pestaña a pestaña (nunca en la dirección),
+// lo que esta tablet guardó con internet: la llave de la caja, la carta, el personal, los PIN ya usados aquí (cifrados),
+// las mesas abiertas y el nombre del equipo. El PIN no viaja: se vuelve a escribir allá.
+var SR_PUB = window.SR_PUB || ["https://ichiraku-corp.github.io"];
+var SR_TRASPASO = ["token", "url", "staff", "pins", "salt", "menu", "st", "ords"];
+function srBotonLaptop(texto, boton) {
+  if (!(SR.url && SR.token)) { srShow(texto.replace(/:$/, ".") + " Revisa el wifi de la tablet. Si sigue así, usa el Plan B en papel."); return; }
+  srShow(texto + ' <button type="button" id="srSeguir" class="srgo">' + esc(boton) + "</button>" +
+    "<small>La tablet tiene que estar en el mismo wifi que la laptop de caja. Si no funciona, usa el Plan B en papel.</small>");
+  var bt = $("srSeguir"); if (bt) bt.onclick = srTraspaso;
+}
+function srTraspasoDatos() {
+  var d = { sr: {}, equipo: devName(), equipoId: devId() };
+  SR_TRASPASO.forEach(function (k) { var v = srGet(k); if (v != null) d.sr[k] = v; });
+  return d;
+}
+function srTraspaso() {
+  var m = /^(https?:\/\/[^\/]+)/.exec(SR.url || ""); if (!m) return;
+  var origen = m[1], w = null, listo = false;
+  try { w = window.open(SR.url + "#traspaso", "ichiraku-laptop"); } catch (e) { w = null; }
+  if (!w) { location.href = SR.url; return; }   // sin pestañas nuevas: se va igual (allá entra quien ya entró antes ahí)
+  var datos = srTraspasoDatos();
+  function alRecibir(ev) {
+    if (ev.origin !== origen || ev.source !== w || !ev.data) return;
+    if (ev.data.tipo === "listo") { try { w.postMessage({ tipo: "traspaso", datos: datos }, origen); } catch (e) { /* se reintenta con el próximo «listo» */ } }
+    else if (ev.data.tipo === "recibido") {
+      listo = true; SR.traspasado = true; window.removeEventListener("message", alRecibir);
+      srShow("<b>Sigue en la pestaña de la laptop.</b> Esta pestaña queda en pausa hasta que vuelva el servidor.");
+    }
+  }
+  window.addEventListener("message", alRecibir);
+  srShow("<b>Abriendo la caja de la laptop…</b>");
+  setTimeout(function () {
+    if (listo) return;
+    window.removeEventListener("message", alRecibir);
+    srBotonLaptop("<b>La laptop no contestó.</b>", "Probar otra vez");
+  }, 30000);
+}
+// La pestaña de la laptop recibe el traspaso: solo de la página oficial y solo si fue ella quien la abrió
+(function () {
+  if (!SR_LOCAL || location.hash !== "#traspaso" || !window.opener) return;
+  window.addEventListener("message", function (ev) {
+    if (SR_PUB.indexOf(ev.origin) < 0 || ev.source !== window.opener || !ev.data || ev.data.tipo !== "traspaso" || !ev.data.datos) return;
+    srTraspasoGuardar(ev.data.datos);
+    try { ev.source.postMessage({ tipo: "recibido" }, ev.origin); } catch (e) { /* la otra pestaña se cerró */ }
+    location.replace(location.pathname + location.search);   // se vuelve a cargar con lo recibido (y sin «#traspaso»)
+  });
+  var avisar = function () { SR_PUB.forEach(function (o) { try { window.opener.postMessage({ tipo: "listo" }, o); } catch (e) { /* cerrada */ } }); };
+  avisar(); setTimeout(avisar, 1500); setTimeout(avisar, 5000);
+})();
+function srTraspasoGuardar(d) {
+  var sr = d.sr || {};
+  // Los PIN van cifrados con la sal de la tablet: si aquí ya había otros con la misma sal se juntan; si no, se toman los que llegan
+  if (sr.pins && sr.salt) {
+    var mios = srGet("pins") || {};
+    srSet("pins", srGet("salt") === sr.salt ? Object.assign({}, mios, sr.pins) : sr.pins);
+    srSet("salt", sr.salt);
+  }
+  ["token", "url", "staff", "menu", "ords"].forEach(function (k) { if (sr[k] != null) srSet(k, sr[k]); });
+  var st = srGet("st"); if (sr.st && (!st || (sr.st._saved || 0) > (st._saved || 0))) srSet("st", sr.st);   // queda la copia más nueva
+  srSet("traspaso", Date.now());
+  try {
+    if (/^[a-z0-9]{8,40}$/.test(d.equipoId || "")) localStorage.setItem("pos-equipo-id", d.equipoId);
+    if (d.equipo) localStorage.setItem("pos-equipo", String(d.equipo).slice(0, 60));
+  } catch (e) { /* sin espacio: sigue con lo que hay */ }
+}
+// ¿Arranca esta pestaña sin la cuenta de sala? Solo la de la laptop, recién traspasada (12 horas) y con lo necesario
+function srSinSesion() {
+  var ok = SR_LOCAL && !!SR.token && !!srGet("staff") && Date.now() - (srGet("traspaso") || 0) < 12 * 3600e3;
+  if (ok && !SR.sinSesion) {
+    // Sin la cuenta de sala esta pestaña solo puede trabajar por la laptop (que la sirvió): entra directo, sin esperar a
+    // que falle el servidor (al arrancar salen dos pedidos juntos y el segundo no esperaba la revisión del primero)
+    SR.sinSesion = true; SR.on = true;
+    srShow("<b>Sin internet.</b> Los pedidos y los cobros van por la laptop (la comanda y el recibo salen ahí). Descontar y anular se hace cuando vuelva la conexión.");
+  }
+  return ok;
+}
+// El libro (lo que esta pestaña le dejó a la laptop) vuelve a la pestaña de siempre, que sí puede entregarlo a la base
+function srDevolverLibro() {
+  if (!SR.libro.length || !window.opener) return;
+  SR_PUB.forEach(function (o) { try { window.opener.postMessage({ tipo: "libro", libro: SR.libro.slice(0, 500) }, o); } catch (e) { /* cerrada */ } });
+}
+if (typeof window.addEventListener === "function") window.addEventListener("message", function (ev) {
+  if (!ev.data || !ev.data.tipo) return;
+  var m = /^(https?:\/\/[^\/]+)/.exec(SR.url || "");
+  // En la pestaña de siempre: llega el libro de la pestaña de la laptop
+  if (ev.data.tipo === "libro" && !SR_LOCAL && m && ev.origin === m[1] && Array.isArray(ev.data.libro)) {
+    ev.data.libro.forEach(function (e) { if (e && typeof e.uuid === "string") srLibro(e); });
+    try { ev.source.postMessage({ tipo: "libro-ok", uuids: ev.data.libro.map(function (e) { return e && e.uuid; }) }, ev.origin); } catch (e) { /* cerrada */ }
+    srLibroEntregar();
+  }
+  // En la pestaña de la laptop: la de siempre confirma que guardó el libro
+  if (ev.data.tipo === "libro-ok" && SR_LOCAL && SR_PUB.indexOf(ev.origin) >= 0 && Array.isArray(ev.data.uuids)) {
+    var ids = {}; ev.data.uuids.forEach(function (u) { ids[u] = 1; });
+    SR.libro = SR.libro.filter(function (e) { return !ids[e.uuid]; }); srSet("libro", SR.libro);
+  }
+});

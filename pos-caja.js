@@ -803,7 +803,11 @@ function closeDialogs() { document.querySelectorAll("dialog").forEach(function (
 var deviceOn = false;
 sb.auth.onAuthStateChange(function (_e, session) {
   setTimeout(function () {
-    if (!session) { deviceOn = false; deviceLogin(); return; }
+    if (!session) {
+      // Traspaso sin internet (30/12): la pestaña de la laptop no tiene la cuenta de sala, pero trae lo guardado de la tablet
+      if (typeof srSinSesion === "function" && srSinSesion()) { if (!deviceOn) { deviceOn = true; startDevice(); } return; }
+      deviceOn = false; deviceLogin(); return;
+    }
     if (deviceOn) return;
     deviceOn = true; startDevice();
   }, 0);
