@@ -19,20 +19,53 @@ const path = require("path");
 const DIR = __dirname;
 const LOG = path.join(DIR, "puente.log");
 const CFG_FILE = process.env.PUENTE_CONFIG || path.join(DIR, "config.json");
-const cfg = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
+// Copia buena de config.json (30/12): si al editarlo queda un error de escritura (una coma, una comilla), al reiniciarse la
+// laptop el puente ya no se cae una y otra vez sin imprimir: arranca con la última copia que sí se pudo leer
+// (config.bueno.json), lo anota y lo cuenta a la base. Del error solo se guarda la línea, nunca el texto (tiene claves).
+const CFG_OK_FILE = path.join(path.dirname(CFG_FILE), "config.bueno.json");
+let cfgError = "";
+function cfgDonde(texto, e) {
+  const m = /position (\d+)/.exec(String(e && e.message));
+  if (!m) return "no se pudo leer";
+  const antes = texto.slice(0, Number(m[1])).split("\n");
+  return "línea " + antes.length + ", columna " + (antes[antes.length - 1].length + 1);
+}
+function cfgLeer() {
+  let texto;
+  try { texto = fs.readFileSync(CFG_FILE, "utf8"); } catch (e) { throw new Error("no se encontró config.json"); }
+  texto = texto.replace(/^\uFEFF/, "");   // el Bloc de notas de Windows a veces lo guarda con una marca invisible al principio
+  let c;
+  try { c = JSON.parse(texto); } catch (e) { throw new Error("config.json tiene un error de escritura (" + cfgDonde(texto, e) + ")"); }
+  if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("config.json no tiene la forma de siempre");
+  try { if (!fs.existsSync(CFG_OK_FILE) || fs.readFileSync(CFG_OK_FILE, "utf8") !== texto) fs.writeFileSync(CFG_OK_FILE, texto); } catch (e) { /* sin copia buena: sigue igual */ }
+  return c;
+}
+const cfg = (() => {
+  try { return cfgLeer(); } catch (e) {
+    let bueno = null; try { bueno = JSON.parse(fs.readFileSync(CFG_OK_FILE, "utf8")); } catch (e2) { /* tampoco hay copia buena */ }
+    if (!bueno || typeof bueno !== "object" || Array.isArray(bueno)) throw e;
+    cfgError = e.message;
+    return bueno;
+  }
+})();
 // Si se edita config.json (correo, claves de Binance/PayPal…), se vuelve a leer solo, sin reiniciar el puente.
 let cfgTime = 0; try { cfgTime = fs.statSync(CFG_FILE).mtimeMs; } catch (e) { /* nada */ }
 function reloadConfig() {
   try {
     const t = fs.statSync(CFG_FILE).mtimeMs; if (t === cfgTime) return;
-    const fresh = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
-    cfgTime = t;
+    cfgTime = t;   // un error se anota una vez por cambio, no cada 30 s
+    let fresh;
+    try { fresh = cfgLeer(); } catch (e) { cfgError = e.message; log(e.message + ": se sigue usando el anterior. Corrígelo y se vuelve a leer solo."); return; }
+    cfgError = "";
     const camAntes = JSON.stringify(cfg.camaras || null);
     for (const k of ["correo", "binance", "paypal", "bcv", "bcv_minutes", "actualizar", "camaras"]) { if (k in fresh) cfg[k] = fresh[k]; else delete cfg[k]; }
     // Cambiaron las cámaras (p. ej. se escribieron sus claves): se buscan de nuevo y se cuenta a la base enseguida
     if (JSON.stringify(cfg.camaras || null) !== camAntes) { camEstadoAt = 0; camBusq.at = 0; }
     log("config.json cambió: se volvió a leer. " + keysInfo() + " · correo " + (cfg.correo && cfg.correo.host && cfg.correo.password ? "configurado (" + cfg.correo.user + ")" : "SIN configurar"));
-  } catch (e) { log("config.json tiene un error de escritura, se sigue usando el anterior: " + e.message); }
+  } catch (e) {
+    if (cfgError !== "no se encontró config.json") log("No se encontró config.json: se sigue usando lo que se leyó antes.");
+    cfgError = "no se encontró config.json";
+  }
 }
 const URL_ = String(cfg.supabase_url).replace(/\/$/, "");
 const WIDTH = cfg.width || 48;
@@ -1104,7 +1137,8 @@ async function checkUpdate() {
     const from = currentVersion();
     // qr: esta versión sabe imprimir códigos QR; resena: y el bloque «¿Te gusta Ichiraku?» con quién atendió
     // (el servidor solo los pone en el recibo si la laptop sabe)
-    const rel = await rpc("pos_bridge_check", { p_version: from, p_info: { node: process.version, host: os.hostname(), ips: localIps(), app: appState, qr: true, resena: true } });
+    // config: "ok", o qué tiene config.json (solo la línea del error, nunca su texto)
+    const rel = await rpc("pos_bridge_check", { p_version: from, p_info: { node: process.version, host: os.hostname(), ips: localIps(), app: appState, qr: true, resena: true, config: cfgError || "ok" } });
     if (!rel || !rel.version) return;
     let failed = 0; try { failed = parseInt(fs.readFileSync(path.join(DIR, "version-fallida.txt"), "utf8"), 10) || 0; } catch (e) { /* nada */ }
     if (rel.version <= failed) return; // esa versión ya falló aquí
@@ -1617,6 +1651,7 @@ function startBridge() {
   {
     const desc = (p) => (p ? (p.windows ? "USB «" + p.windows + "»" : p.ip) : "sin configurar");
     log(`Puente iniciado. Cocina ${desc(printerFor("cocina"))} · Caja ${desc(printerFor("caja"))} · Edo ${desc(printerFor("edo"))}`);
+    if (cfgError) log("ERROR " + cfgError + ": el puente arrancó con la última copia buena (config.bueno.json). Corrige config.json y se vuelve a leer solo.");
     redSync(); setInterval(redSync, 30e3);   // impresoras por la red dichas desde la base (17/12)
     menuSync(); setInterval(menuSync, 300e3);   // orden de la comanda y qué va a cocina, para cuando no haya internet (17/12)
     mantenerDespierta(); setInterval(mantenerDespierta, 120e3);   // que la laptop no se suspenda (17/12)
@@ -1639,4 +1674,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
