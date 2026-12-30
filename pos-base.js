@@ -220,6 +220,12 @@ var POLL_TOPE_MS = 12000;
 var POLL_RUTAS = /\/rest\/v1\/(rpc\/(pos_state|pos_order|wa_pending|mis_estado|pos_meta|pos_carnets|pos_notas|pos_top_dishes|menu_promos|pos_announcements)|categories|dishes)(\?|$)/;
 function fetchConTope(url, opts) {
   var u = String((url && url.url) || url);
+  // La sesión del equipo no se borra porque el servidor esté caído: la librería de la sesión solo reintenta 502, 503 y 504, y
+  // con un 500 o los 52x de Cloudflare borraba la sesión y la tablet volvía a pedir la cuenta de sala (auditoría 30/12)
+  if (/\/auth\/v1\//.test(u)) return fetch(url, opts).then(function (r) {
+    return r.status >= 500 && r.status !== 502 && r.status !== 503 && r.status !== 504
+      ? new Response(r.body, { status: 503, statusText: "Service Unavailable", headers: r.headers }) : r;
+  });
   if (!POLL_RUTAS.test(u) || typeof AbortController === "undefined") return fetch(url, opts);
   var ctl = new AbortController(), o = Object.assign({}, opts || {}), t = setTimeout(function () { ctl.abort(); }, POLL_TOPE_MS);
   if (o.signal) { if (o.signal.aborted) ctl.abort(); else o.signal.addEventListener("abort", function () { ctl.abort(); }); }
