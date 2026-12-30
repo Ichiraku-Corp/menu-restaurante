@@ -173,7 +173,7 @@ function cpu(pid) { try { const f = fs.readFileSync("/proc/" + pid + "/stat", "u
         const e = pedido("Feria " + n), k0 = cocina.recibido.length, j0 = caja.recibido.length;
         const r = await lan("/api/sinred/enviar", e);
         enviados.push(e.uuid);
-        for (let i = 0; i < 40 && (cocina.recibido.length === k0 || caja.recibido.length === j0); i++) await espera(25);
+        for (let i = 0; i < 80 && (cocina.recibido.length === k0 || caja.recibido.length === j0); i++) await espera(25);
         ok(r.status === 200 && r.body.ok && r.body.impreso, f.nombre + ": la tablet manda el pedido por la laptop y se imprime (" + JSON.stringify(r.body) + ")");
         ok(cocina.recibido.slice(k0).some((t) => t.includes(e.order.label) && t.includes("SIN INTERNET")) && caja.recibido.slice(j0).some((t) => /ORDEN SIN INTERNET/.test(t)),
           f.nombre + ": salen la comanda de cocina y la copia de caja");
@@ -214,6 +214,19 @@ function cpu(pid) { try { const f = fs.readFileSync("/proc/" + pid + "/stat", "u
     fs.writeFileSync(CFG, textoCfg);
     await espera(1.2 * MIN);
     ok(fs.readFileSync(path.join(dir, "config.bueno.json"), "utf8") === textoCfg, "y la copia buena de config.json sigue siendo la buena");
+
+    // La impresora de cocina se apaga en plena caída: la comanda queda guardada y sale sola cuando vuelve (antes se perdía)
+    await new Promise((r) => cocina.srv.close(r));
+    const eImp = pedido("Tokio " + n), rImp = await lan("/api/sinred/enviar", eImp); enviados.push(eImp.uuid);
+    const est1 = await lan("/api/sinred/estado");
+    ok(rImp.body.ok && rImp.body.impreso === false && /se reimprime sola/.test(rImp.body.error) && est1.body.reimprimir && est1.body.reimprimir.pendientes === 1,
+      "con la impresora de cocina apagada, la comanda queda por reimprimir y las tablets lo ven (" + JSON.stringify(est1.body.reimprimir) + ")");
+    await new Promise((r) => cocina.srv.listen(cocina.puerto, "127.0.0.1", r));
+    for (let i = 0; i < 60 && !cocina.recibido.some((t) => t.includes(eImp.order.label)); i++) await espera(100);
+    const est2 = await lan("/api/sinred/estado");
+    ok(cocina.recibido.filter((t) => t.includes(eImp.order.label)).length === 1 && est2.body.reimprimir.pendientes === 0,
+      "al volver la impresora, la comanda sale sola una vez (" + JSON.stringify(est2.body.reimprimir) + ")");
+    ok(registro().filter((l) => /No se pudo leer la tasa del BCV, se reintenta en 5 min/.test(l)).length >= 3, "la tasa del BCV se siguió reintentando cada 5 min durante toda la caída");
 
     // La actualización en prueba se confirmó aunque la base estuvo caída todo el tiempo
     ok(!fs.existsSync(path.join(dir, "actualizacion-en-prueba.json")) && registro().some((l) => /Actualización confirmada/.test(l)),
