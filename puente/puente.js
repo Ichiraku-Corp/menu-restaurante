@@ -181,7 +181,10 @@ let token = null, refresh = null, expires = 0;
 // 3 minutos, colaFalla avisa una vez (RED_CAIDA reconoce «no respondió a tiempo»).
 const BASE_MS = Number(process.env.PUENTE_BASE_MS) || 20e3;
 function sinRespuesta(e, que) {
-  return e && (e.name === "TimeoutError" || e.name === "AbortError") ? new Error(`${que}: la base no respondió a tiempo (${BASE_MS / 1000} s)`) : e;
+  if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return new Error(`${que}: la base no respondió a tiempo (${BASE_MS / 1000} s)`);
+  // Se cortó a mitad de la respuesta: fetch solo dice «terminated» (sin qué se pedía, e iba a Sentry); es un corte de red más (30/12)
+  if (e && e.message === "terminated") return new Error(`${que}: se cortó la conexión con la base (${(e.cause && e.cause.code) || "ECONNRESET"})`);
+  return e;
 }
 async function auth() {
   const body = refresh && Date.now() < expires + 6 * 3600e3
@@ -770,6 +773,8 @@ function getUrl(url, opts) {
     const req = mod.get(url, Object.assign({ headers: { "User-Agent": "Mozilla/5.0 (Ichiraku-puente)" }, timeout: 40000 }, opts || {}), (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); return resolve(getUrl(new URL(res.headers.location, url).href, opts)); }
       const chunks = []; res.on("data", (c) => chunks.push(c)); res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+      // Se cortó a mitad de la página: sin esto se esperaba para siempre y la tasa no se volvía a pedir hasta reiniciar (30/12)
+      res.on("error", (e) => reject(new Error("se cortó la conexión (" + (e.code || e.message) + ")")));
     });
     req.on("timeout", () => req.destroy(Object.assign(new Error("no respondió a tiempo"), { name: "TimeoutError" })));
     req.on("error", reject);
@@ -1063,6 +1068,7 @@ function httpsJson(url, o) {
       const ch = []; res.on("data", (c) => ch.push(c));
       res.on("end", () => { let j = {}; try { j = JSON.parse(Buffer.concat(ch).toString("utf8")); } catch (e) { /* no es JSON */ }
         resolve({ ok: res.statusCode < 300, status: res.statusCode, json: async () => j }); });
+      res.on("error", (e) => reject(new Error("se cortó la conexión (" + (e.code || e.message) + ")")));   // a mitad de la respuesta (30/12)
     });
     req.on("timeout", () => req.destroy(Object.assign(new Error("no respondió a tiempo"), { name: "TimeoutError" })));
     req.on("error", reject);
@@ -1753,4 +1759,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };
