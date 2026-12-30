@@ -126,6 +126,7 @@ function cpu(pid) { try { const f = fs.readFileSync("/proc/" + pid + "/stat", "u
   let salida = "", salio = null;
   hijo.stdout.on("data", (d) => { salida += d; }); hijo.stderr.on("data", (d) => { salida += d; });
   hijo.on("exit", (code, sig) => { salio = { code, sig, at: Date.now() }; });
+  process.on("exit", () => { try { hijo.kill(); } catch (e) { /* ya salió */ } });   // que no quede un puente suelto con el puerto 47811
   const registro = () => { try { return fs.readFileSync(path.join(dir, "puente.log"), "utf8").split("\n").filter(Boolean); } catch (e) { return []; } };
   const lan = (p, cuerpo) => fetch("http://127.0.0.1:" + appPort + p, { method: cuerpo ? "POST" : "GET", headers: { "x-sinred": "llave-prueba", "Content-Type": "application/json" },
     body: cuerpo ? JSON.stringify(cuerpo) : undefined, signal: AbortSignal.timeout(15000) }).then(async (r) => ({ status: r.status, body: await r.json() }), (e) => ({ status: 0, body: { error: e.message } }));
@@ -155,7 +156,6 @@ function cpu(pid) { try { const f = fs.readFileSync("/proc/" + pid + "/stat", "u
     for (const f of fases) {
       const p0 = B.pedidos.length, l0 = registro().length, c0 = cpu(hijo.pid), t0 = Date.now();
       await f.antes();
-      if (!f.codigos) B.modo = B.modo; // (las fases de modo ya lo pusieron)
       if (f.codigos) {
         for (const c of f.codigos) { B.modo = c; await espera((f.min * MIN) / f.codigos.length); }
       } else {
