@@ -1516,9 +1516,12 @@ function camDigest(desafio, c, metodo, uri) {
   if (qop) h += `, qop=${qop}, nc=${nc}, cnonce="${cnonce}"`;
   return h;
 }
+// Cada pedido a una cámara va por una conexión nueva (agent: false): con la conexión guardada de un pedido anterior, si en
+// esa dirección ya hay otro aparato (la cámara se reinició o el Wi-Fi le dio la dirección a otro) el pedido se cortaba y la
+// cámara no se encontraba (30/12: así fallaba en Node 20 la prueba puente-camaras-ajenas)
 function camGet(url, autorizacion) {
   return new Promise((resolve, reject) => {
-    const req = http.get(url, { headers: autorizacion ? { Authorization: autorizacion } : {}, timeout: 8000 }, (res) => {
+    const req = http.get(url, { headers: autorizacion ? { Authorization: autorizacion } : {}, timeout: 8000, agent: false }, (res) => {
       const partes = []; let n = 0;
       res.on("data", (d) => { n += d.length; if (n > 6e6) { req.destroy(new Error("La foto pesa demasiado")); return; } partes.push(d); });
       res.on("end", () => {
