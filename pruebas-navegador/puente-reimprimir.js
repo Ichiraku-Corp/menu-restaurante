@@ -130,6 +130,15 @@ async function impresora() {
     // (el recibo que se dejó en el paso 7 ya tiene más de un día: no se cuenta)
     ok(e8.reimprimir.pendientes === 0 && e8.reimprimir.fallidas === 1, "pasado un día se deja; el estado cuenta lo dejado en las últimas 24 h (" + JSON.stringify(e8.reimprimir) + ")");
     ok(P.srPending().length === 6 && P.srPending().filter((x) => x.type === "pago").length === 2, "los 4 pedidos y los 2 cobros siguen pendientes de subir, igual que siempre");
+
+    // 9) Una línea dañada en el archivo (la laptop se apagó escribiendo) no traba lo demás ni se cuenta
+    fs.appendFileSync(path.join(dir, "sin-internet-reimprimir.jsonl"), '{"key":"srroto000001:cocina","printer":"cocina"\n{"key":"srroto000002:cocina","printer":"cocina","que":"comanda"}\n');
+    cocina.modo = "mal";
+    await call("/api/sinred/enviar", pedido("srreimp00005", "Edo 5", "Gyozas"));
+    cocina.modo = "bien"; dt += 10e3;
+    let lanzo = null; try { await P.srReimprimir(); } catch (e) { lanzo = e; } await espera(100);
+    ok(!lanzo && de(cocina, "Edo 5").length === 1 && !cocina.recibido.some((t) => t.includes("undefined")) && (await estado()).reimprimir.pendientes === 0,
+      "una línea dañada no traba la reimpresión, no se imprime ni se cuenta como pendiente");
   } catch (e) {
     fallos++; console.log("FALLÓ: la prueba se cayó: " + (e && e.stack || e));
   } finally {

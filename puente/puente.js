@@ -1301,7 +1301,7 @@ function srReimpHechos() {
 function srReimpPendientes() {
   let txt = ""; try { txt = fs.readFileSync(SR_REIMP, "utf8"); } catch (e) { return []; }
   const hechos = srReimpHechos();
-  return txt.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter((t) => t && t.key && !hechos.has(t.key));
+  return txt.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter((t) => t && t.key && typeof t.body === "string" && !hechos.has(t.key));
 }
 function srReimpGuardar(uuid, printer, que, label, body, error) {
   const t = { key: uuid + ":" + printer, printer, que, label, body, at: Date.now(), error: String(error || "").slice(0, 200) };
@@ -1342,7 +1342,8 @@ async function srReimprimir() {
         srReimpPaso.set(t.key, paso); esperan.add(t.printer);
       }
     }
-  } finally { srReimprimiendo = false; }
+  } catch (e) { log("No se pudo revisar lo que falta reimprimir: " + e.message); }   // (lo llama un setInterval: nunca debe lanzar)
+  finally { srReimprimiendo = false; }
 }
 // Un plato de una comanda sin internet. De un extra se guarda su plato (al subirse queda colgado de él, como con internet):
 // su posición en esta comanda, el plato que ya estaba en la cuenta o la comanda y posición en que salió sin internet; y
