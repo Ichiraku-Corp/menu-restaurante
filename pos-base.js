@@ -221,7 +221,10 @@ var POLL_RUTAS = /\/rest\/v1\/(rpc\/(pos_state|pos_order|wa_pending|mis_estado|p
 function fetchConTope(url, opts) {
   var u = String((url && url.url) || url);
   if (!POLL_RUTAS.test(u) || typeof AbortController === "undefined") return fetch(url, opts);
-  var ctl = new AbortController(), o = Object.assign({}, opts || {}), t = setTimeout(function () { ctl.abort(); }, POLL_TOPE_MS);
+  var ctl = new AbortController(), o = Object.assign({}, opts || {}), t = setTimeout(function () {
+    // Con su propio nombre, para no confundirlo con algo que se cancela a propósito: el modo sin internet lo cuenta como caída
+    try { ctl.abort(new DOMException("Tiempo de espera agotado", "TimeoutError")); } catch (e) { ctl.abort(); }
+  }, POLL_TOPE_MS);
   if (o.signal) { if (o.signal.aborted) ctl.abort(); else o.signal.addEventListener("abort", function () { ctl.abort(); }); }
   o.signal = ctl.signal;
   return fetch(url, o).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
@@ -238,7 +241,7 @@ var BASE_PAUSA = { hasta: 0, paso: 0 }, BASE_LENTA_MS = 3000;
 function basePausa() { return Date.now() < BASE_PAUSA.hasta; }
 function basePausaVer(r, ms) {
   var st = Number(r && r.status) || 0, e = r && r.error, c = String((e && e.code) || ""), m = String((e && e.message) || ""), ahora = Date.now();
-  if (e && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c) || (st === 0 && /AbortError/i.test(m)))) {
+  if (e && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c) || (st === 0 && /AbortError|TimeoutError/i.test(m)))) {
     BASE_PAUSA.paso = Math.min(60000, BASE_PAUSA.paso ? BASE_PAUSA.paso * 2 : 5000); BASE_PAUSA.hasta = ahora + BASE_PAUSA.paso;
   } else if (st > 0 && ms > BASE_LENTA_MS) {
     BASE_PAUSA.paso = Math.min(20000, Math.max(5000, BASE_PAUSA.paso)); BASE_PAUSA.hasta = Math.max(BASE_PAUSA.hasta, ahora + BASE_PAUSA.paso);
