@@ -921,12 +921,14 @@ function reportSubject(d) {
   const s = (d && d.session) || {};
   return `Cierre de caja ${hh(s.closed_at)} · Ref ${fm(d && d.totals && d.totals.total)}`;
 }
+let correoErr = "";   // sin internet o con la base caída, el error se anota una vez y no cada minuto (30/12)
 async function sendReports() {
   if (!cfg.correo || !cfg.correo.host) return;
   try { if (await rpc("pos_week_queue")) log("Resumen semanal listo para enviar"); } catch (e) { /* base sin la función todavía */ }
   try {
     // El servidor (función «correo») envía al momento; la laptop es el respaldo de lo que lleve 10 minutos sin salir
     const list = await rpc("pos_report_next", { p_min_age: 600 });
+    correoErr = "";
     for (const r of list || []) {
       const to = String(r.recipients).split(/[,;\s]+/).filter((x) => /@/.test(x));
       try {
@@ -939,7 +941,7 @@ async function sendReports() {
         log("ERROR al enviar el cierre por correo: " + e.message);
       }
     }
-  } catch (e) { log("ERROR (correo): " + e.message); }
+  } catch (e) { if (e.message !== correoErr) log("ERROR (correo): " + e.message); correoErr = e.message; }
 }
 
 // ---------------------------------------------------------------- Inicio
@@ -981,19 +983,26 @@ function serveApp() {
   if (cfg.app_port === false || !fs.existsSync(path.join(root, "pos.html"))) return;
   const port = cfg.app_port || 8080;
   http.createServer((req, res) => {
-    let rel = decodeURIComponent((req.url || "/").split("?")[0]);
-    if (rel.startsWith("/api/sinred/")) { srApi(req, res, rel).catch((e) => srJson(res, 500, { ok: false, error: e.message })); return; }
-    if (rel === "/" || rel === "") rel = "/pos.html";
-    const file = path.normalize(path.join(root, rel));
-    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("No encontrado"); return; }
-    const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, { "Content-Type": TYPES[ext] || "application/octet-stream", "Cache-Control": "no-cache" });
-    if (ext === ".html") {
-      // En la red local se sirve por http: se quita «upgrade-insecure-requests», que obligaría a pedir todo por https.
-      res.end(fs.readFileSync(file, "utf8").replace(/;\s*upgrade-insecure-requests/g, ""));
-      return;
+    // Una dirección mal escrita (p. ej. «/%E0%A4%A») o un archivo que no se pudo leer tumbaban el puente (30/12): el error salía
+    // fuera de toda captura y el puente se reiniciaba, justo cuando sin internet las tablets dependen de él. Ahora se responde con
+    // un error y sigue.
+    try {
+      let rel = decodeURIComponent((req.url || "/").split("?")[0]);
+      if (rel.startsWith("/api/sinred/")) { srApi(req, res, rel).catch((e) => srJson(res, 500, { ok: false, error: e.message })); return; }
+      if (rel === "/" || rel === "") rel = "/pos.html";
+      const file = path.normalize(path.join(root, rel));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("No encontrado"); return; }
+      const ext = path.extname(file).toLowerCase();
+      res.writeHead(200, { "Content-Type": TYPES[ext] || "application/octet-stream", "Cache-Control": "no-cache" });
+      if (ext === ".html") {
+        // En la red local se sirve por http: se quita «upgrade-insecure-requests», que obligaría a pedir todo por https.
+        res.end(fs.readFileSync(file, "utf8").replace(/;\s*upgrade-insecure-requests/g, ""));
+        return;
+      }
+      fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
+    } catch (e) {
+      if (res.headersSent) res.destroy(); else { res.writeHead(400); res.end("Dirección no válida"); }
     }
-    fs.createReadStream(file).pipe(res);
   }).on("error", (e) => { appState.state = "error"; appState.error = e.message; log("ERROR al servir la app: " + e.message); })
     .listen(port, "0.0.0.0", () => {
       appState.state = "ok"; appState.port = port;
@@ -1456,7 +1465,7 @@ async function srApi(req, res, rel) {
   return srJson(res, 404, { ok: false, error: "No encontrado" });
 }
 // Cuando vuelve el internet: se sube cada envío, en orden; lo subido se anota para no repetirlo
-let srSyncing = false;
+let srSyncing = false, srSyncErr = "";   // srSyncErr: con la base aceptando la cola pero no la subida, se anotaba cada 15 s (30/12)
 async function srSync() {
   if (srSyncing || Date.now() - lastOnline > 20e3) return;
   const list = srPending(); if (!list.length) return;
@@ -1467,7 +1476,11 @@ async function srSync() {
       fs.appendFileSync(SR_DONE, e.uuid + "\n");
       log(`Subido ${e.type === "pago" ? "el cobro" : "el pedido"} sin internet de ${e.order.label}` + (r && r.nota ? ` (${r.nota})` : ""));
     }
-  } catch (err) { log("No se pudo subir lo hecho sin internet (se reintenta): " + err.message); }
+    srSyncErr = "";
+  } catch (err) {
+    if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet (se reintenta): " + err.message);
+    srSyncErr = err.message;
+  }
   finally { srSyncing = false; }
 }
 
