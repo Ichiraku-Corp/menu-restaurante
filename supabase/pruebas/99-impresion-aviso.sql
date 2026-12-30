@@ -33,7 +33,8 @@ insert into _r select 5, public.pos_impresion_vigilar();
 select prueba.ok((select r ->> 'accion' from _r where n = 5) = 'nada', 'después no vuelve a avisar');
 update public.pos_kv set updated_at = now() - interval '5 minutes' where key = 'bridge_seen';
 insert into _r select 6, public.pos_impresion_vigilar();
-select prueba.ok((select r ->> 'clave' from _r where n = 6) = 'laptop' and (select r ->> 'texto' from _r where n = 6) like '%laptop de caja no busca tickets desde las%', 'la laptop sin buscar tickets hace más de 3 minutos: avisa');
+select prueba.ok((select r ->> 'clave' from _r where n = 6) = 'laptop' and (select r ->> 'texto' from _r where n = 6) like '%laptop de caja no llega al servidor desde las%', 'la laptop sin buscar tickets hace más de 3 minutos: avisa');
+select prueba.ok((select r ->> 'texto' from _r where n = 6) like '%tablets tampoco cargan, se cayó el internet del local o el servidor, no la laptop%' and (select r ->> 'texto' from _r where n = 6) like '%Plan B en papel%', 'y dice cómo saber si es el internet o el servidor, sin culpar de entrada a la laptop');
 -- 26/12: la laptop se asoma unos segundos, con una comanda esperando, y se vuelve a ir
 insert into public.pos_print_jobs (printer, body, created_at) values ('cocina', E'^Para llevar: Premio\n=\n^1 Zoro\n=', now() - interval '3 minutes');
 update public.pos_kv set updated_at = now() - interval '10 seconds' where key = 'bridge_seen';

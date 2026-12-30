@@ -202,9 +202,11 @@ begin
   where j.status <> 'impreso' and j.created_at < now() - interval '2 minutes' and j.created_at > now() - interval '2 hours';
   if visto is null or visto < now() - interval '3 minutes' then
     clave := 'laptop';
-    texto := '⚠️ La laptop de caja no busca tickets desde las ' || coalesce(to_char(visto at time zone 'America/Caracas', 'HH24:MI'), '(nunca)') ||
-             '. Mientras tanto no salen comandas ni tickets.' || E'\n\n' ||
-             'Revisa que esté encendida, sin dormir (no cierres la tapa) y con internet, y conectada a la red de la cocina (ICHIRAKU).';
+    -- No se sabe si falla la laptop, el internet del local o el servidor (anoche del 29/12 fue el servidor): se dice cómo distinguirlo
+    texto := '⚠️ La laptop de caja no llega al servidor desde las ' || coalesce(to_char(visto at time zone 'America/Caracas', 'HH24:MI'), '(nunca)') ||
+             ': no está sacando las comandas ni los tickets que llegan por internet.' || E'\n\n' ||
+             '• Si las tablets tampoco cargan, se cayó el internet del local o el servidor, no la laptop: sigan como dice el aviso de las tablets o con el Plan B en papel.' || E'\n' ||
+             '• Si las tablets sí funcionan, revisa la laptop: que esté encendida, sin dormir (no cierres la tapa), con internet y conectada a la red de la cocina (ICHIRAKU).';
     if st ? 'vuelta' then   -- se asomó unos segundos y se volvió a ir: se espera otra vez a que vuelva de verdad
       update public.pos_kv set value = value - 'vuelta' - 'vuelta_visto' where key = 'aviso_impresion';
     end if;
