@@ -180,8 +180,11 @@ let token = null, refresh = null, expires = 0;
 // si se pasa, la próxima vuelta lo intenta otra vez. Es un corte de red como cualquier otro: queda en puente.log y, si dura
 // 3 minutos, colaFalla avisa una vez (RED_CAIDA reconoce «no respondió a tiempo»).
 const BASE_MS = Number(process.env.PUENTE_BASE_MS) || 20e3;
-function sinRespuesta(e, que) {
-  return e && (e.name === "TimeoutError" || e.name === "AbortError") ? new Error(`${que}: la base no respondió a tiempo (${BASE_MS / 1000} s)`) : e;
+function sinRespuesta(e, que, ms) {
+  if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return new Error(`${que}: la base no respondió a tiempo (${(ms || BASE_MS) / 1000} s)`);
+  // Se cortó a mitad de la respuesta: fetch solo dice «terminated» (sin qué se pedía, e iba a Sentry); es un corte de red más (30/12)
+  if (e && e.message === "terminated") return new Error(`${que}: se cortó la conexión con la base (${(e.cause && e.cause.code) || "ECONNRESET"})`);
+  return e;
 }
 async function auth() {
   const body = refresh && Date.now() < expires + 6 * 3600e3
@@ -195,16 +198,17 @@ async function auth() {
   if (!r.ok) { refresh = null; throw new Error("No se pudo entrar con la cuenta impresora: " + (j.error_description || j.msg || r.status)); }
   token = j.access_token; refresh = j.refresh_token; expires = Date.now() + (j.expires_in || 3600) * 1000;
 }
-async function rpc(name, args) {
+// ms: otro tiempo límite (la actualización trae los archivos dentro de la respuesta y con internet lento tarda más)
+async function rpc(name, args, ms) {
   if (!token || Date.now() > expires - 120e3) await auth();
   const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, {
     method: "POST",
     headers: { apikey: cfg.anon_key, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(args || {}),
-    signal: AbortSignal.timeout(BASE_MS),
-  }).catch((e) => { throw sinRespuesta(e, name); });
+    signal: AbortSignal.timeout(ms || BASE_MS),
+  }).catch((e) => { throw sinRespuesta(e, name, ms); });
   if (r.status === 401) { token = null; throw new Error("Sesión vencida, se renovará"); }
-  const text = await r.text().catch((e) => { throw sinRespuesta(e, name); });
+  const text = await r.text().catch((e) => { throw sinRespuesta(e, name, ms); });
   if (!r.ok) throw new Error(`${name}: ${r.status} ${text.slice(0, 200)}`);
   return text ? JSON.parse(text) : null;
 }
@@ -770,6 +774,8 @@ function getUrl(url, opts) {
     const req = mod.get(url, Object.assign({ headers: { "User-Agent": "Mozilla/5.0 (Ichiraku-puente)" }, timeout: 40000 }, opts || {}), (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); return resolve(getUrl(new URL(res.headers.location, url).href, opts)); }
       const chunks = []; res.on("data", (c) => chunks.push(c)); res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+      // Se cortó a mitad de la página: sin esto se esperaba para siempre y la tasa no se volvía a pedir hasta reiniciar (30/12)
+      res.on("error", (e) => reject(new Error("se cortó la conexión (" + (e.code || e.message) + ")")));
     });
     req.on("timeout", () => req.destroy(Object.assign(new Error("no respondió a tiempo"), { name: "TimeoutError" })));
     req.on("error", reject);
@@ -915,12 +921,14 @@ function reportSubject(d) {
   const s = (d && d.session) || {};
   return `Cierre de caja ${hh(s.closed_at)} · Ref ${fm(d && d.totals && d.totals.total)}`;
 }
+let correoErr = "";   // sin internet o con la base caída, el error se anota una vez y no cada minuto (30/12)
 async function sendReports() {
   if (!cfg.correo || !cfg.correo.host) return;
   try { if (await rpc("pos_week_queue")) log("Resumen semanal listo para enviar"); } catch (e) { /* base sin la función todavía */ }
   try {
     // El servidor (función «correo») envía al momento; la laptop es el respaldo de lo que lleve 10 minutos sin salir
     const list = await rpc("pos_report_next", { p_min_age: 600 });
+    correoErr = "";
     for (const r of list || []) {
       const to = String(r.recipients).split(/[,;\s]+/).filter((x) => /@/.test(x));
       try {
@@ -933,7 +941,7 @@ async function sendReports() {
         log("ERROR al enviar el cierre por correo: " + e.message);
       }
     }
-  } catch (e) { log("ERROR (correo): " + e.message); }
+  } catch (e) { if (e.message !== correoErr) log("ERROR (correo): " + e.message); correoErr = e.message; }
 }
 
 // ---------------------------------------------------------------- Inicio
@@ -975,19 +983,26 @@ function serveApp() {
   if (cfg.app_port === false || !fs.existsSync(path.join(root, "pos.html"))) return;
   const port = cfg.app_port || 8080;
   http.createServer((req, res) => {
-    let rel = decodeURIComponent((req.url || "/").split("?")[0]);
-    if (rel.startsWith("/api/sinred/")) { srApi(req, res, rel).catch((e) => srJson(res, 500, { ok: false, error: e.message })); return; }
-    if (rel === "/" || rel === "") rel = "/pos.html";
-    const file = path.normalize(path.join(root, rel));
-    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("No encontrado"); return; }
-    const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, { "Content-Type": TYPES[ext] || "application/octet-stream", "Cache-Control": "no-cache" });
-    if (ext === ".html") {
-      // En la red local se sirve por http: se quita «upgrade-insecure-requests», que obligaría a pedir todo por https.
-      res.end(fs.readFileSync(file, "utf8").replace(/;\s*upgrade-insecure-requests/g, ""));
-      return;
+    // Una dirección mal escrita (p. ej. «/%E0%A4%A») o un archivo que no se pudo leer tumbaban el puente (30/12): el error salía
+    // fuera de toda captura y el puente se reiniciaba, justo cuando sin internet las tablets dependen de él. Ahora se responde con
+    // un error y sigue.
+    try {
+      let rel = decodeURIComponent((req.url || "/").split("?")[0]);
+      if (rel.startsWith("/api/sinred/")) { srApi(req, res, rel).catch((e) => srJson(res, 500, { ok: false, error: e.message })); return; }
+      if (rel === "/" || rel === "") rel = "/pos.html";
+      const file = path.normalize(path.join(root, rel));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("No encontrado"); return; }
+      const ext = path.extname(file).toLowerCase();
+      res.writeHead(200, { "Content-Type": TYPES[ext] || "application/octet-stream", "Cache-Control": "no-cache" });
+      if (ext === ".html") {
+        // En la red local se sirve por http: se quita «upgrade-insecure-requests», que obligaría a pedir todo por https.
+        res.end(fs.readFileSync(file, "utf8").replace(/;\s*upgrade-insecure-requests/g, ""));
+        return;
+      }
+      fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
+    } catch (e) {
+      if (res.headersSent) res.destroy(); else { res.writeHead(400); res.end("Dirección no válida"); }
     }
-    fs.createReadStream(file).pipe(res);
   }).on("error", (e) => { appState.state = "error"; appState.error = e.message; log("ERROR al servir la app: " + e.message); })
     .listen(port, "0.0.0.0", () => {
       appState.state = "ok"; appState.port = port;
@@ -1063,6 +1078,7 @@ function httpsJson(url, o) {
       const ch = []; res.on("data", (c) => ch.push(c));
       res.on("end", () => { let j = {}; try { j = JSON.parse(Buffer.concat(ch).toString("utf8")); } catch (e) { /* no es JSON */ }
         resolve({ ok: res.statusCode < 300, status: res.statusCode, json: async () => j }); });
+      res.on("error", (e) => reject(new Error("se cortó la conexión (" + (e.code || e.message) + ")")));   // a mitad de la respuesta (30/12)
     });
     req.on("timeout", () => req.destroy(Object.assign(new Error("no respondió a tiempo"), { name: "TimeoutError" })));
     req.on("error", reject);
@@ -1138,7 +1154,9 @@ async function checkUpdate() {
     // qr: esta versión sabe imprimir códigos QR; resena: y el bloque «¿Te gusta Ichiraku?» con quién atendió
     // (el servidor solo los pone en el recibo si la laptop sabe)
     // config: "ok", o qué tiene config.json (solo la línea del error, nunca su texto)
-    const rel = await rpc("pos_bridge_check", { p_version: from, p_info: { node: process.version, host: os.hostname(), ips: localIps(), app: appState, qr: true, resena: true, config: cfgError || "ok" } });
+    // Los archivos vienen dentro de la respuesta (en base64): con internet lento no alcanzan los 20 s de lo demás y se cortaba
+    // siempre, bajándose entera otra vez cada 10 min (30/12). Se le dan 9 veces más (3 min).
+    const rel = await rpc("pos_bridge_check", { p_version: from, p_info: { node: process.version, host: os.hostname(), ips: localIps(), app: appState, qr: true, resena: true, config: cfgError || "ok" } }, BASE_MS * 9);
     if (!rel || !rel.version) return;
     let failed = 0; try { failed = parseInt(fs.readFileSync(path.join(DIR, "version-fallida.txt"), "utf8"), 10) || 0; } catch (e) { /* nada */ }
     if (rel.version <= failed) return; // esa versión ya falló aquí
@@ -1268,6 +1286,66 @@ function srRecibo(e) {
   return out.join("\n");
 }
 function srNumero(o) { return o && (o.kind === "llevar" || o.kind === "delivery") && Number.isInteger(o.n) && o.n > 0 ? o.n : 0; }
+// Comandas y recibos sin internet que la impresora no tomó (30/12): antes se probaba una sola vez, solo la tablet que lo
+// mandó veía el aviso y los platos se subían como enviados aunque cocina nunca recibió el papel. Ahora quedan en
+// sin-internet-reimprimir.jsonl y se vuelven a mandar solos, en orden y cada vez más espaciados (5 s, 10, 20 y luego cada 30 s).
+// Lo de cocina se intenta hasta 3 h (pasado eso ya se atendió a mano: si la impresora estuvo rota toda la noche, al abrir no
+// salen las comandas de anoche) y, con más de 2 min, sale con «ATRASADA» como en la cola del sistema; lo demás (copia de caja,
+// recibo) se deja tras 20 intentos. Las tablets ven cuánto falta en /api/sinred/estado.
+const SR_REIMP = path.join(DIR, "sin-internet-reimprimir.jsonl"), SR_REIMP_HECHO = path.join(DIR, "sin-internet-reimpresos.txt"), SR_REIMP_MAX = 3 * 3600e3;
+const srReimpPaso = new Map();   // intentos y próximo intento de cada uno (en memoria: al reiniciar se prueba enseguida)
+function srReimpHechos() {
+  const m = new Map();
+  try { for (const l of fs.readFileSync(SR_REIMP_HECHO, "utf8").split("\n")) { const [k, estado, at] = l.trim().split(" "); if (k) m.set(k, { estado, at: Number(at) || 0 }); } } catch (e) { /* todavía no hay */ }
+  return m;
+}
+function srReimpPendientes() {
+  let txt = ""; try { txt = fs.readFileSync(SR_REIMP, "utf8"); } catch (e) { return []; }
+  const hechos = srReimpHechos();
+  return txt.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter((t) => t && t.key && typeof t.body === "string" && !hechos.has(t.key));
+}
+function srReimpGuardar(uuid, printer, que, label, body, error) {
+  const t = { key: uuid + ":" + printer, printer, que, label, body, at: Date.now(), error: String(error || "").slice(0, 200) };
+  try { fs.appendFileSync(SR_REIMP, JSON.stringify(t) + "\n"); } catch (e) { log("No se pudo guardar para reimprimir: " + e.message); return false; }
+  srReimpPaso.set(t.key, { intentos: 1, proximo: Date.now() + 5e3 });
+  return true;
+}
+function srReimpAnotar(t, estado) {
+  srReimpPaso.delete(t.key);
+  try { fs.appendFileSync(SR_REIMP_HECHO, t.key + " " + estado + " " + Date.now() + "\n"); } catch (e) { log("No se pudo anotar la reimpresión de " + t.label + ": " + e.message); }
+}
+function srReimpEstado() {
+  let fallidas = 0; for (const h of srReimpHechos().values()) if (h.estado === "fallida" && h.at > Date.now() - 86400e3) fallidas++;
+  return { pendientes: srReimpPendientes().length, fallidas };
+}
+let srReimprimiendo = false;
+async function srReimprimir() {
+  if (srReimprimiendo) return; srReimprimiendo = true;
+  try {
+    const esperan = new Set();   // impresoras que siguen sin imprimir: lo suyo espera detrás, en orden
+    for (const t of srReimpPendientes()) {
+      if (esperan.has(t.printer)) continue;
+      const paso = srReimpPaso.get(t.key) || { intentos: 0, proximo: 0 }, hace = Date.now() - t.at, que = t.que === "recibo" ? "el recibo" : "la comanda";
+      if (hace > SR_REIMP_MAX || (t.printer !== "cocina" && paso.intentos >= 20)) {
+        srReimpAnotar(t, "fallida");
+        log(`No se pudo reimprimir ${que} sin internet de ${t.label} (${PRINTER_NAME[t.printer] || t.printer}): se deja tras ${paso.intentos} intentos (${paso.error || t.error})`);
+        continue;
+      }
+      if (Date.now() < paso.proximo) { esperan.add(t.printer); continue; }
+      const p = printerFor(t.printer), min = Math.floor(hace / 60e3);
+      try {
+        if (!p) throw new Error(`No hay impresora «${t.printer}» en config.json`);
+        await queuePrint(p, (t.que === "comanda" && hace > 120e3 ? "^ATRASADA: enviada hace " + (min < 60 ? min + " min" : Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min") + "\n=\n" : "") + t.body);
+        srReimpAnotar(t, "ok");
+        log(`${t.que === "recibo" ? "Reimpreso" : "Reimpresa"} ${que} sin internet de ${t.label} en ${PRINTER_NAME[t.printer] || t.printer}`);
+      } catch (e) {
+        paso.intentos++; paso.proximo = Date.now() + Math.min(30e3, 5e3 * 2 ** (paso.intentos - 1)); paso.error = e.message;
+        srReimpPaso.set(t.key, paso); esperan.add(t.printer);
+      }
+    }
+  } catch (e) { log("No se pudo revisar lo que falta reimprimir: " + e.message); }   // (lo llama un setInterval: nunca debe lanzar)
+  finally { srReimprimiendo = false; }
+}
 // Un plato de una comanda sin internet. De un extra se guarda su plato (al subirse queda colgado de él, como con internet):
 // su posición en esta comanda, el plato que ya estaba en la cuenta o la comanda y posición en que salió sin internet; y
 // «para» (lo que se imprime). item_id: un plato que estaba guardado «sin enviar» en la cuenta y salió por aquí (S3, S6).
@@ -1319,7 +1397,7 @@ async function srApi(req, res, rel) {
   if (rel === "/api/sinred/hola") return srJson(res, 200, { ok: true, puente: currentVersion() }); // para saber si la laptop está a la vista
   if (!srToken || req.headers["x-sinred"] !== srToken) return srJson(res, 403, { ok: false, error: "Esta tablet no tiene la llave de la caja. Ábrela una vez con internet." });
   if (rel === "/api/sinred/estado" && req.method === "GET") {
-    return srJson(res, 200, { ok: true, online: Date.now() - lastOnline < 20e3, pendientes: srPending().length });
+    return srJson(res, 200, { ok: true, online: Date.now() - lastOnline < 20e3, pendientes: srPending().length, reimprimir: srReimpEstado() });
   }
   if (rel === "/api/sinred/pedidos" && req.method === "GET") {
     return srJson(res, 200, { ok: true, pedidos: srPending().map((e) => ({ type: e.type || "comanda", uuid: e.uuid, at: e.at, device: e.device, emp_name: e.emp_name, order: e.order,
@@ -1344,12 +1422,16 @@ async function srApi(req, res, rel) {
     fs.appendFileSync(SR_FILE, JSON.stringify(e) + "\n"); // primero se guarda: aunque falle la impresora, el pedido no se pierde
     log(`Sin internet: ${e.order.label} · ${e.items.length} plato(s) de ${e.emp_name || "?"}`);
     const c = srComandas(e), errs = [];
+    let otraVez = false;
     for (const [printer, body] of [["cocina", c.cocina], ["caja", c.caja]]) {
       const p = printerFor(printer);
       if (!p || !body) continue;   // sin nada para cocina (solo bebidas de afuera, postres…), a cocina no le sale comanda
-      try { await queuePrint(p, body); } catch (err) { errs.push(err.message); log("ERROR imprimiendo sin internet: " + err.message); }
+      try { await queuePrint(p, body); } catch (err) {
+        errs.push(err.message); log("ERROR imprimiendo sin internet: " + err.message);
+        otraVez = srReimpGuardar(e.uuid, printer, "comanda", e.order.label, body, err.message) || otraVez;
+      }
     }
-    return srJson(res, 200, { ok: true, impreso: !errs.length, error: errs.join(" · ") });
+    return srJson(res, 200, { ok: true, impreso: !errs.length, error: errs.join(" · ") + (otraVez ? " (se reimprime sola cuando la impresora responda)" : "") });
   }
   if (rel === "/api/sinred/cobrar" && req.method === "POST") {
     const b = await srBody(req), bad = srValidPago(b);
@@ -1373,13 +1455,19 @@ async function srApi(req, res, rel) {
     log(`Sin internet: cobro de ${e.order.label} por Ref ${srMoney(e.total)} (${e.emp_name || "?"})`);
     let err = "";
     const p = printerFor("caja");
-    if (p) { try { await queuePrint(p, srRecibo(e)); } catch (x) { err = x.message; log("ERROR imprimiendo el recibo sin internet: " + x.message); } }
+    if (p) {
+      const recibo = srRecibo(e);
+      try { await queuePrint(p, recibo); } catch (x) {
+        err = x.message; log("ERROR imprimiendo el recibo sin internet: " + x.message);
+        if (srReimpGuardar(e.uuid, "caja", "recibo", e.order.label, recibo, x.message)) err += " (se reimprime solo cuando la impresora responda)";
+      }
+    }
     return srJson(res, 200, { ok: true, impreso: !err, error: err });
   }
   return srJson(res, 404, { ok: false, error: "No encontrado" });
 }
 // Cuando vuelve el internet: se sube cada envío, en orden; lo subido se anota para no repetirlo
-let srSyncing = false;
+let srSyncing = false, srSyncErr = "";   // srSyncErr: con la base aceptando la cola pero no la subida, se anotaba cada 15 s (30/12)
 async function srSync() {
   if (srSyncing || Date.now() - lastOnline > 20e3) return;
   const list = srPending(); if (!list.length) return;
@@ -1390,7 +1478,11 @@ async function srSync() {
       fs.appendFileSync(SR_DONE, e.uuid + "\n");
       log(`Subido ${e.type === "pago" ? "el cobro" : "el pedido"} sin internet de ${e.order.label}` + (r && r.nota ? ` (${r.nota})` : ""));
     }
-  } catch (err) { log("No se pudo subir lo hecho sin internet (se reintenta): " + err.message); }
+    srSyncErr = "";
+  } catch (err) {
+    if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet (se reintenta): " + err.message);
+    srSyncErr = err.message;
+  }
   finally { srSyncing = false; }
 }
 
@@ -1433,16 +1525,28 @@ function camGet(url, autorizacion) {
         const desafios = []; for (let i = 0; i < res.rawHeaders.length; i += 2) if (/^www-authenticate$/i.test(res.rawHeaders[i])) desafios.push(res.rawHeaders[i + 1]);
         resolve({ status: res.statusCode, desafios, body: Buffer.concat(partes) });
       });
+      // Se cortó a mitad de la foto (el wifi de la cámara): sin esto la foto se esperaba para siempre y las cámaras quedaban trabadas
+      res.on("error", () => reject(new Error("el grabador cortó la foto a la mitad")));
     });
     req.on("timeout", () => req.destroy(new Error("el grabador no respondió a tiempo")));
     req.on("error", (e) => reject(new Error(e.code === "ECONNREFUSED" || e.code === "EHOSTUNREACH" ? "no se llega al grabador (" + e.code + ")" : e.message)));
   });
 }
-async function camPedir(direccion, c) {
+// El reino (realm) de un desafío, sin el resto (el nonce cambia en cada pedido)
+function camReino(d) { const m = /realm\s*=\s*"([^"]*)"/i.exec(d || "") || /realm\s*=\s*([^,\s]+)/i.exec(d || ""); return m ? m[1] : ""; }
+// imou: cámaras sueltas (30/12). Su código solo se manda, como huella Digest, a quien se presenta como Dahua/IMOU (reino
+// «Login to <serie>») y, si ya se conoce la serie de la cámara (imou.serie), solo a esa. A cualquier otro aparato no se le
+// manda nada, ni Basic (sería el código tal cual): { ajena: true }. El grabador (sin imou) sigue como antes.
+async function camPedir(direccion, c, imou) {
   const url = new URL(direccion), uri = url.pathname + url.search;
   let r = await camGet(url, null);
   if (r.status === 401) {
     const dig = r.desafios.find((d) => /^\s*digest/i.test(d));
+    if (imou) {
+      const reino = dig ? camReino(dig) : "", serie = reino.replace(/^Login to /i, "").trim();
+      if (!/^Login to /i.test(reino) || (imou.serie && serie !== imou.serie)) return Object.assign(r, { ajena: true });
+      return Object.assign(await camGet(url, camDigest(dig, c, "GET", uri)), { serie });
+    }
     r = await camGet(url, dig ? camDigest(dig, c, "GET", uri) : "Basic " + Buffer.from(c.usuario + ":" + c.clave).toString("base64"));
   }
   return r;
@@ -1456,6 +1560,10 @@ async function camPedir(direccion, c) {
 //    ["192.168.0.123", …] dice dónde buscar (con :puerto, el de la foto).
 //  · Una clave equivocada cuenta como intento fallido en la cámara (se bloquea un rato si son muchos): cada clave se prueba
 //    una sola vez por dirección cada hora.
+//  · En una red que no es del local (la laptop también estuvo en 10.2.81.x, 30/12) los códigos no deben llegar a aparatos
+//    ajenos: solo se busca sola en redes privadas; el código solo va a quien se presenta como Dahua/IMOU («Login to <serie>»);
+//    la serie de cada cámara se guarda y, si cambia de dirección, se la reconoce por su serie sin probar el código en otras;
+//    y si en una red /24 hay más de 6 Dahua/IMOU (una red compartida), ahí no se prueba ningún código: se cuenta a la base.
 function camSueltas(c) {
   return !!(c && c.claves && typeof c.claves === "object" && !Array.isArray(c.claves) && Object.values(c.claves).some((v) => typeof v === "string" && v.trim()));
 }
@@ -1468,52 +1576,83 @@ function camRedGuardar() { try { fs.writeFileSync(CAM_RED_FILE, JSON.stringify(c
 // Dónde dan la foto: la de Dahua y la de ONVIF (subtipo 0 = imagen grande, 1 = la chica)
 const CAM_RUTAS = ["/cgi-bin/snapshot.cgi?channel=1", "/onvifsnapshot/media_service/snapshot?channel=1&subtype={subtipo}"];
 function camRuta(ruta, detalle) { return ruta.replace("{subtipo}", detalle === "alto" ? "0" : "1"); }
-const camBusq = { at: 0, encontradas: [] }, camFallo = {};   // camFallo["nombre|dirección"] = cuándo no aceptó la clave
+// camBusq.realms[dirección] = cómo se presenta (el reino, sin mandar nada); saltadas: redes /24 donde no se prueba ningún código
+const camBusq = { at: 0, encontradas: [], realms: {}, saltadas: [] }, camFallo = {};   // camFallo["nombre|dirección"] = cuándo no aceptó la clave
+let camSaltadasAntes = "[]";
 function camPropias() { const s = new Set(); for (const l of Object.values(os.networkInterfaces())) for (const a of l || []) if (a.family === "IPv4" || a.family === 4) s.add(a.address); return s; }
+// Redes privadas (RFC 1918: 10/8, 172.16/12, 192.168/16): solo en esas se buscan cámaras solas; como mucho 4
+function camPrivada(ip) { const p = String(ip).split(".").map(Number); return p[0] === 10 || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168); }
+function camRedes() { const redes = new Set(); for (const ip of camPropias()) if (ipValida(ip) && camPrivada(ip)) redes.add(ip.split(".").slice(0, 3).join(".")); return [...redes].slice(0, 4); }
+const camRed24 = (h) => String(h).split(":")[0].split(".").slice(0, 3).join(".");
+const camDahua = (h) => /^Login to /i.test(camBusq.realms[h] || "") && !camBusq.saltadas.some((x) => x.red === camRed24(h) + ".0/24");
 async function camBuscar(c) {
   const fija = Array.isArray(c.buscar) && c.buscar.length, puerto = Number(c.puerto) || 80;
   let lista;
   if (fija) lista = c.buscar.filter((x) => typeof x === "string").map((x) => /:\d+$/.test(x.trim()) ? x.trim() : x.trim() + ":" + puerto).slice(0, 254);
   else {
-    const propias = camPropias(), redes = new Set();
-    for (const ip of propias) if (ipValida(ip) && !/^(127|169\.254)\./.test(ip)) redes.add(ip.split(".").slice(0, 3).join("."));
+    const propias = camPropias();
     lista = [];
-    for (const r of [...redes].slice(0, 4)) for (let i = 1; i <= 254; i++) if (!propias.has(r + "." + i)) lista.push(r + "." + i + ":554");
+    for (const r of camRedes()) for (let i = 1; i <= 254; i++) if (!propias.has(r + "." + i)) lista.push(r + "." + i + ":554");
   }
   const vistas = [];
   for (let i = 0; i < lista.length; i += 64) vistas.push(...(await sondear(lista.slice(i, i + 64), 800)).responden);
   // del puerto de video (554) a la dirección de la foto (el puerto 80, o el que diga "puerto")
-  camBusq.encontradas = fija ? vistas : vistas.map((x) => x.replace(/:554$/, puerto !== 80 ? ":" + puerto : ""));
-  camBusq.at = Date.now();
+  const encontradas = fija ? vistas : vistas.map((x) => x.replace(/:554$/, puerto !== 80 ? ":" + puerto : ""));
+  // Cómo se presenta cada una, sin mandarle nada: el reino de su desafío («Login to <serie>» en Dahua/IMOU)
+  const realms = {};
+  for (let i = 0; i < encontradas.length; i += 16) await Promise.all(encontradas.slice(i, i + 16).map(async (h) => {
+    for (const ruta of CAM_RUTAS) {
+      let r; try { r = await camGet(new URL("http://" + h + camRuta(ruta, "normal")), null); } catch (e) { realms[h] = "(no responde)"; return; }
+      const dig = r.desafios.find((d) => /^\s*digest/i.test(d)), bas = r.desafios.find((d) => /^\s*basic/i.test(d));
+      realms[h] = dig ? camReino(dig) : bas ? "Basic " + camReino(bas) : "(respondió " + r.status + ")";
+      if (r.status === 401) return;
+    }
+  }));
+  // Más de 6 Dahua/IMOU en una misma red /24: no es la del local (una red compartida): ahí no se prueba ningún código
+  const porRed = {};
+  for (const h of encontradas) if (/^Login to /i.test(realms[h] || "")) porRed[camRed24(h)] = (porRed[camRed24(h)] || 0) + 1;
+  const saltadas = Object.keys(porRed).filter((r) => porRed[r] > 6).map((r) => ({ red: r + ".0/24", dahua: porRed[r] }));
+  if (JSON.stringify(saltadas) !== camSaltadasAntes) {
+    camSaltadasAntes = JSON.stringify(saltadas);
+    for (const x of saltadas) log(`Cámaras: en la red ${x.red} hay ${x.dahua} cámaras Dahua/IMOU: no parece la del local, ahí no se prueban los códigos`);
+  }
+  Object.assign(camBusq, { encontradas, realms, saltadas, at: Date.now() });
 }
-// Pide la foto a una cámara: { ok, ruta, body } · { clave: false } si no aceptó la clave · { sinRed } si no responde
-async function camProbar(host, clave, c, detalle, conocida) {
+// Pide la foto a una cámara: { ok, ruta, body, serie } · { clave: false } si no aceptó la clave · { ajena } si no es una
+// Dahua/IMOU o no es la de esa serie (no se le mandó nada) · { sinRed } si no responde
+async function camProbar(host, clave, c, detalle, conocida, serie) {
   const quien = { usuario: c.usuario || "admin", clave }, rutas = conocida ? [conocida].concat(CAM_RUTAS.filter((r) => r !== conocida)) : CAM_RUTAS;
   let ultimo = 0;
   for (const ruta of rutas) {
     let r;
-    try { r = await camPedir("http://" + host + camRuta(ruta, detalle), quien); }
+    try { r = await camPedir("http://" + host + camRuta(ruta, detalle), quien, { serie }); }
     catch (e) { return { sinRed: true, error: e.message.replace(/^no se llega al grabador/, "no responde").replace(/^el grabador /, "") }; }
+    if (r.ajena) return { ajena: true };
     if (r.status === 401 || r.status === 403) return { clave: false };   // con una clave equivocada no se prueba la otra dirección
-    if (r.status === 200 && r.body.length > 100 && r.body[0] === 0xff && r.body[1] === 0xd8) return { ok: true, ruta, body: r.body };
+    if (r.status === 200 && r.body.length > 100 && r.body[0] === 0xff && r.body[1] === 0xd8) return { ok: true, ruta, body: r.body, serie: r.serie || serie || null };
     ultimo = r.status;
   }
   return { error: "la cámara no da fotos por la red (respondió " + ultimo + ")" };
 }
-// Reconoce cada cámara por su clave entre las direcciones encontradas
+// Reconoce cada cámara entre las Dahua/IMOU encontradas (fuera de las redes saltadas): primero por su serie, si ya se conoce,
+// sin probar el código en otras; a ciegas (probando su código) solo si ninguna tiene su serie
 async function camReconocer(c, solo) {
-  const usados = new Set(Object.values(camRed).map((m) => m && m.host));
+  const usados = new Set(Object.values(camRed).map((m) => m && m.host).filter(Boolean)), dahuas = camBusq.encontradas.filter(camDahua);
   for (const [nombre, v] of Object.entries(c.claves || {})) {
     const clave = typeof v === "string" ? v.trim() : "", n = camNorm(nombre);
     if (!clave || (solo && n !== camNorm(solo))) continue;
     const fijo = camDe(c.hosts, nombre);
-    if (typeof fijo === "string" && fijo.trim()) { if (!camRed[n] || camRed[n].host !== fijo.trim()) camRed[n] = { host: fijo.trim(), ruta: null }; continue; }
-    if (camRed[n]) continue;
-    for (const h of camBusq.encontradas) {
+    if (typeof fijo === "string" && fijo.trim()) { if (!camRed[n] || camRed[n].host !== fijo.trim()) camRed[n] = { host: fijo.trim(), ruta: null, serie: (camRed[n] && camRed[n].serie) || null }; continue; }
+    if (camRed[n] && camRed[n].host) continue;
+    const serie = (camRed[n] && camRed[n].serie) || null, suyas = serie ? dahuas.filter((h) => camBusq.realms[h].replace(/^Login to /i, "").trim() === serie) : [];
+    for (const h of suyas.length ? suyas : dahuas) {
       if (usados.has(h) || (camFallo[n + "|" + h] && Date.now() - camFallo[n + "|" + h] < 3600e3)) continue;
-      const r = await camProbar(h, clave, c, "normal", null);
-      if (r.ok) { camRed[n] = { host: h, ruta: r.ruta, at: new Date().toISOString() }; usados.add(h); log(`Cámara ${nombre}: encontrada en ${h}`); break; }
-      if (r.clave === false) camFallo[n + "|" + h] = Date.now();
+      const r = await camProbar(h, clave, c, "normal", null, suyas.length ? serie : null);
+      if (r.ok) {
+        camRed[n] = { host: h, ruta: r.ruta, serie: r.serie, at: new Date().toISOString() }; usados.add(h);
+        log(`Cámara ${nombre}: encontrada en ${h}` + (r.serie ? ` (serie ${r.serie})` : "")); break;
+      }
+      if (r.clave === false) camFallo[n + "|" + h] = Date.now();   // (una que no es Dahua/IMOU no cuenta: no se le mandó nada)
     }
   }
   camRedGuardar();
@@ -1526,16 +1665,21 @@ async function camBuscarSiToca(c, urgente) {
 async function camFotoSuelta(c, nombre, detalle) {
   const v = camDe(c.claves, nombre), clave = typeof v === "string" ? v.trim() : "", n = camNorm(nombre);
   if (!clave) throw new Error(`falta la clave de «${nombre}» en config.json`);
-  if (!camRed[n]) { await camBuscarSiToca(c, true); await camReconocer(c, nombre); }
+  if (!camRed[n] || !camRed[n].host) { await camBuscarSiToca(c, true); await camReconocer(c, nombre); }
   const m = camRed[n];
-  if (!m) throw new Error(`no encontré la cámara «${nombre}» en la red: revisa que esté prendida, en el Wi-Fi del local y con la clave de su etiqueta`);
-  const r = await camProbar(m.host, clave, c, detalle, m.ruta);
-  if (r.ok) { if (r.ruta !== m.ruta) { m.ruta = r.ruta; camRedGuardar(); } return r.body; }
-  // Pudo cambiar de dirección (el Wi-Fi le dio otra): se olvida y se vuelve a buscar
-  if ((r.clave === false || r.sinRed) && !camDe(c.hosts, nombre)) {
+  if (!m || !m.host) throw new Error(`no encontré la cámara «${nombre}» en la red: revisa que esté prendida, en el Wi-Fi del local y con la clave de su etiqueta`);
+  // En una red con más de 6 Dahua/IMOU no se manda ningún código, tampoco a la que ya se conocía (salvo una dirección fija)
+  const saltada = camDe(c.hosts, nombre) ? null : camBusq.saltadas.find((x) => x.red === camRed24(m.host) + ".0/24");
+  if (saltada) throw new Error(`en la red ${saltada.red} hay ${saltada.dahua} cámaras Dahua/IMOU: no parece la del local y no se le manda el código a «${nombre}»`);
+  const r = await camProbar(m.host, clave, c, detalle, m.ruta, m.serie);
+  if (r.ok) { if (r.ruta !== m.ruta || (r.serie && r.serie !== m.serie)) { m.ruta = r.ruta; m.serie = r.serie || m.serie || null; camRedGuardar(); } return r.body; }
+  // Pudo cambiar de dirección (el Wi-Fi le dio otra, y quizá en la vieja hay otro aparato): se olvida la dirección, no la
+  // serie (con ella se la reconoce), y se vuelve a buscar
+  if ((r.clave === false || r.sinRed || r.ajena) && !camDe(c.hosts, nombre)) {
     if (r.clave === false) camFallo[n + "|" + m.host] = Date.now();
-    delete camRed[n]; camRedGuardar(); camBusq.at = 0;
+    camRed[n] = { host: null, serie: m.serie || null }; camRedGuardar(); camBusq.at = 0;
   }
+  if (r.ajena) throw new Error(`en ${m.host} no está la cámara «${nombre}» (no se presenta como Dahua/IMOU${m.serie ? " con su serie" : ""}): no se le mandó el código`);
   if (r.clave === false) throw new Error(`la cámara «${nombre}» (${m.host}) no aceptó la clave`);
   if (r.sinRed) throw new Error(`no se llega a la cámara «${nombre}» (${m.host}): ${r.error}`);
   throw new Error(r.error);
@@ -1545,10 +1689,11 @@ function camEstadoSueltas(c) {
   const camaras = {};
   for (const nombre of Object.keys(c.claves || {})) {
     const m = camRed[camNorm(nombre)];
-    camaras[nombre] = m ? { host: m.host, foto: m.ruta ? (m.ruta.includes("onvif") ? "onvif" : "dahua") : null } : { host: null };
+    camaras[nombre] = m && m.host ? { host: m.host, serie: m.serie || null, foto: m.ruta ? (m.ruta.includes("onvif") ? "onvif" : "dahua") : null } : { host: null, serie: (m && m.serie) || null };
   }
+  const realms = {}; for (const h of camBusq.encontradas.slice(0, 20)) realms[h] = camBusq.realms[h] || "";
   return { marca: String(c.marca || "imou").toLowerCase(), modo: "sueltas", ok: camOk, error: camUltimoError, camaras,
-           encontradas: camBusq.encontradas.slice(0, 20), buscada: camBusq.at ? new Date(camBusq.at).toISOString() : null };
+           encontradas: camBusq.encontradas.slice(0, 20), realms, saltadas: camBusq.saltadas, buscada: camBusq.at ? new Date(camBusq.at).toISOString() : null };
 }
 // Algunos grabadores Hikvision dan la foto de cada cámara en otra dirección (StreamingProxy): se prueba y se recuerda.
 let camProxy = false;
@@ -1581,14 +1726,18 @@ async function camStorage(metodo, ruta, cuerpo, tipo) {
   if (r.status === 401) token = null;
   if (!r.ok) throw new Error(`no se pudo ${metodo === "DELETE" ? "borrar" : "subir"} la foto (${r.status} ${(await r.text()).slice(0, 120)})`);
 }
-let camOcupado = false, camEstadoAt = 0, camUltimoError = "", camOk = null;
+// camEspera/camPaso: con la base fallando se pregunta cada vez más espaciado (6 s, 12, 24 y hasta cada minuto) en vez de cada
+// 3 s, como la cola de impresión (colapso del 16/12); con la clave de la cuenta rechazada eran 20 entradas por minuto (30/12)
+let camOcupado = false, camEstadoAt = 0, camUltimoError = "", camOk = null, camEspera = 0, camPaso = 0;
 async function camTick() {
-  const c = camCfg(); if (!c || camOcupado) return;
+  const c = camCfg(); if (!c || camOcupado || Date.now() < camEspera) return;
   camOcupado = true;
   try {
     if (camSueltas(c)) await camBuscarSiToca(c, false);
     const estado = Date.now() - camEstadoAt > 60e3 ? (camSueltas(c) ? camEstadoSueltas(c) : { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError }) : null;
-    const lista = await rpc("cam_pendientes", { p_estado: estado });
+    let lista;
+    try { lista = await rpc("cam_pendientes", { p_estado: estado }); } catch (e) { camPaso = Math.min(60e3, camPaso ? camPaso * 2 : 6e3); camEspera = Date.now() + camPaso; throw e; }
+    camPaso = 0; camEspera = 0;
     if (estado) camEstadoAt = Date.now();
     for (const f of lista || []) {
       try {
@@ -1668,10 +1817,12 @@ function startBridge() {
     setInterval(srSync, 15e3);
     setTimeout(sentryVaciar, 200e3); setInterval(sentryVaciar, 5 * 60e3);   // avisos que no salieron sin internet
     if (srPending().length) log(`Hay ${srPending().length} envío(s) hechos sin internet por subir`);
+    if (srReimpPendientes().length) log(`Hay ${srReimpPendientes().length} comanda(s) o recibo(s) sin internet por reimprimir`);
+    setInterval(srReimprimir, 5e3);   // lo que la impresora no tomó sin internet (30/12)
     checkBinance(); setInterval(checkBinance, 60e3);          // Binance Pay: casi al instante
     checkPaypal(); setInterval(checkPaypal, 5 * 60e3);        // PayPal: su reporte tarda hasta 3 h en mostrar cada pago
     { const c = camCfg(); log("Cámaras: " + (!c ? "sin configurar" : camSueltas(c) ? "sueltas (" + Object.keys(c.claves).join(", ") + ")" : "configuradas (" + camMarca(c) + " " + c.host + ")")); }
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camRedes, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };
