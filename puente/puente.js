@@ -5,7 +5,7 @@
 //    precuentas, recibos, cierres) y los manda a la impresora que toca por la red
 //    (ESC/POS, puerto 9100).
 //  · Cada 30 minutos lee la tasa del euro del BCV y la guarda para la caja (y la del dólar, para las facturas de compra en Bs).
-//  · Si hay cámaras en config.json: cuando Nex (o el dueño) pide una foto, la toma del grabador
+//  · Si hay cámaras en config.json: cuando Nex (o el dueño) pide una foto, la toma del grabador (o de cada cámara suelta)
 //    de la red del local y la sube al bucket privado «camaras» (la clave del grabador nunca sale de aquí).
 //
 // Usa la cuenta «impresora», que solo puede leer la cola de impresión y guardar la tasa.
@@ -27,7 +27,10 @@ function reloadConfig() {
     const t = fs.statSync(CFG_FILE).mtimeMs; if (t === cfgTime) return;
     const fresh = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
     cfgTime = t;
+    const camAntes = JSON.stringify(cfg.camaras || null);
     for (const k of ["correo", "binance", "paypal", "bcv", "bcv_minutes", "actualizar", "camaras"]) { if (k in fresh) cfg[k] = fresh[k]; else delete cfg[k]; }
+    // Cambiaron las cámaras (p. ej. se escribieron sus claves): se buscan de nuevo y se cuenta a la base enseguida
+    if (JSON.stringify(cfg.camaras || null) !== camAntes) { camEstadoAt = 0; camBusq.at = 0; }
     log("config.json cambió: se volvió a leer. " + keysInfo() + " · correo " + (cfg.correo && cfg.correo.host && cfg.correo.password ? "configurado (" + cfg.correo.user + ")" : "SIN configurar"));
   } catch (e) { log("config.json tiene un error de escritura, se sigue usando el anterior: " + e.message); }
 }
@@ -1362,8 +1365,8 @@ async function srSync() {
 //  · Conviene un usuario del grabador solo para ver (sin permiso de cambiar nada).
 //  · "ruta_foto" (opcional) cambia la dirección de la foto: {canal} y {flujo} (01 = principal, 02 = secundario).
 // Sin "camaras" no hace nada. Cada 3 s pregunta qué fotos tomar; cada hora borra las viejas.
-function camCfg() { const c = cfg.camaras; return c && c.host && c.usuario && c.clave ? c : null; }
-function camMarca(c) { return String(c.marca || "hikvision").toLowerCase() === "dahua" ? "dahua" : "hikvision"; }
+function camCfg() { const c = cfg.camaras; if (!c || typeof c !== "object") return null; if (camSueltas(c)) return c; return c.host && c.usuario && c.clave ? c : null; }
+function camMarca(c) { const m = String(c.marca || "hikvision").toLowerCase(); return m === "dahua" || m === "imou" ? "dahua" : "hikvision"; }
 function camUrl(c, canal, detalle) {
   const base = "http://" + c.host + (c.puerto && Number(c.puerto) !== 80 ? ":" + Number(c.puerto) : "");
   const flujo = detalle === "alto" ? "01" : "02", n = Math.max(1, Math.min(64, parseInt(canal, 10) || 1));
@@ -1410,10 +1413,114 @@ async function camPedir(direccion, c) {
   }
   return r;
 }
+// ---------------------------------------------------------------- Cámaras sueltas (IMOU / Dahua, 29/12)
+// Cada cámara en el Wi-Fi del local, con su propia clave (el «código de seguridad» de su etiqueta). En config.json:
+//   "camaras": { "marca": "imou", "claves": { "Edo": "…", "Tokio": "…", "Cocina": "…" } }
+//  · Los nombres son los de las cámaras en la base (cam_camaras). El usuario es «admin» ("usuario" lo cambia).
+//  · La laptop las busca sola en sus redes (donde responde el puerto de video, 554) y reconoce cada una por su clave; lo que
+//    encuentra lo guarda en camaras-red.json. "hosts": { "Edo": "192.168.0.123" } fija una dirección y "buscar":
+//    ["192.168.0.123", …] dice dónde buscar (con :puerto, el de la foto).
+//  · Una clave equivocada cuenta como intento fallido en la cámara (se bloquea un rato si son muchos): cada clave se prueba
+//    una sola vez por dirección cada hora.
+function camSueltas(c) {
+  return !!(c && c.claves && typeof c.claves === "object" && !Array.isArray(c.claves) && Object.values(c.claves).some((v) => typeof v === "string" && v.trim()));
+}
+function camNorm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(); }
+function camDe(obj, nombre) { const n = camNorm(nombre); for (const k of Object.keys(obj || {})) if (camNorm(k) === n) return obj[k]; return undefined; }
+const CAM_RED_FILE = path.join(DIR, "camaras-red.json");
+let camRed = {};
+try { const x = JSON.parse(fs.readFileSync(CAM_RED_FILE, "utf8")); if (x && typeof x === "object" && !Array.isArray(x)) camRed = x; } catch (e) { /* todavía no hay */ }
+function camRedGuardar() { try { fs.writeFileSync(CAM_RED_FILE, JSON.stringify(camRed)); } catch (e) { log("No se pudo guardar camaras-red.json: " + e.message); } }
+// Dónde dan la foto: la de Dahua y la de ONVIF (subtipo 0 = imagen grande, 1 = la chica)
+const CAM_RUTAS = ["/cgi-bin/snapshot.cgi?channel=1", "/onvifsnapshot/media_service/snapshot?channel=1&subtype={subtipo}"];
+function camRuta(ruta, detalle) { return ruta.replace("{subtipo}", detalle === "alto" ? "0" : "1"); }
+const camBusq = { at: 0, encontradas: [] }, camFallo = {};   // camFallo["nombre|dirección"] = cuándo no aceptó la clave
+function camPropias() { const s = new Set(); for (const l of Object.values(os.networkInterfaces())) for (const a of l || []) if (a.family === "IPv4" || a.family === 4) s.add(a.address); return s; }
+async function camBuscar(c) {
+  const fija = Array.isArray(c.buscar) && c.buscar.length, puerto = Number(c.puerto) || 80;
+  let lista;
+  if (fija) lista = c.buscar.filter((x) => typeof x === "string").map((x) => /:\d+$/.test(x.trim()) ? x.trim() : x.trim() + ":" + puerto).slice(0, 254);
+  else {
+    const propias = camPropias(), redes = new Set();
+    for (const ip of propias) if (ipValida(ip) && !/^(127|169\.254)\./.test(ip)) redes.add(ip.split(".").slice(0, 3).join("."));
+    lista = [];
+    for (const r of [...redes].slice(0, 4)) for (let i = 1; i <= 254; i++) if (!propias.has(r + "." + i)) lista.push(r + "." + i + ":554");
+  }
+  const vistas = [];
+  for (let i = 0; i < lista.length; i += 64) vistas.push(...(await sondear(lista.slice(i, i + 64), 800)).responden);
+  // del puerto de video (554) a la dirección de la foto (el puerto 80, o el que diga "puerto")
+  camBusq.encontradas = fija ? vistas : vistas.map((x) => x.replace(/:554$/, puerto !== 80 ? ":" + puerto : ""));
+  camBusq.at = Date.now();
+}
+// Pide la foto a una cámara: { ok, ruta, body } · { clave: false } si no aceptó la clave · { sinRed } si no responde
+async function camProbar(host, clave, c, detalle, conocida) {
+  const quien = { usuario: c.usuario || "admin", clave }, rutas = conocida ? [conocida].concat(CAM_RUTAS.filter((r) => r !== conocida)) : CAM_RUTAS;
+  let ultimo = 0;
+  for (const ruta of rutas) {
+    let r;
+    try { r = await camPedir("http://" + host + camRuta(ruta, detalle), quien); }
+    catch (e) { return { sinRed: true, error: e.message.replace(/^no se llega al grabador/, "no responde").replace(/^el grabador /, "") }; }
+    if (r.status === 401 || r.status === 403) return { clave: false };   // con una clave equivocada no se prueba la otra dirección
+    if (r.status === 200 && r.body.length > 100 && r.body[0] === 0xff && r.body[1] === 0xd8) return { ok: true, ruta, body: r.body };
+    ultimo = r.status;
+  }
+  return { error: "la cámara no da fotos por la red (respondió " + ultimo + ")" };
+}
+// Reconoce cada cámara por su clave entre las direcciones encontradas
+async function camReconocer(c, solo) {
+  const usados = new Set(Object.values(camRed).map((m) => m && m.host));
+  for (const [nombre, v] of Object.entries(c.claves || {})) {
+    const clave = typeof v === "string" ? v.trim() : "", n = camNorm(nombre);
+    if (!clave || (solo && n !== camNorm(solo))) continue;
+    const fijo = camDe(c.hosts, nombre);
+    if (typeof fijo === "string" && fijo.trim()) { if (!camRed[n] || camRed[n].host !== fijo.trim()) camRed[n] = { host: fijo.trim(), ruta: null }; continue; }
+    if (camRed[n]) continue;
+    for (const h of camBusq.encontradas) {
+      if (usados.has(h) || (camFallo[n + "|" + h] && Date.now() - camFallo[n + "|" + h] < 3600e3)) continue;
+      const r = await camProbar(h, clave, c, "normal", null);
+      if (r.ok) { camRed[n] = { host: h, ruta: r.ruta, at: new Date().toISOString() }; usados.add(h); log(`Cámara ${nombre}: encontrada en ${h}`); break; }
+      if (r.clave === false) camFallo[n + "|" + h] = Date.now();
+    }
+  }
+  camRedGuardar();
+}
+// Se busca al arrancar y cada 30 minutos; si falta una cámara, a los 2 minutos
+async function camBuscarSiToca(c, urgente) {
+  if (Date.now() - camBusq.at < (urgente ? 120e3 : 1800e3)) return;
+  await camBuscar(c); await camReconocer(c);
+}
+async function camFotoSuelta(c, nombre, detalle) {
+  const v = camDe(c.claves, nombre), clave = typeof v === "string" ? v.trim() : "", n = camNorm(nombre);
+  if (!clave) throw new Error(`falta la clave de «${nombre}» en config.json`);
+  if (!camRed[n]) { await camBuscarSiToca(c, true); await camReconocer(c, nombre); }
+  const m = camRed[n];
+  if (!m) throw new Error(`no encontré la cámara «${nombre}» en la red: revisa que esté prendida, en el Wi-Fi del local y con la clave de su etiqueta`);
+  const r = await camProbar(m.host, clave, c, detalle, m.ruta);
+  if (r.ok) { if (r.ruta !== m.ruta) { m.ruta = r.ruta; camRedGuardar(); } return r.body; }
+  // Pudo cambiar de dirección (el Wi-Fi le dio otra): se olvida y se vuelve a buscar
+  if ((r.clave === false || r.sinRed) && !camDe(c.hosts, nombre)) {
+    if (r.clave === false) camFallo[n + "|" + m.host] = Date.now();
+    delete camRed[n]; camRedGuardar(); camBusq.at = 0;
+  }
+  if (r.clave === false) throw new Error(`la cámara «${nombre}» (${m.host}) no aceptó la clave`);
+  if (r.sinRed) throw new Error(`no se llega a la cámara «${nombre}» (${m.host}): ${r.error}`);
+  throw new Error(r.error);
+}
+// Lo que se cuenta a la base, sin ninguna clave
+function camEstadoSueltas(c) {
+  const camaras = {};
+  for (const nombre of Object.keys(c.claves || {})) {
+    const m = camRed[camNorm(nombre)];
+    camaras[nombre] = m ? { host: m.host, foto: m.ruta ? (m.ruta.includes("onvif") ? "onvif" : "dahua") : null } : { host: null };
+  }
+  return { marca: String(c.marca || "imou").toLowerCase(), modo: "sueltas", ok: camOk, error: camUltimoError, camaras,
+           encontradas: camBusq.encontradas.slice(0, 20), buscada: camBusq.at ? new Date(camBusq.at).toISOString() : null };
+}
 // Algunos grabadores Hikvision dan la foto de cada cámara en otra dirección (StreamingProxy): se prueba y se recuerda.
 let camProxy = false;
-async function camFoto(canal, detalle) {
+async function camFoto(canal, detalle, nombre) {
   const c = camCfg(); if (!c) throw new Error("Cámaras sin configurar en config.json");
+  if (camSueltas(c)) return camFotoSuelta(c, nombre || "canal " + canal, detalle);
   const dirs = [camUrl(c, canal, detalle)];
   if (!c.ruta_foto && camMarca(c) === "hikvision") {
     dirs.push(camUrl(Object.assign({}, c, { ruta_foto: "/ISAPI/ContentMgmt/StreamingProxy/channels/{canal}{flujo}/picture" }), canal, detalle));
@@ -1445,18 +1552,19 @@ async function camTick() {
   const c = camCfg(); if (!c || camOcupado) return;
   camOcupado = true;
   try {
-    const estado = Date.now() - camEstadoAt > 60e3 ? { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError } : null;
+    if (camSueltas(c)) await camBuscarSiToca(c, false);
+    const estado = Date.now() - camEstadoAt > 60e3 ? (camSueltas(c) ? camEstadoSueltas(c) : { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError }) : null;
     const lista = await rpc("cam_pendientes", { p_estado: estado });
     if (estado) camEstadoAt = Date.now();
     for (const f of lista || []) {
       try {
-        const jpg = await camFoto(f.canal, f.detalle);
+        const jpg = await camFoto(f.canal, f.detalle, f.camara);
         const mes = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 7);  // hora de Caracas
         const ruta = `${mes}/${f.id}-${crypto.randomBytes(8).toString("hex")}.jpg`;
         await camStorage("POST", "camaras/" + ruta, jpg, "image/jpeg");
         await rpc("cam_foto_lista", { p_id: f.id, p_path: ruta, p_bytes: jpg.length, p_error: "" });
         if (f.motivo === "revision") camRevisar(f.id);
-        if (camOk !== true) log("Cámaras: el grabador responde bien");
+        if (camOk !== true) log(camSueltas(c) ? `Cámara ${f.camara}: responde bien` : "Cámaras: el grabador responde bien");
         camOk = true; camUltimoError = "";
       } catch (e) {
         if (e.message !== camUltimoError) log(`Cámara ${f.camara || f.canal}: no se pudo tomar la foto: ${e.message}`);
@@ -1527,7 +1635,7 @@ function startBridge() {
     if (srPending().length) log(`Hay ${srPending().length} envío(s) hechos sin internet por subir`);
     checkBinance(); setInterval(checkBinance, 60e3);          // Binance Pay: casi al instante
     checkPaypal(); setInterval(checkPaypal, 5 * 60e3);        // PayPal: su reporte tarda hasta 3 h en mostrar cada pago
-    { const c = camCfg(); log("Cámaras: " + (c ? "configuradas (" + camMarca(c) + " " + c.host + ")" : "sin configurar")); }
+    { const c = camCfg(); log("Cámaras: " + (!c ? "sin configurar" : camSueltas(c) ? "sueltas (" + Object.keys(c.claves).join(", ") + ")" : "configuradas (" + camMarca(c) + " " + c.host + ")")); }
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }

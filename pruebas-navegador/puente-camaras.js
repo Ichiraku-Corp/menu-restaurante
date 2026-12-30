@@ -118,6 +118,70 @@ const md5 = (t) => crypto.createHash("md5").update(t).digest("hex");
     ok(sb.borrado && sb.borrado.prefixes.join(",") === "2026-11/3-aaaaaaaa.jpg,2026-11/4-bbbbbbbb.jpg" && sb.borradas.join(",") === "3,4",
       "borra del bucket las fotos de más de 7 días y las anota como borradas");
 
+    // 7) Cámaras sueltas (IMOU, 29/12): la laptop las busca, reconoce cada una por su clave y sube sus fotos
+    const imou = (clave, rutas) => {
+      const st = { fallidas: 0, pedidos: [], ultimo: "" };
+      const srv = http.createServer((req, res) => {
+        st.pedidos.push(req.url);
+        const a = req.headers.authorization || "", reto = { "WWW-Authenticate": 'Digest realm="Login to 9F0ABC1234", qop="auth", nonce="6e6f6e6365", opaque="ffee"' };
+        if (!/^Digest /.test(a)) { res.writeHead(401, reto); return res.end(); }
+        const p = {}; a.slice(7).replace(/(\w+)=(?:"([^"]*)"|([^,\s]*))/g, (m, k, q, u) => { p[k] = q !== undefined ? q : u; return m; });
+        const esperado = md5(`${md5(`${p.username}:${p.realm}:${clave}`)}:${p.nonce}:${p.nc}:${p.cnonce}:${p.qop}:${md5(`GET:${p.uri}`)}`);
+        if (p.username !== "admin" || p.response !== esperado || p.uri !== req.url) { st.fallidas++; res.writeHead(401, reto); return res.end(); }
+        if (!rutas.includes(req.url.split("?")[0])) { res.writeHead(404); return res.end(); }
+        st.ultimo = req.url; res.writeHead(200, { "Content-Type": "image/jpeg" }); res.end(FOTO);
+      });
+      return { srv, st, escuchar: () => new Promise((r) => srv.listen(0, "127.0.0.1", () => r(srv.address().port))) };
+    };
+    const CGI = "/cgi-bin/snapshot.cgi", ONVIF = "/onvifsnapshot/media_service/snapshot";
+    const edo = imou("EDO12345", [CGI]), tokio = imou("TOKIO678", [ONVIF]), cocina = imou("COCINA90", [CGI, ONVIF]);
+    const pEdo = await edo.escuchar(), pTokio = await tokio.escuchar(), pCocina = await cocina.escuchar();
+    const claves = { Edo: "EDO12345", Tokio: "TOKIO678", "Cocína": "COCINA90" };   // (con tilde: se reconoce igual)
+    const buscar = ["127.0.0.1:" + pCocina, "127.0.0.1:" + pTokio, "127.0.0.1:" + pEdo];   // en otro orden que las claves
+    config({ marca: "imou", claves, buscar }); P.reloadConfig();
+    sb.listas = []; sb.subidas = {}; sb.estados = [];
+    sb.pendientes = [{ id: 41, canal: 1, detalle: "normal", camara: "Edo" }, { id: 42, canal: 2, detalle: "alto", camara: "Tokio" }, { id: 43, canal: 3, detalle: "normal", camara: "Cocina" }];
+    await P.camTick();
+    ok(sb.listas.length === 3 && sb.listas.every((x) => x.p_error === "" && x.p_bytes === FOTO.length) && Object.keys(sb.subidas).length === 3,
+      "sueltas: encuentra las 3 cámaras y sube una foto de cada una");
+    const red = JSON.parse(fs.readFileSync(path.join(dir, "camaras-red.json"), "utf8"));
+    ok(red.edo && red.edo.host === "127.0.0.1:" + pEdo && red.tokio.host === "127.0.0.1:" + pTokio && red.cocina.host === "127.0.0.1:" + pCocina,
+      "reconoce cada cámara por su clave y lo guarda en camaras-red.json");
+    ok(tokio.st.ultimo === ONVIF + "?channel=1&subtype=0" && edo.st.ultimo === CGI + "?channel=1",
+      "la que no da la foto de Dahua la da por ONVIF (detalle alto = imagen grande)");
+    ok([edo, tokio, cocina].every((x) => x.st.fallidas <= 2), "ninguna cámara recibe más de 2 claves equivocadas al reconocerlas");
+    const est = sb.estados.find(Boolean);
+    ok(est && est.modo === "sueltas" && est.camaras.Edo.host === "127.0.0.1:" + pEdo && est.camaras["Cocína"].host === "127.0.0.1:" + pCocina
+       && !/EDO12345|TOKIO678|COCINA90/.test(JSON.stringify(sb.estados)), "cuenta a la base dónde está cada cámara, sin ninguna clave");
+
+    // 7a) La siguiente foto va directo: a su cámara, a la dirección que funciona y sin claves equivocadas
+    const f0 = [edo, tokio, cocina].map((x) => x.st.fallidas); tokio.st.pedidos = [];
+    sb.listas = []; sb.pendientes = [{ id: 44, canal: 2, detalle: "normal", camara: "Tokio" }];
+    await P.camTick();
+    ok(sb.listas[0] && sb.listas[0].p_error === "" && tokio.st.pedidos.length && tokio.st.pedidos.every((u) => u.startsWith(ONVIF + "?channel=1&subtype=1"))
+       && [edo, tokio, cocina].every((x, i) => x.st.fallidas === f0[i]), "la siguiente foto va directo a su cámara, por ONVIF y sin claves equivocadas");
+
+    // 7b) Clave equivocada: lo dice, y no la vuelve a probar en esa cámara durante una hora (para no bloquearla)
+    config({ marca: "imou", claves: Object.assign({}, claves, { "Cocína": "MALA0000" }), buscar }); P.reloadConfig();
+    const c0 = cocina.st.fallidas; sb.listas = []; sb.pendientes = [{ id: 45, canal: 3, detalle: "normal", camara: "Cocina" }];
+    await P.camTick();
+    ok(sb.listas[0] && /«Cocina» .*no aceptó la clave/.test(sb.listas[0].p_error) && cocina.st.fallidas === c0 + 1, "con la clave equivocada dice que la cámara no la aceptó");
+    sb.listas = []; sb.pendientes = [{ id: 46, canal: 3, detalle: "normal", camara: "Cocina" }];
+    await P.camTick();
+    ok(sb.listas[0] && /no encontré la cámara «Cocina»/.test(sb.listas[0].p_error) && cocina.st.fallidas === c0 + 1, "y no la vuelve a probar enseguida (la cámara no se bloquea)");
+
+    // 7c) La cámara cambió de dirección (el Wi-Fi le dio otra): la pierde una vez y la vuelve a encontrar sola
+    edo.srv.close(); const edo2 = imou("EDO12345", [CGI]), pEdo2 = await edo2.escuchar();
+    config({ marca: "imou", claves, buscar: [buscar[0], buscar[1], "127.0.0.1:" + pEdo2] }); P.reloadConfig();
+    sb.listas = []; sb.pendientes = [{ id: 47, canal: 1, detalle: "normal", camara: "Edo" }];
+    await P.camTick();
+    ok(sb.listas[0] && /no se llega a la cámara «Edo»/.test(sb.listas[0].p_error), "si la cámara ya no está en su dirección, lo avisa");
+    sb.listas = []; sb.pendientes = [{ id: 48, canal: 1, detalle: "normal", camara: "Edo" }];
+    await P.camTick();
+    ok(sb.listas[0] && sb.listas[0].p_error === "" && JSON.parse(fs.readFileSync(path.join(dir, "camaras-red.json"), "utf8")).edo.host === "127.0.0.1:" + pEdo2,
+      "y en la vuelta siguiente la encuentra en su dirección nueva");
+    edo2.srv.close(); tokio.srv.close(); cocina.srv.close();
+
     // 6) Sin cámaras en config.json no hace nada
     config(undefined); P.reloadConfig();
     const antes = sb.estados.length; sb.pendientes = [{ id: 27, canal: 1, detalle: "normal" }];
