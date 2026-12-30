@@ -1,8 +1,8 @@
 // Comandas sin internet que la impresora no tomó (30/12): antes se probaba una sola vez, solo la tablet que la mandó veía el
 // aviso y los platos se subían como ya enviados a cocina, aunque cocina nunca recibió el papel. Ahora la laptop las guarda
 // en sin-internet-reimprimir.jsonl y las vuelve a mandar sola, cada vez más espaciadas, en orden y una sola vez; las tablets
-// ven cuántas faltan en /api/sinred/estado. Las de cocina no se dejan (como la cola del sistema) y salen con «ATRASADA»;
-// lo demás (copia de caja, recibo) se deja tras 20 intentos.
+// ven cuántas faltan en /api/sinred/estado. Las de cocina se intentan hasta 3 h y salen con «ATRASADA»; lo demás (copia de
+// caja, recibo) se deja tras 20 intentos.
 // Uso: node pruebas-navegador/puente-reimprimir.js   (las impresoras se simulan; no usa internet)
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), http = require("http");
@@ -120,15 +120,21 @@ async function impresora() {
     ok(caja.intentos < 30, "sin seguir intentando para siempre");
     ok(/No se pudo reimprimir .*Tokio 2/.test(fs.readFileSync(path.join(dir, "puente.log"), "utf8")), "y queda en puente.log");
 
-    // 8) Una comanda de cocina se sigue intentando mientras sea del día (como la cola del sistema); pasado un día, se deja
+    // 8) Una comanda de cocina se sigue intentando hasta 3 h (no se deja tras 20 intentos); pasadas las 3 h se deja: si la
+    //    impresora estuvo rota toda la noche, al abrir no salen las comandas de anoche (a esa hora ya se atendieron a mano)
     cocina.modo = "mal"; caja.modo = "bien";
     await call("/api/sinred/enviar", pedido("srreimp00004", "Feria 9", "Mochi"));
     for (let i = 0; i < 40; i++) { dt += 31e3; await P.srReimprimir(); }
     ok((await estado()).reimprimir.pendientes === 1, "una comanda de cocina no se deja tras 20 intentos");
-    dt += 86400e3; await P.srReimprimir();
+    dt += 3 * 3600e3 - 40 * 31e3 - 60e3; await P.srReimprimir();
+    ok((await estado()).reimprimir.pendientes === 1, "a las 2 h 59 min todavía se intenta");
+    dt += 2 * 60e3; await P.srReimprimir(); dt += 60e3; await P.srReimprimir();
     const e8 = await estado();
-    // (el recibo que se dejó en el paso 7 ya tiene más de un día: no se cuenta)
-    ok(e8.reimprimir.pendientes === 0 && e8.reimprimir.fallidas === 1, "pasado un día se deja; el estado cuenta lo dejado en las últimas 24 h (" + JSON.stringify(e8.reimprimir) + ")");
+    ok(e8.reimprimir.pendientes === 0 && e8.reimprimir.fallidas === 2, "pasadas las 3 h se deja; el estado la cuenta con el recibo del paso 7 (" + JSON.stringify(e8.reimprimir) + ")");
+    ok(fs.readFileSync(path.join(dir, "puente.log"), "utf8").split("\n").filter((l) => /No se pudo reimprimir la comanda sin internet de Feria 9 \(Cocina\)/.test(l)).length === 1,
+      "y queda en puente.log una sola vez");
+    dt += 86400e3;
+    ok((await estado()).reimprimir.fallidas === 0, "lo dejado hace más de 24 h ya no se cuenta");
     ok(P.srPending().length === 6 && P.srPending().filter((x) => x.type === "pago").length === 2, "los 4 pedidos y los 2 cobros siguen pendientes de subir, igual que siempre");
 
     // 9) Una línea dañada en el archivo (la laptop se apagó escribiendo) no traba lo demás ni se cuenta

@@ -1289,9 +1289,10 @@ function srNumero(o) { return o && (o.kind === "llevar" || o.kind === "delivery"
 // Comandas y recibos sin internet que la impresora no tomó (30/12): antes se probaba una sola vez, solo la tablet que lo
 // mandó veía el aviso y los platos se subían como enviados aunque cocina nunca recibió el papel. Ahora quedan en
 // sin-internet-reimprimir.jsonl y se vuelven a mandar solos, en orden y cada vez más espaciados (5 s, 10, 20 y luego cada 30 s).
-// Como la cola del sistema: lo de cocina no se deja mientras sea del día y, con más de 2 min, sale con «ATRASADA»; lo demás
-// (copia de caja, recibo) se deja tras 20 intentos. Las tablets ven cuánto falta en /api/sinred/estado.
-const SR_REIMP = path.join(DIR, "sin-internet-reimprimir.jsonl"), SR_REIMP_HECHO = path.join(DIR, "sin-internet-reimpresos.txt");
+// Lo de cocina se intenta hasta 3 h (pasado eso ya se atendió a mano: si la impresora estuvo rota toda la noche, al abrir no
+// salen las comandas de anoche) y, con más de 2 min, sale con «ATRASADA» como en la cola del sistema; lo demás (copia de caja,
+// recibo) se deja tras 20 intentos. Las tablets ven cuánto falta en /api/sinred/estado.
+const SR_REIMP = path.join(DIR, "sin-internet-reimprimir.jsonl"), SR_REIMP_HECHO = path.join(DIR, "sin-internet-reimpresos.txt"), SR_REIMP_MAX = 3 * 3600e3;
 const srReimpPaso = new Map();   // intentos y próximo intento de cada uno (en memoria: al reiniciar se prueba enseguida)
 function srReimpHechos() {
   const m = new Map();
@@ -1325,7 +1326,7 @@ async function srReimprimir() {
     for (const t of srReimpPendientes()) {
       if (esperan.has(t.printer)) continue;
       const paso = srReimpPaso.get(t.key) || { intentos: 0, proximo: 0 }, hace = Date.now() - t.at, que = t.que === "recibo" ? "el recibo" : "la comanda";
-      if (hace > 86400e3 || (t.printer !== "cocina" && paso.intentos >= 20)) {
+      if (hace > SR_REIMP_MAX || (t.printer !== "cocina" && paso.intentos >= 20)) {
         srReimpAnotar(t, "fallida");
         log(`No se pudo reimprimir ${que} sin internet de ${t.label} (${PRINTER_NAME[t.printer] || t.printer}): se deja tras ${paso.intentos} intentos (${paso.error || t.error})`);
         continue;
