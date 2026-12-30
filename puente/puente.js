@@ -1501,16 +1501,21 @@ function camGet(url, autorizacion) {
         const desafios = []; for (let i = 0; i < res.rawHeaders.length; i += 2) if (/^www-authenticate$/i.test(res.rawHeaders[i])) desafios.push(res.rawHeaders[i + 1]);
         resolve({ status: res.statusCode, desafios, body: Buffer.concat(partes) });
       });
+      // Se cortó a mitad de la foto (el wifi de la cámara): sin esto la foto se esperaba para siempre y las cámaras quedaban trabadas
+      res.on("error", () => reject(new Error("el grabador cortó la foto a la mitad")));
     });
     req.on("timeout", () => req.destroy(new Error("el grabador no respondió a tiempo")));
     req.on("error", (e) => reject(new Error(e.code === "ECONNREFUSED" || e.code === "EHOSTUNREACH" ? "no se llega al grabador (" + e.code + ")" : e.message)));
   });
 }
-async function camPedir(direccion, c) {
+// soloDigest: las cámaras sueltas se buscan probando su clave en cada aparato de la red; a uno que no pide Digest no se le
+// manda la clave tal cual (Basic), se toma como clave no aceptada
+async function camPedir(direccion, c, soloDigest) {
   const url = new URL(direccion), uri = url.pathname + url.search;
   let r = await camGet(url, null);
   if (r.status === 401) {
     const dig = r.desafios.find((d) => /^\s*digest/i.test(d));
+    if (!dig && soloDigest) return r;
     r = await camGet(url, dig ? camDigest(dig, c, "GET", uri) : "Basic " + Buffer.from(c.usuario + ":" + c.clave).toString("base64"));
   }
   return r;
@@ -1560,7 +1565,7 @@ async function camProbar(host, clave, c, detalle, conocida) {
   let ultimo = 0;
   for (const ruta of rutas) {
     let r;
-    try { r = await camPedir("http://" + host + camRuta(ruta, detalle), quien); }
+    try { r = await camPedir("http://" + host + camRuta(ruta, detalle), quien, true); }
     catch (e) { return { sinRed: true, error: e.message.replace(/^no se llega al grabador/, "no responde").replace(/^el grabador /, "") }; }
     if (r.status === 401 || r.status === 403) return { clave: false };   // con una clave equivocada no se prueba la otra dirección
     if (r.status === 200 && r.body.length > 100 && r.body[0] === 0xff && r.body[1] === 0xd8) return { ok: true, ruta, body: r.body };
@@ -1649,14 +1654,18 @@ async function camStorage(metodo, ruta, cuerpo, tipo) {
   if (r.status === 401) token = null;
   if (!r.ok) throw new Error(`no se pudo ${metodo === "DELETE" ? "borrar" : "subir"} la foto (${r.status} ${(await r.text()).slice(0, 120)})`);
 }
-let camOcupado = false, camEstadoAt = 0, camUltimoError = "", camOk = null;
+// camEspera/camPaso: con la base fallando se pregunta cada vez más espaciado (6 s, 12, 24 y hasta cada minuto) en vez de cada
+// 3 s, como la cola de impresión (colapso del 16/12); con la clave de la cuenta rechazada eran 20 entradas por minuto (30/12)
+let camOcupado = false, camEstadoAt = 0, camUltimoError = "", camOk = null, camEspera = 0, camPaso = 0;
 async function camTick() {
-  const c = camCfg(); if (!c || camOcupado) return;
+  const c = camCfg(); if (!c || camOcupado || Date.now() < camEspera) return;
   camOcupado = true;
   try {
     if (camSueltas(c)) await camBuscarSiToca(c, false);
     const estado = Date.now() - camEstadoAt > 60e3 ? (camSueltas(c) ? camEstadoSueltas(c) : { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError }) : null;
-    const lista = await rpc("cam_pendientes", { p_estado: estado });
+    let lista;
+    try { lista = await rpc("cam_pendientes", { p_estado: estado }); } catch (e) { camPaso = Math.min(60e3, camPaso ? camPaso * 2 : 6e3); camEspera = Date.now() + camPaso; throw e; }
+    camPaso = 0; camEspera = 0;
     if (estado) camEstadoAt = Date.now();
     for (const f of lista || []) {
       try {
