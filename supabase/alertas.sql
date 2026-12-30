@@ -173,13 +173,19 @@ end $$;
 
 -- 6) La impresión, cada minuto, por WhatsApp a Edgar (17/12: la impresora de cocina estuvo sin imprimir de 12:18 a 1:47 y nadie
 --    se enteró; el correo de «laptop sin conexión» tarda 15 minutos y en pleno servicio nadie lo ve). Con la caja abierta avisa:
---    · si la laptop no busca tickets hace más de 3 minutos (dormida, apagada o sin internet: no sale nada), o
---    · si una comanda de cocina lleva más de 2 minutos sin salir (la impresora no contesta).
---    Un aviso por problema y, cuando se arregla, otro que lo dice. WhatsApp solo deja escribirle dentro de las 24 h desde su
---    último mensaje: si no se puede, va por correo (pos_alerta). Devuelve lo que hizo (para las pruebas y para revisar a mano).
+--    · si la laptop no busca tickets hace más de 3 minutos (dormida, apagada o sin internet: no sale nada),
+--    · si una comanda de cocina lleva más de 2 minutos sin salir y la laptop ya la intentó (la impresora no contesta), o
+--    · si la laptop se conecta pero no saca los tickets: hay alguno de hace más de 2 minutos que ni intentó y no salió nada en
+--      esos 2 minutos (con la laptop bien, los toma en 2 segundos).
+--    Un aviso por problema y, cuando se arregla, otro que lo dice. Después de un aviso de la laptop, el «volvió» espera a que su
+--    latido avance (se anota cada 20 s), siga al día y haya tomado los tickets que esperaban; mientras tanto no culpa a ninguna
+--    impresora (26/12: la laptop volvió unos segundos, salió «volvió» y luego «la impresora de cocina no imprime», y era la
+--    laptop). WhatsApp solo deja escribirle dentro de las 24 h desde su último mensaje: si no se puede, va por correo
+--    (pos_alerta). Devuelve lo que hizo (para las pruebas y para revisar a mano).
 create or replace function public.pos_impresion_vigilar() returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare st jsonb; visto timestamptz; n int := 0; prim record; clave text; texto text; envio text;
+declare st jsonb; visto timestamptz; n int := 0; n_err int := 0; n_caja int := 0; quietos int := 0; prim record;
+        clave text; texto text; envio text;
 begin
   select value into st from public.pos_kv where key = 'aviso_impresion';
   if not exists (select 1 from public.pos_sessions where status = 'abierta') then
@@ -187,14 +193,33 @@ begin
     return jsonb_build_object('accion', 'nada', 'motivo', 'caja cerrada');
   end if;
   select updated_at into visto from public.pos_kv where key = 'bridge_seen';
-  select count(*) into n from public.pos_print_jobs j
-  where j.printer = 'cocina' and j.status <> 'impreso' and j.created_at < now() - interval '2 minutes' and j.created_at > now() - interval '2 hours';
+  -- Lo que espera hace más de 2 minutos (y menos de 2 horas): comandas de cocina (las que la laptop ya intentó, aparte),
+  -- tickets de las otras impresoras que la laptop intentó y no salieron, y trabajos que la laptop ni intentó.
+  select count(*) filter (where j.printer = 'cocina'), count(*) filter (where j.printer = 'cocina' and j.attempts > 0),
+         count(*) filter (where j.printer <> 'cocina' and j.attempts > 0), count(*) filter (where j.attempts = 0)
+    into n, n_err, n_caja, quietos
+  from public.pos_print_jobs j
+  where j.status <> 'impreso' and j.created_at < now() - interval '2 minutes' and j.created_at > now() - interval '2 hours';
   if visto is null or visto < now() - interval '3 minutes' then
     clave := 'laptop';
     texto := '⚠️ La laptop de caja no busca tickets desde las ' || coalesce(to_char(visto at time zone 'America/Caracas', 'HH24:MI'), '(nunca)') ||
              '. Mientras tanto no salen comandas ni tickets.' || E'\n\n' ||
              'Revisa que esté encendida, sin dormir (no cierres la tapa) y con internet, y conectada a la red de la cocina (ICHIRAKU).';
-  elsif n > 0 then
+    if st ? 'vuelta' then   -- se asomó unos segundos y se volvió a ir: se espera otra vez a que vuelva de verdad
+      update public.pos_kv set value = value - 'vuelta' - 'vuelta_visto' where key = 'aviso_impresion';
+    end if;
+  elsif st ->> 'clave' = 'laptop' then
+    -- Ya se avisó de la laptop y ahora aparece: se anota cuándo y, en las vueltas siguientes, se espera a que siga de verdad.
+    if not (st ? 'vuelta') then
+      update public.pos_kv set value = value || jsonb_build_object('vuelta', now(), 'vuelta_visto', visto) where key = 'aviso_impresion';
+      return jsonb_build_object('accion', 'esperando', 'clave', 'laptop');
+    end if;
+    if visto <= (st ->> 'vuelta_visto')::timestamptz or visto < now() - interval '1 minute'
+       or (st ->> 'vuelta')::timestamptz > now() - interval '50 seconds' or quietos > 0 then
+      return jsonb_build_object('accion', 'esperando', 'clave', 'laptop');
+    end if;
+    -- Volvió de verdad: abajo sale el «volvió» (clave vacía). Si una impresora sigue fallando, se avisa en la vuelta siguiente.
+  elsif n_err > 0 then
     select j.created_at, regexp_replace(split_part(j.body, E'\n', 1), '^[~^]+', '') as mesa into prim
     from public.pos_print_jobs j
     where j.printer = 'cocina' and j.status <> 'impreso' and j.created_at < now() - interval '2 minutes' and j.created_at > now() - interval '2 hours'
@@ -202,7 +227,22 @@ begin
     clave := 'cocina';
     texto := '⚠️ La impresora de cocina no imprime: ' || n || case when n = 1 then ' comanda espera' else ' comandas esperan' end ||
              ' desde las ' || to_char(prim.created_at at time zone 'America/Caracas', 'HH24:MI') || ' (' || left(coalesce(nullif(prim.mesa, ''), 'sin nombre'), 40) || ').' || E'\n\n' ||
-             'Lleven a cocina la copia que sale en caja. Revisa que la impresora esté encendida y con papel, y que la laptop siga conectada a la red ICHIRAKU.';
+             case when n_caja > 0 then
+               'Tampoco ' || case when n_caja = 1 then 'sale 1 ticket' else 'salen ' || n_caja || ' tickets' end || ' de caja: revisa que las impresoras tengan luz y papel. ' ||
+               'Mientras tanto lleven los pedidos a cocina anotados a mano.'
+             else
+               'Lleven a cocina la copia que sale en caja. Revisa que la impresora esté encendida y con papel, y que la laptop siga conectada a la red ICHIRAKU.'
+             end;
+  elsif quietos > 0 and not exists (select 1 from public.pos_print_jobs j where j.printed_at > now() - interval '2 minutes') then
+    select j.created_at, regexp_replace(split_part(j.body, E'\n', 1), '^[~^]+', '') as mesa into prim
+    from public.pos_print_jobs j
+    where j.status <> 'impreso' and j.attempts = 0 and j.created_at < now() - interval '2 minutes' and j.created_at > now() - interval '2 hours'
+    order by j.id limit 1;
+    clave := 'laptop';
+    texto := '⚠️ La laptop de caja se conecta, pero no está sacando los tickets: ' || quietos || case when quietos = 1 then ' espera' else ' esperan' end ||
+             ' desde las ' || to_char(prim.created_at at time zone 'America/Caracas', 'HH24:MI') || ' (' || left(coalesce(nullif(prim.mesa, ''), 'sin nombre'), 40) || ').' ||
+             ' Mientras tanto no salen comandas ni tickets.' || E'\n\n' ||
+             'Revisa que su internet no se esté cortando y que siga conectada a la red de la cocina (ICHIRAKU). Si sigue igual, reiníciala.';
   end if;
   if clave is null then
     if st is null then return jsonb_build_object('accion', 'nada'); end if;
