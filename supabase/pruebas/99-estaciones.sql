@@ -78,6 +78,54 @@ select prueba.ok((select sum(jsonb_array_length(x -> 'items')) from jsonb_array_
              and jsonb_array_length(public.pos_kitchen(null) -> 'stations') = 2, 'si se apaga una estación, sus platos van a la principal');
 reset role;
 update public.pos_items set ready_at = now() where order_id = :o and ready_at is null and status = 'enviado';
+-- Barra (Edgar, 29/12): lo que no pasa por cocina pero tiene su estación (postres, bebidas que se sirven desde afuera)
+-- sale para preparar solo en la pantalla de esa estación: no en «Todas» ni en la comanda impresa, y no frena «¡Listo!»
+insert into public.categories (name, no_kitchen, station_id) values ('Postres prueba', true, :barra) returning id as cat_pos \gset
+insert into public.dishes (category_id, name, price) values (:cat_pos, 'Mochi prueba', 3) returning id as mochi \gset
+insert into public.categories (name, station_id) values ('Bebidas prueba', :barra) returning id as cat_beb \gset
+insert into public.dishes (category_id, name, price, no_kitchen) values (:cat_beb, 'Agua prueba', 1, true) returning id as agua \gset
+insert into public.dishes (category_id, name, price, station_id) values (:cat_beb, 'Milk Tea prueba', 4, :ramen) returning id as milk \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select public.pos_open(:mesera, '2222', null, 'Retira postre') as ob \gset
+select public.pos_add(:mesera, '2222', :ob, jsonb_build_array(jsonb_build_object('dish_id', :b, 'qty', 1), jsonb_build_object('dish_id', :mochi, 'qty', 2),
+  jsonb_build_object('dish_id', :agua, 'qty', 1), jsonb_build_object('dish_id', :milk, 'qty', 1)));
+select public.pos_send(:mesera, '2222', :ob);
+reset role;
+select (select id from public.pos_items where order_id = :ob and dish_id = :mochi) imochi, (select id from public.pos_items where order_id = :ob and dish_id = :agua) iagua,
+       (select id from public.pos_items where order_id = :ob and dish_id = :milk) imilk, (select id from public.pos_items where order_id = :ob and dish_id = :b) ib,
+       (select day_number from public.pos_orders where id = :ob) nb \gset
+select prueba.ok(not public.pos_a_cocina(:imochi) and not public.pos_a_cocina(:iagua) and public.pos_a_cocina(:imilk) and public.pos_a_cocina(:ib),
+  'el postre y el agua no salen en la comanda impresa de cocina; el Milk Tea y el plato sí');
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet@prueba.test"}', false);
+select (select x from jsonb_array_elements(public.pos_kitchen(:barra) -> 'orders') x where (x ->> 'id')::bigint = :ob) bb,
+       (select x from jsonb_array_elements(public.pos_kitchen(null) -> 'orders') x where (x ->> 'id')::bigint = :ob) bt,
+       (select x from jsonb_array_elements(public.pos_kitchen(:ramen) -> 'orders') x where (x ->> 'id')::bigint = :ob) br,
+       (select s from jsonb_array_elements(public.pos_kitchen(null) -> 'stations') s where (s ->> 'id')::bigint = :barra) sb \gset
+select prueba.ok(jsonb_array_length(:'bb'::jsonb -> 'items') = 2
+             and :'bb'::jsonb -> 'items' @> jsonb_build_array(jsonb_build_object('id', :imochi, 'qty', 2), jsonb_build_object('id', :iagua, 'qty', 1)),
+  'la barra ve para preparar el postre y el agua (y nada de la cocina)');
+select prueba.ok(:'bb'::jsonb -> 'pack' = '[]'::jsonb, 'en la barra no se repiten como «Empacar»');
+select prueba.ok((:'bb'::jsonb -> 'others' ->> 'Ramen')::int = 2, 'la barra ve que el pedido lleva 2 cosas en la cocina');
+select prueba.ok(jsonb_array_length(:'bt'::jsonb -> 'items') = 2
+             and :'bt'::jsonb -> 'items' @> jsonb_build_array(jsonb_build_object('id', :ib), jsonb_build_object('id', :imilk))
+             and :'bt'::jsonb -> 'pack' = '[]'::jsonb and (:'bt'::jsonb -> 'others' ->> 'Bebidas y postres')::int = 2,
+  '«Todas» (la cocina) no los muestra para preparar ni para empacar: solo dice que el pedido lleva 2 cosas en la barra');
+select prueba.ok(jsonb_array_length(:'br'::jsonb -> 'items') = 2 and :'br'::jsonb -> 'items' @> jsonb_build_array(jsonb_build_object('id', :imilk)),
+  'el Milk Tea de la cocina sale en la estación principal, no en la barra');
+select prueba.ok((:'sb'::jsonb ->> 'pending')::int - (:'sb'::jsonb ->> 'todas')::int = 2, 'la barra cuenta sus 2 pendientes, pero no suman en «Todas»');
+select prueba.ok(public.pos_kitchen_ready(array[:imochi]::bigint[]) = 1, 'la barra marca el postre listo');
+select prueba.ok(exists (select 1 from jsonb_array_elements(public.pos_kitchen(:barra) -> 'recent') r where (r ->> 'id')::bigint = :imochi)
+             and not exists (select 1 from jsonb_array_elements(public.pos_kitchen(null) -> 'recent') r where (r ->> 'id')::bigint = :imochi)
+             and (public.pos_kitchen(:barra) -> 'today' ->> 'count')::int >= 1,
+  'el postre listo sale en los «Listos» de la barra, no en los de la cocina');
+select public.pos_kitchen_ready(array[:ib, :imilk]::bigint[]);
+select prueba.ok(exists (select 1 from jsonb_array_elements(public.pos_listos() -> 'listos') x where (x ->> 'n')::int = :nb),
+  'con lo de la cocina listo, el pedido pasa a «¡Listo!» aunque la barra no haya marcado el agua');
+reset role;
+update public.pos_items set ready_at = now() where order_id = :ob and ready_at is null and status = 'enviado';
+update public.dishes set available = false where id in (:mochi, :agua, :milk);
 set role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', false);
 select prueba.falla('select count(*) from public.kitchen_stations', 'permission denied', 'el público no ve las estaciones');

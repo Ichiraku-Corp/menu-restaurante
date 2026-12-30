@@ -3659,21 +3659,27 @@ begin
   select id into def from public.kitchen_stations where active order by position, id limit 1;
   with it0 as (   -- platos pendientes o listos hoy, cada uno con su estación (y si se prepara o no)
     select i.*, coalesce(sd.id, sc.id, def) st,
-           coalesce(dd.no_kitchen, false) or (dd.station_id is null and coalesce(cc.no_kitchen, false)) as skip
+           coalesce(dd.no_kitchen, false) or (dd.station_id is null and coalesce(cc.no_kitchen, false)) as skip,
+           -- Lo que no pasa por cocina pero tiene su estación (Edgar, 29/12: la barra hace los postres y sirve las bebidas de
+           -- afuera): sale para preparar solo en la pantalla de esa estación; no en la vista de toda la cocina («Cocina») ni en
+           -- la comanda impresa, y no frena «¡Listo!»
+           (coalesce(dd.no_kitchen, false) or (dd.station_id is null and coalesce(cc.no_kitchen, false))) and coalesce(sd.id, sc.id) is not null as barra
     from public.pos_items i
     left join public.dishes dd on dd.id = i.dish_id
     left join public.kitchen_stations sd on sd.id = dd.station_id and sd.active
     left join public.categories cc on cc.id = dd.category_id
     left join public.kitchen_stations sc on sc.id = cc.station_id and sc.active
     where (i.status = 'enviado' and i.ready_at is null and i.sent_at > now() - interval '12 hours') or i.ready_at >= t0
-  ), it as (select * from it0 where not it0.skip),
+  ), it as (select * from it0 where not it0.skip or it0.barra),
   pend as (
     select it.* from it join public.pos_orders o on o.id = it.order_id
     where it.status = 'enviado' and it.ready_at is null and it.sent_at > now() - interval '12 hours' and o.status <> 'anulada'
   )
   select jsonb_build_object(
     'now', now(), 'station', p_station,
-    'stations', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'pending', (select count(*) from pend where pend.st = s.id and pend.extra_de is null)) order by s.position, s.id)
+    -- «todas»: lo que esa estación suma en «Todas» (sin lo de la barra)
+    'stations', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'pending', (select count(*) from pend where pend.st = s.id and pend.extra_de is null),
+                   'todas', (select count(*) from pend where pend.st = s.id and pend.extra_de is null and not pend.barra)) order by s.position, s.id)
                  from public.kitchen_stations s where s.active), '[]'::jsonb),
     -- Una tarjeta por envío (auditoría 30/11, S4): lo que una mesa agrega después sale en su propia tarjeta, con su hora y
     -- marcada «+ AGREGADO», y la fila va por la hora de cada envío (antes se sumaba al final de la comanda vieja, con el reloj
@@ -3688,26 +3694,28 @@ begin
                           'qty', p.qty, 'sent_at', p.sent_at, 'extra_de', p.extra_de,
                           'para', (select trim_scale(pp.qty)::text || ' ' || pp.name || case when pp.variant <> '' then ' ' || pp.variant else '' end
                                    from public.pos_items pp where pp.id = p.extra_de)) order by p.id),
-               -- Lo que el mismo pedido tiene pendiente en otras estaciones (para coordinar la salida)
+               -- Lo que el mismo pedido tiene pendiente en otras estaciones (para coordinar la salida); en la vista de toda la
+               -- cocina, lo que tiene en la barra
                'others', case when p.sent_at = min(min(p.sent_at)) over (partition by o.id) then
                           (select coalesce(jsonb_object_agg(s2.name, z.n), '{}'::jsonb) from (
-                            select p2.st, count(*) n from pend p2 where p_station is not null and p2.order_id = o.id and p2.st is distinct from p_station group by p2.st) z
+                            select p2.st, count(*) n from pend p2 where p2.order_id = o.id
+                              and ((p_station is not null and p2.st is distinct from p_station) or (p_station is null and p2.barra)) group by p2.st) z
                           join public.kitchen_stations s2 on s2.id = z.st) else '{}'::jsonb end,
-               -- Envases, bolsas…: no se marcan, solo se avisan para empacar
+               -- Envases, bolsas…: no se marcan, solo se avisan para empacar (lo de la barra no: lo hace la barra)
                'pack', case when p.sent_at = min(min(p.sent_at)) over (partition by o.id) then
                         (select coalesce(jsonb_agg(trim_scale(k.qty)::text || ' × ' || k.name || case when k.variant <> '' then ' ' || k.variant else '' end order by k.id), '[]'::jsonb)
-                         from it0 k where k.skip and k.order_id = o.id and k.status = 'enviado' and k.ready_at is null) else '[]'::jsonb end) x
+                         from it0 k where k.skip and not k.barra and k.order_id = o.id and k.status = 'enviado' and k.ready_at is null) else '[]'::jsonb end) x
       from pend p join public.pos_orders o on o.id = p.order_id
-      where p_station is null or p.st = p_station
+      where (p_station is null and not p.barra) or p.st = p_station
       group by o.id, p.sent_at) q),
     'recent', (select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'name', z.name, 'qty', z.qty, 'label', public.pos_order_label(z.order_id),
                  'minutes', round(extract(epoch from z.ready_at - z.sent_at) / 60, 1)) order by z.ready_at desc), '[]'::jsonb)
-               from (select * from it where it.ready_at > now() - interval '15 minutes' and (p_station is null or it.st = p_station)
+               from (select * from it where it.ready_at > now() - interval '15 minutes' and ((p_station is null and not it.barra) or it.st = p_station)
                        -- los platos y los extras que salieron en su propia tarjeta (agregados después): se pueden deshacer
                        and (it.extra_de is null or not exists (select 1 from public.pos_items pp where pp.id = it.extra_de and pp.sent_at = it.sent_at))
                      order by it.ready_at desc limit 8) z),
     'today', (select jsonb_build_object('count', count(*), 'avg', round(avg(extract(epoch from it.ready_at - it.sent_at) / 60)::numeric, 1))
-              from it where it.ready_at >= t0 and it.extra_de is null and (p_station is null or it.st = p_station))
+              from it where it.ready_at >= t0 and it.extra_de is null and ((p_station is null and not it.barra) or it.st = p_station))
   ) into r;
   return r;
 end $$;
