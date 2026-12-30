@@ -1268,6 +1268,64 @@ function srRecibo(e) {
   return out.join("\n");
 }
 function srNumero(o) { return o && (o.kind === "llevar" || o.kind === "delivery") && Number.isInteger(o.n) && o.n > 0 ? o.n : 0; }
+// Comandas y recibos sin internet que la impresora no tomó (30/12): antes se probaba una sola vez, solo la tablet que lo
+// mandó veía el aviso y los platos se subían como enviados aunque cocina nunca recibió el papel. Ahora quedan en
+// sin-internet-reimprimir.jsonl y se vuelven a mandar solos, en orden y cada vez más espaciados (5 s, 10, 20 y luego cada 30 s).
+// Como la cola del sistema: lo de cocina no se deja mientras sea del día y, con más de 2 min, sale con «ATRASADA»; lo demás
+// (copia de caja, recibo) se deja tras 20 intentos. Las tablets ven cuánto falta en /api/sinred/estado.
+const SR_REIMP = path.join(DIR, "sin-internet-reimprimir.jsonl"), SR_REIMP_HECHO = path.join(DIR, "sin-internet-reimpresos.txt");
+const srReimpPaso = new Map();   // intentos y próximo intento de cada uno (en memoria: al reiniciar se prueba enseguida)
+function srReimpHechos() {
+  const m = new Map();
+  try { for (const l of fs.readFileSync(SR_REIMP_HECHO, "utf8").split("\n")) { const [k, estado, at] = l.trim().split(" "); if (k) m.set(k, { estado, at: Number(at) || 0 }); } } catch (e) { /* todavía no hay */ }
+  return m;
+}
+function srReimpPendientes() {
+  let txt = ""; try { txt = fs.readFileSync(SR_REIMP, "utf8"); } catch (e) { return []; }
+  const hechos = srReimpHechos();
+  return txt.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter((t) => t && t.key && !hechos.has(t.key));
+}
+function srReimpGuardar(uuid, printer, que, label, body, error) {
+  const t = { key: uuid + ":" + printer, printer, que, label, body, at: Date.now(), error: String(error || "").slice(0, 200) };
+  try { fs.appendFileSync(SR_REIMP, JSON.stringify(t) + "\n"); } catch (e) { log("No se pudo guardar para reimprimir: " + e.message); return false; }
+  srReimpPaso.set(t.key, { intentos: 1, proximo: Date.now() + 5e3 });
+  return true;
+}
+function srReimpAnotar(t, estado) {
+  srReimpPaso.delete(t.key);
+  try { fs.appendFileSync(SR_REIMP_HECHO, t.key + " " + estado + " " + Date.now() + "\n"); } catch (e) { log("No se pudo anotar la reimpresión de " + t.label + ": " + e.message); }
+}
+function srReimpEstado() {
+  let fallidas = 0; for (const h of srReimpHechos().values()) if (h.estado === "fallida" && h.at > Date.now() - 86400e3) fallidas++;
+  return { pendientes: srReimpPendientes().length, fallidas };
+}
+let srReimprimiendo = false;
+async function srReimprimir() {
+  if (srReimprimiendo) return; srReimprimiendo = true;
+  try {
+    const esperan = new Set();   // impresoras que siguen sin imprimir: lo suyo espera detrás, en orden
+    for (const t of srReimpPendientes()) {
+      if (esperan.has(t.printer)) continue;
+      const paso = srReimpPaso.get(t.key) || { intentos: 0, proximo: 0 }, hace = Date.now() - t.at, que = t.que === "recibo" ? "el recibo" : "la comanda";
+      if (hace > 86400e3 || (t.printer !== "cocina" && paso.intentos >= 20)) {
+        srReimpAnotar(t, "fallida");
+        log(`No se pudo reimprimir ${que} sin internet de ${t.label} (${PRINTER_NAME[t.printer] || t.printer}): se deja tras ${paso.intentos} intentos (${paso.error || t.error})`);
+        continue;
+      }
+      if (Date.now() < paso.proximo) { esperan.add(t.printer); continue; }
+      const p = printerFor(t.printer), min = Math.floor(hace / 60e3);
+      try {
+        if (!p) throw new Error(`No hay impresora «${t.printer}» en config.json`);
+        await queuePrint(p, (t.que === "comanda" && hace > 120e3 ? "^ATRASADA: enviada hace " + (min < 60 ? min + " min" : Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min") + "\n=\n" : "") + t.body);
+        srReimpAnotar(t, "ok");
+        log(`${t.que === "recibo" ? "Reimpreso" : "Reimpresa"} ${que} sin internet de ${t.label} en ${PRINTER_NAME[t.printer] || t.printer}`);
+      } catch (e) {
+        paso.intentos++; paso.proximo = Date.now() + Math.min(30e3, 5e3 * 2 ** (paso.intentos - 1)); paso.error = e.message;
+        srReimpPaso.set(t.key, paso); esperan.add(t.printer);
+      }
+    }
+  } finally { srReimprimiendo = false; }
+}
 // Un plato de una comanda sin internet. De un extra se guarda su plato (al subirse queda colgado de él, como con internet):
 // su posición en esta comanda, el plato que ya estaba en la cuenta o la comanda y posición en que salió sin internet; y
 // «para» (lo que se imprime). item_id: un plato que estaba guardado «sin enviar» en la cuenta y salió por aquí (S3, S6).
@@ -1319,7 +1377,7 @@ async function srApi(req, res, rel) {
   if (rel === "/api/sinred/hola") return srJson(res, 200, { ok: true, puente: currentVersion() }); // para saber si la laptop está a la vista
   if (!srToken || req.headers["x-sinred"] !== srToken) return srJson(res, 403, { ok: false, error: "Esta tablet no tiene la llave de la caja. Ábrela una vez con internet." });
   if (rel === "/api/sinred/estado" && req.method === "GET") {
-    return srJson(res, 200, { ok: true, online: Date.now() - lastOnline < 20e3, pendientes: srPending().length });
+    return srJson(res, 200, { ok: true, online: Date.now() - lastOnline < 20e3, pendientes: srPending().length, reimprimir: srReimpEstado() });
   }
   if (rel === "/api/sinred/pedidos" && req.method === "GET") {
     return srJson(res, 200, { ok: true, pedidos: srPending().map((e) => ({ type: e.type || "comanda", uuid: e.uuid, at: e.at, device: e.device, emp_name: e.emp_name, order: e.order,
@@ -1344,12 +1402,16 @@ async function srApi(req, res, rel) {
     fs.appendFileSync(SR_FILE, JSON.stringify(e) + "\n"); // primero se guarda: aunque falle la impresora, el pedido no se pierde
     log(`Sin internet: ${e.order.label} · ${e.items.length} plato(s) de ${e.emp_name || "?"}`);
     const c = srComandas(e), errs = [];
+    let otraVez = false;
     for (const [printer, body] of [["cocina", c.cocina], ["caja", c.caja]]) {
       const p = printerFor(printer);
       if (!p || !body) continue;   // sin nada para cocina (solo bebidas de afuera, postres…), a cocina no le sale comanda
-      try { await queuePrint(p, body); } catch (err) { errs.push(err.message); log("ERROR imprimiendo sin internet: " + err.message); }
+      try { await queuePrint(p, body); } catch (err) {
+        errs.push(err.message); log("ERROR imprimiendo sin internet: " + err.message);
+        otraVez = srReimpGuardar(e.uuid, printer, "comanda", e.order.label, body, err.message) || otraVez;
+      }
     }
-    return srJson(res, 200, { ok: true, impreso: !errs.length, error: errs.join(" · ") });
+    return srJson(res, 200, { ok: true, impreso: !errs.length, error: errs.join(" · ") + (otraVez ? " (se reimprime sola cuando la impresora responda)" : "") });
   }
   if (rel === "/api/sinred/cobrar" && req.method === "POST") {
     const b = await srBody(req), bad = srValidPago(b);
@@ -1373,7 +1435,13 @@ async function srApi(req, res, rel) {
     log(`Sin internet: cobro de ${e.order.label} por Ref ${srMoney(e.total)} (${e.emp_name || "?"})`);
     let err = "";
     const p = printerFor("caja");
-    if (p) { try { await queuePrint(p, srRecibo(e)); } catch (x) { err = x.message; log("ERROR imprimiendo el recibo sin internet: " + x.message); } }
+    if (p) {
+      const recibo = srRecibo(e);
+      try { await queuePrint(p, recibo); } catch (x) {
+        err = x.message; log("ERROR imprimiendo el recibo sin internet: " + x.message);
+        if (srReimpGuardar(e.uuid, "caja", "recibo", e.order.label, recibo, x.message)) err += " (se reimprime solo cuando la impresora responda)";
+      }
+    }
     return srJson(res, 200, { ok: true, impreso: !err, error: err });
   }
   return srJson(res, 404, { ok: false, error: "No encontrado" });
@@ -1668,10 +1736,12 @@ function startBridge() {
     setInterval(srSync, 15e3);
     setTimeout(sentryVaciar, 200e3); setInterval(sentryVaciar, 5 * 60e3);   // avisos que no salieron sin internet
     if (srPending().length) log(`Hay ${srPending().length} envío(s) hechos sin internet por subir`);
+    if (srReimpPendientes().length) log(`Hay ${srReimpPendientes().length} comanda(s) o recibo(s) sin internet por reimprimir`);
+    setInterval(srReimprimir, 5e3);   // lo que la impresora no tomó sin internet (30/12)
     checkBinance(); setInterval(checkBinance, 60e3);          // Binance Pay: casi al instante
     checkPaypal(); setInterval(checkPaypal, 5 * 60e3);        // PayPal: su reporte tarda hasta 3 h en mostrar cada pago
     { const c = camCfg(); log("Cámaras: " + (!c ? "sin configurar" : camSueltas(c) ? "sueltas (" + Object.keys(c.claves).join(", ") + ")" : "configuradas (" + camMarca(c) + " " + c.host + ")")); }
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
+module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal };
