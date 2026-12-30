@@ -85,9 +85,11 @@
   function drawStations() {
     var list = (data && data.stations) || [], el = $("stations"), cur = list.find(function (s) { return s.id === STATION; });
     el.classList.toggle("hidden", !list.length);
-    $("stName").textContent = cur ? " · " + cur.name : SAVED ? " · Todas (su estación está apagada)" : "";
-    var all = list.reduce(function (t, s) { return t + Number(s.pending || 0); }, 0);
-    el.innerHTML = list.length ? '<button type="button" data-st="0"' + (STATION ? "" : ' class="on"') + ">Todas<b>" + all + "</b></button>" + list.map(function (s) {
+    // Sin estación elegida se ve toda la cocina (Edgar, 29/12: «Cocina» y «Barra», para no confundir las pantallas)
+    $("stName").textContent = cur ? " · " + cur.name : SAVED ? " · Cocina (su estación está apagada)" : list.length ? " · Cocina" : "";
+    // «Cocina» no lleva lo de la barra (postres y bebidas de afuera): se suma lo que cada estación pone en «Cocina»
+    var all = list.reduce(function (t, s) { return t + Number((s.todas != null ? s.todas : s.pending) || 0); }, 0);
+    el.innerHTML = list.length ? '<button type="button" data-st="0"' + (STATION ? "" : ' class="on"') + ">Cocina<b>" + all + "</b></button>" + list.map(function (s) {
       return '<button type="button" data-st="' + s.id + '"' + (s.id === STATION ? ' class="on"' : "") + ">" + esc(s.name) + "<b>" + Number(s.pending || 0) + "</b></button>";
     }).join("") : "";
   }

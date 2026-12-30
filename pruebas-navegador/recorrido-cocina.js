@@ -97,7 +97,7 @@ async function feriaCliente(pg, tel, nombre) {
       [dish(cat("Entradas")), dish(cat("Sushi")), dish(cat("Bebidas"))].forEach((d, k) => S.items.push({ id: 901 + k, order_id: 900, dish_id: d.id, name: d.name, variant: "", option: "", notes: "", qty: 1, unit_price: d.price, status: "enviado", sent_at: new Date().toISOString() }));
     });
     await cocina.waitForSelector("#stations:not(.hidden)", { timeout: 6000 });
-    ok(/Todas\s*3/.test(await cocina.textContent("#stations")) && /Ramen\s*1/.test(await cocina.textContent("#stations")) && /Sushi\s*1/.test(await cocina.textContent("#stations")),
+    ok(/Cocina\s*3/.test(await cocina.textContent("#stations")) && /Ramen\s*1/.test(await cocina.textContent("#stations")) && /Sushi\s*1/.test(await cocina.textContent("#stations")),
       "con estaciones, arriba sale el selector con lo pendiente de cada una");
     await cocina.click('#stations [data-st="2"]'); await cocina.waitForTimeout(400);
     ok((await cocina.locator(".card .item").count()) === 1 && /· Sushi/.test(await cocina.textContent("#stName")) && /También lleva: Ramen 1 · Bebidas y postres 1/.test(await cocina.textContent("#board")),
@@ -106,12 +106,12 @@ async function feriaCliente(pg, tel, nombre) {
     await cocina.click('#stations [data-st="1"]'); await cocina.waitForTimeout(400);
     ok((await cocina.locator(".card .item").count()) === 1 && /Ramen/.test(await cocina.textContent("#stName")), "lo que no tiene estación (Entradas) va a la principal: Ramen");
     await cocina.click('#stations [data-st="0"]'); await cocina.waitForTimeout(400);
-    ok((await cocina.locator(".card .item").count()) === 3 && !(await cocina.textContent("#stName")), "«Todas» muestra el pedido completo");
+    ok((await cocina.locator(".card .item").count()) === 3 && /· Cocina$/.test(await cocina.textContent("#stName")), "«Cocina» muestra el pedido completo");
     // Si apagan la estación de esta pantalla, se ven todas sin olvidarla; al encenderla de nuevo, vuelve sola a ella
     await cocina.click('#stations [data-st="2"]'); await cocina.waitForTimeout(400);
     await cocina.evaluate(() => { window.__STATIONS = window.__STATIONS.filter((s) => s.id !== 2); });
     for (let i = 0; i < 30 && !/apagada/.test(await cocina.textContent("#stName")); i++) await cocina.waitForTimeout(250);
-    ok(/Todas \(su estación está apagada\)/.test(await cocina.textContent("#stName")) && (await cocina.evaluate(() => localStorage.getItem("comandas-estacion"))) === "2",
+    ok(/Cocina \(su estación está apagada\)/.test(await cocina.textContent("#stName")) && (await cocina.evaluate(() => localStorage.getItem("comandas-estacion"))) === "2",
       "si apagan su estación, la pantalla muestra todas sin olvidarla");
     await cocina.evaluate(() => { window.__STATIONS.splice(1, 0, { id: 2, name: "Sushi" }); });
     for (let i = 0; i < 30 && !/· Sushi/.test(await cocina.textContent("#stName")); i++) await cocina.waitForTimeout(250);
