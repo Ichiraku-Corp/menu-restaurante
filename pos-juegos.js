@@ -208,7 +208,7 @@ function jgoDice(txt, tipo) {
 }
 // Cuando el servidor no deja jugar. «No tienes tokens para jugar…» (antes «puntos») va debajo del juego tal como lo dice el servidor, y
 // Shibu lo comenta con su frase; los demás errores los dice el globito. Todo sigue usable.
-function jgoSinRed(e) { return !!(e && e.sinRespuesta) || /Failed to fetch|NetworkError|Load failed|network|ERR_/i.test(errMsg(e)); }
+function jgoSinRed(e) { return !!(e && e.sinRespuesta) || /Failed to fetch|NetworkError|Load failed|network|ERR_/i.test(errCrudo(e)); }
 // Si la base no contesta una jugada a tiempo (internet colgado), el juego se suelta con el mismo tope de la máquina de
 // premios (VM_ESPERA_MS en pos-tienda.js: 20 s) y se le pregunta a la base si la jugada llegó; lo que conteste tarde ya
 // no se pinta. Al cerrar la ventana también se suelta la jugada que esperaba (auditoría 30/11, E12).

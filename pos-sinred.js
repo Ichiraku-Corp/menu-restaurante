@@ -167,8 +167,8 @@ function srPasarUno(k) {
       delete SR.pend[k]; delete SR.tanda[k]; delete SR.pinfo[k];
       return "Lo anotado sin internet en " + lugar + " (" + fmtQ(n) + (n === 1 ? " plato" : " platos") + ") que no llegó a la laptop quedó en la cuenta como «sin enviar»: revísalo y envíalo.";
     }, function (e) {
-      var m = errMsg(e);
-      if (SR.on || m === SR_CORTE || /PIN incorrecto|Failed to fetch|NetworkError|Load failed|fetch failed|network/i.test(m)) return "";   // se reintenta después
+      var m = errMsg(e), mc = errCrudo(e);   // (auditoría 31/12) se decide con el texto original; m es solo para mostrar
+      if (SR.on || mc === SR_CORTE || /PIN incorrecto|Failed to fetch|NetworkError|Load failed|fetch failed|network/i.test(mc)) return "";   // se reintenta después
       delete SR.pend[k]; delete SR.tanda[k]; delete SR.pinfo[k];
       return "No se pudo pasar a " + lugar + " lo anotado sin internet (" + rest.map(function (i) { return fmtQ(i.qty) + " " + i.name + (i.variant ? " " + i.variant : ""); }).join(", ") + "): anótalo de nuevo. " + m;
     });

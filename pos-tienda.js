@@ -86,7 +86,7 @@ function vmEspera(p) {
 }
 // La compra sigue siendo de la maid que la empezó: si entró otra, no se le pinta nada
 function vmDeQuien(quien) { if (!U || U.id !== quien) throw { otraMaid: true }; }
-function vmRed(err) { return !!(err && (err.sinRespuesta || /Failed to fetch|NetworkError|Load failed|network|ERR_|timeout/i.test(errMsg(err)))); }
+function vmRed(err) { return !!(err && (err.sinRespuesta || /Failed to fetch|NetworkError|Load failed|network|ERR_|timeout/i.test(errCrudo(err)))); }
 // Lo que dice si una compra llegó: el último premio pedido o cuántos comodines lleva esta semana
 function vmHuella() {
   var e = SHIBU.est || {};

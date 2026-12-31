@@ -65,7 +65,7 @@ function guardarCarrito() {
     notice("Lo que estaba anotado en " + lugar + " (" + cuanto + ") quedó guardado en la mesa como «sin enviar».", "ok");
     return true;
   }, function (e) {
-    if (typeof SRH !== "undefined" && (errMsg(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errMsg(e)))) {
+    if (typeof SRH !== "undefined" && (errCrudo(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errCrudo(e)))) {
       if (!previo) SR.dudoso = null;   // se guarda «sin enviar»: no sale por la laptop como comanda
       SRH.pos_add({ p_order: id, p_items: items });
       notice("Sin conexión: lo que estaba anotado en " + lugar + " quedó guardado en esta tablet y pasa a la mesa cuando vuelva.", "ok");

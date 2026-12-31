@@ -145,7 +145,7 @@ var AVISO_OK = /^(La|El|Los|Las|Lo|No|Ni|Sin|Ya|Esta|Este|Esa|Ese|Eso|Es|Hay|Se|
 var AVISO_NO_FALLA = /^(Elige (el|la|una|un) |Esa mesa está ocupada|Tus? (mochila|espacios de potenciador)|Los espacios de potenciador)/;
 // Tampoco (14/12, segunda vuelta): que otra persona entró a la mesa y se guardó lo anotado (así funciona la atención), la base
 // caída o saturada (de eso avisa baseSentry, una vez cada 10 min) y la tablet sin wifi (no es una falla del sistema)
-var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed/i;
+var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed|Sin conexión con el servidor\. Revisa|El servidor no responde( \(error \d{3}\))?\. Espera/i;
 function avisoSentry(msg) {
   try {
     if (!window.Sentry || !window.Sentry.captureMessage) return;
@@ -196,11 +196,18 @@ document.addEventListener("pointerdown", function (ev) {
 }, true);
 function toast(msg, err) { if (err) { notice(msg, "err"); return; } var t = $("toast"); t.textContent = msg; t.classList.toggle("err", !!err); t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, err ? 4000 : 2200); }
 // Cuando la base no responde (Sentry, 13/12 a las 19:11: tres minutos con «canceling statement due to statement timeout» y
-// «Could not query the database for the schema cache. Retrying.», en inglés y sin decir qué hacer), el aviso va en castellano
-function errMsg(e) {
+// «Could not query the database for the schema cache. Retrying.», en inglés y sin decir qué hacer), el aviso va en castellano.
+// errCrudo es el texto con el que la tablet decide qué hacer (¿se cortó la red?, ¿es el aviso de la laptop?): deja «Failed to
+// fetch» y la página de error tal como llegan. errMsg es lo que se muestra (auditoría 31/12: con el aviso en castellano en esas
+// decisiones, la máquina, los juegos y el paso a la laptop dejaban de notar el corte, y lo anotado sin internet se descartaba).
+function errCrudo(e) {
   var m = (e && (e.message || e.error_description)) || String(e), c = e && e.code ? String(e.code) : "";
   if (c === "57014" || /statement timeout/i.test(m)) return "La base tardó demasiado en responder. Espera unos segundos y vuelve a intentar.";
   if (/^PGRST00[0-3]$/.test(c) || /schema cache/i.test(m)) return "La base no responde en este momento. Espera unos segundos y vuelve a intentar.";
+  return m;
+}
+function errMsg(e) {
+  var m = errCrudo(e);
   // (auditoría 31/12) Con el servidor caído llegaba la página de error entera de Cloudflare (522) o «TypeError: Failed to fetch»
   if (/<!DOCTYPE|<html/i.test(m)) { var n = /Error code (\d{3})|\|\s*(\d{3}):/i.exec(m); return "El servidor no responde" + (n ? " (error " + (n[1] || n[2]) + ")" : "") + ". Espera unos segundos y vuelve a intentar."; }
   if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(m)) return "Sin conexión con el servidor. Revisa el wifi de la tablet, espera unos segundos y vuelve a intentar.";

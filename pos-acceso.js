@@ -179,7 +179,7 @@ function salir(inactividad) {
     p.then(function () { notice("Lo que estaba anotado en " + lugar + " (" + fmtQ(n) + (n === 1 ? " plato" : " platos") + ") quedó guardado en la mesa como «sin enviar».", "ok"); },
       function (e) {
         // Sin conexión: queda guardado en esta tablet y pasa a la mesa cuando vuelva (pos-sinred.js)
-        if (typeof SRH !== "undefined" && (errMsg(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errMsg(e)))) {
+        if (typeof SRH !== "undefined" && (errCrudo(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errCrudo(e)))) {
           SRH.pos_add({ p_order: id, p_items: items });
           notice("Sin conexión: lo que estaba anotado en " + lugar + " quedó guardado en esta tablet y pasa a la mesa cuando vuelva.", "ok");
         } else notice("No se pudo guardar lo anotado en " + lugar + ": " + errMsg(e), "err");
