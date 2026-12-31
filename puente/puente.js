@@ -1146,6 +1146,16 @@ function rollbackIfBroken() {
   log(`La versión ${t.version} no arrancó bien: se restauró la ${t.from}. No se volverá a instalar esa versión.`);
   process.exit(4); // iniciar.bat vuelve a arrancar ya con los archivos restaurados
 }
+// En Windows, renombrar sobre un archivo que el antivirus o el indexador tiene abierto falla un momento (EPERM/EBUSY/EACCES):
+// se reintenta unas veces antes de dar la actualización por fallida (auditoría 31/12: quedaba a medias)
+function renombrar(a, b) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(a, b); } catch (e) {
+      if (i >= 9 || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
+  }
+}
 let updating = false;
 async function checkUpdate() {
   if (updating || cfg.actualizar === false) return; updating = true;
@@ -1174,12 +1184,19 @@ async function checkUpdate() {
       fs.copyFileSync(path.join(DIR, "puente.js.nuevo"), chk);
       await new Promise((res, rej) => execFile(process.execPath, ["--check", chk], { windowsHide: true }, (e, o, er) =>
         (e ? rej(new Error("puente.js nuevo con errores: " + String(er).split("\n").filter((l) => /Error/.test(l))[0])) : res())));
+      // Que además CARGUE (sin arrancar: require desde otro proceso): un error fuera de toda función (un require que falta, una
+      // variable sin definir) pasa «--check», tumbaba el puente al cargar y la vuelta atrás nunca llegaba a correr (auditoría 31/12)
+      await new Promise((res, rej) => execFile(process.execPath, ["-e", "require(process.argv[1])", path.join(DIR, "puente.js.nuevo")],
+        { windowsHide: true, timeout: 30000, cwd: DIR, env: Object.assign({}, process.env, { PUENTE_CONFIG: CFG_FILE, PUENTE_SIN_SENTRY: "1" }) }, (e, o, er) =>
+          (e ? rej(new Error("puente.js nuevo no carga: " + (String(er).split("\n").find((l) => /Error/.test(l)) || e.message))) : res())));
     }
     // 2) Respaldo de lo actual y reemplazo
     for (const f of files) {
       const dest = path.join(DIR, f.path), bak = path.join(BACKUP_DIR, f.path);
-      if (fs.existsSync(dest)) { fs.mkdirSync(path.dirname(bak), { recursive: true }); fs.copyFileSync(dest, bak); }
-      fs.renameSync(dest + ".nuevo", dest);
+      // Si ya está la versión nueva (un intento anterior se cortó a mitad del reemplazo), no se pisa el respaldo bueno con ella
+      const yaNueva = fs.existsSync(dest) && crypto.createHash("sha256").update(fs.readFileSync(dest)).digest("hex") === f.sha256;
+      if (fs.existsSync(dest) && !yaNueva) { fs.mkdirSync(path.dirname(bak), { recursive: true }); fs.copyFileSync(dest, bak); }
+      renombrar(dest + ".nuevo", dest);
     }
     fs.writeFileSync(VERSION_FILE, String(rel.version));
     log(`Actualizado a la versión ${rel.version}${rel.notes ? ": " + rel.notes : ""} (${files.length} archivo(s))`);
@@ -1318,6 +1335,29 @@ function srReimpEstado() {
   let fallidas = 0; for (const h of srReimpHechos().values()) if (h.estado === "fallida" && h.at > Date.now() - 86400e3) fallidas++;
   return { pendientes: srReimpPendientes().length, fallidas };
 }
+// Lo que se está imprimiendo sin internet (auditoría 31/12): si el puente se muere a mitad (se cae, se actualiza, se apaga la
+// laptop), el pedido ya estaba guardado pero la comanda no salía nunca (y si la tablet reintentaba, «repetido» y nada). Cada
+// impresión se anota en sin-internet-imprimiendo.jsonl antes de mandarla y se cierra al terminar (bien o mal: lo que falla
+// ya queda en la reimpresión). Al arrancar, lo que quedó abierto pasa a la reimpresión. Mejor repetida que perdida.
+const SR_IMPR = path.join(DIR, "sin-internet-imprimiendo.jsonl");
+let srEnCurso = 0;
+function srImprInicio(uuid, printer, que, label, body) {
+  try { fs.appendFileSync(SR_IMPR, JSON.stringify({ key: uuid + ":" + printer, uuid, printer, que, label, body, at: Date.now() }) + "\n"); srEnCurso++; return true; }
+  catch (e) { log("No se pudo anotar la impresión en curso: " + e.message); return false; }
+}
+function srImprFin(uuid, printer) {
+  try { fs.appendFileSync(SR_IMPR, JSON.stringify({ fin: uuid + ":" + printer }) + "\n"); } catch (e) { /* al arrancar se reimprime: repetida, no perdida */ }
+  if (--srEnCurso <= 0) { srEnCurso = 0; try { fs.unlinkSync(SR_IMPR); } catch (e) { /* nada */ } }
+}
+function srImprRecuperar() {
+  let txt = ""; try { txt = fs.readFileSync(SR_IMPR, "utf8"); } catch (e) { return 0; }
+  const abiertas = new Map();
+  for (const l of txt.split("\n")) { let x; try { x = JSON.parse(l); } catch (e) { continue; } if (x && x.fin) abiertas.delete(x.fin); else if (x && x.key && typeof x.body === "string") abiertas.set(x.key, x); }
+  const ya = new Set(srReimpPendientes().map((t) => t.key)), hechos = srReimpHechos(); let n = 0;
+  for (const t of abiertas.values()) if (!ya.has(t.key) && !hechos.has(t.key) && srReimpGuardar(t.uuid, t.printer, t.que, t.label, t.body, "el puente se reinició mientras se imprimía")) n++;
+  try { fs.unlinkSync(SR_IMPR); } catch (e) { /* nada */ }
+  return n;
+}
 let srReimprimiendo = false;
 async function srReimprimir() {
   if (srReimprimiendo) return; srReimprimiendo = true;
@@ -1426,10 +1466,11 @@ async function srApi(req, res, rel) {
     for (const [printer, body] of [["cocina", c.cocina], ["caja", c.caja]]) {
       const p = printerFor(printer);
       if (!p || !body) continue;   // sin nada para cocina (solo bebidas de afuera, postres…), a cocina no le sale comanda
+      const anotada = srImprInicio(e.uuid, printer, "comanda", e.order.label, body);
       try { await queuePrint(p, body); } catch (err) {
         errs.push(err.message); log("ERROR imprimiendo sin internet: " + err.message);
         otraVez = srReimpGuardar(e.uuid, printer, "comanda", e.order.label, body, err.message) || otraVez;
-      }
+      } finally { if (anotada) srImprFin(e.uuid, printer); }
     }
     return srJson(res, 200, { ok: true, impreso: !errs.length, error: errs.join(" · ") + (otraVez ? " (se reimprime sola cuando la impresora responda)" : "") });
   }
@@ -1457,10 +1498,11 @@ async function srApi(req, res, rel) {
     const p = printerFor("caja");
     if (p) {
       const recibo = srRecibo(e);
+      const anotada = srImprInicio(e.uuid, "caja", "recibo", e.order.label, recibo);
       try { await queuePrint(p, recibo); } catch (x) {
         err = x.message; log("ERROR imprimiendo el recibo sin internet: " + x.message);
         if (srReimpGuardar(e.uuid, "caja", "recibo", e.order.label, recibo, x.message)) err += " (se reimprime solo cuando la impresora responda)";
-      }
+      } finally { if (anotada) srImprFin(e.uuid, "caja"); }
     }
     return srJson(res, 200, { ok: true, impreso: !err, error: err });
   }
@@ -1468,17 +1510,35 @@ async function srApi(req, res, rel) {
 }
 // Cuando vuelve el internet: se sube cada envío, en orden; lo subido se anota para no repetirlo
 let srSyncing = false, srSyncErr = "";   // srSyncErr: con la base aceptando la cola pero no la subida, se anotaba cada 15 s (30/12)
+// Lo que la base RECHAZA (4xx, p. ej. «La caja está cerrada…» de pos_offline_pay) ya no frena todo lo de detrás (auditoría
+// 31/12): espera solo lo de ese mismo pedido (en orden: un cobro nunca antes que sus platos) y lo de los demás pedidos sigue.
+// Sin red o con la base caída (5xx, tiempo, sesión) se para todo como antes. Un pedido trabado más de 30 min se avisa una vez.
+const srTrabadas = new Map();   // pedido → { desde, avisado }
 async function srSync() {
   if (srSyncing || Date.now() - lastOnline > 20e3) return;
   const list = srPending(); if (!list.length) return;
   srSyncing = true;
+  const clave = (o) => (o && o.id ? "id:" + o.id : "tmp:" + (o && o.tmp)), trabadas = new Set();
   try {
     for (const e of list) {
-      const r = await rpc(e.type === "pago" ? "pos_offline_pay" : "pos_offline_sync", { p_entry: e });
+      const k = clave(e.order);
+      if (trabadas.has(k)) continue;
+      let r;
+      try { r = await rpc(e.type === "pago" ? "pos_offline_pay" : "pos_offline_sync", { p_entry: e }); }
+      catch (err) {
+        if (!/^pos_offline_(pay|sync): 4\d\d /.test(err.message)) throw err;
+        trabadas.add(k);
+        const t = srTrabadas.get(k) || { desde: Date.now(), avisado: false }; srTrabadas.set(k, t);
+        if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet de " + e.order.label + " (espera; lo de los demás pedidos sigue): " + err.message);
+        srSyncErr = err.message;
+        if (!t.avisado && Date.now() - t.desde > 30 * 60e3) { t.avisado = true; alerta(`ERROR Lo hecho sin internet de ${e.order.label} lleva ${Math.round((Date.now() - t.desde) / 60e3)} min sin poder subirse: ${err.message.slice(0, 160)}`); }
+        continue;
+      }
+      srTrabadas.delete(k);
       fs.appendFileSync(SR_DONE, e.uuid + "\n");
       log(`Subido ${e.type === "pago" ? "el cobro" : "el pedido"} sin internet de ${e.order.label}` + (r && r.nota ? ` (${r.nota})` : ""));
     }
-    srSyncErr = "";
+    if (!trabadas.size) srSyncErr = "";
   } catch (err) {
     if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet (se reintenta): " + err.message);
     srSyncErr = err.message;
@@ -2014,7 +2074,7 @@ async function camTick() {
       await camBuscarSiToca(c, false);
       if (Object.values(camRed).some((m) => m && m.host && m.via === "rtsp")) camFfAsegurar();   // (se baja en segundo plano)
     }
-    const estado =Date.now() - camEstadoAt > 60e3 ? (camSueltas(c) ? camEstadoSueltas(c) : { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError }) : null;
+    const estado = Date.now() - camEstadoAt > 60e3 ? (camSueltas(c) ? camEstadoSueltas(c) : { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError }) : null;
     let lista;
     try { lista = await rpc("cam_pendientes", { p_estado: estado }); } catch (e) { camPaso = Math.min(60e3, camPaso ? camPaso * 2 : 6e3); camEspera = Date.now() + camPaso; throw e; }
     camPaso = 0; camEspera = 0;
@@ -2097,6 +2157,7 @@ function startBridge() {
     setInterval(srSync, 15e3);
     setTimeout(sentryVaciar, 200e3); setInterval(sentryVaciar, 5 * 60e3);   // avisos que no salieron sin internet
     if (srPending().length) log(`Hay ${srPending().length} envío(s) hechos sin internet por subir`);
+    { const n = srImprRecuperar(); if (n) log(`${n} comanda(s) o recibo(s) sin internet se estaban imprimiendo cuando el puente se detuvo: se reimprimen`); }
     if (srReimpPendientes().length) log(`Hay ${srReimpPendientes().length} comanda(s) o recibo(s) sin internet por reimprimir`);
     setInterval(srReimprimir, 5e3);   // lo que la impresora no tomó sin internet (30/12)
     checkBinance(); setInterval(checkBinance, 60e3);          // Binance Pay: casi al instante
@@ -2105,4 +2166,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camRedes, camLimpiar, ffmpegEstado: () => ({ estado: camFfEstado(), promesa: ff.promesa, error: ff.error }), reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };
+module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camRedes, camLimpiar, ffmpegEstado: () => ({ estado: camFfEstado(), promesa: ff.promesa, error: ff.error }), reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, srImprRecuperar, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };
