@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hTMJ3aIlS3ye6R2EfJ1BtrHNLtFRPgmg0rFSJl2DJ34='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-QVPOVFfFXoLvymc0PC2RJo7VvJw1a6j+d585eT2h5AQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ichiraku Ramen · Carta</title>
 <meta name="description" content="Carta de Ichiraku Ramen: ramen, sushi, entradas, postres japoneses y bebidas, con fotos y precios actualizados.">
@@ -254,6 +254,11 @@
   .promobar div { background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); padding: 10px 14px; font-size: 14px; color: var(--text); }
   .promobar b { color: var(--pink-deep); }
   .promobar .now { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink-deep); color: #fff; font-size: 12px; font-weight: 800; border: 1.5px solid var(--ink); }
+  /* Carta de respaldo (servidor caído y el teléfono sin su copia, auditoría del 31/12): aviso arriba y en «Mi pedido» */
+  .respaldo { max-width: 720px; margin: 14px auto 0; padding: 0 16px; }
+  .respaldo p { margin: 0; background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 3px 4px 0 var(--ink); padding: 10px 14px; font-size: 14px; color: var(--text); }
+  .respaldo b, .sinred b { color: var(--pink-deep); }
+  .sinred { margin: 0 0 10px; padding: 10px 12px; border: 2px dashed var(--ink); border-radius: 12px; font-size: 14px; color: var(--text); }
   /* Barra del pedido */
   body.has-order main { padding-bottom: 100px; }
   .orderbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10; max-width: 696px; margin: 0 auto; display: none;
@@ -382,6 +387,9 @@
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23AEB6DA' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); }
     .search input::placeholder { color: #8F98C2; }
     .promobar div { background: var(--card); color: var(--text); }
+    .respaldo p { background: var(--card); }
+    .respaldo b, .sinred b { color: var(--pink-txt); }
+    .sinred { border-color: rgba(255,255,255,.35); }
     dialog.sheet::backdrop { background: rgba(0,0,0,.62); }
     .pills span { background: var(--card2); color: var(--text); }
     .pills input:checked + span { color: var(--ink); }
@@ -577,6 +585,7 @@
   <p class="tasa" id="tasa" hidden></p>
 </header>
 <div class="promobar" id="promoBar" hidden></div>
+<div class="respaldo" id="respaldo" role="status" hidden><p><b>Sin conexión con el sistema:</b> estos son los platos y precios de referencia; tu maid te confirma el pedido.</p></div>
 <nav aria-label="Categorías"><ul id="nav"></ul>
   <div class="search"><input id="q" type="search" placeholder="Buscar plato, sabor…" aria-label="Buscar en el menú" autocomplete="off" enterkeyhint="search"></div>
 </nav>
@@ -609,6 +618,7 @@
     <div class="sum"><span>Total</span><span id="osTotal"></span></div>
   </div>
   <div class="foot">
+    <p class="sinred" id="osSinRed" role="status" hidden><b>Sin conexión con el sistema:</b> por ahora el pedido no se puede enviar desde aquí. Muéstraselo a tu maid y ella te lo confirma con los precios del día.</p>
     <div id="osActions">
     <label class="mesa">Mesa nº <input id="mesa" inputmode="numeric" placeholder="—" autocomplete="off"></label>
     <div class="actions">
@@ -720,6 +730,8 @@
   function variants(d) { return Array.isArray(d.variants) ? d.variants : []; }
   // Tasa del día (euro BCV): los precios también se ven en bolívares
   var RATE = null;
+  // true mientras se ve la carta de respaldo (servidor caído, ver «Carga»): precios de referencia, no se envía ningún pedido
+  var RESPALDO = false;
   // En bolívares enteros (con la tasa sobre Bs 1.000 los céntimos no dicen nada y así cabe al lado del precio)
   function bsFmt(ref) { return "Bs " + Math.round(ref * RATE).toLocaleString("es-VE", { maximumFractionDigits: 0 }); }
   // Promociones de hoy (Gestión): valen en su horario (hora de Venezuela); la caja cobra lo mismo
@@ -1128,9 +1140,22 @@
   // El servidor recalcula precios y agotados; el bot de WhatsApp sigue con retiro o delivery y el pago.
   var WA_ORDERS = !!C.WHATSAPP_ORDERS && !!WA && !!C.SUPABASE_URL;
   $("osWaOrder").hidden = !WA_ORDERS; $("osWaNote").hidden = !WA_ORDERS || !SVC;
+  // Con la carta de respaldo los precios pueden ser viejos: nada se envía (ni por WhatsApp ni a la mesera) y «Mi pedido» lo
+  // explica; al volver la carta en vivo, todo vuelve como estaba
+  function pintarEnvios() {
+    $("osSinRed").hidden = !RESPALDO;
+    $("osWa").hidden = !WA || RESPALDO;
+    $("osWaOrder").hidden = !WA_ORDERS || RESPALDO; $("osWaNote").hidden = !WA_ORDERS || !SVC || RESPALDO;
+    eventoPintar();
+  }
+  function sinEnviar() {
+    if (!RESPALDO) return false;
+    toast("Sin conexión con el sistema: muéstrale tu pedido a tu maid");
+    return true;
+  }
   $("osWaOrder").addEventListener("click", function () {
     var b = this, label = b.textContent;
-    if (!order.length || b.disabled) return;
+    if (!order.length || b.disabled || sinEnviar()) return;
     b.disabled = true; b.textContent = "Preparando tu pedido…";
     fetch(C.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/wa_cart_create", {
       method: "POST",
@@ -1146,6 +1171,7 @@
     }).then(function () { b.disabled = false; b.textContent = label; });
   });
   $("osWa").addEventListener("click", function () {
+    if (sinEnviar()) return;
     window.open("https://wa.me/" + WA + "?text=" + encodeURIComponent(orderText()), "_blank", "noopener");
   });
 
@@ -1256,9 +1282,10 @@
     rpcMenu("menu_evento").then(function (on) { EVENTO = on === true; eventoPintar(); }).catch(function () { eventoAt = 0; });
   }
   function eventoPintar() {
-    $("osEvento").hidden = !EVENTO;
-    if (EVENTO) imoCargar($("osEvento"));
-    $("osFine").textContent = EVENTO ? "Revisa tu pedido y envíaselo a la mesera desde aquí." : "Revisa tu pedido y díselo al mesonero o pídelo en caja.";
+    var ev = EVENTO && !RESPALDO;   // (con la carta de respaldo no se envía a la mesera)
+    $("osEvento").hidden = !ev;
+    if (ev) imoCargar($("osEvento"));
+    $("osFine").textContent = ev ? "Revisa tu pedido y envíaselo a la mesera desde aquí." : "Revisa tu pedido y díselo al mesonero o pídelo en caja.";
   }
   function evPaso(p) {
     $("evForm").hidden = p !== "form"; $("evListo").hidden = p !== "listo"; $("evCarga").hidden = p !== "carga";
@@ -1296,7 +1323,7 @@
     return (i >= 2 ? c.slice(0, i) : a.slice(0, 40).join("")).trim();
   }
   $("osEvEnviar").addEventListener("click", function () {
-    if (!order.length) return;
+    if (!order.length || sinEnviar()) return;
     closeSheet($("orderSheet"));
     evPaso("form"); evError(""); imoCargar($("evSheet"));
     var n = orderCount();
@@ -1321,6 +1348,7 @@
     var b = this;
     if (b.dataset.paso === "listo") { closeSheet($("evSheet")); return; }
     if (b.disabled) return;
+    if (RESPALDO) { evError("Sin conexión con el sistema: por ahora el pedido no se puede enviar. Muéstraselo a tu maid."); return; }
     var nom = evNombreCorto($("evNombre").value), tel = $("evTel").value.trim(), dig = tel.replace(/\D/g, "");
     if (Array.from(nom).length < 2) { evError("Escribe tu nombre para que la mesera te llame."); $("evNombre").focus(); return; }
     if (dig && dig.length < 10) { evError("Ese teléfono está incompleto: escribe los 11 números (por ejemplo 0414 1234567)."); $("evTel").focus(); return; }
@@ -1371,7 +1399,8 @@
         (lineDesc(l) ? "<small>" + esc(lineDesc(l)) + "</small>" : "") + "</span></li>";
     }).join("");
     $("wTotal").innerHTML = (SVC ? '<div class="w-sub">Subtotal ' + esc(fmt(orderSubtotal())) + "</div>" +
-      '<div class="w-sub">' + esc(svcLabel) + " " + esc(fmt(orderService())) + "</div>" : "") + "Total " + esc(fmt(orderTotal()));
+      '<div class="w-sub">' + esc(svcLabel) + " " + esc(fmt(orderService())) + "</div>" : "") + "Total " + esc(fmt(orderTotal())) +
+      (RESPALDO ? '<div class="w-sub">Precios de referencia (sin conexión con el sistema)</div>' : "");
     closeSheet($("orderSheet"));
     $("waiter").classList.add("show"); $("waiter").scrollTop = 0;
     document.body.style.overflow = "hidden";
@@ -1469,27 +1498,40 @@
   }
 
   // ---------------------------------------------------------------- Carga
-  function fetchJson(url, headers) {
-    return fetch(url, { headers: headers || {}, cache: "no-cache" }).then(function (r) {
+  function fetchJson(url, headers, signal) {
+    return fetch(url, { headers: headers || {}, cache: "no-cache", signal: signal }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     });
   }
+  // La promesa p o, a los ms, «def» si se dio (lo opcional: tasa y promociones) o un error (lo que hace falta: la carta)
+  function conTope(p, ms, def) {
+    return new Promise(function (ok, mal) {
+      var t = setTimeout(function () { if (def !== undefined) ok(def); else mal(new Error("tiempo agotado")); }, ms);
+      p.then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); mal(e); });
+    });
+  }
 
-  function load() {
+  // La carta en vivo tiene 8 s para llegar cuando no hay nada en pantalla (auditoría del 31/12: con el servidor caído o muy
+  // lento quedaba «Cargando menú…»); con algo ya a la vista (la copia del teléfono o la de respaldo), hasta 25 s
+  var VIVO_MS = 8000, PACIENCIA_MS = 25000;
+  function load(ms) {
     if (!C.SUPABASE_URL) return fetchJson("data/menu.json");
+    ms = ms || VIVO_MS;
     var base = C.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/";
     var h = { apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + C.SUPABASE_ANON_KEY };
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, sig = ctl ? ctl.signal : undefined;
+    function soltar() { if (ctl) ctl.abort(); }   // lo que siga pendiente se corta (no queda ocupando la conexión)
     // La tasa del día para mostrar también los precios en bolívares (si no llega, la carta sale igual en Ref)
-    var tasa = fetch(base + "rpc/menu_tasa", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h), body: "{}" })
-      .then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; });
-    var promos = fetch(base + "rpc/menu_promos", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h), body: "{}" })
-      .then(function (x) { return x.ok ? x.json() : []; }).catch(function () { return []; });
-    return Promise.all([
-      fetchJson(base + "categories?select=id,name,subtitle,position&order=position", h),
-      fetchJson(base + "dishes?select=id,category_id,name,subtitle,description,price,variants,options,options_out,photo_url,tags,available,position&order=position", h),
+    var tasa = conTope(fetch(base + "rpc/menu_tasa", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h), body: "{}", signal: sig })
+      .then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; }), ms, null);
+    var promos = conTope(fetch(base + "rpc/menu_promos", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h), body: "{}", signal: sig })
+      .then(function (x) { return x.ok ? x.json() : []; }).catch(function () { return []; }), ms, []);
+    return conTope(Promise.all([
+      fetchJson(base + "categories?select=id,name,subtitle,position&order=position", h, sig),
+      fetchJson(base + "dishes?select=id,category_id,name,subtitle,description,price,variants,options,options_out,photo_url,tags,available,position&order=position", h, sig),
       tasa, promos
-    ]).then(function (r) {
+    ]), ms + 300).then(function (r) { soltar(); return r; }, function (e) { soltar(); throw e; }).then(function (r) {
       // Los productos «solo-caja» (envases y bolsa para llevar) no salen en la carta pública
       var dishes = r[1].filter(function (d) { return (d.tags || []).indexOf("solo-caja") < 0; });
       var cats = r[0].filter(function (c) { return dishes.some(function (d) { return d.category_id === c.id; }); });
@@ -1499,30 +1541,49 @@
   }
 
   // 1) Pinta al instante lo último que vio este móvil; 2) actualiza en segundo plano.
-  // Si el teléfono no tiene la carta guardada y no hay conexión: «Intentar de nuevo», y lo intenta sola cuando vuelve la
-  // señal. Mientras tanto, la barra con el buscador se esconde (no hay nada que buscar).
-  var cached = recall(CACHE_KEY), cargando = false;
+  // Si el teléfono no tiene la carta guardada y el servidor no contesta (caído, o más de 8 s): la copia de respaldo que se
+  // publica con la página (data/carta-respaldo.json; auditoría del 31/12), con su aviso y sin enviar pedidos. Se le sigue
+  // preguntando al servidor sin molestar y, cuando contesta, la carta pasa a la de verdad sin recargar.
+  // Si tampoco llega la copia (el teléfono sin señal): «Intentar de nuevo», y lo intenta sola cuando vuelve la señal.
+  // Mientras tanto, la barra con el buscador se esconde (no hay nada que buscar).
+  var cached = recall(CACHE_KEY), cargando = false, reintento = 0, intentos = 0;
   if (cached) render(cached);
 
   function cargar() {
     if (cargando) return;
-    cargando = true;
-    load().then(function (data) {
+    cargando = true; clearTimeout(reintento);
+    load(cached || RESPALDO ? PACIENCIA_MS : VIVO_MS).then(function (data) {
       var fresh = JSON.stringify(data);
       document.querySelector("nav").hidden = false;
+      if (RESPALDO) respaldo(false);
       if (!cached || JSON.stringify(cached) !== fresh) render(data);
-      cached = data;
+      cached = data; intentos = 0;
       try { localStorage.setItem(CACHE_KEY, fresh); } catch (e) {}
     }).catch(function () {
       if (cached) return;
+      return usarRespaldo();
+    }).then(function () { cargando = false; });
+  }
+  // La copia de respaldo nunca se guarda como «lo último que vio este móvil»: la próxima vez se vuelve a pedir la carta en vivo
+  function usarRespaldo() {
+    return (RESPALDO ? Promise.resolve() : fetchJson("data/carta-respaldo.json").then(function (r) {
+      if (!r || !Array.isArray(r.dishes) || !r.dishes.length) throw new Error("copia vacía");
+      document.querySelector("nav").hidden = false;
+      respaldo(true);
+      render({ categories: r.categories || [], dishes: r.dishes, tasa: null, promos: [], promos_dia: "" });
+    })).then(function () {
+      // otra vez al servidor, sin avisar: a los 10 s, 20 s, 30 s y después cada minuto
+      reintento = setTimeout(cargar, [10000, 20000, 30000][intentos++] || 60000);
+    }, function () {
       document.querySelector("nav").hidden = true;
       $("menu").innerHTML = '<div class="state">No se pudo cargar el menú. Revisa tu conexión e inténtalo de nuevo.<br>' +
         '<button class="cta alt reintentar" type="button" id="reintentar">Intentar de nuevo</button></div>';
-    }).then(function () { cargando = false; });
+    });
   }
+  function respaldo(si) { RESPALDO = si; $("respaldo").hidden = !si; pintarEnvios(); }
   cargar();
   eventoVer();
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) eventoVer(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { eventoVer(); if (RESPALDO) cargar(); } });
   window.addEventListener("online", function () { if (!cached) cargar(); });
   $("menu").addEventListener("click", function (e) {
     if (!e.target.closest("#reintentar")) return;

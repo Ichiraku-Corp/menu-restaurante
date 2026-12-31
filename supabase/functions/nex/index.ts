@@ -16,6 +16,16 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.1
 const MODEL = "claude-opus-5-5";
 const MAX_TOOL_ROUNDS = 6;
 
+// Tiempos límite (auditoría del 31/12: con Claude o la base colgados, la tablet se quedaba «Pensando…» hasta que Supabase
+// cortaba la función a los 150 s). La tablet corta a los 45 s: aquí se corta antes, para contestar con un aviso claro.
+export const TIEMPOS = {
+  claudeMs: 25_000,   // cada intento a Claude
+  reintentos: 1,      // un solo reintento (la librería lo hace sola si se cae la conexión o Claude está saturada)
+  baseMs: 8_000,      // cada pedido a la base: consultas, funciones y fotos (la base misma corta a los 8 s)
+  totalMs: 40_000,    // toda la respuesta de Nex
+};
+export const NO_RESPONDE = "Nex no responde ahora. Intenta de nuevo en un momento.";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -189,6 +199,61 @@ export function matchByName<T extends { name: string }>(rows: T[], query: string
   return loose.length === 1 ? { one: loose[0] } : { many: loose };
 }
 
+// ---------------------------------------------------------------- tiempos límite
+// El plazo de la respuesta venció: Claude o la base no contestaron a tiempo
+export class NexSinTiempo extends Error {
+  constructor() { super("Nex no respondió a tiempo"); this.name = "NexSinTiempo"; }
+}
+
+// Claude con tiempo límite por intento y un solo reintento (caídas de red, 408, 409, 429 y 5xx los reintenta la librería)
+export function nuevoClaude(apiKey: string | undefined, t = TIEMPOS, fetchFn?: typeof fetch) {
+  return new Anthropic({ apiKey, timeout: t.claudeMs, maxRetries: t.reintentos, ...(fetchFn ? { fetch: fetchFn } : {}) });
+}
+
+// Cada pedido a la base se corta a los «ms», y todos al vencer el plazo de la respuesta. El corte sale como «AbortError»
+// para que la librería no lo reintente: si la base no contestó en 8 s, no va a contestar al segundo intento.
+// cerrar() apaga los relojes que queden (al terminar la respuesta).
+export function fetchConTope(ms: number, plazo?: AbortSignal) {
+  const relojes = new Set<ReturnType<typeof setTimeout>>();
+  const f = (async (input: string | URL | Request, init?: RequestInit) => {
+    const ctl = new AbortController();
+    const corta = () => ctl.abort();
+    if (plazo?.aborted || init?.signal?.aborted) corta();
+    plazo?.addEventListener("abort", corta, { once: true });
+    init?.signal?.addEventListener("abort", corta, { once: true });
+    relojes.add(setTimeout(corta, ms));   // sigue hasta leer la respuesta entera (no solo la cabecera)
+    try {
+      return await fetch(input, { ...init, signal: ctl.signal });
+    } catch (e) {
+      if (ctl.signal.aborted && !init?.signal?.aborted) throw new DOMException("La base no respondió a tiempo", "AbortError");
+      throw e;
+    }
+  }) as typeof fetch;
+  return Object.assign(f, { cerrar: () => { relojes.forEach(clearTimeout); relojes.clear(); } });
+}
+
+// ¿La base no contestó (sin conexión, tiempo agotado o un 5xx)? No es lo mismo que «sin acceso»
+function baseCaida(r: { error: unknown; status?: number }) {
+  if (!r.error) return false;
+  const st = Number(r.status) || 0, m = String((r.error as { message?: string })?.message ?? "");
+  return st === 0 || st >= 500 || /AbortError|TimeoutError|FetchError|fetch failed|network/i.test(m);
+}
+
+// ¿Claude o la red no respondieron? (tiempo agotado, conexión caída, plazo vencido, Claude saturada o con un error suyo)
+export function esCaida(e: unknown) {
+  return e instanceof NexSinTiempo || e instanceof Anthropic.APIConnectionError || e instanceof Anthropic.APIUserAbortError ||
+    (e instanceof Anthropic.APIError && Number(e.status) >= 500) ||
+    (e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError"));
+}
+
+// Lo que ya quedó guardado en esta respuesta: si después Nex no alcanza a contestar, la tablet lo dice para que no se repita
+function anotarHecho(hechos: string[] | undefined, out: unknown) {
+  const o = out as { registrado?: string; anulado?: string; insumo?: string; cantidad?: string } | null;
+  if (!hechos || !o || typeof o !== "object") return;
+  if (o.registrado) hechos.push(`${o.registrado} de ${o.cantidad} de ${o.insumo}`);
+  else if (o.anulado) hechos.push(`anulada la ${o.anulado} de ${o.insumo}`);
+}
+
 async function loadIngredients(db: SupabaseClient): Promise<Ing[]> {
   const { data, error } = await db.from("ingredients").select("id,name,buy_unit,stock_qty,min_qty,buy_price,buy_qty").order("name");
   if (error) throw error;
@@ -214,7 +279,11 @@ Termina con una línea aparte: «ALERTA: sí» solo si el dueño debe saberlo ya
 
 // Mira una foto con visión en una llamada aparte (así el historial de la conversación no carga la imagen),
 // anota lo que vio y, si es para alertar, le escribe al dueño (una vez por cámara y por hora).
-export async function mirarFoto(anthropic: Anthropic, db: SupabaseClient, foto: Foto, cam: Cam, pregunta: string, por: string) {
+// «pedido»: el plazo de la respuesta y el tiempo límite de cada intento a Claude
+export async function mirarFoto(
+  anthropic: Anthropic, db: SupabaseClient, foto: Foto, cam: Cam, pregunta: string, por: string,
+  pedido: { signal?: AbortSignal; timeout?: number } = {},
+) {
   const { data: blob, error } = await db.storage.from("camaras").download(foto.path!);
   if (error || !blob) return { error: "No pude abrir la foto de la cámara." };
   const params: Anthropic.Beta.MessageCreateParamsNonStreaming = {
@@ -232,7 +301,7 @@ export async function mirarFoto(anthropic: Anthropic, db: SupabaseClient, foto: 
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
   };
-  const res = await anthropic.beta.messages.create(params);
+  const res = await anthropic.beta.messages.create(params, pedido);
   if (res.stop_reason === "refusal") return { error: "No pude describir esa foto." };
   const texto = res.content.filter((b) => b.type === "text").map((b) => (b as Anthropic.Beta.BetaTextBlock).text).join(" ").trim();
   const alerta = /ALERTA:\s*s[ií]/i.test(texto);
@@ -253,7 +322,7 @@ function notFound(kind: string, query: string, many?: { name: string }[]) {
 // ---------------------------------------------------------------- acciones
 export async function runTool(
   db: SupabaseClient, name: string, input: Record<string, unknown>, employeeId: number | null,
-  ctx: { anthropic?: Anthropic; role?: string; esperaMs?: number } = {},
+  ctx: { anthropic?: Anthropic; role?: string; esperaMs?: number; signal?: AbortSignal; claudeMs?: number } = {},
 ) {
   switch (name) {
     case "ver_camara": {
@@ -271,17 +340,18 @@ export async function runTool(
       if (!cam) return { error: q ? `No encontré la cámara «${input.camara}» (o no se puede ver desde aquí).` : "¿Por cuál cámara miro?", camaras: cams.map((c) => c.nombre) };
       const { data: fotoId, error: e1 } = await db.rpc("cam_pedir_foto", { p_camara: cam.id, p_motivo: "nex", p_detalle: input.detalle === "alto" ? "alto" : "normal", p_por: "Nex" });
       if (e1) return { error: e1.message };
-      // La foto la toma la laptop de caja (cada 3 s mira si hay pedidos): se espera hasta 15 s.
+      // La foto la toma la laptop de caja (cada 3 s mira si hay pedidos): se espera hasta 15 s (o hasta que venza el plazo).
       let foto: Foto | undefined;
       const fin = Date.now() + (ctx.esperaMs ?? 15000);
-      while (!foto && Date.now() < fin) {
+      while (!foto && Date.now() < fin && !ctx.signal?.aborted) {
         const { data: f } = await db.from("cam_fotos").select("id,path,error,lista_at").eq("id", fotoId).limit(1);
         const row = (f ?? [])[0] as Foto | undefined;
         if (row?.error) return { error: `No pude ver la cámara ${cam.nombre}: ${row.error}.` };
         if (row?.path) foto = row; else await sleep(500);
       }
       if (!foto) return { error: `La laptop de caja no mandó la foto de ${cam.nombre}. ¿Está encendida y con internet?` };
-      return await mirarFoto(ctx.anthropic, db, foto, cam, String(input.pregunta ?? "").slice(0, 300) || "¿Qué se ve?", "Nex");
+      return await mirarFoto(ctx.anthropic, db, foto, cam, String(input.pregunta ?? "").slice(0, 300) || "¿Qué se ve?", "Nex",
+        { signal: ctx.signal, ...(ctx.claudeMs ? { timeout: ctx.claudeMs } : {}) });
     }
     case "consultar_stock": {
       const ings = await loadIngredients(db);
@@ -410,11 +480,16 @@ export async function runTool(
 }
 
 // ---------------------------------------------------------------- conversación
+// «pedido»: el plazo de la respuesta (signal), el tiempo límite de cada intento a Claude (claudeMs) y, en «hechos», lo que
+// se va guardando en la base (mermas, conteos, anulaciones), para avisarlo si después no se alcanza a contestar.
 export async function converse(
   anthropic: Anthropic, db: SupabaseClient, history: Anthropic.Beta.BetaMessageParam[], employeeId: number | null, role = "",
+  pedido: { signal?: AbortSignal; claudeMs?: number; hechos?: string[] } = {},
 ): Promise<{ added: Anthropic.Beta.BetaMessageParam[]; reply: string }> {
   const added: Anthropic.Beta.BetaMessageParam[] = [];
+  const opciones = { signal: pedido.signal, ...(pedido.claudeMs ? { timeout: pedido.claudeMs } : {}) };
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    if (pedido.signal?.aborted) throw new NexSinTiempo();
     const params: Anthropic.Beta.MessageCreateParamsNonStreaming = {
       model: MODEL,
       max_tokens: 8000,
@@ -427,7 +502,7 @@ export async function converse(
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
     };
-    const res = await anthropic.beta.messages.create(params);
+    const res = await anthropic.beta.messages.create(params, opciones);
 
     if (res.stop_reason === "refusal") {
       return { added: [], reply: "Ay, eso no lo puedo hacer. ¿Te ayudo con algo de la cocina?" };
@@ -444,7 +519,9 @@ export async function converse(
     for (const block of res.content) {
       if (block.type !== "tool_use") continue;
       try {
-        const out = await runTool(db, block.name, block.input as Record<string, unknown>, employeeId, { anthropic, role });
+        const out = await runTool(db, block.name, block.input as Record<string, unknown>, employeeId,
+          { anthropic, role, signal: pedido.signal, claudeMs: pedido.claudeMs });
+        anotarHecho(pedido.hechos, out);
         results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(out), is_error: !!(out as { error?: string })?.error });
       } catch (e) {
         results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify({ error: String((e as Error).message ?? e) }), is_error: true });
@@ -459,32 +536,59 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-export async function handler(req: Request, env = Deno.env.toObject(), anthropic?: Anthropic): Promise<Response> {
+// Claude o la base no contestaron a tiempo: un aviso claro (la tablet lo muestra tal cual). Si ya se alcanzó a guardar algo,
+// se dice qué, para que no lo vuelvan a pedir y quede repetido.
+function noResponde(hechos: string[] = []) {
+  const mensaje = hechos.length ? `Nex no responde ahora, pero alcanzó a anotar: ${hechos.join("; ")}. No hace falta repetirlo.` : NO_RESPONDE;
+  return json({ error: "nex_no_responde", mensaje, retry: true, ...(hechos.length ? { hechos } : {}) }, 504);
+}
+
+export async function handler(req: Request, env = Deno.env.toObject(), anthropic?: Anthropic, tiempos = TIEMPOS): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
 
+  // Plazo de toda la respuesta: al vencer se cortan los pedidos a Claude y a la base que sigan en curso
+  const plazo = new AbortController();
+  const reloj = setTimeout(() => plazo.abort(), tiempos.totalMs);
+  const baseFetch = fetchConTope(tiempos.baseMs, plazo.signal);
+  try {
+    return await atender(req, env, anthropic, tiempos, plazo.signal, baseFetch);
+  } catch (e) {
+    if (plazo.signal.aborted || esCaida(e)) return noResponde();
+    return json({ error: String((e as Error)?.message ?? e) }, 500);
+  } finally {
+    clearTimeout(reloj);
+    baseFetch.cerrar();
+  }
+}
+
+async function atender(
+  req: Request, env: Record<string, string>, anthropic: Anthropic | undefined, tiempos: typeof TIEMPOS, signal: AbortSignal, baseFetch: typeof fetch,
+): Promise<Response> {
   // 1) ¿Quién llama? Debe ser personal autorizado (cualquier rol, incluido «cocina»).
   const auth = req.headers.get("Authorization") ?? "";
-  const asUser = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, { global: { headers: { Authorization: auth } } });
-  const { data: staffRole, error: roleErr } = await asUser.rpc("staff_role");
-  if (roleErr || !staffRole) return json({ error: "Sin acceso a Nex" }, 403);
+  const asUser = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, { global: { headers: { Authorization: auth }, fetch: baseFetch } });
+  const quien = await asUser.rpc("staff_role");
+  if (baseCaida(quien)) return noResponde();   // la base no contestó: no es «sin acceso»
+  if (quien.error || !quien.data) return json({ error: "Sin acceso a Nex" }, 403);
   // Lo «solo dueño» (sus cámaras, la revisión de fotos) pide la verificación en dos pasos, como Gestión (revisión del
   // 25/11): con solo la contraseña del dueño, Nex lo atiende como a cualquiera del personal.
-  let role = String(staffRole);
+  let role = String(quien.data);
   if (role === "dueño" || role === "admin") {
-    const { data: verificado } = await asUser.rpc("can_manage");
-    if (verificado !== true) role = "sin-dos-pasos";
+    const v = await asUser.rpc("can_manage");
+    if (baseCaida(v)) return noResponde();
+    if (v.data !== true) role = "sin-dos-pasos";
   }
 
-  const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false }, global: { fetch: baseFetch } });
   let body: { action?: string; messages?: Anthropic.Beta.BetaMessageParam[]; employee_id?: number; foto_id?: number };
   try { body = await req.json(); } catch { return json({ error: "JSON no válido" }, 400); }
 
   // 2) Lista de empleados activos para elegir quién habla (la tablet no lee la tabla).
   if (body.action === "empleados") {
-    const { data, error } = await db.from("employees").select("id,name,job_title").eq("active", true).order("name");
-    if (error) return json({ error: error.message }, 500);
-    return json({ empleados: data });
+    const r = await db.from("employees").select("id,name,job_title").eq("active", true).order("name");
+    if (r.error) return baseCaida(r) ? noResponde() : json({ error: r.error.message }, 500);
+    return json({ empleados: r.data });
   }
 
   // 2b) Revisión automática de una cámara: el puente subió la foto y Nex la mira (y alerta si hace falta).
@@ -492,15 +596,19 @@ export async function handler(req: Request, env = Deno.env.toObject(), anthropic
     if (!["impresora", "dueño", "admin"].includes(String(role))) return json({ error: "Sin permiso" }, 403);
     const fid = Number(body.foto_id);
     if (!Number.isInteger(fid)) return json({ error: "Falta la foto" }, 400);
-    const { data: f } = await db.from("cam_fotos").select("id,path,error,lista_at,camara_id").eq("id", fid).limit(1);
-    const foto = (f ?? [])[0] as (Foto & { camara_id: number }) | undefined;
+    const rf = await db.from("cam_fotos").select("id,path,error,lista_at,camara_id").eq("id", fid).limit(1);
+    if (baseCaida(rf)) return noResponde();
+    const foto = (rf.data ?? [])[0] as (Foto & { camara_id: number }) | undefined;
     if (!foto?.path) return json({ error: "Esa foto no está" }, 404);
-    const { data: c } = await db.from("cam_camaras").select("id,nombre,area,canal,solo_dueno,que_mirar").eq("id", foto.camara_id).limit(1);
-    const cam = (c ?? [])[0] as Cam | undefined;
+    const rc = await db.from("cam_camaras").select("id,nombre,area,canal,solo_dueno,que_mirar").eq("id", foto.camara_id).limit(1);
+    if (baseCaida(rc)) return noResponde();
+    const cam = (rc.data ?? [])[0] as Cam | undefined;
     if (!cam) return json({ error: "Esa cámara no está" }, 404);
     try {
-      return json(await mirarFoto(anthropic ?? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }), db, foto, cam, cam.que_mirar || "¿Está todo en orden?", "revisión automática"));
+      return json(await mirarFoto(anthropic ?? nuevoClaude(env.ANTHROPIC_API_KEY, tiempos), db, foto, cam, cam.que_mirar || "¿Está todo en orden?", "revisión automática",
+        { signal, timeout: tiempos.claudeMs }));
     } catch (e) {
+      if (signal.aborted || esCaida(e)) return noResponde();
       return json({ error: String((e as Error).message ?? e) }, 500);
     }
   }
@@ -512,14 +620,17 @@ export async function handler(req: Request, env = Deno.env.toObject(), anthropic
   if (history.length > 80) return json({ error: "Conversación demasiado larga: empieza una nueva" }, 400);
   const employeeId = Number.isInteger(body.employee_id) ? body.employee_id! : null;
 
-  const client = anthropic ?? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const client = anthropic ?? nuevoClaude(env.ANTHROPIC_API_KEY, tiempos);
+  const hechos: string[] = [];
   try {
-    return json(await converse(client, db, history, employeeId, String(role)));
+    return json(await converse(client, db, history, employeeId, String(role), { signal, claudeMs: tiempos.claudeMs, hechos }));
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return json({ error: "Nex está ocupada, intenta en un momento", retry: true }, 429);
+    if (signal.aborted || esCaida(e)) return noResponde(hechos);
+    const yaAnoto = hechos.length ? { hechos } : {};
+    if (e instanceof Anthropic.RateLimitError) return json({ error: "Nex está ocupada, intenta en un momento", retry: true, ...yaAnoto }, 429);
     if (e instanceof Anthropic.AuthenticationError) return json({ error: "Falta configurar la clave de Claude" }, 500);
-    if (e instanceof Anthropic.APIError) return json({ error: `Error de Claude (${e.status})` }, 502);
-    return json({ error: String((e as Error).message ?? e) }, 500);
+    if (e instanceof Anthropic.APIError) return json({ error: `Error de Claude (${e.status})`, ...yaAnoto }, 502);
+    return json({ error: String((e as Error).message ?? e), ...yaAnoto }, 500);
   }
 }
 

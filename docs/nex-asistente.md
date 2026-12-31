@@ -66,10 +66,29 @@ En la tablet, los emojis de Nex se ven en pantalla pero no se leen en voz alta. 
 `cocina.html` es un dibujo provisional según su ficha (coletas castaño miel con horquillas de estrella,
 ojos avellana, pecas, uniforme de maid con prendedor «NEX») hasta tener su modelo animado.
 
+## Si Nex o el servidor no responden
+
+Desde el 31/12 la espera tiene tope, para que la tablet nunca quede «Pensando…» sin fin:
+
+- La **tablet** corta a los **45 s** y dice «Nex no responde ahora. Intenta de nuevo en un momento.». Lo que no se pudo
+  mandar vuelve a la caja de texto (se reenvía con un toque en «Enviar»). Mientras Nex piensa no se puede mandar otra cosa,
+  pero se puede ir escribiendo.
+- La **función** contesta antes, a los **40 s** como mucho, con `{"error": "nex_no_responde", "mensaje": "…"}`. Cada intento
+  a Claude tiene **25 s** y hay **un solo reintento**; cada consulta a la base, **8 s** (sin reintentos). Se mantienen los
+  6 pasos de herramientas por respuesta.
+- Si Nex ya había anotado algo (una merma, un conteo o una anulación) antes de quedarse sin tiempo, el aviso lo dice
+  («…pero alcanzó a anotar: merma de 2 kg de …»), para que no se repita.
+- Si la base no contesta, el aviso es el mismo (no «Sin acceso a Nex»).
+
+Los tiempos están en `TIEMPOS`, al principio de `supabase/functions/nex/index.ts`, y el de la tablet en `NEX_TOPE_MS` de
+`cocina.html` (una prueba revisa que la función conteste antes que la tablet corte).
+
 ## Pruebas
 
-`supabase/functions/tests/nex_test.ts` prueba la función sin red (Claude y Supabase simulados):
+`supabase/functions/tests/nex_test.ts` prueba la función sin red (Claude y Supabase simulados, también colgados o caídos), y
+`pruebas-navegador/nex-caida.js` la tablet con una función falsa que cuelga, falla o contesta:
 
 ```bash
-deno test --allow-env supabase/functions/tests/nex_test.ts
+deno test -A supabase/functions/tests/nex_test.ts
+node pruebas-navegador/nex-caida.js
 ```
