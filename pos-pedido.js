@@ -50,6 +50,41 @@ function sinEnviar() {
   return { p: p, x: x, n: p + x };
 }
 function quitarCarrito(c) { cur.cart = cur.cart.filter(function (e) { return e !== c && !(e.para && e.para.cart === c); }); }
+// Un envío a cocina que quedó sin respuesta (pudo haber llegado: un 524 lo escondía) y después se anotó algo más (auditoría 31/12):
+// antes salía todo junto con otro número y lo del primer envío se repetía. Ahora primero sale otra vez ese envío, con su mismo
+// número (si ya había llegado, el servidor no lo repite) y solo con lo que sigue en la pantalla; lo anotado después, aparte.
+// Devuelve { dd, items: ese envío con su número, lineas: [{ c, qty }] } o null (no hay envío dudoso, o es igual a la pantalla).
+function carritoDe(lineas) {
+  // Lo anotado de esas líneas con esas cantidades, como lo arma cartItems (cada extra detrás de su plato)
+  var copia = new Map();
+  lineas.forEach(function (x) { if (x.qty > 0) copia.set(x.c, Object.assign({}, x.c, { qty: x.qty })); });
+  copia.forEach(function (k) { if (k.para && k.para.cart) k.para = Object.assign({}, k.para, { cart: copia.get(k.para.cart) || null }); });
+  var guardado = cur.cart, out;
+  cur.cart = Array.from(copia.values());
+  try { out = cartItems(); } finally { cur.cart = guardado; }
+  return out;
+}
+function dudosoPartir(id) {
+  var dd = typeof SR !== "undefined" && SR.dudoso;
+  if (!dd || dd.order !== id || !dd.envia || !dd.lineas || dd.items === srItemsKey(cartItems())) return null;
+  var lineas = dd.lineas.filter(function (x) { return cur.cart.indexOf(x.c) >= 0 && x.c.qty > 0; })
+    .map(function (x) { return { c: x.c, qty: Math.min(x.qty, x.c.qty) }; });
+  if (!lineas.length) return null;
+  return { dd: dd, items: carritoDe(lineas).map(function (i) { return Object.assign({}, i, { envio: dd.envio }); }), lineas: lineas };
+}
+// Lo anotado en la pantalla sin esas cantidades (lo que se anotó después del envío dudoso)
+function carritoSin(lineas) {
+  return carritoDe(cur.cart.map(function (c) {
+    var x = lineas.find(function (y) { return y.c === c; });
+    return { c: c, qty: x ? c.qty - x.qty : c.qty };
+  }));
+}
+// Ese envío ya salió (o ya estaba): sale de la pantalla
+function dudosoQuitar(p) {
+  p.lineas.forEach(function (x) { x.c.qty -= x.qty; });
+  cur.cart = cur.cart.filter(function (c) { return c.qty > 0 || !p.lineas.some(function (x) { return x.c === c; }); });
+  if (SR.dudoso === p.dd) SR.dudoso = null;
+}
 // Lo anotado sin enviar no se pierde al dejar la cuenta («Mesas», el aviso de «Listo en cocina»): queda guardado en la mesa
 // como «sin enviar», igual que al «Salir» (auditoría 30/11, S2: «Mesas» lo descartaba). Sin conexión queda en esta tablet y
 // pasa a la mesa cuando vuelva. Si no se pudo guardar, vuelve a la pantalla. Devuelve si se guardó.
@@ -60,14 +95,18 @@ function guardarCarrito() {
   var id = cur.order, lugar = cur.data ? cur.data.label : "la mesa", cart = cur.cart, items = cartItems(), cc = carritoCuenta(), cuanto = platosTxt(cc.p, cc.x), mesa = mesaInfo()();
   // Un envío a cocina que se cortó antes (mismo pedido y mismos platos) se reintenta con su número; si no, este guardado no es un envío
   var previo = typeof SR !== "undefined" && SR.dudoso && SR.dudoso.order === id && SR.dudoso.items === srItemsKey(items) && SR.dudoso.envia;
+  // (31/12) Si después de ese envío se anotó algo más: lo de ese envío se guarda con su número (si ya había llegado, no se anota
+  // otra vez) y lo demás aparte
+  var rep = previo ? null : dudosoPartir(id), grupos = rep ? [rep.items, carritoSin(rep.lineas)].filter(function (g) { return g.length; }) : [items], hechos = 0;
   cur.cart = [];
-  return rpc("pos_add", { p_order: id, p_items: items }).then(function () {
+  return grupos.reduce(function (p, g) { return p.then(function () { return rpc("pos_add", { p_order: id, p_items: g }).then(function () { hechos++; }); }); }, Promise.resolve()).then(function () {
+    if (rep && SR.dudoso === rep.dd) SR.dudoso = null;
     notice("Lo que estaba anotado en " + lugar + " (" + cuanto + ") quedó guardado en la mesa como «sin enviar».", "ok");
     return true;
   }, function (e) {
     if (typeof SRH !== "undefined" && (errCrudo(e) === SR_CORTE || /Failed to fetch|NetworkError|Load failed|network/i.test(errCrudo(e)))) {
-      if (!previo) SR.dudoso = null;   // se guarda «sin enviar»: no sale por la laptop como comanda
-      SRH.pos_add({ p_order: id, p_items: items });
+      if (!previo && !rep) SR.dudoso = null;   // se guarda «sin enviar»: no sale por la laptop como comanda
+      grupos.slice(hechos).forEach(function (g) { SRH.pos_add({ p_order: id, p_items: g }); });
       notice("Sin conexión: lo que estaba anotado en " + lugar + " quedó guardado en esta tablet y pasa a la mesa cuando vuelva.", "ok");
       return true;
     }
@@ -750,8 +789,11 @@ function reenvioProgramar(id) {
 $("send").addEventListener("click", function () {
   if (sending || !cur.order) return;
   var id = cur.order, items = cartItems(), postre = postreAviso(items);
-  var enviados = cur.cart.map(function (c) { return { c: c, qty: c.qty }; });
   if (!items.length && !sinEnviar().n) return;
+  // (31/12) Un envío anterior quedó sin respuesta y después se anotó más: primero sale otra vez ese envío con su número (si ya
+  // había llegado, no se repite) y después lo demás, con otro número (dudosoPartir)
+  var rep = dudosoPartir(id), paso = rep ? 1 : 2, r0 = null;
+  var enviados = cur.cart.map(function (c) { return { c: c, qty: c.qty }; });
   sending = true; $("send").disabled = true;
   // (15/12) dónde estaba cada plato en la pantalla, para el efecto de la barra de botín al salir
   var fx = null; try { fx = typeof barraAntes === "function" ? barraAntes(id) : null; } catch (e) { console.error(e); }
@@ -761,7 +803,18 @@ $("send").addEventListener("click", function () {
     enviados.forEach(function (x) { x.c.qty -= x.qty; });
     cur.cart = cur.cart.filter(function (c) { return c.qty > 0 || !enviados.some(function (x) { return x.c === c; }); });
   };
-  rpc("pos_enviar", { p_order: id, p_items: items })
+  (rep ? rpc("pos_enviar", { p_order: id, p_items: rep.items }).then(function (r) {
+    r0 = r || {}; paso = 2;
+    if (cur.order === id) dudosoQuitar(rep);
+    items = cur.order === id ? cartItems() : []; enviados = cur.cart.map(function (c) { return { c: c, qty: c.qty }; });
+  }) : Promise.resolve())
+    .then(function () {
+      if (rep && !items.length) return r0;
+      var p = rpc("pos_enviar", { p_order: id, p_items: items });
+      // Qué líneas de la pantalla van en este envío (si queda sin respuesta y se anota más, se separan al reintentar)
+      if (typeof SR !== "undefined" && SR.dudoso && SR.dudoso.order === id && !SR.dudoso.lineas) SR.dudoso.lineas = enviados;
+      return p.then(function (r) { r = r || {}; return r0 ? { n: num(r0.n) + num(r.n), platos: num(r0.platos) + num(r.platos), extras: num(r0.extras) + num(r.extras), ya: !!r0.ya && !num(r.n), antes: !!r0.ya } : r; });
+    })
     .then(function (r) {
       r = r || {};
       quitarEnviados();   // ya salió: recién ahora se quita de la pantalla
@@ -770,13 +823,13 @@ $("send").addEventListener("click", function () {
       // (15/12) con la barra de botín, la campanita suena al final del efecto (los puntos vuelan a la barra y reaccionan los
       // potenciadores); sin barra o sin efecto, ya
       if (n && !r.ya) { var conFx = false; try { conFx = !!fx && typeof barraEnvio === "function" && barraEnvio(fx); } catch (e) { console.error(e); } if (!conFx) campanita(); }
-      toast(r.ya ? "Ya estaba en cocina (" + que + ")" : n ? "Enviado a cocina: " + que + (postre ? " · ¿Le ofreciste postre? 🍮" : "") : "Nada que enviar");
+      toast(r.ya ? "Ya estaba en cocina (" + que + ")" : n ? "Enviado a cocina: " + que + (r.antes ? " (lo del envío anterior ya estaba en cocina)" : "") + (postre ? " · ¿Le ofreciste postre? 🍮" : "") : "Nada que enviar");
       try { if (n && !r.ya && typeof shibuPronto === "function") shibuPronto(); } catch (e) { console.error(e); }   // las misiones avanzan: Shibu avisa enseguida
       return cur.order === id ? loadOrder() : null;
     })
     .catch(function (e) {
       // Sin internet la laptop no respondió, pero lo anotado ya quedó en esta tablet: sale en la cuenta «sin enviar» (no se repite)
-      if (e && e.anotado) { quitarEnviados(); if (cur.order === id) loadOrder(); }
+      if (e && e.anotado) { if (paso === 1) { if (cur.order === id) dudosoQuitar(rep); } else quitarEnviados(); if (cur.order === id) loadOrder(); }
       // (14/12) La base no respondió: lo anotado sigue en la pantalla y se reenvía solo
       else if (baseCaida(e) && U && cur.order === id) { console.error(e); reenvioProgramar(id); return; }
       // El pedido se cerró mientras se anotaba: lo anotado se ofrece en otra cuenta del mismo lugar

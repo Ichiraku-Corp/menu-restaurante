@@ -37,6 +37,12 @@
       no_encontrados:its.filter(function(i){return L(i).estado==='no_encontrado'}).map(mini),sin_anotar:its.filter(function(i){return !L(i).estado}).map(mini),
       primer_conteo:its.filter(function(i){return L(i).estado==='contado'&&!i.activo}).length,diferencias:dif,minutos:3,empezado_at:c.at,por:'Cajera'}; }
   function auth(a){ var e=S.staff.find(function(x){return x.id===a.p_emp}); if(!e||e.pin!==a.p_pin) throw {message:'PIN incorrecto. Vuelve a entrar.'}; return e; }
+  // Lo que el puente dijo que todavía tiene por subir (pos_offline_pendientes, 31/12): S.pendLaptop = [{type, order:{id, table_id}}].
+  // Como pos_offline_bloqueo: la cuenta misma o la cuenta abierta en esa mesa no se cobran ni sacan precuenta
+  function porSubir(oid,para){ var o=S.orders.find(function(x){return x.id===oid}), hay='';
+    (S.pendLaptop||[]).forEach(function(e){ var x=e.order||{}; if(x.id===oid||(o&&o.table_id&&x.table_id===o.table_id)) hay=e.type==='pago'?'pago':hay||'comanda'; });
+    if(hay==='pago') throw {message:'Esta cuenta ya se cobró sin internet, por la laptop, y la laptop todavía no lo sube: no la cobres otra vez. Espera a que la laptop termine de subirlo (tiene que estar encendida y con internet).'};
+    if(hay) throw {message:'Esta cuenta tiene platos pedidos sin internet, por la laptop, que todavía no se suben: '+(para==='precuenta'?'la precuenta saldría sin ellos. ':'si se cobra ahora, quedarían sin cobrar. ')+'Espera a que la laptop termine de subirlos (tiene que estar encendida y con internet).'}; }
   function splitTot(o){ if(!o.split||o.split.n<2) return []; var t=tot(o), units=[]; S.items.filter(function(i){return i.order_id===o.id&&i.status!=='anulado'}).forEach(function(i){ var u=o.split.units[i.id]||[]; for(var k=0;k<Math.ceil(i.qty);k++) units.push({p:u[k]||0,price:i.unit_price*Math.min(1,i.qty-k)}); });
     var free=units.some(function(u){return !u.p}), last=0; units.forEach(function(u){ if(u.p>last) last=u.p; }); var list=[]; for(var p=1;p<=o.split.n;p++) list.push(p); if(free) list.push(0); var acc=0;
     return list.map(function(p){ var s=units.filter(function(u){return u.p===p}).reduce(function(a,u){return a+u.price},0), d=t.subtotal?Math.round(t.discount*s/t.subtotal*100)/100:0, sv=Math.round((s-d)*o.service_pct)/100, tt=Math.round((s-d+sv)*100)/100; if(p===last&&p>0&&!free) tt=Math.round((t.total-acc)*100)/100; acc+=tt;
@@ -107,7 +113,9 @@
     menu_promos:function(){ return window.__PROMOS||[]; },
     pos_meta:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar. Pídele a una cajera autorizada.'}; window.__metaCalls=(window.__metaCalls||0)+1;
       return window.__META||{dia:new Date().toISOString().slice(0,10),meta:450,vendido:320,pedidos:18,promedio:448.5,dias:8,pct:0}; },
-    pos_add:function(a){ auth(a); var ids=[]; a.p_items.forEach(function(it){ var d=menu.dishes.find(function(x){return x.id===it.dish_id}); var p=d.price;
+    pos_add:function(a){ auth(a); var ids=[], env0=a.p_items&&a.p_items[0]&&a.p_items[0].envio;
+      if(env0&&S.items.some(function(i){return i.order_id===a.p_order&&i.envio===env0;})) return 0;   // con el mismo número de envío no se repite (como pos_add_core)
+      a.p_items.forEach(function(it){ var d=menu.dishes.find(function(x){return x.id===it.dish_id}); var p=d.price;
       var par=null; if(it.extra_de!=null){ par=ids[it.extra_de]; if(!par) throw {message:'El extra no tiene plato'}; } else if(it.extra_de_item) par=it.extra_de_item; if(d.variants&&d.variants.length){ var v=d.variants.find(function(x){return x.label===it.variant}); if(!v) throw {message:'Elige el tamaño de '+d.name}; p=v.price; }
       var pr=(window.__PROMOS||[]).find(function(x){return (x.dish_ids||[]).indexOf(d.id)>=0||(x.category_ids||[]).indexOf(d.category_id)>=0;}), lp=p; if(pr) p=Math.round(p*(1-pr.percent/100)*100)/100;
       S.items.push({id:++id,order_id:a.p_order,dish_id:d.id,name:d.name,variant:it.variant||'',option:it.option||'',notes:it.notes||'',qty:it.qty,unit_price:p,list_price:lp,promo:pr?pr.name+' -'+pr.percent+' %':'',status:'pendiente',extra_de:par,envio:it.envio||null}); ids.push(id); }); return a.p_items.length; },
@@ -130,7 +138,7 @@
       if((a.p_reason||'').length<3) throw {message:'Escribe el motivo'}; i.status='anulado'; i.void_reason=a.p_reason;
       kids.forEach(function(k){ if(k.status==='pendiente') quitar(k); else { k.status='anulado'; k.void_reason=a.p_reason; } }); return 'anulado'; },
     pos_discount:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.discount=a.p_amount; o.discount_reason=a.p_reason; },
-    pos_precuenta:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.precuenta_at=new Date().toISOString(); o.precuenta_vieja=null; S.jobs.push('caja'); window.__precuentas=(window.__precuentas||0)+1; },
+    pos_precuenta:function(a){ auth(a); porSubir(a.p_order,'precuenta'); var o=S.orders.find(function(x){return x.id===a.p_order}); o.precuenta_at=new Date().toISOString(); o.precuenta_vieja=null; S.jobs.push('caja'); window.__precuentas=(window.__precuentas||0)+1; },
     pos_customer_search:function(a){ auth(a); var q=String(a.p_q||'').trim(), dig=q.replace(/\D/g,''), tel=dig.replace(/^(58|0)/,''), pal=fold(q).split(/[^a-z0-9]+/).filter(function(w){return w.length>=2});
       if(q.length<3) return []; window.__busquedas=(window.__busquedas||0)+1;
       return S.clientes.filter(function(c){ return (tel.length>=4&&tkey(c.phone).indexOf(tel)>=0)||(dig.length>=4&&String(c.doc_id||'').replace(/\D/g,'').indexOf(dig)>=0)||
@@ -201,6 +209,7 @@
     pos_cancel:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.status='anulada'; },
     pos_pay:function(a){ auth(a); if(!S.session) throw {message:'La caja está cerrada'};
       if(a.p_op&&(S.ops=S.ops||{})[a.p_op]) return Object.assign({},S.ops[a.p_op],{repetido:true});
+      porSubir(a.p_order,'cobrar');
       var o0=S.orders.find(function(x){return x.id===a.p_order}), due0=Math.round((tot(o0).total-(o0.paid||0))*100)/100;
       if(a.p_total!=null&&Math.abs(due0-a.p_total)>0.009) throw {message:'La cuenta cambió: revísala (ahora falta Ref '+due0.toFixed(2).replace('.',',')+')'};
       if(a.p_rate!=null&&a.p_rate!==S.rate&&a.p_payments.some(function(p){return ['efectivo_bs','pago_movil','punto_juridico','punto_natural','punto_debito','punto_credito'].indexOf(p.method)>=0;})) throw {message:'La cuenta cambió: revísala (la tasa ahora es '+S.rate+' Bs por €)'};
@@ -300,6 +309,7 @@
   })();
   // ---- fin de Juegos (una sola moneda) ------------------------------------------------------------------------------
   window.__R=R;   // las pruebas pueden añadir funciones (p. ej. las de WhatsApp)
+  window.__soltar=function(){ (window.__colgados||[]).splice(0).forEach(function(f){ f(); }); };
   function Q(t){ this.t=t; } Q.prototype.select=function(){return this}; Q.prototype.order=function(){return this};
   Q.prototype.then=function(res,rej){ if(window.__OFFLINE) return Promise.resolve({data:null,error:{message:'TypeError: Failed to fetch'}}).then(res,rej); if(window.__LENTO) return Promise.resolve({data:null,error:{message:'TimeoutError: Tiempo de espera agotado'}}).then(res,rej); var d=this.t==='categories'?menu.categories:menu.dishes; return Promise.resolve({data:JSON.parse(JSON.stringify(d)),error:null}).then(res,rej); };
   window.supabase={createClient:function(){ var cbs=[],session=null; return {
@@ -307,7 +317,19 @@
     storage:{ from:function(b){ return { upload:function(path,blob,o){ if(window.__OFFLINE||window.__UPLOAD_FAIL) return Promise.resolve({data:null,error:{message:'Failed to fetch'}});
       (S.uploads=S.uploads||[]).push({bucket:b,path:path,type:o&&o.contentType,size:blob&&blob.size}); return Promise.resolve({data:{path:path},error:null}); } }; } },
     functions:{ invoke:function(n,o){ (window.__invokes=window.__invokes||[]).push({fn:n,body:o&&o.body}); return Promise.resolve({data:{sent:0,failed:0},error:null}); } },
-    rpc:function(n,a){ return Promise.resolve().then(function(){ if(window.__OFFLINE) return {data:null,error:{message:'TypeError: Failed to fetch'}}; if(window.__LENTO) return {data:null,error:{message:'TimeoutError: Tiempo de espera agotado'}}; try{ return {data:R[n](a||{}),error:null}; }catch(e){ return {data:null,error:e}; } }); },
+    rpc:function(n,a){
+      // __MEDIO: el servidor responde pero no trabaja (500 con statement timeout, como el 13/12 y el 16/12). __DEMORA: cada respuesta
+      // tarda esos ms; lo que se pregunta solo (estado, cuenta…) se corta a los 12 s como en fetchConTope (pos-base.js)
+      var res=function(){ if(window.__OFFLINE) return {data:null,error:{message:'TypeError: Failed to fetch'},status:0}; if(window.__LENTO) return {data:null,error:{message:'TimeoutError: Tiempo de espera agotado'},status:0};
+        if(window.__MEDIO) return {data:null,error:{code:'57014',message:'canceling statement due to statement timeout',details:null,hint:null},status:500};
+        try{ return {data:R[n](a||{}),error:null,status:200}; }catch(e){ return {data:null,error:e,status:400}; } };
+      // __COLGAR: esas funciones no responden hasta que la prueba llame window.__soltar() (y entonces se hacen, tarde).
+      // __PERDER: se hacen, pero la respuesta se pierde (524 de Cloudflare)
+      if((window.__COLGAR||[]).indexOf(n)>=0) return new Promise(function(ok){ (window.__colgados=window.__colgados||[]).push(function(){ ok(res()); }); });
+      if((window.__PERDER||[]).indexOf(n)>=0) return Promise.resolve().then(function(){ res(); return {data:null,error:{message:'<!DOCTYPE html><html><head><title>supabase.co | 524: A timeout occurred</title></head><body>Error code 524</body></html>'},status:524}; });
+      var ms=Number(window.__DEMORA)||0; if(!ms) return Promise.resolve().then(res);
+      var corta=/^(pos_state|pos_order|wa_pending|mis_estado|pos_meta|pos_carnets|pos_notas|pos_top_dishes|menu_promos|pos_announcements)$/.test(n)&&ms>12000;
+      return new Promise(function(ok){ setTimeout(function(){ ok(corta?{data:null,error:{message:'TimeoutError: Tiempo de espera agotado'},status:0}:res()); },corta?12000:ms); }); },
     auth:{ onAuthStateChange:function(cb){cbs.push(cb); window.__authEmit=function(ev){ cbs.forEach(function(c){c(ev,session)}); }; setTimeout(function(){cb('INITIAL',session)})},
       signInWithPassword:function(){ session={user:{}}; cbs.forEach(function(cb){cb('SIGNED_IN',session)}); return Promise.resolve({error:null}); },
       getSession:function(){ return Promise.resolve({ data:{ session: session ? { access_token:'token-prueba' } : null }, error:null }); },
