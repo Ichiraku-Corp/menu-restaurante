@@ -52,6 +52,23 @@ Inventario) y los platos sus **recetas**.
   recomendado (`fallbacks: "default"`).
 - Estimación: unos 45–110 $ al mes con ~100 mensajes al día. Se paga por uso.
 
+## Cámaras: lo que ve y lo que cuenta
+
+Cuando Nex mira una foto (porque se lo piden, con `ver_camara`, o en la revisión automática del puente), Claude responde en JSON
+con un esquema fijo (salidas estructuradas): lo que se ve, si hay que avisar al dueño y, según el área de la cámara, los números:
+
+- Salón: `personas` (los clientes, sin el personal), `mesas_ocupadas` y `clientes_esperando` (de pie, esperando mesa).
+- Cocina: `platos_en_pase` y `personas_trabajando`.
+
+Lo que la foto no muestra claro queda en `null`: Nex no adivina. Se guarda en `cam_observaciones.numeros` (con `cam_anotar`) y
+`cam_indicadores` lo da por hora para Gestión › Ajustes › Cámaras y para la herramienta `indicadores_camaras` («¿a qué hora se
+llenó Tokio ayer?»), las dos solo para el dueño con los dos pasos. También compara las mesas ocupadas que vio la cámara con las
+mesas de ese salón que tenían la cuenta abierta en la caja en ese momento; el salón de cada cámara es el de las mesas de la caja
+que nombra (Tokio, Edo).
+
+La revisión automática sigue apagada (`revisar_cada_min` vacío en las cámaras) hasta que el dueño decida cada cuánto. Al publicar,
+primero `supabase/camaras.sql` y después la función `nex`.
+
 ## Personalidad
 
 `SYSTEM_PROMPT` en `supabase/functions/nex/index.ts` contiene la **identidad oficial de Nex** (ficha del

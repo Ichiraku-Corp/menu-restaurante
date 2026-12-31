@@ -45,6 +45,10 @@ create table if not exists public.cam_observaciones (
 );
 create index if not exists cam_obs_camara on public.cam_observaciones (camara_id, at desc);
 create index if not exists cam_obs_foto on public.cam_observaciones (foto_id);
+-- Lo que Nex contó en la foto (31/12): en el salón {"personas", "mesas_ocupadas", "clientes_esperando"} y en la cocina
+-- {"platos_en_pase", "personas_trabajando"}. Lo que la foto no mostraba claro queda null: Nex no adivina. Sin números, null.
+alter table public.cam_observaciones add column if not exists numeros jsonb;
+create index if not exists cam_obs_numeros on public.cam_observaciones (at) where numeros is not null;
 alter table public.cam_camaras enable row level security;
 alter table public.cam_fotos enable row level security;
 alter table public.cam_observaciones enable row level security;
@@ -148,15 +152,26 @@ begin
   return n;
 end $$;
 
--- Nex anota lo que vio (con la service_role).
-create or replace function public.cam_anotar(p_foto bigint, p_pregunta text, p_resumen text, p_alerta boolean default false, p_por text default '')
+-- Nex anota lo que vio (con la service_role) y, en el salón y la cocina, lo que contó (p_numeros, 31/12: solo esos cinco números,
+-- enteros de 0 a 999; cualquier otro valor queda null). Sin p_numeros, como antes.
+drop function if exists public.cam_anotar(bigint, text, text, boolean, text);
+create or replace function public.cam_anotar(p_foto bigint, p_pregunta text, p_resumen text, p_alerta boolean default false, p_por text default '',
+                                             p_numeros jsonb default null)
 returns bigint language plpgsql security definer set search_path = public as $$
-declare oid bigint;
+declare oid bigint; nums jsonb;
 begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then raise exception 'Sin permiso'; end if;
-  insert into public.cam_observaciones (camara_id, foto_id, pregunta, resumen, alerta, por)
+  if jsonb_typeof(p_numeros) = 'object' then
+    select nullif(coalesce(jsonb_object_agg(k, case when jsonb_typeof(p_numeros -> k) <> 'number' then null
+                                                    when (p_numeros ->> k)::numeric between 0 and 999 and (p_numeros ->> k)::numeric % 1 = 0
+                                                      then to_jsonb((p_numeros ->> k)::numeric::int) end), '{}'::jsonb), '{}'::jsonb)
+      into nums
+      from unnest(array['personas', 'mesas_ocupadas', 'clientes_esperando', 'platos_en_pase', 'personas_trabajando']) k
+     where p_numeros ? k;
+  end if;
+  insert into public.cam_observaciones (camara_id, foto_id, pregunta, resumen, alerta, por, numeros)
   values ((select camara_id from public.cam_fotos where id = p_foto), p_foto, left(coalesce(p_pregunta, ''), 300), left(coalesce(p_resumen, ''), 2000),
-          coalesce(p_alerta, false), left(coalesce(p_por, ''), 60))
+          coalesce(p_alerta, false), left(coalesce(p_por, ''), 60), nums)
   returning id into oid;
   return oid;
 end $$;
@@ -211,12 +226,104 @@ begin
   delete from public.cam_camaras where id = p_id;
 end $$;
 
+-- Lo que ven las cámaras, en números (31/12; Gestión › Ajustes › Cámaras y la herramienta indicadores_camaras de Nex). Por cámara del
+-- salón y de la cocina, y por hora del día: mesas ocupadas, clientes y clientes esperando mesa, platos esperando en el pase; el
+-- momento más lleno, y las veces que la cámara vio más mesas ocupadas que mesas con la cuenta abierta en la caja en ese momento.
+--  · El salón de una cámara es el de las mesas de la caja (Tokio, Edo…) que nombra la cámara o, si no, su «qué mirar».
+--    Sin salón, la cámara cuenta las mesas pero no se compara con la caja.
+--  · Mesas con cuenta en ese momento: los pedidos de mesa de ese salón abiertos antes de la foto y no cerrados (ni cobrados ni
+--    anulados) todavía. Un pedido que se cambió de mesa cuenta en la mesa donde quedó.
+--  · Días del turno, como la caja (lo de antes de las 6 a. m. es del día anterior). Sin fechas: los últimos 7 días con hoy.
+--    Hasta 92 días de una vez.
+-- Solo el dueño con los dos pasos, o Nex (service_role).
+create or replace function public.cam_indicadores(p_desde date default null, p_hasta date default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  hoy date := public.pos_dia_turno(now());
+  d1 date := least(coalesce(p_hasta, hoy), hoy);
+  d0 date := least(coalesce(p_desde, d1 - 6), hoy);
+  t0 timestamptz; t1 timestamptz; r jsonb;
+begin
+  if not public.can_manage_or_service() then raise exception 'Sin permiso'; end if;
+  if d0 > d1 then select d1, d0 into d0, d1; end if;
+  d0 := greatest(d0, d1 - 91);
+  t0 := public.pos_turno_desde(d0); t1 := public.pos_turno_desde(d1 + 1);
+  with cam as (
+    select c.id, c.nombre, c.area, c.activa, c.revisar_cada_min,
+           case when c.area = 'salon' then (
+             select a.area from (select distinct area from public.pos_tables where active) a, (values (0, c.nombre), (1, c.que_mirar)) v(k, txt)
+              where regexp_replace(public.pos_fold(a.area), '[^a-z0-9]+', '', 'g') <> ''
+                and ' ' || regexp_replace(public.pos_fold(v.txt), '[^a-z0-9]+', ' ', 'g') || ' '
+                    like '% ' || trim(regexp_replace(public.pos_fold(a.area), '[^a-z0-9]+', ' ', 'g')) || ' %'
+              order by v.k, length(a.area) desc limit 1) end salon
+      from public.cam_camaras c where c.area in ('salon', 'cocina')
+  ), x as (
+    select o.id, o.camara_id, cam.salon, coalesce(f.lista_at, o.at) t, left(o.resumen, 240) resumen,
+           case when f.borrada_at is null then f.path end foto,
+           (o.numeros ->> 'personas')::int personas, (o.numeros ->> 'mesas_ocupadas')::int mesas, (o.numeros ->> 'clientes_esperando')::int esperando,
+           (o.numeros ->> 'platos_en_pase')::int platos, (o.numeros ->> 'personas_trabajando')::int trabajando
+      from public.cam_observaciones o join cam on cam.id = o.camara_id left join public.cam_fotos f on f.id = o.foto_id
+     where o.numeros is not null and o.at >= t0 and coalesce(f.lista_at, o.at) >= t0 and coalesce(f.lista_at, o.at) < t1
+  ), ev as (
+    -- Las cuentas de mesa de cada salón: +1 al abrirse y −1 al cerrarse (cobrada o anulada)
+    select tt.area salon, p.opened_at t, 1 d from public.pos_orders p join public.pos_tables tt on tt.id = p.table_id
+     where p.opened_at < t1 and (p.closed_at is null or p.closed_at >= t0)
+    union all
+    select tt.area, p.closed_at, -1 from public.pos_orders p join public.pos_tables tt on tt.id = p.table_id
+     where p.opened_at < t1 and p.closed_at >= t0
+  ), cc as (
+    -- Cuántas estaban abiertas en el momento de cada foto (la que se cierra justo a esa hora ya no cuenta; la que se abre, sí)
+    select w.id, w.abiertas from (
+      select s.id, sum(s.d) over (partition by s.salon order by s.t, s.k rows unbounded preceding) abiertas
+        from (select ev.salon, ev.t, ev.d, case when ev.d < 0 then 0 else 1 end k, null::bigint id from ev
+              union all
+              select x.salon, x.t, 0, 2, x.id from x where x.salon is not null and x.mesas is not null) s) w
+     where w.id is not null
+  ), y as (
+    select x.*, x.t at time zone 'America/Caracas' tl, cc.abiertas con_cuenta from x left join cc on cc.id = x.id
+  )
+  select jsonb_build_object(
+    'hoy', hoy, 'desde', d0, 'hasta', d1, 'dias', d1 - d0 + 1, 'lecturas', (select count(*) from y),
+    'camaras', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', c.id, 'nombre', c.nombre, 'area', c.area, 'salon', c.salon, 'revisar_cada_min', c.revisar_cada_min,
+        'mesas_total', case when c.salon is not null then (select count(*) from public.pos_tables t where t.area = c.salon and t.active) end,
+        'lecturas', (select count(*) from y where y.camara_id = c.id),
+        'veces_sin_cuenta', case when c.salon is not null then (select count(*) from y where y.camara_id = c.id and y.mesas > y.con_cuenta) end,
+        'horas', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('hora', g.h, 'lecturas', g.n,
+                      'mesas_ocupadas', g.mesas, 'mesas_ocupadas_max', g.mesas_max, 'personas', g.personas, 'personas_max', g.personas_max,
+                      'clientes_esperando', g.esperando, 'clientes_esperando_max', g.esperando_max, 'mesas_con_cuenta', g.con_cuenta,
+                      'veces_sin_cuenta', g.sin_cuenta, 'platos_en_pase', g.platos, 'platos_en_pase_max', g.platos_max,
+                      'personas_trabajando', g.trabajando)) order by (g.h + 18) % 24), '[]'::jsonb)
+                    from (select extract(hour from y.tl)::int h, count(*) n,
+                                 round(avg(y.mesas), 1) mesas, max(y.mesas) mesas_max, round(avg(y.personas), 1) personas, max(y.personas) personas_max,
+                                 round(avg(y.esperando), 1) esperando, max(y.esperando) esperando_max, round(avg(y.con_cuenta), 1) con_cuenta,
+                                 case when c.salon is not null then count(*) filter (where y.mesas > y.con_cuenta) end sin_cuenta,
+                                 round(avg(y.platos), 1) platos, max(y.platos) platos_max, round(avg(y.trabajando), 1) trabajando
+                            from y where y.camara_id = c.id group by 1) g),
+        -- El momento más lleno (la primera vez que llegó a lo máximo): más mesas ocupadas en el salón, más platos en el pase
+        'mas_lleno', (select jsonb_strip_nulls(jsonb_build_object('at', y.t, 'dia', public.pos_dia_turno(y.t), 'hora', to_char(y.tl, 'HH24:MI'),
+                         'mesas_ocupadas', y.mesas, 'personas', y.personas, 'clientes_esperando', y.esperando, 'platos_en_pase', y.platos))
+                        from y where y.camara_id = c.id and coalesce(y.mesas, y.platos) is not null
+                       order by coalesce(y.mesas, y.platos) desc, y.personas desc nulls last, y.t limit 1),
+        'mas_esperando', (select jsonb_build_object('at', y.t, 'dia', public.pos_dia_turno(y.t), 'hora', to_char(y.tl, 'HH24:MI'), 'clientes_esperando', y.esperando)
+                            from y where y.camara_id = c.id and y.esperando > 0 order by y.esperando desc, y.t limit 1)
+      ) order by c.area desc, c.nombre) from cam c where c.activa or exists (select 1 from y where y.camara_id = c.id)), '[]'::jsonb),
+    'sin_cuenta', coalesce((select jsonb_agg(jsonb_build_object('at', z.t, 'dia', public.pos_dia_turno(z.t), 'hora', to_char(z.tl, 'HH24:MI'),
+                      'camara', z.nombre, 'salon', z.salon, 'mesas_ocupadas', z.mesas, 'mesas_con_cuenta', z.con_cuenta, 'diferencia', z.mesas - z.con_cuenta,
+                      'resumen', z.resumen, 'foto', z.foto) order by z.t desc)
+                    from (select y.*, cam.nombre from y join cam on cam.id = y.camara_id where y.mesas > y.con_cuenta order by y.t desc limit 30) z), '[]'::jsonb),
+    'sin_cuenta_total', (select count(*) from y where y.mesas > y.con_cuenta)
+  ) into r;
+  return r;
+end $$;
+
 do $$
 declare f text;
 begin
   foreach f in array array['cam_pedir_foto(bigint, text, text, text)', 'cam_pendientes(jsonb)', 'cam_foto_lista(bigint, text, integer, text)', 'cam_viejas()',
-                           'cam_borradas(bigint[])', 'cam_anotar(bigint, text, text, boolean, text)', 'gestion_camaras()',
-                           'gestion_camara_guardar(bigint, text, text, integer, boolean, boolean, text, integer)', 'gestion_camara_borrar(bigint)'] loop
+                           'cam_borradas(bigint[])', 'cam_anotar(bigint, text, text, boolean, text, jsonb)', 'gestion_camaras()',
+                           'gestion_camara_guardar(bigint, text, text, integer, boolean, boolean, text, integer)', 'gestion_camara_borrar(bigint)',
+                           'cam_indicadores(date, date)'] loop
     execute format('revoke execute on function public.%s from anon, public', f);
     execute format('grant execute on function public.%s to authenticated, service_role', f);
   end loop;
