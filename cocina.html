@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-OHyxt/BdMR/1e6U12mJ5i9lZV/C5D7QEGmpKycvvqZQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6GGDY457i3F2By8vwiOT6XUkR2rtLRoYNKN0Cz8rVDs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#121B40">
@@ -36,6 +36,7 @@
   .primary { background:var(--pink); color:#fff; border:0; border-radius:14px; padding:14px 18px; font-weight:800; width:100%; margin-top:16px; }
   /* Quién eres */
   .people { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; width:min(820px, 100%); overflow-y:auto; padding:4px; }
+  .people > p { grid-column:1 / -1; margin:0; }
   .person { background:var(--card); border:2px solid var(--line); color:var(--text); border-radius:18px; padding:18px 10px; font-weight:800; font-size:20px; }
   .person small { display:block; font-weight:600; font-size:13px; color:var(--muted); margin-top:4px; }
   .person:active { border-color:var(--pink); transform:scale(.97); }
@@ -70,6 +71,7 @@
   .typebox { flex:1; display:flex; gap:8px; }
   .typebox input { flex:1; min-width:0; font:inherit; color:var(--text); background:var(--bg2); border:1.5px solid var(--line); border-radius:14px; padding:14px; }
   .typebox button { border:0; border-radius:14px; background:var(--card); color:var(--text); padding:0 16px; font-weight:800; }
+  .typebox button:disabled { opacity:.5; }
   .hint { text-align:center; font-size:14px; color:var(--muted); margin-top:8px; }
   /* Nex apagada: aviso con el logo y el enlace a la pantalla de comandas */
   .pausa { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:24px; }
@@ -152,7 +154,7 @@
         <button class="mic" id="mic" aria-label="Hablar con Nex">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
         </button>
-        <form class="typebox" id="typeForm"><input id="typeIn" placeholder="O escribe aquí…" autocomplete="off" enterkeyhint="send"><button type="submit">Enviar</button></form>
+        <form class="typebox" id="typeForm"><input id="typeIn" placeholder="O escribe aquí…" autocomplete="off" enterkeyhint="send"><button type="submit" id="typeSend">Enviar</button></form>
       </div>
       <p class="hint" id="hint">Toca el micrófono y habla. Ejemplo: «se quemaron dos kilos de pollo».</p>
     </div>
@@ -172,7 +174,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var IDLE_MS = 3 * 60 * 1000, MAX_MSGS = 60;
   var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-  var who = null, messages = [], busy = false, idleTimer = null;
+  var who = null, messages = [], busy = false, idleTimer = null, vuelta = 0;
 
   function screen(id) { ["sLogin", "sWho", "sNex"].forEach(function (s) { $(s).hidden = s !== id; }); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
@@ -196,14 +198,30 @@
   }
   $("logout").addEventListener("click", function () { sb.auth.signOut({ scope: "local" }); });   // solo este equipo
 
+  // Pedido a Nex con tiempo límite (auditoría del 31/12): si Nex o el servidor no contestan en 45 s se corta y se avisa, en vez
+  // de quedar «Pensando…» hasta que Supabase corte la función a los 150 s. Va directo con fetch, como la captura de WhatsApp
+  // de la caja (functions.invoke no deja cortarlo). La función contesta antes (a los 40 s) con «nex_no_responde».
+  var NEX_TOPE_MS = 45000, NO_RESPONDE = "Nex no responde ahora. Intenta de nuevo en un momento.";
   function call(body) {
-    return sb.functions.invoke("nex", { body: body }).then(function (r) {
-      if (r.error) {
-        var ctx = r.error.context;
-        return (ctx && ctx.json ? ctx.json() : Promise.resolve({})).catch(function () { return {}; })
-          .then(function (j) { throw new Error(j.error || r.error.message); });
-      }
-      return r.data;
+    var ctl = typeof AbortController === "function" ? new AbortController() : null;
+    return new Promise(function (resolve, reject) {
+      var listo = false, reloj = setTimeout(function () { if (ctl) ctl.abort(); fin(reject, new Error(NO_RESPONDE)); }, NEX_TOPE_MS);
+      function fin(f, v) { if (listo) return; listo = true; clearTimeout(reloj); f(v); }
+      sb.auth.getSession().then(function (s) {
+        var token = s && s.data && s.data.session ? s.data.session.access_token : C.SUPABASE_ANON_KEY;
+        return fetch(C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/nex", {
+          method: "POST", headers: { Authorization: "Bearer " + token, apikey: C.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.ok) return j;
+            // «nex_no_responde»: Claude o la base no contestaron (trae su aviso); un 5xx sin explicación es del servidor
+            var e = new Error(j.error === "nex_no_responde" ? j.mensaje || NO_RESPONDE : j.error || (r.status >= 500 ? NO_RESPONDE : j.message || j.msg || "error " + r.status));
+            e.hechos = Array.isArray(j.hechos) ? j.hechos : [];
+            throw e;
+          });
+        }, function () { throw new Error(NO_RESPONDE); });   // sin conexión con el servidor
+      }).then(function (d) { fin(resolve, d); }, function (e) { fin(reject, e); });
     });
   }
 
@@ -217,14 +235,16 @@
       }).join("") : '<p class="muted">No hay empleados activos.</p>';
     }).catch(function (e) {
       $("people").innerHTML = '<p class="muted" style="color:var(--bad)">' + esc(e.message) + "</p>" +
-        (/acceso/i.test(e.message) ? '<p class="muted">Esta cuenta no está autorizada para Nex.</p>' : "");
+        (/acceso/i.test(e.message) ? '<p class="muted">Esta cuenta no está autorizada para Nex.</p>' : '<p><button class="ghost" type="button" id="peopleRetry">Intentar de nuevo</button></p>');
     });
   }
   $("people").addEventListener("click", function (e) {
+    if (e.target.closest("#peopleRetry")) { loadPeople(); return; }
     var b = e.target.closest(".person"); if (!b) return;
     startWith({ id: Number(b.dataset.id), name: b.dataset.name });
   });
   function startWith(p) {
+    vuelta++; ocupada(false);   // si Nex seguía pensando lo de la persona anterior, esa respuesta ya no se muestra
     who = p; messages = []; $("who").textContent = p.name; $("chat").innerHTML = "";
     screen("sNex");
     var hello = "¡Irasshaimase, " + p.name + "! 🌸 Aquí estoy, con mi libreta lista. ¿Se dañó algo, contamos inventario o te busco una receta?";
@@ -232,7 +252,7 @@
     touch();
   }
   $("change").addEventListener("click", reset);
-  function reset() { stopListening(); speechSynthesis && speechSynthesis.cancel(); who = null; messages = []; loadPeople(); }
+  function reset() { stopListening(); speechSynthesis && speechSynthesis.cancel(); vuelta++; ocupada(false); who = null; messages = []; loadPeople(); }
   function touch() { clearTimeout(idleTimer); idleTimer = setTimeout(reset, IDLE_MS); }
 
   // ---------------------------------------------------------------- Chat
@@ -241,22 +261,32 @@
     $("chat").appendChild(d); $("chat").scrollTop = $("chat").scrollHeight; return d;
   }
   function setState(t) { $("state").textContent = t; }
+  // Mientras Nex piensa no se manda otra cosa (ni con el micrófono ni con «Enviar»); la caja de texto sigue para ir escribiendo
+  function ocupada(si) { busy = si; $("mic").disabled = si; $("typeSend").disabled = si; }
   function send(text) {
-    text = String(text || "").trim(); if (!text || busy || !who) return;
-    touch(); busy = true; $("mic").disabled = true;
+    text = String(text || "").trim(); if (!text || busy || !who) return false;
+    touch(); ocupada(true);
+    var mia = ++vuelta;
     if (messages.length > MAX_MSGS) messages = []; // conversación nueva (nunca se recorta: se empieza de cero)
     addMsg("me", text);
     var thinking = addMsg("nex", "", "dots"); setState("Pensando…");
     var turn = { role: "user", content: "[Habla: " + who.name + "] " + text };
     call({ messages: messages.concat([turn]), employee_id: who.id }).then(function (d) {
+      if (mia !== vuelta) return;
       messages.push(turn); (d.added || []).forEach(function (m) { messages.push(m); });
       thinking.classList.remove("dots"); thinking.textContent = d.reply;
       speak(d.reply);
     }).catch(function (e) {
-      thinking.remove(); addMsg("err", "No pude responder: " + e.message); setState("Lista");
-    }).then(function () { busy = false; $("mic").disabled = false; $("chat").scrollTop = $("chat").scrollHeight; });
+      if (mia !== vuelta) return;
+      var m = String((e && e.message) || NO_RESPONDE), hechos = (e && e.hechos) || [];
+      thinking.remove(); setState("Lista");
+      addMsg("err", /^Nex no responde/.test(m) ? m : "No pude responder: " + m + (hechos.length && !/anotar/.test(m) ? ". Ya quedó anotado: " + hechos.join("; ") + "." : ""));
+      // Lo escrito vuelve a la caja para mandarlo otra vez con un toque (si Nex alcanzó a anotar algo, no: así no se repite)
+      if (!hechos.length && !$("typeIn").value) $("typeIn").value = text;
+    }).then(function () { if (mia === vuelta) ocupada(false); $("chat").scrollTop = $("chat").scrollHeight; });
+    return true;
   }
-  $("typeForm").addEventListener("submit", function (e) { e.preventDefault(); var v = $("typeIn").value; $("typeIn").value = ""; send(v); });
+  $("typeForm").addEventListener("submit", function (e) { e.preventDefault(); if (send($("typeIn").value)) $("typeIn").value = ""; });
 
   // ---------------------------------------------------------------- Voz de Nex
   var voice = null;

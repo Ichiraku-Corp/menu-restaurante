@@ -1,7 +1,8 @@
 // Pruebas de la función nex sin red: Claude y Supabase simulados.
 // Ejecutar:  deno test supabase/functions/tests/nex_test.ts
 import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
-import { converse, matchByName, runTool, SYSTEM_PROMPT, TOOLS } from "../nex/index.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { converse, esCaida, fetchConTope, handler, matchByName, NO_RESPONDE, nuevoClaude, runTool, SYSTEM_PROMPT, TIEMPOS, TOOLS } from "../nex/index.ts";
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 function eq(a: unknown, b: unknown, msg: string) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
@@ -53,15 +54,29 @@ const baseTables = () => ({
 });
 
 // ---------------------------------------------------------------- Claude simulado
-function fakeAnthropic(script: Row[]) {
+// Cada paso del guion es la respuesta a un pedido; «cuelga» = no contesta nunca (como una red trabada) hasta que cortan el
+// pedido, y { status } = un error de la API (por ejemplo 529, saturada)
+function fakeAnthropic(script: (Row | "cuelga")[]) {
   const requests: { body: Row; headers: Headers }[] = [];
   const fetchFn = async (_url: string | URL | Request, init?: RequestInit) => {
     requests.push({ body: JSON.parse(String(init!.body)), headers: new Headers(init!.headers) });
     const msg = script[requests.length - 1];
+    if (msg === "cuelga") return colgado(init?.signal);
+    if (msg && typeof msg.status === "number") {
+      return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }),
+        { status: msg.status, headers: { "content-type": "application/json", "x-should-retry": "false" } });
+    }
     return new Response(JSON.stringify({ id: `msg_${requests.length}`, type: "message", role: "assistant", model: "claude-opus-5-5", usage: { input_tokens: 1, output_tokens: 1 }, stop_sequence: null, ...msg }),
       { status: 200, headers: { "content-type": "application/json" } });
   };
   return { client: new Anthropic({ apiKey: "test", fetch: fetchFn as typeof fetch, maxRetries: 0 }), requests };
+}
+// Un pedido que no contesta nunca: solo termina cuando lo cortan
+function colgado(signal?: AbortSignal | null) {
+  return new Promise<Response>((_ok, mal) => {
+    const corta = () => mal(new DOMException("cortado", "AbortError"));
+    if (signal?.aborted) corta(); else signal?.addEventListener("abort", corta, { once: true });
+  });
 }
 
 Deno.test("las herramientas son estrictas y sin campos extra", () => {
@@ -260,3 +275,144 @@ Deno.test("ver_camara: si el puente no pudo tomar la foto, lo explica", async ()
   assert(/No pude ver la cámara Cocina: no se llega al grabador/.test(String(r.error)), "dice por qué no pudo");
   eq(requests.length, 0, "no gasta una llamada a Claude sin foto");
 });
+
+// ---------------------------------------------------------------- Caídas (auditoría del 31/12): Claude o la base que no contestan
+// Supabase de pruebas en esta máquina: cada dirección contesta lo que diga «rutas» (lo demás, 404). cuelga() = no contesta hasta
+// que el cliente corta (o hasta soltar() al terminar la prueba).
+async function supabaseFalso(rutas: Record<string, (req: Request) => Response | Promise<Response>>) {
+  const pedidos: string[] = [];
+  let soltar = () => {};
+  const suelto = new Promise<void>((r) => (soltar = r));
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen() {} }, (req) => {
+    const p = new URL(req.url).pathname;
+    pedidos.push(p);
+    const r = rutas[p];
+    return r ? r(req) : new Response("{}", { status: 404 });
+  });
+  const env = { SUPABASE_URL: `http://127.0.0.1:${(server.addr as Deno.NetAddr).port}`, SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service", ANTHROPIC_API_KEY: "test" };
+  const cuelga = (req: Request) => new Promise<Response>((r) => {
+    const fin = () => r(new Response("tarde", { status: 504 }));
+    req.signal.addEventListener("abort", fin, { once: true });
+    suelto.then(fin);
+  });
+  return { env, pedidos, cuelga, cerrar: async () => { soltar(); await server.shutdown(); } };
+}
+const pedirNex = (body: Row) => new Request("https://x/nex", { method: "POST", headers: { Authorization: "Bearer cocina", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const HOLA = { messages: [{ role: "user", content: "[Habla: Rosa] hola" }], employee_id: 7 };
+const sinSanitizar = { sanitizeResources: false, sanitizeOps: false };
+
+Deno.test("el plazo de la función vence antes que el corte de la tablet (45 s), con un margen para la red", async () => {
+  const html = await Deno.readTextFile(new URL("../../../cocina.html", import.meta.url));
+  const tope = Number((html.match(/NEX_TOPE_MS = (\d+)/) ?? [])[1]);
+  assert(tope >= 40000 && tope <= 60000, "la tablet corta a los " + tope + " ms");
+  assert(TIEMPOS.totalMs + 3000 <= tope, `la función (${TIEMPOS.totalMs} ms) contesta antes de que la tablet corte (${tope} ms)`);
+  assert(TIEMPOS.claudeMs < TIEMPOS.totalMs && TIEMPOS.baseMs < TIEMPOS.totalMs && TIEMPOS.reintentos <= 2, "tiempos de cada pedido menores que el plazo, pocos reintentos");
+});
+
+Deno.test("Claude que no contesta: cada intento se corta a su tiempo y se reintenta una sola vez", async () => {
+  let intentos = 0;
+  const client = nuevoClaude("test", { ...TIEMPOS, claudeMs: 150, reintentos: 1 },
+    ((_u: string | URL | Request, init?: RequestInit) => { intentos++; return colgado(init?.signal); }) as typeof fetch);
+  const t0 = Date.now();
+  let err: unknown;
+  try { await client.beta.messages.create({ model: "modelo-de-prueba", max_tokens: 10, messages: [{ role: "user", content: "hola" }] }); } catch (e) { err = e; }
+  eq(intentos, 2, "un intento y un solo reintento");
+  assert(err instanceof Anthropic.APIConnectionTimeoutError, "sale como tiempo agotado (" + err + ")");
+  assert(esCaida(err), "y cuenta como «Nex no responde»");
+  assert(Date.now() - t0 < 3000, `no se queda colgada (${Date.now() - t0} ms)`);
+});
+
+Deno.test({ name: "Claude no contesta: la tablet recibe «nex_no_responde» con su aviso antes de su corte", ...sinSanitizar, async fn() {
+  const sb = await supabaseFalso({ "/rest/v1/rpc/staff_role": () => Response.json("cocina") });
+  try {
+    // a) sin respuesta: vence el plazo de toda la respuesta
+    const a = fakeAnthropic(["cuelga"]);
+    let t0 = Date.now();
+    let r = await handler(pedirNex(HOLA), sb.env, a.client, { ...TIEMPOS, totalMs: 500 });
+    let j = await r.json();
+    eq([r.status, j.error, j.mensaje, j.retry], [504, "nex_no_responde", NO_RESPONDE, true], "504 con el aviso en español");
+    assert(Date.now() - t0 < 2000, `contesta al vencer el plazo (${Date.now() - t0} ms)`);
+    eq(a.requests.length, 1, "un pedido a Claude");
+    // b) cada intento a Claude tiene su propio tiempo límite, aunque quede plazo
+    const b = fakeAnthropic(["cuelga"]);
+    t0 = Date.now();
+    r = await handler(pedirNex(HOLA), sb.env, b.client, { ...TIEMPOS, claudeMs: 200, totalMs: 10000 });
+    j = await r.json();
+    eq([r.status, j.error], [504, "nex_no_responde"], "tiempo agotado en Claude: el mismo aviso");
+    assert(Date.now() - t0 < 2000, `corta a los 200 ms del intento (${Date.now() - t0} ms)`);
+    // c) Claude saturada (529): el mismo aviso, no «Error de Claude»
+    const c = fakeAnthropic([{ status: 529 }]);
+    r = await handler(pedirNex(HOLA), sb.env, c.client);
+    j = await r.json();
+    eq([r.status, j.error, j.mensaje], [504, "nex_no_responde", NO_RESPONDE], "Claude saturada: el mismo aviso");
+  } finally {
+    await sb.cerrar();
+  }
+}});
+
+Deno.test({ name: "la base no contesta o está caída: «Nex no responde» (no «sin acceso»), sin quedarse colgada", ...sinSanitizar, async fn() {
+  let caida = 0;
+  const sb = await supabaseFalso({
+    "/rest/v1/rpc/staff_role": (req) => caida === 1 ? new Response("<html>522: Connection timed out</html>", { status: 522, headers: { "content-type": "text/html" } })
+      : caida === 2 ? Response.json("cocina") : sb.cuelga(req),
+    "/rest/v1/employees": (req) => sb.cuelga(req),
+  });
+  try {
+    const t0 = Date.now();
+    let r = await handler(pedirNex(HOLA), sb.env, undefined, { ...TIEMPOS, baseMs: 300 });
+    let j = await r.json();
+    eq([r.status, j.error, j.mensaje], [504, "nex_no_responde", NO_RESPONDE], "la base colgada al ver quién llama: el aviso, no «Sin acceso a Nex»");
+    assert(Date.now() - t0 < 1500, `corta a los 300 ms (${Date.now() - t0} ms)`);
+    caida = 1;
+    r = await handler(pedirNex(HOLA), sb.env, undefined, { ...TIEMPOS, baseMs: 300 });
+    j = await r.json();
+    eq([r.status, j.error], [504, "nex_no_responde"], "la base caída (522 de Cloudflare): el mismo aviso");
+    caida = 2;
+    r = await handler(pedirNex({ action: "empleados" }), sb.env, undefined, { ...TIEMPOS, baseMs: 300 });
+    j = await r.json();
+    eq([r.status, j.error], [504, "nex_no_responde"], "la lista de quién habla, con la base colgada: el mismo aviso");
+    eq(sb.pedidos.filter((p) => p === "/rest/v1/employees").length, 1, "la consulta colgada no se reintenta");
+  } finally {
+    await sb.cerrar();
+  }
+}});
+
+Deno.test({ name: "una consulta a la base que no contesta se corta a su tiempo y no se reintenta: Nex lo cuenta", ...sinSanitizar, async fn() {
+  const sb = await supabaseFalso({ "/rest/v1/ingredients": (req) => sb.cuelga(req) });
+  const f = fetchConTope(300);
+  try {
+    const db = createClient(sb.env.SUPABASE_URL, "service", { auth: { persistSession: false }, global: { fetch: f } });
+    const t0 = Date.now();
+    let err: unknown;
+    try { await runTool(db, "consultar_stock", { insumo: "" }, 7); } catch (e) { err = e; }
+    assert(/AbortError: La base no respondió a tiempo/.test(String((err as { message?: string })?.message)), "el error dice que la base no respondió (" + JSON.stringify(err) + ")");
+    assert(Date.now() - t0 < 1500, `a los 300 ms (${Date.now() - t0} ms)`);
+    eq(sb.pedidos.filter((p) => p === "/rest/v1/ingredients").length, 1, "un solo pedido: la librería no lo reintenta");
+  } finally {
+    f.cerrar();
+    await sb.cerrar();
+  }
+}});
+
+Deno.test({ name: "si ya anotó una merma y después Claude no contesta, el aviso dice qué quedó anotado (para no repetirla)", ...sinSanitizar, async fn() {
+  const sb = await supabaseFalso({
+    "/rest/v1/rpc/staff_role": () => Response.json("cocina"),
+    "/rest/v1/ingredients": () => Response.json(baseTables().ingredients),
+    "/rest/v1/rpc/register_movement": () => Response.json({ stock: 3, unit: "kg", cost: 10, below_min: true, min: 4 }),
+  });
+  try {
+    const { client, requests } = fakeAnthropic([
+      { stop_reason: "tool_use", content: [{ type: "tool_use", id: "tu_1", name: "registrar_merma", input: { insumo: "pechuga", cantidad: 2, unidad: "kg", motivo: "se quemó" } }] },
+      "cuelga",
+    ]);
+    const r = await handler(pedirNex({ messages: [{ role: "user", content: "[Habla: Rosa] se quemaron 2 kilos de pechuga" }], employee_id: 7 }), sb.env, client, { ...TIEMPOS, totalMs: 800 });
+    const j = await r.json();
+    eq([r.status, j.error], [504, "nex_no_responde"], "504");
+    eq(j.hechos, ["merma de 2 kg de Pechuga de pollo"], "lo que quedó anotado");
+    eq(j.mensaje, "Nex no responde ahora, pero alcanzó a anotar: merma de 2 kg de Pechuga de pollo. No hace falta repetirlo.", "el aviso lo dice");
+    eq(sb.pedidos.filter((p) => p === "/rest/v1/rpc/register_movement").length, 1, "la merma se guardó una sola vez");
+    eq(requests.length, 2, "el segundo pedido a Claude fue el que no contestó");
+  } finally {
+    await sb.cerrar();
+  }
+}});

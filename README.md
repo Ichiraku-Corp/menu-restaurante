@@ -97,6 +97,25 @@ Si editas `data/menu.json`, regenera el SQL de carga con:
 node scripts/seed-sql.js
 ```
 
+## La carta con el servidor caído
+
+Si alguien abre la carta por primera vez cuando el servidor no contesta (o tarda más de 8 s), ve la **copia de respaldo**
+`data/carta-respaldo.json`, que se publica con la página: los platos y precios como referencia, con el aviso «Sin conexión
+con el sistema: estos son los platos y precios de referencia; tu maid te confirma el pedido.» y sin poder enviar pedidos desde
+el QR (ni a la mesera ni por WhatsApp). La carta sigue preguntando sola y pasa a la de verdad, sin recargar, en cuanto el
+servidor contesta. Quien ya la había abierto ve su propia copia guardada en el teléfono, como siempre.
+
+La copia solo lleva lo público de la carta (categorías, platos, descripciones, tamaños y precios), todo como disponible.
+`data/menu.json` es la carta de ejemplo de las pruebas y del modo demo: no sirve de respaldo porque sus precios no son los
+de hoy. Cuando cambien platos o precios, pon la copia al día:
+
+```bash
+node scripts/carta-respaldo.js --sql              # la consulta (solo lectura) para Supabase → SQL Editor
+node scripts/carta-respaldo.js resultado.json     # el resultado de esa consulta → data/carta-respaldo.json
+```
+
+GitHub revisa en cada cambio que esté bien formada (`node scripts/carta-respaldo.js --check`).
+
 ## Puesta en marcha
 
 1. **Crea un proyecto** en [supabase.com](https://supabase.com) (el plan gratuito basta).

@@ -52,6 +52,8 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas"
       if (u.includes("/rpc/menu_promos")) return r.fulfill({ contentType: "application/json", body: "[]" });
       return r.fulfill({ contentType: "application/json", body: JSON.stringify(u.includes("/categories") ? m.categories : m.dishes) });
     });
+    // Sin señal en el teléfono tampoco llega la copia de respaldo del propio sitio (con el servidor caído y señal: carta-respaldo.js)
+    await q.route("**/data/carta-respaldo.json", (r) => (q.__sinRed ? r.abort("internetdisconnected") : r.continue()));
     return q;
   };
 
