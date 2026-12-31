@@ -1455,8 +1455,9 @@ async function srApi(req, res, rel) {
     return srJson(res, 200, { ok: true, online: Date.now() - lastOnline < 20e3, pendientes: srPending().length, reimprimir: srReimpEstado() });
   }
   if (rel === "/api/sinred/pedidos" && req.method === "GET") {
-    return srJson(res, 200, { ok: true, pedidos: srPending().map((e) => ({ type: e.type || "comanda", uuid: e.uuid, at: e.at, device: e.device, emp_name: e.emp_name, order: e.order,
-      items: e.items, total: e.total, lines: e.lines })) });
+    return srJson(res, 200, { ok: true, pedidos: srPending().map((e) => { const t = srTrabadas.get(srClaveOrden(e.order));
+      return { type: e.type || "comanda", uuid: e.uuid, at: e.at, device: e.device, emp_name: e.emp_name, order: e.order, items: e.items, total: e.total, lines: e.lines,
+        trabada: !!t, error: t ? t.error : "" }; }) });
   }
   if (rel === "/api/sinred/enviar" && req.method === "POST") {
     const b = await srBody(req), bad = srValid(b);
@@ -1534,13 +1535,17 @@ async function srApi(req, res, rel) {
 // Cada vez que llega a la base, el puente cuenta lo que todavía tiene por subir (pos_offline_pendientes): mientras tanto la base
 // no deja cobrar ni sacar la precuenta de esas cuentas desde ninguna tablet (con la de siempre o un teléfono se cobraba dos
 // veces lo que ya se cobró aquí). Se cuenta cuando la lista cambia y, si no está vacía, cada minuto.
+// (31/12, tarde) Cada cosa va con su hora (cuándo se hizo aquí) y, si la base la RECHAZÓ al subirla (4xx, srTrabadas), marcada
+// «trabada» con lo que dijo la base: así la tablet avisa que hay que revisarla (no «espera») y los clientes que se sientan
+// después en esa mesa no quedan frenados.
 let srRep = { clave: null, at: 0, va: false, nada: 0, mirado: 0 };
 async function srReportar(forzar) {
   if (srRep.va || Date.now() < srRep.nada || (!forzar && Date.now() - srRep.mirado < 5e3)) return;
   srRep.mirado = Date.now();
-  const list = srPending().map((e) => ({ uuid: e.uuid, type: e.type || "comanda",
-    order: { id: (e.order && e.order.id) || null, tmp: (e.order && e.order.tmp) || "", table_id: (e.order && e.order.table_id) || null, label: (e.order && e.order.label) || "" } }));
-  const clave = list.map((e) => e.uuid).join(",");
+  const list = srPending().map((e) => { const t = srTrabadas.get(srClaveOrden(e.order));
+    return { uuid: e.uuid, type: e.type || "comanda", at: e.at || null, trabada: !!t, error: t ? t.error : "",
+      order: { id: (e.order && e.order.id) || null, tmp: (e.order && e.order.tmp) || "", table_id: (e.order && e.order.table_id) || null, label: (e.order && e.order.label) || "" } }; });
+  const clave = list.map((e) => e.uuid + (e.trabada ? "!" + e.error : "")).join(",");
   if (clave === srRep.clave && (!list.length || Date.now() - srRep.at < 60e3)) return;
   srRep.va = true;
   try { await rpc("pos_offline_pendientes", { p_items: list.slice(0, 3000), p_puente: os.hostname().slice(0, 60) }); srRep.clave = clave; srRep.at = Date.now(); }
@@ -1595,13 +1600,20 @@ let srSyncing = false, srSyncErr = "";   // srSyncErr: con la base aceptando la 
 // Lo que la base RECHAZA (4xx, p. ej. «La caja está cerrada…» de pos_offline_pay) ya no frena todo lo de detrás (auditoría
 // 31/12): espera solo lo de ese mismo pedido (en orden: un cobro nunca antes que sus platos) y lo de los demás pedidos sigue.
 // Sin red o con la base caída (5xx, tiempo, sesión) se para todo como antes. Un pedido trabado más de 30 min se avisa una vez.
-const srTrabadas = new Map();   // pedido → { desde, avisado }
+const srTrabadas = new Map();   // pedido → { desde, avisado, error }
+function srClaveOrden(o) { return o && o.id ? "id:" + o.id : "tmp:" + (o && o.tmp); }
+// Lo que contestó la base, sin «pos_offline_pay: 400 {…}» (para el aviso de la tablet)
+function srErrTxt(m) {
+  const t = String(m || "").replace(/^pos_offline_\w+: \d+ /, ""), x = /"message"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(t);
+  if (x) { try { return JSON.parse('"' + x[1] + '"').slice(0, 200); } catch (e) { return x[1].slice(0, 200); } }
+  return t.slice(0, 200);
+}
 async function srSync() {
   if (srSyncing || Date.now() - lastOnline > 20e3) return;
   srSyncing = true;
   await srReportar(true).catch(() => {});   // antes de subir: mientras tanto, esas cuentas no se cobran desde otra tablet (31/12)
   const list = srPending(); if (!list.length) { srSyncing = false; return; }
-  const clave = (o) => (o && o.id ? "id:" + o.id : "tmp:" + (o && o.tmp)), trabadas = new Set();
+  const clave = srClaveOrden, trabadas = new Set();
   try {
     for (const e of list) {
       const k = clave(e.order);
@@ -1612,6 +1624,7 @@ async function srSync() {
         if (!/^pos_offline_(pay|sync): 4\d\d /.test(err.message)) throw err;
         trabadas.add(k);
         const t = srTrabadas.get(k) || { desde: Date.now(), avisado: false }; srTrabadas.set(k, t);
+        t.error = srErrTxt(err.message);
         if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet de " + e.order.label + " (espera; lo de los demás pedidos sigue): " + err.message);
         srSyncErr = err.message;
         if (!t.avisado && Date.now() - t.desde > 30 * 60e3) { t.avisado = true; alerta(`ERROR Lo hecho sin internet de ${e.order.label} lleva ${Math.round((Date.now() - t.desde) / 60e3)} min sin poder subirse: ${err.message.slice(0, 160)}`); }
@@ -1622,6 +1635,7 @@ async function srSync() {
       log(`Subido ${e.type === "pago" ? "el cobro" : "el pedido"} sin internet de ${e.order.label}` + (r && r.nota ? ` (${r.nota})` : ""));
     }
     if (!trabadas.size) srSyncErr = "";
+    await srReportar(true).catch(() => {});   // lo trabado (o ya subido) se cuenta enseguida, no al minuto
   } catch (err) {
     if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet (se reintenta): " + err.message);
     srSyncErr = err.message;

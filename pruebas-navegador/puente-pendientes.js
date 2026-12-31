@@ -12,7 +12,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   const printer = net.createServer((s) => { s.on("data", () => {}); s.on("end", () => {}); });
   await new Promise((r) => printer.listen(0, "127.0.0.1", r));
   // Base simulada: anota cada función que se llama y lo que llega
-  const base = { llamadas: [], sin: new Set() };
+  const base = { llamadas: [], sin: new Set(), rechaza: new Map() };   // rechaza: uuid → lo que contesta la base (400)
   const srvBase = http.createServer((req, res) => {
     const partes = []; req.on("data", (d) => partes.push(d));
     req.on("end", () => {
@@ -25,6 +25,8 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
       if (fn === "pos_print_next") return json(200, []);
       if (fn === "pos_offline_pendientes") return json(200, (a.p_items || []).length);
       if (fn === "pos_offline_report_puente") return json(200, (a.p_items || []).length);
+      if ((fn === "pos_offline_sync" || fn === "pos_offline_pay") && base.rechaza.has(a.p_entry && a.p_entry.uuid))
+        return json(400, { code: "P0001", details: null, hint: null, message: base.rechaza.get(a.p_entry.uuid) });
       if (fn === "pos_offline_sync" || fn === "pos_offline_pay") return json(200, { order_id: 55 });
       return json(200, null);
     });
@@ -69,6 +71,8 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(l.length === 3 && l[0].uuid === "srpend00001" && l[0].type === "comanda" && l[0].order.id === 55 && l[0].order.table_id === 7
        && l[1].type === "pago" && l[1].order.id === 56 && l[2].order.tmp === "sr-abc777" && !JSON.stringify(l).includes("2222") && !JSON.stringify(l).includes("Gyozas"),
       "cuenta cada cosa por subir con su cuenta (o su «sr-…») y su mesa, sin el PIN ni los platos");
+    ok(l.every((x) => typeof x.at === "string" && Math.abs(Date.parse(x.at) - Date.now()) < 60e3 && x.trabada === false),
+      "cada cosa va con la hora en que se hizo en la laptop (y sin marcar: nada rechazado)");
     // Sube: antes de subir vuelve a contar (por si cambió) y, ya subido, la lista queda vacía
     const antes = de("pos_offline_pendientes").length;
     await P.tick(); await P.srSync();
@@ -95,6 +99,23 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(g3.body.entregados.length === 2, "la laptop le dice a la pestaña que ya se entregó (así lo borra de la tablet)");
     await P.tick(); await espera(400);
     ok(de("pos_offline_report").length === 0 && de("pos_offline_report_puente").length === 1, "lo entregado no se vuelve a entregar (y nunca como si fuera una tablet)");
+
+    // La base RECHAZA un cobro (4xx: «La caja está cerrada…»): no sube solo nunca. Se cuenta enseguida marcado «trabado», con lo
+    // que dijo la base (para que la tablet diga que hay que revisarlo y no frene a los clientes que se sientan después)
+    const caja = "La caja está cerrada: el cobro hecho sin internet se sube cuando la abran";
+    base.rechaza.set("srpend00006", caja);
+    ok((await call("/api/sinred/cobrar", { method: "POST", body: JSON.stringify(Object.assign({}, pago, { uuid: "srpend00006", order: { id: 57, label: "Tokio 5" } })) })).body.ok,
+      "recibe otro cobro sin internet");
+    await espera(300); await P.tick(); await P.srSync(); await espera(200);
+    const lt = ultimo("pos_offline_pendientes").p_items, t6 = lt.find((x) => x.uuid === "srpend00006");
+    ok(t6 && t6.trabada === true && t6.error === caja && t6.order.id === 57 && t6.order.label === "Tokio 5",
+      "lo que la base rechazó se cuenta enseguida como trabado, con lo que dijo la base (sin «pos_offline_pay: 400 {…}»)");
+    const pd = (await call("/api/sinred/pedidos")).body.pedidos.find((x) => x.uuid === "srpend00006");
+    ok(pd && pd.trabada === true && pd.error === caja, "y las tablets que le preguntan a la laptop también lo ven trabado");
+    base.rechaza.delete("srpend00006");   // alguien abrió la caja: ahora la base lo acepta
+    await P.tick(); await P.srSync(); await espera(200);
+    ok(!ultimo("pos_offline_pendientes").p_items.some((x) => x.uuid === "srpend00006") && !(await call("/api/sinred/pedidos")).body.pedidos.length,
+      "cuando la base lo acepta, sube y deja de contarse");
 
     // Base vieja, sin la función: no pregunta en cada vuelta
     base.sin.add("pos_offline_pendientes");
