@@ -41,7 +41,7 @@
     "clave": "CLAVE-DEL-USUARIO-DEL-GRABADOR"
   },
   "camaras_ejemplo_imou": {
-    "_como_usar": "Para cámaras sueltas IMOU o Dahua (cada una con su código de seguridad, el de su etiqueta): cambia el nombre de este bloque a \"camaras\" y escribe el código de cada una. Los nombres son los de las cámaras en la base (Edo, Tokio, Cocina). La laptop las busca sola en la red.",
+    "_como_usar": "Para cámaras sueltas IMOU o Dahua (cada una con su código de seguridad, el de su etiqueta): cambia el nombre de este bloque a \"camaras\" y escribe el código de cada una. Los nombres son los de las cámaras en la base (Edo, Tokio, Cocina). La laptop las busca sola en la red. Si solo dan video (no tienen web), la laptop baja sola una vez el programa ffmpeg (36 MB) a la carpeta ffmpeg del puente para sacar la foto.",
     "marca": "imou",
     "claves": {
       "Edo": "CODIGO-DE-LA-ETIQUETA",

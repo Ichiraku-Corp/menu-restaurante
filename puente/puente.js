@@ -5,8 +5,8 @@
 //    precuentas, recibos, cierres) y los manda a la impresora que toca por la red
 //    (ESC/POS, puerto 9100).
 //  · Cada 30 minutos lee la tasa del euro del BCV y la guarda para la caja (y la del dólar, para las facturas de compra en Bs).
-//  · Si hay cámaras en config.json: cuando Nex (o el dueño) pide una foto, la toma del grabador (o de cada cámara suelta)
-//    de la red del local y la sube al bucket privado «camaras» (la clave del grabador nunca sale de aquí).
+//  · Si hay cámaras en config.json: cuando Nex (o el dueño) pide una foto, la toma del grabador (o de cada cámara suelta;
+//    las de solo video, con ffmpeg) de la red del local y la sube al bucket privado «camaras» (la clave nunca sale de aquí).
 //
 // Usa la cuenta «impresora», que solo puede leer la cola de impresión y guardar la tasa.
 // Configuración: config.json en esta misma carpeta (copia de config.example.json).
@@ -533,7 +533,7 @@ function render(body) {
   return Buffer.concat(parts);
 }
 // Impresora instalada en Windows (por USB): se manda el ticket tal cual con imprimir-usb.ps1.
-const { execFile } = require("child_process");
+const { execFile, spawn } = require("child_process");
 const os = require("os");
 function sendWindows(name, data) {
   return new Promise((resolve, reject) => {
@@ -1567,6 +1567,10 @@ async function camPedir(direccion, c, imou) {
 //    ajenos: solo se busca sola en redes privadas; el código solo va a quien se presenta como Dahua/IMOU («Login to <serie>»);
 //    la serie de cada cámara se guarda y, si cambia de dirección, se la reconoce por su serie sin probar el código en otras;
 //    y si en una red /24 hay más de 6 Dahua/IMOU (una red compartida), ahí no se prueba ningún código: se cuenta a la base.
+//  · Cámaras de solo video (31/12): las IMOU del local no tienen web (no responden en el puerto 80), solo video (RTSP, el
+//    puerto 554; "puerto_rtsp" lo cambia). A esas se les pregunta por el video quién son (el mismo reino «Login to <serie>»,
+//    sin mandar nada) y valen las mismas reglas: el código se prueba con un pedido de video con huella Digest y la foto la
+//    saca ffmpeg de un cuadro del video (ffmpeg se baja solo una vez si no está, ver camFfBajar).
 function camSueltas(c) {
   return !!(c && c.claves && typeof c.claves === "object" && !Array.isArray(c.claves) && Object.values(c.claves).some((v) => typeof v === "string" && v.trim()));
 }
@@ -1579,8 +1583,9 @@ function camRedGuardar() { try { fs.writeFileSync(CAM_RED_FILE, JSON.stringify(c
 // Dónde dan la foto: la de Dahua y la de ONVIF (subtipo 0 = imagen grande, 1 = la chica)
 const CAM_RUTAS = ["/cgi-bin/snapshot.cgi?channel=1", "/onvifsnapshot/media_service/snapshot?channel=1&subtype={subtipo}"];
 function camRuta(ruta, detalle) { return ruta.replace("{subtipo}", detalle === "alto" ? "0" : "1"); }
-// camBusq.realms[dirección] = cómo se presenta (el reino, sin mandar nada); saltadas: redes /24 donde no se prueba ningún código
-const camBusq = { at: 0, encontradas: [], realms: {}, saltadas: [] }, camFallo = {};   // camFallo["nombre|dirección"] = cuándo no aceptó la clave
+// camBusq.realms[dirección] = cómo se presenta (el reino, sin mandar nada); via[dirección] = "http" (la web) o "rtsp" (solo
+// video: la dirección es la del video, ip:554); saltadas: redes /24 donde no se prueba ningún código
+const camBusq = { at: 0, encontradas: [], realms: {}, via: {}, saltadas: [] }, camFallo = {};   // camFallo["nombre|dirección"] = cuándo no aceptó la clave
 let camSaltadasAntes = "[]";
 function camPropias() { const s = new Set(); for (const l of Object.values(os.networkInterfaces())) for (const a of l || []) if (a.family === "IPv4" || a.family === 4) s.add(a.address); return s; }
 // Redes privadas (RFC 1918: 10/8, 172.16/12, 192.168/16): solo en esas se buscan cámaras solas; como mucho 4
@@ -1588,6 +1593,84 @@ function camPrivada(ip) { const p = String(ip).split(".").map(Number); return p[
 function camRedes() { const redes = new Set(); for (const ip of camPropias()) if (ipValida(ip) && camPrivada(ip)) redes.add(ip.split(".").slice(0, 3).join(".")); return [...redes].slice(0, 4); }
 const camRed24 = (h) => String(h).split(":")[0].split(".").slice(0, 3).join(".");
 const camDahua = (h) => /^Login to /i.test(camBusq.realms[h] || "") && !camBusq.saltadas.some((x) => x.red === camRed24(h) + ".0/24");
+const camIp = (h) => String(h).split(":")[0];
+function camPuertoRtsp(c) { const p = Number(c && c.puerto_rtsp); return Number.isInteger(p) && p > 0 && p < 65536 ? p : 554; }
+const camVideoDir = (h, c) => camIp(h) + ":" + camPuertoRtsp(c);   // la dirección del video de un aparato
+const camRutaVideo = (detalle) => "/cam/realmonitor?channel=1&subtype=" + (detalle === "alto" ? "0" : "1");   // 0 = la imagen grande
+// Pedidos RTSP (el protocolo del video) por una sola conexión, como hacen los reproductores: se manda «primero» y, con cada
+// respuesta, «luego(r)» da el pedido siguiente o null para terminar. Solo interesan las cabeceras (el cuerpo se descarta).
+function camRtsp(dir, primero, luego, ms) {
+  return new Promise((resolve, reject) => {
+    const m = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(String(dir));
+    if (!m || !ipValida(m[1])) return reject(new Error("dirección no válida"));
+    const s = net.createConnection({ host: m[1], port: Number(m[2]) });
+    let buf = Buffer.alloc(0), listo = false, t = null;
+    const fin = (e, r) => { if (listo) return; listo = true; clearTimeout(t); s.destroy(); if (e) reject(e); else resolve(r); };
+    const reloj = () => { clearTimeout(t); t = setTimeout(() => fin(new Error("no respondió a tiempo")), ms); };
+    reloj();
+    s.on("connect", () => s.write(primero));
+    s.on("data", (d) => {
+      buf = Buffer.concat([buf, d]);
+      if (buf.length > 64e3) return fin(new Error("respondió de más"));
+      for (;;) {
+        const i = buf.indexOf("\r\n\r\n"); if (i < 0) return;
+        const lineas = buf.toString("latin1", 0, i).split("\r\n"), st = /^RTSP\/\d\.\d\s+(\d{3})/.exec(lineas[0]);
+        if (!st) return fin(new Error("no responde como cámara de video"));
+        const cl = lineas.find((l) => /^content-length\s*:/i.test(l)), largo = cl ? parseInt(cl.split(":")[1], 10) || 0 : 0;
+        if (buf.length < i + 4 + largo) return;   // falta el cuerpo
+        buf = buf.subarray(i + 4 + largo);
+        const r = { status: Number(st[1]), desafios: lineas.filter((l) => /^www-authenticate\s*:/i.test(l)).map((l) => l.replace(/^[^:]*:\s*/, "")) };
+        let otro; try { otro = luego(r); } catch (e) { return fin(e); }
+        if (!otro) return fin(null, r);
+        reloj(); s.write(otro);
+      }
+    });
+    s.on("error", (e) => fin(new Error(e.code === "ECONNREFUSED" || e.code === "EHOSTUNREACH" ? "no responde (" + e.code + ")" : e.message)));
+    s.on("close", () => fin(new Error("cortó la conexión")));
+  });
+}
+function camRtspPedido(url, cseq, autorizacion) {
+  return `DESCRIBE ${url} RTSP/1.0\r\nCSeq: ${cseq}\r\n` + (autorizacion ? `Authorization: ${autorizacion}\r\n` : "") + "User-Agent: Ichiraku-Puente\r\nAccept: application/sdp\r\n\r\n";
+}
+// Cómo se presenta por el video, sin mandarle ningún código: el reino de su desafío (null si no responde como video)
+async function camRtspReino(dir) {
+  let r; try { r = await camRtsp(dir, camRtspPedido("rtsp://" + dir + camRutaVideo("normal"), 1), () => null, 3000); } catch (e) { return null; }
+  const dig = r.desafios.find((d) => /^\s*digest/i.test(d)), bas = r.desafios.find((d) => /^\s*basic/i.test(d));
+  return dig ? camReino(dig) : bas ? "Basic " + camReino(bas) : "(respondió " + r.status + ")";
+}
+// Como camPedir, por el video: primero un pedido sin nada y, solo si se presenta como Dahua/IMOU («Login to <serie>») y es la
+// de esa serie (si ya se conoce), el mismo pedido con la huella Digest del código. Nunca Basic. Una que da el video sin pedir
+// clave tampoco se usa (no se sabe quién es). { status, serie } · { ajena: true } si no se le mandó nada. Si la conexión se
+// corta después de mandar la huella, el error lleva conClave (cuenta como un intento)
+async function camPedirVideo(dir, url, quien, serie) {
+  let ajena = false, vista = null, n = 0, mandada = false, r;
+  try {
+    r = await camRtsp(dir, camRtspPedido(url, 1), (res) => {
+      if (++n > 1) return null;
+      const dig = res.status === 401 ? res.desafios.find((d) => /^\s*digest/i.test(d)) : null, reino = dig ? camReino(dig) : "";
+      vista = reino.replace(/^Login to /i, "").trim();
+      if (!/^Login to /i.test(reino) || (serie && vista !== serie)) { ajena = true; return null; }
+      mandada = true;
+      return camRtspPedido(url, 2, camDigest(dig, quien, "DESCRIBE", url));
+    }, 6000);
+  } catch (e) { e.conClave = mandada; throw e; }
+  return ajena ? { ajena: true } : { status: r.status, serie: vista || null };
+}
+// Cómo se presenta un aparato, sin mandarle nada: por la web (HTTP), como antes; si ahí no se presenta como Dahua/IMOU, por el
+// video (RTSP). Las de solo video quedan con la dirección del video (ip:554). { h, reino, via }
+async function camQuien(h, c) {
+  let reino = "(no responde)";
+  for (const ruta of CAM_RUTAS) {
+    let r; try { r = await camGet(new URL("http://" + h + camRuta(ruta, "normal")), null); } catch (e) { reino = "(no responde)"; break; }
+    const dig = r.desafios.find((d) => /^\s*digest/i.test(d)), bas = r.desafios.find((d) => /^\s*basic/i.test(d));
+    reino = dig ? camReino(dig) : bas ? "Basic " + camReino(bas) : "(respondió " + r.status + ")";
+    if (r.status === 401) break;
+  }
+  if (/^Login to /i.test(reino)) return { h, reino, via: "http" };
+  const dir = camVideoDir(h, c), video = await camRtspReino(dir);
+  if (video && (/^Login to /i.test(video) || reino === "(no responde)")) return { h: dir, reino: video, via: "rtsp" };
+  return { h, reino, via: "http" };
+}
 async function camBuscar(c) {
   const fija = Array.isArray(c.buscar) && c.buscar.length, puerto = Number(c.puerto) || 80;
   let lista;
@@ -1595,22 +1678,21 @@ async function camBuscar(c) {
   else {
     const propias = camPropias();
     lista = [];
-    for (const r of camRedes()) for (let i = 1; i <= 254; i++) if (!propias.has(r + "." + i)) lista.push(r + "." + i + ":554");
+    for (const r of camRedes()) for (let i = 1; i <= 254; i++) if (!propias.has(r + "." + i)) lista.push(r + "." + i + ":" + camPuertoRtsp(c));
   }
-  const vistas = [];
-  for (let i = 0; i < lista.length; i += 64) vistas.push(...(await sondear(lista.slice(i, i + 64), 800)).responden);
-  // del puerto de video (554) a la dirección de la foto (el puerto 80, o el que diga "puerto")
-  const encontradas = fija ? vistas : vistas.map((x) => x.replace(/:554$/, puerto !== 80 ? ":" + puerto : ""));
+  const sondeo = async (l) => { const v = []; for (let i = 0; i < l.length; i += 64) v.push(...(await sondear(l.slice(i, i + 64), 800)).responden); return v; };
+  const vistas = await sondeo(lista);
+  let candidatas;
+  if (fija) {
+    // Las que no responden en el puerto de la foto pueden ser de solo video: se prueba su puerto de video
+    const faltan = lista.filter((x) => !vistas.includes(x)), video = new Set(faltan.length ? await sondeo(faltan.map((x) => camVideoDir(x, c))) : []);
+    candidatas = lista.filter((x) => vistas.includes(x) || video.has(camVideoDir(x, c)));
+  } else candidatas = vistas.map((x) => camIp(x) + (puerto !== 80 ? ":" + puerto : ""));   // del puerto de video a la dirección de la foto
   // Cómo se presenta cada una, sin mandarle nada: el reino de su desafío («Login to <serie>» en Dahua/IMOU)
-  const realms = {};
-  for (let i = 0; i < encontradas.length; i += 16) await Promise.all(encontradas.slice(i, i + 16).map(async (h) => {
-    for (const ruta of CAM_RUTAS) {
-      let r; try { r = await camGet(new URL("http://" + h + camRuta(ruta, "normal")), null); } catch (e) { realms[h] = "(no responde)"; return; }
-      const dig = r.desafios.find((d) => /^\s*digest/i.test(d)), bas = r.desafios.find((d) => /^\s*basic/i.test(d));
-      realms[h] = dig ? camReino(dig) : bas ? "Basic " + camReino(bas) : "(respondió " + r.status + ")";
-      if (r.status === 401) return;
-    }
-  }));
+  const quienes = [];
+  for (let i = 0; i < candidatas.length; i += 16) quienes.push(...(await Promise.all(candidatas.slice(i, i + 16).map((h) => camQuien(h, c)))));
+  const realms = {}, via = {}, encontradas = [];
+  for (const q of quienes) if (!(q.h in realms)) { realms[q.h] = q.reino; via[q.h] = q.via; encontradas.push(q.h); }
   // Más de 6 Dahua/IMOU en una misma red /24: no es la del local (una red compartida): ahí no se prueba ningún código
   const porRed = {};
   for (const h of encontradas) if (/^Login to /i.test(realms[h] || "")) porRed[camRed24(h)] = (porRed[camRed24(h)] || 0) + 1;
@@ -1619,12 +1701,28 @@ async function camBuscar(c) {
     camSaltadasAntes = JSON.stringify(saltadas);
     for (const x of saltadas) log(`Cámaras: en la red ${x.red} hay ${x.dahua} cámaras Dahua/IMOU: no parece la del local, ahí no se prueban los códigos`);
   }
-  Object.assign(camBusq, { encontradas, realms, saltadas, at: Date.now() });
+  Object.assign(camBusq, { encontradas, realms, via, saltadas, at: Date.now() });
+}
+// Una de solo video: se prueba el código con un pedido de video (DESCRIBE) y, si se pide la foto, ffmpeg saca un cuadro.
+// { ok, via: "rtsp", serie, body } · { clave: false } · { ajena } · { sinRed } · { error }
+async function camVideo(host, quien, c, detalle, serie, conFoto) {
+  const dir = camVideoDir(host, c), url = "rtsp://" + dir + camRutaVideo(detalle);
+  let r;
+  try { r = await camPedirVideo(dir, url, quien, serie); } catch (e) { return { sinRed: true, conClave: !!e.conClave, error: e.message }; }
+  if (r.ajena) return { ajena: true };
+  if (r.status === 401 || r.status === 403) return { clave: false };
+  if (r.status !== 200) return { error: "la cámara no da el video (respondió " + r.status + ")" };
+  const ok = { ok: true, via: "rtsp", ruta: null, serie: r.serie || serie || null };
+  if (!conFoto) return ok;   // para reconocerla basta con que acepte el código
+  try { ok.body = await camFfmpegFoto(url, quien); } catch (e) { return { error: e.message }; }
+  return ok;
 }
 // Pide la foto a una cámara: { ok, ruta, body, serie } · { clave: false } si no aceptó la clave · { ajena } si no es una
-// Dahua/IMOU o no es la de esa serie (no se le mandó nada) · { sinRed } si no responde
-async function camProbar(host, clave, c, detalle, conocida, serie) {
+// Dahua/IMOU o no es la de esa serie (no se le mandó nada) · { sinRed } si no responde. via "rtsp": por el video; soloVer:
+// solo para reconocerla (por el video no se saca la foto)
+async function camProbar(host, clave, c, detalle, conocida, serie, via, soloVer) {
   const quien = { usuario: c.usuario || "admin", clave }, rutas = conocida ? [conocida].concat(CAM_RUTAS.filter((r) => r !== conocida)) : CAM_RUTAS;
+  if (via === "rtsp") return camVideo(host, quien, c, detalle, serie, !soloVer);
   let ultimo = 0;
   for (const ruta of rutas) {
     let r;
@@ -1640,22 +1738,32 @@ async function camProbar(host, clave, c, detalle, conocida, serie) {
 // Reconoce cada cámara entre las Dahua/IMOU encontradas (fuera de las redes saltadas): primero por su serie, si ya se conoce,
 // sin probar el código en otras; a ciegas (probando su código) solo si ninguna tiene su serie
 async function camReconocer(c, solo) {
-  const usados = new Set(Object.values(camRed).map((m) => m && m.host).filter(Boolean)), dahuas = camBusq.encontradas.filter(camDahua);
+  // (una cámara ya reconocida ocupa su dirección de la web y la de su video)
+  const usados = new Set(), dahuas = camBusq.encontradas.filter(camDahua);
+  for (const m of Object.values(camRed)) if (m && m.host) { usados.add(m.host); usados.add(camVideoDir(m.host, c)); }
   for (const [nombre, v] of Object.entries(c.claves || {})) {
     const clave = typeof v === "string" ? v.trim() : "", n = camNorm(nombre);
     if (!clave || (solo && n !== camNorm(solo))) continue;
     const fijo = camDe(c.hosts, nombre);
-    if (typeof fijo === "string" && fijo.trim()) { if (!camRed[n] || camRed[n].host !== fijo.trim()) camRed[n] = { host: fijo.trim(), ruta: null, serie: (camRed[n] && camRed[n].serie) || null }; continue; }
+    if (typeof fijo === "string" && fijo.trim()) {
+      if (!camRed[n] || camRed[n].host !== fijo.trim()) camRed[n] = { host: fijo.trim(), ruta: null, serie: (camRed[n] && camRed[n].serie) || null };
+      // Con la dirección fija: si da la foto por la web o solo video (sin mandarle nada)
+      const q = await camQuien(fijo.trim(), c); if (q.reino !== "(no responde)") camRed[n].via = q.via;
+      continue;
+    }
     if (camRed[n] && camRed[n].host) continue;
     const serie = (camRed[n] && camRed[n].serie) || null, suyas = serie ? dahuas.filter((h) => camBusq.realms[h].replace(/^Login to /i, "").trim() === serie) : [];
     for (const h of suyas.length ? suyas : dahuas) {
       if (usados.has(h) || (camFallo[n + "|" + h] && Date.now() - camFallo[n + "|" + h] < 3600e3)) continue;
-      const r = await camProbar(h, clave, c, "normal", null, suyas.length ? serie : null);
+      const r = await camProbar(h, clave, c, "normal", null, suyas.length ? serie : null, camBusq.via[h], true);
       if (r.ok) {
-        camRed[n] = { host: h, ruta: r.ruta, serie: r.serie, at: new Date().toISOString() }; usados.add(h);
-        log(`Cámara ${nombre}: encontrada en ${h}` + (r.serie ? ` (serie ${r.serie})` : "")); break;
+        camRed[n] = { host: h, ruta: r.ruta || null, serie: r.serie, via: r.via || "http", at: new Date().toISOString() }; usados.add(h);
+        if (r.via === "rtsp") { log(`Cámara ${nombre}: encontrada en ${camIp(h)} por video` + (r.serie ? ` (serie ${r.serie})` : "")); camFfAsegurar(); }
+        else log(`Cámara ${nombre}: encontrada en ${h}` + (r.serie ? ` (serie ${r.serie})` : ""));
+        break;
       }
-      if (r.clave === false) camFallo[n + "|" + h] = Date.now();   // (una que no es Dahua/IMOU no cuenta: no se le mandó nada)
+      // (una que no es Dahua/IMOU no cuenta: no se le mandó nada; una que cortó después de recibir la huella, sí)
+      if (r.clave === false || r.conClave) camFallo[n + "|" + h] = Date.now();
     }
   }
   camRedGuardar();
@@ -1674,8 +1782,10 @@ async function camFotoSuelta(c, nombre, detalle) {
   // En una red con más de 6 Dahua/IMOU no se manda ningún código, tampoco a la que ya se conocía (salvo una dirección fija)
   const saltada = camDe(c.hosts, nombre) ? null : camBusq.saltadas.find((x) => x.red === camRed24(m.host) + ".0/24");
   if (saltada) throw new Error(`en la red ${saltada.red} hay ${saltada.dahua} cámaras Dahua/IMOU: no parece la del local y no se le manda el código a «${nombre}»`);
-  const r = await camProbar(m.host, clave, c, detalle, m.ruta, m.serie);
-  if (r.ok) { if (r.ruta !== m.ruta || (r.serie && r.serie !== m.serie)) { m.ruta = r.ruta; m.serie = r.serie || m.serie || null; camRedGuardar(); } return r.body; }
+  // De solo video: sin ffmpeg no se le pide nada a la cámara (se baja solo)
+  if (m.via === "rtsp" && !camFfmpeg()) { camFfAsegurar(); throw new Error(camFfFalta()); }
+  const r = await camProbar(m.host, clave, c, detalle, m.ruta, m.serie, m.via);
+  if (r.ok) { if ((r.ruta || null) !== (m.ruta || null) || (r.serie && r.serie !== m.serie)) { m.ruta = r.ruta || null; m.serie = r.serie || m.serie || null; camRedGuardar(); } return r.body; }
   // Pudo cambiar de dirección (el Wi-Fi le dio otra, y quizá en la vieja hay otro aparato): se olvida la dirección, no la
   // serie (con ella se la reconoce), y se vuelve a buscar
   if ((r.clave === false || r.sinRed || r.ajena) && !camDe(c.hosts, nombre)) {
@@ -1692,11 +1802,175 @@ function camEstadoSueltas(c) {
   const camaras = {};
   for (const nombre of Object.keys(c.claves || {})) {
     const m = camRed[camNorm(nombre)];
-    camaras[nombre] = m && m.host ? { host: m.host, serie: m.serie || null, foto: m.ruta ? (m.ruta.includes("onvif") ? "onvif" : "dahua") : null } : { host: null, serie: (m && m.serie) || null };
+    camaras[nombre] = m && m.host ? { host: m.host, serie: m.serie || null, via: m.via || "http", foto: m.via === "rtsp" ? "video" : m.ruta ? (m.ruta.includes("onvif") ? "onvif" : "dahua") : null }
+      : { host: null, serie: (m && m.serie) || null };
   }
-  const realms = {}; for (const h of camBusq.encontradas.slice(0, 20)) realms[h] = camBusq.realms[h] || "";
+  const realms = {}, vias = {};
+  for (const h of camBusq.encontradas.slice(0, 20)) { realms[h] = camBusq.realms[h] || ""; vias[h] = camBusq.via[h] || "http"; }
   return { marca: String(c.marca || "imou").toLowerCase(), modo: "sueltas", ok: camOk, error: camUltimoError, camaras,
-           encontradas: camBusq.encontradas.slice(0, 20), realms, saltadas: camBusq.saltadas, buscada: camBusq.at ? new Date(camBusq.at).toISOString() : null };
+           encontradas: camBusq.encontradas.slice(0, 20), realms, vias, saltadas: camBusq.saltadas, buscada: camBusq.at ? new Date(camBusq.at).toISOString() : null,
+           ffmpeg: camFfEstado() };
+}
+// ---------------------------------------------------------------- ffmpeg: la foto de las cámaras de solo video (31/12)
+// Se usa el de la carpeta del puente (ffmpeg\ffmpeg.exe) o el que haya en el PATH. Si no hay y alguna cámara es de solo video,
+// se baja solo, una vez y en segundo plano: el «essentials» 8.1.2 de gyan.dev para Windows de 64 bits, de su copia oficial
+// en GitHub (versión fija, no «la última»). No se baja el zip entero (110 MB): solo el tramo donde está ffmpeg.exe (los
+// primeros 36 MB), y antes de abrirlo se comprueba su huella SHA-256, y la de ffmpeg.exe antes de usarlo. (La del zip entero,
+// la que publica gyan.dev, es db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec.)
+// Con internet lento o que se corta: sigue donde quedó, corta si pasan 90 s sin datos, va a lo sumo a 128 KB/s (para no
+// frenar la cola de impresión) y, si falla, reintenta a 1 min, 2, 4… hasta cada hora. Nunca dos bajadas a la vez.
+const FF_DIR = path.join(DIR, "ffmpeg"), FF_EXE = path.join(FF_DIR, "ffmpeg.exe"), FF_PARTE = path.join(FF_DIR, "ffmpeg-bajando.parte");
+const FF_FUENTE = {
+  url: "https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip",
+  desde: 124, largo: 35710649,   // dónde está ffmpeg-8.1.2-essentials_build/bin/ffmpeg.exe en el zip (su cabecera y sus datos)
+  sha: "2614d2a8cfaadd66d4810e5452834fb07f349e8ec73b0f521b572b95c75c11d8",   // huella de esos 35710649 bytes
+  exe: "1326dde4c84ff1f96fe6b8916c5bed29e163e9b5dccf995f6f3db069d143ec5e",   // huella de ffmpeg.exe (101897728 bytes)
+  kbps: 128,
+};
+// (PUENTE_FFMPEG_BAJAR: solo para las pruebas, que bajan uno de mentira de la misma forma)
+function camFfFuente() { let x = {}; try { x = JSON.parse(process.env.PUENTE_FFMPEG_BAJAR || "{}"); } catch (e) { /* nada */ } return Object.assign({}, FF_FUENTE, x); }
+const ff = { bajando: false, error: "", paso: 0, espera: 0, avisado: "", promesa: null, instalado: false };
+// Dónde está ffmpeg, o null. (PUENTE_FFMPEG: solo para las pruebas)
+function camFfmpeg() {
+  if (process.env.PUENTE_FFMPEG) return fs.existsSync(process.env.PUENTE_FFMPEG) ? process.env.PUENTE_FFMPEG : null;
+  if (fs.existsSync(FF_EXE)) return FF_EXE;
+  const nombre = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+  for (const d of String(process.env.PATH || "").split(path.delimiter)) {
+    const f = d && path.join(d.replace(/^"|"$/g, ""), nombre);
+    if (f && fs.existsSync(f)) return f;
+  }
+  return null;
+}
+function camFfEstado() { return camFfmpeg() ? "listo" : ff.bajando ? "bajando" : ff.error || "falta"; }
+function camFfFalta() {
+  if (ff.bajando) return "se está bajando el programa que saca la foto del video (ffmpeg): la foto sale cuando termine";
+  return "falta el programa que saca la foto del video (ffmpeg)" + (ff.error ? ": " + ff.error : "") + ". Se baja solo (o va en la carpeta del puente, ffmpeg\\ffmpeg.exe)";
+}
+// Si hace falta y no hay, se empieza a bajar (sin esperarla). ffmpeg.exe es de Windows: en otro sistema no se baja.
+function camFfAsegurar() {
+  if (ff.bajando || Date.now() < ff.espera || camFfmpeg()) return;
+  if (process.platform !== "win32" && !process.env.PUENTE_FFMPEG_BAJAR) return;
+  if (ff.instalado) {   // ya se había bajado y no está: no se baja una y otra vez (el antivirus pudo borrarlo)
+    ff.instalado = false; ff.paso = 6 * 3600e3; ff.espera = Date.now() + ff.paso;
+    ff.error = ff.avisado = "ffmpeg.exe ya no está en la carpeta del puente (¿lo borró el antivirus?)";
+    log(`Cámaras: ${ff.error}: se vuelve a bajar en 6 horas`);
+    return;
+  }
+  ff.bajando = true;
+  ff.promesa = camFfBajar().catch(() => {}).finally(() => { ff.bajando = false; });
+}
+async function camFfBajar() {
+  const B = camFfFuente(), mb = (n) => Math.round(n / 1e6);
+  try {
+    fs.mkdirSync(FF_DIR, { recursive: true });
+    let tengo = 0; try { tengo = fs.statSync(FF_PARTE).size; } catch (e) { /* todavía nada */ }
+    if (tengo > B.largo) { fs.unlinkSync(FF_PARTE); tengo = 0; }
+    if (tengo < B.largo) {
+      if (!ff.paso) log(tengo ? `Cámaras: sigue la bajada de ffmpeg donde quedó (${mb(tengo)} de ${mb(B.largo)} MB)`
+        : `Cámaras: hay cámaras de solo video: se baja una sola vez el programa que saca la foto del video (ffmpeg, ${mb(B.largo)} MB), despacio para no frenar la caja`);
+      await camFfTramo(B, tengo);
+    }
+    if (await camSha256(FF_PARTE) !== B.sha) {
+      try { fs.unlinkSync(FF_PARTE); } catch (e) { /* nada */ }
+      throw new Error("llegó dañado (no es el archivo esperado), se baja de nuevo");
+    }
+    await camFfSacar(B);
+    try { fs.unlinkSync(FF_PARTE); } catch (e) { /* nada */ }
+    Object.assign(ff, { error: "", paso: 0, espera: 0, avisado: "", instalado: true });
+    log("Cámaras: ffmpeg listo: ya salen las fotos de las cámaras de solo video");
+  } catch (e) {
+    ff.paso = Math.min(3600e3, ff.paso ? ff.paso * 2 : 60e3); ff.espera = Date.now() + ff.paso;
+    const causa = e && e.cause && (e.cause.code || e.cause.message), msj = String((e && e.message) || e);
+    ff.error = "no se pudo bajar ffmpeg: " + (e && e.name === "AbortError" ? "pasaron 90 s sin llegar datos"
+      : /^(fetch failed|terminated)$/i.test(msj) ? "sin internet o se cortó la conexión" : msj.slice(0, 120)) + (causa ? " (" + String(causa).slice(0, 60) + ")" : "");
+    if (ff.error !== ff.avisado) log(`Cámaras: ${ff.error}. Se reintenta en ${Math.round(ff.paso / 60e3)} min`);
+    ff.avisado = ff.error;
+  }
+}
+// Baja lo que falta del tramo (desde «tengo») y lo agrega a FF_PARTE. Si el servidor no da tramos (responde todo el
+// archivo), se saltan los bytes de antes.
+async function camFfTramo(B, tengo) {
+  const ctl = new AbortController(), tope = (Number(B.kbps) || 128) * 1024;
+  let quieto = setTimeout(() => ctl.abort(), 90e3);   // ni respuesta ni datos en 90 s: se corta y se reintenta
+  const ws = fs.createWriteStream(FF_PARTE, { flags: "a" });
+  let fallo = null; ws.on("error", (e) => { fallo = e; });
+  let falta = B.largo - tengo;
+  try {
+    const r = await fetch(B.url, { headers: { Range: `bytes=${B.desde + tengo}-${B.desde + B.largo - 1}` }, signal: ctl.signal });
+    let saltar;
+    if (r.status === 206) {
+      const m = /^bytes (\d+)-/.exec(r.headers.get("content-range") || "");
+      if (!m || Number(m[1]) !== B.desde + tengo) throw new Error("el servidor mandó otra parte del archivo");
+      saltar = 0;
+    } else if (r.status === 200) saltar = B.desde + tengo;
+    else throw new Error("el servidor respondió " + r.status);
+    const t0 = performance.now(); let n = 0;
+    for await (const x of r.body) {
+      clearTimeout(quieto); quieto = setTimeout(() => ctl.abort(), 90e3);
+      let d = Buffer.from(x.buffer, x.byteOffset, x.byteLength);
+      if (saltar) { const k = Math.min(saltar, d.length); d = d.subarray(k); saltar -= k; }
+      if (d.length > falta) d = d.subarray(0, falta);
+      if (d.length) {
+        if (fallo) throw fallo;
+        if (!ws.write(d)) await require("events").once(ws, "drain");   // (si el disco falla, lanza el error)
+        falta -= d.length; n += d.length;
+      }
+      if (!falta) break;
+      const adelanto = (n / tope) * 1000 - (performance.now() - t0);   // despacio: a lo sumo «kbps» KB por segundo
+      if (adelanto > 20) await new Promise((res) => setTimeout(res, adelanto));
+    }
+  } finally {
+    clearTimeout(quieto); ctl.abort();
+    await new Promise((res) => ws.end(res));
+  }
+  if (fallo) throw fallo;
+  if (falta) throw new Error("la bajada se cortó antes de terminar");
+}
+function camSha256(f) {
+  return new Promise((res, rej) => { const h = crypto.createHash("sha256"); fs.createReadStream(f).on("data", (d) => h.update(d)).on("end", () => res(h.digest("hex"))).on("error", rej); });
+}
+// Saca ffmpeg.exe del tramo (una entrada de zip: cabecera de 30 bytes, nombre, extra y los datos comprimidos con deflate)
+async function camFfSacar(B) {
+  const cab = Buffer.alloc(30), fd = fs.openSync(FF_PARTE, "r");
+  try { fs.readSync(fd, cab, 0, 30, 0); } finally { fs.closeSync(fd); }
+  if (cab.readUInt32LE(0) !== 0x04034b50 || cab.readUInt16LE(8) !== 8) throw new Error("el zip no es como se esperaba");
+  const nuevo = FF_EXE + ".nuevo", h = crypto.createHash("sha256");
+  await require("stream/promises").pipeline(fs.createReadStream(FF_PARTE, { start: 30 + cab.readUInt16LE(26) + cab.readUInt16LE(28) }), require("zlib").createInflateRaw(),
+    new (require("stream").Transform)({ transform(d, e, cb) { h.update(d); cb(null, d); } }), fs.createWriteStream(nuevo, { mode: 0o755 }));
+  if (h.digest("hex") !== B.exe) { try { fs.unlinkSync(nuevo); } catch (e) { /* nada */ } throw new Error("ffmpeg.exe salió distinto del esperado"); }
+  fs.renameSync(nuevo, FF_EXE);
+}
+// La foto: ffmpeg (sin consola de por medio) se conecta al video y saca un cuadro en JPEG. La dirección lleva el usuario y el
+// código (así lo pide ffmpeg), pero solo va a ffmpeg: nunca al registro ni a la base (camTapar) y ffmpeg solo manda la huella
+// Digest. Se corta a los 15 s.
+function camTapar(s, quien) {
+  let t = String(s || "").replace(/rtsp:\/\/[^\s/@]*@/gi, "rtsp://");
+  for (const x of [quien.clave, encodeURIComponent(quien.clave)]) if (x && x.length >= 3) t = t.split(x).join("***");
+  return t;
+}
+function camFfmpegFoto(url, quien) {
+  const exe = camFfmpeg();
+  if (!exe) return Promise.reject(new Error(camFfFalta()));
+  const u = new URL(url), conClave = "rtsp://" + encodeURIComponent(quien.usuario) + ":" + encodeURIComponent(quien.clave) + "@" + u.host + u.pathname + u.search;
+  const args = ["-hide_banner", "-loglevel", "error", "-nostdin", "-rtsp_transport", "tcp", "-i", conClave, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"];
+  const [prog, antes] = /\.js$/i.test(exe) ? [process.execPath, [exe]] : [exe, []];   // (en las pruebas, uno de mentira en JavaScript)
+  return new Promise((resolve, reject) => {
+    let p;
+    try { p = spawn(prog, antes.concat(args), { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { return reject(new Error("no se pudo abrir ffmpeg: " + camTapar(e.message, quien))); }
+    const partes = []; let n = 0, err = "", listo = false, grande = false;
+    const fin = (e, b) => { if (listo) return; listo = true; clearTimeout(t); if (e) reject(e); else resolve(b); };
+    const t = setTimeout(() => { p.kill(); fin(new Error("la cámara no mandó la imagen a tiempo (15 s)")); }, 15000);
+    p.stdout.on("data", (d) => { if (grande) return; n += d.length; if (n > 6e6) { grande = true; p.kill(); return; } partes.push(d); });
+    p.stderr.on("data", (d) => { if (err.length < 4000) err += d.toString(); });
+    p.on("error", (e) => fin(new Error("no se pudo abrir ffmpeg: " + camTapar(e.message, quien))));
+    p.on("close", (codigo) => {
+      if (grande) return fin(new Error("La foto pesa demasiado"));
+      const b = Buffer.concat(partes);
+      if (b.length > 100 && b[0] === 0xff && b[1] === 0xd8) return fin(null, b);
+      const ultima = camTapar(err, quien).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
+      fin(new Error("ffmpeg no sacó la foto: " + (ultima || "terminó con " + codigo).slice(0, 150)));
+    });
+  });
 }
 // Algunos grabadores Hikvision dan la foto de cada cámara en otra dirección (StreamingProxy): se prueba y se recuerda.
 let camProxy = false;
@@ -1736,8 +2010,11 @@ async function camTick() {
   const c = camCfg(); if (!c || camOcupado || Date.now() < camEspera) return;
   camOcupado = true;
   try {
-    if (camSueltas(c)) await camBuscarSiToca(c, false);
-    const estado = Date.now() - camEstadoAt > 60e3 ? (camSueltas(c) ? camEstadoSueltas(c) : { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError }) : null;
+    if (camSueltas(c)) {
+      await camBuscarSiToca(c, false);
+      if (Object.values(camRed).some((m) => m && m.host && m.via === "rtsp")) camFfAsegurar();   // (se baja en segundo plano)
+    }
+    const estado =Date.now() - camEstadoAt > 60e3 ? (camSueltas(c) ? camEstadoSueltas(c) : { marca: camMarca(c), host: String(c.host), ok: camOk, error: camUltimoError }) : null;
     let lista;
     try { lista = await rpc("cam_pendientes", { p_estado: estado }); } catch (e) { camPaso = Math.min(60e3, camPaso ? camPaso * 2 : 6e3); camEspera = Date.now() + camPaso; throw e; }
     camPaso = 0; camEspera = 0;
@@ -1828,4 +2105,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camRedes, camLimpiar, reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };
+module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camRedes, camLimpiar, ffmpegEstado: () => ({ estado: camFfEstado(), promesa: ff.promesa, error: ff.error }), reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };
