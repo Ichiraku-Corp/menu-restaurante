@@ -3,7 +3,8 @@
 --    (el puente), con un usuario de solo lectura del grabador cuya clave vive en config.json de la laptop.
 --  · Nex (o el dueño desde Gestión) pide una foto: cam_pedir_foto. El puente la ve en cam_pendientes,
 --    la toma, la sube al bucket privado «camaras» y avisa con cam_foto_lista. Nex la mira y anota lo que vio.
---  · Una cámara puede revisarse sola cada cierto tiempo (revisar_cada_min): el puente toma la foto y Nex la mira.
+--  · Una cámara puede revisarse sola cada cierto tiempo (revisar_cada_min), solo con la caja abierta: el puente toma la
+--    foto y Nex la mira.
 --  · Las fotos se borran solas a los 7 días (las que tienen una alerta, a los 30).
 --  · Todo queda quieto hasta que se carguen las cámaras en Gestión › Ajustes › Cámaras.
 
@@ -106,12 +107,16 @@ begin
   end if;
   update public.cam_fotos set error = 'El puente no la tomó a tiempo', lista_at = now()
    where lista_at is null and error is null and pedida_at < now() - interval '2 minutes';
-  for c in select * from public.cam_camaras where activa and revisar_cada_min is not null loop
-    if not exists (select 1 from public.cam_fotos f where f.camara_id = c.id and f.motivo = 'revision'
-                    and f.pedida_at > now() - make_interval(mins => c.revisar_cada_min)) then
-      insert into public.cam_fotos (camara_id, motivo, pedida_por) values (c.id, 'revision', 'automática');
-    end if;
-  end loop;
+  -- La revisión automática solo con la caja abierta (31/12): con el local cerrado no hay nada que contar y cada
+  -- revisión le cuesta a Nex
+  if exists (select 1 from public.pos_sessions where status = 'abierta') then
+    for c in select * from public.cam_camaras where activa and revisar_cada_min is not null loop
+      if not exists (select 1 from public.cam_fotos f where f.camara_id = c.id and f.motivo = 'revision'
+                      and f.pedida_at > now() - make_interval(mins => c.revisar_cada_min)) then
+        insert into public.cam_fotos (camara_id, motivo, pedida_por) values (c.id, 'revision', 'automática');
+      end if;
+    end loop;
+  end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'canal', k.canal, 'detalle', f.detalle, 'camara', k.nombre, 'motivo', f.motivo) order by f.id), '[]'::jsonb) into r
     from (select * from public.cam_fotos where lista_at is null and error is null order by id limit 8) f
     join public.cam_camaras k on k.id = f.camara_id;

@@ -249,7 +249,7 @@
     if (!cams.length) return '<p class="muted" style="margin:12px 0 0">Todavía no hay cámaras del salón ni de la cocina.</p>';
     var desc = cams.map(function (c) {
       return "<b>" + esc(c.nombre) + "</b> (" + (c.area === "cocina" ? "pase de cocina" : c.salon ? "salón " + esc(c.salon) + (n(c.mesas_total) ? ", " + mesas(n(c.mesas_total)) : "") : "salón, sin mesas en la caja con ese nombre") +
-        (c.revisar_cada_min ? " · se revisa sola cada " + nf0.format(n(c.revisar_cada_min)) + " min" : "") + ")";
+        (c.revisar_cada_min ? " · se revisa sola cada " + nf0.format(n(c.revisar_cada_min)) + " min con la caja abierta" : "") + ")";
     });
     var apagadas = cams.every(function (c) { return !c.revisar_cada_min; });
     return '<p class="muted" style="margin:14px 0 0">Cámaras: ' + desc.join(" · ") + "." + (apagadas ? " La revisión automática está apagada en todas: solo hay lecturas cuando le pides a Nex que mire." : "") + "</p>";

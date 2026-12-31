@@ -59,16 +59,35 @@ select set_config('request.jwt.claims', '{"role":"authenticated","email":"tablet
 select prueba.falla(format('select public.cam_anotar(%s, %L, %L)', :f1, 'x', 'y'), 'Sin permiso', 'solo Nex anota lo que vio');
 reset role;
 
--- 5) Revisión automática, fotos vencidas y el tope por hora
+-- 5) Revisión automática (solo con la caja abierta), fotos vencidas y el tope por hora
 update public.cam_camaras set revisar_cada_min = 30 where id = :cocina;
 update public.cam_fotos set pedida_at = now() - interval '3 minutes' where id = :f3;
+-- con la caja cerrada (el local cerrado) no se pide ninguna revisión (todo el archivo va en una transacción: se
+-- vuelve atrás solo hasta aquí)
+savepoint sin_caja_abierta;
+update public.pos_sessions set status = 'cerrada', closed_at = coalesce(closed_at, now()) where status = 'abierta';
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false);
+select public.cam_pendientes() as p1 \gset
+reset role;
+select prueba.ok((select count(*) from public.cam_fotos where camara_id = :cocina and motivo = 'revision') = 0,
+  'con la caja cerrada la cámara no se revisa sola (el local está cerrado)');
+rollback to savepoint sin_caja_abierta;
+-- con la caja abierta, sí (si no hay una abierta, se abre una para la prueba y después se cierra)
+select not exists (select 1 from public.pos_sessions where status = 'abierta') as sin_caja \gset
+\if :sin_caja
+insert into public.pos_sessions (notes) values ('prueba de cámaras') returning id as caja_prueba \gset
+\endif
 set role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated","email":"puente@prueba.test"}', false);
 select public.cam_pendientes() as p2 \gset
 select public.cam_pendientes() as p3 \gset
 reset role;
 select prueba.ok((select count(*) from public.cam_fotos where camara_id = :cocina and motivo = 'revision') = 1,
-  'la cámara con revisión cada 30 minutos pide una foto sola (y una sola vez)');
+  'con la caja abierta, la cámara con revisión cada 30 minutos pide una foto sola (y una sola vez)');
+\if :sin_caja
+update public.pos_sessions set status = 'cerrada', closed_at = now() where id = :caja_prueba;
+\endif
 select prueba.ok((select error from public.cam_fotos where id = :f3) = 'El puente no la tomó a tiempo', 'una foto que nadie tomó en 2 minutos se vence');
 insert into public.cam_fotos (camara_id, motivo, pedida_at, lista_at, error) select :caja, 'prueba', now() - interval '10 minutes', now(), 'x' from generate_series(1, 60);
 select set_config('request.jwt.claims', '{"role":"service_role"}', false);
