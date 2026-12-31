@@ -7,7 +7,7 @@
 // (sin abonos, partes ni cargos a cuenta de empleado); descontar y anular esperan al internet.
 "use strict";
 var SR = { on: false, token: "", url: "", urls: [], tmp: {}, pend: {}, tanda: {}, pinfo: {}, lidEnvio: {}, dudoso: null, sent: {}, mine: [], remote: [], paid: {}, checking: false, lastTry: 0, syncing: 0,
-  causa: "", buenas: 0, intento: 0, libroGuardado: {} };
+  causa: "", buenas: 0, intento: 0, libroGuardado: {}, liberadas: {} };
 var SR_LOCAL = location.port === "8080" || /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 function srGet(k) { try { return JSON.parse(localStorage.getItem("sr-" + k) || "null"); } catch (e) { return null; } }
 function srSet(k, v) { try { localStorage.setItem("sr-" + k, JSON.stringify(v)); } catch (e) { /* sin espacio: se sigue sin copia */ } }
@@ -244,19 +244,31 @@ function srPasarUno(k) {
 function srWaitSync() {
   if (!SR_LOCAL || !SR.token) return;
   srBridge("/api/sinred/pedidos").then(function (j) {
-    SR.remote = j.pedidos || []; SR.syncing = SR.remote.length;
+    SR.remote = j.pedidos || []; SR.syncing = srSubiendo();
+    var trab = SR.remote.length - SR.syncing;
     if (SR.syncing) {
       srShow("<b>Subiendo lo hecho sin internet</b> (" + SR.syncing + " pendiente" + (SR.syncing === 1 ? "" : "s") + "). Espera antes de cobrar las cuentas que se cobraron sin internet.");
       setTimeout(srWaitSync, 5000);
+    } else if (trab) {
+      // (31/12, tarde) Lo que la base rechazó no sube solo: no es «subiendo» (no se espera sin fin). Hay que revisarlo.
+      srShow(srTrabadasTxt(trab));
+      setTimeout(srWaitSync, 30000);
     } else { srShow(""); if (U) refreshState().catch(function () {}); }
   }).catch(function () { SR.syncing = 0; srShow(""); });
+}
+// Lo que la laptop está subiendo de verdad (lo que la base rechazó no: eso hay que revisarlo, no esperarlo)
+function srSubiendo() { return SR.remote.filter(function (e) { return e && !e.trabada; }).length; }
+function srTrabadasTxt(n) {
+  var t = SR.remote.find(function (e) { return e && e.trabada; }) || {};
+  return "<b>La laptop no pudo subir " + n + (n === 1 ? " cosa hecha" : " cosas hechas") + " sin internet</b>" + (t.error ? " (la base contestó: «" + esc(t.error) + "»)" : "") +
+    ". Hay que revisarlo: esas cuentas no se cobran hasta arreglarlo o hasta que la cajera, al cobrar, toque «Ya lo revisé: cobrar igual».";
 }
 // ¿Tiene esa cuenta algo que la laptop todavía no subió? «pago» (se cobró por la laptop) o «comanda» (platos pedidos por la laptop,
 // de esa cuenta o de su mesa: al subirlos van a ella). Así no se cobra dos veces ni se cobra sin esos platos (auditoría 31/12).
 function srPorSubir(orderId) {
-  var o = ST && ST.orders ? ST.orders.find(function (x) { return x.id === orderId; }) : null, mesa = o && o.table_id, hay = "";
+  var o = ST && ST.orders ? ST.orders.find(function (x) { return x.id === orderId; }) : null, mesa = o && o.table_id, hay = "", libre = SR.liberadas[orderId] || [];
   SR.remote.forEach(function (e) {
-    var x = e && e.order; if (!x) return;
+    var x = e && e.order; if (!x || e.trabada || libre.indexOf(e.uuid) >= 0) return;   // (31/12, tarde) lo trabado lo frena la base, con su aviso
     if (x.id === orderId || (mesa && x.table_id === mesa)) hay = e.type === "pago" ? "pago" : hay || "comanda";
   });
   return hay;
@@ -265,6 +277,25 @@ function srPorSubirTxt(por, precuenta) {
   return por === "pago" ? "Esta cuenta ya se cobró sin internet, por la laptop, y la laptop todavía no lo sube: no la cobres otra vez. Espera a que la laptop termine de subirlo."
     : "Esta cuenta tiene platos pedidos sin internet, por la laptop, que todavía no se suben: " + (precuenta ? "la precuenta saldría sin ellos." : "si se cobra ahora, quedarían sin cobrar.") +
       " Espera a que la laptop termine de subirlos.";
+}
+
+// (31/12, tarde) «Ya lo revisé: cobrar igual». Lo que la laptop no subió frena esta cuenta (en la base o aquí): quien puede cobrar,
+// ya revisado, la suelta (con su PIN, como al cobrar); queda quién y cuándo y se avisa al dueño. Los demás solo ven el aviso.
+var SR_FRENO = /^(Esta cuenta (ya se cobró sin internet|tiene platos pedidos sin internet)|La laptop NO pudo subir)/;
+function srLiberarPuede(msg) { return SR_FRENO.test(String(msg || "")) && !!U && !!U.charge && !SR.on; }
+function srLiberarOfrecer(id, msg) {
+  if (!srLiberarPuede(msg)) return Promise.resolve(false);
+  return ask({ title: "¿Cobrar igual?", help: msg + " Cóbrala solo si ya revisaste qué pasó (en la laptop y con el cliente). Queda anotado con tu nombre y se avisa al dueño.",
+    botones: [["si", "Ya lo revisé: cobrar igual"]] }).then(function (v) {
+    if (v !== "si") return false;
+    return rpc("pos_offline_liberar", { p_order: id }).then(function (r) {
+      var l = (r && r.uuids) || [];
+      SR.liberadas[id] = (SR.liberadas[id] || []).concat(l);
+      if (!num(r && r.liberadas)) { notice("En la base no había nada por soltar de esta cuenta: si la laptop la está subiendo, espera unos segundos y vuelve a cobrar.", "err"); return false; }
+      toast("Listo: ya puedes cobrar esta cuenta. Quedó anotado con tu nombre y se avisó al dueño.");
+      return true;
+    }, function (e) { fail(e); return false; });
+  });
 }
 
 // ---------------------------------------------------------------- Lo que se atiende sin internet
@@ -895,14 +926,17 @@ function srDevolverPendientes() {
   srBridge("/api/sinred/pedidos").then(function (j) {
     var lista = (j && j.pedidos) || [], p = lista.slice(0, 500).map(function (e) {
       var o = e.order || {};
-      return { uuid: e.uuid, type: e.type, order: { id: o.id, tmp: o.tmp, table_id: o.table_id, label: o.label } };
+      return { uuid: e.uuid, type: e.type, at: e.at, trabada: !!e.trabada, error: String(e.error || "").slice(0, 200), order: { id: o.id, tmp: o.tmp, table_id: o.table_id, label: o.label } };
     });
     if (window.opener) SR_PUB.forEach(function (o) { try { window.opener.postMessage({ tipo: "pendientes", pedidos: p }, o); } catch (e) { /* cerrada */ } });
     if (!SR.volvio) return;
-    var n = lista.length + srLibroSinGuardar(), sinEnviar = srHayPend();
+    // (31/12, tarde) Lo que la base rechazó no cuenta como pendiente (no sube solo: no se espera sin fin); se dice aparte
+    var trab = lista.filter(function (e) { return e && e.trabada; }).length;
+    var n = lista.length - trab + srLibroSinGuardar(), sinEnviar = srHayPend();
     srShow((n ? "<b>Volvió el servidor.</b> La laptop está subiendo lo hecho aquí: <b>" + n + " pendiente" + (n === 1 ? "" : "s") + "</b>. " +
         "No cierres esta pestaña hasta que diga «0 pendientes»; mientras tanto sigue en la pestaña de siempre."
       : "<b>Volvió el servidor y la laptop ya subió todo (0 pendientes).</b> " + (sinEnviar ? "" : "Ya puedes cerrar esta pestaña y seguir en la de siempre.")) +
+      (trab ? " <b>La laptop no pudo subir " + trab + (trab === 1 ? " cosa" : " cosas") + ":</b> la base " + (trab === 1 ? "la" : "las") + " rechazó; hay que revisarlo (está guardado en la laptop: no depende de esta pestaña)." : "") +
       (sinEnviar ? " <b>Aquí quedó algo anotado sin enviar:</b> entra a esa mesa y envíalo a cocina desde aquí (sale por la laptop)." : ""));
   }, function () { /* la laptop no contestó: en la próxima vuelta */ });
 }
@@ -921,7 +955,7 @@ function srAvisoSubiendo() {
   }
 }
 function srMesaPorSubir(tableId) {
-  return SR.remote.some(function (e) { return e.order && e.order.table_id === tableId && !(e.order.id > 0); });
+  return SR.remote.some(function (e) { return e.order && e.order.table_id === tableId && !(e.order.id > 0) && !e.trabada; });   // lo trabado no sube solo: no frena la mesa
 }
 // El libro de esta pestaña (lo que le dejó a la laptop) queda en la laptop, que lo entrega a la base (auditoría 31/12: antes solo
 // volvía por la pestaña de siempre y, si esa se había cerrado o era la app instalada, se quedaba para siempre aquí). Se borra de
@@ -954,7 +988,7 @@ if (typeof window.addEventListener === "function") window.addEventListener("mess
   // En la pestaña de siempre: lo que la laptop todavía no subió (llega en cada vuelta desde la pestaña de la laptop)
   if (ev.data.tipo === "pendientes" && deLaptop && Array.isArray(ev.data.pedidos)) {
     SR.remote = ev.data.pedidos.filter(function (e) { return e && typeof e.uuid === "string"; }).slice(0, 500);
-    SR.syncing = SR.remote.length; SR.pendAt = Date.now();
+    SR.syncing = srSubiendo(); SR.pendAt = Date.now();
     srAvisoSubiendo();
   }
   // En la pestaña de la laptop: la de siempre confirma que guardó el libro

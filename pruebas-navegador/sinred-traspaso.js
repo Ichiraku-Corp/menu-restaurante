@@ -237,8 +237,10 @@ async function foto(pg, nombre) { if (FOTOS) await pg.screenshot({ path: path.jo
     await pop.waitForLoadState("load");
     await pop.waitForSelector("#pin:not(.hidden)", { timeout: 15000 });
     ok(true, "con la otra dirección, el segundo toque vuelve a abrir la caja de la laptop con lo guardado");
-    ok(JSON.parse(await ls(page, "sr-url-buena")) === "http://127.0.0.1:" + LAP + "/pos.html", "y la próxima vez prueba primero la que funcionó");
-    await esperar(page, () => !cur.order && !cur.cart.length && !SR.dudoso, null, 5000);
+    // (la respuesta de la laptop llega a esta pestaña un momento después: se espera, no se mira una sola vez)
+    ok(await esperar(page, (u) => JSON.parse(localStorage.getItem("sr-url-buena") || "null") === u, "http://127.0.0.1:" + LAP + "/pos.html", 10000).catch(() => false),
+      "y la próxima vez prueba primero la que funcionó");
+    await esperar(page, () => !cur.order && !cur.cart.length && !SR.dudoso, null, 10000);
     ok(true, "lo anotado y el envío sin respuesta salen de la pestaña de siempre (pasaron a la laptop)");
     await pin(pop, "1111"); await pop.waitForSelector("#tablesView:not(.hidden)", { timeout: 8000 });
     await esperar(pop, () => /pasó a esta pestaña como «sin enviar»/.test((document.getElementById("notice") || {}).textContent || ""), null, 5000);

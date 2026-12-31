@@ -1453,3 +1453,5 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
   .sol-acc .sol-ok { flex:1 1 auto; }
   .sol-acc .sol-no { flex:none; padding:8px 12px; }
 }
+/* (31/12, tarde) «Cobrar igual…»: lo que la laptop no subió frena la cuenta; la cajera, ya revisado, la suelta */
+#payLiberar { margin: 8px 0 0; }

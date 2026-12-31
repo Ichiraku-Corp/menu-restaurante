@@ -145,7 +145,7 @@ var AVISO_OK = /^(La|El|Los|Las|Lo|No|Ni|Sin|Ya|Esta|Este|Esa|Ese|Eso|Es|Hay|Se|
 var AVISO_NO_FALLA = /^(Elige (el|la|una|un) |Esa mesa está ocupada|Tus? (mochila|espacios de potenciador)|Los espacios de potenciador)/;
 // Tampoco (14/12, segunda vuelta): que otra persona entró a la mesa y se guardó lo anotado (así funciona la atención), la base
 // caída o saturada (de eso avisa baseSentry, una vez cada 10 min) y la tablet sin wifi (no es una falla del sistema)
-var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed|Sin conexión con el servidor\. Revisa|El servidor no responde( \(error \d{3}\))?\. Espera|El servidor tardó demasiado en responder\. Espera|^El sistema (no responde|tarda demasiado)|^Sin conexión con el sistema|^Esta cuenta (ya se cobró sin internet|tiene platos pedidos sin internet)/i;
+var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed|Sin conexión con el servidor\. Revisa|El servidor no responde( \(error \d{3}\))?\. Espera|El servidor tardó demasiado en responder\. Espera|^El sistema (no responde|tarda demasiado)|^Sin conexión con el sistema|^Esta cuenta (ya se cobró sin internet|tiene platos pedidos sin internet)|^La laptop NO pudo subir|^En la base no había nada por soltar/i;
 function avisoSentry(msg) {
   try {
     if (!window.Sentry || !window.Sentry.captureMessage) return;

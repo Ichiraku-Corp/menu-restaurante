@@ -37,12 +37,23 @@
       no_encontrados:its.filter(function(i){return L(i).estado==='no_encontrado'}).map(mini),sin_anotar:its.filter(function(i){return !L(i).estado}).map(mini),
       primer_conteo:its.filter(function(i){return L(i).estado==='contado'&&!i.activo}).length,diferencias:dif,minutos:3,empezado_at:c.at,por:'Cajera'}; }
   function auth(a){ var e=S.staff.find(function(x){return x.id===a.p_emp}); if(!e||e.pin!==a.p_pin) throw {message:'PIN incorrecto. Vuelve a entrar.'}; return e; }
-  // Lo que el puente dijo que todavía tiene por subir (pos_offline_pendientes, 31/12): S.pendLaptop = [{type, order:{id, table_id}}].
-  // Como pos_offline_bloqueo: la cuenta misma o la cuenta abierta en esa mesa no se cobran ni sacan precuenta
-  function porSubir(oid,para){ var o=S.orders.find(function(x){return x.id===oid}), hay='';
-    (S.pendLaptop||[]).forEach(function(e){ var x=e.order||{}; if(x.id===oid||(o&&o.table_id&&x.table_id===o.table_id)) hay=e.type==='pago'?'pago':hay||'comanda'; });
-    if(hay==='pago') throw {message:'Esta cuenta ya se cobró sin internet, por la laptop, y la laptop todavía no lo sube: no la cobres otra vez. Espera a que la laptop termine de subirlo (tiene que estar encendida y con internet).'};
-    if(hay) throw {message:'Esta cuenta tiene platos pedidos sin internet, por la laptop, que todavía no se suben: '+(para==='precuenta'?'la precuenta saldría sin ellos. ':'si se cobra ahora, quedarían sin cobrar. ')+'Espera a que la laptop termine de subirlos (tiene que estar encendida y con internet).'}; }
+  // Lo que el puente dijo que todavía tiene por subir (pos_offline_pendientes, 31/12): S.pendLaptop = [{uuid, type, order:{id, table_id, label},
+  // trabada, error, made (hora de la laptop, ms), visto (primera vez que la base lo supo, ms), rep (último aviso, ms)}].
+  // Como pos_offline_frena y pos_offline_bloqueo: la cuenta misma; por la mesa, las cuentas abiertas antes de que la base lo supiera
+  // y, las de después, solo mientras la laptop lo sube (avisó hace menos de 5 min y no está trabado). Lo soltado no frena.
+  function frena(oid){ var o=S.orders.find(function(x){return x.id===oid}), ab=o&&o.opened_at?Date.parse(o.opened_at):Date.now(), lib=(S.liberadas||{})[oid]||[];
+    return (S.pendLaptop||[]).filter(function(e){ var x=e.order||{}, visto=e.visto||0, rep=e.rep||Date.now();
+      if(e.uuid&&lib.indexOf(e.uuid)>=0) return false;
+      return x.id===oid||!!(o&&o.table_id&&x.table_id===o.table_id&&(ab<visto||(!e.trabada&&Date.now()-rep<300000))); }); }
+  function porSubir(oid,para){ var f=frena(oid); if(!f.length) return;
+    var tr=f.filter(function(e){return e.trabada}).sort(function(a,b){return (b.type==='pago')-(a.type==='pago')||(a.visto||0)-(b.visto||0)});
+    if(tr.length){ var t=tr[0], pago=t.type==='pago', hh=t.made?new Date(t.made).toLocaleTimeString('es-VE',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Caracas'}):'';
+      throw {message:'La laptop NO pudo subir '+(pago?'el cobro':'platos')+' de «'+((t.order||{}).label||'esta cuenta')+'» '+(pago?'hecho':'pedidos')+' sin internet'+(hh?' ('+hh+')':'')+
+        ': la base '+(pago?'lo':'los')+' rechazó («'+(t.error||'sin detalle')+'»)'+(tr.length>1?' (y '+(tr.length-1)+' más)':'')+'. '+
+        (pago?'No cobres esta cuenta hasta revisarlo: ':para==='precuenta'?'La precuenta saldría sin ellos: ':'Si se cobra ahora, quedarían sin cobrar: ')+
+        'arregla lo que dice ese mensaje (la laptop lo vuelve a intentar sola)'+(pago?'':' o anótalos en la cuenta')+' y, ya revisado, la cajera toca «Cobrar» y «Ya lo revisé: cobrar igual».'}; }
+    if(f.some(function(e){return e.type==='pago'})) throw {message:'Esta cuenta ya se cobró sin internet, por la laptop, y la laptop todavía no lo sube: no la cobres otra vez. Espera a que la laptop termine de subirlo (tiene que estar encendida y con internet).'};
+    throw {message:'Esta cuenta tiene platos pedidos sin internet, por la laptop, que todavía no se suben: '+(para==='precuenta'?'la precuenta saldría sin ellos. ':'si se cobra ahora, quedarían sin cobrar. ')+'Espera a que la laptop termine de subirlos (tiene que estar encendida y con internet).'}; }
   function splitTot(o){ if(!o.split||o.split.n<2) return []; var t=tot(o), units=[]; S.items.filter(function(i){return i.order_id===o.id&&i.status!=='anulado'}).forEach(function(i){ var u=o.split.units[i.id]||[]; for(var k=0;k<Math.ceil(i.qty);k++) units.push({p:u[k]||0,price:i.unit_price*Math.min(1,i.qty-k)}); });
     var free=units.some(function(u){return !u.p}), last=0; units.forEach(function(u){ if(u.p>last) last=u.p; }); var list=[]; for(var p=1;p<=o.split.n;p++) list.push(p); if(free) list.push(0); var acc=0;
     return list.map(function(p){ var s=units.filter(function(u){return u.p===p}).reduce(function(a,u){return a+u.price},0), d=t.subtotal?Math.round(t.discount*s/t.subtotal*100)/100:0, sv=Math.round((s-d)*o.service_pct)/100, tt=Math.round((s-d+sv)*100)/100; if(p===last&&p>0&&!free) tt=Math.round((t.total-acc)*100)/100; acc+=tt;
@@ -138,6 +149,13 @@
       if((a.p_reason||'').length<3) throw {message:'Escribe el motivo'}; i.status='anulado'; i.void_reason=a.p_reason;
       kids.forEach(function(k){ if(k.status==='pendiente') quitar(k); else { k.status='anulado'; k.void_reason=a.p_reason; } }); return 'anulado'; },
     pos_discount:function(a){ auth(a); var o=S.orders.find(function(x){return x.id===a.p_order}); o.discount=a.p_amount; o.discount_reason=a.p_reason; },
+    // «Ya lo revisé: cobrar igual» (pos_offline_liberar): quien puede cobrar suelta lo que frena esa cuenta; queda quién y se avisa al dueño
+    pos_offline_liberar:function(a){ var e=auth(a); if(!e.cc) throw {message:'No tienes permiso para cobrar. Pídele a una cajera autorizada.'};
+      var ids=frena(a.p_order).map(function(x){return x.uuid}); if(!ids.length) return {liberadas:0,uuids:[]};
+      S.liberadas=S.liberadas||{}; S.liberadas[a.p_order]=(S.liberadas[a.p_order]||[]).concat(ids);
+      (S.liberaciones=S.liberaciones||[]).push({order_id:a.p_order,emp:e.id,uuids:ids,at:new Date().toISOString()});
+      (S.alertas=S.alertas||[]).push({clave:'sinred-liberada-'+a.p_order+'-'+ids[0],por:e.name});
+      return {liberadas:ids.length,uuids:ids}; },
     pos_precuenta:function(a){ auth(a); porSubir(a.p_order,'precuenta'); var o=S.orders.find(function(x){return x.id===a.p_order}); o.precuenta_at=new Date().toISOString(); o.precuenta_vieja=null; S.jobs.push('caja'); window.__precuentas=(window.__precuentas||0)+1; },
     pos_customer_search:function(a){ auth(a); var q=String(a.p_q||'').trim(), dig=q.replace(/\D/g,''), tel=dig.replace(/^(58|0)/,''), pal=fold(q).split(/[^a-z0-9]+/).filter(function(w){return w.length>=2});
       if(q.length<3) return []; window.__busquedas=(window.__busquedas||0)+1;
