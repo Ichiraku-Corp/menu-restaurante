@@ -177,6 +177,21 @@ export const TOOLS: Tool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "indicadores_camaras",
+    description: "Los números de lo que ya vieron las cámaras, por hora, entre dos días: en el salón, mesas ocupadas, clientes y clientes esperando mesa; en la cocina, platos esperando en el pase. Trae el momento más lleno y las veces que hubo mesas ocupadas sin cuenta abierta en la caja. Úsala para preguntas como «¿a qué hora se llenó Tokio ayer?» o «¿se quedaron platos en el pase el sábado?». No toma fotos nuevas. Solo el dueño.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        desde: str("Primer día: «hoy», «ayer», «anteayer», un día de la semana («sábado») o una fecha AAAA-MM-DD; vacío para los últimos 7 días."),
+        hasta: str("Último día, igual que «desde»; vacío si es un solo día o los últimos 7 días."),
+        camara: str("Nombre o área de la cámara (Tokio, Edo, salón, cocina, pase…); vacío para todas."),
+      },
+      required: ["desde", "hasta", "camara"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 // ---------------------------------------------------------------- utilidades
@@ -273,12 +288,42 @@ function aBase64(bytes: Uint8Array) {
 const horaCaracas = (t: string | null) =>
   t ? new Date(t).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
 export const CAMARA_PROMPT = `Describes fotos de las cámaras de Ichiraku Ramen, un restaurante en Venezuela, para la gerente Nex.
-Responde en español, en 2 a 4 frases, solo con lo que se ve en la foto; si algo no se distingue, dilo.
-No digas quién es una persona por su cara: describe lo que hace (por ejemplo, «una persona con delantal lava ollas»).
-Termina con una línea aparte: «ALERTA: sí» solo si el dueño debe saberlo ya (un riesgo, fuego o humo, suciedad grave, algo tirado en el piso, la caja abierta sin nadie, clientes esperando sin nadie que atienda); si no, «ALERTA: no».`;
+Respondes con los campos pedidos:
+- resumen: en español, de 2 a 4 frases, solo con lo que se ve en la foto; si algo no se distingue, dilo.
+- alerta: true solo si el dueño debe saberlo ya (un riesgo, fuego o humo, suciedad grave, algo tirado en el piso, la caja abierta sin nadie, clientes esperando sin nadie que atienda); si no, false.
+- Los números, si los piden: cuenta solo lo que se ve claro en la foto. Si no se ve bien (fuera de cuadro, tapado, borroso u oscuro), pon null: nunca adivines ni calcules a ojo.
+No digas quién es una persona por su cara: describe lo que hace (por ejemplo, «una persona con delantal lava ollas»).`;
+
+// Lo que Nex cuenta en cada foto según el área de la cámara (se guarda en cam_observaciones.numeros para Gestión y la
+// herramienta indicadores_camaras). Lo que la foto no muestra claro va null.
+export const NUMEROS: Record<string, Record<string, string>> = {
+  salon: {
+    personas: "Clientes que se ven en el salón, sentados o de pie, sin contar al personal (maids, mesoneros).",
+    mesas_ocupadas: "Mesas con clientes sentados.",
+    clientes_esperando: "Clientes de pie esperando mesa (en la entrada o junto a la puerta).",
+  },
+  cocina: {
+    platos_en_pase: "Platos listos en el pase, esperando que los lleven a la mesa.",
+    personas_trabajando: "Personas trabajando en la cocina.",
+  },
+};
+// La respuesta sale en JSON con este esquema (salidas estructuradas): lo que se ve, si hay que alertar y los números del área.
+export function esquemaFoto(area: string) {
+  const nums = NUMEROS[area] ?? {};
+  return {
+    type: "object",
+    properties: {
+      resumen: { type: "string", description: "Lo que se ve en la foto, en español, de 2 a 4 frases." },
+      alerta: { type: "boolean", description: "true solo si el dueño debe saberlo ya." },
+      ...Object.fromEntries(Object.entries(nums).map(([k, d]) => [k, { type: ["integer", "null"], description: `${d} null si no se ve claro.` }])),
+    },
+    required: ["resumen", "alerta", ...Object.keys(nums)],
+    additionalProperties: false,
+  };
+}
 
 // Mira una foto con visión en una llamada aparte (así el historial de la conversación no carga la imagen),
-// anota lo que vio y, si es para alertar, le escribe al dueño (una vez por cámara y por hora).
+// anota lo que vio y lo que contó y, si es para alertar, le escribe al dueño (una vez por cámara y por hora).
 // «pedido»: el plazo de la respuesta y el tiempo límite de cada intento a Claude
 export async function mirarFoto(
   anthropic: Anthropic, db: SupabaseClient, foto: Foto, cam: Cam, pregunta: string, por: string,
@@ -297,20 +342,35 @@ export async function mirarFoto(
         { type: "text", text: `Cámara: ${cam.nombre}.${cam.que_mirar ? ` Aquí se vigila: ${cam.que_mirar}.` : ""}\nPregunta: ${pregunta}` },
       ],
     }],
-    output_config: { effort: "low" as const },
+    output_config: { effort: "low" as const, format: { type: "json_schema" as const, schema: esquemaFoto(cam.area) } },
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
   };
-  const res = await anthropic.beta.messages.create(params, pedido);
-  if (res.stop_reason === "refusal") return { error: "No pude describir esa foto." };
-  const texto = res.content.filter((b) => b.type === "text").map((b) => (b as Anthropic.Beta.BetaTextBlock).text).join(" ").trim();
-  const alerta = /ALERTA:\s*s[ií]/i.test(texto);
-  const resumen = texto.replace(/\s*ALERTA:\s*(s[ií]|no)\.?\s*$/i, "").trim() || "No se distingue bien.";
-  await db.rpc("cam_anotar", { p_foto: foto.id, p_pregunta: pregunta, p_resumen: resumen, p_alerta: alerta, p_por: por });
+  // Solo vale una respuesta completa (end_turn), dentro del plazo de la respuesta («pedido»). Si no calzó con el esquema, se cortó o el JSON no se pudo leer, se descarta
+  // y se pide una vez más; si Claude la rechaza, no se insiste.
+  let lectura: Record<string, unknown> | null = null;
+  for (let intento = 0; intento < 2 && !lectura; intento++) {
+    let res;
+    try {
+      res = await anthropic.beta.messages.parse(params, pedido);
+    } catch (e) {
+      if (e instanceof Anthropic.APIError || !(e instanceof Anthropic.AnthropicError)) throw e;
+      continue;
+    }
+    if (res.stop_reason === "refusal") return { error: "No pude describir esa foto." };
+    if (res.stop_reason === "end_turn") lectura = res.parsed_output as Record<string, unknown> | null;
+  }
+  if (!lectura) return { error: "No pude leer bien la foto. Prueba otra vez en un momento." };
+  const resumen = String(lectura.resumen ?? "").trim() || "No se distingue bien.";
+  const alerta = lectura.alerta === true;
+  const claves = Object.keys(NUMEROS[cam.area] ?? {});
+  const entero = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 999 ? v as number : null);
+  const numeros = claves.length ? Object.fromEntries(claves.map((k) => [k, entero(lectura![k])])) : null;
+  await db.rpc("cam_anotar", { p_foto: foto.id, p_pregunta: pregunta, p_resumen: resumen, p_alerta: alerta, p_por: por, ...(numeros ? { p_numeros: numeros } : {}) });
   if (alerta) {
     await db.rpc("pos_alerta", { p_clave: `camara-${cam.id}-${new Date().toISOString().slice(0, 13)}`, p_titulo: `Nex vio algo en la cámara ${cam.nombre}`, p_lineas: [resumen] });
   }
-  return { camara: cam.nombre, hora: horaCaracas(foto.lista_at), lo_que_se_ve: resumen, alerta };
+  return { camara: cam.nombre, hora: horaCaracas(foto.lista_at), lo_que_se_ve: resumen, alerta, ...(numeros ? { numeros } : {}) };
 }
 
 function notFound(kind: string, query: string, many?: { name: string }[]) {
@@ -352,6 +412,57 @@ export async function runTool(
       if (!foto) return { error: `La laptop de caja no mandó la foto de ${cam.nombre}. ¿Está encendida y con internet?` };
       return await mirarFoto(ctx.anthropic, db, foto, cam, String(input.pregunta ?? "").slice(0, 300) || "¿Qué se ve?", "Nex",
         { signal: ctx.signal, ...(ctx.claudeMs ? { timeout: ctx.claudeMs } : {}) });
+    }
+    case "indicadores_camaras": {
+      // Solo el dueño, como sus cámaras en ver_camara: handler solo pasa «dueño» o «admin» con los dos pasos (aal2)
+      if (!["dueño", "admin"].includes(String(ctx.role ?? ""))) return { error: "Los números de las cámaras los ve solo el dueño." };
+      // Días del turno, como la caja: lo de antes de las 6 a. m. es del día anterior (Venezuela: UTC−4 todo el año)
+      const diaTurno = (ms: number) => new Date(ms - 10 * 3600e3).toISOString().slice(0, 10);
+      const hoy = diaTurno(Date.now());
+      const SEMANA = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+      const leerDia = (t: string) => {
+        const s = norm(t).replace(/^(desde|hasta)\s+/, "").replace(/^(el|este|del)\s+/, "");
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s ? s : null;
+        const atras = ({ hoy: 0, ayer: 1, anteayer: 2, antier: 2 } as Record<string, number>)[s];
+        if (atras !== undefined) return diaTurno(Date.now() - atras * 864e5);
+        const w = SEMANA.indexOf(s);
+        return w < 0 ? null : diaTurno(Date.now() - ((new Date(hoy + "T12:00:00Z").getUTCDay() - w + 7) % 7) * 864e5);
+      };
+      const t0 = String(input.desde ?? "").trim(), t1 = String(input.hasta ?? "").trim();
+      const desde = t0 ? leerDia(t0) : null, hasta = t1 ? leerDia(t1) : desde;
+      if ((t0 && !desde) || (t1 && !hasta)) return { error: `No entendí el día «${t0 && !desde ? t0 : t1}». Dilo como hoy, ayer, un día de la semana o AAAA-MM-DD.` };
+      const { data, error } = await db.rpc("cam_indicadores", { p_desde: desde, p_hasta: hasta });
+      if (error) return { error: error.message };
+      type Momento = Record<string, unknown>;
+      type CamInd = { nombre: string; area: string; revisar_cada_min: number | null; mesas_total: number | null; lecturas: number;
+        veces_sin_cuenta: number | null; horas: Record<string, number>[]; mas_lleno: Momento | null; mas_esperando: Momento | null };
+      const r = data as { hoy: string; desde: string; hasta: string; camaras: CamInd[]; sin_cuenta: (Momento & { camara: string })[] };
+      if (!r.camaras.length) return { error: "Todavía no hay cámaras del salón ni de la cocina." };
+      const q = norm(String(input.camara ?? ""));
+      const area = ({ ...AREAS, pase: "cocina", mesas: "salon" } as Record<string, string>)[q] ?? q;
+      const una = r.camaras.find((c) => norm(c.nombre) === q), delArea = r.camaras.filter((c) => c.area === area);
+      const parecida = matchByName(r.camaras.map((c) => ({ ...c, name: c.nombre })), q).one;
+      const cams = !q ? r.camaras : una ? [una] : delArea.length ? delArea : parecida ? [parecida] : [];
+      if (!cams.length) return { error: `No encontré la cámara «${input.camara}».`, camaras: r.camaras.map((c) => c.nombre) };
+      const sin = (m: Momento | null, ...fuera: string[]) => m && Object.fromEntries(Object.entries(m).filter(([k]) => !fuera.includes(k)));
+      const revision = (c: CamInd) => (c.revisar_cada_min ? `cada ${c.revisar_cada_min} min` : "apagada");
+      const dias = { hoy: r.hoy, desde: r.desde, hasta: r.hasta };
+      if (!cams.some((c) => c.lecturas > 0)) {
+        return { ...dias, mensaje: "No hay números de esas cámaras en esos días: Nex no miró por ellas.",
+                 camaras: cams.map((c) => ({ camara: c.nombre, revision_automatica: revision(c) })) };
+      }
+      const nombres = new Set(cams.map((c) => c.nombre));
+      return {
+        ...dias,
+        camaras: cams.map((c) => ({
+          camara: c.nombre, area: c.area === "salon" ? "salón" : c.area, ...(c.mesas_total ? { mesas_del_salon: c.mesas_total } : {}),
+          revision_automatica: revision(c), lecturas: c.lecturas, mas_lleno: sin(c.mas_lleno, "at"),
+          ...(c.mas_esperando ? { mas_clientes_esperando: sin(c.mas_esperando, "at") } : {}),
+          ...(c.veces_sin_cuenta != null ? { veces_mesas_sin_cuenta: c.veces_sin_cuenta } : {}),
+          por_hora: c.horas,
+        })),
+        mesas_sin_cuenta: r.sin_cuenta.filter((m) => nombres.has(m.camara)).slice(0, 10).map((m) => sin(m, "at", "resumen", "foto")),
+      };
     }
     case "consultar_stock": {
       const ings = await loadIngredients(db);

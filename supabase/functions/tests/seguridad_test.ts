@@ -1,5 +1,6 @@
 // Arreglos de seguridad de la revisión del 25/11 en las funciones (sin red: PayPal y Supabase simulados).
 // Ejecutar:  deno test -A supabase/functions/tests/seguridad_test.ts
+import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 import { handle, motivoRechazo } from "../paypal-ipn/index.ts";
 import { handler as nex } from "../nex/index.ts";
 
@@ -61,6 +62,50 @@ Deno.test({ name: "Nex: con solo la contraseña del dueño no hace lo «solo due
     eq(await revisar("dueno-aal2"), 404, "con los dos pasos sí (pasa y busca la foto)");
     eq(await revisar("puente"), 404, "el puente sigue pidiéndola");
     eq(await revisar("cocina"), 403, "la cocina nunca");
+  } finally {
+    await server.shutdown();
+  }
+}});
+
+Deno.test({ name: "Nex: los números de las cámaras (indicadores_camaras) piden los dos pasos, como sus cámaras", sanitizeResources: false, sanitizeOps: false, async fn() {
+  let consultas = 0;
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen() {} }, (req) => {
+    const path = new URL(req.url).pathname, tok = req.headers.get("authorization") ?? "";
+    if (path === "/rest/v1/rpc/staff_role") return Response.json(tok.includes("cocina") ? "cocina" : "dueño");
+    if (path === "/rest/v1/rpc/can_manage") return Response.json(tok.includes("aal2"));
+    if (path === "/rest/v1/rpc/cam_indicadores") {
+      consultas++;
+      return Response.json({ hoy: "2026-12-30", desde: "2026-12-29", hasta: "2026-12-29", camaras: [{ nombre: "Tokio", area: "salon", revisar_cada_min: null, mesas_total: 8,
+        lecturas: 3, veces_sin_cuenta: 0, horas: [{ hora: 13, lecturas: 3, mesas_ocupadas: 7.5 }], mas_lleno: { dia: "2026-12-29", hora: "13:20", mesas_ocupadas: 8 }, mas_esperando: null }],
+        sin_cuenta: [], sin_cuenta_total: 0 });
+    }
+    return new Response("{}", { status: 404 });
+  });
+  try {
+    const env = { SUPABASE_URL: `http://127.0.0.1:${(server.addr as Deno.NetAddr).port}`, SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service" };
+    // Claude simulado: pide la herramienta y después responde; se guarda lo que la herramienta le devolvió
+    const preguntar = async (tok: string) => {
+      const bodies: { messages: { content: { type: string; content?: string }[] }[] }[] = [];
+      const fetchFn = (async (_u: string | URL | Request, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init!.body)));
+        const msg = bodies.length === 1
+          ? { stop_reason: "tool_use", content: [{ type: "tool_use", id: "tu_1", name: "indicadores_camaras", input: { desde: "ayer", hasta: "", camara: "Tokio" } }] }
+          : { stop_reason: "end_turn", content: [{ type: "text", text: "Listo." }] };
+        return Response.json({ id: "m", type: "message", role: "assistant", model: "modelo-de-prueba", usage: { input_tokens: 1, output_tokens: 1 }, stop_sequence: null, ...msg });
+      }) as typeof fetch;
+      const r = await nex(new Request("https://x/nex", { method: "POST", headers: { Authorization: `Bearer ${tok}` },
+        body: JSON.stringify({ messages: [{ role: "user", content: "[Habla: el dueño] ¿a qué hora se llenó Tokio ayer?" }] }) }), env,
+        new Anthropic({ apiKey: "test", fetch: fetchFn, maxRetries: 0 }));
+      await r.body?.cancel();
+      const ult = bodies[1].messages[bodies[1].messages.length - 1];
+      return String(ult.content.find((b) => b.type === "tool_result")?.content ?? "");
+    };
+    const antes = consultas;
+    eq(/solo el dueño/.test(await preguntar("dueno-aal1")), true, "el dueño sin los dos pasos no ve los números");
+    eq(/solo el dueño/.test(await preguntar("cocina")), true, "la cocina tampoco");
+    eq(consultas, antes, "y la base ni se consulta");
+    const conDosPasos = await preguntar("dueno-aal2");
+    eq([consultas - antes, /"camara":"Tokio"/.test(conDosPasos) && /"hora":"13:20"/.test(conDosPasos)], [1, true], "con los dos pasos sí: a qué hora se llenó Tokio");
   } finally {
     await server.shutdown();
   }

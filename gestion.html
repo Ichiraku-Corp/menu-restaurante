@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HwUUuQqY+bP+kotfAnOObzs+4JPEtYR92FNrErRs9Iw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-iKItLst+FA5i1z7biGPTQV0oy48h54CNB0thCu3BJtc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://krjryvtnzgwwhanmbdrn.supabase.co; connect-src 'self' https://krjryvtnzgwwhanmbdrn.supabase.co wss://krjryvtnzgwwhanmbdrn.supabase.co https://o4512402789433344.ingest.us.sentry.io; font-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Gestión · Ichiraku Ramen</title>
@@ -389,6 +389,8 @@
   .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:0 12px; }
   @media (max-width:560px) { .grid3 { grid-template-columns:1fr 1fr; } }
   #drpPrecios input { max-width:120px; }
+  /* Ajustes › Cámaras: una hora sin lecturas se ve distinta de una hora con 0 mesas ocupadas */
+  .vh-grid .c.nd { background:transparent; border:1.5px dashed var(--line); }
 </style>
 <script src="config.js"></script>
 <script src="vendor/sentry-browser-10.42.0/sentry.min.js"></script>
@@ -460,6 +462,7 @@
       <button data-tab="whatsapp">WhatsApp</button>
       <button data-tab="general">General</button>
       <button data-tab="areas">Áreas</button>
+      <button data-tab="camaras">Cámaras</button>
       <button data-tab="importar">Cargar datos</button>
     </nav>
 
@@ -951,6 +954,9 @@
         <p class="muted">Los precios nuevos de n8n o de un proveedor que cambian más que eso esperan tu aprobación en Cocina › Insumos.</p>
       </div>
     </section>
+
+    <!-- Ajustes › Cámaras: «Lo que ven las cámaras», lo dibuja gestion-camaras.js -->
+    <section data-panel="camaras" hidden></section>
 
     <section data-panel="importar" hidden>
       <div class="card">
@@ -2156,7 +2162,7 @@
   var TAB_SEC = { inicio: "inicio", ventas: "dinero", historico: "dinero", resumen: "dinero", gastos: "dinero",
     platos: "carta", recetas: "carta", promos: "carta", insumos: "cocina", inventario: "cocina", estaciones: "cocina",
     nomina: "equipo", asistencia: "equipo", servicio: "equipo", cuentas: "equipo", avisos: "equipo", misiones: "equipo",
-    clientes: "clientes", opiniones: "clientes", whatsapp: "clientes", general: "ajustes", areas: "ajustes", importar: "ajustes" };
+    clientes: "clientes", opiniones: "clientes", whatsapp: "clientes", general: "ajustes", areas: "ajustes", camaras: "ajustes", importar: "ajustes" };
   var SEC_LAST = {};
   function syncSecs(tab) {
     var sec = TAB_SEC[tab] || "dinero"; SEC_LAST[sec] = tab;
@@ -4933,5 +4939,6 @@
 })();
 </script>
 <script src="gestion-whatsapp.js?v=50f154a2ad"></script>
+<script src="gestion-camaras.js?v=c75cb53ea8"></script>
 </body>
 </html>
