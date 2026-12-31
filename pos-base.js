@@ -201,6 +201,9 @@ function errMsg(e) {
   var m = (e && (e.message || e.error_description)) || String(e), c = e && e.code ? String(e.code) : "";
   if (c === "57014" || /statement timeout/i.test(m)) return "La base tardó demasiado en responder. Espera unos segundos y vuelve a intentar.";
   if (/^PGRST00[0-3]$/.test(c) || /schema cache/i.test(m)) return "La base no responde en este momento. Espera unos segundos y vuelve a intentar.";
+  // (auditoría 31/12) Con el servidor caído llegaba la página de error entera de Cloudflare (522) o «TypeError: Failed to fetch»
+  if (/<!DOCTYPE|<html/i.test(m)) { var n = /Error code (\d{3})|\|\s*(\d{3}):/i.exec(m); return "El servidor no responde" + (n ? " (error " + (n[1] || n[2]) + ")" : "") + ". Espera unos segundos y vuelve a intentar."; }
+  if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(m)) return "Sin conexión con el servidor. Revisa el wifi de la tablet, espera unos segundos y vuelve a intentar.";
   return m;
 }
 // ¿La base no respondió? (tardó demasiado, se está reiniciando o no contesta): no se guardó nada y se puede volver a intentar
