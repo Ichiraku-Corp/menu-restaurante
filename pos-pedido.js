@@ -828,6 +828,12 @@ $("send").addEventListener("click", function () {
       return cur.order === id ? loadOrder() : null;
     })
     .catch(function (e) {
+      // (31/12) Se estaba reenviando solo y ahora falló de otra forma (se cortó la conexión, la laptop no contestó…): ya no se
+      // reenvía solo, y el aviso rojo no puede seguir diciendo «se vuelve a enviar sola»
+      if (REENVIO.id === id && !(baseCaida(e) && U && cur.order === id)) {
+        reenvioParar(); reenvioQuitarAviso();
+        if (!(e && e.anotado) && !pedidoCerrado(e) && cur.order === id) reenvioAviso("NO salió a cocina: " + errMsg(e));
+      }
       // Sin internet la laptop no respondió, pero lo anotado ya quedó en esta tablet: sale en la cuenta «sin enviar» (no se repite)
       if (e && e.anotado) { if (paso === 1) { if (cur.order === id) dudosoQuitar(rep); } else quitarEnviados(); if (cur.order === id) loadOrder(); }
       // (14/12) La base no respondió: lo anotado sigue en la pantalla y se reenvía solo

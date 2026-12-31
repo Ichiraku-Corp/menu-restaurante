@@ -170,7 +170,7 @@ async function cuentas() {
       { supa: (n, a) => { if (n === "pos_add") { servidor = servidor.concat(a.p_items); return { data: null, error: { message: "TypeError: Failed to fetch" } }; } return { data: null, error: null }; } });
     t.run("SR.token = 't'");
     const r1 = await t.run("sb.rpc('pos_add', { p_emp: 1, p_pin: '1111', p_order: 42, p_items: [{ dish_id: 4, qty: 2, variant: '', option: '', notes: '' }] })");
-    ok(t.run("SR.on") && /Se cortó el internet/.test(r1.error && r1.error.message) && !enviados(t).length,
+    ok(t.run("SR.on") && /Se cortó la conexión con el sistema/.test(r1.error && r1.error.message) && !enviados(t).length,
       "si el internet se cae justo al anotar, no se repite solo por la laptop (pudo haber llegado): avisa que se vuelva a tocar");
     ok(servidor.length === 1 && /^sr[0-9a-z]{6,}$/.test(servidor[0].envio || ""), "cada envío al servidor lleva su número");
     await t.run("sb.rpc('pos_add', { p_emp: 1, p_pin: '1111', p_order: 42, p_items: [{ dish_id: 4, qty: 2, variant: '', option: '', notes: '' }] })");
@@ -329,7 +329,7 @@ async function navegador() {
     await t.S(() => { window.__PIERDE = "pos_enviar"; });
     await t.page.click("#send"); await t.page.waitForTimeout(1200);
     const srv = await t.S(() => window.__S.items.filter((i) => i.order_id === cur.order).map((i) => i.name + " x" + i.qty + " " + i.status));
-    ok(srv.length === 1 && t.bridge.entradas.length === 0 && /Se cortó el internet/.test(await t.S(() => (document.getElementById("notice") || {}).textContent || "")),
+    ok(srv.length === 1 && t.bridge.entradas.length === 0 && /Se cortó la conexión con el sistema/.test(await t.S(() => (document.getElementById("notice") || {}).textContent || "")),
       "si se cae el internet justo al enviar, no se repite solo por la laptop (el servidor ya lo tenía): avisa que se vuelva a tocar");
     await t.page.click("[data-nok]").catch(() => {});
     await t.page.click("#send"); await t.page.waitForTimeout(1000);
@@ -378,7 +378,9 @@ async function navegador() {
     await t.S(() => { window.__OFFLINE = true; });
     await t.entrar("1111");
     await t.S(() => { window.__OFFLINE = false; });   // vuelve el internet
-    await t.page.waitForTimeout(10000);
+    // (31/12) para volver hacen falta dos respuestas rápidas seguidas (una cada 8 s): hasta unos 16 s
+    for (let i = 0; i < 300 && await t.S(() => SR.on); i++) await t.page.waitForTimeout(100);
+    await t.page.waitForTimeout(3000);
     const tanda = t.bridge.entradas.find((x) => x.items.some((i) => i.name === "Gyozas"));
     const enMesa10 = await t.S(() => {
       var tb = ST.tables.find(function (x) { return x.area === "Feria" && x.number === 10; }), o = tb && window.__S.orders.find(function (x) { return x.status === "abierta" && x.table_id === tb.id; });

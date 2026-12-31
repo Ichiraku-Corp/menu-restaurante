@@ -488,9 +488,9 @@ async function navegador() {
   casos.S16 = async (t) => {
     await t.entrar("1111"); await t.mesa(5);
     await t.plato("Entradas", "Gyozas"); await t.plato("Entradas", "Gyozas");
+    // (31/12) Un error suelto: dos seguidos ya cuentan como servidor caído y el envío sigue solo por la laptop (servidor-medio.js)
     await t.S(() => { REENVIO_MS = 300; window.__ENVIOS = [];
-      window.__FALLA = { pos_enviar: [{ code: "57014", message: "canceling statement due to statement timeout" },
-                                      { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." }] }; });
+      window.__FALLA = { pos_enviar: [{ code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." }] }; });
     await t.page.click("#send"); await t.page.waitForTimeout(120);
     const a1 = await t.S(() => ({ aviso: (document.getElementById("notice") || {}).textContent || "", visible: !!document.querySelector("#notice.show"),
       cart: cur.cart.reduce((s, c) => s + c.qty, 0), reenvio: REENVIO.id === cur.order }));
@@ -500,9 +500,9 @@ async function navegador() {
     const id = await t.deMesa(5), its = id ? await t.platosDe(id) : [];
     const a2 = await t.S(() => ({ aviso: !!document.querySelector("#notice.show"), toast: (document.getElementById("toast") || {}).textContent || "", cart: cur.cart.length,
       reenvio: REENVIO.id, envios: (window.__ENVIOS || []).length }));
-    ok(its.length === 1 && its[0].name === "Gyozas" && its[0].qty === 2 && its[0].status === "enviado" && a2.cart === 0 && !a2.aviso && a2.reenvio === null && a2.envios === 3
+    ok(its.length === 1 && its[0].name === "Gyozas" && its[0].qty === 2 && its[0].status === "enviado" && a2.cart === 0 && !a2.aviso && a2.reenvio === null && a2.envios === 2
       && /^Enviado a cocina: 1 plato/.test(a2.toast),
-      "S16: se reenvía sola hasta que sale (3 intentos), una sola vez en la cuenta; el aviso rojo se va y dice «Enviado a cocina» (" + JSON.stringify(a2) + ")");
+      "S16: se reenvía sola hasta que sale (2 intentos), una sola vez en la cuenta; el aviso rojo se va y dice «Enviado a cocina» (" + JSON.stringify(a2) + ")");
     // Al dejar la cuenta deja de reintentar (lo anotado queda en la mesa «sin enviar», como siempre)
     await t.plato("Postres", "Taiyaki");
     await t.S(() => { window.__ENVIOS = []; window.__FALLA = { pos_enviar: [{ code: "57014", message: "canceling statement due to statement timeout" }] }; });

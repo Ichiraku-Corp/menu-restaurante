@@ -145,7 +145,7 @@ var AVISO_OK = /^(La|El|Los|Las|Lo|No|Ni|Sin|Ya|Esta|Este|Esa|Ese|Eso|Es|Hay|Se|
 var AVISO_NO_FALLA = /^(Elige (el|la|una|un) |Esa mesa está ocupada|Tus? (mochila|espacios de potenciador)|Los espacios de potenciador)/;
 // Tampoco (14/12, segunda vuelta): que otra persona entró a la mesa y se guardó lo anotado (así funciona la atención), la base
 // caída o saturada (de eso avisa baseSentry, una vez cada 10 min) y la tablet sin wifi (no es una falla del sistema)
-var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed|Sin conexión con el servidor\. Revisa|El servidor no responde( \(error \d{3}\))?\. Espera/i;
+var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed|Sin conexión con el servidor\. Revisa|El servidor no responde( \(error \d{3}\))?\. Espera|El servidor tardó demasiado en responder\. Espera|^El sistema (no responde|tarda demasiado)|^Sin conexión con el sistema|^Esta cuenta (ya se cobró sin internet|tiene platos pedidos sin internet)/i;
 function avisoSentry(msg) {
   try {
     if (!window.Sentry || !window.Sentry.captureMessage) return;
@@ -211,7 +211,17 @@ function errMsg(e) {
   // (auditoría 31/12) Con el servidor caído llegaba la página de error entera de Cloudflare (522) o «TypeError: Failed to fetch»
   if (/<!DOCTYPE|<html/i.test(m)) { var n = /Error code (\d{3})|\|\s*(\d{3}):/i.exec(m); return "El servidor no responde" + (n ? " (error " + (n[1] || n[2]) + ")" : "") + ". Espera unos segundos y vuelve a intentar."; }
   if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(m)) return "Sin conexión con el servidor. Revisa el wifi de la tablet, espera unos segundos y vuelve a intentar.";
+  if (/TimeoutError|Tiempo de espera agotado/i.test(m)) return "El servidor tardó demasiado en responder. Espera unos segundos y vuelve a intentar.";
   return m;
+}
+// Por qué no respondió el servidor, con el texto original (auditoría 31/12): «red» la tablet no llegó (su wifi o el internet del
+// local), «caido» el servidor respondió con un error suyo (5xx, statement timeout, schema cache), «lento» se cortó la espera.
+function causaCaida(e) {
+  var m = String((e && (e.message || e.error_description)) || e || ""), c = e && e.code ? String(e.code) : "";
+  if (/TimeoutError|Tiempo de espera agotado/i.test(m)) return "lento";
+  if (/Failed to fetch|NetworkError|Load failed|Network request failed|fetch failed/i.test(m)) return "red";
+  if (/<!DOCTYPE|<html/i.test(m) || c === "57014" || /^PGRST00[0-3]$/.test(c) || /statement timeout|schema cache|Service Unavailable|Bad Gateway|Gateway Time-?out/i.test(m)) return "caido";
+  return "";
 }
 // ¿La base no respondió? (tardó demasiado, se está reiniciando o no contesta): no se guardó nada y se puede volver a intentar
 function baseCaida(e) {

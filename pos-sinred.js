@@ -6,11 +6,12 @@
 // Todas las tablets ven lo de las demás leyendo la lista de la laptop. Sin internet se cobra la cuenta completa
 // (sin abonos, partes ni cargos a cuenta de empleado); descontar y anular esperan al internet.
 "use strict";
-var SR = { on: false, token: "", url: "", tmp: {}, pend: {}, tanda: {}, pinfo: {}, lidEnvio: {}, dudoso: null, sent: {}, mine: [], remote: [], paid: {}, checking: false, lastTry: 0, syncing: 0 };
+var SR = { on: false, token: "", url: "", urls: [], tmp: {}, pend: {}, tanda: {}, pinfo: {}, lidEnvio: {}, dudoso: null, sent: {}, mine: [], remote: [], paid: {}, checking: false, lastTry: 0, syncing: 0,
+  causa: "", buenas: 0, intento: 0, libroGuardado: {} };
 var SR_LOCAL = location.port === "8080" || /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 function srGet(k) { try { return JSON.parse(localStorage.getItem("sr-" + k) || "null"); } catch (e) { return null; } }
 function srSet(k, v) { try { localStorage.setItem("sr-" + k, JSON.stringify(v)); } catch (e) { /* sin espacio: se sigue sin copia */ } }
-SR.token = srGet("token") || ""; SR.url = srGet("url") || "";
+SR.token = srGet("token") || ""; SR.url = srGet("url") || ""; SR.urls = srGet("urls") || (SR.url ? [SR.url] : []);
 // pend: lo anotado sin internet que todavía no llegó a la laptop (también se guarda: no se pierde si se recarga la página);
 // tanda: la parte de pend que ya se intentó mandar, con su número de envío; pinfo: los datos de la cuenta de cada pend;
 // lidEnvio: en qué comanda (número y posición) salió cada plato anotado sin internet (un extra de después apunta a él, S6)
@@ -62,8 +63,39 @@ function srPinKey(emp, pin) { return srSha256(srSalt() + ":" + emp + ":" + pin);
 // ---------------------------------------------------------------- Detección
 // Sin conexión: el navegador no llegó (Failed to fetch…) o Supabase respondió que no está disponible (502, 503, 504 y los 52x de Cloudflare)
 var SR_CAIDO = { 502: 1, 503: 1, 504: 1, 520: 1, 521: 1, 522: 1, 523: 1, 524: 1 };
-var SR_LAPTOP_TXT = "<b>Sin internet.</b> Los pedidos y los cobros van por la laptop (la comanda y el recibo salen ahí). Descontar y anular se hace cuando vuelva la conexión.";
-function srNetErr(r) { return !!(r && r.error && (/Failed to fetch|NetworkError|Load failed|fetch failed|ERR_INTERNET|network|TimeoutError|Tiempo de espera agotado/i.test(String(r.error.message || r.error)) || SR_CAIDO[r.status])); }
+// Cómo falló (auditoría 31/12). «red»: la tablet no llegó (el internet del local o su wifi); «caido»: el servidor dijo que no
+// está. Esas cuentan enseguida. «lento»: se cortó la espera de 12 s; «medio»: el servidor responde pero no trabaja (500,
+// statement timeout 57014, PGRST00x, como el 13/12 y el 16/12). Una sola puede ser casualidad: cuentan dos seguidas en 30 s.
+// Antes el servidor medio roto nunca contaba (ni aviso ni botón) y con el lento la tablet entraba y salía cada pocos segundos.
+function srFalla(r) {
+  if (!r || !r.error) return "";
+  var m = String(r.error.message || r.error), c = String(r.error.code || ""), st = Number(r.status) || 0;
+  if (/TimeoutError|Tiempo de espera agotado/i.test(m)) return "lento";
+  if (/Failed to fetch|NetworkError|Load failed|fetch failed|ERR_INTERNET|network/i.test(m)) return "red";
+  if (SR_CAIDO[st]) return "caido";
+  if (st === 500 || c === "57014" || /^PGRST00[0-3]$/.test(c)) return "medio";
+  return "";
+}
+var SR_SEGUIDAS = { n: 0, at: 0 };
+function srNetErr(r) {
+  var f = srFalla(r);
+  if (!f) { if (r) SR_SEGUIDAS.n = 0; return false; }   // el servidor respondió (aunque sea un error suyo de verdad): no está caído
+  SR.causa = f;
+  if (f === "red" || f === "caido") return true;
+  var ahora = Date.now();
+  SR_SEGUIDAS.n = ahora - SR_SEGUIDAS.at > 30000 ? 1 : SR_SEGUIDAS.n + 1; SR_SEGUIDAS.at = ahora;
+  return SR_SEGUIDAS.n >= 2;
+}
+// Qué pasa, dicho según la causa (auditoría 31/12: con el servidor caído decía «Sin internet» o «Revisa el wifi de la tablet»).
+// En la copia de la laptop la laptop sí contesta: el wifi de la tablet funciona.
+function srCausaTxt() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "<b>La tablet no tiene wifi.</b>";
+  if (SR.causa === "lento") return "<b>El sistema tarda demasiado en responder</b> (el servidor está muy lento).";
+  if (SR.causa === "caido" || SR.causa === "medio") return "<b>El sistema no responde</b> (el servidor está caído" + (SR_LOCAL ? ")." : "; no es el wifi de la tablet).");
+  if (SR.causa === "red") return SR_LOCAL ? "<b>Sin internet.</b>" : "<b>Sin conexión con el sistema</b> (el internet del local o el wifi de la tablet).";
+  return "<b>Sin conexión con el sistema.</b>";
+}
+function srLaptopTxt() { return srCausaTxt() + " Los pedidos y los cobros van por la laptop (la comanda y el recibo salen ahí). Descontar y anular se hace cuando vuelva la conexión."; }
 function srBridge(pathname, opts) {
   opts = opts || {}; opts.headers = Object.assign({ "x-sinred": SR.token, "Content-Type": "application/json" }, opts.headers || {});
   return fetch(pathname, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || "La laptop no respondió"); return j; }); });
@@ -84,13 +116,13 @@ function srGoOffline() {
   SR.lastTry = Date.now();
   if (!SR_LOCAL) {
     if (SR.traspasado) srShow("<b>Sigue en la pestaña de la laptop.</b> Esta pestaña queda en pausa hasta que vuelva el servidor.");
-    else srBotonLaptop("<b>Sin conexión con el servidor.</b> Para seguir tomando pedidos y cobrando:", "Seguir por la laptop");
+    else if (!SR.abriendo) srBotonSeguir();
     return Promise.resolve(false);
   }
   return (SR.checking = srBridge("/api/sinred/estado").then(function () {
-    SR.on = true; SR.checking = false;
-    srShow(SR_LAPTOP_TXT);
-    toast("Sin internet: los pedidos y los cobros siguen por la laptop");
+    SR.on = true; SR.checking = false; SR.buenas = 0;
+    srShow(srLaptopTxt());
+    toast(SR.causa === "red" ? "Sin internet: los pedidos y los cobros siguen por la laptop" : "El sistema no responde: los pedidos y los cobros siguen por la laptop");
     if (U) refreshState().catch(function () {});
     return true;
   }).catch(function (e) {
@@ -99,22 +131,31 @@ function srGoOffline() {
     return false;
   }));
 }
-// ¿Volvió el internet?
+// ¿Volvió el internet? Hacen falta dos respuestas rápidas seguidas (auditoría 31/12): con el servidor lento (13 s) una respuesta
+// suelta lo daba por vuelto, se borraba lo de sin internet, la mesera volvía al mapa y a los 12 s se caía otra vez.
+var SR_RAPIDO_MS = 5000;
 setInterval(function () {
   if (!SR_LOCAL && SR.syncing && Date.now() - (SR.pendAt || 0) > 120000) {
     SR.remote = []; SR.syncing = 0; srAvisoSubiendo();
     toast("La pestaña de la laptop dejó de avisar. Antes de cobrar, revisa las cuentas que se cobraron por la laptop.");
   }
-  if (!SR.on && !document.body.classList.contains("sinred")) { srPasarPendientes(); srLibroEntregar(); return; }
+  if (!SR.on && !document.body.classList.contains("sinred")) { SR.buenas = 0; srPasarPendientes(); srLibroEntregar(); return; }
+  if (SR.sinSesion) srLibroLaptop();   // el libro de esta pestaña queda en la laptop, que lo entrega a la base
+  var t0 = Date.now();
   srRealRpc("pos_staff").then(function (r) {
-    if (srNetErr(r)) {
-      if (SR.sinSesion && SR.volvio) { SR.volvio = false; srShow(SR_LAPTOP_TXT); }   // se volvió a caer: se sigue por la laptop
+    var f = srFalla(r);
+    if (f || Date.now() - t0 > SR_RAPIDO_MS) {
+      SR.buenas = 0;
+      if (f) SR.causa = f;
+      if (f && SR.sinSesion && SR.volvio) { SR.volvio = false; srShow(srLaptopTxt()); }   // se volvió a caer: se sigue por la laptop
       return;
     }
+    if (!(SR.sinSesion && SR.volvio) && (SR.buenas = (SR.buenas || 0) + 1) < 2) return;
+    SR.buenas = 0;
     // Pestaña de la laptop abierta por traspaso (sin la cuenta de sala): el servidor volvió, pero aquí no se puede entrar a él.
-    // Se sigue por la laptop (ella sube todo) y el libro de esta pestaña vuelve a la pestaña de siempre, que lo entrega.
-    if (SR.sinSesion) { SR.volvio = true; srDevolverLibro(); srDevolverPendientes(); srShow("<b>Volvió el servidor.</b> Lo hecho aquí ya lo sube la laptop. Vuelve a la pestaña de siempre y cierra esta."); return; }
-    SR.traspasado = false;
+    // Se sigue por la laptop (ella sube todo); esta pestaña dice cuánto le falta subir y no se cierra hasta «0 pendientes».
+    if (SR.sinSesion) { SR.volvio = true; srDevolverLibro(); srDevolverPendientes(); return; }
+    SR.traspasado = false; SR.noContesto = "";
     if (!r.error && r.data) { srSet("staff", r.data); srPinsPrune(r.data); }
     var was = SR.on; SR.on = false; srShow(""); srAvisoSubiendo();
     // Lo anotado sin enviar en una cuenta hecha sin internet que estaba abierta en pantalla tampoco se pierde
@@ -122,7 +163,7 @@ setInterval(function () {
     // Lo que tiene la laptop lo sube ella; lo anotado que no le llegó (pend) no se borra: pasa a su cuenta (srPasarPendientes)
     SR.tmp = {}; SR.sent = {}; SR.mine = []; SR.paid = {}; SR.lidEnvio = {}; srSaveOrders();
     if (was) {
-      toast("Volvió el internet. Lo hecho sin internet se sube en unos segundos.");
+      toast("Volvió la conexión con el sistema. Lo hecho sin conexión se sube en unos segundos.");
       if (cur.order && cur.order < 0) goTables();
       if (U) refreshState().catch(function () {});
       srWaitSync();
@@ -171,11 +212,21 @@ function srPasarUno(k) {
       : rpc("pos_open", { p_table: null, p_label: srNombre(info.label) });
     return cuenta.then(function (oid) {
       if (id < 0 && SR.pinfo[k]) { SR.pinfo[k].oid = oid; srSaveOrders(); }
-      var lids = rest.map(function (i) { return i.lid; });
-      return rpc("pos_add", { p_order: oid, p_items: rest.map(function (i, j) {
-        var w = { dish_id: i.dish_id, variant: i.variant || "", option: i.option || "", notes: i.notes || "", qty: num(i.qty) }, ix = i.de_lid ? lids.indexOf(i.de_lid) : -1;
-        if (ix >= 0 && ix < j) w.extra_de = ix;   // el extra con su plato (S6)
-        return w; }) });
+      // Cada tanda con su número de envío: el que ya traía (un envío sin respuesta) o uno nuevo, guardado antes de mandarla. Si se
+      // corta a la mitad, al reintentar el servidor no anota dos veces lo que ya le había llegado (auditoría 31/12)
+      var grupos = [];
+      rest.forEach(function (i) { var g = grupos[grupos.length - 1]; if (!g || (g[0].envio || "") !== (i.envio || "")) grupos.push(g = []); g.push(i); });
+      grupos.forEach(function (g) { if (!g[0].envio) { var e = srEnvioId(); g.forEach(function (i) { i.envio = e; }); } });
+      srSaveOrders();
+      return grupos.reduce(function (p, g) {
+        return p.then(function () {
+          var lids = g.map(function (i) { return i.lid; });
+          return rpc("pos_add", { p_order: oid, p_items: g.map(function (i, j) {
+            var w = { dish_id: i.dish_id, variant: i.variant || "", option: i.option || "", notes: i.notes || "", qty: num(i.qty), envio: i.envio }, ix = i.de_lid ? lids.indexOf(i.de_lid) : -1;
+            if (ix >= 0 && ix < j) w.extra_de = ix;   // el extra con su plato (S6)
+            return w; }) }).then(function () { SR.pend[k] = (SR.pend[k] || []).filter(function (x) { return g.indexOf(x) < 0; }); srSaveOrders(); });
+        });
+      }, Promise.resolve());
     }).then(function () {
       delete SR.pend[k]; delete SR.tanda[k]; delete SR.pinfo[k];
       return "Lo anotado sin internet en " + lugar + " (" + fmtQ(n) + (n === 1 ? " plato" : " platos") + ") que no llegó a la laptop quedó en la cuenta como «sin enviar»: revísalo y envíalo.";
@@ -200,7 +251,21 @@ function srWaitSync() {
     } else { srShow(""); if (U) refreshState().catch(function () {}); }
   }).catch(function () { SR.syncing = 0; srShow(""); });
 }
-function srPaidOffline(orderId) { return SR.remote.some(function (e) { return e.type === "pago" && e.order && e.order.id === orderId; }); }
+// ¿Tiene esa cuenta algo que la laptop todavía no subió? «pago» (se cobró por la laptop) o «comanda» (platos pedidos por la laptop,
+// de esa cuenta o de su mesa: al subirlos van a ella). Así no se cobra dos veces ni se cobra sin esos platos (auditoría 31/12).
+function srPorSubir(orderId) {
+  var o = ST && ST.orders ? ST.orders.find(function (x) { return x.id === orderId; }) : null, mesa = o && o.table_id, hay = "";
+  SR.remote.forEach(function (e) {
+    var x = e && e.order; if (!x) return;
+    if (x.id === orderId || (mesa && x.table_id === mesa)) hay = e.type === "pago" ? "pago" : hay || "comanda";
+  });
+  return hay;
+}
+function srPorSubirTxt(por, precuenta) {
+  return por === "pago" ? "Esta cuenta ya se cobró sin internet, por la laptop, y la laptop todavía no lo sube: no la cobres otra vez. Espera a que la laptop termine de subirlo."
+    : "Esta cuenta tiene platos pedidos sin internet, por la laptop, que todavía no se suben: " + (precuenta ? "la precuenta saldría sin ellos." : "si se cobra ahora, quedarían sin cobrar.") +
+      " Espera a que la laptop termine de subirlos.";
+}
 
 // ---------------------------------------------------------------- Lo que se atiende sin internet
 function srTableLabel(t) { return t ? t.area + " " + t.number : "Mesa"; }
@@ -287,7 +352,7 @@ var SRH = {
     if (hits.length === 1) {
       if (srFallos(Number(hits[0])) >= 10) return { ok: false, error: "Demasiados intentos. Espera 10 minutos." };
       srFallosLimpiar(Number(hits[0]));
-      var x = pins[hits[0]]; return { ok: true, id: Number(hits[0]), name: x.name, can_charge: !!x.charge };
+      var x = pins[hits[0]]; srAvisoPedido(); return { ok: true, id: Number(hits[0]), name: x.name, can_charge: !!x.charge };
     }
     if (hits.length > 1) return { ok: false, elegir: true, error: "Ese PIN lo tienen dos personas: toca tu nombre" };
     srFallo(null);
@@ -297,7 +362,7 @@ var SRH = {
   pos_check_pin: function (a) {
     var known = (srGet("pins") || {})[a.p_emp];
     if (known && srFallos(a.p_emp) >= 10) return { ok: false, error: "Demasiados intentos. Espera 10 minutos." };
-    if (known && known.h === srPinKey(a.p_emp, a.p_pin)) { srFallosLimpiar(a.p_emp); return { ok: true, name: known.name, can_charge: !!known.charge }; }
+    if (known && known.h === srPinKey(a.p_emp, a.p_pin)) { srFallosLimpiar(a.p_emp); srAvisoPedido(); return { ok: true, name: known.name, can_charge: !!known.charge }; }
     if (known) srFallo(a.p_emp);
     return { ok: false, error: known ? "PIN incorrecto" : "Sin internet: en esta tablet solo entra quien ya entró antes con internet" };
   },
@@ -385,11 +450,15 @@ var SRH = {
   },
   pos_add: function (a) {
     var k = a.p_order, list = SR.pend[k] = SR.pend[k] || [], antes = list.length, d0 = SR.dudoso, lids = [];
+    // Un envío que ya trae su número (el envío a cocina sin respuesta que se vuelve a mandar, o el que pasó desde la otra pestaña:
+    // auditoría 31/12) sale por la laptop con ese mismo número, aparte de lo demás: al subirlo, el servidor no lo repite
+    var fijo = (a.p_items || []).length && /^[A-Za-z0-9_-]{8,64}$/.test(String(a.p_items[0].envio || "")) ? String(a.p_items[0].envio) : "";
     (a.p_items || []).forEach(function (it) {
       var d = (MENU.dishes || []).find(function (x) { return x.id === it.dish_id; }), lid = srLid();
       lids.push(lid);
       if (!d) return;
       var o = { lid: lid, dish_id: d.id, name: d.name, variant: it.variant || "", option: it.option || "", notes: it.notes || "", qty: num(it.qty), unit_price: priceOf(d, it.variant) };
+      if (fijo) o.envio = fijo;
       // El plato de cada extra, también sin internet (auditoría 30/11, S6): uno de esta misma lista, uno anotado sin internet
       // (lid), uno de la cuenta (id) o uno que ya salió por la laptop (su comanda y posición). «para» va impreso en la comanda.
       if (it.extra_de != null && lids[it.extra_de] && it.extra_de < lids.length - 1) o.de_lid = lids[it.extra_de];
@@ -403,7 +472,7 @@ var SRH = {
     // Reintento de un envío cuya respuesta se perdió con internet: va a la laptop con el mismo número (al subirlo, el servidor
     // reconoce los platos que sí le habían llegado y no los repite)
     SR.dudoso = null;
-    if (d0 && d0.order === k && !antes && !SR.tanda[k] && d0.items === srItemsKey(a.p_items)) SR.tanda[k] = { uuid: d0.envio, n: list.length };
+    if (!fijo && d0 && d0.order === k && !antes && !SR.tanda[k] && d0.items === srItemsKey(a.p_items)) SR.tanda[k] = { uuid: d0.envio, n: list.length };
     srSaveOrders();
     return list.length;
   },
@@ -440,7 +509,7 @@ var SRH = {
     var k = a.p_order, list = SR.pend[k] || [], info = srOrderInfo(k);
     if (!list.length) return 0;
     if (!info) throw new Error("Pedido no encontrado");
-    var t = SR.tanda[k] || (SR.tanda[k] = { uuid: srEnvioId(), n: list.length });
+    var t = SR.tanda[k] || (SR.tanda[k] = srTandaNueva(list));
     t.n = Math.min(t.n, list.length); srSaveOrders();
     var body = srCuerpo(k, t, info);
     return srBridge("/api/sinred/enviar", { method: "POST", body: JSON.stringify(body) }).then(function (r) {
@@ -535,6 +604,12 @@ function srTandasLlegaron() {
   Object.keys(SR.tanda).forEach(function (k) { var t = SR.tanda[k]; if (t && ids[t.uuid]) srTandaHecha(k, t, null); });
 }
 function srEnvioId() { return "sr" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+// La próxima tanda: lo pendiente del principio que lleva el mismo número de envío puesto (o ninguno, y entonces uno nuevo)
+function srTandaNueva(list) {
+  var e0 = list[0].envio || "", n = 0;
+  while (n < list.length && (list[n].envio || "") === e0) n++;
+  return { uuid: e0 || srEnvioId(), n: n };
+}
 function srItemsKey(items) {
   return JSON.stringify((items || []).map(function (i) { return [i.dish_id, i.variant || "", i.option || "", i.notes || "", num(i.qty), i.extra_de == null ? null : i.extra_de, i.extra_de_item || null]; }));
 }
@@ -574,33 +649,42 @@ function srAnswer(name, args) {
 }
 // Lo que cambia algo en el servidor: si se corta el internet en medio, pudo haber llegado aunque la respuesta se perdió
 var SR_ESCRIBE = { pos_open: 1, pos_open_delivery: 1, pos_add: 1, pos_send: 1, pos_enviar: 1, pos_void: 1, pos_pay: 1, pos_item_edit: 1 };
-var SR_CORTE = "Se cortó el internet. Vuelve a tocar: ahora sigue por la laptop.";
+// (31/12) «la conexión con el sistema»: también sale con el servidor caído o medio roto, no solo sin internet
+var SR_CORTE = "Se cortó la conexión con el sistema. Vuelve a tocar: ahora sigue por la laptop.";
 sb.rpc = function (name, args) {
-  // La pestaña de la laptop, con el servidor de vuelta, ya no anota nada: se sigue en la pestaña de siempre (auditoría 30/12)
-  if (SR.sinSesion && SR.volvio && SR_ESCRIBE[name])
-    return Promise.resolve({ data: null, error: { message: "Volvió el servidor: sigue en la pestaña de siempre y cierra esta." } });
+  // La pestaña de la laptop, con el servidor de vuelta, ya no anota nada: se sigue en la pestaña de siempre (auditoría 30/12).
+  // Solo manda a cocina lo que quedó anotado aquí sin enviar (si no, se quedaba en esta pestaña).
+  if (SR.sinSesion && SR.volvio && SR_ESCRIBE[name] && !((name === "pos_send" || (name === "pos_enviar" && !(args && args.p_items && args.p_items.length))) && srHayPend()))
+    return Promise.resolve({ data: null, error: { message: "Volvió el servidor: sigue en la pestaña de siempre (no cierres esta hasta que diga «0 pendientes»)." } });
   // Mesa atendida por la laptop que todavía no subió: no se abre otra cuenta encima (quedarían dos)
   if (name === "pos_open" && args && args.p_table && SR.syncing && srMesaPorSubir(args.p_table))
     return Promise.resolve({ data: null, error: { message: "Esa mesa se atendió por la laptop y todavía se está subiendo. Espera unos segundos." } });
-  if (SR.on) return SRH[name] ? srAnswer(name, args) : Promise.resolve({ data: null, error: { message: "Sin internet: esto se hace cuando vuelva la conexión" } });
-  if (name === "pos_pay" && args && SR.syncing && srPaidOffline(args.p_order))
-    return Promise.resolve({ data: null, error: { message: "Esta cuenta ya se cobró sin internet: la laptop la está subiendo. Espera unos segundos." } });
+  if (SR.on) return SRH[name] ? srAnswer(name, args) : Promise.resolve({ data: null, error: { message: "Sin conexión con el sistema: esto se hace cuando vuelva" } });
+  // Lo que la laptop todavía no sube de esa cuenta (un cobro, o platos pedidos por la laptop): no se cobra ni se saca la precuenta
+  // (la base también lo frena, para todas las tablets; aquí se dice antes)
+  var por = (name === "pos_pay" || name === "pos_precuenta") && args && SR.syncing ? srPorSubir(args.p_order) : "";
+  if (por) return Promise.resolve({ data: null, error: { message: srPorSubirTxt(por, name === "pos_precuenta") } });
   if (name === "pos_order" && args && SR.dudoso && SR.dudoso.order !== args.p_order) SR.dudoso = null;   // ya se pasó a otra cuenta
   var env = null;
   if ((name === "pos_add" || name === "pos_enviar") && args && Array.isArray(args.p_items) && args.p_items.length && !args.p_items[0].envio) {
     // Cada envío lleva su número: si se pierde la respuesta, el reintento (con internet o por la laptop) lleva el mismo y el
-    // servidor no anota los platos dos veces. «envia»: era un envío a cocina (no solo guardar «sin enviar»)
+    // servidor no anota los platos dos veces. «envia»: era un envío a cocina (no solo guardar «sin enviar»). «lista»: lo que se
+    // mandó con ese número (si se pasa a la laptop sin respuesta, va allá con el mismo número)
     var key = srItemsKey(args.p_items), d = SR.dudoso;
     env = d && d.order === args.p_order && d.items === key ? d.envio : srEnvioId();
-    SR.dudoso = { order: args.p_order, envio: env, items: key, envia: name === "pos_enviar" || !!(d && d.envio === env && d.envia) };
     args = Object.assign({}, args, { p_items: args.p_items.map(function (it) { return Object.assign({}, it, { envio: env }); }) });
+    SR.dudoso = { order: args.p_order, envio: env, items: key, envia: name === "pos_enviar" || !!(d && d.envio === env && d.envia), lista: args.p_items };
   }
   return Promise.resolve(srRealRpc(name, args)).then(function (r) {
-    if (srNetErr(r)) {
+    if (srNetErr(r)) {   // (sin conexión, o el servidor lento o medio roto dos veces seguidas)
+      var medio = srFalla(r) === "medio" && name === "pos_enviar" && args && Array.isArray(args.p_items) && args.p_items.length > 0 && !!args.p_items[0].envio;
       return srGoOffline().then(function (on) {
         if (!on || !SRH[name]) return r;
         // Lo que cambia algo no se repite solo por la laptop (pudo haber llegado): se avisa y, al volver a tocar, sigue por la
-        // laptop (un envío a cocina va con el mismo número, que el servidor reconoce al subirlo)
+        // laptop (un envío a cocina va con el mismo número, que el servidor reconoce al subirlo). (31/12) Un envío a cocina al
+        // que el servidor contestó con un error suyo (500, statement timeout) no llegó: sigue solo por la laptop, con su número.
+        // Si no, el reenvío solo (14/12) se cortaba ahí y el aviso seguía diciendo «se vuelve a enviar sola».
+        if (medio) return srAnswer(name, args);
         return SR_ESCRIBE[name] ? { data: null, error: { message: SR_CORTE } } : srAnswer(name, args);
       });
     }
@@ -622,15 +706,22 @@ sb.rpc = function (name, args) {
     return r;
   });
 };
-// La llave de la red local y la dirección de la laptop (se piden con internet, una vez por sesión)
+// La llave de la red local y las direcciones de la laptop (se piden con internet, una vez por sesión). Se guardan todas (auditoría
+// 31/12): la laptop está en el wifi de las tablets y en otra red, y el botón prueba una y, si no contesta, la siguiente. Primero la
+// que funcionó la última vez, después las del wifi de las tablets (192.168.0.x) y después en el orden del puente (primero por
+// donde la laptop sale a internet).
 var srTokenAt = 0;
 function srLanToken() {
   if (Date.now() - srTokenAt < 600000) return; srTokenAt = Date.now();
   srRealRpc("pos_lan_token").then(function (r) {
     if (!r || r.error || !r.data) return;
     SR.token = r.data.token; srSet("token", SR.token);
-    var ips = r.data.ips || [], ip = ips[0];   // el puente pone primero la dirección por donde sale a internet: la red de las tablets
-    if (ip) { SR.url = "http://" + ip + ":" + (r.data.port || 8080) + "/pos.html"; srSet("url", SR.url); }
+    var port = Number(r.data.port) || 8080, ips = (r.data.ips || []).filter(function (x) { return /^[A-Za-z0-9.-]{1,80}$/.test(String(x)); });
+    var urls = ips.map(function (ip, i) { return { u: "http://" + ip + ":" + port + "/pos.html", k: (/^192\.168\.0\./.test(ip) ? 0 : 100) + i }; })
+      .sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.u; });
+    var buena = srGet("url-buena");
+    if (buena && urls.indexOf(buena) > 0) { urls.splice(urls.indexOf(buena), 1); urls.unshift(buena); }
+    if (urls.length) { SR.urls = urls.slice(0, 6); SR.url = SR.urls[0]; SR.intento = 0; srSet("urls", SR.urls); srSet("url", SR.url); }
   });
 }
 // Carta: se guarda una copia; sin internet se usa la copia
@@ -640,7 +731,7 @@ loadMenu = function () {
     q(sb.from("dishes").select("id,category_id,name,price,variants,options,options_out,available,position,photo_url,attributes").order("position"))
   ]).then(function (r) { MENU.cats = r[0]; MENU.dishes = r[1]; srSet("menu", { cats: r[0], dishes: r[1] }); },
     function (e) { var m = srGet("menu"); if (!m) throw e; if (!(MENU.dishes || []).length) { MENU.cats = m.cats; MENU.dishes = m.dishes; } })
-    .then(function () { if (!cur.cat && MENU.cats[0]) cur.cat = MENU.cats[0].id; if (cur.order) drawMenu(); }).catch(fail);
+    .then(function () { if (!cur.cat && MENU.cats[0]) cur.cat = MENU.cats[0].id; if (cur.order) drawMenu(); srTraspasoPedido(); }).catch(fail);
 };
 
 // ---------------------------------------------------------------- Traspaso a la laptop (30/12)
@@ -649,46 +740,101 @@ loadMenu = function () {
 // lo que esta tablet guardó con internet: la llave de la caja, la carta, el personal, los PIN ya usados aquí (cifrados),
 // las mesas abiertas y el nombre del equipo. El PIN no viaja: se vuelve a escribir allá.
 var SR_PUB = window.SR_PUB || ["https://ichiraku-corp.github.io"];
-var SR_TRASPASO = ["token", "url", "staff", "pins", "salt", "menu", "st", "ords"];
+var SR_TRASPASO = ["token", "url", "urls", "staff", "pins", "salt", "menu", "st", "ords"];
+function srHost(u) { var m = /^https?:\/\/([^\/:]+)/.exec(u || ""); return m ? m[1] : ""; }
+function srOrigen(u) { var m = /^(https?:\/\/[^\/]+)/.exec(u || ""); return m ? m[1] : ""; }
+function srUrls() { var l = (SR.urls || []).filter(Boolean); if (SR.url && l.indexOf(SR.url) < 0) l.unshift(SR.url); return l; }
+function srUrlAhora() { var l = srUrls(); return l.length ? l[(SR.intento || 0) % l.length] : ""; }
+function srEsLaptop(origen) { return srUrls().some(function (u) { return srOrigen(u) === origen; }); }
 function srBotonLaptop(texto, boton) {
-  if (!(SR.url && SR.token)) { srShow(texto.replace(/:$/, ".") + " Revisa el wifi de la tablet. Si sigue así, usa el Plan B en papel."); return; }
+  var u = srUrlAhora();
+  if (!(u && SR.token)) { srShow(texto.replace(/:$/, ".") + " Esta tablet todavía no sabe llegar a la laptop (hace falta abrirla una vez con internet). Si sigue así, usa el Plan B en papel."); return; }
   srShow(texto + ' <button type="button" id="srSeguir" class="srgo">' + esc(boton) + "</button>" +
-    "<small>La tablet tiene que estar en el mismo wifi que la laptop de caja. Si no funciona, usa el Plan B en papel.</small>");
+    "<small>Laptop de caja: " + esc(srHost(u)) + ". La tablet tiene que estar en el mismo wifi que la laptop. Si no funciona, usa el Plan B en papel.</small>");
   var bt = $("srSeguir"); if (bt) bt.onclick = srTraspaso;
 }
+// El aviso con el botón: qué pasa y, si la laptop no contestó en una dirección, cuál y con cuál se prueba ahora
+function srBotonSeguir() {
+  var otra = SR.noContesto && srUrls().length > 1;
+  srBotonLaptop((SR.noContesto ? "<b>La laptop no contestó en " + esc(SR.noContesto) + ".</b> " : "") + srCausaTxt() + " Para seguir tomando pedidos y cobrando:",
+    otra ? "Probar con " + srHost(srUrlAhora()) : SR.noContesto ? "Probar otra vez" : "Seguir por la laptop");
+}
 function srTraspasoDatos() {
-  var d = { sr: {}, equipo: devName(), equipoId: devId() };
+  var d = { sr: {}, equipo: devName(), equipoId: devId(), causa: SR.causa || "" };
   SR_TRASPASO.forEach(function (k) { var v = srGet(k); if (v != null) d.sr[k] = v; });
+  d.pedido = srPedidoEnPantalla();
+  // La cuenta abierta en la pantalla va en la copia de las mesas aunque se haya abierto después de la última lectura: si no, allá
+  // la mesa salía libre, se abría otra cuenta y lo que pasó a la laptop no se veía
+  var c = cur.order > 0 && cur.data && cur.data.id === cur.order ? cur.data : null;
+  if (c && d.sr.st && !(d.sr.st.orders || []).some(function (o) { return o.id === c.id; })) {
+    var tt = c.totals || {};
+    d.sr.st = Object.assign({}, d.sr.st, { orders: (d.sr.st.orders || []).concat([{ id: c.id, kind: c.kind, table_id: c.table_id, label: c.label, total: num(tt.total), paid: num(tt.paid),
+      items: (c.items || []).filter(function (i) { return i.status !== "anulado"; }).length, ready: 0, opened_at: c.opened_at, opened_by: c.opened_by }]) });
+  }
   return d;
 }
+// Lo anotado en la pantalla y un envío a cocina sin respuesta (aún en camino o con la respuesta perdida) también pasan a la laptop
+// (auditoría 31/12): antes se quedaban aquí y, al anotarlos otra vez allá, salían dos veces si ese envío llegaba al servidor. El
+// envío sin respuesta va con su número (al subirlo, el servidor reconoce lo que ya le había llegado); lo anotado después, aparte.
+function srPedidoEnPantalla() {
+  if (!U || !(cur.order > 0) || typeof cartItems !== "function") return null;
+  var dd = SR.dudoso && SR.dudoso.order === cur.order && SR.dudoso.envia && SR.dudoso.lista ? SR.dudoso : null, todo = cartItems(), grupos = [];
+  var p = dd && typeof dudosoPartir === "function" ? dudosoPartir(cur.order) : null;
+  if (p) grupos.push(p.items, carritoSin(p.lineas));
+  else if (dd && dd.items === srItemsKey(todo)) grupos.push(dd.lista);
+  else grupos.push(todo);
+  grupos = grupos.filter(function (g) { return g && g.length; });
+  return grupos.length ? { order: cur.order, grupos: grupos } : null;
+}
+// Lo que pasó a la laptop sale de esta pestaña (si no, al volver aquí se podía mandar otra vez)
+function srTraspasoListo(datos) {
+  if (!datos.pedido || cur.order !== datos.pedido.order) return;
+  if (typeof reenvioParar === "function") reenvioParar();
+  SR.dudoso = null; cur.order = null; cur.data = null; cur.cart = [];
+  show("orderView", false); show("tablesView", true); if (typeof syncBars === "function") syncBars();
+}
+// Un traspaso a la vez (SR.tr): la pestaña que se abrió, lo que se le pasa y hasta cuándo se espera. Contesta la dirección de la
+// laptop que sea (si se tocó «Probar con…» dos veces, o la primera tardó, igual vale), siempre desde esa misma pestaña.
 function srTraspaso() {
-  var m = /^(https?:\/\/[^\/]+)/.exec(SR.url || ""); if (!m) return;
-  var origen = m[1], w = null, listo = false;
-  try { w = window.open(SR.url + (SR.url.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now() + "#traspaso", "ichiraku-laptop"); } catch (e) { w = null; }
-  if (!w) { location.href = SR.url; return; }   // sin pestañas nuevas: se va igual (allá entra quien ya entró antes ahí)
-  var datos = srTraspasoDatos();
-  function alRecibir(ev) {
-    if (ev.origin !== origen || ev.source !== w || !ev.data) return;
-    if (ev.data.tipo === "listo") { try { w.postMessage({ tipo: "traspaso", datos: datos }, origen); } catch (e) { /* se reintenta con el próximo «listo» */ } }
-    else if (ev.data.tipo === "recibido") {
-      listo = true; SR.traspasado = true; window.removeEventListener("message", alRecibir);
-      srShow("<b>Sigue en la pestaña de la laptop.</b> Esta pestaña queda en pausa hasta que vuelva el servidor.");
-    }
-  }
-  window.addEventListener("message", alRecibir);
-  srShow("<b>Abriendo la caja de la laptop…</b>");
-  setTimeout(function () {
-    if (listo) return;
-    window.removeEventListener("message", alRecibir);
-    srBotonLaptop("<b>La laptop no contestó.</b>", "Probar otra vez");
+  var url = srUrlAhora(), l = srUrls(), w = null;
+  if (!srOrigen(url)) return;
+  try { w = window.open(url + (url.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now() + "#traspaso", "ichiraku-laptop"); } catch (e) { w = null; }
+  if (!w) { location.href = url; return; }   // sin pestañas nuevas: se va igual (allá entra quien ya entró antes ahí)
+  if (SR.tr) clearTimeout(SR.tr.t);
+  SR.tr = { w: w, datos: srTraspasoDatos(), url: url, at: Date.now() };
+  SR.abriendo = true;
+  // Se dice qué dirección se está probando; con otra dirección de la laptop, se puede probar esa sin esperar
+  var otra = l.length > 1 ? l[((SR.intento || 0) + 1) % l.length] : "";
+  srShow("<b>Abriendo la caja de la laptop (" + esc(srHost(url)) + ")…</b>" +
+    (otra ? ' <button type="button" id="srOtra" class="srgo">Probar con ' + esc(srHost(otra)) + "</button><small>Si la otra pestaña no abre o da error, prueba con la otra dirección de la laptop.</small>" : ""));
+  var bo = $("srOtra"); if (bo) bo.onclick = function () {
+    if (SR.tr && Date.now() - SR.tr.at < 2500) return;   // un doble toque no vuelve a cambiar la dirección
+    SR.intento = (SR.intento || 0) + 1; srTraspaso();
+  };
+  SR.tr.t = setTimeout(function () {
+    if (!SR.tr || SR.tr.w !== w) return;
+    SR.tr = null; SR.abriendo = false; SR.intento = (SR.intento || 0) + 1; SR.noContesto = srHost(url);
+    srBotonSeguir();
   }, 30000);
 }
+if (typeof window.addEventListener === "function") window.addEventListener("message", function (ev) {
+  var tr = SR.tr;
+  if (!tr || ev.source !== tr.w || !ev.data || SR_LOCAL || !srEsLaptop(ev.origin)) return;
+  if (ev.data.tipo === "listo") { try { tr.w.postMessage({ tipo: "traspaso", datos: tr.datos }, ev.origin); } catch (e) { /* se reintenta con el próximo «listo» */ } }
+  else if (ev.data.tipo === "recibido") {
+    clearTimeout(tr.t); SR.tr = null; SR.abriendo = false; SR.traspasado = true; SR.noContesto = "";
+    var url = srUrls().find(function (u) { return srOrigen(u) === ev.origin; }) || tr.url;
+    SR.url = url; SR.intento = Math.max(0, srUrls().indexOf(url)); srSet("url", url); srSet("url-buena", url);   // la próxima vez se prueba primero esta
+    srTraspasoListo(tr.datos);
+    srShow("<b>Sigue en la pestaña de la laptop.</b> Esta pestaña queda en pausa hasta que vuelva el servidor.");
+  }
+});
 // La pestaña de la laptop recibe el traspaso: solo de la página oficial y solo si fue ella quien la abrió
 (function () {
   if (!SR_LOCAL || location.hash !== "#traspaso" || !window.opener) return;
   window.addEventListener("message", function (ev) {
     if (SR_PUB.indexOf(ev.origin) < 0 || ev.source !== window.opener || !ev.data || ev.data.tipo !== "traspaso" || !ev.data.datos) return;
-    srTraspasoGuardar(ev.data.datos);
+    SR.recargando = true; srTraspasoGuardar(ev.data.datos);
     try { ev.source.postMessage({ tipo: "recibido" }, ev.origin); } catch (e) { /* la otra pestaña se cerró */ }
     location.replace(location.pathname + location.search);   // se vuelve a cargar con lo recibido (y sin «#traspaso»)
   });
@@ -703,35 +849,61 @@ function srTraspasoGuardar(d) {
     srSet("pins", srGet("salt") === sr.salt ? Object.assign({}, mios, sr.pins) : sr.pins);
     srSet("salt", sr.salt);
   }
-  ["token", "url", "staff", "menu", "ords"].forEach(function (k) { if (sr[k] != null) srSet(k, sr[k]); });
+  ["token", "url", "urls", "staff", "menu", "ords"].forEach(function (k) { if (sr[k] != null) srSet(k, sr[k]); });
   var st = srGet("st"); if (sr.st && (!st || (sr.st._saved || 0) > (st._saved || 0))) srSet("st", sr.st);   // queda la copia más nueva
+  // Lo anotado en la pantalla de la otra pestaña (se pone en su cuenta al cargar la carta)
+  var p = d.pedido, bien = p && p.order > 0 && Array.isArray(p.grupos) && p.grupos.length <= 3 && p.grupos.every(function (g) { return Array.isArray(g) && g.length <= 80; });
+  srSet("traspaso-pedido", bien ? { order: p.order, grupos: p.grupos, at: Date.now() } : null);
+  srSet("causa", /^(red|caido|medio|lento)$/.test(d.causa || "") ? d.causa : "");
   srSet("traspaso", Date.now());
   try {
     if (/^[a-z0-9]{8,40}$/.test(d.equipoId || "")) localStorage.setItem("pos-equipo-id", d.equipoId);
     if (d.equipo) localStorage.setItem("pos-equipo", String(d.equipo).slice(0, 60));
   } catch (e) { /* sin espacio: sigue con lo que hay */ }
 }
+// En la pestaña de la laptop: lo anotado que llegó queda en su cuenta «sin enviar», para mandarlo a cocina por la laptop (el envío
+// sin respuesta, con su número). Se avisa al entrar con el PIN.
+function srTraspasoPedido() {
+  var p = SR_LOCAL && !SR.recargando ? srGet("traspaso-pedido") : null; if (!p) return;   // (no en la carga que se va a recargar)
+  srSet("traspaso-pedido", null);
+  if (!(MENU.dishes || []).length || Date.now() - (p.at || 0) > 12 * 3600e3) return;
+  var n = 0;
+  p.grupos.forEach(function (g) {
+    var it = g.filter(function (i) { return i && Number.isInteger(i.dish_id) && num(i.qty) > 0 && num(i.qty) <= 99; });
+    if (it.length) { SRH.pos_add({ p_order: p.order, p_items: it }); n += it.length; }
+  });
+  var inf = n ? srOrderInfo(p.order) : null;
+  if (n) srSet("aviso-pedido", "Lo anotado en " + ((inf && inf.label) || "la mesa") + " (" + n + (n === 1 ? " plato" : " platos") + ") pasó a esta pestaña como «sin enviar»: entra a la mesa y envíalo a cocina.");
+}
+function srAvisoPedido() { var m = srGet("aviso-pedido"); if (m) { srSet("aviso-pedido", null); setTimeout(function () { notice(m, "ok"); }, 600); } }
 // ¿Arranca esta pestaña sin la cuenta de sala? Solo la de la laptop, recién traspasada (12 horas) y con lo necesario
 function srSinSesion() {
   var ok = SR_LOCAL && !!SR.token && !!srGet("staff") && Date.now() - (srGet("traspaso") || 0) < 12 * 3600e3;
   if (ok && !SR.sinSesion) {
     // Sin la cuenta de sala esta pestaña solo puede trabajar por la laptop (que la sirvió): entra directo, sin esperar a
     // que falle el servidor (al arrancar salen dos pedidos juntos y el segundo no esperaba la revisión del primero)
-    SR.sinSesion = true; SR.on = true;
-    srShow(SR_LAPTOP_TXT);
+    SR.sinSesion = true; SR.on = true; SR.causa = srGet("causa") || "";
+    srShow(srLaptopTxt());
   }
   return ok;
 }
 // Lo que la laptop todavía no subió pasa a la pestaña de siempre (que no puede preguntarle a la laptop: es https y ella http):
-// mientras tanto allá no se cobran esas cuentas ni se abre otra en esas mesas. Se repite en cada vuelta hasta que quede vacío.
+// mientras tanto allá no se cobran esas cuentas ni se abre otra en esas mesas (la base también lo frena, para todas las tablets).
+// Se repite en cada vuelta. Esta pestaña dice cuánto falta y no se cierra hasta «0 pendientes» (auditoría 31/12).
 function srDevolverPendientes() {
-  if (!window.opener || !SR.token) return;
+  if (!SR.token) return;
   srBridge("/api/sinred/pedidos").then(function (j) {
-    var p = (j && j.pedidos || []).slice(0, 500).map(function (e) {
+    var lista = (j && j.pedidos) || [], p = lista.slice(0, 500).map(function (e) {
       var o = e.order || {};
       return { uuid: e.uuid, type: e.type, order: { id: o.id, tmp: o.tmp, table_id: o.table_id, label: o.label } };
     });
-    SR_PUB.forEach(function (o) { try { window.opener.postMessage({ tipo: "pendientes", pedidos: p }, o); } catch (e) { /* cerrada */ } });
+    if (window.opener) SR_PUB.forEach(function (o) { try { window.opener.postMessage({ tipo: "pendientes", pedidos: p }, o); } catch (e) { /* cerrada */ } });
+    if (!SR.volvio) return;
+    var n = lista.length + srLibroSinGuardar(), sinEnviar = srHayPend();
+    srShow((n ? "<b>Volvió el servidor.</b> La laptop está subiendo lo hecho aquí: <b>" + n + " pendiente" + (n === 1 ? "" : "s") + "</b>. " +
+        "No cierres esta pestaña hasta que diga «0 pendientes»; mientras tanto sigue en la pestaña de siempre."
+      : "<b>Volvió el servidor y la laptop ya subió todo (0 pendientes).</b> " + (sinEnviar ? "" : "Ya puedes cerrar esta pestaña y seguir en la de siempre.")) +
+      (sinEnviar ? " <b>Aquí quedó algo anotado sin enviar:</b> entra a esa mesa y envíalo a cocina desde aquí (sale por la laptop)." : ""));
   }, function () { /* la laptop no contestó: en la próxima vuelta */ });
 }
 // En la pestaña de siempre: «subiendo» con su número; al llegar a 0 se quita y se recarga el estado
@@ -751,22 +923,36 @@ function srAvisoSubiendo() {
 function srMesaPorSubir(tableId) {
   return SR.remote.some(function (e) { return e.order && e.order.table_id === tableId && !(e.order.id > 0); });
 }
-// El libro (lo que esta pestaña le dejó a la laptop) vuelve a la pestaña de siempre, que sí puede entregarlo a la base
+// El libro de esta pestaña (lo que le dejó a la laptop) queda en la laptop, que lo entrega a la base (auditoría 31/12: antes solo
+// volvía por la pestaña de siempre y, si esa se había cerrado o era la app instalada, se quedaba para siempre aquí). Se borra de
+// aquí cuando la laptop dice que la base ya lo recibió.
+function srLibroLaptop() {
+  if (!SR.libro.length || !SR.token || SR.libroVa) return;
+  SR.libroVa = true;
+  var lote = SR.libro.slice(0, 500);
+  srBridge("/api/sinred/libro", { method: "POST", body: JSON.stringify({ device: devName(), items: lote }) }).then(function (j) {
+    lote.forEach(function (e) { SR.libroGuardado[e.uuid] = 1; });
+    var ids = {}; (j.entregados || []).forEach(function (u) { ids[u] = 1; });
+    if (Object.keys(ids).length) { SR.libro = SR.libro.filter(function (e) { return !ids[e.uuid]; }); srSet("libro", SR.libro); }
+  }, function () { /* la laptop no contestó (o es un puente viejo: el libro vuelve por la pestaña de siempre) */ }).then(function () { SR.libroVa = false; });
+}
+function srLibroSinGuardar() { return SR.libro.filter(function (e) { return !SR.libroGuardado[e.uuid]; }).length; }
+// Con un puente viejo (sin /api/sinred/libro), el libro vuelve a la pestaña de siempre, que sí puede entregarlo a la base
 function srDevolverLibro() {
   if (!SR.libro.length || !window.opener) return;
   SR_PUB.forEach(function (o) { try { window.opener.postMessage({ tipo: "libro", libro: SR.libro.slice(0, 500) }, o); } catch (e) { /* cerrada */ } });
 }
 if (typeof window.addEventListener === "function") window.addEventListener("message", function (ev) {
   if (!ev.data || !ev.data.tipo) return;
-  var m = /^(https?:\/\/[^\/]+)/.exec(SR.url || "");
+  var deLaptop = !SR_LOCAL && srEsLaptop(ev.origin);
   // En la pestaña de siempre: llega el libro de la pestaña de la laptop
-  if (ev.data.tipo === "libro" && !SR_LOCAL && m && ev.origin === m[1] && Array.isArray(ev.data.libro)) {
+  if (ev.data.tipo === "libro" && deLaptop && Array.isArray(ev.data.libro)) {
     ev.data.libro.forEach(function (e) { if (e && typeof e.uuid === "string") srLibro(e); });
     try { ev.source.postMessage({ tipo: "libro-ok", uuids: ev.data.libro.map(function (e) { return e && e.uuid; }) }, ev.origin); } catch (e) { /* cerrada */ }
     srLibroEntregar();
   }
   // En la pestaña de siempre: lo que la laptop todavía no subió (llega en cada vuelta desde la pestaña de la laptop)
-  if (ev.data.tipo === "pendientes" && !SR_LOCAL && m && ev.origin === m[1] && Array.isArray(ev.data.pedidos)) {
+  if (ev.data.tipo === "pendientes" && deLaptop && Array.isArray(ev.data.pedidos)) {
     SR.remote = ev.data.pedidos.filter(function (e) { return e && typeof e.uuid === "string"; }).slice(0, 500);
     SR.syncing = SR.remote.length; SR.pendAt = Date.now();
     srAvisoSubiendo();

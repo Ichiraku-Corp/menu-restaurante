@@ -70,7 +70,7 @@ function abrirCobro(modo, motivo) {
       (esYummy(cur.data) ? '<button type="button" class="mbtn" data-m="yummy">' + logo("yummy") + "<span>Yummy</span></button>" : "") +
       '<button type="button" class="mbtn" data-tip="1">' + logo("propina") + "<span>+ Propina</span></button>";
     TABS = []; if (!off) rpc("pos_tabs_list").then(function (t) { TABS = t || []; if ($("payDlg").open) drawPays(); }).catch(function () {});
-    $("payErr").textContent = off ? "Sin internet: el recibo sale en la laptop y el cobro se sube cuando vuelva la conexión."
+    $("payErr").textContent = off ? "Sin conexión con el sistema: el recibo sale en la laptop y el cobro se sube cuando vuelva."
       : sinCliente ? "Sin datos del cliente: solo se puede cargar a la cuenta de un empleado."
       : yummy ? "Pedido de Yummy: queda anotado como Yummy (por cobrar). No pide datos del cliente."
       : sinDatos ? "El cliente no quiere dar sus datos («" + sinDatos + "»): se cobra igual y sale contado en el cierre." : "";
@@ -429,7 +429,7 @@ function cobroRecargar(msg) {
     $("payErr").style.color = "var(--danger)";
     // Sin internet (se cortó en medio del cobro) no se sabe qué llegó: no se puede decir lo anotado
     var corte = (typeof SR !== "undefined" && SR.on) || (typeof SR_CORTE !== "undefined" && msg === SR_CORTE);
-    $("payErr").textContent = corte ? "Se cortó el internet: no se sabe si ese cobro llegó. Antes de cobrarlo otra vez, revisa la cuenta cuando vuelva la conexión (sin internet solo se cobra la cuenta completa, por la laptop)."
+    $("payErr").textContent = corte ? "Se cortó la conexión con el sistema: no se sabe si ese cobro llegó. Antes de cobrarlo otra vez, revisa la cuenta cuando vuelva la conexión (sin internet solo se cobra la cuenta completa, por la laptop)."
       : (msg ? msg + " · " : "") + anotadoTxt();
   });
 }

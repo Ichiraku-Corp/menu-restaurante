@@ -36,9 +36,15 @@ function loadPromos() { q(sb.rpc("menu_promos")).then(function (l) { PROMOS = l 
 // ---------------------------------------------------------------- Estado de sala
 // Indicador Internet · Laptop · Impresora: verde si funciona, rojo si no (al tocarlo explica qué pasa)
 var HEALTH = {};
-function healthDraw(okNet) {
+function healthDraw(okNet, err) {
   var off = typeof SR !== "undefined" && SR.on, now = Date.now(), h = {};
-  h.net = okNet && !off ? ["ok", "Internet: conectado."] : ["bad", off ? "Sin internet: los pedidos siguen por la laptop y salen en cocina. Cobrar espera a que vuelva." : "Sin conexión con el sistema. Revisa el wifi de la tablet."];
+  // Qué pasa, según cómo falló (auditoría 31/12): con el servidor caído decía «Revisa el wifi de la tablet»
+  var causa = okNet ? "" : causaCaida(err) || (typeof SR !== "undefined" && SR.causa) || "";
+  h.net = okNet && !off ? ["ok", "Internet: conectado."] : ["bad", off ? "Sin conexión con el sistema: los pedidos y los cobros siguen por la laptop (la comanda y el recibo salen ahí)."
+    : causa === "red" ? "Sin conexión con el sistema: revisa el wifi de la tablet y el internet del local."
+    : causa === "lento" ? "El sistema tarda demasiado en responder: el servidor está muy lento. Espera unos segundos."
+    : causa === "caido" || causa === "medio" ? "El sistema no responde: el servidor está caído. No es el wifi de la tablet: espera unos minutos."
+    : "El sistema no responde. Espera unos segundos."];
   var seen = ST && ST.bridge_seen ? now - new Date(ST.bridge_seen).getTime() : null;
   h.lap = off ? ["unk", "Laptop: sin internet no se puede comprobar desde aquí."] : seen === null ? ["unk", "Laptop: todavía sin datos."]
     : seen < 90000 ? ["ok", "Laptop de caja: encendida y conectada."] : ["bad", "La laptop de caja no se conecta desde hace " + Math.round(seen / 60000) + " min: no salen comandas ni tickets. Revisa que esté encendida, con internet y con el puente abierto."];
@@ -85,7 +91,7 @@ function refreshStateAhora() {
     if (!$("tablesView").classList.contains("hidden")) drawTables();
     drawBanners();
     solMesasPintar();   // (aceptando en «Mesa adentro»: una mesa que se acaba de ocupar sale «ocupada»)
-  }, function (e) { healthDraw(false); throw e; });
+  }, function (e) { healthDraw(false, e); throw e; });
 }
 // Plato listo: cuando cocina marca listo un plato de una mesa que abrí yo (o, si cobro, de un pedido para llevar
 // o delivery), la tablet suena, vibra y avisa; tocar el aviso abre el pedido. Los extras cuentan aparte (S15).
