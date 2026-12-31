@@ -4,7 +4,23 @@
   "use strict";
   var C = window.MENU_CONFIG || {}, $ = function (id) { return document.getElementById(id); };
   if (!C.SUPABASE_URL) { document.body.textContent = "Falta configurar Supabase en config.js."; return; }
-  var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  // Como en las tablets de sala (pos-base.js, fetchConTope): la sesión de esta pantalla no se borra porque el servidor esté caído
+  // (la librería solo reintenta 502, 503 y 504; con un 500 o los 52x de Cloudflare la borraba y la pantalla volvía a pedir la
+  // cuenta de sala), y la consulta de cada vuelta se corta a los 12 s (la base corta a los 8 s; lo demás es la red colgada)
+  var TOPE_MS = 12000;
+  function fetchSeguro(url, opts) {
+    var u = String((url && url.url) || url);
+    if (/\/auth\/v1\//.test(u)) return fetch(url, opts).then(function (r) {
+      return r.status >= 500 && r.status !== 502 && r.status !== 503 && r.status !== 504
+        ? new Response(r.body, { status: 503, statusText: "Service Unavailable", headers: r.headers }) : r;
+    });
+    if (!/\/rest\/v1\/rpc\/pos_kitchen(\?|$)/.test(u) || typeof AbortController === "undefined") return fetch(url, opts);
+    var ctl = new AbortController(), o = Object.assign({}, opts || {}), t = setTimeout(function () { ctl.abort(); }, TOPE_MS);
+    if (o.signal) { if (o.signal.aborted) ctl.abort(); else o.signal.addEventListener("abort", function () { ctl.abort(); }); }
+    o.signal = ctl.signal;
+    return fetch(url, o).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+  var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { global: { fetch: fetchSeguro } });
   var WARN_MIN = 10, BAD_MIN = 20, POLL_MS = 4000;
   var data = null, skew = 0, known = {}, first = true, timer = null, soundOn = false, audio = null;
   // Estación de esta pantalla (vacío = todas); se guarda en este equipo
@@ -18,15 +34,19 @@
     load();
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function q(p) { return p.then(function (r) { pausaVer(r); if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
-  // La base caída o saturada (500 o más, o no contestó a tiempo): se vuelve a preguntar a los 5 s, 10, 20, 40 y hasta 60 s;
-  // la primera respuesta buena lo deja como antes (Sentry, 13/12: preguntar cada pocos segundos la llenaba más)
+  function q(p) { var t0 = Date.now(); return p.then(function (r) { pausaVer(r, Date.now() - t0); if (r.error) { baseSentry(r); throw r.error; } return r.data; }); }
+  // La base caída o saturada (500 o más, no contestó en 12 s o contestó pero tardó más de 3 s): se vuelve a preguntar a los 5 s,
+  // 10, 20, 40 y hasta 60 s (si solo está lenta, hasta 20 s); una respuesta buena suelta la pausa y la espera baja de a poco,
+  // como en las tablets de sala (Sentry, 13/12, y colapso del 16/12: preguntar cada pocos segundos la llenaba más)
   var pausa = { hasta: 0, paso: 0 };
-  function pausaVer(r) {
-    var st = Number(r && r.status) || 0, c = String((r && r.error && r.error.code) || "");
-    if (r && r.error && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c))) { pausa.paso = Math.min(60000, pausa.paso ? pausa.paso * 2 : 5000); pausa.hasta = Date.now() + pausa.paso; }
-    else if (st > 0) { pausa.paso = 0; pausa.hasta = 0; }
+  function pausaVer(r, ms) {
+    var st = Number(r && r.status) || 0, e = r && r.error, c = String((e && e.code) || ""), m = String((e && e.message) || ""), ahora = Date.now();
+    if (e && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c) || (st === 0 && /AbortError/i.test(m)))) { pausa.paso = Math.min(60000, pausa.paso ? pausa.paso * 2 : 5000); pausa.hasta = ahora + pausa.paso; }
+    else if (st > 0 && ms > 3000) { pausa.paso = Math.min(20000, Math.max(5000, pausa.paso)); pausa.hasta = Math.max(pausa.hasta, ahora + pausa.paso); }
+    else if (st > 0) { var mitad = Math.round(pausa.paso / 2); pausa.hasta = 0; pausa.paso = mitad >= 5000 ? mitad : 0; }
   }
+  // Una consulta de la vuelta a la vez: con la base colgada, cada 4 s salía otra encima de las que no volvían (29/12)
+  var vuela = 0;
   // La base respondió con un error suyo (500 o más): se avisa a Sentry una vez cada 10 min, solo con el número y el código
   var baseVisto = {};
   function baseSentry(r) {
@@ -41,9 +61,13 @@
   function mmss(s) { var m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); }
 
   // ---------------------------------------------------------------- Entrar
+  // Con la sesión todavía guardada (venció y el servidor caído no la deja renovar) la pantalla sigue a la vista, con su aviso,
+  // y vuelve sola cuando la librería la renueva: «Entrar» solo sale si de verdad no hay sesión en este equipo
+  function sesionGuardada() { try { return !!localStorage.getItem(sb.auth.storageKey); } catch (e) { return false; } }
   sb.auth.onAuthStateChange(function (_e, session) {
-    $("login").classList.toggle("hidden", !!session); $("app").classList.toggle("hidden", !session);
-    if (session && !timer) { load(); timer = setInterval(function () { if (Date.now() >= pausa.hasta) load(); }, POLL_MS); setInterval(tick, 1000); }
+    var hay = !!session || sesionGuardada();
+    $("login").classList.toggle("hidden", hay); $("app").classList.toggle("hidden", !hay);
+    if (hay && !timer) { load(); timer = setInterval(function () { if (Date.now() >= pausa.hasta && !(vuela && Date.now() - vuela < 20000)) load(); }, POLL_MS); setInterval(tick, 1000); }
   });
   $("login").addEventListener("submit", function (e) {
     e.preventDefault(); $("loginErr").textContent = "";
@@ -63,7 +87,8 @@
 
   // ---------------------------------------------------------------- Datos
   function load() {
-    var st = STATION, my = ++seq;
+    var st = STATION, my = ++seq, t0 = vuela = Date.now();
+    if (porGuardar.length) guardarPendientes();
     return q(sb.rpc("pos_kitchen", st ? { p_station: st } : {})).then(function (d) {
       if (st !== STATION || my < applied) return;   // cambió de estación, o llegó tarde (después de otra lectura o de un toque)
       applied = my;
@@ -71,16 +96,40 @@
       // La estación de esta pantalla se apagó (o se borró): se ven todas, sin olvidarla; al volver, regresa a ella
       if (st && !has(st)) { STATION = 0; known = {}; first = true; load(); return; }
       if (!st && SAVED && has(SAVED)) { STATION = SAVED; known = {}; first = true; load(); return; }
-      $("net").classList.add("hidden");
+      net.caida = false; net.buena = Date.now(); pintaNet();
       skew = new Date(d.now).getTime() - Date.now();
+      // Lo que se tocó sin conexión y todavía no se guardó no vuelve a salir mientras se reintenta
+      if (porGuardar.length) d.orders = (d.orders || []).map(function (o) { o.items = o.items.filter(function (i) { return porGuardar.indexOf(i.id) < 0 && porGuardar.indexOf(i.extra_de) < 0; }); return o; })
+        .filter(function (o) { return o.items.length; });
       var fresh = (d.orders || []).some(function (o) { return o.items.some(function (i) { return !known[i.id]; }); });
       (d.orders || []).forEach(function (o) { o.items.forEach(function (i) { known[i.id] = true; }); });
       if (fresh && !first) beep();
       first = false; data = d; draw();
     }).catch(function (e) {
-      $("net").classList.remove("hidden");
-      $("net").textContent = /autorizado/.test(e.message || "") ? "Esta cuenta no puede ver la cocina: entra con la cuenta de sala." : "Sin conexión: reintentando…";
-    });
+      net.caida = /autorizado/.test(e.message || "") ? "cuenta" : true; pintaNet();
+    }).then(function () { if (vuela === t0) vuela = 0; });
+  }
+  // El aviso de arriba: desde cuándo no llega nada, que las comandas siguen saliendo impresas, y lo tocado que falta guardar.
+  // Nunca un alert(): congelaba la pantalla (sin comandas nuevas ni sonido) hasta que alguien lo cerraba, y mostraba la página
+  // de error entera del servidor (auditoría 31/12)
+  var net = { caida: false, buena: Date.now(), aviso: "", avisoHasta: 0 };
+  function hora(t) { return new Date(t + skew).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }); }
+  function pintaNet() {
+    var t = net.caida === "cuenta" ? "Esta cuenta no puede ver la cocina: entra con la cuenta de sala."
+      : net.caida ? "Sin conexión con el servidor desde las " + hora(net.buena) + ": las comandas nuevas no llegan a esta pantalla (sigan con la comanda impresa). Reintentando…" : "";
+    if (porGuardar.length) t += (t ? " · " : "") + porGuardar.length + (porGuardar.length === 1 ? " plato marcado listo se guarda solo" : " platos marcados listos se guardan solos") + " cuando vuelva la conexión.";
+    if (net.aviso && Date.now() < net.avisoHasta) t = net.aviso + (t ? " · " + t : "");
+    $("net").classList.toggle("hidden", !t); $("net").textContent = t;
+  }
+  // Platos marcados listos que el servidor no recibió (sin internet o con la base caída): se reintentan solos en cada vuelta
+  var porGuardar = [], guardando = 0;
+  function guardarPendientes() {
+    if (guardando && Date.now() - guardando < 20000) return;   // uno a la vez (con la base colgada no se juntan)
+    var ids = porGuardar.slice(), t0 = guardando = Date.now();
+    q(sb.rpc("pos_kitchen_ready", { p_items: ids, p_ready: true })).then(function () {
+      applied = ++seq;   // lo que se leyó antes de guardarlos ya no vale
+      porGuardar = porGuardar.filter(function (id) { return ids.indexOf(id) < 0; }); pintaNet();
+    }, function () { /* se reintenta en la próxima vuelta */ }).then(function () { if (guardando === t0) guardando = 0; });
   }
   function drawStations() {
     var list = (data && data.stations) || [], el = $("stations"), cur = list.find(function (s) { return s.id === STATION; });
@@ -163,7 +212,12 @@
     applied = ++seq;   // lo que se estaba leyendo antes del toque ya no vale (si no, el plato volvería un momento)
     if (on) ids.forEach(function (id) { var b = document.querySelector('[data-item="' + id + '"]'); if (b) b.remove(); });
     document.querySelectorAll(".card").forEach(function (c) { if (!c.querySelector(".item")) c.remove(); });
-    return q(sb.rpc("pos_kitchen_ready", { p_items: ids, p_ready: on })).then(load).catch(function (e) { alert("No se pudo guardar: " + (e.message || e)); load(); });
+    return q(sb.rpc("pos_kitchen_ready", { p_items: ids, p_ready: on })).then(load).catch(function (e) {
+      // Listo sin conexión: queda en la pantalla como hecho y se guarda solo cuando vuelva (el servidor lo marca a esa hora)
+      if (on && !/autorizado/.test((e && e.message) || "")) { ids.forEach(function (id) { if (porGuardar.indexOf(id) < 0) porGuardar.push(id); }); pintaNet(); return; }
+      net.aviso = on ? "No se pudo guardar el plato listo." : "No se pudo deshacer: sin conexión con el servidor."; net.avisoHasta = Date.now() + 15000; pintaNet();
+      setTimeout(pintaNet, 15100); load();
+    });
   }
   $("board").addEventListener("click", function (e) {
     var it = e.target.closest("[data-item]"); if (it) { ready([Number(it.dataset.item)], true); return; }
