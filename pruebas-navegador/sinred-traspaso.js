@@ -16,7 +16,7 @@ const { chromium } = require("playwright");
 const ROOT = path.join(__dirname, "..");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 const PUB = 8833, LAP = 8834, OTRO = 8835;
-const enviados = [], cobros = [];
+const enviados = [], cobros = [], pagosExtra = [];
 function estatico(req, res) {
   const f = path.join(ROOT, decodeURIComponent(req.url.split("?")[0]));
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
@@ -38,7 +38,8 @@ function laptop(req, res) {
     if (u.pathname === "/api/sinred/enviar") { enviados.push(JSON.parse(body)); return json(200, { ok: true, impreso: true }); }
     if (u.pathname === "/api/sinred/cobrar") { cobros.push(JSON.parse(body)); return json(200, { ok: true, impreso: true }); }
     if (u.pathname === "/api/sinred/pedidos") return json(200, { ok: true,
-      pedidos: enviados.map((x) => ({ type: "comanda", uuid: x.uuid, at: new Date().toISOString(), emp_name: x.emp_name, order: x.order, items: x.items })) });
+      pedidos: enviados.map((x) => ({ type: "comanda", uuid: x.uuid, at: new Date().toISOString(), emp_name: x.emp_name, order: x.order, items: x.items }))
+        .concat(pagosExtra.map((x) => ({ type: "pago", uuid: x.uuid, at: new Date().toISOString(), order: x.order }))) });
     json(404, {});
   });
 }
@@ -80,15 +81,19 @@ const ls = (pg, k) => pg.evaluate((x) => localStorage.getItem(x), k);
     ok(JSON.parse(await ls(page, "sr-url")) === "http://127.0.0.1:" + LAP + "/pos.html", "con internet, la tablet guarda la dirección de la laptop (la primera que informa el puente)");
     const equipoId = await ls(page, "pos-equipo-id");
 
-    // Se cae el servidor: el aviso trae el botón
-    await page.evaluate(() => { window.__OFFLINE = true; refreshState().catch(() => {}); });
+    // El servidor se tranca (cada pedido se corta por tiempo, como el 29/12): también cuenta como caído y trae el botón
+    await page.evaluate(() => { window.__LENTO = true; refreshState().catch(() => {}); });
+    await page.waitForSelector("#srSeguir", { timeout: 5000 });
+    ok(true, "con el servidor trancado (las esperas se cortan) también sale el botón «Seguir por la laptop»");
+    // Y después se cae del todo
+    await page.evaluate(() => { window.__LENTO = false; window.__OFFLINE = true; refreshState().catch(() => {}); });
     await page.waitForSelector("#srSeguir", { timeout: 5000 });
     const aviso = await page.textContent("#srBar");
     ok(/Sin conexión con el servidor/.test(aviso) && /Plan B/.test(aviso), "sin servidor, la página de internet avisa y ofrece «Seguir por la laptop» (o el Plan B)");
 
     // Un toque: se abre la caja de la laptop con lo guardado
     const [pop] = await Promise.all([ctx.waitForEvent("page"), page.click("#srSeguir")]);
-    await pop.waitForURL("http://127.0.0.1:" + LAP + "/pos.html", { timeout: 20000 });
+    await pop.waitForURL(new RegExp("^http://127\\.0\\.0\\.1:" + LAP + "/pos\\.html\\?t=\\d+$"), { timeout: 20000 });   // sin «#traspaso»
     await pop.waitForSelector("#pin:not(.hidden)", { timeout: 15000 });
     ok(true, "la pestaña de la laptop se vuelve a cargar sin «#traspaso» y muestra el teclado del PIN (sin pedir la cuenta de sala)");
     ok(await ls(pop, "sr-token") === '"llave-de-prueba"', "la pestaña de la laptop recibe la llave de la caja");
@@ -104,6 +109,8 @@ const ls = (pg, k) => pg.evaluate((x) => localStorage.getItem(x), k);
     await pop.click('#cats button:has-text("Entradas")'); await pop.click('#dishes button:has-text("Gyozas")'); await pop.click("#send"); await pop.waitForTimeout(600);
     ok(enviados.length === 1 && enviados[0].items[0].name === "Gyozas" && enviados[0].emp === 1, "el pedido llega a la laptop (sale en cocina) con quién lo pidió");
     ok(JSON.parse(await ls(pop, "sr-libro") || "[]").length === 1, "queda anotado en el libro de la pestaña de la laptop");
+    const mesaFeria = enviados[0].order.table_id;
+    pagosExtra.push({ uuid: "srprueba-pago-501", order: { id: 501, table_id: 999, label: "Edo 9" } });   // un cobro sin internet que la laptop aún no sube
 
     // Otra página no puede meterle datos a la caja de la laptop
     const otra = await ctx.newPage();
@@ -119,6 +126,10 @@ const ls = (pg, k) => pg.evaluate((x) => localStorage.getItem(x), k);
     await pop.evaluate(() => { window.__OFFLINE = false; });
     await esperar(pop, () => /Volvió el servidor/.test(document.getElementById("srBar").textContent), null, 12000);
     ok(true, "en la laptop avisa que volvió el servidor y que se vuelve a la pestaña de siempre");
+    const errLap = await pop.evaluate(() => sb.rpc("pos_send", { p_order: -1 }).then((r) => r.error && r.error.message));
+    ok(/Volvió el servidor/.test(errLap || "") && enviados.length === 1, "la pestaña de la laptop ya no anota nada: dice que se siga en la de siempre");
+    await esperar(page, () => SR.syncing === 2, null, 12000);
+    ok(true, "la pestaña de siempre recibe lo que la laptop todavía no subió (1 comanda y 1 cobro)");
     await esperar(page, () => JSON.parse(localStorage.getItem("sr-libro") || "[]").length === 1, null, 5000);
     ok(true, "el libro pasa a la pestaña de siempre");
     await esperar(pop, () => JSON.parse(localStorage.getItem("sr-libro") || "[]").length === 0, null, 5000);
@@ -126,6 +137,28 @@ const ls = (pg, k) => pg.evaluate((x) => localStorage.getItem(x), k);
     await page.evaluate(() => { window.__OFFLINE = false; });
     await esperar(page, () => (window.__libro || []).length === 1 && !document.body.classList.contains("sinred"), null, 12000);
     ok(true, "la pestaña de siempre sale de la pausa y entrega el libro a la base");
+    ok(/La laptop está subiendo/.test(await page.textContent("#srBar")), "y avisa que la laptop está subiendo lo hecho sin internet");
+    const errPago = await page.evaluate(() => sb.rpc("pos_pay", { p_order: 501, p_method: "efectivo", p_amount: 1 }).then((r) => r.error && r.error.message));
+    ok(/ya se cobró sin internet/.test(errPago || ""), "no deja cobrar otra vez una cuenta que se cobró por la laptop mientras se sube");
+    const errMesa = await page.evaluate((t) => sb.rpc("pos_open", { p_table: t }).then((r) => r.error && r.error.message), mesaFeria);
+    ok(/se atendió por la laptop/.test(errMesa || ""), "ni abre otra cuenta en la mesa que se atendió por la laptop");
+    enviados.length = 0; pagosExtra.length = 0;   // la laptop terminó de subir
+    await esperar(page, () => SR.syncing === 0 && !/La laptop está subiendo/.test(document.getElementById("srBar").textContent), null, 15000);
+    ok(true, "cuando la laptop termina de subir, el aviso se quita y ya se puede cobrar");
+
+    // 5) Se vuelve a caer: un segundo toque vuelve a pasar los datos (antes la pestaña ya abierta no se recargaba)
+    const antes = Number(await ls(pop, "sr-traspaso")) || 0;
+    await page.evaluate(() => { window.__OFFLINE = true; refreshState().catch(() => {}); });
+    await page.waitForSelector("#srSeguir", { timeout: 15000 });
+    await page.click("#srSeguir");
+    // La pestaña de la laptop se recarga dos veces (al llegar y al guardar): se pregunta tolerando la recarga
+    for (let fin = Date.now() + 20000, listo = false; !listo; ) {
+      listo = await pop.evaluate((a) => Number(localStorage.getItem("sr-traspaso")) > a, antes).catch(() => false);
+      if (!listo) { if (Date.now() > fin) throw new Error("tiempo agotado esperando el segundo traspaso"); await new Promise((r) => setTimeout(r, 150)); }
+    }
+    await pop.waitForLoadState("load");
+    await pop.waitForSelector("#pin:not(.hidden)", { timeout: 15000 });
+    ok(true, "un segundo toque del botón vuelve a abrir la caja de la laptop con lo guardado");
     ok(!errores.length, "sin errores en las páginas" + (errores.length ? ": " + errores.slice(0, 3).join(" | ") : ""));
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message); }
   await browser.close(); servers.forEach((s) => s.close());

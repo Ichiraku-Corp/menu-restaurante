@@ -301,13 +301,13 @@
   // ---- fin de Juegos (una sola moneda) ------------------------------------------------------------------------------
   window.__R=R;   // las pruebas pueden añadir funciones (p. ej. las de WhatsApp)
   function Q(t){ this.t=t; } Q.prototype.select=function(){return this}; Q.prototype.order=function(){return this};
-  Q.prototype.then=function(res,rej){ if(window.__OFFLINE) return Promise.resolve({data:null,error:{message:'TypeError: Failed to fetch'}}).then(res,rej); var d=this.t==='categories'?menu.categories:menu.dishes; return Promise.resolve({data:JSON.parse(JSON.stringify(d)),error:null}).then(res,rej); };
+  Q.prototype.then=function(res,rej){ if(window.__OFFLINE) return Promise.resolve({data:null,error:{message:'TypeError: Failed to fetch'}}).then(res,rej); if(window.__LENTO) return Promise.resolve({data:null,error:{message:'TimeoutError: Tiempo de espera agotado'}}).then(res,rej); var d=this.t==='categories'?menu.categories:menu.dishes; return Promise.resolve({data:JSON.parse(JSON.stringify(d)),error:null}).then(res,rej); };
   window.supabase={createClient:function(){ var cbs=[],session=null; return {
     from:function(t){return new Q(t)},
     storage:{ from:function(b){ return { upload:function(path,blob,o){ if(window.__OFFLINE||window.__UPLOAD_FAIL) return Promise.resolve({data:null,error:{message:'Failed to fetch'}});
       (S.uploads=S.uploads||[]).push({bucket:b,path:path,type:o&&o.contentType,size:blob&&blob.size}); return Promise.resolve({data:{path:path},error:null}); } }; } },
     functions:{ invoke:function(n,o){ (window.__invokes=window.__invokes||[]).push({fn:n,body:o&&o.body}); return Promise.resolve({data:{sent:0,failed:0},error:null}); } },
-    rpc:function(n,a){ return Promise.resolve().then(function(){ if(window.__OFFLINE) return {data:null,error:{message:'TypeError: Failed to fetch'}}; try{ return {data:R[n](a||{}),error:null}; }catch(e){ return {data:null,error:e}; } }); },
+    rpc:function(n,a){ return Promise.resolve().then(function(){ if(window.__OFFLINE) return {data:null,error:{message:'TypeError: Failed to fetch'}}; if(window.__LENTO) return {data:null,error:{message:'TimeoutError: Tiempo de espera agotado'}}; try{ return {data:R[n](a||{}),error:null}; }catch(e){ return {data:null,error:e}; } }); },
     auth:{ onAuthStateChange:function(cb){cbs.push(cb); window.__authEmit=function(ev){ cbs.forEach(function(c){c(ev,session)}); }; setTimeout(function(){cb('INITIAL',session)})},
       signInWithPassword:function(){ session={user:{}}; cbs.forEach(function(cb){cb('SIGNED_IN',session)}); return Promise.resolve({error:null}); },
       getSession:function(){ return Promise.resolve({ data:{ session: session ? { access_token:'token-prueba' } : null }, error:null }); },
