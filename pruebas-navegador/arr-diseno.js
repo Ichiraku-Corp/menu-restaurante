@@ -131,7 +131,10 @@ function sembrarMesas() {
       const cuenta = await t(3).evaluate((x) => { const c = x.querySelector(".cuenta"); return { bg: getComputedStyle(x).backgroundColor, fs: c ? parseFloat(getComputedStyle(c).fontSize) : 0, txt: x.textContent.replace(/\s+/g, " ") }; });
       ok(cuenta.bg === "rgb(255, 201, 40)" && cuenta.fs >= 18 && /cuenta hace 7 min/.test(cuenta.txt), "d6: «Pidió la cuenta» va en Oro con los minutos grandes (" + JSON.stringify(cuenta) + ")");
       ok(/inset/.test(await css(4, "boxShadow")) && /rgb\(34, 120, 74\)/.test(await css(4, "boxShadow")) && (await t(4).evaluate((x) => x.classList.contains("has-ready"))), "d6: los platos listos llevan su franja verde");
-      ok((await css(6, "borderTopColor")) === "rgb(243, 140, 50)", "d6: los platos sin enviar llevan borde naranja (" + (await css(6, "borderTopColor")) + ")");
+      // El borde de la mesa cambia con una transición (border-color .15s): se lee hasta que termina (máx. 3 s), no a mitad
+      const naranja = "rgb(243, 140, 50)", fin = Date.now() + 3000; let borde = await css(6, "borderTopColor");
+      while (borde !== naranja && Date.now() < fin) { await m.waitForTimeout(150); borde = await css(6, "borderTopColor"); }
+      ok(borde === naranja, "d6: los platos sin enviar llevan borde naranja (" + borde + ")");
       ok(/Platos listos/.test(await m.textContent("#areaBody .legend")), "d6: la leyenda explica la franja de «Platos listos»");
     });
     await paso("d15 pestañas", async () => {
