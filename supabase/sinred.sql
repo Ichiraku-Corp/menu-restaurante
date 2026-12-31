@@ -59,6 +59,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare e jsonb := p_entry; o jsonb := p_entry -> 'order'; uid text := p_entry ->> 'uuid'; tmp text := coalesce(p_entry -> 'order' ->> 'tmp', '');
   oid bigint; iid bigint; emp bigint; pin_ok boolean; at timestamptz; it record; d record; price numeric; n int := 0; svc numeric; note text := ''; done record;
   pid bigint; pname text; ppct numeric; dia date; ids bigint[] := '{}'; prev record; par bigint; cub bigint[]; jo record;
+  propia bigint; lib_order bigint; lib_emp bigint; nueva boolean := false; platos text; cuenta text;
 begin
   if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
   select * into done from public.pos_offline_entries where uuid = uid;
@@ -72,6 +73,40 @@ begin
   -- El número del día de un pedido nuevo es el de la fecha en que se mandó a cocina (un corte que pasa la medianoche no
   -- repite el número de hoy); mismo candado que pos_next_number
   dia := public.pos_dia_turno(at);   -- el número de orden sigue el día de turno, como pos_next_number
+  -- Lo que trae esta comanda, para los avisos al dueño («2 × Gyozas, 1 × Ramen»)
+  select string_agg(trim_scale(x.qty)::text || ' × ' || coalesce(dd.name, nullif(x.name, ''), 'plato'), ', ') into platos
+  from jsonb_to_recordset(coalesce(e -> 'items', '[]'::jsonb)) as x(dish_id bigint, name text, qty numeric) left join public.dishes dd on dd.id = x.dish_id;
+
+  -- 0) (31/12, noche) Su cuenta propia: la que dice, o la real detrás de su «sr-…» (la de una comanda suya que ya subió).
+  --    Si la cajera la soltó con «Ya lo revisé: cobrar igual» antes de que esto subiera (pos_offline_liberacion) y esa cuenta
+  --    ya no está abierta, los platos no van a otra cuenta de esa mesa (serían de los clientes de después, y quizá ya se
+  --    anotaron a mano) ni a una cuenta nueva: se guarda como subido, con la nota, y se avisa al dueño. Si su cuenta sigue
+  --    abierta, va a ella como siempre. (Una cuenta abierta sin internet que nunca llegó: su cuenta es la que se soltó.)
+  if nullif(o ->> 'id', '') is not null then select id into propia from public.pos_orders where id = (o ->> 'id')::bigint; end if;
+  if propia is null and tmp <> '' then
+    select x.order_id into propia from public.pos_offline_entries x where x.tmp_ref = tmp and x.order_id is not null order by x.synced_at limit 1;
+  end if;
+  select l.order_id, l.employee_id into lib_order, lib_emp from public.pos_offline_liberacion l where l.uuid = uid order by l.at desc limit 1;
+  if lib_order is not null then
+    propia := coalesce(propia, lib_order);
+    if not exists (select 1 from public.pos_orders where id = propia and status = 'abierta') then
+      note := trim(both ' ·' from note || ' · Se soltó la cuenta con «Ya lo revisé: cobrar igual» antes de que esto subiera: estos platos no se anotaron en ninguna cuenta');
+      propia := (select id from public.pos_orders where id = propia);
+      insert into public.pos_offline_entries (uuid, tmp_ref, order_id, employee_id, device, sent_at, payload, note, ids)
+      values (uid, tmp, propia, emp, left(coalesce(e ->> 'device', ''), 30), at, e - 'pin', note, '{}');
+      insert into public.pos_log (employee_id, action, order_id, detail)
+      values (emp, 'enviar_sin_internet', propia, jsonb_build_object('platos', 0, 'nota', note, 'equipo', e ->> 'device', 'soltada_por', lib_emp));
+      if to_regprocedure('public.pos_alerta(text,text,text[])') is not null then
+        perform public.pos_alerta('sinred-soltada-' || uid, 'Platos hechos sin internet que no se anotaron en ninguna cuenta (la cuenta ya se había soltado)',
+          array[coalesce(nullif(o ->> 'label', ''), public.pos_order_label(propia), 'Pedido') || ' · ' || to_char(at at time zone 'America/Caracas', 'DD/MM HH24:MI'),
+                'Platos: ' || coalesce(platos, '—'),
+                'La soltó: ' || coalesce(public.pos_emp_name(lib_emp), '—') || ' («Ya lo revisé: cobrar igual»), en ' ||
+                  coalesce(public.pos_order_label(propia) || coalesce(' #' || (select day_number from public.pos_orders where id = propia), ''), 'su cuenta'),
+                'Revisa si se anotaron a mano antes de cobrarla: si no, quedaron sin cobrar.']);
+      end if;
+      return jsonb_build_object('order_id', propia, 'platos', 0, 'nota', note);
+    end if;
+  end if;
 
   -- 1) ¿A qué pedido va? Uno que ya existía, uno creado antes sin internet, o uno nuevo.
   if nullif(o ->> 'id', '') is not null then
@@ -90,6 +125,7 @@ begin
       insert into public.pos_orders (kind, table_id, service_pct, opened_by, opened_at, day_number)
       values ('mesa', (o ->> 'table_id')::bigint, coalesce(svc, 10), emp, at,
               (select coalesce(max(x.day_number), 0) + 1 from public.pos_orders x where x.opened_at >= public.pos_turno_desde(dia) and x.opened_at < public.pos_turno_desde(dia + 1))) returning id into oid;
+      nueva := true;
     end if;
   end if;
   if oid is null then
@@ -102,6 +138,7 @@ begin
             case when o ->> 'kind' = 'delivery' and coalesce(o ->> 'delivery_fee', '') ~ '^[0-9]+(\.[0-9]+)?$' then least((o ->> 'delivery_fee')::numeric, 100) else 0 end,
             case when o ->> 'kind' = 'delivery' and o ->> 'channel' = 'yummy' then 'yummy' else 'propio' end,
             0, emp, at, (select coalesce(max(x.day_number), 0) + 1 from public.pos_orders x where x.opened_at >= public.pos_turno_desde(dia) and x.opened_at < public.pos_turno_desde(dia + 1))) returning id into oid;
+    nueva := true;
     -- Yummy (Edgar, 12/12): sin datos del cliente ni costo de delivery; toma su número del día, como con internet
     if o ->> 'kind' = 'delivery' and o ->> 'channel' = 'yummy' then
       perform pg_advisory_xact_lock(hashtext('pos_yummy'));
@@ -197,6 +234,17 @@ begin
   values (uid, tmp, oid, emp, left(coalesce(e ->> 'device', ''), 30), at, e - 'pin', note, ids);
   insert into public.pos_log (employee_id, action, order_id, detail)
   values (emp, 'enviar_sin_internet', oid, jsonb_build_object('platos', n, 'nota', note, 'equipo', e ->> 'device'));
+  -- (31/12, noche) Su cuenta propia ya estaba cerrada y los platos fueron a otra (la abierta en esa mesa o una nueva): como
+  -- siempre, pero se avisa al dueño cuál la recibió, para que alguien revise que no sean de otros clientes
+  if propia is not null and oid is distinct from propia and n > 0 and to_regprocedure('public.pos_alerta(text,text,text[])') is not null then
+    cuenta := coalesce(public.pos_order_label(oid), 'Cuenta') || coalesce(' #' || (select day_number from public.pos_orders where id = oid), '');
+    perform public.pos_alerta('sinred-otra-cuenta-' || uid, 'Platos hechos sin internet que fueron a otra cuenta: revisa que no sean de otros clientes',
+      array[coalesce(nullif(o ->> 'label', ''), public.pos_order_label(propia), 'Pedido') || ' · ' || to_char(at at time zone 'America/Caracas', 'DD/MM HH24:MI'),
+            'Platos: ' || coalesce(platos, '—'),
+            'Su cuenta (' || coalesce(public.pos_order_label(propia) || coalesce(' #' || (select day_number from public.pos_orders where id = propia), ''), '—') ||
+              ') ya estaba ' || coalesce((select status from public.pos_orders where id = propia), 'cerrada') || ': fueron a ' || cuenta ||
+              case when nueva then ' (cuenta nueva)' else ' (la cuenta abierta en esa mesa)' end]);
+  end if;
   return jsonb_build_object('order_id', oid, 'platos', n, 'nota', note);
 end $$;
 
