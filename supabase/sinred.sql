@@ -450,9 +450,31 @@ create index if not exists pos_offline_pendiente_order on public.pos_offline_pen
 create index if not exists pos_offline_pendiente_table on public.pos_offline_pendiente (table_id) where table_id is not null;
 alter table public.pos_offline_pendiente enable row level security;
 revoke all on public.pos_offline_pendiente from anon, authenticated;
+-- (31/12, tarde) Lo que la base RECHAZA al subirlo (4xx: «La caja está cerrada…») nunca sube solo: el puente lo seguía contando
+-- cada minuto y la mesa quedaba frenada todo el día, también para los clientes que se sentaban después. Ahora:
+--  · first_seen: la primera vez que la base supo de eso (hora de la base). Por la mesa solo se frenan las cuentas abiertas antes;
+--    las abiertas después, solo mientras la laptop lo está subiendo de verdad (avisó hace poco y la base no lo rechazó).
+--  · trabada y error: la base lo rechazó y por qué; el aviso dice que hay que revisarlo (no «espera»).
+--  · made_at: cuándo se hizo en la laptop (hora de la laptop), para el aviso.
+alter table public.pos_offline_pendiente add column if not exists first_seen timestamptz not null default now();
+alter table public.pos_offline_pendiente add column if not exists made_at timestamptz;
+alter table public.pos_offline_pendiente add column if not exists trabada boolean not null default false;
+alter table public.pos_offline_pendiente add column if not exists error text not null default '';
+-- La cajera (o quien puede cobrar), ya revisado, suelta una cuenta: «Ya lo revisé: cobrar igual». Vale para lo que la frenaba en
+-- ese momento (si después llega otra cosa por subir de esa cuenta, frena otra vez). Queda quién y cuándo (y en pos_log).
+create table if not exists public.pos_offline_liberacion (
+  order_id    bigint not null,
+  uuid        text not null,
+  employee_id bigint references public.employees(id) on delete set null,
+  at          timestamptz not null default now(),
+  primary key (order_id, uuid)
+);
+alter table public.pos_offline_liberacion enable row level security;
+revoke all on public.pos_offline_liberacion from anon, authenticated;
 
 -- El puente cuenta su lista entera (lo que no está en ella ya no está pendiente). p_items: [{uuid, type: comanda|pago,
--- order: {id | tmp, table_id, label}}]; p_puente: el nombre de la laptop. Devuelve cuántas cosas le quedan pendientes.
+-- order: {id | tmp, table_id, label}, at, trabada, error}]; p_puente: el nombre de la laptop. Devuelve cuántas cosas le quedan
+-- pendientes.
 create or replace function public.pos_offline_pendientes(p_items jsonb, p_puente text default '') returns int
 language plpgsql security definer set search_path = public as $$
 declare n int; pt text := left(coalesce(trim(p_puente), ''), 60);
@@ -462,38 +484,67 @@ begin
   delete from public.pos_offline_pendiente p
   where (p.puente = pt and not exists (select 1 from jsonb_array_elements(p_items) e where jsonb_typeof(e) = 'object' and e ->> 'uuid' = p.uuid))
      or exists (select 1 from public.pos_offline_entries x where x.uuid = p.uuid);
-  insert into public.pos_offline_pendiente (uuid, kind, order_id, tmp_ref, table_id, label, puente, reported_at)
+  insert into public.pos_offline_pendiente (uuid, kind, order_id, tmp_ref, table_id, label, puente, reported_at, made_at, trabada, error)
   select distinct on (e ->> 'uuid') e ->> 'uuid', case when e ->> 'type' = 'pago' then 'pago' else 'comanda' end,
          case when coalesce(e -> 'order' ->> 'id', '') ~ '^\d{1,18}$' then (e -> 'order' ->> 'id')::bigint end,
          case when coalesce(e -> 'order' ->> 'tmp', '') ~ '^sr-[A-Za-z0-9]{4,40}$' then e -> 'order' ->> 'tmp' else '' end,
          case when coalesce(e -> 'order' ->> 'table_id', '') ~ '^\d{1,18}$' then (e -> 'order' ->> 'table_id')::bigint end,
-         left(coalesce(e -> 'order' ->> 'label', ''), 60), pt, now()
+         left(coalesce(e -> 'order' ->> 'label', ''), 60), pt, now(),
+         case when coalesce(e ->> 'at', '') ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$'
+              then least(greatest((e ->> 'at')::timestamptz, now() - interval '30 days'), now() + interval '1 day') end,
+         coalesce(e ->> 'trabada', '') = 'true', case when coalesce(e ->> 'trabada', '') = 'true' then left(coalesce(e ->> 'error', ''), 200) else '' end
   from jsonb_array_elements(p_items) e
   where jsonb_typeof(e) = 'object' and coalesce(e ->> 'uuid', '') ~ '^[A-Za-z0-9_-]{8,64}$'
     and not exists (select 1 from public.pos_offline_entries x where x.uuid = e ->> 'uuid')
   on conflict (uuid) do update set kind = excluded.kind, order_id = excluded.order_id, tmp_ref = excluded.tmp_ref, table_id = excluded.table_id,
-                                   label = excluded.label, puente = excluded.puente, reported_at = excluded.reported_at;
+                                   label = excluded.label, puente = excluded.puente, reported_at = excluded.reported_at,
+                                   made_at = coalesce(excluded.made_at, public.pos_offline_pendiente.made_at), trabada = excluded.trabada, error = excluded.error;
+                                   -- (first_seen no cambia: es la primera vez que la base supo de eso)
   select count(*) into n from public.pos_offline_pendiente where puente = pt;
   return n;
 end $$;
 
--- ¿Tiene esta cuenta algo que la laptop todavía no subió? Devuelve el aviso para la tablet (o null). La cuenta misma, la que
--- se abrió sin internet y ya empezó a subir (su «sr-…»), o la cuenta abierta en una mesa que se atendió por la laptop (al
--- subirlo, lo de esa mesa va a esa cuenta). p_para: 'cobrar' o 'precuenta'.
+-- Lo de la laptop que frena esta cuenta ahora: la cuenta misma, la que se abrió sin internet y ya empezó a subir (su «sr-…»),
+-- o algo de su mesa (al subirlo, lo de esa mesa va a la cuenta abierta en ella). Por la mesa (31/12, tarde): las cuentas
+-- abiertas antes de que la base supiera de eso, siempre; las abiertas después (otros clientes), solo mientras la laptop lo está
+-- subiendo (avisó en los últimos 5 minutos y la base no lo rechazó). Lo liberado para esta cuenta («Ya lo revisé») no frena.
+create or replace function public.pos_offline_frena(p_order bigint) returns setof public.pos_offline_pendiente
+language sql stable security definer set search_path = public as $$
+  select p.* from public.pos_orders o
+  join public.pos_offline_pendiente p
+    on p.order_id = o.id
+    or (o.table_id is not null and p.table_id = o.table_id
+        and (o.opened_at < p.first_seen or (not p.trabada and p.reported_at > now() - interval '5 minutes')))
+    or (p.tmp_ref <> '' and exists (select 1 from public.pos_offline_entries x where x.tmp_ref = p.tmp_ref and x.order_id = o.id))
+  where o.id = p_order
+    and p.reported_at > now() - interval '12 hours'
+    and not exists (select 1 from public.pos_offline_entries e where e.uuid = p.uuid)
+    and not exists (select 1 from public.pos_offline_liberacion l where l.order_id = o.id and l.uuid = p.uuid)
+$$;
+
+-- ¿Tiene esta cuenta algo que la laptop todavía no subió? Devuelve el aviso para la tablet (o null). p_para: 'cobrar' o
+-- 'precuenta'. Lo que la base rechazó (trabado) lo dice claro: la laptop NO pudo subirlo y hay que revisarlo.
 create or replace function public.pos_offline_bloqueo(p_order bigint, p_para text default 'cobrar') returns text
 language plpgsql stable security definer set search_path = public as $$
-declare o record; n int; pago boolean;
+declare n int; pago boolean; t record; nt int;
 begin
-  select id, table_id into o from public.pos_orders where id = p_order;
-  if o.id is null then return null; end if;
-  select count(*), coalesce(bool_or(p.kind = 'pago'), false) into n, pago
-  from public.pos_offline_pendiente p
-  where p.reported_at > now() - interval '12 hours'
-    and not exists (select 1 from public.pos_offline_entries e where e.uuid = p.uuid)
-    and (p.order_id = o.id
-         or (o.table_id is not null and p.table_id = o.table_id)
-         or (p.tmp_ref <> '' and exists (select 1 from public.pos_offline_entries x where x.tmp_ref = p.tmp_ref and x.order_id = o.id)));
+  select count(*), coalesce(bool_or(f.kind = 'pago'), false), count(*) filter (where f.trabada) into n, pago, nt from public.pos_offline_frena(p_order) f;
   if n = 0 then return null; end if;
+  if nt > 0 then
+    -- Lo trabado primero (y el cobro antes que los platos): qué es, de qué cuenta, a qué hora, y qué dijo la base
+    select f.* into t from public.pos_offline_frena(p_order) f where f.trabada order by (f.kind = 'pago') desc, f.first_seen limit 1;
+    return 'La laptop NO pudo subir ' || case when t.kind = 'pago' then 'el cobro' else 'platos' end ||
+           ' de «' || coalesce(nullif(t.label, ''), 'esta cuenta') || '» ' || case when t.kind = 'pago' then 'hecho' else 'pedidos' end || ' sin internet' ||
+           coalesce(' (' || to_char(t.made_at at time zone 'America/Caracas', 'HH24:MI') || ')', '') ||
+           ': la base ' || case when t.kind = 'pago' then 'lo' else 'los' end || ' rechazó («' || coalesce(nullif(t.error, ''), 'sin detalle') || '»)' ||
+           case when nt > 1 then ' (y ' || (nt - 1) || ' más)' else '' end || '. ' ||
+           case when t.kind = 'pago' then 'No cobres esta cuenta hasta revisarlo: '
+                when p_para = 'precuenta' then 'La precuenta saldría sin ellos: '
+                else 'Si se cobra ahora, quedarían sin cobrar: ' end ||
+           'arregla lo que dice ese mensaje (la laptop lo vuelve a intentar sola)' ||
+           case when t.kind = 'pago' then '' else ' o anótalos en la cuenta' end ||
+           ' y, ya revisado, la cajera toca «Cobrar» y «Ya lo revisé: cobrar igual».';
+  end if;
   if pago then
     return 'Esta cuenta ya se cobró sin internet, por la laptop, y la laptop todavía no lo sube: no la cobres otra vez. ' ||
            'Espera a que la laptop termine de subirlo (tiene que estar encendida y con internet).';
@@ -503,9 +554,42 @@ begin
          'Espera a que la laptop termine de subirlos (tiene que estar encendida y con internet).';
 end $$;
 
+-- «Ya lo revisé: cobrar igual»: quien puede cobrar (con su PIN, como al cobrar) suelta lo que frena esta cuenta ahora. Queda
+-- quién y cuándo (pos_offline_liberacion y pos_log) y se avisa al dueño. Devuelve {liberadas, uuids}.
+create or replace function public.pos_offline_liberar(p_emp bigint, p_pin text, p_order bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare ids text[]; n int; lineas text[]; lbl text;
+begin
+  perform public.pos_auth_charge(p_emp, p_pin);
+  if current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
+  perform 1 from public.pos_orders where id = p_order for update;
+  select coalesce(array_agg(f.uuid order by f.first_seen), '{}'),
+         coalesce(array_agg(case when f.kind = 'pago' then 'Cobro' else 'Platos' end || ' de ' || coalesce(nullif(f.label, ''), '—') ||
+                            coalesce(' (' || to_char(f.made_at at time zone 'America/Caracas', 'DD/MM HH24:MI') || ')', '') || ': ' ||
+                            case when f.trabada then 'la base lo rechazó («' || coalesce(nullif(f.error, ''), 'sin detalle') || '»)' else 'la laptop todavía no lo subía' end
+                            order by f.first_seen), '{}')
+    into ids, lineas
+  from public.pos_offline_frena(p_order) f;
+  n := coalesce(array_length(ids, 1), 0);
+  if n = 0 then return jsonb_build_object('liberadas', 0, 'uuids', '[]'::jsonb); end if;
+  insert into public.pos_offline_liberacion (order_id, uuid, employee_id) select p_order, u, p_emp from unnest(ids) u on conflict do nothing;
+  insert into public.pos_log (employee_id, action, order_id, detail)
+  values (p_emp, 'liberar_sin_internet', p_order, jsonb_build_object('uuids', to_jsonb(ids), 'que', to_jsonb(lineas)));
+  if to_regprocedure('public.pos_alerta(text,text,text[])') is not null then
+    lbl := coalesce(public.pos_order_label(p_order), 'Cuenta ' || p_order);
+    perform public.pos_alerta('sinred-liberada-' || p_order || '-' || ids[1], 'Se soltó una cuenta que la laptop no había subido: revísala',
+      array[lbl || ' · ' || to_char(now() at time zone 'America/Caracas', 'DD/MM HH24:MI'), 'La soltó: ' || coalesce(public.pos_emp_name(p_emp), '—') || ' («Ya lo revisé: cobrar igual»)']
+      || lineas);
+  end if;
+  return jsonb_build_object('liberadas', n, 'uuids', to_jsonb(ids));
+end $$;
+
 do $$
 begin
   revoke execute on function public.pos_offline_pendientes(jsonb, text) from anon, public;
   grant execute on function public.pos_offline_pendientes(jsonb, text) to authenticated;
   revoke execute on function public.pos_offline_bloqueo(bigint, text) from anon, public, authenticated;
+  revoke execute on function public.pos_offline_frena(bigint) from anon, public, authenticated;
+  revoke execute on function public.pos_offline_liberar(bigint, text, bigint) from anon, public;
+  grant execute on function public.pos_offline_liberar(bigint, text, bigint) to authenticated;
 end $$;
