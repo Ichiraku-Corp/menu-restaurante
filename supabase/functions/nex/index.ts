@@ -214,7 +214,7 @@ export function nuevoClaude(apiKey: string | undefined, t = TIEMPOS, fetchFn?: t
 // para que la librería no lo reintente: si la base no contestó en 8 s, no va a contestar al segundo intento.
 // cerrar() apaga los relojes que queden (al terminar la respuesta).
 export function fetchConTope(ms: number, plazo?: AbortSignal) {
-  const relojes = new Set<number>();
+  const relojes = new Set<ReturnType<typeof setTimeout>>();
   const f = (async (input: string | URL | Request, init?: RequestInit) => {
     const ctl = new AbortController();
     const corta = () => ctl.abort();
