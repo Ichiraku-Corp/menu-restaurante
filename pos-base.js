@@ -381,3 +381,11 @@ function actAviso() {
 document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") actRevisar(); });
 setTimeout(actRevisar, 60000); setInterval(actRevisar, 5 * 60000); setInterval(actQuizas, 15000);
 
+
+// ---------------------------------------------------------------- Sin internet al recargar (auditoría 31/12)
+// Desde la página de internet, sin conexión, al recargar salía la página de error de Chrome y ya no se llegaba a «Seguir por la
+// laptop». pos-sw.js guarda la caja para abrirla sin conexión: la página siempre de la red si contesta (5 s) y, si no, la última
+// copia. Solo en https (la página de internet); la copia de la laptop es http y no lo usa. Solo atiende la caja («./pos…»).
+if ("serviceWorker" in navigator && (location.protocol === "https:" || window.SW_PRUEBA)) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("pos-sw.js", { scope: "./pos" }).catch(function () { /* sin él, todo sigue igual */ }); });
+}
