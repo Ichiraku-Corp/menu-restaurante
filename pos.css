@@ -489,6 +489,8 @@ body.marking #pin { outline:3px solid var(--info); outline-offset:8px; border-ra
 /* Modo sin internet: franja fija arriba */
 .srbar { position:sticky; top:0; z-index:60; background:var(--warn, #b45309); color:#fff; padding:calc(9px + env(safe-area-inset-top, 0px)) 14px 9px; font-size:15px; line-height:1.35; }
 .srbar a { color:#fff; font-weight:800; text-decoration:underline; }
+.srbar .srgo { display:inline-block; margin:6px 8px 2px 4px; padding:10px 18px; border:0; border-radius:10px; background:#fff; color:var(--warn, #b45309); font-weight:900; font-size:16px; cursor:pointer; }
+.srbar small { display:block; margin-top:4px; font-size:13px; opacity:.92; }
 /* Cobro: lo que queda después de cada pago y «+ Otro pase» */
 .pay .after { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; color:var(--muted); padding:0 4px; }
 .pay .after.done { color:var(--ok); font-weight:700; }
@@ -1451,3 +1453,5 @@ body:has(#pin:not(.hidden)) #readyNote { display:none; }
   .sol-acc .sol-ok { flex:1 1 auto; }
   .sol-acc .sol-no { flex:none; padding:8px 12px; }
 }
+/* (31/12, tarde) «Cobrar igual…»: lo que la laptop no subió frena la cuenta; la cajera, ya revisado, la suelta */
+#payLiberar { margin: 8px 0 0; }

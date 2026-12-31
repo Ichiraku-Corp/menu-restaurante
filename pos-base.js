@@ -145,7 +145,7 @@ var AVISO_OK = /^(La|El|Los|Las|Lo|No|Ni|Sin|Ya|Esta|Este|Esa|Ese|Eso|Es|Hay|Se|
 var AVISO_NO_FALLA = /^(Elige (el|la|una|un) |Esa mesa está ocupada|Tus? (mochila|espacios de potenciador)|Los espacios de potenciador)/;
 // Tampoco (14/12, segunda vuelta): que otra persona entró a la mesa y se guardó lo anotado (así funciona la atención), la base
 // caída o saturada (de eso avisa baseSentry, una vez cada 10 min) y la tablet sin wifi (no es una falla del sistema)
-var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed|Sin conexión con el servidor\. Revisa|El servidor no responde( \(error \d{3}\))?\. Espera/i;
+var AVISO_NO_FALLA_2 = /entró a .+ y se te cerró la mesa\.|^La base (tardó demasiado|no responde)|statement timeout|schema cache|Failed to fetch|Load failed|NetworkError|Network request failed|Sin conexión con el servidor\. Revisa|El servidor no responde( \(error \d{3}\))?\. Espera|El servidor tardó demasiado en responder\. Espera|^El sistema (no responde|tarda demasiado)|^Sin conexión con el sistema|^Esta cuenta (ya se cobró sin internet|tiene platos pedidos sin internet)|^La laptop NO pudo subir|^En la base no había nada por soltar/i;
 function avisoSentry(msg) {
   try {
     if (!window.Sentry || !window.Sentry.captureMessage) return;
@@ -211,7 +211,17 @@ function errMsg(e) {
   // (auditoría 31/12) Con el servidor caído llegaba la página de error entera de Cloudflare (522) o «TypeError: Failed to fetch»
   if (/<!DOCTYPE|<html/i.test(m)) { var n = /Error code (\d{3})|\|\s*(\d{3}):/i.exec(m); return "El servidor no responde" + (n ? " (error " + (n[1] || n[2]) + ")" : "") + ". Espera unos segundos y vuelve a intentar."; }
   if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(m)) return "Sin conexión con el servidor. Revisa el wifi de la tablet, espera unos segundos y vuelve a intentar.";
+  if (/TimeoutError|Tiempo de espera agotado/i.test(m)) return "El servidor tardó demasiado en responder. Espera unos segundos y vuelve a intentar.";
   return m;
+}
+// Por qué no respondió el servidor, con el texto original (auditoría 31/12): «red» la tablet no llegó (su wifi o el internet del
+// local), «caido» el servidor respondió con un error suyo (5xx, statement timeout, schema cache), «lento» se cortó la espera.
+function causaCaida(e) {
+  var m = String((e && (e.message || e.error_description)) || e || ""), c = e && e.code ? String(e.code) : "";
+  if (/TimeoutError|Tiempo de espera agotado/i.test(m)) return "lento";
+  if (/Failed to fetch|NetworkError|Load failed|Network request failed|fetch failed/i.test(m)) return "red";
+  if (/<!DOCTYPE|<html/i.test(m) || c === "57014" || /^PGRST00[0-3]$/.test(c) || /statement timeout|schema cache|Service Unavailable|Bad Gateway|Gateway Time-?out/i.test(m)) return "caido";
+  return "";
 }
 // ¿La base no respondió? (tardó demasiado, se está reiniciando o no contesta): no se guardó nada y se puede volver a intentar
 function baseCaida(e) {
@@ -237,7 +247,10 @@ function fetchConTope(url, opts) {
       ? new Response(r.body, { status: 503, statusText: "Service Unavailable", headers: r.headers }) : r;
   });
   if (!POLL_RUTAS.test(u) || typeof AbortController === "undefined") return fetch(url, opts);
-  var ctl = new AbortController(), o = Object.assign({}, opts || {}), t = setTimeout(function () { ctl.abort(); }, POLL_TOPE_MS);
+  var ctl = new AbortController(), o = Object.assign({}, opts || {}), t = setTimeout(function () {
+    // Con su propio nombre, para no confundirlo con algo que se cancela a propósito: el modo sin internet lo cuenta como caída
+    try { ctl.abort(new DOMException("Tiempo de espera agotado", "TimeoutError")); } catch (e) { ctl.abort(); }
+  }, POLL_TOPE_MS);
   if (o.signal) { if (o.signal.aborted) ctl.abort(); else o.signal.addEventListener("abort", function () { ctl.abort(); }); }
   o.signal = ctl.signal;
   return fetch(url, o).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
@@ -254,7 +267,7 @@ var BASE_PAUSA = { hasta: 0, paso: 0 }, BASE_LENTA_MS = 3000;
 function basePausa() { return Date.now() < BASE_PAUSA.hasta; }
 function basePausaVer(r, ms) {
   var st = Number(r && r.status) || 0, e = r && r.error, c = String((e && e.code) || ""), m = String((e && e.message) || ""), ahora = Date.now();
-  if (e && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c) || (st === 0 && /AbortError/i.test(m)))) {
+  if (e && (st >= 500 || c === "57014" || /^PGRST00[0-3]$/.test(c) || (st === 0 && /AbortError|TimeoutError/i.test(m)))) {
     BASE_PAUSA.paso = Math.min(60000, BASE_PAUSA.paso ? BASE_PAUSA.paso * 2 : 5000); BASE_PAUSA.hasta = ahora + BASE_PAUSA.paso;
   } else if (st > 0 && ms > BASE_LENTA_MS) {
     BASE_PAUSA.paso = Math.min(20000, Math.max(5000, BASE_PAUSA.paso)); BASE_PAUSA.hasta = Math.max(BASE_PAUSA.hasta, ahora + BASE_PAUSA.paso);
@@ -368,3 +381,11 @@ function actAviso() {
 document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") actRevisar(); });
 setTimeout(actRevisar, 60000); setInterval(actRevisar, 5 * 60000); setInterval(actQuizas, 15000);
 
+
+// ---------------------------------------------------------------- Sin internet al recargar (auditoría 31/12)
+// Desde la página de internet, sin conexión, al recargar salía la página de error de Chrome y ya no se llegaba a «Seguir por la
+// laptop». pos-sw.js guarda la caja para abrirla sin conexión: la página siempre de la red si contesta (5 s) y, si no, la última
+// copia. Solo en https (la página de internet); la copia de la laptop es http y no lo usa. Solo atiende la caja («./pos…»).
+if ("serviceWorker" in navigator && (location.protocol === "https:" || window.SW_PRUEBA)) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("pos-sw.js", { scope: "./pos" }).catch(function () { /* sin él, todo sigue igual */ }); });
+}

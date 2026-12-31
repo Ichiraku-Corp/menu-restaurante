@@ -76,6 +76,15 @@ function ok(c, m) { if (c) console.log("ok: " + m); else { fallos++; console.log
     ok(l2.length === 2 && l2[1].type === "pago" && l2[1].lines[0].amount === 20 && !("pin" in l2[1]), "las tablets ven el cobro (para dar la mesa por cobrada), sin el PIN");
     const lines = fs.readFileSync(path.join(dir, "sin-internet.jsonl"), "utf8").trim().split("\n").map((x) => JSON.parse(x));
     ok(lines.length === 2 && lines[0].type === undefined && lines[1].type === "pago", "se guarda en orden: primero los platos, después el cobro (así se suben)");
+    // La dirección por donde la laptop sale a internet (la red de las tablets) va primero en la lista que se informa (30/12)
+    const osm = require("os"), orig = osm.networkInterfaces;
+    osm.networkInterfaces = () => ({ cable: [{ family: "IPv4", internal: false, address: "192.168.1.6" }], wifi: [{ family: "IPv4", internal: false, address: "10.2.82.188" }],
+      lo: [{ family: "IPv4", internal: true, address: "127.0.0.1" }] });
+    P.ipSalidaPrueba("10.2.82.188");
+    ok(JSON.stringify(P.localIps()) === '["10.2.82.188","192.168.1.6"]', "la laptop informa primero la dirección por donde sale a internet (la de las tablets)");
+    P.ipSalidaPrueba("");
+    ok(JSON.stringify(P.localIps()) === '["192.168.1.6","10.2.82.188"]', "si no se sabe por dónde sale, la lista queda como estaba");
+    osm.networkInterfaces = orig;
   } catch (e) { fallos++; console.log("FALLÓ: " + e.message); }
   srv.close(); printer.close();
   fs.rmSync(dir, { recursive: true, force: true });

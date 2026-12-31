@@ -1632,9 +1632,15 @@ $$;
 
 create or replace function public.pos_precuenta(p_emp bigint, p_pin text, p_order bigint)
 returns void language plpgsql security definer set search_path = public as $$
+declare bloq text;
 begin
   perform public.pos_auth(p_emp, p_pin);
   if not exists (select 1 from public.pos_orders where id = p_order) then raise exception 'Pedido no encontrado'; end if;
+  -- (31/12) Lo que la laptop todavía no subió de esta cuenta (sinred.sql): la precuenta saldría sin lo pedido sin internet
+  if to_regprocedure('public.pos_offline_bloqueo(bigint,text)') is not null then
+    bloq := public.pos_offline_bloqueo(p_order, 'precuenta');
+    if bloq is not null then raise exception '%', bloq; end if;
+  end if;
   -- Dos toques seguidos (o dos tablets a la vez) imprimen una sola precuenta
   if exists (select 1 from public.pos_orders where id = p_order and precuenta_at > now() - interval '5 seconds') then return; end if;
   update public.pos_orders set precuenta_at = now(), precuenta_vieja = null where id = p_order;
@@ -2009,11 +2015,17 @@ create or replace function public.pos_pay(p_emp bigint, p_pin text, p_order bigi
                                           p_sello boolean default null, p_op text default null, p_total numeric default null, p_rate numeric default null,
                                           p_sin_datos text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare r jsonb; prev jsonb; tv record; rt numeric; motivo text := nullif(trim(coalesce(p_sin_datos, '')), '');
+declare r jsonb; prev jsonb; tv record; rt numeric; motivo text := nullif(trim(coalesce(p_sin_datos, '')), ''); bloq text;
 begin
   perform public.pos_auth_charge(p_emp, p_pin);
   prev := public.pos_op_visto(p_op, 'cobro');
   if prev is not null then return prev; end if;
+  -- (31/12) La laptop todavía tiene un cobro o platos de esta cuenta hechos sin internet (sinred.sql): desde cualquier tablet o
+  -- teléfono se cobraba otra vez (dos pagos) o se cobraba sin esos platos. Se cobra cuando la laptop termine de subirlos.
+  if to_regprocedure('public.pos_offline_bloqueo(bigint,text)') is not null then
+    bloq := public.pos_offline_bloqueo(p_order, 'cobrar');
+    if bloq is not null then raise exception '%', bloq; end if;
+  end if;
   if motivo is not null and length(motivo) < 3 then raise exception 'Escribe el motivo por el que el cliente no da sus datos'; end if;
   -- Bloqueado mientras se compara: lo que cambie otra tablet espera a este cobro
   perform 1 from public.pos_orders where id = p_order for update;

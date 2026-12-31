@@ -695,6 +695,7 @@ async function tick() {
   try {
     let jobs = await rpc("pos_print_next", { p_limit: 10 });
     lastOnline = Date.now(); colaBien();
+    srReportar().catch(() => {}); srLibroSubir().catch(() => {});   // lo que la laptop todavía no subió y el libro de las tablets sin cuenta de sala (31/12)
     // Volvió el internet y hay comandas hechas sin internet sin subir: primero se suben y se vuelve a pedir la cola. Si una ya
     // había llegado con internet (se perdió la respuesta), la base saca de la cola su comanda repetida (auditoría 30/11, S3)
     if ((jobs || []).length && Date.now() - srAntes > 15e3 && srPending().some((x) => x.type !== "pago")) {
@@ -977,7 +978,21 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
   ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".ico": "image/x-icon" };
 // Estado del servidor de las tablets: se informa a Supabase para ver desde Gestión/soporte si las tablets pueden entrar
 const appState = { state: "apagado", port: null, error: "" };
-function localIps() { return Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address); }
+// Por dónde sale la laptop a internet (30/12): esa es la red de las tablets (la otra suele ser el cable al router de la
+// impresora). Va primero en la lista que se informa a la base, para que el botón «Seguir por la laptop» apunte ahí.
+let ipSalida = "";
+function medirIpSalida() {
+  let s = null;
+  try {
+    s = require("dgram").createSocket("udp4");
+    s.on("error", () => { try { s.close(); } catch (e) { /* ya cerrado */ } });
+    s.connect(53, "1.1.1.1", () => { try { ipSalida = s.address().address || ipSalida; } catch (e) { /* sin ruta */ } try { s.close(); } catch (e) { /* ya cerrado */ } });
+  } catch (e) { /* sin red: queda la anterior */ }
+}
+function localIps() {
+  const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
+  return ips.sort((a, b) => (b === ipSalida) - (a === ipSalida));
+}
 function serveApp() {
   const root = path.join(DIR, "app");
   if (cfg.app_port === false || !fs.existsSync(path.join(root, "pos.html"))) return;
@@ -1440,8 +1455,9 @@ async function srApi(req, res, rel) {
     return srJson(res, 200, { ok: true, online: Date.now() - lastOnline < 20e3, pendientes: srPending().length, reimprimir: srReimpEstado() });
   }
   if (rel === "/api/sinred/pedidos" && req.method === "GET") {
-    return srJson(res, 200, { ok: true, pedidos: srPending().map((e) => ({ type: e.type || "comanda", uuid: e.uuid, at: e.at, device: e.device, emp_name: e.emp_name, order: e.order,
-      items: e.items, total: e.total, lines: e.lines })) });
+    return srJson(res, 200, { ok: true, pedidos: srPending().map((e) => { const t = srTrabadas.get(srClaveOrden(e.order));
+      return { type: e.type || "comanda", uuid: e.uuid, at: e.at, device: e.device, emp_name: e.emp_name, order: e.order, items: e.items, total: e.total, lines: e.lines,
+        trabada: !!t, error: t ? t.error : "" }; }) });
   }
   if (rel === "/api/sinred/enviar" && req.method === "POST") {
     const b = await srBody(req), bad = srValid(b);
@@ -1460,6 +1476,7 @@ async function srApi(req, res, rel) {
       e.order.channel = b.order.channel === "yummy" ? "yummy" : "propio";
     }
     fs.appendFileSync(SR_FILE, JSON.stringify(e) + "\n"); // primero se guarda: aunque falle la impresora, el pedido no se pierde
+    if (Date.now() - lastOnline < 20e3) srReportar(true).catch(() => {});   // con la base a la vista, se cuenta enseguida (31/12)
     log(`Sin internet: ${e.order.label} · ${e.items.length} plato(s) de ${e.emp_name || "?"}`);
     const c = srComandas(e), errs = [];
     let otraVez = false;
@@ -1493,6 +1510,7 @@ async function srApi(req, res, rel) {
       items: (Array.isArray(b.items) ? b.items : []).slice(0, 80).map((i) => ({ name: srTxt(i.name, 60), variant: srTxt(i.variant, 30), qty: Number(i.qty) || 0, unit_price: Number(i.unit_price) || 0 })),
     };
     fs.appendFileSync(SR_FILE, JSON.stringify(e) + "\n"); // primero se guarda: el dinero ya se recibió
+    if (Date.now() - lastOnline < 20e3) srReportar(true).catch(() => {});   // con la base a la vista, se cuenta enseguida (31/12)
     log(`Sin internet: cobro de ${e.order.label} por Ref ${srMoney(e.total)} (${e.emp_name || "?"})`);
     let err = "";
     const p = printerFor("caja");
@@ -1506,19 +1524,96 @@ async function srApi(req, res, rel) {
     }
     return srJson(res, 200, { ok: true, impreso: !err, error: err });
   }
+  if (rel === "/api/sinred/libro" && req.method === "POST") {
+    const b = await srBody(req);
+    if (!b || !Array.isArray(b.items) || b.items.length > 500) return srJson(res, 400, { ok: false, error: "Datos no válidos" });
+    return srJson(res, 200, Object.assign({ ok: true }, srLibroGuardar(srTxt(b.device, 30), b.items)));
+  }
   return srJson(res, 404, { ok: false, error: "No encontrado" });
+}
+// ---------------------------------------------------------------- Lo que la laptop todavía no subió y el libro de las tablets (31/12)
+// Cada vez que llega a la base, el puente cuenta lo que todavía tiene por subir (pos_offline_pendientes): mientras tanto la base
+// no deja cobrar ni sacar la precuenta de esas cuentas desde ninguna tablet (con la de siempre o un teléfono se cobraba dos
+// veces lo que ya se cobró aquí). Se cuenta cuando la lista cambia y, si no está vacía, cada minuto.
+// (31/12, tarde) Cada cosa va con su hora (cuándo se hizo aquí) y, si la base la RECHAZÓ al subirla (4xx, srTrabadas), marcada
+// «trabada» con lo que dijo la base: así la tablet avisa que hay que revisarla (no «espera») y los clientes que se sientan
+// después en esa mesa no quedan frenados.
+let srRep = { clave: null, at: 0, va: false, nada: 0, mirado: 0 };
+async function srReportar(forzar) {
+  if (srRep.va || Date.now() < srRep.nada || (!forzar && Date.now() - srRep.mirado < 5e3)) return;
+  srRep.mirado = Date.now();
+  const list = srPending().map((e) => { const t = srTrabadas.get(srClaveOrden(e.order));
+    return { uuid: e.uuid, type: e.type || "comanda", at: e.at || null, trabada: !!t, error: t ? t.error : "",
+      order: { id: (e.order && e.order.id) || null, tmp: (e.order && e.order.tmp) || "", table_id: (e.order && e.order.table_id) || null, label: (e.order && e.order.label) || "" } }; });
+  const clave = list.map((e) => e.uuid + (e.trabada ? "!" + e.error : "")).join(",");
+  if (clave === srRep.clave && (!list.length || Date.now() - srRep.at < 60e3)) return;
+  srRep.va = true;
+  try { await rpc("pos_offline_pendientes", { p_items: list.slice(0, 3000), p_puente: os.hostname().slice(0, 60) }); srRep.clave = clave; srRep.at = Date.now(); }
+  catch (e) { if (/pos_offline_pendientes: 404/.test(e.message)) srRep.nada = Date.now() + 10 * 60e3; }   // base sin la función: cada 10 min
+  finally { srRep.va = false; }
+}
+// La pestaña de la laptop abierta con «Seguir por la laptop» no tiene la cuenta de sala: no puede entregarle a la base su libro
+// (lo que le dejó a la laptop). Antes solo volvía por la pestaña de siempre (window.opener) y, si esa se había cerrado o era la
+// app instalada, se quedaba para siempre en la tablet. Ahora se lo deja aquí (sin-internet-libro.jsonl) y el puente lo entrega a
+// la base (pos_offline_report_puente: queda marcado «lo entregó la laptop»), con el nombre de esa tablet. La tablet lo borra
+// cuando el puente le dice que ya se entregó.
+const SR_LIBRO = path.join(DIR, "sin-internet-libro.jsonl"), SR_LIBRO_HECHO = path.join(DIR, "sin-internet-libro-entregado.txt");
+function srLibroTodo() {
+  let txt = ""; try { txt = fs.readFileSync(SR_LIBRO, "utf8"); } catch (e) { return []; }
+  return txt.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter((x) => x && x.uuid);
+}
+function srLibroHechos() { try { return new Set(fs.readFileSync(SR_LIBRO_HECHO, "utf8").split("\n").filter(Boolean)); } catch (e) { return new Set(); } }
+function srLibroGuardar(device, items) {
+  const ya = new Set(srLibroTodo().map((x) => x.uuid)), hechos = srLibroHechos(), nuevas = [], entregados = [];
+  for (const i of items) {
+    if (!i || typeof i !== "object" || !/^[A-Za-z0-9_-]{8,64}$/.test(String(i.uuid || "")) || !["comanda", "pago"].includes(i.tipo)) continue;
+    if (hechos.has(i.uuid)) { entregados.push(i.uuid); continue; }
+    if (ya.has(i.uuid)) continue;
+    ya.add(i.uuid);
+    nuevas.push({ uuid: i.uuid, tipo: i.tipo, at: srTxt(i.at, 40), label: srTxt(i.label, 60), total: Number(i.total) >= 0 && Number(i.total) < 1e9 ? Number(i.total) : null,
+      n: Number.isInteger(i.n) && i.n >= 0 && i.n < 1e4 ? i.n : 0, emp: Number.isInteger(i.emp) ? i.emp : null, device: device || "Sin nombre" });
+  }
+  if (nuevas.length) fs.appendFileSync(SR_LIBRO, nuevas.map((x) => JSON.stringify(x)).join("\n") + "\n");
+  return { guardados: nuevas.length, entregados };
+}
+let srLibroVa = false, srLibroNada = 0;
+async function srLibroSubir() {
+  if (srLibroVa || Date.now() < srLibroNada) return;
+  const hechos = srLibroHechos(), falta = srLibroTodo().filter((x) => !hechos.has(x.uuid));
+  if (!falta.length) return;
+  srLibroVa = true;
+  try {
+    const por = new Map(); for (const x of falta) { const d = x.device || "Sin nombre"; if (!por.has(d)) por.set(d, []); por.get(d).push(x); }
+    for (const [device, l] of por) {
+      for (let i = 0; i < l.length; i += 200) {
+        const lote = l.slice(i, i + 200);
+        await rpc("pos_offline_report_puente", { p_device: device, p_items: lote.map((x) => ({ uuid: x.uuid, tipo: x.tipo, at: x.at, label: x.label, total: x.total, n: x.n, emp: x.emp })) });
+        fs.appendFileSync(SR_LIBRO_HECHO, lote.map((x) => x.uuid).join("\n") + "\n");
+        log(`Entregado a la base el libro de ${device} (${lote.length} cosa(s) hechas sin internet)`);
+      }
+    }
+  } catch (e) { if (/pos_offline_report_puente: 404/.test(e.message)) srLibroNada = Date.now() + 10 * 60e3; }   // sin internet: en la próxima vuelta; base vieja: cada 10 min
+  finally { srLibroVa = false; }
 }
 // Cuando vuelve el internet: se sube cada envío, en orden; lo subido se anota para no repetirlo
 let srSyncing = false, srSyncErr = "";   // srSyncErr: con la base aceptando la cola pero no la subida, se anotaba cada 15 s (30/12)
 // Lo que la base RECHAZA (4xx, p. ej. «La caja está cerrada…» de pos_offline_pay) ya no frena todo lo de detrás (auditoría
 // 31/12): espera solo lo de ese mismo pedido (en orden: un cobro nunca antes que sus platos) y lo de los demás pedidos sigue.
 // Sin red o con la base caída (5xx, tiempo, sesión) se para todo como antes. Un pedido trabado más de 30 min se avisa una vez.
-const srTrabadas = new Map();   // pedido → { desde, avisado }
+const srTrabadas = new Map();   // pedido → { desde, avisado, error }
+function srClaveOrden(o) { return o && o.id ? "id:" + o.id : "tmp:" + (o && o.tmp); }
+// Lo que contestó la base, sin «pos_offline_pay: 400 {…}» (para el aviso de la tablet)
+function srErrTxt(m) {
+  const t = String(m || "").replace(/^pos_offline_\w+: \d+ /, ""), x = /"message"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(t);
+  if (x) { try { return JSON.parse('"' + x[1] + '"').slice(0, 200); } catch (e) { return x[1].slice(0, 200); } }
+  return t.slice(0, 200);
+}
 async function srSync() {
   if (srSyncing || Date.now() - lastOnline > 20e3) return;
-  const list = srPending(); if (!list.length) return;
   srSyncing = true;
-  const clave = (o) => (o && o.id ? "id:" + o.id : "tmp:" + (o && o.tmp)), trabadas = new Set();
+  await srReportar(true).catch(() => {});   // antes de subir: mientras tanto, esas cuentas no se cobran desde otra tablet (31/12)
+  const list = srPending(); if (!list.length) { srSyncing = false; return; }
+  const clave = srClaveOrden, trabadas = new Set();
   try {
     for (const e of list) {
       const k = clave(e.order);
@@ -1529,6 +1624,7 @@ async function srSync() {
         if (!/^pos_offline_(pay|sync): 4\d\d /.test(err.message)) throw err;
         trabadas.add(k);
         const t = srTrabadas.get(k) || { desde: Date.now(), avisado: false }; srTrabadas.set(k, t);
+        t.error = srErrTxt(err.message);
         if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet de " + e.order.label + " (espera; lo de los demás pedidos sigue): " + err.message);
         srSyncErr = err.message;
         if (!t.avisado && Date.now() - t.desde > 30 * 60e3) { t.avisado = true; alerta(`ERROR Lo hecho sin internet de ${e.order.label} lleva ${Math.round((Date.now() - t.desde) / 60e3)} min sin poder subirse: ${err.message.slice(0, 160)}`); }
@@ -1539,6 +1635,7 @@ async function srSync() {
       log(`Subido ${e.type === "pago" ? "el cobro" : "el pedido"} sin internet de ${e.order.label}` + (r && r.nota ? ` (${r.nota})` : ""));
     }
     if (!trabadas.size) srSyncErr = "";
+    await srReportar(true).catch(() => {});   // lo trabado (o ya subido) se cuenta enseguida, no al minuto
   } catch (err) {
     if (err.message !== srSyncErr) log("No se pudo subir lo hecho sin internet (se reintenta): " + err.message);
     srSyncErr = err.message;
@@ -2154,6 +2251,7 @@ function startBridge() {
     if (fs.existsSync(TRIAL_FILE)) setTimeout(() => { try { fs.unlinkSync(TRIAL_FILE); log("Actualización confirmada: funciona bien"); } catch (e) { /* nada */ } }, 120e3);
     setTimeout(checkUpdate, 20e3); setInterval(checkUpdate, 10 * 60e3);
     srRefreshToken(); setInterval(srRefreshToken, 10 * 60e3);
+    medirIpSalida(); setInterval(medirIpSalida, 60e3);   // la red de las tablets va primero en la lista de direcciones (30/12)
     setInterval(srSync, 15e3);
     setTimeout(sentryVaciar, 200e3); setInterval(sentryVaciar, 5 * 60e3);   // avisos que no salieron sin internet
     if (srPending().length) log(`Hay ${srPending().length} envío(s) hechos sin internet por subir`);
@@ -2166,4 +2264,4 @@ function startBridge() {
     setInterval(camTick, 3000); setTimeout(camLimpiar, 5 * 60e3); setInterval(camLimpiar, 3600e3);
   }
 }
-module.exports = { cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camRedes, camLimpiar, ffmpegEstado: () => ({ estado: camFfEstado(), promesa: ff.promesa, error: ff.error }), reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReimprimir, srImprRecuperar, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };
+module.exports = { localIps, medirIpSalida, ipSalidaPrueba: (v) => { if (v !== undefined) ipSalida = v; return ipSalida; }, cfgEstado: () => cfgError, cfgLeer, printerFor, redSync, sondear, ipValida, mantenerDespierta, menuSync, menuCocinaHoy: () => menuCocina, log, pasajero, alerta, colaFalla, colaBien, tick, colaPausa: () => ({ espera: colaEspera, paso: colaPaso }), camDigest, camUrl, camFoto, camTick, camRedes, camLimpiar, ffmpegEstado: () => ({ estado: camFfEstado(), promesa: ff.promesa, error: ff.error }), reloadConfig, qrMatrix, qrRS, qrFormatBits, qrBytes, qrImagen, resenaBytes, resenaLineas, medir, RESENA, srApi, srComandas, srValid, srValidPago, srRecibo, srSync, srPending, srReportar, srLibroSubir, srReimprimir, srImprRecuperar, sentryReport, sentryVaciar, sentryGuardar, printerFalla, reportCheck, checkUpdate, rollbackIfBroken, allowedPath, render, parseBcv, ascii, wrap, smtpSend, reportHtml, checkBinance, checkPaypal, updateRate };

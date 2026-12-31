@@ -49,7 +49,7 @@ function abrirCobro(modo, motivo) {
       (U && U.charge ? cajaVieja(true) : Promise.resolve()).then(function () { toast(aviso, true); });   // el aviso, dentro de «Caja»
       return;
     }
-    pays = []; changeCur = null; $("payErr").textContent = "";
+    pays = []; changeCur = null; $("payErr").textContent = ""; if ($("payLiberar")) $("payLiberar").classList.add("hidden");
     var sn = splitN(cur.data), rows = sn ? (cur.data.split_totals || []) : [];
     payPerson = 0;
     if (sn) { var firstDue = rows.find(function (r) { return r.person > 0 && num(r.total) - num(r.paid) > 0.02; }); payPerson = firstDue ? firstDue.person : 0; }
@@ -70,7 +70,7 @@ function abrirCobro(modo, motivo) {
       (esYummy(cur.data) ? '<button type="button" class="mbtn" data-m="yummy">' + logo("yummy") + "<span>Yummy</span></button>" : "") +
       '<button type="button" class="mbtn" data-tip="1">' + logo("propina") + "<span>+ Propina</span></button>";
     TABS = []; if (!off) rpc("pos_tabs_list").then(function (t) { TABS = t || []; if ($("payDlg").open) drawPays(); }).catch(function () {});
-    $("payErr").textContent = off ? "Sin internet: el recibo sale en la laptop y el cobro se sube cuando vuelva la conexión."
+    $("payErr").textContent = off ? "Sin conexión con el sistema: el recibo sale en la laptop y el cobro se sube cuando vuelva."
       : sinCliente ? "Sin datos del cliente: solo se puede cargar a la cuenta de un empleado."
       : yummy ? "Pedido de Yummy: queda anotado como Yummy (por cobrar). No pide datos del cliente."
       : sinDatos ? "El cliente no quiere dar sus datos («" + sinDatos + "»): se cobra igual y sale contado en el cierre." : "";
@@ -343,6 +343,7 @@ var paying = false;
 $("payOk").addEventListener("click", function () { doPay(false); });
 function doPay(partial) {
   if (paying) return; paying = true; $("payOk").disabled = true; $("payErr").textContent = ""; $("payErr").style.color = "var(--danger)";
+  if ($("payLiberar")) $("payLiberar").classList.add("hidden");
   // device_id: la base toma el nombre del equipo de su registro (el aviso de cobro fuera de caja no depende del nombre escrito)
   var list = pays.map(function (p) { return { method: p.method, amount: p.incoming_id && p.verified ? num(p.verified.cobro != null ? p.verified.cobro : p.verified.amount) : num(p.amount), reference: p.reference, person: payPerson || null, incoming_id: p.incoming_id || null, device: devName() || "Sin nombre", device_id: devId(), tip: !!p.tip, tab_employee_id: p.tab_employee_id || null }; }).filter(function (p) { return p.amount > 0; });
   // Al cobrarle a una persona, el resto de la mesa sigue abierto (abono), salvo que sea lo último que falta.
@@ -407,8 +408,23 @@ function cobrarCuenta(args, ordenId) {
     goTables();
   }).catch(function (e) {
     $("payErr").textContent = errMsg(e); if (/PIN incorrecto/.test(errMsg(e))) { lock(); return; }
-    return cobroRecargar(errMsg(e));
+    var crudo = errCrudo(e);
+    return cobroRecargar(errMsg(e)).then(function () { cobroLiberarBoton(ordenId, crudo); });
   });
+}
+// (31/12, tarde) Lo que la laptop no subió frena esta cuenta: quien puede cobrar ve «Cobrar igual…» y, ya revisado, la suelta
+// con «Ya lo revisé: cobrar igual» (pos-sinred.js). Los demás solo ven el aviso.
+function cobroLiberarBoton(ordenId, msg) {
+  var b = $("payLiberar");
+  if (!b) {
+    b = document.createElement("button"); b.type = "button"; b.id = "payLiberar"; b.className = "hidden"; b.textContent = "Cobrar igual…";
+    $("payErr").insertAdjacentElement("afterend", b);
+  }
+  var se = typeof srLiberarPuede === "function" && srLiberarPuede(msg) && cur.order === ordenId && $("payDlg").open;
+  b.classList.toggle("hidden", !se);
+  b.onclick = !se ? null : function () {
+    srLiberarOfrecer(ordenId, msg).then(function (listo) { if (listo) { b.classList.add("hidden"); $("payErr").textContent = ""; } });
+  };
 }
 // Después de un error al cobrar (revisión del 25/11) se vuelve a leer la cuenta y la tasa: la respuesta pudo perderse con el cobro
 // ya hecho, otra tablet cobró o cambió la cuenta a la vez, o cambió la tasa. Los pagos escritos se vacían (auditoría del 30/11,
@@ -429,7 +445,7 @@ function cobroRecargar(msg) {
     $("payErr").style.color = "var(--danger)";
     // Sin internet (se cortó en medio del cobro) no se sabe qué llegó: no se puede decir lo anotado
     var corte = (typeof SR !== "undefined" && SR.on) || (typeof SR_CORTE !== "undefined" && msg === SR_CORTE);
-    $("payErr").textContent = corte ? "Se cortó el internet: no se sabe si ese cobro llegó. Antes de cobrarlo otra vez, revisa la cuenta cuando vuelva la conexión (sin internet solo se cobra la cuenta completa, por la laptop)."
+    $("payErr").textContent = corte ? "Se cortó la conexión con el sistema: no se sabe si ese cobro llegó. Antes de cobrarlo otra vez, revisa la cuenta cuando vuelva la conexión (sin internet solo se cobra la cuenta completa, por la laptop)."
       : (msg ? msg + " · " : "") + anotadoTxt();
   });
 }
