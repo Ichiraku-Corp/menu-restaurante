@@ -47,8 +47,18 @@ function startDevice() {
   q(sb.rpc("pos_staff")).then(function (list) {
     staffList = list || [];
     if (!staffList.length) { $("people").innerHTML = '<p class="muted">Esta cuenta no está autorizada como dispositivo de sala, o nadie tiene PIN todavía (Gestión → Nómina).</p>'; }
+    if (U) return;
+    // (auditoría 31/12) El teclado ya estaba a la vista con el personal guardado: solo se pone la lista nueva, sin borrar lo escrito
+    if (!$("pin").classList.contains("hidden") && staffList.length) { $("people").innerHTML = staffList.map(function (s) { return '<button type="button" data-emp="' + s.id + '">' + avatar(s.name, s.id) + "<span>" + esc(s.name) + "</span></button>"; }).join(""); return; }
     lock();
-  }).catch(fail);
+  }).catch(function (e) {
+    // (auditoría 31/12) Sin servidor la pantalla quedaba en blanco, sin PIN, y seguía así al volver el servidor: se muestra el
+    // teclado con la lista de personal guardada (sin internet entra quien ya entró aquí; con servidor, todos)
+    var guardada = typeof srGet === "function" ? srGet("staff") : null;
+    if (Array.isArray(guardada) && !staffList.length) staffList = guardada;
+    if (!U && $("pin").classList.contains("hidden")) lock();   // (si el teclado ya está a la vista no se borra lo que se escribe)
+    fail(e);
+  });
   loadMenu();
 }
 function lock() {

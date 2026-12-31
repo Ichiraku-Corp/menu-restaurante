@@ -76,14 +76,16 @@ function srShow(html) { var el = srBanner(); el.innerHTML = html; el.classList.t
 // Se cayó el internet: ¿se puede seguir por la laptop?
 function srGoOffline() {
   if (SR.on) return Promise.resolve(true);
-  if (SR.checking || Date.now() - SR.lastTry < 5000) return Promise.resolve(false);
-  SR.checking = true; SR.lastTry = Date.now();
+  // (auditoría 31/12) Lo que falla mientras se revisa la laptop espera ESA revisión: al arrancar fallan juntos pos_device_hello y
+  // pos_staff, y el segundo recibía «no» (la tablet quedaba en blanco, sin PIN, aunque la laptop sí respondía)
+  if (SR.checking) return SR.checking;
+  if (Date.now() - SR.lastTry < 5000) return Promise.resolve(false);
+  SR.lastTry = Date.now();
   if (!SR_LOCAL) {
-    SR.checking = false;
     srShow("<b>Sin internet.</b> " + (SR.url ? 'Para seguir tomando pedidos abre la caja por la laptop: <a href="' + esc(SR.url) + '">' + esc(SR.url.replace(/^https?:\/\//, "")) + "</a> (con la tablet en el wifi del local)." : "Revisa el wifi de la tablet."));
     return Promise.resolve(false);
   }
-  return srBridge("/api/sinred/estado").then(function () {
+  return (SR.checking = srBridge("/api/sinred/estado").then(function () {
     SR.on = true; SR.checking = false;
     srShow("<b>Sin internet.</b> Los pedidos y los cobros van por la laptop (la comanda y el recibo salen ahí). Descontar y anular se hace cuando vuelva la conexión.");
     toast("Sin internet: los pedidos y los cobros siguen por la laptop");
@@ -93,7 +95,7 @@ function srGoOffline() {
     SR.checking = false;
     srShow("<b>Sin internet y sin conexión con la laptop.</b> " + esc(e.message || ""));
     return false;
-  });
+  }));
 }
 // ¿Volvió el internet?
 setInterval(function () {

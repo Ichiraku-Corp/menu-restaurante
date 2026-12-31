@@ -801,9 +801,30 @@ function closeDialogs() { document.querySelectorAll("dialog").forEach(function (
 // y «TOKEN_REFRESHED» cada hora. Eso no debe cerrar la sesión de quien usa la tablet: el equipo se activa una sola
 // vez y solo vuelve a la pantalla de la cuenta de sala si de verdad se cerró la cuenta.
 var deviceOn = false;
+function sesionGuardada() { try { var k = sb.auth.storageKey; return !!(k && localStorage.getItem(k)); } catch (e) { return false; } }
+// (auditoría 31/12) Con la sesión vencida y el servidor caído, la librería tarda más de un minuto en avisar (reintenta la renovación):
+// mientras, la pantalla quedaba en blanco. A los 5 s, si hay sesión guardada, se muestra el PIN con el personal guardado y se arranca.
+function arrancarConLoGuardado() {
+  var g = typeof srGet === "function" ? srGet("staff") : null;
+  if (Array.isArray(g) && g.length && !staffList.length) { staffList = g; show("device", false); lock(); }
+  // En la copia de la laptop, con la sesión vencida, cada pedido al servidor espera antes su renovación (~25 s sin internet, más con
+  // el servidor caído): se pasa ya por la laptop. Si el servidor sí estaba, la vuelta de cada 8 s lo detecta y se vuelve a él.
+  var vencida = false; try { var s = JSON.parse(localStorage.getItem(sb.auth.storageKey) || "null"); vencida = !!(s && s.expires_at && s.expires_at * 1000 < Date.now()); } catch (e) { /* sin datos */ }
+  (vencida && typeof srGoOffline === "function" && SR_LOCAL ? srGoOffline().catch(function () {}) : Promise.resolve()).then(startDevice);
+}
+setTimeout(function () { if (!deviceOn && sesionGuardada()) { deviceOn = true; arrancarConLoGuardado(); } }, 5000);
 sb.auth.onAuthStateChange(function (_e, session) {
   setTimeout(function () {
-    if (!session) { deviceOn = false; deviceLogin(); return; }
+    if (!session) {
+      // (auditoría 31/12) La sesión sigue guardada pero no se pudo renovar (servidor caído o sin internet: la librería la guarda y
+      // reintenta sola): no se pide la cuenta de sala. Se sigue con lo guardado (sin internet, por la laptop) y, cuando vuelve el
+      // servidor, la librería la renueva sola. «Desactivar» o una sesión de verdad inválida la borran: entonces sí se pide.
+      if (sesionGuardada()) {
+        if (!deviceOn) { deviceOn = true; (typeof srGoOffline === "function" && SR_LOCAL ? srGoOffline().catch(function () {}) : Promise.resolve()).then(startDevice); }
+        return;
+      }
+      deviceOn = false; deviceLogin(); return;
+    }
     if (deviceOn) return;
     deviceOn = true; startDevice();
   }, 0);
