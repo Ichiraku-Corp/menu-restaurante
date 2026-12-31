@@ -345,25 +345,46 @@ alter table public.pos_offline_tablet enable row level security;
 revoke all on public.pos_offline_tablet from anon, authenticated;
 
 -- La tablet entrega su lista (sin PIN: también una tablet bloqueada). p_items: [{uuid, tipo: comanda|pago, at, label, total, n, emp}]
-create or replace function public.pos_offline_report(p_device text, p_items jsonb) returns int
+-- Solo las tablets: la laptop no (es justo lo que se revisa). Lo que antes llegó por la laptop (pos_offline_report_puente) lo
+-- corrige la tablet, que es la que vale.
+alter table public.pos_offline_tablet add column if not exists via text not null default 'tablet' check (via in ('tablet', 'laptop'));
+create or replace function public.pos_offline_libro(p_device text, p_items jsonb, p_via text) returns int
 language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
-  if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) > 500 then raise exception 'La lista no es válida'; end if;
-  insert into public.pos_offline_tablet (uuid, kind, device, at, label, total, items, employee_id)
-  select e ->> 'uuid', e ->> 'tipo', left(coalesce(nullif(trim(p_device), ''), 'Sin nombre'), 30),
+  insert into public.pos_offline_tablet (uuid, kind, device, at, label, total, items, employee_id, via)
+  select distinct on (e ->> 'uuid') e ->> 'uuid', e ->> 'tipo', left(coalesce(nullif(trim(p_device), ''), 'Sin nombre'), 30),
          case when coalesce(e ->> 'at', '') ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$'
               then least(greatest((e ->> 'at')::timestamptz, now() - interval '30 days'), now()) else now() end,
          left(coalesce(e ->> 'label', ''), 60),
          case when coalesce(e ->> 'total', '') ~ '^-?\d{1,9}(\.\d+)?$' then round((e ->> 'total')::numeric, 2) end,
          case when coalesce(e ->> 'n', '') ~ '^\d{1,4}$' then (e ->> 'n')::int else 0 end,
-         (select x.id from public.employees x where x.id::text = e ->> 'emp')
-  from jsonb_array_elements(p_items) e
+         (select x.id from public.employees x where x.id::text = e ->> 'emp'),
+         case when p_via = 'laptop' then 'laptop' else 'tablet' end
+  from jsonb_array_elements(p_items) with ordinality as x(e, i)
   where jsonb_typeof(e) = 'object' and coalesce(e ->> 'uuid', '') ~ '^[A-Za-z0-9_-]{8,64}$' and e ->> 'tipo' in ('comanda', 'pago')
-  on conflict (uuid) do nothing;
+  order by e ->> 'uuid', i   -- repetido en la lista: vale el primero (como antes)
+  on conflict (uuid) do update set kind = excluded.kind, device = excluded.device, at = excluded.at, label = excluded.label, total = excluded.total,
+                                   items = excluded.items, employee_id = excluded.employee_id, via = excluded.via
+  where public.pos_offline_tablet.via = 'laptop' and excluded.via = 'tablet';
   get diagnostics n = row_count;
   return n;
+end $$;
+create or replace function public.pos_offline_report(p_device text, p_items jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.pos_is_device() then raise exception 'Este dispositivo no está autorizado'; end if;
+  return public.pos_offline_libro(p_device, p_items, 'tablet');
+end $$;
+-- (31/12) La pestaña de la laptop abierta con «Seguir por la laptop» no tiene la cuenta de sala: su libro lo entrega el puente
+-- (antes solo volvía por la pestaña de siempre y, si esa se había cerrado o era la app instalada, se quedaba en la tablet).
+-- Queda marcado «lo entregó la laptop»; si después lo entrega la tablet, vale el de la tablet.
+create or replace function public.pos_offline_report_puente(p_device text, p_items jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
+  return public.pos_offline_libro(p_device, p_items, 'laptop');
 end $$;
 
 -- Lo que las tablets le dejaron a la laptop y la laptop no subió: aviso al dueño, una vez por cosa. Se espera a que la laptop haya
@@ -379,7 +400,8 @@ begin
                    coalesce(nullif(t.label, ''), '—') ||
                    case when t.kind = 'pago' and t.total is not null then ' · Ref ' || translate(to_char(t.total, 'FM999G999G990D00'), ',.', '.,')
                         when t.items > 0 then ' · ' || t.items || case when t.items = 1 then ' plato' else ' platos' end else '' end ||
-                   ' · tablet ' || coalesce(nullif(t.device, ''), '—') || coalesce(' · ' || public.pos_emp_name(t.employee_id), '') order by t.at)
+                   ' · tablet ' || coalesce(nullif(t.device, ''), '—') || coalesce(' · ' || public.pos_emp_name(t.employee_id), '') ||
+                   case when t.via = 'laptop' then ' · lo entregó la laptop' else '' end order by t.at)
     into ids, lista
   from public.pos_offline_tablet t
   where t.alerted_at is null and t.reported_at < now() - interval '20 minutes' and visto > t.reported_at + interval '10 minutes'
@@ -399,6 +421,91 @@ do $$
 begin
   revoke execute on function public.pos_offline_report(text, jsonb) from anon, public;
   grant execute on function public.pos_offline_report(text, jsonb) to authenticated;
+  revoke execute on function public.pos_offline_report_puente(text, jsonb) from anon, public;
+  grant execute on function public.pos_offline_report_puente(text, jsonb) to authenticated;
+  revoke execute on function public.pos_offline_libro(text, jsonb, text) from anon, public, authenticated;
   revoke execute on function public.pos_offline_revisar() from anon, public, authenticated;
   grant execute on function public.pos_offline_revisar() to service_role;
+end $$;
+
+-- ---------------------------------------------------------------- Lo que la laptop todavía no subió (31/12)
+-- Con «Seguir por la laptop», una cuenta se cobraba por la laptop y, al volver el servidor, otra tablet (o un teléfono con
+-- datos) la veía abierta y la cobraba otra vez: dos pagos. Y una cuenta con platos pedidos por la laptop se cobraba con
+-- internet antes de que la laptop los subiera: al subirlos quedaban en una cuenta nueva, sin cobrar. Ahora el puente, cada vez
+-- que llega a la base, cuenta lo que todavía tiene por subir (pos_offline_pendientes) y la base no deja cobrar ni sacar la
+-- precuenta de esas cuentas (ni de la cuenta abierta en esas mesas) hasta que lo suba (pos_offline_bloqueo, en pos_pay y
+-- pos_precuenta). Lo ya subido deja de contar enseguida, sin esperar al próximo aviso del puente. Si el puente deja de avisar
+-- 12 horas (laptop apagada o rota), se suelta: para entonces ya llegó la alerta de lo que no subió (pos_offline_revisar).
+create table if not exists public.pos_offline_pendiente (
+  uuid        text primary key check (uuid ~ '^[A-Za-z0-9_-]{8,64}$'),
+  kind        text not null check (kind in ('comanda', 'pago')),
+  order_id    bigint,                       -- la cuenta que ya existía con internet
+  tmp_ref     text not null default '',     -- la cuenta abierta sin internet («sr-…»)
+  table_id    bigint,                       -- su mesa
+  label       text not null default '',
+  puente      text not null default '',     -- la laptop que lo tiene (si algún día hay dos, cada una cuenta lo suyo)
+  reported_at timestamptz not null default now()
+);
+create index if not exists pos_offline_pendiente_order on public.pos_offline_pendiente (order_id) where order_id is not null;
+create index if not exists pos_offline_pendiente_table on public.pos_offline_pendiente (table_id) where table_id is not null;
+alter table public.pos_offline_pendiente enable row level security;
+revoke all on public.pos_offline_pendiente from anon, authenticated;
+
+-- El puente cuenta su lista entera (lo que no está en ella ya no está pendiente). p_items: [{uuid, type: comanda|pago,
+-- order: {id | tmp, table_id, label}}]; p_puente: el nombre de la laptop. Devuelve cuántas cosas le quedan pendientes.
+create or replace function public.pos_offline_pendientes(p_items jsonb, p_puente text default '') returns int
+language plpgsql security definer set search_path = public as $$
+declare n int; pt text := left(coalesce(trim(p_puente), ''), 60);
+begin
+  if not (coalesce(public.staff_role(), '') = 'impresora' or public.can_manage()) or current_setting('transaction_read_only') = 'on' then raise exception 'Sin permiso'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) > 3000 then raise exception 'La lista no es válida'; end if;
+  delete from public.pos_offline_pendiente p
+  where (p.puente = pt and not exists (select 1 from jsonb_array_elements(p_items) e where jsonb_typeof(e) = 'object' and e ->> 'uuid' = p.uuid))
+     or exists (select 1 from public.pos_offline_entries x where x.uuid = p.uuid);
+  insert into public.pos_offline_pendiente (uuid, kind, order_id, tmp_ref, table_id, label, puente, reported_at)
+  select distinct on (e ->> 'uuid') e ->> 'uuid', case when e ->> 'type' = 'pago' then 'pago' else 'comanda' end,
+         case when coalesce(e -> 'order' ->> 'id', '') ~ '^\d{1,18}$' then (e -> 'order' ->> 'id')::bigint end,
+         case when coalesce(e -> 'order' ->> 'tmp', '') ~ '^sr-[A-Za-z0-9]{4,40}$' then e -> 'order' ->> 'tmp' else '' end,
+         case when coalesce(e -> 'order' ->> 'table_id', '') ~ '^\d{1,18}$' then (e -> 'order' ->> 'table_id')::bigint end,
+         left(coalesce(e -> 'order' ->> 'label', ''), 60), pt, now()
+  from jsonb_array_elements(p_items) e
+  where jsonb_typeof(e) = 'object' and coalesce(e ->> 'uuid', '') ~ '^[A-Za-z0-9_-]{8,64}$'
+    and not exists (select 1 from public.pos_offline_entries x where x.uuid = e ->> 'uuid')
+  on conflict (uuid) do update set kind = excluded.kind, order_id = excluded.order_id, tmp_ref = excluded.tmp_ref, table_id = excluded.table_id,
+                                   label = excluded.label, puente = excluded.puente, reported_at = excluded.reported_at;
+  select count(*) into n from public.pos_offline_pendiente where puente = pt;
+  return n;
+end $$;
+
+-- ¿Tiene esta cuenta algo que la laptop todavía no subió? Devuelve el aviso para la tablet (o null). La cuenta misma, la que
+-- se abrió sin internet y ya empezó a subir (su «sr-…»), o la cuenta abierta en una mesa que se atendió por la laptop (al
+-- subirlo, lo de esa mesa va a esa cuenta). p_para: 'cobrar' o 'precuenta'.
+create or replace function public.pos_offline_bloqueo(p_order bigint, p_para text default 'cobrar') returns text
+language plpgsql stable security definer set search_path = public as $$
+declare o record; n int; pago boolean;
+begin
+  select id, table_id into o from public.pos_orders where id = p_order;
+  if o.id is null then return null; end if;
+  select count(*), coalesce(bool_or(p.kind = 'pago'), false) into n, pago
+  from public.pos_offline_pendiente p
+  where p.reported_at > now() - interval '12 hours'
+    and not exists (select 1 from public.pos_offline_entries e where e.uuid = p.uuid)
+    and (p.order_id = o.id
+         or (o.table_id is not null and p.table_id = o.table_id)
+         or (p.tmp_ref <> '' and exists (select 1 from public.pos_offline_entries x where x.tmp_ref = p.tmp_ref and x.order_id = o.id)));
+  if n = 0 then return null; end if;
+  if pago then
+    return 'Esta cuenta ya se cobró sin internet, por la laptop, y la laptop todavía no lo sube: no la cobres otra vez. ' ||
+           'Espera a que la laptop termine de subirlo (tiene que estar encendida y con internet).';
+  end if;
+  return 'Esta cuenta tiene platos pedidos sin internet, por la laptop, que todavía no se suben: ' ||
+         case when p_para = 'precuenta' then 'la precuenta saldría sin ellos. ' else 'si se cobra ahora, quedarían sin cobrar. ' end ||
+         'Espera a que la laptop termine de subirlos (tiene que estar encendida y con internet).';
+end $$;
+
+do $$
+begin
+  revoke execute on function public.pos_offline_pendientes(jsonb, text) from anon, public;
+  grant execute on function public.pos_offline_pendientes(jsonb, text) to authenticated;
+  revoke execute on function public.pos_offline_bloqueo(bigint, text) from anon, public, authenticated;
 end $$;
