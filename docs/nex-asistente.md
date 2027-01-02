@@ -92,3 +92,21 @@ Los tiempos están en `TIEMPOS`, al principio de `supabase/functions/nex/index.t
 deno test -A supabase/functions/tests/nex_test.ts
 node pruebas-navegador/nex-caida.js
 ```
+
+## Cierre del día por WhatsApp
+
+Al cerrar la caja, Nex le manda a Edgar por WhatsApp un resumen corto del turno (Edgar, 02/01: «Cierre del día», la
+primera idea de la encuesta nex-primero). Lo arma la base con los mismos números del correo del cierre: **sin IA, no cuesta
+nada**. Está en `supabase/nex-cierre.sql`.
+
+- **Qué dice:** lo cobrado en Ref y en Bs, los pedidos y el ticket promedio, la comparación con el mismo día de la semana
+  pasada, las áreas, cómo pagaron, lo más vendido y lo que no se vendió de la carta, la mejor vendedora y lo que hay que
+  revisar (platos y cuentas anuladas, descuentos, cuentas repetidas, diferencias de la caja, pagos sin confirmar) con la
+  nota de quien cerró.
+- **Cuándo sale:** una vuelta de pg_cron cada 5 minutos (`nex_cierres_revisar`) arma el resumen de las cajas recién
+  cerradas, fuera del cierre: nunca lo frena ni lo hace más lento.
+- **Las 24 h de WhatsApp:** si Edgar no escribió en las últimas 24 h, WhatsApp no deja mandarle nada sin plantilla. El
+  resumen espera y sale en la vuelta siguiente a su próximo mensaje (hasta 3 días; después queda solo en el correo).
+- **Apagarlo:** `pos_kv` «nex_cierre» → `{"activo": false}`. Solo cuenta las cajas cerradas desde que se instaló.
+- **Ver una caja sin mandar nada:** `select public.nex_cierre_texto(<caja>)` (con la clave de servicio).
+- **Pruebas:** `supabase/pruebas/99-nex-cierre.sql`, con datos inventados.
