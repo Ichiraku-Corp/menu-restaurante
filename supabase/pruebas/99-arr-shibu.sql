@@ -234,7 +234,10 @@ select prueba.ok(:'m6'::jsonb ->> 'estado' = 'perdio' and :'m6'::jsonb ->> 'mens
 
 -- ---------------------------------------------------------------- i17) Las misiones de opiniones, en pausa (seguridad r7)
 -- Ayer Mei tenía la misión de una opinión de 5 estrellas y la de que la nombren; escaneó el QR de su propio recibo y se calificó
+-- (El día 1 del mes, «ayer» es el último día del mes de s2, que le dejó a Mei la misión «al cierre» cumplida: se borra para
+-- que esta prueba no dependa de la fecha; el 01/01 el CI falló por eso)
 delete from public.mis_dia where fecha = :'hoy'::date - 1;
+delete from public.mis_logros where employee_id = :mei and fecha = :'hoy'::date - 1;
 insert into public.mis_dia (fecha, grupo, nivel, catalogo_id, texto, tipo, params, puntos) values
   (:'hoy'::date - 1, 'meseras', 1, (select id from public.mis_catalogo where numero = 69), 'Consigue 1 opinión de 5 estrellas', 'opiniones', '{"n": 1, "estrellas": 5}', 1),
   (:'hoy'::date - 1, 'meseras', 3, (select id from public.mis_catalogo where numero = 72), 'Que un cliente te nombre en su opinión', 'nombrada', '{"n": 1}', 3),

@@ -257,6 +257,9 @@ select (select id from public.employees where name = 'Rin Prueba') rin, (select 
 delete from public.mis_logros where employee_id in (:maid, :hana, :caja, :rin, :yumi);
 delete from public.mis_top_premios;
 delete from public.pos_kv where key = 'top_maid';
+-- (El día 1 del mes, el mis_estado de arriba ya repartió el premio del mes pasado con los datos de antes: se borra para que
+-- esta prueba no dependa de la fecha; el 01/01 el CI falló por eso)
+delete from public.mis_puntos where motivo = 'top_maid';
 insert into public.mis_logros (employee_id, fecha, nivel, texto, puntos) values
   (:maid, :'pm', 1, 'Fácil', 3), (:maid, :'pm', 2, 'Media', 3), (:hana, :'pm', 1, 'Fácil', 4),
   (:rin, :'pm', 1, 'Fácil', 2), (:yumi, :'pm', 1, 'Fácil', 1), (:caja, :'pm', 3, 'Difícil de caja', 9);
